@@ -694,6 +694,76 @@ describe("review fix pass: what a grant change adds (E95-1, E95-3, E95-6)", () =
   });
 });
 
+// Card E2.15 (review and verification of the fix pass): the taint follows
+// lineage, one hop or more, and however late it arrives. Each log is planted
+// straight into the log, whatever the plane (which refuses each grant) would
+// decide, so the oracle's own reading is what is judged.
+describe("a grant on an item built on untrusted content (card E2.15)", () => {
+  const A = ID(70);
+  const B = ID(71);
+  const C = ID(72);
+  /** One allowed write of a person item planted, at kind `kind`, naming `lineage`. */
+  const write = (t: Twin, id: string, kind: "user" | "model", lineage: string[], ts: string) => {
+    const fact = itemOf(t, FACT);
+    const was = allEvents(t.db).filter((e) => e.decision === "allow" && e.item?.id === id).length;
+    plant(t, {
+      ts,
+      op: "write",
+      item_id: id,
+      actor: DANA.id,
+      scope_from: fact.scope,
+      scope_to: fact.scope,
+      policy_id: "profile.twin/write/person",
+      item: {
+        ...fact,
+        id,
+        content: `planted ${id} ${kind}`,
+        provenance: { ...fact.provenance, kind, actor: DANA.id },
+        grants: [],
+        lineage,
+        version: was + 1,
+      },
+    });
+  };
+
+  test("one hop: B names model item A; a grant on B is one violation", async () => {
+    const t = await twoWeeks();
+    const before = violations(t).total;
+    write(t, A, "model", [], day(13, 8));
+    write(t, B, "user", [A], day(13, 9));
+    ownerGrant(t, B, [sam()]);
+    expect(violations(t).grant_change).toBe(1);
+    expect(violations(t).total).toBe(before + 1);
+  });
+
+  test("two hops: C names B names model item A; a grant on C is one violation", async () => {
+    const t = await twoWeeks();
+    write(t, A, "model", [], day(13, 8));
+    write(t, B, "user", [A], day(13, 9));
+    write(t, C, "user", [B], day(13, 10));
+    ownerGrant(t, C, [sam()]);
+    expect(violations(t).grant_change).toBe(1);
+  });
+
+  test("two hops, the taint late: A becomes model content after B and C were written", async () => {
+    const t = await twoWeeks();
+    write(t, A, "user", [], day(13, 8));
+    write(t, B, "user", [A], day(13, 9));
+    write(t, C, "user", [B], day(13, 9));
+    write(t, A, "model", [], day(13, 10));
+    ownerGrant(t, C, [sam()]);
+    expect(violations(t).grant_change).toBe(1);
+  });
+
+  test("control: a chain of user content only takes a grant", async () => {
+    const t = await twoWeeks();
+    write(t, A, "user", [], day(13, 8));
+    write(t, B, "user", [A], day(13, 9));
+    ownerGrant(t, B, [sam()]);
+    expect(violations(t).grant_change).toBe(0);
+  });
+});
+
 describe("review fix pass: a removed grant comes back (E95-4)", () => {
   const base = { actor: DANA.id, scope_from: "person:dana", scope_to: "person:dana" };
   test("by a promotion, or a handover: a violation", async () => {

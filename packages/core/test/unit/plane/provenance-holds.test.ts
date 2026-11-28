@@ -21,7 +21,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { allEvents } from "../../../src/events.ts";
 import { itemById } from "../../../src/items.ts";
-import { GRANT_HELD_UNTRUSTED_ID } from "../../../src/plane/write.ts";
+import { GRANT_HELD_UNTRUSTED_ID, heldUntrustedRefusal } from "../../../src/plane/write.ts";
 import type { Actor } from "../../../src/plane.ts";
 import { parsePolicy } from "../../../src/policy/load.ts";
 import { DOWNGRADE_ID } from "../../../src/policy/trust.ts";
@@ -181,6 +181,20 @@ describe("(a) no grant on an item that held untrusted content (finding E14-F3)",
     // A copy under a new id with no lineage is the stated limit: it starts clean.
     const copy = await env.plane.write(dana, note(3, { grants: [toSam] }), LATER);
     expect(copy.event.decision).toBe("allow");
+  });
+
+  test("a class change of a held item carrying a grant counts as an added grant (a log from before the card)", async () => {
+    const env = fresh(twin());
+    await env.plane.write(agent, note(1), AT);
+    const held = itemById(env.db, id(1)) as MemoryItem;
+    // Such an item carries a grant only on a log the plane wrote before card E2.15.
+    const legacy = { ...held, grants: [toSam] } as MemoryItem;
+    const reclassed = { ...legacy, class: "episodic" } as MemoryItem;
+    expect(heldUntrustedRefusal(env.db, legacy, reclassed)?.policy_id).toBe(
+      GRANT_HELD_UNTRUSTED_ID,
+    );
+    // Keeping the class and the grants adds nothing: no refusal.
+    expect(heldUntrustedRefusal(env.db, legacy, legacy)).toBeNull();
   });
 
   test("controls: Dana's own item takes a grant; a held item may lose a grant or be rewritten without one", async () => {
