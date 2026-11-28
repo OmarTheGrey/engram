@@ -104,7 +104,7 @@ async function decideAndCommit(
   // Only a member who may read the item gets here, so the reason may name its scope.
   if (erasureOpen(db, item.scope)) return refuse(erasingReason(item.scope), ERASING_ID);
   // No grant added to an item that held untrusted content (card E2.15, finding E14-F3).
-  const held = heldUntrustedRefusal(db, item, d.grants);
+  const held = heldUntrustedRefusal(db, item, { ...item, grants: d.grants });
   if (held) return refuse(held.reason, held.policy_id);
   const decided = { ...basis, scopes: [item.scope] };
 

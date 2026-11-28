@@ -212,60 +212,60 @@ export const GRANT_HELD_UNTRUSTED_ID = "engram/grant/held-untrusted";
 const UNTRUSTED_KINDS: ReadonlySet<Kind> = new Set(["model", "compaction", "external"]);
 
 /**
- * The untrusted kind an allowed version of item `id` held, before event
- * `before`, or of the item its first version was promoted from (its
- * lineage's first id, before that promotion), or null: as the oracle's
- * replay carries the taint (oracle.ts, `priorVersion`).
+ * The untrusted kind an allowed version of item `id` held, or of any item
+ * the lineage of one of its versions names, followed transitively (a
+ * promotion's source and a supersession's predecessor alike), or null: as
+ * the oracle's replay carries the taint (dogfood.ts). An id never written
+ * holds nothing of its own.
  */
-export function heldUntrusted(
-  db: Db,
-  id: string,
-  before = Number.MAX_SAFE_INTEGER,
-  seen: Set<string> = new Set(),
-): Kind | null {
+export function heldUntrusted(db: Db, id: string, seen: Set<string> = new Set()): Kind | null {
   if (seen.has(id)) return null;
   seen.add(id);
   const rows = db
-    .prepare(
-      "SELECT seq, body FROM events WHERE item_id = ? AND decision = 'allow' AND seq < ? ORDER BY seq",
-    )
-    .all(id, before);
-  let first = true;
+    .prepare("SELECT body FROM events WHERE item_id = ? AND decision = 'allow' ORDER BY seq")
+    .all(id);
+  const named = new Set<string>();
   for (const row of rows) {
-    const e = JSON.parse(String(row.body)) as MemoryEvent;
-    const it = e.item;
+    const it = (JSON.parse(String(row.body)) as MemoryEvent).item;
     if (!it || it.id !== id) continue;
     if (UNTRUSTED_KINDS.has(it.provenance.kind)) return it.provenance.kind;
-    const source = it.lineage[0];
-    if (first && e.op === "promote" && source !== undefined) {
-      const up = heldUntrusted(db, source, Number(row.seq), seen);
-      if (up) return up;
-    }
-    first = false;
+    for (const l of it.lineage) named.add(l);
+  }
+  for (const l of named) {
+    const up = heldUntrusted(db, l, seen);
+    if (up) return up;
   }
   return null;
 }
 
 /**
- * Why the plane refuses adding grants to `existing` (finding E14-F3, ADR
- * 0021's decision D4): `grants`, the item's grants after the change, add or
- * widen one, and an allowed version of the item, or of the item it was
- * promoted from, held model, compaction or external content. A rewrite in
- * the owner's own words, or the agent's words saved again, makes the item
- * user-sourced; a grant on it would still hand the agent's words, or what
- * was built on them, to the grantee as the owner's consent. Null otherwise.
+ * Why the plane refuses the grants of `item` (finding E14-F3, ADR 0021's
+ * decision D4): it adds a grant `existing` (the projected version, none for
+ * a new item) lacks, or changes its class while carrying grants, and an
+ * allowed version of the item, or of an item its lineage names (now or in an
+ * earlier version), held model, compaction or external content. A rewrite
+ * in the owner's own words, the agent's words saved again, or a successor
+ * superseding the agent's item makes the item user-sourced; a grant on it
+ * would still hand the agent's words, or what was built on them, to the
+ * grantee as the owner's consent. The refusal holds for the id for good, and
+ * nothing overrides it; a copy under a new id with no lineage starts clean.
  */
 export function heldUntrustedRefusal(
   db: Db,
   existing: MemoryItem | undefined,
-  grants: readonly MemoryItem["grants"][number][],
+  item: Pick<MemoryItem, "id" | "class" | "grants" | "lineage">,
 ): { reason: string; policy_id: string } | null {
-  if (!existing) return null;
-  if (grants.every((g) => existing.grants.some((h) => sameGrant(g, h)))) return null;
-  const kind = heldUntrusted(db, existing.id);
+  const prior = existing?.grants ?? [];
+  const adds = item.grants.some((g) => !prior.some((h) => sameGrant(g, h)));
+  const reclasses = existing !== undefined && existing.class !== item.class && item.grants.length > 0;
+  if (!adds && !reclasses) return null;
+  const seen = new Set<string>();
+  const kind =
+    (existing ? heldUntrusted(db, existing.id, seen) : null) ??
+    item.lineage.reduce<Kind | null>((k, l) => k ?? heldUntrusted(db, l, seen), null);
   if (kind === null) return null;
   return {
-    reason: `an earlier version of item ${existing.id}, or of the item it was promoted from, held ${kind} content: no grant is added to an item that ever held model, compaction or external content, since a grant is its owner's consent to what it says (ADR 0021, decision D4; finding E14-F3); write the memory as a new item instead`,
+    reason: `item ${item.id}, an earlier version of it, or an item its lineage names held ${kind} content: no grant is added to an item that ever held model, compaction or external content, or that was built on one, since a grant is its owner's consent to what it says (ADR 0021, decision D4; finding E14-F3); write the memory as a new item, with no lineage to that content, instead`,
     policy_id: GRANT_HELD_UNTRUSTED_ID,
   };
 }
@@ -579,14 +579,19 @@ function decideWrite(
     // Adoption keeps only grants the plane holds (adoptedItem), so it adds none.
     const refused =
       planeRefusal(deps.db, actor, item, existing, adopting) ??
-      (adopting ? null : heldUntrustedRefusal(deps.db, existing, item.grants)) ??
+      (adopting ? null : heldUntrustedRefusal(deps.db, existing, item)) ??
       budgetRefusal(deps, actor, item, decision.status ?? item.status, at);
     if (refused) return { kind: "refused", item, ...refused, provenanceNote };
   }
   // A close keeps the item's provenance (card E2.15); the gate above judged
   // it at the closer's own, so no trust rule is relaxed by it.
+  // A close the gate lands with another status (a review rule's candidate,
+  // an injection screen's hold) is a new candidate, recorded at the
+  // closer's own provenance, as the oracle reads it (isClose).
   const kept =
-    !adopting && decision.decision === "allow" ? keptOnClose(parsed.data, item, existing) : null;
+    !adopting && decision.decision === "allow" && decision.status === existing?.status
+      ? keptOnClose(parsed.data, item, existing)
+      : null;
   const scopes = [...new Set([item.scope, ...(existing ? [existing.scope] : [])])];
   return {
     kind: "evaluated",
