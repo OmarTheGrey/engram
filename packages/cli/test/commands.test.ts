@@ -16,6 +16,7 @@ commands:
   supersede <itemId>  propose end dates for the versions an item supersedes; apply accepted ones
   grants <itemId>   add or remove grants on an item, as its owner
   explain <readId>  the explanations a read recorded
+  explain --absent <id> [query]  why an item is not in the read a query would make now: the first stage that kept it out
   events            the events the actor may see, each with its decision, rule and reason
   retain            sweep one scope's retention: expired items retired, budgets enforced
   lint              run the policy's deterministic lints over a scope, each finding with its reason
@@ -35,6 +36,8 @@ commands:
   discover          count harness memory files outside every store root, never their content
   log verify        verify the event log's hash chain: the first broken link, or OK or UNSIGNED
   log checkpoint    record a checkpoint of the chain's head, signed with --key when given
+  audit export      a signed, content-free report of a window of the log: counts, head, checkpoint
+  audit verify      check a signed audit report against the log: OK, FAILED or UNSIGNED
   tui               the terminal interface; --line or ENGRAM_TUI_LINE=1 for one prompt a line
 
 every command but doctor, serve, mcp, hook, key, log and import is one call to the
@@ -119,6 +122,19 @@ events options:
   with --db, --policy and --as or --owner: the events naming a scope the actor may read
   as a member, and those it made that name no scope; an item is shown only as a read
   would return it. The log must exist; nothing is appended
+
+explain --absent options:
+  --absent <id> [query]       why the item is not in a read with the query (and --at, the time
+                              validity windows are judged at): the first stage that kept it
+                              out (match, status, ttl, validity, the rank cut), or that the read
+                              returns it. Answered only to an actor who may read the item by id;
+                              anyone else is refused as for an unknown id. It explains the log
+                              as it stands, before the sweep and adoption engram read runs with a
+                              store: a past-ttl item says ttl where read, after its sweep, counts
+                              it not active, and a store record not yet adopted is unknown. With
+                              the store flags read takes, the store's own search does the match.
+                              No sweep, no event; exit 1 when refused. engram mcp --why-not
+                              lists the same answer as the memory_why_not tool
 
 retain options:
   --scope <scope>             the scope to sweep, as a user-sourced member of it; exit 1 if refused
@@ -232,6 +248,31 @@ log checkpoint options:
   nothing is signed unless the whole log verifies first, every earlier signature under
   this --key and every --checkpoint given; the key is the operator's to hold, and a
   signature proves only that its holder saw that head
+
+audit export options (card E9.15; on this machine only; never --server):
+  --from <iso> --to <iso>     the window, from <= ts < to, on the events' own times
+  --key <private.pem>         the operator's Ed25519 private key the report is signed with
+  --out <file>                write the report there (default printed)
+  --db <path|url>             the event log (default as above); read only, it must exist
+  --policy <preset|path>      the policy whose sha256 it names and the oracle judges by
+  --as <principal> [--level] [--member <scope>]...   a viewer: only the events it may see
+                              are counted, it is named by its shape, and there is no oracle
+  --declare <actors.json>     the actors (id, level, memberships) the oracle judges readers
+                              as; the oracle's count and the set's sha256 are given only with it
+  a DSSE envelope of an in-toto Statement: counts by decision, operation and rule, the
+  chain head and latest checkpoint, the policy's sha256, the schema version and the
+  oracle's violations; never content, an id, an actor, a scope or a reason. Nothing is
+  signed unless the log verifies first, every stored checkpoint under this --key
+
+audit verify options (card E9.15; on this machine only; never --server):
+  --report <file>             the signed report audit export wrote
+  --key <public.pem>          the operator's Ed25519 public key, pinned
+  --db, --policy, --as, --level, --member, --declare   as the report was exported with
+  --checkpoint <file>         a checkpoint kept outside the log; repeatable; the log must extend it
+  in order: envelope, signature, statement, chain, head, checkpoint, counts; the counts
+  are recomputed from the log to the report's head, so a tampered report fails at its
+  signature and an edited log at the chain, the head or the counts
+  exit 0 OK, 1 FAILED (the failed check is named), 3 UNSIGNED (no --key)
 
 hook codex options (card E8.17): as hook claude-code's, read the way Codex sends them:
   Bash checked as POSIX and PowerShell, apply_patch by its file headers; --root and a
