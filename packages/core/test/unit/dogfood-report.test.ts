@@ -722,7 +722,7 @@ describe("a grant on an item built on untrusted content (card E2.15)", () => {
         grants: [],
         lineage,
         version: was + 1,
-      },
+      } as MemoryItem,
     });
   };
 
