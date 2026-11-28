@@ -257,7 +257,8 @@ export function heldUntrustedRefusal(
 ): { reason: string; policy_id: string } | null {
   const prior = existing?.grants ?? [];
   const adds = item.grants.some((g) => !prior.some((h) => sameGrant(g, h)));
-  const reclasses = existing !== undefined && existing.class !== item.class && item.grants.length > 0;
+  const reclasses =
+    existing !== undefined && existing.class !== item.class && item.grants.length > 0;
   if (!adds && !reclasses) return null;
   const seen = new Set<string>();
   const kind =

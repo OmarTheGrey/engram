@@ -140,6 +140,49 @@ describe("(a) no grant on an item that held untrusted content (finding E14-F3)",
     expect(await samReads(env)).toEqual([]);
   });
 
+  test("a promotion's new version of a once-held item takes no grant", async () => {
+    const env = await agentThenDana(
+      (held) => ({ ...held, content: "Dana's own words", version: held.version + 1 }) as MemoryItem,
+    );
+    const hr: Actor = {
+      id: "person:hr",
+      level: "person",
+      memberships: [PERSON, ROLE],
+      source: "user",
+    };
+    const promoted = await env.plane.promote(hr, id(1), ROLE, LATER, { review: true });
+    expect(promoted.event.decision).toBe("allow");
+    const made = promoted.item as MemoryItem;
+    expect(made.id).not.toBe(id(1));
+    expect(made.lineage[0]).toBe(id(1));
+    const change = await env.plane.changeGrants(
+      dana,
+      made.id,
+      { add: [{ ...toSam, class: made.class }] },
+      LATER,
+    );
+    expect(change.event).toMatchObject({ decision: "deny", policy_id: GRANT_HELD_UNTRUSTED_ID });
+  });
+
+  test("a successor naming the agent's item in its lineage takes no grant, on its first write or after", async () => {
+    const env = fresh(twin());
+    await env.plane.write(agent, note(1), AT);
+    const successor = note(2, { content: "Dana's own words", lineage: [id(1)] });
+    const first = await env.plane.write(
+      dana,
+      { ...successor, grants: [toSam] } as MemoryItem,
+      LATER,
+    );
+    expect(first.event).toMatchObject({ decision: "deny", policy_id: GRANT_HELD_UNTRUSTED_ID });
+    const plain = await env.plane.write(dana, successor, LATER);
+    expect(plain.event.decision).toBe("allow");
+    const change = await env.plane.changeGrants(dana, id(2), { add: [toSam] }, LATER);
+    expect(change.event.policy_id).toBe(GRANT_HELD_UNTRUSTED_ID);
+    // A copy under a new id with no lineage is the stated limit: it starts clean.
+    const copy = await env.plane.write(dana, note(3, { grants: [toSam] }), LATER);
+    expect(copy.event.decision).toBe("allow");
+  });
+
   test("controls: Dana's own item takes a grant; a held item may lose a grant or be rewritten without one", async () => {
     const env = fresh(twin());
     const own = await env.plane.write(dana, note(2, { content: "Dana's fact" }), AT);
@@ -259,6 +302,23 @@ describe("(c) a close keeps the item's provenance (card L6's finding)", () => {
     );
     expect(out.event).toMatchObject({ decision: "deny", policy_id: DOWNGRADE_ID });
     expect(itemById(env.db, id(1))).toMatchObject({ version: 1, valid_to: null });
+  });
+
+  test("a close the gate lands as a candidate is a new candidate at the closer's provenance", async () => {
+    const env = fresh(twin());
+    const TEAM = "team:platform";
+    const owner: Actor = { ...dana, memberships: [PERSON, TEAM] };
+    const other: Actor = { ...lee, memberships: ["person:lee", TEAM] };
+    await env.plane.write(owner, note(5, { scope: TEAM, content: "A team fact." }), AT);
+    const promoted = await env.plane.promote(other, id(5), TEAM, AT, { review: true });
+    expect(promoted.event.decision).toBe("allow");
+    const held = itemById(env.db, id(5)) as MemoryItem;
+    expect(held.status).toBe("active");
+    const out = await env.plane.write(other, close(held), LATER);
+    expect(out.event.decision).toBe("allow");
+    expect(out.item?.status).toBe("candidate");
+    expect(out.item?.provenance).toMatchObject({ kind: "user", actor: other.id });
+    expect(out.event.reason).not.toMatch(/provenance kept/);
   });
 
   test("a rewrite that changes more than valid_to takes the writer's provenance, as before", async () => {

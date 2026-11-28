@@ -127,7 +127,7 @@ describe("memory_supersede", () => {
     expect(plan.applied[0].event.id).toBe(written?.id);
     expect(result.isError).toBeFalsy();
     expect(written?.item).toMatchObject({ valid_to: LATER, version: 2, status: "active" });
-    expect(written?.item?.provenance.kind).not.toBe("model");
+    expect(written?.item?.provenance).toMatchObject({ kind: "user", actor: "person:dana" });
     expect(written?.reason).toContain("provenance kept");
   });
 
