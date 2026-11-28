@@ -4134,7 +4134,7 @@ async function trustWalk(
           if (JSON.stringify(plain) !== JSON.stringify(expected)) seen.evictedAround++;
         }
       }
-      expect(floorProblem(policy, actor, e), why(e)).toBeUndefined();
+      expect(floorProblem(policy, actor, e, before), why(e)).toBeUndefined();
       expect(
         protectionProblem(policy, actor, before, e, sweeping ? undefined : trigger),
         why(e),

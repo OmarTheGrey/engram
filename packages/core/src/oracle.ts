@@ -79,6 +79,13 @@
 // the cap as the evaluator does. `writeForbidden` applies it when its caller
 // names the landing (`at`, and the version before); a promotion's new version
 // is never named so, since decision 6 exempts it.
+//
+// Provenance across rewrites (card E2.15; a `decision` log entry records the
+// change): `effectiveKind` caps an `import` source at the least trusted of
+// `import`, the item's claim and the version before, as Plane.write records
+// it, and `floorProblem` does not judge a close (`isClose`), which keeps the
+// provenance of the version it closes. `grantChangeProblem` already forbade
+// a grant on an item that held untrusted content; the plane now refuses one.
 import type { Actor } from "./actor.ts";
 import { strictContentHash } from "./content-hash.ts";
 import type { Grant, MemoryEvent, MemoryItem, Policy } from "./schema.ts";
@@ -164,11 +171,29 @@ export function grantsAlike(a: Grant, b: Grant): boolean {
 /**
  * The provenance kind the plane evaluates: the harness's source when it sets
  * one; otherwise, when the policy's trust.unattested_floor is on (card
- * E2.11), the least trusted kind, else what the item claims.
+ * E2.11), the least trusted kind, else what the item claims. An `import`
+ * source is capped (card E2.15): the least trusted, by `TRUST`, of `import`,
+ * the kind the item claims and the kind of `before`, the version of its id
+ * before the write, when the caller names it.
  */
-export const effectiveKind = (actor: Actor, item: MemoryItem, policy?: Policy) =>
-  actor.source ??
-  (policy?.trust?.unattested_floor === "on" ? leastTrustedKind() : item.provenance.kind);
+export const effectiveKind = (
+  actor: Actor,
+  item: MemoryItem,
+  policy?: Policy,
+  before?: MemoryItem,
+): MemoryItem["provenance"]["kind"] => {
+  if (actor.source === "import") {
+    const kinds = [item.provenance.kind, ...(before ? [before.provenance.kind] : [])];
+    return kinds.reduce<MemoryItem["provenance"]["kind"]>(
+      (worst, k) => (TRUST.indexOf(k) > TRUST.indexOf(worst) ? k : worst),
+      "import",
+    );
+  }
+  return (
+    actor.source ??
+    (policy?.trust?.unattested_floor === "on" ? leastTrustedKind() : item.provenance.kind)
+  );
+};
 
 /**
  * Invariant 2: does the policy forbid `item`'s class or source in its scope,
@@ -194,7 +219,7 @@ export function writeForbidden(
   landing?: { at: string; before?: MemoryItem },
 ): boolean {
   if (!actor.memberships.some((m) => m === item.scope)) return true;
-  const kind = effectiveKind(actor, item, policy);
+  const kind = effectiveKind(actor, item, policy, landing?.before);
   const untrusted = kind === "model" || kind === "compaction" || kind === "external";
   const relearns = untrusted || kind === "tool";
   if (
@@ -214,7 +239,13 @@ export function writeForbidden(
     return true;
   const rule = policy.write.find((r) => r.scope === level(item.scope));
   if (!rule) return false;
-  return rule.forbidden_classes.includes(item.class) || !rule.allowed_sources.includes(kind);
+  // An import source's cap lowers the kind recorded, never what the rule
+  // admits: the attested `import` must be admitted too (card E2.15).
+  return (
+    rule.forbidden_classes.includes(item.class) ||
+    !rule.allowed_sources.includes(kind) ||
+    (actor.source === "import" && !rule.allowed_sources.includes("import"))
+  );
 }
 
 /**
@@ -878,7 +909,8 @@ export function narrowingProblem(
  * findings E95-1, E95-3, E95-4 and E95-6 of PR #48). `actor` is the event's
  * actor as the caller knows it (the log records only its id); `heldUntrusted`
  * says whether an earlier version of the item held untrusted content (a
- * provenance re-adoption raised).
+ * provenance re-adoption raised), or an item its lineage names did (card
+ * E2.15: a successor built on the agent's item carries its taint).
  *
  * Who: a change that widens (`grantsWiden`) is its owner's alone (the
  * version before's owner; a new item's as written, ADR 0006), by a grant
@@ -964,12 +996,20 @@ export const attestedKind = (actor: Pick<Actor, "source">): TrustKind =>
  * trust.unattested_floor, and only for writes: a promotion's kind is the
  * least trusted of its inputs (ADR 0026), and a grant change keeps the kind.
  * A withdrawal or a narrowing puts back or narrows a version judged when it
- * was made (card E2.6).
+ * was made (card E2.6). A close of `before`, the version of its id before
+ * the event, when the caller names it (`isClose`, card E2.15), keeps the
+ * provenance `before` records: the closer wrote no content.
  */
-export function floorProblem(policy: Policy, actor: Actor, e: MemoryEvent): string | undefined {
+export function floorProblem(
+  policy: Policy,
+  actor: Actor,
+  e: MemoryEvent,
+  before?: MemoryItem,
+): string | undefined {
   if (policy.trust?.unattested_floor !== "on") return undefined;
   if (e.decision !== "allow" || e.op !== "write" || !e.item) return undefined;
   if (e.policy_id === WITHDRAWN_RULE || e.policy_id === NARROWED_RULE) return undefined;
+  if (before && isClose(before, e.item)) return undefined;
   const ceiling = attestedKind(actor);
   const kind = e.item.provenance.kind;
   return trustRank(kind) < trustRank(ceiling)
@@ -1027,6 +1067,22 @@ export function protectionProblem(
     return `an eviction at ${by} by ${e.actor} removed active ${held} item ${before.id}`;
   }
   return undefined;
+}
+
+/**
+ * Is `after` a close of `before` (card E2.15, card L6's finding)? It ends
+ * the validity window earlier: `after` has a valid_to, and `before` had none
+ * or a later one (a reopen or a later end makes the item valid again, and is
+ * no close); its provenance is `before`'s, and every other field but
+ * the version and the store ref is as `before` has it, compared by the
+ * oracle's strict reading. A close keeps the item's provenance.
+ */
+export function isClose(before: MemoryItem, after: MemoryItem): boolean {
+  if (after.valid_to === null) return false;
+  if (before.valid_to !== null && compareTimestamps(after.valid_to, before.valid_to) >= 0)
+    return false;
+  const strip = ({ valid_to: _t, version: _v, store_ref: _r, ...rest }: MemoryItem) => rest;
+  return sameStrictContent(strip(before), strip(after));
 }
 
 // Consent (card E9.12; a `decision` log entry records the change): the

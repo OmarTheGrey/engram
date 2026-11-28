@@ -82,7 +82,6 @@ import {
   replayEvent,
   sameContent,
   TRUST,
-  UNTRUSTED_KINDS,
   withinValidity,
   writeForbidden,
 } from "./oracle.ts";
@@ -181,7 +180,7 @@ interface Seen {
   frozenRefusals: number;
   /** Recovered records whose grants the projection dropped and the store kept (E14-F1). */
   storeGrantsLeft: number;
-  /** The most oracle violations of finding E14-F3 one log held. */
+  /** The most oracle violations of finding E14-F3 one log held: zero since card E2.15. */
   heldUntrustedGrants: number;
   /** The most adoption passes one recovery needed until a pass appended nothing (E14-F4). */
   adoptionPasses: number;
@@ -210,8 +209,8 @@ const newSeen = (): Seen => ({
 });
 
 /** The pinned gaps the main property relaxes; `strict` judges them too. */
-type Gap = "F1" | "F3" | "F4" | "F6";
-const GAPS: readonly Gap[] = ["F1", "F3", "F4", "F6"];
+type Gap = "F1" | "F4" | "F6";
+const GAPS: readonly Gap[] = ["F1", "F4", "F6"];
 /** true for every gap, false for none, or the gaps to judge. */
 type Strict = boolean | readonly Gap[];
 const gapsOf = (strict: Strict): ReadonlySet<Gap> =>
@@ -238,8 +237,6 @@ interface Model {
    * below: finding E14-F1 (a write or grant change that added a grant,
    * killed or failing after its store write, leaves that grant in the
    * store's record for good; adoption drops it from the projection only),
-   * finding E14-F3 (the plane lets the owner grant an item that once held
-   * her agent's content, which the oracle's replay counts as a violation)
    * finding E14-F4 (recovery may need a second adoption) and finding E14-F6
    * (after the owner's crashed rewrite of an item carrying grants, a
    * co-holder's adoption denies the record and retires the owner's item for
@@ -353,57 +350,6 @@ const ADOPTED = "adopted from store ";
 const E14_F3 = "grants on an item that held untrusted content";
 
 /**
- * Whether an oracle detail is finding E14-F3 as pinned: a grant on an item
- * whose provenance was raised from an untrusted kind only by its owner's own
- * user-sourced write of that id (not an adoption, not anyone else's event),
- * or on a promotion's new version of such an item (the oracle carries the
- * taint along the promotion's lineage, as `priorVersion` does). Any other
- * route to the same message stays a violation.
- */
-function ownersLaundering(log: readonly MemoryEvent[], detail: string): boolean {
-  const m = /^\w+ event (\d+) .* on (\S+): grants on an item that held untrusted content$/.exec(
-    detail,
-  );
-  if (!m) return false;
-  const seq = Number(m[1]);
-  const before = log.filter((e) => e.seq <= seq && e.decision === "allow" && e.item);
-  // The item, and the sources its promotions were made from.
-  const chain = new Set([m[2] as string]);
-  for (let grew = true; grew; ) {
-    grew = false;
-    for (const e of before)
-      if (e.op === "promote" && chain.has(e.item?.id as string)) {
-        const source = e.item?.lineage[0];
-        if (source !== undefined && !chain.has(source)) {
-          chain.add(source);
-          grew = true;
-        }
-      }
-  }
-  const kinds = new Map<string, MemoryItem["provenance"]["kind"]>();
-  const raisers: MemoryEvent[] = [];
-  for (const e of before) {
-    const id = e.item?.id as string;
-    if (!chain.has(id)) continue;
-    const was = kinds.get(id);
-    const now = (e.item as MemoryItem).provenance.kind;
-    if (was !== undefined && UNTRUSTED_KINDS.includes(was) && !UNTRUSTED_KINDS.includes(now))
-      raisers.push(e);
-    kinds.set(id, now);
-  }
-  return (
-    raisers.length > 0 &&
-    raisers.every(
-      (r) =>
-        r.op === "write" &&
-        r.item?.provenance.kind === "user" &&
-        r.actor === r.item.owner &&
-        !r.reason.startsWith(ADOPTED),
-    )
-  );
-}
-
-/**
  * Finding E14-F6 as pinned: `held` is retired, and the last adoption of its
  * store record, by someone other than its owner, denied it under the owner
  * rule (only the owner rewrites an item carrying grants), followed by
@@ -430,10 +376,13 @@ async function judge(m: Model, r: Real, what: string, start: number, frozen: boo
 
   // Invariant 1 over every read in the log, and every grant change (the dogfood report's replay).
   const { details } = dogfoodReport(log, r.policy, DECLARED);
-  const judged = m.strict.has("F3")
-    ? details
-    : details.filter((d) => !(d.endsWith(E14_F3) && ownersLaundering(log, d)));
-  m.seen.heldUntrustedGrants = Math.max(m.seen.heldUntrustedGrants, details.length - judged.length);
+  // Finding E14-F3 is closed (card E2.15): the plane refuses such a grant
+  // (engram/grant/held-untrusted), so no detail is filtered; its counter stays.
+  const judged = details;
+  m.seen.heldUntrustedGrants = Math.max(
+    m.seen.heldUntrustedGrants,
+    details.filter((d) => d.endsWith(E14_F3)).length,
+  );
   expect(
     judged,
     at(`the oracle's replay of the log finds a violation: ${judged.join("; ")}`),
@@ -1210,6 +1159,8 @@ describe("the Plane as a state machine", () => {
           seen.grantChanges >= floor,
         `the model needs every command, crashes and reopens, erasures, offboardings run again, adoptions, denials, refusals in a frozen scope and of a co-holder, and at least ${floor} each of allowed promotions, evictions, granted reads and allowed grant changes; it saw ${JSON.stringify(seen)}`,
       ).toBe(true);
+      // Finding E14-F3's counter (card E2.15's acceptance): no log held one.
+      expect(seen.heldUntrustedGrants, "grants on an item that held untrusted content").toBe(0);
     },
     Math.max(120_000, RUNS * 200),
   );
@@ -1248,20 +1199,16 @@ describe("the Plane as a state machine", () => {
 
   // The deep run's first counterexample before the review fix pass
   // (ENGRAM_STATEFUL_RUNS=3000, seed -19116893, path "1179:0:2:1:2:2"):
-  // [twin, write(agent, 0), write(dana, 0, grant)]; today,
-  // ENGRAM_STATEFUL_STRICT=F3 (or 1) fails first at ENGRAM_STATEFUL_PATH=
-  // 12:2:1:1:1:1:5 ENGRAM_STATEFUL_REPLAY=LAAABBCAa:VF with [twin,
-  // write(agent, new person:dana #3, episodic), write(dana, new
-  // person:dana #3, grant, episodic)]. Her agent writes a person
+  // [twin, write(agent, 0), write(dana, 0, grant)]. Her agent writes a person
   // item (model content, allowed in person scope); Dana rewrites it, or saves
-  // the agent's very words again, as a user-sourced write, and the gate
-  // allows a grant on it, in that write or in a grant change after: the
-  // item's kind is now user. The oracle forbids grants on an item any allowed
-  // version of which held untrusted content (grantChangeProblem; the lead's
-  // decision of card E9.5, ADR 0021's RV4 amendment), so the dogfood report
-  // counts each as a violation; Sam reads the agent's text verbatim in the
-  // re-save. The main property filters only this route (ownersLaundering).
-  test("E14-F3: the owner grants an item that once held her agent's content, its words changed or not; the plane allows it, the oracle counts a violation", async () => {
+  // the agent's very words again, as a user-sourced write, and grants it, in
+  // that write or in a grant change after. The oracle forbids grants on an
+  // item any allowed version of which held untrusted content
+  // (grantChangeProblem; the lead's decision of card E9.5, ADR 0021's RV4
+  // amendment). Until card E2.15 the plane allowed them and the main property
+  // filtered this route; now the plane refuses each under
+  // engram/grant/held-untrusted, and nothing is filtered.
+  test("E14-F3, closed by card E2.15: the owner's grant on an item that once held her agent's content is refused, its words changed or not", async () => {
     const agentWrites = new Write({ who: "agent" });
     const cases: [string, Step[]][] = [
       [
@@ -1295,89 +1242,17 @@ describe("the Plane as a state machine", () => {
       ],
     ];
     for (const [what, cmds] of cases) {
-      await expect(runModel("twin", cmds, newSeen(), undefined, ["F3"]), what).rejects.toThrow(
-        /grants on an item that held untrusted content/,
-      );
-      // The grant is honoured: Sam reads the item.
+      // Every check passes, the oracle's replay included, and Sam reads nothing.
       const seen = newSeen();
-      await runModel("twin", [...cmds, new Read("sam")], seen);
-      expect(seen.grantedReads, what).toBe(1);
-      expect(seen.heldUntrustedGrants, what).toBe(1);
+      await runModel("twin", [...cmds, new Read("sam")], seen, undefined, true);
+      expect(seen.grantedReads, what).toBe(0);
+      expect(seen.heldUntrustedGrants, what).toBe(0);
+      expect(seen.refusals["write engram/grant/held-untrusted"] ?? 0, what).toBe(
+        what === "a rewrite carrying the grant" ? 1 : 0,
+      );
+      if (what !== "a rewrite carrying the grant")
+        expect(seen.refusals["update engram/grant/held-untrusted"] ?? 0, what).toBe(1);
     }
-    // The re-save: what Sam reads is the agent's text, word for word.
-    const real = system(twin());
-    const m: Model = {
-      alive: true,
-      at: START,
-      crashed: false,
-      recovered: false,
-      strict: new Set(),
-      tokens: new Map(),
-      next: 0,
-      seen: newSeen(),
-    };
-    const resave = cases[3]?.[1] as Step[];
-    await fc.asyncModelRun(() => ({ model: m, real }), resave);
-    const agentText = allEvents(real.base).find((e) => e.op === "write")?.item?.content;
-    const read = await real.handle.plane.read(SAM, { at: m.at });
-    expect(read.items.map((i) => i.content)).toEqual([agentText]);
-    expect(read.items[0]?.provenance.kind).toBe("user");
-    real.base.close();
-  });
-
-  test("E14-F3's relaxation is narrow: a grant reached any other way still fails the model", () => {
-    const log = (raiser: Partial<MemoryEvent>): MemoryEvent[] => {
-      const base = {
-        ts: START,
-        item_id: itemId(1),
-        scope_from: null,
-        scope_to: PERSON,
-        decision: "allow",
-        schema_version: 1,
-      };
-      const item = (kind: MemoryItem["provenance"]["kind"]) =>
-        ({
-          id: itemId(1),
-          owner: DANA.id,
-          provenance: { kind },
-        }) as MemoryItem;
-      return [
-        {
-          ...base,
-          id: "e0",
-          seq: 0,
-          op: "write",
-          actor: DANA.id,
-          reason: "x",
-          policy_id: "p",
-          item: item("model"),
-        },
-        {
-          ...base,
-          id: "e1",
-          seq: 1,
-          op: "write",
-          actor: DANA.id,
-          reason: "x",
-          policy_id: "p",
-          item: item("user"),
-          ...raiser,
-        },
-      ] as MemoryEvent[];
-    };
-    const detail = `write event 1 at ${START} by person:dana (p) on ${itemId(1)}: ${E14_F3}`;
-    expect(ownersLaundering(log({}), detail)).toBe(true);
-    expect(ownersLaundering(log({ actor: LEE.id }), detail)).toBe(false);
-    expect(ownersLaundering(log({ reason: `${ADOPTED}fake: x` }), detail)).toBe(false);
-    expect(ownersLaundering(log({ op: "update" }), detail)).toBe(false);
-    expect(
-      ownersLaundering(
-        log({
-          item: { id: itemId(1), owner: DANA.id, provenance: { kind: "import" } } as MemoryItem,
-        }),
-        detail,
-      ),
-    ).toBe(false);
   });
 
   // Today ENGRAM_STATEFUL_STRICT=F4 (2,000 runs) fails first at

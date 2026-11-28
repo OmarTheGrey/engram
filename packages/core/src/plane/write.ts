@@ -47,6 +47,7 @@ import { leastTrusted } from "../policy/promotion.ts";
 import { ITEM_TTL_ID } from "../policy/retention.ts";
 import { unattestedFloor } from "../policy/trust.ts";
 import { Id, type MemoryEvent, MemoryItem, type Policy, Scope } from "../schema.ts";
+import { compareTimestamps } from "../time.ts";
 import {
   type Basis,
   canonical,
@@ -140,6 +141,7 @@ export function withPlaneProvenance(
   actor: Actor,
   item: MemoryItem,
   policy?: Policy,
+  existing?: MemoryItem,
 ): [MemoryItem, string] {
   if (!actor.source)
     return (
@@ -148,11 +150,131 @@ export function withPlaneProvenance(
         "provenance as claimed by the caller",
       ]
     );
+  // The import cap (card E2.15, card E9.8's finding): an `import`-sourced
+  // write records the least trusted of the kind the item claims, the kind
+  // the plane holds for its id and `import`, so a credential held at
+  // `import` never raises a row, or an agent's item, above what it claims.
+  if (actor.source === "import") {
+    const kind = leastTrusted([
+      item.provenance.kind,
+      ...(existing ? [existing.provenance.kind] : []),
+      "import",
+    ]);
+    if (kind !== "import") {
+      const provenance = { ...item.provenance, kind, actor: actor.id };
+      return [
+        { ...item, provenance } as MemoryItem,
+        `provenance set by the plane: source import, capped at kind ${kind}, the least trusted of the item's claim${existing ? ", the plane's item of that id" : ""} and import; actor ${actor.id}`,
+      ];
+    }
+  }
   const provenance = { ...item.provenance, kind: actor.source, actor: actor.id };
   return [
     { ...item, provenance } as MemoryItem,
     `provenance set by the plane: source ${actor.source}, actor ${actor.id}`,
   ];
+}
+
+/**
+ * A close (card E2.15, card L6's finding): a rewrite of `existing` that
+ * ends its validity window earlier (a valid_to where it had none, or one
+ * before the one it had) and changes nothing else but the version, the store
+ * ref and the provenance the caller sends. A reopen, or any later end, makes
+ * the item valid again where it was not: it is recorded at the writer's own
+ * provenance, as any rewrite (the orchestrator's decision on review finding 7). It changes no content, so the item keeps
+ * the provenance it has: who the content came from stays as it was, and the
+ * closer is the event's actor. Returns the item to record and the note for
+ * the event's reason, or null when `input` is not a close or the plane's
+ * provenance (`recorded`) already equals the item's.
+ */
+export function keptOnClose(
+  input: MemoryItem,
+  recorded: MemoryItem,
+  existing: MemoryItem | undefined,
+): [MemoryItem, string] | null {
+  if (!existing || input.valid_to === null) return null;
+  if (existing.valid_to !== null && compareTimestamps(input.valid_to, existing.valid_to) >= 0)
+    return null;
+  const strip = ({
+    valid_to: _t,
+    version: _v,
+    store_ref: _r,
+    provenance: _p,
+    ...rest
+  }: MemoryItem) => rest;
+  if (canonical(strip(input)) !== canonical(strip(existing))) return null;
+  if (canonical(recorded.provenance) === canonical(existing.provenance)) return null;
+  const p = existing.provenance;
+  return [
+    { ...recorded, provenance: p } as MemoryItem,
+    `provenance kept as item ${existing.id} holds it (kind ${p.kind}, actor ${p.actor}): a close changes only valid_to, not who the content came from; the gate judged the close at the closer's own provenance, ${recorded.provenance.kind} by ${recorded.provenance.actor}`,
+  ];
+}
+
+/** The rule of a grant refused on an item that held untrusted content (card E2.15, finding E14-F3). */
+export const GRANT_HELD_UNTRUSTED_ID = "engram/grant/held-untrusted";
+
+/** The kinds that never carry a grant (policy/evaluate.ts, grantProblem; ADR 0021, decision D4). */
+const UNTRUSTED_KINDS: ReadonlySet<Kind> = new Set(["model", "compaction", "external"]);
+
+/**
+ * The untrusted kind an allowed version of item `id` held, or of any item
+ * the lineage of one of its versions names, followed transitively (a
+ * promotion's source and a supersession's predecessor alike), or null: as
+ * the oracle's replay carries the taint (dogfood.ts). An id never written
+ * holds nothing of its own.
+ */
+export function heldUntrusted(db: Db, id: string, seen: Set<string> = new Set()): Kind | null {
+  if (seen.has(id)) return null;
+  seen.add(id);
+  const rows = db
+    .prepare("SELECT body FROM events WHERE item_id = ? AND decision = 'allow' ORDER BY seq")
+    .all(id);
+  const named = new Set<string>();
+  for (const row of rows) {
+    const it = (JSON.parse(String(row.body)) as MemoryEvent).item;
+    if (!it || it.id !== id) continue;
+    if (UNTRUSTED_KINDS.has(it.provenance.kind)) return it.provenance.kind;
+    for (const l of it.lineage) named.add(l);
+  }
+  for (const l of named) {
+    const up = heldUntrusted(db, l, seen);
+    if (up) return up;
+  }
+  return null;
+}
+
+/**
+ * Why the plane refuses the grants of `item` (finding E14-F3, ADR 0021's
+ * decision D4): it adds a grant `existing` (the projected version, none for
+ * a new item) lacks, or changes its class while carrying grants, and an
+ * allowed version of the item, or of an item its lineage names (now or in an
+ * earlier version), held model, compaction or external content. A rewrite
+ * in the owner's own words, the agent's words saved again, or a successor
+ * superseding the agent's item makes the item user-sourced; a grant on it
+ * would still hand the agent's words, or what was built on them, to the
+ * grantee as the owner's consent. The refusal holds for the id for good, and
+ * nothing overrides it; a copy under a new id with no lineage starts clean.
+ */
+export function heldUntrustedRefusal(
+  db: Db,
+  existing: MemoryItem | undefined,
+  item: Pick<MemoryItem, "id" | "class" | "grants" | "lineage">,
+): { reason: string; policy_id: string } | null {
+  const prior = existing?.grants ?? [];
+  const adds = item.grants.some((g) => !prior.some((h) => sameGrant(g, h)));
+  const reclasses =
+    existing !== undefined && existing.class !== item.class && item.grants.length > 0;
+  if (!adds && !reclasses) return null;
+  const seen = new Set<string>();
+  const kind =
+    (existing ? heldUntrusted(db, existing.id, seen) : null) ??
+    item.lineage.reduce<Kind | null>((k, l) => k ?? heldUntrusted(db, l, seen), null);
+  if (kind === null) return null;
+  return {
+    reason: `item ${item.id}, an earlier version of it, or an item its lineage names held ${kind} content: no grant is added to an item that ever held model, compaction or external content, or that was built on one, since a grant is its owner's consent to what it says (ADR 0021, decision D4; finding E14-F3); write the memory as a new item, with no lineage to that content, instead`,
+    policy_id: GRANT_HELD_UNTRUSTED_ID,
+  };
 }
 
 /**
@@ -432,31 +554,57 @@ function decideWrite(
   // Adoption records the store's record without raising its trust or
   // widening its grants (card RV4); every other write takes the plane's
   // provenance from its harness-set source.
-  const [item, provenanceNote] = adopting
+  const capped = adopting
     ? adoptedItem(actor, parsed.data, existing, sameContent(parsed.data))
-    : withPlaneProvenance(actor, parsed.data, deps.policy);
-  const decision = evaluateWrite(
-    deps.policy,
-    actor,
-    item,
-    existing,
-    retiredContent(deps.db, item.scope),
-    at,
-  );
+    : withPlaneProvenance(actor, parsed.data, deps.policy, existing);
+  const retired = retiredContent(deps.db, parsed.data.scope);
+  let [item, provenanceNote] = capped;
+  let decision = evaluateWrite(deps.policy, actor, item, existing, retired, at);
+  // The import cap only lowers the kind recorded (card E2.15): a write the
+  // gate refuses at the attested `import` stays refused, so a rule that
+  // admits the lower kind and not `import` admits nothing more.
+  if (
+    !adopting &&
+    actor.source === "import" &&
+    item.provenance.kind !== "import" &&
+    decision.decision === "allow"
+  ) {
+    const attested: MemoryItem = {
+      ...parsed.data,
+      provenance: { ...parsed.data.provenance, kind: "import", actor: actor.id },
+    } as MemoryItem;
+    const plain = evaluateWrite(deps.policy, actor, attested, existing, retired, at);
+    if (plain.decision === "deny") {
+      item = attested;
+      provenanceNote = `provenance set by the plane: source import, actor ${actor.id}`;
+      decision = plain;
+    }
+  }
   if (decision.decision === "allow") {
     // A landing that trust.protect_trusted keeps from evicting a more trusted
     // item is refused too (card E2.11; plane/retention.ts budgetRefusal).
+    // Adoption keeps only grants the plane holds (adoptedItem), so it adds none.
     const refused =
       planeRefusal(deps.db, actor, item, existing, adopting) ??
+      (adopting ? null : heldUntrustedRefusal(deps.db, existing, item)) ??
       budgetRefusal(deps, actor, item, decision.status ?? item.status, at);
     if (refused) return { kind: "refused", item, ...refused, provenanceNote };
   }
+  // A close keeps the item's provenance (card E2.15); the gate above judged
+  // it at the closer's own, so no trust rule is relaxed by it.
+  // A close the gate lands with another status (a review rule's candidate,
+  // an injection screen's hold) is a new candidate, recorded at the
+  // closer's own provenance, as the oracle reads it (isClose).
+  const kept =
+    !adopting && decision.decision === "allow" && decision.status === existing?.status
+      ? keptOnClose(parsed.data, item, existing)
+      : null;
   const scopes = [...new Set([item.scope, ...(existing ? [existing.scope] : [])])];
   return {
     kind: "evaluated",
-    item,
+    item: kept ? kept[0] : item,
     decision,
-    provenanceNote,
+    provenanceNote: kept ? kept[1] : provenanceNote,
     basis: { head, items: [item.id], scopes },
     isNew: existing === undefined,
   };

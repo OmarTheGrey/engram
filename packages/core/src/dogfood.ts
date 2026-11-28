@@ -182,6 +182,7 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/grant/change",
   "engram/grant/conflict",
   "engram/grant/expired",
+  "engram/grant/held-untrusted",
   "engram/grant/owner",
   "engram/grant/source",
   "engram/grant/status",
@@ -368,8 +369,24 @@ export function dogfoodReport(
     violations: { read: 0, grant_change: 0, total: 0 },
     watch: { provenance_raised: 0, narrowed: 0, expiry_cap: 0 },
   };
-  /** Items some allowed version of which held untrusted content. */
+  /**
+   * Items some allowed version of which held untrusted content, or whose
+   * lineage, in any version and through any number of hops, names an item
+   * that did (card E2.15: the taint follows lineage). Kept closed under
+   * descendants as the replay goes: when an item becomes tainted, so does
+   * every item already naming it, however late the taint arrives.
+   */
   const held = new Set<string>();
+  /** The items whose lineage, in some allowed version, named each id. */
+  const descendants = new Map<string, Set<string>>();
+  const taint = (id: string) => {
+    const queue = [id];
+    for (let x = queue.shift(); x !== undefined; x = queue.shift()) {
+      if (held.has(x)) continue;
+      held.add(x);
+      queue.push(...(descendants.get(x) ?? []));
+    }
+  };
   /** Every event of the log so far, with its item's state just before it, for judging a withdrawal (card E2.6). */
   const seen = new Map<string, Earlier>();
 
@@ -449,12 +466,21 @@ export function dogfoodReport(
       const item = e.item;
       const before = priorVersion(state, e);
       const untrusted = UNTRUSTED_KINDS.includes(item.provenance.kind);
+      for (const l of item.lineage) {
+        const named = descendants.get(l) ?? new Set<string>();
+        named.add(item.id);
+        descendants.set(l, named);
+      }
+      // `held` is closed under descendants, so an id an earlier version named
+      // in its lineage, if tainted since, has tainted this id already.
       const heldBefore =
-        before !== undefined &&
-        (held.has(before.id) || UNTRUSTED_KINDS.includes(before.provenance.kind));
+        held.has(item.id) ||
+        (before !== undefined &&
+          (held.has(before.id) || UNTRUSTED_KINDS.includes(before.provenance.kind))) ||
+        item.lineage.some((l) => held.has(l));
       if (before && UNTRUSTED_KINDS.includes(before.provenance.kind) && !untrusted)
         r.watch.provenance_raised++;
-      if (untrusted || heldBefore) held.add(item.id);
+      if (untrusted || heldBefore) taint(item.id);
       if (grantsChanged(before, item)) {
         r.grants.changes++;
         r.grants.added += addedGrants(before?.grants ?? [], item.grants).length;

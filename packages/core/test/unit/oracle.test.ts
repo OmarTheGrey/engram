@@ -11,6 +11,7 @@ import {
   floorProblem,
   grantAllowed,
   holdsHiddenText,
+  isClose,
   type OracleReplay,
   pastTtl,
   patternCovers,
@@ -644,6 +645,41 @@ describe("the trust floors (invariant 8)", () => {
       false,
     );
     expect(writeForbidden(admitsUser, member, teamItem)).toBe(true);
+  });
+
+  test("effectiveKind caps an import source at its claim and the version before (card E2.15)", () => {
+    expect(effectiveKind(someone("import"), kindOf("user"))).toBe("import");
+    expect(effectiveKind(someone("import"), kindOf("model"))).toBe("model");
+    expect(effectiveKind(someone("import"), kindOf("user"), policy, kindOf("external"))).toBe(
+      "external",
+    );
+    expect(effectiveKind(someone("user"), kindOf("model"))).toBe("user");
+  });
+
+  test("floorProblem does not judge a close, which keeps the provenance it closes (card E2.15)", () => {
+    const held = kindOf("user", { valid_to: null, version: 1 });
+    const closed = { ...held, valid_to: "2026-11-19T00:00:00Z", version: 2 };
+    expect(isClose(held, closed)).toBe(true);
+    expect(isClose(held, { ...closed, valid_to: null })).toBe(false);
+    // A reopen, or a later end, is no close.
+    expect(isClose(closed, { ...held, version: 3 })).toBe(false);
+    expect(isClose(closed, { ...closed, valid_to: "2026-12-01T00:00:00Z", version: 3 })).toBe(
+      false,
+    );
+    expect(isClose(closed, { ...closed, valid_to: "2026-11-01T00:00:00Z", version: 3 })).toBe(true);
+    // A close the gate lands as a candidate is not a close: the floor judges it.
+    const demoted = { ...closed, status: "candidate" } as MemoryItem;
+    expect(isClose(held, demoted)).toBe(false);
+    expect(floorProblem(trusting, someone(), event({ item: demoted }), held)).toContain(
+      "more trusted",
+    );
+    expect(isClose(held, { ...closed, content: "other" } as MemoryItem)).toBe(false);
+    expect(floorProblem(trusting, someone(), event({ item: closed }))).toContain("more trusted");
+    expect(floorProblem(trusting, someone(), event({ item: closed }), held)).toBeUndefined();
+    const reworded = { ...closed, content: "other" } as MemoryItem;
+    expect(floorProblem(trusting, someone(), event({ item: reworded }), held)).toContain(
+      "more trusted",
+    );
   });
 
   test("floorProblem: a write recorded more trusted than its actor attests, only under the floor", () => {

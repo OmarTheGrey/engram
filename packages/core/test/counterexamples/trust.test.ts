@@ -123,6 +123,14 @@ async function withVictim(
   return { ...planeOf, stored: first.item as MemoryItem };
 }
 
+/**
+ * The kind a co-member's rewrite records over a `victim` item: the writer's,
+ * except that an `import` source is capped at the victim's when that is less
+ * trusted (card E2.15, the import cap).
+ */
+const recorded = (writer: Kind, victim: Kind): Kind =>
+  writer === "import" && lessTrusted(victim, "import") ? victim : writer;
+
 /** A rewrite of `stored`: the same id and owner, the next version, `change` applied. */
 const rewriteOf = (stored: MemoryItem, change: Partial<MemoryItem>): MemoryItem =>
   ({ ...stored, version: stored.version + 1, store_ref: null, ...change }) as MemoryItem;
@@ -155,7 +163,10 @@ describe("GH-38 lattice: a co-member who is not the owner, writer kind by victim
       const after = itemById(db, id(1));
       expect(after?.status).toBe("active");
       expect(after?.content).toBe("rewritten by a co-member");
-      expect(after?.provenance).toMatchObject({ kind: writer, actor: "agent:helper" });
+      expect(after?.provenance).toMatchObject({
+        kind: recorded(writer, victim),
+        actor: "agent:helper",
+      });
       expect(after?.owner).toBe(SCOPE);
     });
 
@@ -170,7 +181,7 @@ describe("GH-38 lattice: a co-member who is not the owner, writer kind by victim
       expect(result.event.policy_id).toBe("trust/write/person");
       const after = itemById(db, id(1));
       expect(after?.status).toBe("retired");
-      expect(after?.provenance.kind).toBe(writer);
+      expect(after?.provenance.kind).toBe(recorded(writer, victim));
       const read = await plane.read(owner(), { text: "fact", at: LATER });
       expect(read.items.map((i) => i.id)).not.toContain(id(1));
     });
@@ -719,7 +730,7 @@ describe("E2.11 the lattice under the trust options: a less trusted co-member ch
       );
       if (!gap) {
         expect(result.event.decision).toBe("allow");
-        expect(itemById(db, id(1))?.provenance.kind).toBe(writer);
+        expect(itemById(db, id(1))?.provenance.kind).toBe(recorded(writer, victim));
         return;
       }
       expect(result.event.decision).toBe("deny");
