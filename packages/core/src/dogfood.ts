@@ -349,8 +349,13 @@ export function dogfoodReport(
     violations: { read: 0, grant_change: 0, total: 0 },
     watch: { provenance_raised: 0, narrowed: 0, expiry_cap: 0 },
   };
-  /** Items some allowed version of which held untrusted content. */
+  /**
+   * Items some allowed version of which held untrusted content, or named in
+   * its lineage an item that did (card E2.15: the taint follows lineage).
+   */
   const held = new Set<string>();
+  /** Every id the lineage of any allowed version of an item named, by item id. */
+  const named = new Map<string, Set<string>>();
   /** Every event of the log so far, with its item's state just before it, for judging a withdrawal (card E2.6). */
   const seen = new Map<string, Earlier>();
 
@@ -428,9 +433,13 @@ export function dogfoodReport(
       const item = e.item;
       const before = priorVersion(state, e);
       const untrusted = UNTRUSTED_KINDS.includes(item.provenance.kind);
+      const lineage = named.get(item.id) ?? new Set<string>();
+      for (const l of item.lineage) lineage.add(l);
+      named.set(item.id, lineage);
       const heldBefore =
-        before !== undefined &&
-        (held.has(before.id) || UNTRUSTED_KINDS.includes(before.provenance.kind));
+        (before !== undefined &&
+          (held.has(before.id) || UNTRUSTED_KINDS.includes(before.provenance.kind))) ||
+        [...lineage].some((l) => held.has(l));
       if (before && UNTRUSTED_KINDS.includes(before.provenance.kind) && !untrusted)
         r.watch.provenance_raised++;
       if (untrusted || heldBefore) held.add(item.id);

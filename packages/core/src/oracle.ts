@@ -808,7 +808,8 @@ export function narrowingProblem(
  * findings E95-1, E95-3, E95-4 and E95-6 of PR #48). `actor` is the event's
  * actor as the caller knows it (the log records only its id); `heldUntrusted`
  * says whether an earlier version of the item held untrusted content (a
- * provenance re-adoption raised).
+ * provenance re-adoption raised), or an item its lineage names did (card
+ * E2.15: a successor built on the agent's item carries its taint).
  *
  * Who: a change that widens (`grantsWiden`) is its owner's alone (the
  * version before's owner; a new item's as written, ADR 0006), by a grant
