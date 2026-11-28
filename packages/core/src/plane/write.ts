@@ -47,6 +47,7 @@ import { leastTrusted } from "../policy/promotion.ts";
 import { ITEM_TTL_ID } from "../policy/retention.ts";
 import { unattestedFloor } from "../policy/trust.ts";
 import { Id, type MemoryEvent, MemoryItem, type Policy, Scope } from "../schema.ts";
+import { compareTimestamps } from "../time.ts";
 import {
   type Basis,
   canonical,
@@ -176,8 +177,11 @@ export function withPlaneProvenance(
 
 /**
  * A close (card E2.15, card L6's finding): a rewrite of `existing` that
- * changes its valid_to and nothing else but the version, the store ref and
- * the provenance the caller sends. It changes no content, so the item keeps
+ * ends its validity window earlier (a valid_to where it had none, or one
+ * before the one it had) and changes nothing else but the version, the store
+ * ref and the provenance the caller sends. A reopen, or any later end, makes
+ * the item valid again where it was not: it is recorded at the writer's own
+ * provenance, as any rewrite (the orchestrator's decision on review finding 7). It changes no content, so the item keeps
  * the provenance it has: who the content came from stays as it was, and the
  * closer is the event's actor. Returns the item to record and the note for
  * the event's reason, or null when `input` is not a close or the plane's
@@ -188,7 +192,9 @@ export function keptOnClose(
   recorded: MemoryItem,
   existing: MemoryItem | undefined,
 ): [MemoryItem, string] | null {
-  if (!existing || input.valid_to === existing.valid_to) return null;
+  if (!existing || input.valid_to === null) return null;
+  if (existing.valid_to !== null && compareTimestamps(input.valid_to, existing.valid_to) >= 0)
+    return null;
   const strip = ({
     valid_to: _t,
     version: _v,

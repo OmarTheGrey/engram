@@ -661,6 +661,12 @@ describe("the trust floors (invariant 8)", () => {
     const closed = { ...held, valid_to: "2026-11-19T00:00:00Z", version: 2 };
     expect(isClose(held, closed)).toBe(true);
     expect(isClose(held, { ...closed, valid_to: null })).toBe(false);
+    // A reopen, or a later end, is no close.
+    expect(isClose(closed, { ...held, version: 3 })).toBe(false);
+    expect(isClose(closed, { ...closed, valid_to: "2026-12-01T00:00:00Z", version: 3 })).toBe(
+      false,
+    );
+    expect(isClose(closed, { ...closed, valid_to: "2026-11-01T00:00:00Z", version: 3 })).toBe(true);
     // A close the gate lands as a candidate is not a close: the floor judges it.
     const demoted = { ...closed, status: "candidate" } as MemoryItem;
     expect(isClose(held, demoted)).toBe(false);

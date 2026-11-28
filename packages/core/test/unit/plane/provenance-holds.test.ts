@@ -321,6 +321,26 @@ describe("(c) a close keeps the item's provenance (card L6's finding)", () => {
     expect(out.event.reason).not.toMatch(/provenance kept/);
   });
 
+  test("an agent's reopen of a person's closed fact is recorded at the agent's kind", async () => {
+    const env = fresh(twin());
+    await env.plane.write(dana, note(1, { content: "Dana's fact" }), AT);
+    await env.plane.write(dana, close(itemById(env.db, id(1)) as MemoryItem), AT);
+    const closed = itemById(env.db, id(1)) as MemoryItem;
+    expect(closed).toMatchObject({ valid_to: END, provenance: { kind: "user" } });
+    const reopened = { ...closed, valid_to: null, version: closed.version + 1, store_ref: null };
+    const out = await env.plane.write(agent, reopened as MemoryItem, LATER);
+    expect(out.event.decision).toBe("allow");
+    expect(out.item?.provenance.kind).toBe("model");
+    expect(out.event.reason).not.toMatch(/provenance kept/);
+    // So is a later end of a closed fact: it makes the item valid again where it was not.
+    await env.plane.write(dana, note(2, { content: "Dana's other fact" }), AT);
+    await env.plane.write(dana, close(itemById(env.db, id(2)) as MemoryItem), AT);
+    const two = itemById(env.db, id(2)) as MemoryItem;
+    const later = { ...two, valid_to: "2026-11-20T00:00:00Z", version: two.version + 1 };
+    const extended = await env.plane.write(agent, later as MemoryItem, LATER);
+    expect(extended.item?.provenance.kind).toBe("model");
+  });
+
   test("a rewrite that changes more than valid_to takes the writer's provenance, as before", async () => {
     const env = fresh(twin());
     await env.plane.write(dana, note(1, { content: "Dana's fact" }), AT);

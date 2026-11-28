@@ -1070,13 +1070,17 @@ export function protectionProblem(
 }
 
 /**
- * Is `after` a close of `before` (card E2.15, card L6's finding)? Its
- * valid_to differs, its provenance is `before`'s, and every other field but
+ * Is `after` a close of `before` (card E2.15, card L6's finding)? It ends
+ * the validity window earlier: `after` has a valid_to, and `before` had none
+ * or a later one (a reopen or a later end makes the item valid again, and is
+ * no close); its provenance is `before`'s, and every other field but
  * the version and the store ref is as `before` has it, compared by the
  * oracle's strict reading. A close keeps the item's provenance.
  */
 export function isClose(before: MemoryItem, after: MemoryItem): boolean {
-  if (before.valid_to === after.valid_to) return false;
+  if (after.valid_to === null) return false;
+  if (before.valid_to !== null && compareTimestamps(after.valid_to, before.valid_to) >= 0)
+    return false;
   const strip = ({ valid_to: _t, version: _v, store_ref: _r, ...rest }: MemoryItem) => rest;
   return sameStrictContent(strip(before), strip(after));
 }
