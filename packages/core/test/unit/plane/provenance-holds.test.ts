@@ -101,7 +101,7 @@ describe("(a) no grant on an item that held untrusted content (finding E14-F3)",
     // checkWrite reports the same decision, appending nothing.
     const held = itemById(env.db, id(1)) as MemoryItem;
     const before = allEvents(env.db).length;
-    const check = env.plane.checkWrite(
+    const check = await env.plane.checkWrite(
       dana,
       { ...held, content: "Dana's own words", grants: [toSam], version: 2 },
       LATER,

@@ -46,7 +46,7 @@ import {
   staleness,
 } from "./commit.ts";
 import { inWriteQueue } from "./queue.ts";
-import { refProblem } from "./write.ts";
+import { heldUntrustedRefusal, refProblem } from "./write.ts";
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -103,6 +103,9 @@ async function decideAndCommit(
   if (d.decision === "deny" || d.grants === null || !item) return refuse(d.reason, d.policy_id);
   // Only a member who may read the item gets here, so the reason may name its scope.
   if (erasureOpen(db, item.scope)) return refuse(erasingReason(item.scope), ERASING_ID);
+  // No grant added to an item that held untrusted content (card E2.15, finding E14-F3).
+  const held = heldUntrustedRefusal(db, item, d.grants);
+  if (held) return refuse(held.reason, held.policy_id);
   const decided = { ...basis, scopes: [item.scope] };
 
   const next = {
