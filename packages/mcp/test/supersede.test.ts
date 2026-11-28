@@ -121,13 +121,14 @@ describe("memory_supersede", () => {
     expect(plan.applied).toHaveLength(1);
     const written = ws.workspace.plane.events().at(-1);
     expect(written).toMatchObject({ op: "write", item_id: OLD, actor: "person:dana" });
-    // Medium lets a model-sourced write into the actor's own person scope;
-    // the item's provenance is the writer's, as for any rewrite (decision D4).
+    // Medium lets a model-sourced write into the actor's own person scope; a
+    // close keeps the item's provenance (card E2.15), the closer is the actor.
     expect(written?.decision).toBe("allow");
     expect(plan.applied[0].event.id).toBe(written?.id);
     expect(result.isError).toBeFalsy();
     expect(written?.item).toMatchObject({ valid_to: LATER, version: 2, status: "active" });
-    expect(written?.item?.provenance).toMatchObject({ kind: "model", actor: "person:dana" });
+    expect(written?.item?.provenance.kind).not.toBe("model");
+    expect(written?.reason).toContain("provenance kept");
   });
 
   it("an item the launch actor cannot read is unknown_id, a tool error", async () => {
@@ -292,12 +293,12 @@ describe("memory_supersede under the trust floors (L6-4)", () => {
     });
   });
 
-  it("on medium, the agent's close is allowed and the fact becomes model-written", async () => {
+  it("on medium, the agent's close is allowed and the fact keeps its provenance (card E2.15)", async () => {
     const { result, event, workspace } = await agentClose("medium");
     expect(result.isError).toBeFalsy();
     expect(event).toMatchObject({ op: "write", item_id: id(1), decision: "allow" });
     expect(itemById(workspace.deps.db, id(1))?.provenance).toMatchObject({
-      kind: "model",
+      kind: "user",
       actor: "person:dana",
     });
   });
