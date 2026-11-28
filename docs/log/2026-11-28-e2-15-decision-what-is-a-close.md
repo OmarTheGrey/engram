@@ -11,10 +11,10 @@ evidence:
 supersedes: none
 ---
 
-**What.** A close is a rewrite whose valid_to differs and whose every other field but version, store_ref and the claimed provenance equals the projected item; the gate judges it at the closer's own provenance, and only the recorded item keeps the old one.
+**What.** A close is a rewrite that ends the validity window earlier (a valid_to where there was none, or an earlier one), lands at the item's own status and changes nothing else but version, store_ref and the claimed provenance; the gate judges it at the closer's provenance, and only the recorded item keeps the old one.
 
-**Why.** Judging at the kept provenance would let a model close pass a rule, or `trust.protect_trusted`, that refuses the model; a re-save with the same valid_to is left out, since that is finding E14-F3's route, not a close.
+**Why.** Judging at the kept provenance would let a model close pass a rule, or `trust.protect_trusted`, that refuses the model; a re-save is finding E14-F3's route, not a close.
 
-**Result.** Under protect_trusted a model close of a user item is still refused under `engram/write/downgrade`; a reopen (valid_to set back to null) also keeps provenance, as it changes no content either.
+**Result.** Under protect_trusted a model close of a user item is still refused (`engram/write/downgrade`). A reopen, or a later end, makes the item valid again and is recorded at the writer's provenance (the orchestrator's decision on review finding 7): an agent's reopen of Dana's fact is recorded model; the old rule fails that test.
 
-**Consequence.** A close's budget trigger kind is the kept kind; a close changes no count, so no eviction follows from it.
+**Consequence.** A close changes no count, so no eviction follows from it.
