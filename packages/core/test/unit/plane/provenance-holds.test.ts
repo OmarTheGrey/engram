@@ -63,7 +63,7 @@ const note = (n: number, over: Partial<MemoryItem> = {}) =>
     },
     valid_from: "2026-11-01T00:00:00Z",
     ...over,
-  });
+  } as Partial<MemoryItem>);
 
 /** Dana's person item 1, written by her agent, then rewritten by Dana as `rewrite` gives it. */
 async function agentThenDana(rewrite: (agents: MemoryItem) => MemoryItem) {
@@ -81,12 +81,15 @@ const samReads = async (env: ReturnType<typeof fresh>) =>
 
 describe("(a) no grant on an item that held untrusted content (finding E14-F3)", () => {
   test("a rewrite in Dana's own words carrying a grant is refused, one deny event with its reason", async () => {
-    const env = await agentThenDana((held) => ({
-      ...held,
-      content: "Dana's own words",
-      grants: [toSam],
-      version: held.version + 1,
-    }));
+    const env = await agentThenDana(
+      (held) =>
+        ({
+          ...held,
+          content: "Dana's own words",
+          grants: [toSam],
+          version: held.version + 1,
+        }) as MemoryItem,
+    );
     expect(env.again.event).toMatchObject({
       op: "write",
       decision: "deny",
@@ -103,7 +106,7 @@ describe("(a) no grant on an item that held untrusted content (finding E14-F3)",
     const before = allEvents(env.db).length;
     const check = await env.plane.checkWrite(
       dana,
-      { ...held, content: "Dana's own words", grants: [toSam], version: 2 },
+      { ...held, content: "Dana's own words", grants: [toSam], version: 2 } as MemoryItem,
       LATER,
     );
     expect(check).toMatchObject({ decision: "deny", policy_id: GRANT_HELD_UNTRUSTED_ID });
@@ -111,11 +114,14 @@ describe("(a) no grant on an item that held untrusted content (finding E14-F3)",
   });
 
   test("a rewrite, then a grant change: the rewrite lands, the grant change is refused", async () => {
-    const env = await agentThenDana((held) => ({
-      ...held,
-      content: "Dana's own words",
-      version: held.version + 1,
-    }));
+    const env = await agentThenDana(
+      (held) =>
+        ({
+          ...held,
+          content: "Dana's own words",
+          version: held.version + 1,
+        }) as MemoryItem,
+    );
     expect(env.again.event.decision).toBe("allow");
     expect(env.again.item?.provenance.kind).toBe("user");
     const change = await env.plane.changeGrants(dana, id(1), { add: [toSam] }, LATER);
@@ -150,7 +156,7 @@ describe("(a) no grant on an item that held untrusted content (finding E14-F3)",
     const held = itemById(env.db, id(1)) as MemoryItem;
     const rewritten = await env.plane.write(
       dana,
-      { ...held, content: "Dana's own words", version: 2 },
+      { ...held, content: "Dana's own words", version: 2 } as MemoryItem,
       LATER,
     );
     expect(rewritten.event.decision).toBe("allow");
@@ -261,7 +267,7 @@ describe("(c) a close keeps the item's provenance (card L6's finding)", () => {
     const held = itemById(env.db, id(1)) as MemoryItem;
     const out = await env.plane.write(
       agent,
-      { ...close(held), content: "the agent's words now" },
+      { ...close(held), content: "the agent's words now" } as MemoryItem,
       LATER,
     );
     expect(out.item?.provenance.kind).toBe("model");
