@@ -547,17 +547,32 @@ function decideWrite(
   // Adoption records the store's record without raising its trust or
   // widening its grants (card RV4); every other write takes the plane's
   // provenance from its harness-set source.
-  const [item, provenanceNote] = adopting
+  const capped = adopting
     ? adoptedItem(actor, parsed.data, existing, sameContent(parsed.data))
     : withPlaneProvenance(actor, parsed.data, deps.policy, existing);
-  const decision = evaluateWrite(
-    deps.policy,
-    actor,
-    item,
-    existing,
-    retiredContent(deps.db, item.scope),
-    at,
-  );
+  const retired = retiredContent(deps.db, parsed.data.scope);
+  let [item, provenanceNote] = capped;
+  let decision = evaluateWrite(deps.policy, actor, item, existing, retired, at);
+  // The import cap only lowers the kind recorded (card E2.15): a write the
+  // gate refuses at the attested `import` stays refused, so a rule that
+  // admits the lower kind and not `import` admits nothing more.
+  if (
+    !adopting &&
+    actor.source === "import" &&
+    item.provenance.kind !== "import" &&
+    decision.decision === "allow"
+  ) {
+    const attested: MemoryItem = {
+      ...parsed.data,
+      provenance: { ...parsed.data.provenance, kind: "import", actor: actor.id },
+    } as MemoryItem;
+    const plain = evaluateWrite(deps.policy, actor, attested, existing, retired, at);
+    if (plain.decision === "deny") {
+      item = attested;
+      provenanceNote = `provenance set by the plane: source import, actor ${actor.id}`;
+      decision = plain;
+    }
+  }
   if (decision.decision === "allow") {
     // A landing that trust.protect_trusted keeps from evicting a more trusted
     // item is refused too (card E2.11; plane/retention.ts budgetRefusal).

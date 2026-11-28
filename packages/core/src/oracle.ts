@@ -227,7 +227,13 @@ export function writeForbidden(
     return true;
   const rule = policy.write.find((r) => r.scope === level(item.scope));
   if (!rule) return false;
-  return rule.forbidden_classes.includes(item.class) || !rule.allowed_sources.includes(kind);
+  // An import source's cap lowers the kind recorded, never what the rule
+  // admits: the attested `import` must be admitted too (card E2.15).
+  return (
+    rule.forbidden_classes.includes(item.class) ||
+    !rule.allowed_sources.includes(kind) ||
+    (actor.source === "import" && !rule.allowed_sources.includes("import"))
+  );
 }
 
 /**

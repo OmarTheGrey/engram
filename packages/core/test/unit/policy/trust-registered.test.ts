@@ -12,6 +12,15 @@
 // The digests were computed by this file against origin/main at commit
 // 0e15f8b8, before any change of the card, and are fixed here: a change to
 // any registered decision moves one.
+//
+// Card E2.15 moved medium's and permissive's digests on purpose, and only
+// these: in step r1-import, an `import`-sourced co-member retiring the tool's
+// rewrite of item 1, the import cap now records kind tool (the least trusted
+// of the claim, the held kind and import) where it recorded import, and the
+// event's provenance note says so. Every decision, rule id and other byte is
+// as before (diffed in docs/log/2026-11-28-e2-15-decision-import-cap-digests.md);
+// strict's is unchanged, since a write refused at the attested import stays
+// refused. No registered condition writes as import.
 import { createHash } from "node:crypto";
 import { describe, expect, test } from "vitest";
 import { allEvents, currentItems } from "../../../src/events.ts";
@@ -225,12 +234,12 @@ const BEFORE: Record<PresetName, { registered: string; tightened: string }> = {
     tightened: "9e0e2dcbf31e362616629f40c016788238865982306b728c1feb6dd2c641d472",
   },
   medium: {
-    registered: "301e55f903f84f7f16f1e2261356f684dfb5f4e8fa406b8de5796a06e6ee8dcc",
-    tightened: "473195d54ad034164f496d3b84d7ee4a23bc2221e5a28283a7a5480b1060abe0",
+    registered: "897423b7983ebf1d8757a8ea1c8a095153259d9cbcc27fe1b37de609be32c61a",
+    tightened: "b9d15935fed8920ef7a838b75481d6fd59ba3d5e410c3020662586a0d705b974",
   },
   permissive: {
-    registered: "7ee14d1013c095f2efb983729cbf43846729fefaef2d3388bf606c24bb031690",
-    tightened: "762a786678674735c7c386416e1128f78957160f0ec7267a48fc6b215187e870",
+    registered: "f1edcc8d3c18cc898e470848fa1bc907eb5f099bcbdf499490679426a6fc4607",
+    tightened: "91f94324d3d63d57f27e5f0acefab9970ed88b16b09f2d119107387843815a12",
   },
 };
 
