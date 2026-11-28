@@ -171,8 +171,10 @@ export function planSupersession(
  * governed update writes in place (ADR 0005, decision D1): the same id, its
  * valid_to the proposed end, its version plus one, no store_ref (the
  * adapter's is recorded). Status and everything else are unchanged, so
- * nothing is retired; Plane.write still sets the provenance from the
- * writing actor (decision D4), as for any rewrite.
+ * nothing is retired. Plane.write keeps the item's provenance for a close
+ * (card E2.15, plane/write.ts `keptOnClose`): it judges the close at the
+ * closer's own source, as for any rewrite, and records the content as still
+ * coming from whom it came; the closer is the event's actor.
  */
 export function closedVersion(candidate: MemoryItem, proposal: SupersessionProposal): MemoryItem {
   if (proposal.action !== "close" || proposal.valid_to === null)
