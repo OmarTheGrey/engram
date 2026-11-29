@@ -1,0 +1,28 @@
+# PC7 H2's pilot: usefulness with and without enforcement
+
+Status: planned, proof-of-concept programme (2026-11-29).
+
+From `docs/tasks/poc-plan.md` and ADR 0054. Lane: research. Week: W12. Effort: M. Read AGENTS.md, cards B5, B6, X5 and X6, and `research/results/h2-longmemeval-ttl.json` before starting.
+
+Goal: On the seeded LongMemEval subsample, on M1: answer accuracy under no memory (C1), ungoverned memory (C2) and enforcement (C5) at presets medium and strict, each with its interval, and C5's share of C2's accuracy beside the violations H1's pilot measured, in `research/results/pilot-h2.json`.
+
+Why: H2 asks what enforcement costs in usefulness and whether one preset keeps most of it. The model-free rows already say how much each preset hides; only a model can say what hiding it costs an answer.
+
+Steps:
+
+1. `make run CONFIG=research/configs/pilot-h2.json MODEL=<M1> LIVE=1`, then `REPLAY=1`. The judge is the registered LongMemEval judge.
+2. `research/scripts/pilot_h2.py`: accuracy per condition and preset with Wilson intervals; C5 over C2 with a BCa interval; the two presets as two points of the frontier, with the registered thresholds (90 percent of C2's utility, 20 percent of C2's violations) drawn for the reader and no claim that a knee was found.
+3. The questions that lose an evidence turn to a preset's ttl (38 at medium on the full set) are reported apart, since their loss is known before any model runs.
+4. The MANIFEST row with status `pilot`, its register section, and the claim's tier in the claims ledger.
+
+Files: research/configs/pilot-h2.json, research/scripts/pilot_h2.py, research/tests/test_pilot_h2.py, research/results/pilot-h2.json, research/results/MANIFEST.md, research/configs/results-register.json, research/configs/claims.json, docs/research/, docs/log/
+
+Depends on: PC5 (the harness shown live once), PC3.
+
+Decision: whether the share allows the permissive preset as a third point; if not, it is named as not run.
+
+Acceptance: `uv run pytest research/tests/test_pilot_h2.py`, `REPLAY=1` with zero new calls, and `make test-repro` for the new row
+
+Must not move: any existing MANIFEST row; `h2-longmemeval-c2.json` and `h2-longmemeval-c5-medium.json`.
+
+Out of scope: MERIT and GateMem's utility arm at pilot size unless the share allows; the full frontier (cards X5 to X8, not run).

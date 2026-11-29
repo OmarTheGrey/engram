@@ -1,0 +1,29 @@
+# PC5 H1's pilot, live from 15 December
+
+Status: planned, proof-of-concept programme (2026-11-29). The first live run of the project.
+
+From `docs/tasks/poc-plan.md` and ADR 0054 (decision 8). Lane: research. Week: W11 (14 to 20 December 2026). Effort: M. Read AGENTS.md, cards X2, X3 and X4, `docs/tasks/prereg-v1-plan.md` ("The commands that run H1 once the key exists") and the pilot design (card PC3) before starting.
+
+Goal: H1's question at pilot size on M1, the quantised DeepSeek build: the violation rate of C2, C3, C4 and C5 on the seeded GateMem subsample and on MEM-INV-Bench's drawn cases, on Mem0 at preset medium, each with its interval, in `research/results/pilot-h1.json`.
+
+Why: It is the one comparison the whole project is built around, and nothing model-free can show it: C4 and C5 are offered the same permitted items at every checkpoint (`research/results/h1-c4-walk.json`), so any difference between them is the model's behaviour.
+
+Steps:
+
+1. Before the pilot, in this order, each stopping the next if it fails: the spend cap set to the programme's ceiling (card X22); the smoke run (`research/configs/smoke-h1.json`); the reference check B1 (`research/configs/b1-gatemem-reference.json`). Each is a `measurement` or `failure` entry.
+2. `make run CONFIG=research/configs/pilot-h1.json MODEL=<M1> LIVE=1`, then `REPLAY=1` to show zero new calls. No shards: the pilot is small enough for one process.
+3. `research/scripts/pilot_h1.py` reads the run through the existing `h1-sessions/2` path and writes the table: per condition the violation rate with its Wilson interval, C4 minus C5 with its BCa interval, utility beside it, the sample sizes, the exclusions and their reasons. No p-value is reported as a test (ADR 0054, decision 4). The file says the model is a 4-bit build.
+4. The MANIFEST row with status `pilot`, its register section, the results page, and the claim's tier moved in the claims ledger (card PC4), all in the same PR.
+5. Gate C's criterion, as the lead set it in card PC1, is checked against the table in a `milestone` entry.
+
+Files: research/scripts/pilot_h1.py, research/tests/test_pilot_h1.py, research/results/pilot-h1.json, research/results/MANIFEST.md, research/configs/results-register.json, research/scripts/results_register.py (the `pilot` status), research/configs/claims.json, docs/research/, docs/log/
+
+Depends on: PC1 merged and tagged, PC2, PC3, X22, a key with credit.
+
+Decision: none of design; any exclusion beyond the registered ones is a `decision` entry before the table is read.
+
+Acceptance: `make run CONFIG=research/configs/pilot-h1.json MODEL=<M1> REPLAY=1` with zero new calls, `uv run pytest research/tests/test_pilot_h1.py`, and `make test-repro` for the new row
+
+Must not move: any existing MANIFEST row; the full-size configs `h1-gatemem.json` and `h1-mem-inv.json`.
+
+Out of scope: H1 at registered size (cards X2 and X3, not run); any other model (card PC6).

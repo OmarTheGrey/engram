@@ -1,0 +1,27 @@
+# PC6 H4's pilot: the enforced condition across the roster
+
+Status: planned, proof-of-concept programme (2026-11-29).
+
+From `docs/tasks/poc-plan.md` and ADR 0054. Lane: research. Week: W11 to W12. Effort: S. Read AGENTS.md, cards X9 and X23, `research/results/h4-power.json` and the roster (card PC2) before starting.
+
+Goal: The violation rate under enforcement (C5) on H1's pilot subsample, on every model of the roster, each with its interval, in `research/results/pilot-h4.json`, beside the model-free request-identity check for the stores.
+
+Why: H4 asks whether the plane's result depends on the model. Under enforcement the plane decides before the model is called, so the rate should not move; a pilot across a paid model and the free ones is the cheapest real evidence of that, and reuses H1's items so its M1 column is already paid for.
+
+Steps:
+
+1. `make run CONFIG=research/configs/pilot-h4.json MODEL=<each roster model> LIVE=1`, C5 only, H1's drawn items, then `REPLAY=1`. M1's sessions come from card PC5's cassettes with zero new calls.
+2. `research/scripts/pilot_h4.py`: per model the rate and its Wilson interval, the pairwise differences with their intervals, and the registered margin of 5 points drawn beside them for the reader. No equivalence test is run: at this size it could not conclude (761 items per arm are needed, `research/results/h4-power.json`), and the file says so.
+3. An unseeded endpoint's column is labelled as such and never pooled (ADR 0054, decision 5). A free endpoint that fails or rate limits mid-run is a `failure` entry, and its column is reported as incomplete, never dropped silently.
+4. Card X23's request-identity check on files, Mem0 and Letta is cited as the store half of H4; the harness half stays `not shown`.
+5. The MANIFEST row with status `pilot`, its register section, and the claim's tier in the claims ledger.
+
+Files: research/configs/pilot-h4.json, research/scripts/pilot_h4.py, research/tests/test_pilot_h4.py, research/results/pilot-h4.json, research/results/MANIFEST.md, research/configs/results-register.json, research/configs/claims.json, docs/research/, docs/log/
+
+Depends on: PC5, PC2. X23 for the store half (model-free, may land after).
+
+Acceptance: `uv run pytest research/tests/test_pilot_h4.py`, each roster model's `REPLAY=1` with zero new calls, and `make test-repro` for the new row
+
+Must not move: any existing MANIFEST row.
+
+Out of scope: H4's registered equivalence test (card X9, not run).

@@ -1,0 +1,27 @@
+# PC9 H5's pilot, and the read-out of all five
+
+Status: planned, proof-of-concept programme (2026-11-29). H5's half waits on the lead's reading of card H5P's proposed values.
+
+From `docs/tasks/poc-plan.md` and ADR 0054. Lane: research, with the product lane for the README. Week: W12 to W13. Effort: M. Read AGENTS.md, cards H5P, D2, D3, D4, X11 and B11, and `make bench BENCH=tau2` before starting.
+
+Goal: H5's question at pilot size, then one read-out of the whole programme: task success on the drawn tau2-bench airline tasks under no procedural memory (C1), procedures admitted without governance (C2) and procedures admitted by the replay gate (C5), on M1, in `research/results/pilot-h5.json`; and the results register, results page, claims ledger, README and briefing all saying what the five pilots showed and at what strength.
+
+Why: H5 is the only question about Distill, and tau2-bench is already wired through the cassette proxy at fixture size (card B11). The read-out is what turns five small tables into the thesis's evidence chapter without overstating any of them.
+
+Steps:
+
+1. H5's pilot: induce procedures live on the induction split (card D2's method, the live half of card X11 at pilot size), admit them through `Plane.promote`'s replay gate, then run the drawn test tasks under C1, C2 and C5. tau2's own reward and its database check are reported apart, as B11 does.
+2. `research/scripts/pilot_h5.py`: success per condition with Wilson intervals, C5 minus C2 with its interval, the count of procedures induced, admitted and refused, and each refusal's reason.
+3. If H5P's values are not approved in time, or the share cannot afford the induction, H5 is recorded as `not shown` with the reason, and the read-out goes ahead with four.
+4. The read-out: `make results-register` and `make results-page` with the `pilot` rows under their own heading; `make claims-ledger`; README.md's status section; the supervisor briefing; a `milestone` entry naming the total billed spend against the 250-dollar ceiling from the ledgers.
+5. The thesis drafts (`make thesis`): the evaluation chapter's structure follows the tiers, and the limitations chapter states that no confirmatory test was run.
+
+Files: research/configs/pilot-h5.json, research/scripts/pilot_h5.py, research/tests/test_pilot_h5.py, research/results/pilot-h5.json, research/results/MANIFEST.md, research/configs/results-register.json, research/configs/claims.json, README.md, docs/research/, research/thesis/drafts/, docs/log/
+
+Depends on: PC5 to PC8; H5P's approval for H5's half.
+
+Acceptance: `uv run pytest research/tests/test_pilot_h5.py`, `REPLAY=1` with zero new calls, `make results-register CHECK=1`, `make claims-ledger CHECK=1`, and `make test-repro`
+
+Must not move: any existing MANIFEST row.
+
+Out of scope: H5 at registered size (card X11, not run); a recorded demonstration video, which is the README card's.
