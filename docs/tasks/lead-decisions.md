@@ -430,3 +430,17 @@ The lead asked on 2026-11-28 for the thirty cards of the second absorb plan (`do
 | When the second absorb plan's thirty cards merge | All thirty merge to main before the `prereg-v1` tag, each proven by `make test-repro` to move no registered result; E2.21's part 2, on which E2.15 depends, comes forward with them. H1 then runs on the code as tagged | the lead's choice over building them on an integration branch until `MERGE=4`; the freeze between the tag and `MERGE=4` is unchanged |
 | Tuning before the benchmarks | Allowed for the plane's speed and overhead, for opt-in features, and on data outside H1 to H5's registered evaluation sets; a change to a registered preset or condition is proposed to the lead as an amendment before the tag, never made on evaluation items | tuning registered behaviour on the evaluation items would make the confirmatory tests exploratory (the orchestrating session's rule under the delegation, stated to the lead on 2026-11-28) |
 | New ADRs | The cards may add ADRs as needed; none may contradict another or an accepted ADR, and every new ADR is checked against the set before it merges | the lead's instruction of 2026-11-28 |
+
+## The lead's answers, 2026-11-29
+
+The lead asked on 2026-11-29 how far the whole project can be driven before a live run is unavoidable, the aim being cheap proofs of concept of the project in its entirety and not whole benchmark runs. The orchestrating session put four questions, and the lead also stated the date of the first live run; the five answers are below in the lead's words where quoted. ADR 0054 and `docs/tasks/poc-plan.md` carry them out, and what they add beyond these answers is the orchestrating session's, under the delegation of 2026-11-28.
+
+| question | answer | reason |
+|---|---|---|
+| How the five behavioural claims (H1 to H5) are covered | "Small pilots for all five" (the option as offered: a seeded subsample per hypothesis on a real model; every hypothesis gets a real-model proof of concept; none is a confirmatory test) | the lead's choice over H1 alone on a real model, or no live calls |
+| What the thesis claims | "systems thesis with pilot size POCs" | the lead's own wording, in place of the three options offered (pilot study with the confirmatory plan deferred; re-register at pilot size; systems thesis with no hypotheses) |
+| Which models the pilots use | "mix of quantized deepseek and free openrouter models and maybe meta muse spark as an optional other model" | the lead's own wording |
+| The spend ceiling for all proof-of-concept runs together | "Under $250" | the lead's choice among 0, under 25, under 100 and under 250 |
+| When the first live run happens | 15 December 2026, scaled down, on the quantised DeepSeek build, so the price is much lower; the dates of 1 to 8 December no longer hold | the lead's statement of 2026-11-29 |
+
+Open for the lead (`docs/tasks/poc-plan.md`, section 6), six questions: Gate C's new criterion and date; whether `prereg-v1` is still tagged and deposited; whether the label audit stays a condition; whether a pilot may use a free endpoint that does not honour `seed`; whether the paid judges, B1's model and H5's user simulator stay as registered inside the ceiling; how the answer of 2026-11-28 (all thirty cards before the tag, and the freeze) applies now.
