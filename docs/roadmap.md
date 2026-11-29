@@ -30,7 +30,7 @@ Dates assume a start on Monday 5 October 2026 and submission in the last week of
 
 ## The proof-of-concept programme, 2026-11-29
 
-On 2026-11-29 the lead decided that the thesis is a systems thesis with pilot-size proofs of concept and that the full benchmark programme is not run (ADR 0054). The plan and its cards PC1 to PC9 are in `docs/tasks/poc-plan.md`; card X22 comes forward. The first live run is H1's pilot on 15 December 2026, and all live runs together cost under 250 dollars. The sections below predate that decision: they still give H1's full-size run from 1 to 8 December, Gate C on 13 December and the confirmatory tests, and ADR 0054 is the authority where they disagree until card PC1 rewrites them.
+On 2026-11-29 the lead decided that the thesis is a systems thesis with pilot-size proofs of concept and that the full benchmark programme is not run (ADR 0054). The plan and its cards PC1 to PC9 are in `docs/tasks/poc-plan.md`; card X22 comes forward. The first live run is on 15 December 2026 (the plan proposes H1's pilot), and all live runs together cost under 250 dollars. The sections below predate that decision: they still give H1's full-size run from 1 to 8 December, Gate C on 13 December and the confirmatory tests, and ADR 0054 is the authority where they disagree until card PC1 rewrites them.
 
 ## Where things stand, 2026-11-28
 

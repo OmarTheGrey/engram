@@ -32,3 +32,5 @@ Amendment of 2026-11-21, recording answers given on 2026-11-20 under the lead's 
 
 - Item 18: the label audit runs from 23 to 28 November, and the lead tags `prereg-v1` and deposits it on Zenodo by 30 November; H1 runs from 1 to 8 December, on 4 shards.
 - Item 27: the live cassettes are deposited on Zenodo too, with a fetch script checked by sha256 (ADR 0036).
+
+Amendment of 2026-11-29 (ADR 0054): item 18's dates no longer hold. The first live run is on 15 December 2026, not as shards; whether `prereg-v1` is tagged and deposited once card PC1 has rewritten the text is open for the lead (`docs/tasks/poc-plan.md`, section 6).

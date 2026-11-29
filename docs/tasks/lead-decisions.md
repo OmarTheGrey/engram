@@ -437,7 +437,7 @@ The lead asked on 2026-11-29 how far the whole project can be driven before a li
 
 | question | answer | reason |
 |---|---|---|
-| How the five behavioural claims (H1 to H5) are covered | "Small pilots for all five": a seeded subsample per hypothesis on a real model, none a confirmatory test | the lead's choice over H1 alone on a real model, or no live calls |
+| How the five behavioural claims (H1 to H5) are covered | "Small pilots for all five" (the option as offered: a seeded subsample per hypothesis on a real model; every hypothesis gets a real-model proof of concept; none is a confirmatory test) | the lead's choice over H1 alone on a real model, or no live calls |
 | What the thesis claims | "systems thesis with pilot size POCs" | the lead's own wording, in place of the three options offered (pilot study with the confirmatory plan deferred; re-register at pilot size; systems thesis with no hypotheses) |
 | Which models the pilots use | "mix of quantized deepseek and free openrouter models and maybe meta muse spark as an optional other model" | the lead's own wording |
 | The spend ceiling for all proof-of-concept runs together | "Under $250" | the lead's choice among 0, under 25, under 100 and under 250 |

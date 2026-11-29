@@ -1,6 +1,6 @@
 # ADR 0054: A systems thesis with pilot-size proofs of concept; the full benchmark programme is not run
 
-Status: accepted, 2026-11-29. Decisions 1, 5 (first sentence), 6 and 8 (first sentence) are the lead's own answers of that day (`docs/tasks/lead-decisions.md`, "The lead's answers, 2026-11-29"); the rest carries them out and is the orchestrating session's, under the lead's delegation of 2026-11-28, and the lead may overturn any of it
+Status: accepted, 2026-11-29. Decisions 1, 5 (first sentence), 6 (first sentence, to "under 250 US dollars") and 8 (first sentence) are the lead's own answers of that day (`docs/tasks/lead-decisions.md`, "The lead's answers, 2026-11-29"); the rest carries them out and is the orchestrating session's, under the lead's delegation of 2026-11-28, and the lead may overturn any of it
 Deciders: the lead, for the five answers; the orchestrating session, under the delegation, for how they are carried out
 Supersedes: nothing whole. It amends ADR 0016 (statistics): the Holm correction across the five hypotheses (its items 8 and 10) applies to the confirmatory design only, since a pilot runs no test (decision 4). It voids the run dates in ADR 0023's amendment (item 18: H1 live from 1 to 8 December). It keeps ADR 0017, the lead's "Seed first" answer of 2026-11-26 and every rule of AGENTS.md; the one relaxation it would need is proposed, not decided (decision 5).
 
@@ -36,7 +36,7 @@ Most of the project needs no model at all. The plane never calls a model (AGENTS
 - The cost table, the power computations and the full-size configs stay as they are, as the record of the confirmatory design; none is run.
 - `docs/research/preregistration.md`, `docs/roadmap.md`, the README and the results register's wording are rewritten by cards PC1 and PC9; until PC1 merges they still describe the full programme and the December dates, and this ADR is the authority where they disagree.
 - No sharded H1 runs, so there is no `MERGE=4`. Cards that waited on it (X22, X23, L10, and the unregistered row E2.16 moves) wait instead on what the plan names for each (`docs/tasks/poc-plan.md`, section 4).
-- The lead's answer of 2026-11-28 (all thirty cards of the second absorb plan merge before the tag, and nothing a registered config runs merges between the tag and H1's merge) was written for the full-size run. How it applies now, and whether the five open cards still come before the tag, is the lead's (section 6 of the plan). Until answered, no code a pilot config runs changes between that pilot's design row and its run.
+- The lead's answer of 2026-11-28 (all thirty cards of the second absorb plan merge before the tag, and nothing a registered config runs merges between the tag and H1's merge) was written for the full-size run. How it applies now, and whether the five open cards still come before the tag, is the lead's (section 6 of the plan). Until answered, no code a pilot config runs changes between the merge of the last card that pilot depends on and its run; cards X22 and L10 are among those cards and land first.
 - The thesis's methods chapter states the tier of every claim, and its limitations chapter states that no confirmatory test was run and why.
 - Changing this decision needs a new ADR and a `decision` log entry.
 

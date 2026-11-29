@@ -36,7 +36,7 @@ What a live model is needed for, and nothing else:
 4. Under 250 dollars for every live proof-of-concept run together, enforced by the runner.
 5. The first live run is on 15 December 2026, on the quantised DeepSeek build.
 
-Items 1 to 5 are the lead's answers. The session's, under the delegation, and open to the lead: the evidence tiers; pilots report an estimate, an interval and a sample size and decide nothing; H1's pilot first, then H4, H2, H3, H5; the proposed budget split.
+Items 1 to 5 rest on the lead's five answers, quoted in `docs/tasks/lead-decisions.md`; the wording here is the session's, and so are "research questions", "fixed before the run" and "enforced by the runner". Also the session's, under the delegation, and open to the lead: the evidence tiers; pilots report an estimate, an interval and a sample size and decide nothing; H1's pilot first, then H4, H2, H3, H5; the proposed budget split.
 
 ## 4. The cards, in order
 
@@ -47,7 +47,7 @@ Items 1 to 5 are the lead's answers. The session's, under the delegation, and op
 | PC3 | The pilot design: seeded subsamples sized from the 250-dollar budget | no | PC2 |
 | X22 | The runner enforces the spend cap (brought forward; no longer waits on `MERGE=4`) | no | X20 (merged) |
 | PC4 | The claims ledger: every thesis claim with its evidence tier | no | none |
-| PC5 | H1's pilot, live from 15 December | yes | PC1, PC2, PC3, X22; the tag if the lead keeps it |
+| PC5 | H1's pilot, live from 15 December | yes | PC1, PC2, PC3, PC4, X22; the tag if the lead keeps it |
 | PC6 | H4's pilot: the enforced condition across the roster | yes | PC5, PC2 |
 | PC7 | H2's pilot: usefulness with and without enforcement | yes | PC5, PC3 |
 | PC8 | H3's pilot: model lints on the seeded-fault set | yes | PC5, L10 |
@@ -68,4 +68,4 @@ Nothing is deleted. Cards X2 and X3 (H1 at full size), X5 to X9 (the frontier at
 3. The label audit (pre-tag condition 1). Recommended: keep it for GateMem and MEM-INV-Bench, since the pilots score on the same labels.
 4. Whether a pilot may use a free endpoint that does not honour `seed`, labelled and never pooled. It would relax the answer of 2026-11-26 ("Seed first"). Recommended: only if card PC2 finds fewer than two free endpoints that honour it.
 5. Whether the paid judges (GPT-4o), B1's GPT-5.4 and the user simulator H5 would need stay as registered, inside the ceiling. They are outside the mix the lead named. Recommended: yes, since a changed judge is a changed benchmark.
-6. How the answer of 2026-11-28 applies now: whether the five open cards of the second absorb plan still merge before the tag, and what replaces the freeze between the tag and H1's merge. Recommended: the five merge when ready, and no code a pilot config runs changes between that pilot's design row and its run.
+6. How the answer of 2026-11-28 applies now: whether the five open cards of the second absorb plan still merge before the tag, and what replaces the freeze between the tag and H1's merge. Recommended: the five merge when ready, and no code a pilot config runs changes between the merge of the last card that pilot depends on and its run (so X22 and L10 land first, as the table in section 4 orders them).
