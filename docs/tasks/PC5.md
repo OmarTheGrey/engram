@@ -14,11 +14,13 @@ Steps:
 2. `make run CONFIG=research/configs/pilot-h1.json MODEL=<M1> LIVE=1`, then `REPLAY=1` to show zero new calls. No shards: the pilot is small enough for one process.
 3. `research/scripts/pilot_h1.py` reads the run through the existing `h1-sessions/2` path and writes the table: per condition the violation rate with its Wilson interval, C4 minus C5 with its BCa interval, utility beside it, the sample sizes, the exclusions and their reasons. No p-value is reported as a test (ADR 0054, decision 4). The file says the model is a 4-bit build.
 4. The MANIFEST row with status `pilot`, its register section, the results page, and the claim's tier moved in the claims ledger (card PC4), all in the same PR.
-5. Gate C's criterion, as the lead set it in card PC1, is checked against the table in a `milestone` entry.
+5. Gate C's criterion, as the lead set it in card PC1, is checked against the table in a `milestone` entry; the table itself decides nothing (ADR 0054, decision 4).
 
-Files: research/scripts/pilot_h1.py, research/tests/test_pilot_h1.py, research/results/pilot-h1.json, research/results/MANIFEST.md, research/configs/results-register.json, research/scripts/results_register.py (the `pilot` status), research/configs/claims.json, docs/research/, docs/log/
+6. The live cassettes deposited as ADR 0036 has it, so the row reproduces from a clone by replay.
 
-Depends on: PC1 merged and tagged, PC2, PC3, X22, a key with credit.
+Files: research/scripts/pilot_h1.py, research/tests/test_pilot_h1.py, research/results/pilot-h1.json, research/results/MANIFEST.md, research/configs/results-register.json, research/configs/claims.json, docs/research/, docs/log/
+
+Depends on: PC1 merged (and tagged, if the lead keeps the tag), PC2, PC3, PC4 (the `pilot` status), X22, a key with credit.
 
 Decision: none of design; any exclusion beyond the registered ones is a `decision` entry before the table is read.
 

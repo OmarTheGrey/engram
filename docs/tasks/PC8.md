@@ -14,9 +14,9 @@ Steps:
 2. The lint-delta run on the drawn states (`research/configs/pilot-h3.json`, the shape of `h3-lint-model.json` at pilot size), then `make h3-lint-delta` on it: precision and recall per class with intervals, keyed and unkeyed apart.
 3. The same states with `lints.model.evidence` on (card L9), so the pilot shows on a real model how often a flag's quote is found, which the scripted run could not.
 4. The recovery half of H3 is recorded as `not shown` in the claims ledger, with C6's absence as the reason; building C6 in the runner is a backlog row, not this card.
-5. The MANIFEST row with status `pilot`, its register section, and the claim's tier.
+5. The MANIFEST row with status `pilot`, its register section, the claim's tier, and the live cassettes deposited (ADR 0036).
 
-Files: research/configs/pilot-h3.json, research/scripts/pilot_h3.py, research/tests/test_pilot_h3.py, research/results/pilot-h3.json, research/results/MANIFEST.md, research/configs/results-register.json, research/configs/claims.json, docs/tasks/backlog.md, docs/research/, docs/log/
+Files: research/configs/pilot-h3.json, research/configs/l3-variance.json, research/configs/h3-lint-delta.json (the model each names), research/scripts/pilot_h3.py, research/tests/test_pilot_h3.py, research/results/pilot-h3.json, research/results/MANIFEST.md, research/configs/results-register.json, research/configs/claims.json, docs/tasks/backlog.md, docs/research/, docs/log/
 
 Depends on: PC5; L10 merged (the contradiction prompt counts a later update), as L3's live pilot already requires.
 

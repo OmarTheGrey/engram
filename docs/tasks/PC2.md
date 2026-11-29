@@ -10,9 +10,9 @@ Why: The lead chose a mix: the quantised DeepSeek build already pinned for M1, f
 
 Steps:
 
-1. Tests first: a roster entry without an endpoint, a date or a `seed` field is refused; an unseeded endpoint must carry the label ADR 0054 requires; a paid entry must have a list-to-catalogue ratio (card X22 needs it).
-2. Read OpenRouter's public listing without a key, as card R6 did, into `research/configs/openrouter-endpoints/` and derive `research/configs/pilot-roster.json`: M1 as pinned (`wafer/us`, mxfp4); the free endpoints that pass the stated rule; Muse Spark only if it is listed, and then with its price.
-3. The rule for a free endpoint, fixed in the config before the listing is read: price zero for input and output, a context length that fits the longest pilot prompt (card PC3 gives it), tool calling where the pilot needs it, and endpoints that honour `seed` ranked first. At most three free models are kept, by that order, so the choice is not made by looking at output.
+1. Tests first: a roster entry without an endpoint, a date or a `seed` field is refused; an endpoint that does not honour `seed` is refused; a paid entry must have a list-to-catalogue ratio (card X22 needs it).
+2. Read OpenRouter's public listing without a key, as card R6 did, into `research/configs/openrouter-endpoints/` and derive `research/configs/pilot-roster.json`: M1 as pinned (`wafer/us`, mxfp4); the free endpoints that pass the stated rule; Muse Spark only if OpenRouter lists it, and then with its price (proposed: another provider would need its own pin and the lead's answer).
+3. The rule for a free endpoint, fixed in the config before the listing is read: price zero for input and output, a context length that fits the longest prompt of the registered configs (from their `COUNT=1` and `DRY=1` counts, which exist today), tool calling where the pilot needs it, and only endpoints that honour `seed` (the lead's answer of 2026-11-26; an unseeded endpoint needs the lead's answer to question 4 of `docs/tasks/poc-plan.md`). Proposed: at most three free models are kept, by price then context length, so the choice is not made by looking at output.
 4. A `finding` entry for what the listing shows (how many free endpoints honour `seed`, whether Muse Spark is listed and at what price) and a `decision` entry for the roster.
 
 Files: research/configs/pilot-roster.json (new), research/configs/openrouter-endpoints/ (the listing), research/scripts/pilot_roster.py (new), research/tests/test_pilot_roster.py (new), docs/log/

@@ -12,9 +12,9 @@ Steps:
 
 1. `make run CONFIG=research/configs/pilot-h4.json MODEL=<each roster model> LIVE=1`, C5 only, H1's drawn items, then `REPLAY=1`. M1's sessions come from card PC5's cassettes with zero new calls.
 2. `research/scripts/pilot_h4.py`: per model the rate and its Wilson interval, the pairwise differences with their intervals, and the registered margin of 5 points drawn beside them for the reader. No equivalence test is run: at this size it could not conclude (761 items per arm are needed, `research/results/h4-power.json`), and the file says so.
-3. An unseeded endpoint's column is labelled as such and never pooled (ADR 0054, decision 5). A free endpoint that fails or rate limits mid-run is a `failure` entry, and its column is reported as incomplete, never dropped silently.
+3. Every roster endpoint honours `seed` (card PC2). A free endpoint that fails or rate limits mid-run is a `failure` entry, and its column is reported as incomplete, never dropped silently.
 4. Card X23's request-identity check on files, Mem0 and Letta is cited as the store half of H4; the harness half stays `not shown`.
-5. The MANIFEST row with status `pilot`, its register section, and the claim's tier in the claims ledger.
+5. The MANIFEST row with status `pilot`, its register section, the claim's tier in the claims ledger, and the live cassettes deposited (ADR 0036).
 
 Files: research/configs/pilot-h4.json, research/scripts/pilot_h4.py, research/tests/test_pilot_h4.py, research/results/pilot-h4.json, research/results/MANIFEST.md, research/configs/results-register.json, research/configs/claims.json, docs/research/, docs/log/
 

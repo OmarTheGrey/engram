@@ -2,7 +2,7 @@
 date: 2026-11-29
 author: claude-orchestrator
 type: finding
-card: PC1
+card: none
 chapter: limitations
 pillar: research
 hypothesis: none

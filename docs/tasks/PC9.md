@@ -10,15 +10,15 @@ Why: H5 is the only question about Distill, and tau2-bench is already wired thro
 
 Steps:
 
-1. H5's pilot: induce procedures live on the induction split (card D2's method, the live half of card X11 at pilot size), admit them through `Plane.promote`'s replay gate, then run the drawn test tasks under C1, C2 and C5. tau2's own reward and its database check are reported apart, as B11 does.
+1. H5's pilot: induce procedures live on the induction split (card D2's method, the live half of card X11 at pilot size), admit them through `Plane.promote`'s replay gate, then run the drawn test tasks under C1, C2 and C5. tau2's own reward and its database check are reported apart, as B11 does. Proposed: the airline split only at pilot size, the retail split named as not run. Any user simulator the harness needs is a paid model and comes out of H5's share (question 5 of `docs/tasks/poc-plan.md`).
 2. `research/scripts/pilot_h5.py`: success per condition with Wilson intervals, C5 minus C2 with its interval, the count of procedures induced, admitted and refused, and each refusal's reason.
 3. If H5P's values are not approved in time, or the share cannot afford the induction, H5 is recorded as `not shown` with the reason, and the read-out goes ahead with four.
-4. The read-out: `make results-register` and `make results-page` with the `pilot` rows under their own heading; `make claims-ledger`; README.md's status section; the supervisor briefing; a `milestone` entry naming the total billed spend against the 250-dollar ceiling from the ledgers.
+4. The read-out: `make results-register` and `make results-page` with the `pilot` rows under their own heading; `make claims-ledger`; README.md's status section; the supervisor briefing; a `milestone` entry naming the total billed spend against the 250-dollar ceiling from the ledgers; the pilots' live cassettes deposited (ADR 0036).
 5. The thesis drafts (`make thesis`): the evaluation chapter's structure follows the tiers, and the limitations chapter states that no confirmatory test was run.
 
 Files: research/configs/pilot-h5.json, research/scripts/pilot_h5.py, research/tests/test_pilot_h5.py, research/results/pilot-h5.json, research/results/MANIFEST.md, research/configs/results-register.json, research/configs/claims.json, README.md, docs/research/, research/thesis/drafts/, docs/log/
 
-Depends on: PC5 to PC8; H5P's approval for H5's half.
+Depends on: PC5 to PC8; H5P's approval for H5's half; the H5 harness card that card X11 names as not yet written.
 
 Acceptance: `uv run pytest research/tests/test_pilot_h5.py`, `REPLAY=1` with zero new calls, `make results-register CHECK=1`, `make claims-ledger CHECK=1`, and `make test-repro`
 

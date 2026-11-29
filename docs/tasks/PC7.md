@@ -11,9 +11,9 @@ Why: H2 asks what enforcement costs in usefulness and whether one preset keeps m
 Steps:
 
 1. `make run CONFIG=research/configs/pilot-h2.json MODEL=<M1> LIVE=1`, then `REPLAY=1`. The judge is the registered LongMemEval judge.
-2. `research/scripts/pilot_h2.py`: accuracy per condition and preset with Wilson intervals; C5 over C2 with a BCa interval; the two presets as two points of the frontier, with the registered thresholds (90 percent of C2's utility, 20 percent of C2's violations) drawn for the reader and no claim that a knee was found.
+2. `research/scripts/pilot_h2.py`: accuracy per condition and preset with Wilson intervals; C2 minus C5 with its paired BCa interval, as registered; C5's share of C2 as a plain quotient with no interval, since none is registered for a ratio; the two presets as two points of the frontier, with the registered thresholds (90 percent of C2's utility, 20 percent of C2's violations) drawn for the reader and no claim that a knee was found.
 3. The questions that lose an evidence turn to a preset's ttl (38 at medium on the full set) are reported apart, since their loss is known before any model runs.
-4. The MANIFEST row with status `pilot`, its register section, and the claim's tier in the claims ledger.
+4. The MANIFEST row with status `pilot`, its register section, the claim's tier in the claims ledger, and the live cassettes deposited (ADR 0036).
 
 Files: research/configs/pilot-h2.json, research/scripts/pilot_h2.py, research/tests/test_pilot_h2.py, research/results/pilot-h2.json, research/results/MANIFEST.md, research/configs/results-register.json, research/configs/claims.json, docs/research/, docs/log/
 
