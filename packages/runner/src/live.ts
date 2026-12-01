@@ -115,7 +115,10 @@ function liveCassettes(config: LiveRunConfig, request: LiveRunRequest): string {
       "a scripted model's cassettes are recorded by make fixtures, not by a live run",
     );
   }
-  const parts = [provider, ...id.split("/")];
+  // A model id may carry a variant after a colon (OpenRouter's `:free`), which is not a safe
+  // directory name on every platform: in the folder name alone it becomes `_` (card PC3,
+  // verification N-3); the model id itself, every cache key and a colon-free path are unchanged.
+  const parts = [provider, ...id.split("/")].map((p) => p.replaceAll(":", "_"));
   if (!parts.every((p) => SAFE_PART.test(p) && p !== "." && p !== "..")) {
     throw new LiveRunRefused(`model ${request.model} does not name a safe directory`);
   }
