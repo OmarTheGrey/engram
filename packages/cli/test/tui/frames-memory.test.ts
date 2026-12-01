@@ -400,7 +400,7 @@ const EXPLAIN_RUN = ran(
       not_active: 0,
       expired: 0,
       excluded: 0,
-      out_of_reach: 0,
+      // No out_of_reach: the explain route never gives a reader that count (card RD2).
     },
   },
   `read ${READ_ID}: 2 explanations\n`,
