@@ -68,3 +68,7 @@ Supersedes: nothing. It amends ADR 0003 (the event log is the source of truth) w
 - ADR 0003; ADR 0010 and its amendments from card E2.6; `packages/core/src/plane/offboard.ts`.
 - RFC 6962 (Certificate Transparency); C2SP tlog-checkpoint.
 - `docs/tasks/lead-decisions.md`, item 49, and item 38 of 2026-11-20 (what an offboarding keeps).
+
+## Amendment (2026-12-01, card ADRC): the one rewrite, against ADR 0010
+
+ADR 0010's amendment of card E9.7 says "The redaction is the one rewrite of the append-only log (ADR 0003)", and ADR 0051 repeats it. Decision 6 of this ADR names "the migrations that rewrote bodies in place": migration 4 (schema version 1, ADR 0025's amendment accepted on 2026-11-19) filled in the ids of every older read event (`packages/core/src/db/migrate.ts`). Both hold, read so: once the plane runs, the redaction is the one rewrite of an event; a migration that rewrote bodies predates the chain on every log (decision 6) and was a schema change under rule 5, never a run-time operation. Recorded by card ADRC (`docs/decisions/consistency.md`, pair E8); nothing new is decided.

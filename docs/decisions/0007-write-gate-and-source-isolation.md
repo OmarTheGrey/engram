@@ -110,3 +110,7 @@ Amendment of 2026-11-21, recording answers given on 2026-11-21 under the lead's 
 
 - Item 50: ADR 0039 amends this ADR with a stage that looks at content: deterministic detectors for secrets, personal data and injected instructions, whose match denies the write or holds it as a candidate and never rewrites it, off in every registered preset (cards E2.8 to E2.10).
 - Item 51: ADR 0040's floors (cards E2.7 and E2.11) are opt-in and off in the H1 to H4 presets.
+
+## Amendment (2026-12-01, card ADRC): one SQLite log, against ADR 0024
+
+ADR 0024's last paragraph says a write "on one SQLite file it still is not" serialised, "and ADR 0007 keeps saying so". Card E2.6's amendment above supersedes that sentence as it supersedes limit finding N2, though it names only the finding: writers on different handles over one SQLite log are ordered by the log's lock, `BEGIN IMMEDIATE` (`packages/core/src/db/sqlite.ts`), and the code does this. Card E2.6's amendment still awaits the lead's acceptance (`docs/decisions/consistency.md`, question 1); until it is accepted, ADR 0024's sentence describes the state before card E2.6, not the code. Recorded by card ADRC (`docs/decisions/consistency.md`, pair L5); nothing new is decided.
