@@ -10,17 +10,21 @@ the ceiling is the table's high token counts (the `decided` reading, the
 lead's models) priced at pi-ai's catalogue (the coordinator's decision of
 2026-11-21, docs/log/2026-11-21-answers-decision-ceilings-in-ledger-dollars.md).
 
-The catalogue prices the ceilings were computed with are recorded here, and
-a test fails if pi-ai's catalogue changes them, since a ceiling computed at
-one price bounds another spend at another. Every figure is tied to its run or
-its model in the pre-registration, so a number typed there is checked
-against the committed table (AGENTS.md rule 9).
+The catalogue prices the ceilings were computed with, and each model's
+list-to-catalogue ratio, are typed once in research/configs/spend-ratios.json
+(card X22), which the runner reads to convert its ledger to billed dollars
+under the programme-wide spend cap; a test here fails if pi-ai's catalogue
+changes them, since a ceiling computed at one price bounds another spend at
+another, or if a ratio is not the list price over the catalogue's. Every
+figure is tied to its run or its model in the pre-registration, so a number
+typed there is checked against the committed table (AGENTS.md rule 9).
 """
 
 from __future__ import annotations
 
 import json
 import re
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -35,23 +39,34 @@ CATALOGUE = (
     REPO / "packages/runner/node_modules/@earendil-works/pi-ai/dist/providers/data/openrouter.json"
 )
 
-# pi-ai 1.3.0's catalogue price (input, output; dollars per million tokens)
-# for the lead's three models and the two judges, as the ceilings use it.
+# The ratio data the runner reads (card X22): per model, its catalogue price
+# (input, output, cache_read; dollars per million tokens), pi-ai 1.3.0's or,
+# for a model pi-ai does not list, the one its `catalogue_source` names
+# (packages/runner/src/model/custom-models.json, card PC2), and per endpoint
+# the price billed there, its source and its ratio over the catalogue. The
+# registered models' `list` entries are OpenRouter's model-list price, which
+# the ceilings use; the ratios of the ceilings are theirs.
+SPEND_RATIOS = load_config(CONFIGS / "spend-ratios.json")["models"]
+LIST = "list"
+ENDPOINTS = load_config(CONFIGS / "openrouter-endpoints.json")
+CUSTOM_MODELS = "packages/runner/src/model/custom-models.json"
+SNAPSHOTS = "research/configs/openrouter-endpoints/"
 PI_AI_PRICES = {
-    "openrouter/deepseek/deepseek-v4-pro-0813": (0.66, 1.98),
-    "openrouter/z-ai/glm-5.3-flash": (0.15, 0.5),
-    "openrouter/mistralai/mistral-large-4-0": (0.68, 2.09),
-    "openrouter/openai/gpt-4o": (2.5, 10.0),
-    "openrouter/openai/gpt-4o-2024-08-06": (2.5, 10.0),
+    model: (entry["catalogue"]["input"], entry["catalogue"]["output"])
+    for model, entry in SPEND_RATIOS.items()
+    if entry["catalogue"] is not None and "catalogue_source" not in entry
 }
-# The cost table's list price over pi-ai's, input and output.
 RATIOS = {
-    "openrouter/deepseek/deepseek-v4-pro-0813": (2.0, 2.0),
-    "openrouter/z-ai/glm-5.3-flash": (0.266, 0.1568),
-    "openrouter/mistralai/mistral-large-4-0": (1.0294, 1.0048),
-    "openrouter/openai/gpt-4o": (1.0, 1.0),
-    "openrouter/openai/gpt-4o-2024-08-06": (1.0, 1.0),
+    model: (entry["endpoints"][LIST]["ratio"]["input"], entry["endpoints"][LIST]["ratio"]["output"])
+    for model, entry in SPEND_RATIOS.items()
+    if entry["catalogue"] is not None
+    and LIST in entry["endpoints"]
+    and entry["endpoints"][LIST]["ratio"] is not None
 }
+PARTS = ("input", "output", "cache_read")
+ENTRIES = sorted(
+    (model, endpoint) for model, entry in SPEND_RATIOS.items() for endpoint in entry["endpoints"]
+)
 
 # Each experiment config of the runner, and the cost-table rows of its run.
 RUNS = {
@@ -66,6 +81,82 @@ SMOKE = ("smoke-h1-gatemem.json", "smoke-h1-mem-inv.json")
 def lead_models() -> dict[str, str]:
     option = TABLE["decided"]["item_1"]
     return {k: str(v) for k, v in TABLE["options"]["item_1"][option].items()}
+
+
+def registered_models() -> set[str]:
+    """The lead's three models and the judges of the registered experiment configs."""
+    judges = {
+        str(load_config(CONFIGS / name)["judge"]["model"])
+        for name in RUNS
+        if "judge" in load_config(CONFIGS / name)
+    }
+    return set(lead_models().values()) | judges
+
+
+def expected_ratio(price: float, catalogue: float) -> float | None:
+    """The ratio rule of spend-ratios.json: price over catalogue.
+
+    0 where the price is 0; none where a price above 0 meets a catalogue of 0.
+    """
+    if price == 0:
+        return 0.0
+    if catalogue == 0:
+        return None
+    return price / catalogue
+
+
+def snapshot_price(path: Path, endpoint: str) -> dict[str, float]:
+    """The price a dated listing (OpenRouter's endpoint list as served) gives an endpoint tag.
+
+    Its pricing is in dollars per token, as strings; here per million. An
+    endpoint that lists no cache-read price reads 0 for it.
+    """
+    data = json.loads(path.read_text(encoding="utf-8"))["data"]
+    (found,) = [e for e in data["endpoints"] if e["tag"] == endpoint]
+    pricing = found["pricing"]
+    per_million = {
+        "input": pricing["prompt"],
+        "output": pricing["completion"],
+        "cache_read": pricing.get("input_cache_read", "0"),
+    }
+    return {part: round(float(value) * 1e6, 9) for part, value in per_million.items()}
+
+
+def custom_cost(path: Path, model: str) -> dict[str, Any]:
+    """The `cost` custom-models.json gives a model, `provider/model-id` as the ledger names it."""
+    provider, _, model_id = model.partition("/")
+    models = json.loads(path.read_text(encoding="utf-8"))["models"]
+    (found,) = [m for m in models if m["provider"] == provider and m["id"] == model_id]
+    return dict(found["cost"])
+
+
+def listed_price(source: str, model: str, endpoint: str) -> dict[str, float]:
+    """The price an entry's source lists for the model at the endpoint."""
+    if source.startswith("research/configs/openrouter-prices.json"):
+        assert endpoint == LIST, f"{model}: the model list prices the list entry only"
+        return dict(LIST_PRICES[model])
+    if source.startswith("research/configs/openrouter-endpoints.json"):
+        (found,) = [e for e in ENDPOINTS["models"][model]["endpoints"] if e["tag"] == endpoint]
+        return {part: found[part] for part in PARTS}
+    if source.startswith(SNAPSHOTS):
+        # A dated listing, research/configs/openrouter-endpoints/<date>/<file>.json (card PC2).
+        path = source.split(" ")[0]
+        assert re.fullmatch(
+            r"research/configs/openrouter-endpoints/\d{4}-\d\d-\d\d/[^/]+\.json", path
+        )
+        return snapshot_price(REPO / path, endpoint)
+    raise AssertionError(f"{model} at {endpoint}: no check for the source {source}")
+
+
+def catalogue_cost(model: str) -> dict[str, Any]:
+    """The catalogue cost a model's entry is checked against: pi-ai's, or its catalogue_source's."""
+    source = SPEND_RATIOS[model].get("catalogue_source")
+    if source is None:
+        return dict(catalogue_entry(model)["cost"])
+    assert source == CUSTOM_MODELS, f"{model}: no check for the catalogue source {source}"
+    # A pi-ai catalogue entry of the same id wins over a custom definition (custom-models.json).
+    assert not catalogue_entries(model), f"{model} is in pi-ai's catalogue: drop catalogue_source"
+    return custom_cost(REPO / source, model)
 
 
 def run_rows(prefixes: tuple[str, ...]) -> list[tuple[dict[str, Any], str]]:
@@ -91,6 +182,12 @@ def high(prefixes: tuple[str, ...], prices: dict[str, tuple[float, float]]) -> f
 
 
 def catalogue_entry(model: str) -> dict[str, Any]:
+    found = catalogue_entries(model)
+    assert len(found) == 1, f"{model}: {len(found)} catalogue entries"
+    return found[0]
+
+
+def catalogue_entries(model: str) -> list[dict[str, Any]]:
     data = json.loads(CATALOGUE.read_text(encoding="utf-8"))
     found: list[dict[str, Any]] = []
 
@@ -107,8 +204,7 @@ def catalogue_entry(model: str) -> dict[str, Any]:
                 walk(value)
 
     walk(data)
-    assert len(found) == 1, f"{model}: {len(found)} catalogue entries"
-    return found[0]
+    return found
 
 
 def prereg_line(pattern: str) -> re.Match[str]:
@@ -137,22 +233,115 @@ def test_the_turn_limit_is_8(name: str) -> None:
 
 
 def test_the_lead_models_and_judges_are_the_recorded_ones() -> None:
-    judges = {
-        str(load_config(CONFIGS / name)["judge"]["model"])
-        for name in RUNS
-        if "judge" in load_config(CONFIGS / name)
-    }
-    assert set(lead_models().values()) | judges == set(PI_AI_PRICES)
+    # Every registered model has a catalogue price and a ratio; the file may
+    # hold more, the pilots' models (card PC2), with or without a ratio.
+    assert registered_models() <= set(PI_AI_PRICES)
+    assert registered_models() <= set(RATIOS)
 
 
 @pytest.mark.parametrize("model", sorted(PI_AI_PRICES))
 def test_pi_ais_catalogue_price_is_the_one_the_ceilings_use(model: str) -> None:
     cost = catalogue_entry(model)["cost"]
     assert (cost["input"], cost["output"]) == PI_AI_PRICES[model]
-    assert not cost.get("tiers"), f"{model}: a tiered price changes what a call costs"
+    if model in registered_models():
+        assert not cost.get("tiers"), f"{model}: a tiered price changes what a call costs"
 
 
-@pytest.mark.parametrize("model", sorted(PI_AI_PRICES))
+@pytest.mark.parametrize("model", sorted(SPEND_RATIOS))
+def test_each_catalogue_price_is_its_sources_and_a_model_without_one_has_no_ratio(
+    model: str,
+) -> None:
+    entry = SPEND_RATIOS[model]
+    if entry["catalogue"] is not None:
+        cost = catalogue_cost(model)
+        assert entry["catalogue"] == {
+            "input": cost["input"],
+            "output": cost["output"],
+            "cache_read": cost["cacheRead"],
+        }
+        if cost.get("tiers"):
+            # The runner splits a call at the base catalogue price; above a tier
+            # that split is wrong unless one ratio holds for all three parts,
+            # when the billed figure is the ledger cost times that ratio.
+            for endpoint in entry["endpoints"].values():
+                ratio = endpoint["ratio"]
+                assert ratio is None or len(set(ratio.values())) == 1, f"{model}: tiered"
+        return
+    # Recording its catalogue price and an endpoint's ratio is the step that
+    # lets it run under the cap, once the catalogue (or the definition it is
+    # called through) prices it.
+    assert not catalogue_entries(model), f"{model} is priced in pi-ai's catalogue: record it"
+    assert all(e["ratio"] is None for e in entry["endpoints"].values())
+
+
+@pytest.mark.parametrize(("model", "endpoint"), ENTRIES)
+def test_each_endpoint_price_is_its_sources_and_its_ratio_the_price_over_the_catalogue(
+    model: str, endpoint: str
+) -> None:
+    # The format of spend-ratios.json (card X22): input, output and cache_read apart.
+    entry = SPEND_RATIOS[model]["endpoints"][endpoint]
+    listed = listed_price(entry["source"], model, endpoint)
+    assert {part: entry["price"][part] for part in PARTS} == pytest.approx(
+        {part: listed[part] for part in PARTS}, abs=1e-9
+    )
+    catalogue = SPEND_RATIOS[model]["catalogue"]
+    expected = {part: expected_ratio(entry["price"][part], catalogue[part]) for part in PARTS}
+    if None in expected.values():
+        assert entry["ratio"] is None
+        return
+    assert set(entry["ratio"]) == set(PARTS)
+    for part in PARTS:
+        want = expected[part]
+        assert want is not None
+        got = entry["ratio"][part]
+        if endpoint == LIST:
+            # The registered ratios, four decimals as the pre-registration states them.
+            assert got == pytest.approx(want, abs=5e-5)
+        else:
+            # Rounded up to six decimals: never billed below the endpoint's price.
+            assert want <= got < want + 1e-6 + 1e-12, f"{model} at {endpoint}: {part}"
+
+
+def test_each_registered_pin_has_an_entry_at_its_endpoint() -> None:
+    # The runner bills a pinned OpenRouter model at its endpoint's entry.
+    for model, pin in ENDPOINTS["pins"].items():
+        if model in PI_AI_PRICES and not catalogue_entry(model)["cost"].get("tiers"):
+            assert pin["tag"] in SPEND_RATIOS[model]["endpoints"], f"{model} at {pin['tag']}"
+
+
+def test_the_ratio_rule_bills_a_free_price_at_0_and_no_ratio_for_a_free_catalogue() -> None:
+    assert expected_ratio(0.0, 0.0) == 0.0
+    assert expected_ratio(0.0, 0.5) == 0.0
+    assert expected_ratio(1.0, 0.0) is None
+    assert expected_ratio(1.32, 0.66) == 2.0
+
+
+def test_a_dated_listing_and_custom_models_json_are_read_as_card_pc2_writes_them(
+    tmp_path: Path,
+) -> None:
+    # The shapes of PC2's sources, so its entries are checked once it adds them.
+    listing = tmp_path / "openai_gpt-6.1-terra.json"
+    pricing = {"prompt": "0.000001", "completion": "0.000005", "input_cache_read": "0.00000005"}
+    endpoint: dict[str, Any] = {"tag": "openai", "pricing": pricing}
+    listing.write_text(json.dumps({"data": {"endpoints": [endpoint]}}), encoding="utf-8")
+    assert snapshot_price(listing, "openai") == {"input": 1.0, "output": 5.0, "cache_read": 0.05}
+    del pricing["input_cache_read"]
+    listing.write_text(json.dumps({"data": {"endpoints": [endpoint]}}), encoding="utf-8")
+    assert snapshot_price(listing, "openai")["cache_read"] == 0.0
+    custom = tmp_path / "custom-models.json"
+    cost = {"input": 1, "output": 5, "cacheRead": 0.05, "cacheWrite": 1.25}
+    custom.write_text(
+        json.dumps(
+            {"models": [{"provider": "openrouter", "id": "openai/gpt-6.1-terra", "cost": cost}]}
+        ),
+        encoding="utf-8",
+    )
+    assert custom_cost(custom, "openrouter/openai/gpt-6.1-terra") == cost
+    with pytest.raises(ValueError):
+        custom_cost(custom, "openrouter/openai/other")
+
+
+@pytest.mark.parametrize("model", sorted(registered_models()))
 def test_the_list_to_catalogue_ratio_is_recorded_and_registered(model: str) -> None:
     listed = LIST_PRICES[model]
     ratio = (listed["input"] / PI_AI_PRICES[model][0], listed["output"] / PI_AI_PRICES[model][1])
