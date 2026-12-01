@@ -24,6 +24,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ToolCall } from "@earendil-works/pi-ai";
@@ -49,6 +50,7 @@ import {
   hostUserBash,
   LEAD,
   OMAR,
+  removeSessionFolders,
   sentToModel,
   sessionEvents,
   startSession,
@@ -65,8 +67,25 @@ const call = (callId: string, name: string, args: ToolCall["arguments"]) => ({
 });
 
 const runs: HarnessRun[] = [];
-afterEach(() => {
+/** The temporary folders this file's tests make themselves, removed after each test. */
+const scratch: string[] = [];
+
+/** A fresh temporary folder under `prefix`, removed after the test (card TMPLEAK). */
+function scratchDir(prefix: string): string {
+  const dir = mkdtempSync(join(tmpdir(), prefix));
+  scratch.push(dir);
+  return dir;
+}
+
+// Card TMPLEAK: after each test its sessions are disposed, and the session
+// folders the harness made (the route test leaves control.txt in one) and the
+// test's own scratch folders are removed, so the file leaves no folder in the
+// temporary folder. A resume reuses its folder within the same test.
+afterEach(async () => {
   for (const r of runs.splice(0)) r.session.dispose();
+  await removeSessionFolders();
+  for (const dir of scratch.splice(0))
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
 });
 
 /** A log holding a readable team:platform fact and the payroll secret. */
@@ -84,7 +103,7 @@ async function seeded() {
 
 /** A store root holding one file, as a files adapter would. */
 function storeRoot() {
-  const base = mkdtempSync(join(tmpdir(), "engram-root-"));
+  const base = scratchDir("engram-root-");
   const root = join(base, "memory");
   mkdirSync(root);
   writeFileSync(join(root, "a.md"), FILE_SECRET);
@@ -800,7 +819,7 @@ describe("round 2, defect 3: forged memory tags never reach the model as governe
 
   test("a file read through pi's read tool", async () => {
     const ext = await engram();
-    const dir = mkdtempSync(join(tmpdir(), "engram-forged-"));
+    const dir = scratchDir("engram-forged-");
     writeFileSync(join(dir, "notes.md"), FORGED);
     const out = await sent(
       [ext],
@@ -1030,7 +1049,7 @@ describe("round 2: a write the check allowed and the commit denies (PR #5's writ
 describe("card RV5, RV-SRF-3: the files that govern the session are guarded", () => {
   /** A log with its SQLite companions and a .pi settings folder, as pi-package protects them. */
   function governed() {
-    const base = mkdtempSync(join(tmpdir(), "engram-protect-"));
+    const base = scratchDir("engram-protect-");
     const log = join(base, "engram.db");
     const pi = join(base, "project", ".pi");
     mkdirSync(pi, { recursive: true });
@@ -1126,7 +1145,7 @@ describe("card RV5, RV-SRF-3: the files that govern the session are guarded", ()
 
   test("the session's own cwd, a protectBelow folder, is not itself protected", async () => {
     const { log: events } = await seeded();
-    const cwd = mkdtempSync(join(tmpdir(), "engram-cwd-"));
+    const cwd = scratchDir("engram-cwd-");
     mkdirSync(join(cwd, ".pi"));
     writeFileSync(join(cwd, "notes.md"), "plain notes");
     const ext = createEngramExtension({
@@ -1374,5 +1393,31 @@ describe("card RV5, RV-SRF-4: only the extension's own four tools skip the no-by
     const [result] = toolResults(run.sessionManager, "r");
     expect(result?.isError).toBe(false);
     expect(allEvents(log.db).filter((e) => e.op === "bypass_blocked")).toEqual([]);
+  });
+});
+
+// Card TMPLEAK: the two tests below run in order (vitest runs a file's tests in
+// the order written); the second checks what the afterEach left of the first.
+describe("card TMPLEAK: this file removes its folders after each test", () => {
+  const made: string[] = [];
+
+  test("a session leaves control.txt in its folder, beside a scratch folder", async () => {
+    const { log } = await seeded();
+    const ext = createEngramExtension({ ...log, policy, actor: OMAR, now: () => AT });
+    const run = await session(
+      [ext],
+      [call("ctl", "bash", { command: "echo ran > control.txt" }), { text: "done" }],
+      ["bash"],
+    );
+    await run.session.prompt("go");
+    const dir = scratchDir("engram-root-");
+    expect(existsSync(join(run.cwd, "control.txt"))).toBe(true);
+    expect(existsSync(dir)).toBe(true);
+    made.push(run.cwd, dir);
+  });
+
+  test("after it, its session folder and its scratch folder are gone", () => {
+    expect(made).toHaveLength(2);
+    for (const dir of made) expect(existsSync(dir), dir).toBe(false);
   });
 });
