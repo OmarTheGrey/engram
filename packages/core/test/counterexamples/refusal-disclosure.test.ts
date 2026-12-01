@@ -190,3 +190,31 @@ describe("RD2: a retire reason names a successor only to who may ask for it by i
     expect(logged?.reason).toContain(successor);
   });
 });
+
+describe("RD2 review RD2-2: an import-sourced writer is told nothing of the held item's provenance", () => {
+  test("mallory at source import: her refusal under sam's model-written id equals hers under the erased id", async () => {
+    // A policy whose person rule admits import, so the erased id reaches the plane's refusal.
+    const base = testPolicy();
+    const w = fresh({
+      ...base,
+      write: base.write.map((r) => ({ ...r, allowed_sources: [...r.allowed_sources, "import"] })),
+    } as typeof base);
+    const samModel = { ...sam, source: "model" as const };
+    expect((await w.plane.write(dana, own(dana, 1), AT)).event.decision).toBe("allow");
+    expect((await w.plane.write(samModel, own(sam, 2), AT)).event.decision).toBe("allow");
+    await offboard(w.deps, hr, { person: "person:dana", roles: [] }, AT);
+    const importer = { ...mallory, source: "import" as const };
+    const held = await w.plane.write(importer, own(mallory, 2), LATER);
+    const erased = await w.plane.write(importer, own(mallory, 1), LATER);
+    expect(held.event.policy_id).toBe("engram/write/membership");
+    expect(held.event.reason).not.toMatch(/model|the plane's item of that id/);
+    expect(neutral(held.event, id(2))).toEqual(neutral(erased.event, id(1)));
+    const [c1, c2] = await Promise.all([
+      w.plane.checkWrite(importer, own(mallory, 2), LATER),
+      w.plane.checkWrite(importer, own(mallory, 1), LATER),
+    ]);
+    expect(JSON.stringify(c1).replaceAll(id(2), "<asked>")).toBe(
+      JSON.stringify(c2).replaceAll(id(1), "<asked>"),
+    );
+  });
+});

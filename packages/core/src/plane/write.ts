@@ -38,6 +38,7 @@ import { itemById, itemsByStoreRef } from "../items.ts";
 import type { PlaneDeps, WriteCheckResult, WriteResult } from "../plane.ts";
 import {
   evaluateWrite,
+  readableScope,
   SCHEMA_ID,
   STORE_FAILURE_ID,
   sameGrant,
@@ -590,6 +591,17 @@ function decideWrite(
       decision = plain;
     }
   }
+  // An opaque refusal (the id is held by an item the writer may not read)
+  // tells nothing of that item: the provenance note is the one a write under
+  // a free id gets, so the import cap's mention of the plane's item and its
+  // kind is not appended (card RD2, review RD2-2).
+  if (
+    existing !== undefined &&
+    decision.decision === "deny" &&
+    decision.policy_id === WRITE_MEMBERSHIP_ID &&
+    !readableScope(deps.policy, actor, existing.scope)
+  )
+    provenanceNote = withPlaneProvenance(actor, parsed.data, deps.policy, undefined)[1];
   if (decision.decision === "allow") {
     // A landing that trust.protect_trusted keeps from evicting a more trusted
     // item is refused too (card E2.11; plane/retention.ts budgetRefusal).
