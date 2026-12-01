@@ -1,31 +1,35 @@
 // The programme-wide spend cap in billed dollars (card X22; lead-decisions
 // item 59; ADR 0054 decision 6, the proof-of-concept programme's 250
 // dollars, judges included). Before each session of a live run the runner
-// sums the real spend of every run under the runs root (`.engram/runs`),
-// converts it to billed dollars, and pauses the run when the next session
-// could cross the cap.
+// sums the real spend of every live run, converted to billed dollars, and
+// pauses the run when the next session could cross the cap.
 //
-// - The ledger (usage.jsonl, UsageRecord in @engram/model) is in pi-ai's
-//   catalogue dollars; OpenRouter bills the credit at its list price. Each
-//   paid call is converted by its model's list-to-catalogue ratio, input and
-//   output apart (research/configs/spend-ratios.json, checked against the
-//   list prices, pi-ai's catalogue and the pre-registration by
-//   research/tests/test_run_limits.py). The ledger holds a call's tokens and
-//   its total cost, not its input and output cost apart, so each part is the
-//   tokens at the recorded catalogue price, times its ratio; what the ledger
-//   charged beyond the two (cache reads and writes) is billed at the higher
-//   of the two ratios. A hit spent nothing; a free model's ratio is 0.
-// - A model with no recorded ratio refuses to start under a cap, and a paid
-//   call of one in any ledger under the root refuses the check: the sum
-//   would otherwise undercount. So does a ledger the check cannot read.
-// - Which runs count: every folder under the root holding a ledger
-//   (usage.jsonl, or a lint run's usage.json), a replay's and a fixture
-//   run's at 0, since they spend nothing; live cassette folders are not
-//   ledgers. A merged folder whose ledger is its shards' concatenated is
-//   counted once, through the shards. A fresh run in a folder whose ledger
-//   holds paid calls would delete it (`make run ... REPLAY=1` writes into the
-//   live run's folder): under a cap it is kept aside first as
-//   spent-<k>.usage.jsonl, which the sum still reads.
+// - One shared spend root (ENGRAM_SPEND_ROOT, an absolute path to an existing
+//   folder outside any one checkout) holds a spend ledger per live run
+//   folder: each paid call, already converted to billed dollars by the run
+//   that made it, appended the moment it returns. The cap is the sum over
+//   every ledger under that root, so live runs in other git worktrees, other
+//   checkouts and (copied in) other machines count, and a replay or a fresh
+//   rerun that replaces a run folder's own usage.jsonl takes nothing away.
+//   Under a cap the root is required; without one a live run still records
+//   into it when it is set.
+// - The run's ledger (usage.jsonl, UsageRecord in @engram/model) is in
+//   pi-ai's catalogue dollars; OpenRouter bills the price of the endpoint a
+//   call was routed to. Each call is converted by its model's ratios at the
+//   run's endpoint, input, output and cache reads apart
+//   (research/configs/spend-ratios.json; the format is in RatiosFile below
+//   and in the file's own `format`). The ledger holds a call's input and
+//   output tokens and its total cost: input and output are the tokens at the
+//   recorded catalogue price, each times its ratio, and the rest of the cost
+//   is cache reads (pi-ai takes them out of `input` and prices them at
+//   cacheRead), billed at the cache-read ratio. A hit spent nothing.
+// - The endpoint is the run's routing (openrouter_provider): the one tag an
+//   OpenRouter model is pinned to with no fallback; `*` (an upper bound over
+//   every endpoint the model may be routed to) when it is routed freely or
+//   may fall back; `list` for a model of another provider. A model with no
+//   usable entry for its endpoint refuses to start under a cap; without a
+//   cap its calls are recorded unconverted, and a capped run reading them
+//   refuses until the entry exists.
 // - The next session's high estimate: the largest billed cost of one session
 //   this invocation has seen, or for the first session of a resumed run the
 //   mean of the sessions it resumed, times 1.1 (the operator's fallback rule,
@@ -33,9 +37,9 @@
 //   the billed total has reached the cap or would cross it with that
 //   estimate. A session started under it finishes, so each running process
 //   (a shard) can pass the cap by at most one session's cost.
-// - The converted total is an estimate of billed spend from the list prices
-//   of one day, not the bill: OpenRouter's credit balance stays the check of
-//   record, and the run says so when it pauses.
+// - The converted total is an estimate of billed spend from listed prices,
+//   not the bill: OpenRouter's credit balance stays the check of record.
+import { createHash } from "node:crypto";
 import {
   closeSync,
   type Dirent,
@@ -44,14 +48,15 @@ import {
   readdirSync,
   readFileSync,
   readSync,
-  renameSync,
   type Stats,
   statSync,
+  writeSync,
 } from "node:fs";
-import { basename, dirname, join, relative, resolve, sep } from "node:path";
+import { hostname } from "node:os";
+import { isAbsolute, join, resolve } from "node:path";
 import type { UsageRecord } from "@engram/model";
 import { z } from "zod";
-import { lockedBy, RUN_FILE, USAGE_FILE, USAGE_LOG } from "./journal.ts";
+import { OPENROUTER, type OpenRouterRouting } from "./model/upstream.ts";
 
 /** The ratio data, relative to the repository root. */
 export const RATIOS_FILE = "research/configs/spend-ratios.json";
@@ -59,10 +64,14 @@ export const RATIOS_FILE = "research/configs/spend-ratios.json";
 export const CAP_ENV = "ENGRAM_SPEND_CAP_USD";
 /** The config field that sets the cap (never set in a registered config, and not fingerprinted). */
 export const CAP_FIELD = "spend_cap_usd";
+/** The shared folder every live run records its billed spend into, and a capped run sums. */
+export const ROOT_ENV = "ENGRAM_SPEND_ROOT";
 /** The next session's estimate is the largest session seen times this (pre-tag condition 7's 10 percent). */
 export const ESTIMATE_MARGIN = 1.1;
-/** A ledger kept aside before a fresh run replaced it: `spent-<k>.usage.jsonl` (or `.usage.json`). */
-const SPENT = /^spent-\d+\.usage\.jsonl?$/;
+/** The endpoint key of a model not on OpenRouter: its provider's own list price. */
+export const LIST = "list";
+/** The endpoint key of an OpenRouter model not pinned to one endpoint: a bound over every endpoint it may reach. */
+export const ANY = "*";
 
 export class SpendCapRefused extends Error {
   constructor(message: string) {
@@ -71,63 +80,102 @@ export class SpendCapRefused extends Error {
   }
 }
 
-/** US dollars per million tokens, or a ratio, input and output apart. */
-export interface Rate {
-  input: number;
-  output: number;
-}
+/** US dollars per million tokens, or a ratio: input, output and cache reads apart. */
+export const Rate = z.strictObject({
+  input: z.number().min(0),
+  output: z.number().min(0),
+  cache_read: z.number().min(0),
+});
+export type Rate = z.infer<typeof Rate>;
+
+/**
+ * The shape of research/configs/spend-ratios.json. Per model
+ * (`provider/model-id`, as the ledger names it): its catalogue price (pi-ai's
+ * `cost.input`, `cost.output`, `cost.cacheRead`; null when the catalogue does
+ * not price it) and per endpoint key (an OpenRouter endpoint tag such as
+ * `wafer/us`, or `list`, or `*`) the price billed there, where that price was
+ * read, and the ratio price over catalogue (null when there is none, so the
+ * model does not run under a cap at that endpoint).
+ */
+export const RatiosFile = z.object({
+  models: z.record(
+    z.string().regex(/^[^/\s]+\/\S+$/),
+    z.strictObject({
+      catalogue: Rate.nullable(),
+      endpoints: z.record(
+        z.string().min(1),
+        z.strictObject({
+          price: Rate,
+          source: z.string().min(1),
+          ratio: Rate.nullable(),
+          note: z.string().optional(),
+        }),
+      ),
+      note: z.string().optional(),
+    }),
+  ),
+});
 
 export interface ModelRatio {
   /** pi-ai's catalogue price, which the ledger meters. */
   catalogue: Rate;
-  /** List price over catalogue price. */
+  /** Billed price over catalogue price. */
   ratio: Rate;
 }
 
-/** The models with a recorded ratio, by `provider/model-id`. */
-export type Ratios = ReadonlyMap<string, ModelRatio>;
+/** The usable ratios: by model, then by endpoint key. */
+export type Ratios = ReadonlyMap<string, ReadonlyMap<string, ModelRatio>>;
 
-const RateSchema = z.object({ input: z.number().min(0), output: z.number().min(0) });
-const RatiosSchema = z.object({
-  models: z.record(
-    z.string(),
-    z.object({ catalogue: RateSchema.nullable(), ratio: RateSchema.nullable() }),
-  ),
-});
-
-/** The recorded ratios: every model of the file with both a catalogue price and a ratio. */
+/** The recorded ratios: every (model, endpoint) of the file with a catalogue price and a ratio. */
 export function readRatios(path: string): Ratios {
-  const file = RatiosSchema.parse(JSON.parse(readFileSync(path, "utf8")));
-  const ratios = new Map<string, ModelRatio>();
-  for (const [model, { catalogue, ratio }] of Object.entries(file.models)) {
-    if (catalogue !== null && ratio !== null) ratios.set(model, { catalogue, ratio });
+  const file = RatiosFile.parse(JSON.parse(readFileSync(path, "utf8")));
+  const ratios = new Map<string, Map<string, ModelRatio>>();
+  for (const [model, { catalogue, endpoints }] of Object.entries(file.models)) {
+    if (catalogue === null) continue;
+    const usable = new Map<string, ModelRatio>();
+    for (const [endpoint, { ratio }] of Object.entries(endpoints)) {
+      if (ratio !== null) usable.set(endpoint, { catalogue, ratio });
+    }
+    if (usable.size > 0) ratios.set(model, usable);
   }
   return ratios;
+}
+
+/**
+ * The endpoint key a model is billed at, from its routing: the one tag an
+ * OpenRouter model is pinned to with no fallback (`only` of one, or `order`
+ * of one with `allow_fallbacks: false`), `*` for any other OpenRouter
+ * routing, `list` for a model of another provider.
+ */
+export function endpointFor(model: string, routing: OpenRouterRouting | undefined): string {
+  if (model.split("/")[0] !== OPENROUTER) return LIST;
+  if (routing?.only?.length === 1) return routing.only[0] as string;
+  if (routing?.order?.length === 1 && routing.allow_fallbacks === false) {
+    return routing.order[0] as string;
+  }
+  return ANY;
 }
 
 /** A scripted model is answered from its script and never spends. */
 const scripted = (model: string) => model.split("/")[0] === "scripted";
 
-/** A paid record: one that cost something, or carried tokens (a model the catalogue prices at 0 may still bill). */
-const isPaid = (u: UsageRecord) =>
-  !u.hit && (u.cost_usd > 0 || u.input_tokens > 0 || u.output_tokens > 0);
-
 /**
- * One call's cost in billed dollars: its input and output tokens at the
- * recorded catalogue price, each times its own ratio, and what the ledger
- * charged beyond them at the higher ratio. A hit, and a call that paid
- * nothing, bill 0; undefined for a paid call of a model with no ratio.
+ * One call's cost in billed dollars at one endpoint's ratios: its input and
+ * output tokens at the recorded catalogue price, each times its ratio, and
+ * the rest of its ledger cost (cache reads) times the cache-read ratio; when
+ * the catalogue prices cache reads at 0, any rest (a cache write) at the
+ * highest of the three ratios. A hit bills 0.
  */
-export function billedUsd(u: UsageRecord, ratios: Ratios): number | undefined {
+export function billedUsd(u: UsageRecord, r: ModelRatio): number {
   if (u.hit) return 0;
-  const r = ratios.get(u.model);
-  if (r === undefined) return isPaid(u) && !scripted(u.model) ? undefined : 0;
   const input = (u.input_tokens * r.catalogue.input) / 1e6;
   const output = (u.output_tokens * r.catalogue.output) / 1e6;
   const rest = Math.max(0, u.cost_usd - input - output);
-  return (
-    input * r.ratio.input + output * r.ratio.output + rest * Math.max(r.ratio.input, r.ratio.output)
-  );
+  const restRatio =
+    r.catalogue.cache_read > 0
+      ? r.ratio.cache_read
+      : Math.max(r.ratio.input, r.ratio.output, r.ratio.cache_read);
+  return input * r.ratio.input + output * r.ratio.output + rest * restRatio;
 }
 
 /** Where the cap comes from and how much it is. */
@@ -162,10 +210,35 @@ export function capSetting(
   return { usd: fromConfig, source: CAP_FIELD };
 }
 
+/**
+ * The shared spend root from ENGRAM_SPEND_ROOT: undefined when unset; refused
+ * when it is not an absolute path to an existing folder (a mistyped root
+ * would hold no spend and pass every check).
+ */
+export function spendRoot(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const raw = env[ROOT_ENV]?.trim();
+  if (raw === undefined || raw === "") return undefined;
+  if (!isAbsolute(raw)) {
+    throw new SpendCapRefused(
+      `${ROOT_ENV}=${raw} is not an absolute path; every checkout must name the same folder`,
+    );
+  }
+  let stat: Stats;
+  try {
+    stat = statSync(raw);
+  } catch {
+    throw new SpendCapRefused(
+      `${ROOT_ENV}=${raw} does not exist; create the programme's spend root once, outside any checkout, and name it in every shell that runs a live model`,
+    );
+  }
+  if (!stat.isDirectory()) throw new SpendCapRefused(`${ROOT_ENV}=${raw} is not a folder`);
+  return resolve(raw);
+}
+
 /** Why a run paused before a session: the programme's billed spend and the next session's estimate against the cap. */
 export interface CapStop {
   reason: "spend cap";
-  /** Every run's paid calls under the runs root, this run's included, in billed dollars. */
+  /** Every live run's calls recorded under the spend root, this run's included, in billed dollars. */
   billed_usd: number;
   /** The next session's high estimate (0 before any session is seen). */
   next_session_usd: number;
@@ -173,129 +246,76 @@ export interface CapStop {
   source: CapSetting["source"];
 }
 
+/** One line of a spend ledger under the spend root. */
+export interface SpendLine {
+  config: string;
+  host: string;
+  /** The run folder, absolute. */
+  dir: string;
+  model: string;
+  endpoint: string;
+  key: string;
+  input_tokens: number;
+  output_tokens: number;
+  cost_usd: number;
+  /** The call in billed dollars; null for a model with no ratio at its endpoint (a capped run refuses it). */
+  billed_usd: number | null;
+}
+
 const usd = (x: number) => Math.round(x * 1e6) / 1e6;
 
-/** Whether `child` is `parent` or inside it. */
-function inside(parent: string, child: string): boolean {
-  const rel = relative(parent, child);
-  return rel === "" || (!rel.startsWith("..") && !rel.startsWith(sep) && !/^[A-Za-z]:/.test(rel));
-}
-
-const samePath = (a: string, b: string) =>
-  process.platform === "win32" ? a.toLowerCase() === b.toLowerCase() : a === b;
-
-/** The records of a ledger file: a usage.jsonl's lines, or a usage.json's `usage`. */
-function readWhole(path: string): UsageRecord[] {
-  const text = readFileSync(path, "utf8");
-  if (path.endsWith(".jsonl")) {
-    const lines = text.split("\n");
-    // A last line without its newline is a write in progress: not read.
-    return lines
-      .slice(0, -1)
-      .filter((l) => l.trim() !== "")
-      .map((l) => JSON.parse(l) as UsageRecord);
-  }
-  return ((JSON.parse(text) as { usage?: UsageRecord[] }).usage ?? []) as UsageRecord[];
-}
-
-/**
- * Whether `dir` holds MERGE=n's join of shard folders that are all still
- * here (card RV6): each `<dir>-shard-<i>-of-<n>` a shard of its run, their
- * ledgers together exactly the size of its own. Its calls are theirs, so it
- * is counted through them, and never kept aside as a ledger of its own.
- */
-function mergedFromShards(dir: string, ledger: string): boolean {
-  if (!ledger.endsWith(USAGE_LOG) || !existsSync(join(dir, RUN_FILE))) return false;
-  let fingerprint: unknown;
-  try {
-    fingerprint = (
-      JSON.parse(readFileSync(join(dir, RUN_FILE), "utf8")) as { fingerprint?: unknown }
-    ).fingerprint;
-  } catch {
-    return false;
-  }
-  const parent = dirname(dir);
-  const name = basename(dir);
-  const counts = new Set<number>();
-  for (const entry of readdirSync(parent)) {
-    const m = /^(.*)-shard-(\d+)-of-(\d+)$/.exec(entry);
-    if (m && m[1] === name) counts.add(Number(m[3]));
-  }
-  for (const n of counts) {
-    let size = 0;
-    let whole = true;
-    for (let i = 1; i <= n && whole; i++) {
-      const shard = join(parent, `${name}-shard-${i}-of-${n}`);
-      try {
-        const run = JSON.parse(readFileSync(join(shard, RUN_FILE), "utf8")) as {
-          unsharded?: unknown;
-        };
-        if (run.unsharded !== fingerprint) whole = false;
-        else if (existsSync(join(shard, USAGE_LOG))) size += statSync(join(shard, USAGE_LOG)).size;
-      } catch {
-        whole = false;
-      }
-    }
-    if (whole && size === statSync(ledger).size) return true;
-  }
-  return false;
-}
-
-/**
- * Before a fresh run replaces `dir`'s files: a ledger there holding paid
- * calls is renamed `spent-<k>.usage.jsonl` (a usage.json, `.usage.json`), so
- * the sum still counts it. A folder another process is writing is left
- * alone (its journal refuses the run), and so are an unpaid ledger and a
- * merge of shards that are still there, which are replaced.
- */
-export function keepSpentLedger(dir: string): void {
-  if (!existsSync(dir) || lockedBy(dir) !== undefined) return;
-  const jsonl = join(dir, USAGE_LOG);
-  const json = join(dir, USAGE_FILE);
-  const path = existsSync(jsonl) ? jsonl : existsSync(json) ? json : undefined;
-  if (path === undefined || mergedFromShards(dir, path)) return;
-  let records: UsageRecord[];
-  try {
-    records = readWhole(path);
-  } catch (e) {
-    throw new SpendCapRefused(`cannot read ${path}: ${(e as Error).message}`);
-  }
-  if (!records.some(isPaid)) return;
-  const taken = new Set(readdirSync(dir));
-  let k = 1;
-  while (taken.has(`spent-${k}.usage.jsonl`) || taken.has(`spent-${k}.usage.json`)) k++;
-  renameSync(path, join(dir, `spent-${k}.usage.${path.endsWith(".jsonl") ? "jsonl" : "json"}`));
+/** The spend ledger of a run folder: one file per host and folder, so a resume and a rerun append to it. */
+export function spendFile(root: string, config: string, dir: string): string {
+  const id = createHash("sha256")
+    .update(`${hostname()}\n${resolve(dir)}`)
+    .digest("hex")
+    .slice(0, 16);
+  return join(root, `${config.replace(/[^A-Za-z0-9._-]/g, "_")}-${id}.jsonl`);
 }
 
 interface FileState {
-  /** Bytes of complete lines read (a usage.jsonl), or the size read whole (a usage.json). */
+  /** Bytes of complete lines read. */
   offset: number;
-  mtimeMs: number;
   billed: number;
 }
 
 const CHUNK = 1 << 20;
 
-export interface SpendCapOptions {
-  cap: CapSetting;
-  /** The runs root: every ledger under it counts. */
-  root: string;
-  /** This run's folder, under the root; its own ledger is the one the runner holds. */
-  dir: string;
-  /** Every model the run calls (its answer model and judge); each needs a ratio, a scripted one none. */
-  models: readonly (string | undefined)[];
-  ratios: Ratios;
-  /** A resumed run; otherwise a paid ledger in `dir` is expected to have been kept aside. */
-  resume: boolean;
+/** A model a run calls, and the routing it is called with. */
+export interface RunModel {
+  model: string | undefined;
+  routing?: OpenRouterRouting | undefined;
 }
 
-/** The cap of one live run (see the module comment). */
+export interface SpendCapOptions {
+  /** The cap; without one the run only records its spend. */
+  cap?: CapSetting | undefined;
+  /** The shared spend root (spendRoot). */
+  root: string;
+  /** The run's config name, for the ledger's file name. */
+  config: string;
+  /** This run's folder. */
+  dir: string;
+  /** Every model the run calls (its answer model and judge) with its routing. */
+  models: readonly RunModel[];
+  ratios: Ratios;
+}
+
+/** The cap of one live run, and its spend ledger under the spend root (see the module comment). */
 export class SpendCap {
-  readonly cap: CapSetting;
+  readonly cap: CapSetting | undefined;
   readonly root: string;
-  readonly dir: string;
-  private readonly ratios: Ratios;
+  readonly file: string;
+  private readonly config: string;
+  private readonly dir: string;
+  /** Each model's endpoint key, and its ratio there when it has one. */
+  private readonly endpoints = new Map<string, string>();
+  private readonly rates = new Map<string, ModelRatio>();
   private readonly files = new Map<string, FileState>();
+  /** Whether the run folder's spend ledger was there before this invocation. */
+  private readonly existed: boolean;
+  private fd: number | undefined;
+  private imported = false;
   /** This run's ledger: how many records are summed, and their billed total. */
   private ownCount = 0;
   private ownBilled = 0;
@@ -306,49 +326,83 @@ export class SpendCap {
   private constructor(options: SpendCapOptions) {
     this.cap = options.cap;
     this.root = resolve(options.root);
+    this.config = options.config;
     this.dir = resolve(options.dir);
-    this.ratios = options.ratios;
+    this.file = spendFile(this.root, options.config, options.dir);
+    this.existed = existsSync(this.file);
   }
 
   /**
-   * The cap of a run, refused before anything is written when the run's
-   * folder is outside the root, a model it calls has no ratio, or a ledger
-   * under the root cannot be read or converted.
+   * The cap of a run, refused before anything is written when a model it
+   * calls has no ratio at its endpoint (under a cap) or a spend ledger under
+   * the root cannot be read.
    */
   static open(options: SpendCapOptions): SpendCap {
     const cap = new SpendCap(options);
-    if (!inside(cap.root, cap.dir) || samePath(cap.root, cap.dir)) {
-      throw new SpendCapRefused(
-        `the run's folder ${cap.dir} is outside the runs root ${cap.root}, where no later run would count its spend; write it under the root`,
-      );
-    }
-    for (const model of options.models) {
-      if (model === undefined || scripted(model) || cap.ratios.has(model)) continue;
-      throw new SpendCapRefused(
-        `${model} has no recorded list-to-catalogue ratio (${RATIOS_FILE}), so its calls cannot be counted in billed dollars; a model with no ratio does not run under the cap (${cap.cap.source} ${cap.cap.usd})`,
-      );
+    for (const { model, routing } of options.models) {
+      if (model === undefined || scripted(model)) continue;
+      const endpoint = endpointFor(model, routing);
+      cap.endpoints.set(model, endpoint);
+      const ratio = options.ratios.get(model)?.get(endpoint);
+      if (ratio !== undefined) {
+        cap.rates.set(model, ratio);
+      } else if (cap.cap !== undefined) {
+        throw new SpendCapRefused(
+          `${model} at endpoint ${endpoint} has no recorded ratio (${RATIOS_FILE}), so its calls cannot be counted in billed dollars; a model with no ratio at its endpoint does not run under the cap (${cap.cap.source} ${cap.cap.usd})${endpoint === ANY ? "; pin it to one endpoint with allow_fallbacks false, or record a bound for every endpoint as `*`" : ""}`,
+        );
+      }
     }
     cap.others();
     return cap;
   }
 
-  /** The billed total of every run under the root, this run's ledger `own` included. */
-  billed(own: readonly UsageRecord[]): number {
-    return this.others() + this.own(own);
+  /** The billed total of every ledger under the spend root, this run's included. */
+  billed(): number {
+    return this.others();
+  }
+
+  /** One call of this run, appended to its spend ledger the moment it is known (a hit spent nothing). */
+  record(u: UsageRecord): void {
+    if (u.hit) return;
+    const ratio = this.rates.get(u.model);
+    // A model the run was not opened with is recorded unconverted: the next
+    // check reads the line back and refuses, rather than losing the call.
+    const billed = ratio !== undefined ? billedUsd(u, ratio) : scripted(u.model) ? 0 : null;
+    const line: SpendLine = {
+      config: this.config,
+      host: hostname(),
+      dir: this.dir,
+      model: u.model,
+      endpoint: this.endpoints.get(u.model) ?? endpointFor(u.model, undefined),
+      key: u.key,
+      input_tokens: u.input_tokens,
+      output_tokens: u.output_tokens,
+      cost_usd: u.cost_usd,
+      billed_usd: billed,
+    };
+    this.fd ??= openSync(this.file, "a");
+    writeSync(this.fd, `${JSON.stringify(line)}\n`);
   }
 
   /**
    * Before a session: the programme's billed spend and the next session's
    * estimate against the cap; a stop when the spend has reached the cap or
-   * the session could cross it. `resumed` is how many sessions the run's
-   * folder held when it was opened.
+   * the session could cross it. `own` is the run's ledger, `resumed` how
+   * many sessions its folder held when opened. A resumed run whose folder
+   * has no spend ledger yet (it was started before the spend root was set)
+   * records its earlier calls first.
    */
   check(own: readonly UsageRecord[], resumed = 0): CapStop | undefined {
+    if (!this.imported) {
+      this.imported = true;
+      if (!this.existed) for (const u of own) this.record(u);
+    }
+    if (this.cap === undefined) return undefined;
     const mine = this.own(own);
     if (this.last !== undefined) this.largest = Math.max(this.largest, mine - this.last);
     else if (resumed > 0) this.largest = mine / resumed;
     this.last = mine;
-    const billed = this.others() + mine;
+    const billed = this.others();
     const next = this.largest * ESTIMATE_MARGIN;
     if (billed < this.cap.usd && billed + next <= this.cap.usd) return undefined;
     return {
@@ -360,41 +414,37 @@ export class SpendCap {
     };
   }
 
-  /** This run's ledger, summed from where the last call left off (it only grows). */
+  close(): void {
+    if (this.fd !== undefined) closeSync(this.fd);
+    this.fd = undefined;
+  }
+
+  /** This run's ledger in billed dollars, summed from where the last call left off (it only grows). */
   private own(own: readonly UsageRecord[]): number {
     if (own.length < this.ownCount) {
       this.ownCount = 0;
       this.ownBilled = 0;
     }
     for (; this.ownCount < own.length; this.ownCount++) {
-      this.ownBilled += this.bill(own[this.ownCount] as UsageRecord, "this run's ledger");
+      const u = own[this.ownCount] as UsageRecord;
+      const ratio = this.rates.get(u.model);
+      this.ownBilled += ratio === undefined ? 0 : billedUsd(u, ratio);
     }
     return this.ownBilled;
   }
 
-  private bill(u: UsageRecord, where: string): number {
-    const billed = billedUsd(u, this.ratios);
-    if (billed === undefined) {
-      throw new SpendCapRefused(
-        `${where} holds a paid call of ${u.model}, which has no recorded list-to-catalogue ratio (${RATIOS_FILE}); record its ratio, or move the folder out of ${this.root} if its spend is not the programme's`,
-      );
-    }
-    return billed;
-  }
-
-  /** Every other ledger under the root, read again only where it changed. */
+  /** Every spend ledger under the root, read again only where it grew. */
   private others(): number {
     const ledgers = this.ledgers();
     let total = 0;
-    for (const path of ledgers) total += this.file(path);
+    for (const path of ledgers) total += this.read(path);
     for (const path of [...this.files.keys()]) if (!ledgers.includes(path)) this.files.delete(path);
     return total;
   }
 
-  /** The ledger files that count, outside this run's own live one (see the module comment). */
+  /** Every `.jsonl` file under the root, copies from other machines in subfolders included. */
   private ledgers(): string[] {
-    if (!existsSync(this.root)) return [];
-    const folders: { dir: string; ledger: string | undefined; spent: string[] }[] = [];
+    const out: string[] = [];
     const walk = (dir: string) => {
       let entries: Dirent[];
       try {
@@ -402,56 +452,28 @@ export class SpendCap {
       } catch (e) {
         throw new SpendCapRefused(`cannot read ${dir}: ${(e as Error).message}`);
       }
-      const names = new Set(entries.filter((e) => e.isFile()).map((e) => e.name));
-      const ledger = names.has(USAGE_LOG)
-        ? join(dir, USAGE_LOG)
-        : names.has(USAGE_FILE)
-          ? join(dir, USAGE_FILE)
-          : undefined;
-      const spent = [...names].filter((n) => SPENT.test(n)).map((n) => join(dir, n));
-      if (ledger !== undefined || spent.length > 0) folders.push({ dir, ledger, spent });
       for (const e of entries) {
-        if (e.isDirectory() && !e.name.startsWith("cassettes")) walk(join(dir, e.name));
+        if (e.isDirectory()) walk(join(dir, e.name));
+        else if (e.isFile() && e.name.endsWith(".jsonl")) out.push(join(dir, e.name));
       }
     };
     walk(this.root);
-    const out: string[] = [];
-    for (const { dir, ledger, spent } of folders) {
-      out.push(...spent.sort());
-      if (ledger === undefined || samePath(dir, this.dir)) continue;
-      if (mergedFromShards(dir, ledger)) continue;
-      out.push(ledger);
-    }
-    return out;
+    return out.sort();
   }
 
-  /** One ledger file's billed total, reading only what was appended since the last check. */
-  private file(path: string): number {
-    let stat: Stats;
+  /** One spend ledger's billed total, reading only the complete lines appended since the last check. */
+  private read(path: string): number {
+    let size: number;
     try {
-      stat = statSync(path);
+      size = statSync(path).size;
     } catch (e) {
       throw new SpendCapRefused(`cannot read ${path}: ${(e as Error).message}`);
     }
-    const jsonl = path.endsWith(".jsonl");
     let state = this.files.get(path);
-    if (state !== undefined) {
-      const unchanged = jsonl
-        ? stat.size === state.offset
-        : stat.size === state.offset && stat.mtimeMs === state.mtimeMs;
-      if (unchanged) return state.billed;
-      if (!jsonl || stat.size < state.offset) state = undefined;
-    }
-    state ??= { offset: 0, mtimeMs: stat.mtimeMs, billed: 0 };
+    if (state !== undefined && size === state.offset) return state.billed;
+    if (state === undefined || size < state.offset) state = { offset: 0, billed: 0 };
     try {
-      if (jsonl) {
-        this.readLines(path, state, stat.size);
-      } else {
-        state.billed = 0;
-        for (const u of readWhole(path)) state.billed += this.bill(u, path);
-        state.offset = stat.size;
-        state.mtimeMs = stat.mtimeMs;
-      }
+      this.readLines(path, state, size);
     } catch (e) {
       if (e instanceof SpendCapRefused) throw e;
       throw new SpendCapRefused(`cannot read ${path}: ${(e as Error).message}`);
@@ -460,7 +482,21 @@ export class SpendCap {
     return state.billed;
   }
 
-  /** The complete lines of a usage.jsonl from `state.offset` to `size`, added to its total. */
+  private bill(text: string, path: string): number {
+    const line = JSON.parse(text) as Partial<SpendLine>;
+    const billed = line.billed_usd;
+    if (billed === null) {
+      throw new SpendCapRefused(
+        `${path} records a call of ${line.model} at endpoint ${line.endpoint}, which has no recorded ratio (${RATIOS_FILE}); record its ratio there before a capped run`,
+      );
+    }
+    if (typeof billed !== "number" || !Number.isFinite(billed) || billed < 0) {
+      throw new SpendCapRefused(`cannot read ${path}: a line with no billed_usd`);
+    }
+    return billed;
+  }
+
+  /** The complete lines of a ledger from `state.offset` to `size`, added to its total. */
   private readLines(path: string, state: FileState, size: number): void {
     const fd = openSync(path, "r");
     try {
@@ -476,7 +512,7 @@ export class SpendCap {
           const line = pending.length === 0 ? piece : Buffer.concat([...pending, piece]);
           pending = [];
           const text = line.toString("utf8");
-          if (text.trim() !== "") state.billed += this.bill(JSON.parse(text) as UsageRecord, path);
+          if (text.trim() !== "") state.billed += this.bill(text, path);
           state.offset += line.length + 1;
           start = i + 1;
         }

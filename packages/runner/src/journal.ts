@@ -231,7 +231,11 @@ export interface JournalOptions {
   merge?: readonly string[];
   /** Reads a lock holder's start time (review P60-R2); a test injects it. */
   startOf?: StartReader;
-  /** The programme-wide spend cap of a live run (card X22, spend-cap.ts), checked before each session. */
+  /**
+   * A live run's spend cap and spend ledger (card X22, spend-cap.ts): each
+   * call recorded under the shared spend root, the cap (when set) checked
+   * before each session.
+   */
   cap?: SpendCap;
 }
 
@@ -470,7 +474,7 @@ export class RunJournal {
   readonly resumed: number;
   /** A merged folder (card RV6): every session is already in it, and nothing is recorded. */
   readonly sealed: boolean;
-  /** The programme-wide spend cap of a live run (card X22), when one is set. */
+  /** A live run's spend cap and spend ledger (card X22), when the spend root or a cap is set. */
   readonly cap: SpendCap | undefined;
   private readonly done = new Set<string>();
   /** A sealed folder's sessions in file order, and those the runner asked about, in its order. */
@@ -646,6 +650,8 @@ export class RunJournal {
     if (this.sealed) return;
     this.ledger.push(usage);
     writeSync(this.usage as number, `${JSON.stringify(usage)}\n`);
+    // Into the shared spend root as well, converted to billed dollars (card X22).
+    this.cap?.record(usage);
   }
 
   /** One finished session: its sidecar line first, then its row, so a row never lacks its sidecar. */
@@ -670,6 +676,7 @@ export class RunJournal {
   }
 
   close(): void {
+    this.cap?.close();
     for (const fd of [this.results, this.side, this.usage]) if (fd !== undefined) closeSync(fd);
     this.results = this.side = this.usage = undefined;
     if (this.mergeWriting && !this.sealedOk && this.lock !== undefined) {

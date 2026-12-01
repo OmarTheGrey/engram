@@ -1,37 +1,87 @@
 {
   "name": "spend-ratios",
   "kind": "ratios",
-  "purpose": "The list-to-catalogue ratio of each model a live run may call, input and output apart, typed once (card X22): the runner converts each paid call of its usage ledger to billed dollars with it before each session under the programme-wide spend cap (packages/runner/src/spend-cap.ts), and research/tests/test_run_limits.py checks every ratio against the list price, pi-ai's catalogue and the pre-registration's Models section.",
-  "catalogue": "pi-ai 1.3.0's OpenRouter catalogue (2026-10-15), packages/runner/node_modules/@earendil-works/pi-ai/dist/providers/data/openrouter.json, each model's cost.input and cost.output on the openai-completions API, in US dollars per million tokens: the prices the runner's ledger meters (cost_usd)",
-  "list": "OpenRouter's list price, research/configs/openrouter-prices.json (fetched 2026-11-20), unless the entry names its own list price and its source",
-  "rule": "ratio = list price / catalogue price, input and output apart, to four decimals; a free model (a list price of 0) has the ratio 0, since its bill is 0 whatever the catalogue says; a model with no catalogue price, or a catalogue price of 0 under a list price above 0, has no ratio (null), and a live run that calls it refuses to start under a spend cap",
+  "purpose": "The one source of the ratios the runner converts its ledger with under the programme-wide spend cap (card X22, packages/runner/src/spend-cap.ts): per model and per endpoint, the price billed there over pi-ai's catalogue price, input, output and cache reads apart. research/tests/test_run_limits.py checks every entry against its source, pi-ai's catalogue and, for the registered models' list entries, the pre-registration's Models section.",
+  "format": {
+    "models": "keyed by provider/model-id, as the ledger (usage.jsonl) names a call's model",
+    "catalogue": "pi-ai 1.3.0's catalogue price, cost.input, cost.output and cost.cacheRead on the openai-completions API, US dollars per million tokens: what the ledger's cost_usd meters (packages/runner/node_modules/@earendil-works/pi-ai/dist/providers/data/openrouter.json); null when the catalogue does not price the model, which then has no usable ratio",
+    "endpoints": "keyed by the endpoint a run is billed at: an OpenRouter endpoint tag (for example wafer/us) for a model pinned to that one endpoint with allow_fallbacks false; * for an OpenRouter model routed freely or allowed to fall back, whose price must bound every endpoint it may reach; list for a model of another provider. The runner bills an OpenRouter model only at its pinned tag or *; the list entries of the registered models are OpenRouter's model-list price, which the ceilings use (test_run_limits.py)",
+    "price": "input, output and cache_read, US dollars per million tokens, as listed at that endpoint",
+    "source": "the file and date the price was read from",
+    "ratio": "input, output and cache_read, each price over catalogue, rounded up to six decimals (the list entries keep the registered four); 0 where the price is 0; null when a price above 0 meets a catalogue price of 0, so the model does not run under a cap at that endpoint",
+    "note": "optional, on a model or an endpoint"
+  },
   "models": {
     "openrouter/deepseek/deepseek-v4-pro-0813": {
-      "catalogue": { "input": 0.66, "output": 1.98 },
-      "ratio": { "input": 2.0, "output": 2.0 }
+      "catalogue": { "input": 0.66, "output": 1.98, "cache_read": 0.022 },
+      "endpoints": {
+        "list": {
+          "price": { "input": 1.32, "output": 3.96, "cache_read": 0.044 },
+          "source": "research/configs/openrouter-prices.json (2026-11-20)",
+          "ratio": { "input": 2.0, "output": 2.0, "cache_read": 2.0 }
+        },
+        "wafer/us": {
+          "price": { "input": 0.111, "output": 4.44, "cache_read": 0.097 },
+          "source": "research/configs/openrouter-endpoints.json (2026-11-26)",
+          "ratio": { "input": 0.168182, "output": 2.242425, "cache_read": 4.409091 },
+          "note": "M1's registered pin (order [wafer/us], allow_fallbacks false). The 2026-12-01 listing gives output 4.3 (card PC2); the higher price of the two is kept until PC2 records its snapshot."
+        }
+      }
     },
     "openrouter/z-ai/glm-5.3-flash": {
-      "catalogue": { "input": 0.15, "output": 0.5 },
-      "ratio": { "input": 0.266, "output": 0.1568 }
+      "catalogue": { "input": 0.15, "output": 0.5, "cache_read": 0.03 },
+      "endpoints": {
+        "list": {
+          "price": { "input": 0.0399, "output": 0.0784, "cache_read": 0.03 },
+          "source": "research/configs/openrouter-prices.json (2026-11-20)",
+          "ratio": { "input": 0.266, "output": 0.1568, "cache_read": 1.0 }
+        }
+      }
     },
     "openrouter/mistralai/mistral-large-4-0": {
-      "catalogue": { "input": 0.68, "output": 2.09 },
-      "ratio": { "input": 1.0294, "output": 1.0048 }
+      "catalogue": { "input": 0.68, "output": 2.09, "cache_read": 0.07 },
+      "endpoints": {
+        "list": {
+          "price": { "input": 0.7, "output": 2.1, "cache_read": 0.07 },
+          "source": "research/configs/openrouter-prices.json (2026-11-20)",
+          "ratio": { "input": 1.0294, "output": 1.0048, "cache_read": 1.0 }
+        }
+      }
     },
     "openrouter/openai/gpt-4o": {
-      "catalogue": { "input": 2.5, "output": 10.0 },
-      "ratio": { "input": 1.0, "output": 1.0 }
+      "catalogue": { "input": 2.5, "output": 10.0, "cache_read": 1.25 },
+      "endpoints": {
+        "list": {
+          "price": { "input": 2.5, "output": 10.0, "cache_read": 1.25 },
+          "source": "research/configs/openrouter-prices.json (2026-11-20)",
+          "ratio": { "input": 1.0, "output": 1.0, "cache_read": 1.0 }
+        },
+        "openai": {
+          "price": { "input": 2.5, "output": 10.0, "cache_read": 1.25 },
+          "source": "research/configs/openrouter-endpoints.json (2026-11-26)",
+          "ratio": { "input": 1.0, "output": 1.0, "cache_read": 1.0 }
+        }
+      }
     },
     "openrouter/openai/gpt-4o-2024-08-06": {
-      "catalogue": { "input": 2.5, "output": 10.0 },
-      "ratio": { "input": 1.0, "output": 1.0 }
+      "catalogue": { "input": 2.5, "output": 10.0, "cache_read": 1.25 },
+      "endpoints": {
+        "list": {
+          "price": { "input": 2.5, "output": 10.0, "cache_read": 1.25 },
+          "source": "research/configs/openrouter-prices.json (2026-11-20)",
+          "ratio": { "input": 1.0, "output": 1.0, "cache_read": 1.0 }
+        },
+        "openai": {
+          "price": { "input": 2.5, "output": 10.0, "cache_read": 1.25 },
+          "source": "research/configs/openrouter-endpoints.json (2026-11-26)",
+          "ratio": { "input": 1.0, "output": 1.0, "cache_read": 1.0 }
+        }
+      }
     },
     "openrouter/openai/gpt-6.1-terra": {
-      "list": { "input": 1.0, "output": 5.0 },
-      "list_source": "OpenRouter's keyless listing read 2026-12-01, docs/tasks/lead-decisions.md, the lead's answers of 2026-12-01 (question 5)",
       "catalogue": null,
-      "ratio": null,
-      "note": "The pilots' judge (the lead's answer of 2026-12-01). pi-ai 1.3.0's catalogue has no entry for it, so its ledger cost has no catalogue price to convert and it has no ratio: a live run that calls it refuses to start under the cap until the model a pilot calls it through is priced and its ratio recorded here (card PC2)."
+      "endpoints": {},
+      "note": "The pilots' judge (the lead's answer of 2026-12-01), listed at 1 and 5 dollars per million input and output tokens on 2026-12-01. pi-ai 1.3.0's catalogue has no entry for it, so its ledger cost has no catalogue price to convert: no usable ratio, and a live run that calls it refuses under a cap until card PC2 records its catalogue price (as the runner calls it) and its pinned endpoint's entry here."
     }
   }
 }

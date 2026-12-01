@@ -41,12 +41,13 @@
 //
 // Under the programme-wide spend cap (card X22, src/spend-cap.ts), set by
 // ENGRAM_SPEND_CAP_USD or a config's spend_cap_usd (the lower when both), a
-// live session run checks before each session every run's paid calls under
-// .engram/runs in billed dollars, and pauses, exit 4, when the next session
-// could cross the cap; a model with no recorded ratio refuses to start, exit
-// 2. A live lint run is checked at its start only. Under a cap, a fresh run
-// first keeps aside a paid ledger its folder holds (a replay writes into the
-// live run's folder), so the sum still counts it.
+// live session run needs ENGRAM_SPEND_ROOT, the programme's shared spend
+// root: each call is recorded there in billed dollars as it returns, and
+// before each session the sum over every ledger there is checked; the run
+// pauses, exit 4, when the next session could cross the cap. A model with no
+// recorded ratio at its endpoint, an unset or relative root, or a live lint
+// run refuses, exit 2. Without a cap a live run still records into the root
+// when it is set.
 //
 // With --shard i/n (`SHARD=i/n`, card RV6, src/shard.ts) a GateMem,
 // MEM-INV-Bench or LongMemEval config runs only the i-th of n contiguous
@@ -166,11 +167,11 @@ import {
 } from "../src/shard.ts";
 import {
   capSetting,
-  keepSpentLedger,
   RATIOS_FILE,
   readRatios,
   SpendCap,
   SpendCapRefused,
+  spendRoot,
 } from "../src/spend-cap.ts";
 import { memInvLines, memInvRowLines, runFooter } from "./run-mem-inv.ts";
 
@@ -237,61 +238,78 @@ const CAPPED = 4;
 const stopCode = (stopped: Stopped | undefined) =>
   stopped === undefined ? 0 : stopped.reason === "spend cap" ? CAPPED : STOPPED;
 
-/** Every run under it counts toward the spend cap (card X22). */
-const RUNS_ROOT = join(REPO, ".engram", "runs");
-
 /**
- * Under the programme-wide spend cap (card X22, src/spend-cap.ts), when
- * ENGRAM_SPEND_CAP_USD or the config's spend_cap_usd sets one: a fresh run
- * first keeps aside a paid ledger its folder holds, so the sum still counts
- * it, and a live run gets the cap it is checked against, refused when a
- * model it calls has no recorded ratio. A replay, a fixture run and a count
- * spend nothing and are not checked. Undefined when no cap is set: the run
- * is as it was.
+ * A live session run's spend cap and spend ledger (card X22,
+ * src/spend-cap.ts): with ENGRAM_SPEND_ROOT set, every call is recorded
+ * there in billed dollars; under a cap (ENGRAM_SPEND_CAP_USD or the config's
+ * spend_cap_usd) the root is required and the sum over it is checked before
+ * each session, refused when a model it calls has no ratio at its endpoint.
+ * A replay, a fixture run, a merge and a count spend nothing: undefined, and
+ * so is a live run with neither set, which runs as it did and says so.
  */
 function spendCapFor(
   config: LiveRunConfig & { spend_cap_usd?: number | undefined },
   flags: Flags,
   out: string,
 ): SpendCap | undefined {
-  const cap = capSetting(config);
-  if (cap === undefined || flags.count) return undefined;
-  if (!flags.resume) keepSpentLedger(out);
   if (!flags.live) return undefined;
+  const cap = capSetting(config);
+  const root = spendRoot();
+  if (root === undefined) {
+    if (cap !== undefined) {
+      throw new SpendCapRefused(
+        `${cap.source} sets a cap of ${cap.usd}, and ENGRAM_SPEND_ROOT is not set: the cap sums the spend of every live run from that shared folder, so without it a run in another checkout would go uncounted; set it to the programme's spend root, an absolute path`,
+      );
+    }
+    console.log(
+      "no spend cap and no ENGRAM_SPEND_ROOT: this live run is not checked against the programme's cap, and a capped run will not count its spend",
+    );
+    return undefined;
+  }
   const opened = SpendCap.open({
     cap,
-    root: RUNS_ROOT,
+    root,
+    config: config.name,
     dir: out,
-    models: [config.model, judgeModel(config)],
+    models: [
+      { model: config.model, routing: config.openrouter_provider?.answer },
+      { model: judgeModel(config), routing: config.openrouter_provider?.judge },
+    ],
     ratios: readRatios(join(REPO, RATIOS_FILE)),
-    resume: flags.resume,
   });
+  const billed = Math.round(opened.billed() * 1e6) / 1e6;
   console.log(
-    `spend cap: ${cap.usd} billed US dollars (${cap.source}); the other runs under ${opened.root} have billed an estimated ${Math.round(opened.billed([]) * 1e6) / 1e6}; each session starts only if it cannot cross the cap at its estimate`,
+    cap === undefined
+      ? `no spend cap: this live run records its spend into ${opened.file}, for capped runs to count (${billed} billed US dollars recorded under ${root} so far)`
+      : `spend cap: ${cap.usd} billed US dollars (${cap.source}); the live runs recorded under ${root} have billed an estimated ${billed}; each session starts only if it cannot cross the cap at its estimate`,
   );
   return opened;
 }
 
 /** The line a run paused at the spend cap prints (card X22). */
 const capLine = (stopped: Extract<Stopped, { reason: "spend cap" }>, sessions: number) =>
-  `paused at the programme's spend cap: every run under ${RUNS_ROOT} has billed an estimated ${stopped.billed_usd} US dollars, and the next session could bill up to ${stopped.next_session_usd}, against the cap of ${stopped.cap_usd} (${stopped.source}); ${sessions} sessions completed, and the summary is theirs; the billed total is the ledger converted at list prices, an estimate, so OpenRouter's credit balance is the check of record; raise the cap and rerun with RESUME=1 to go on`;
+  `paused at the programme's spend cap: the live runs recorded under ${spendRoot() ?? "ENGRAM_SPEND_ROOT"} have billed an estimated ${stopped.billed_usd} US dollars, and the next session could bill up to ${stopped.next_session_usd}, against the cap of ${stopped.cap_usd} (${stopped.source}); ${sessions} sessions completed, and the summary is theirs; the billed total is the ledger converted at listed endpoint prices, an estimate, so OpenRouter's credit balance is the check of record; raise the cap and rerun with RESUME=1 to go on`;
 
 /**
- * A live lint run under the cap (card X22): checked at its start only, as it
- * has no check between its calls; returns the paused outcome when the
- * programme has already spent the cap.
+ * A live lint or fault-set run under a cap is refused (card X22): it records
+ * its usage only at its end and has no check between its calls, so it could
+ * pass the cap by its whole size and a crash would lose its spend. Card PC8
+ * needs it checked per call first (backlog row "The spend cap for live lint
+ * runs").
  */
-function lintCapStop(cap: SpendCap | undefined): Outcome | undefined {
-  if (cap === undefined) return undefined;
-  const stopped = cap.check([]);
-  if (stopped === undefined) {
-    console.log(
-      "spend cap: a lint run is checked at its start only; its calls count toward the cap once its usage.json is written",
+function refuseLintUnderCap(config: LiveRunConfig, flags: Flags): void {
+  if (!flags.live) return;
+  const cap = capSetting(config as { spend_cap_usd?: number });
+  if (cap !== undefined) {
+    throw new SpendCapRefused(
+      `${config.name} is a lint run, which is not checked between its calls nor recorded in the spend root as it goes, so it does not run live under a cap (${cap.source} ${cap.usd}); card PC8 needs that check first`,
     );
-    return undefined;
   }
-  console.log(capLine(stopped, 0));
-  return { code: CAPPED, sessions: 0, calls: { new: 0, cached: 0 } };
+  if (spendRoot() !== undefined) {
+    console.log(
+      "spend root: a lint run does not record its spend there; a capped run will not count it",
+    );
+  }
 }
 
 /**
@@ -537,8 +555,7 @@ async function runLint(path: string, out: string, flags: Flags): Promise<Outcome
       throw e;
     }
   }
-  const capped = lintCapStop(spendCapFor(config, flags, out));
-  if (capped) return capped;
+  refuseLintUnderCap(config, flags);
   const result = await runLintConfig(config, { ...options, ...(await nliOptions(config, flags)) });
   writeLintResult(result, out);
   const how = flags.live
@@ -613,8 +630,7 @@ async function runFaultSet(path: string, out: string, flags: Flags): Promise<Out
       throw e;
     }
   }
-  const capped = lintCapStop(spendCapFor(config, flags, out));
-  if (capped) return capped;
+  refuseLintUnderCap(config, flags);
   const result = await runFaultSetConfig(config, {
     ...options,
     ...(await nliOptions(config, flags)),
