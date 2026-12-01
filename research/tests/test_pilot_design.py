@@ -530,8 +530,9 @@ def members(path: str) -> list[dict[str, Any]]:
 
 def test_the_config_holds_the_ceiling_the_split_and_the_draw_seed() -> None:
     assert CONFIG["ceiling_usd"] == 250
-    assert CONFIG["split"] == {"H1": 125, "H2": 50, "H3": 25, "H4": 25, "H5": 25}
-    assert sum(CONFIG["split"].values()) == CONFIG["ceiling_usd"]
+    # ADR 0054's proposed split, H4's spare share moved to H1 (the lead's answer of 2026-12-01).
+    assert CONFIG["split"] == {"H1": 146.02, "H2": 50, "H3": 25, "H4": 3.98, "H5": 25}
+    assert sum(CONFIG["split"].values()) == pytest.approx(CONFIG["ceiling_usd"])
     assert isinstance(CONFIG["draw_seed"], int)
     assert CONFIG["hypothesis"] == "none"
 
