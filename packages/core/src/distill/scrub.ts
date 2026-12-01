@@ -44,8 +44,10 @@
 // - over-redaction kept as is: prose such as `Authorization: the header`
 //   and test counts such as `pass: 12`; the table's `--password-stdin`
 //   taking the next word (`-u`); argument keys the table's name rule takes
-//   by a word of theirs (`token_count`, `primary_key`, `PWD`; since card
-//   E2.16 it reads words, so `author`, `max_tokens` and `keyword` are kept);
+//   for a stem they hold (`token_count`, `keystore`, `primary_key`,
+//   `PWD`; since card E2.16 it leaves out named over-matches only, so
+//   `author`, `max_tokens`, `prompt_tokens` and `keyword` are kept, and
+//   `tokens`, `authorization` and `SSHKEY` are still taken);
 //   and the table's rule that takes full SHAs and UUIDs, from before card D1.
 import { isSecretName, REDACTED_SECRET, redactSecrets } from "../plane/bypass.ts";
 import type { AbandonedBranch, Episode, EpisodeJson, Outcome, Step } from "./episode.ts";

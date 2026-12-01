@@ -126,12 +126,18 @@ export interface GuardRule {
   validate?: (value: string, text: string, start: number, end: number, match: string) => boolean;
 }
 
+/** What replaces a redactor's match: a replacement string, or a function of the match and its first group. */
+export type Redaction = string | ((match: string, first: string) => string);
+
 /** An entry of the one table: a guard rule, a redaction for plane/bypass.ts, or both. */
 export interface TableEntry {
   kind: string;
   pattern: RegExp;
-  /** The replacement bypassAttempt makes; `$1` keeps the name or flag before the value. */
-  redact?: string;
+  /**
+   * The replacement bypassAttempt makes; `$1` keeps the name or flag before
+   * the value. A function decides per match (the name rule, card E2.16).
+   */
+  redact?: Redaction;
   rule?: GuardRule;
 }
 
@@ -673,72 +679,131 @@ const GITLEAKS: GuardRule[] = GITLEAKS_RULES.map((r) => {
  * the order it applies them; its output for every existing test and fixture
  * is unchanged by the move into this table (card E2.9).
  */
-// The name rule (card E2.16). Before it, a name holding KEY, TOKEN, AUTH and
-// the like anywhere, in any case, was a secret's, so `max_tokens=100`,
-// `keyword=x`, `MONKEY=y` and `AUTHOR=z` lost their values in a bypass
-// reason, and the recorder's scrub (distill/scrub.ts, through isSecretName)
-// took them as secret argument names. Now a name is a secret's when one of
-// its words is: a word starts at the name's start, after `_` or a digit, at
-// a change from lower to upper case, or where an upper-case run gives way to
-// a capitalised word (`APIKey`), and ends at the name's end, before `_` or a
-// digit, or where the next word starts. Case counts, so a word is written
-// upper case, lower case or capitalised (`KEY`, `key`, `Key`), never mixed.
-// A word that ends in TOKEN, SECRET, PASSWORD or PASSWD is one too
-// (`AUTHTOKEN`, `PGPASSWORD`, `clientsecret`), and so is KEY after one of
-// the qualifiers the scrub reads (`APIKEY`, `accesskey`). The plurals KEYS,
-// SECRETS, PASSWORDS and CREDENTIALS are words too (a list of them is still
-// secret), but TOKENS is not: here it names a count (`max_tokens`,
-// `prompt_tokens`, `input_tokens`).
+// The name rule (card E2.16, as its review left it, finding E2.16-1). Before
+// the card, a name holding KEY, TOKEN, SECRET, PASSWORD, PASSWD, PWD, AUTH or
+// CREDENTIAL anywhere, in any case, was a secret's (SECRET_NAME below, kept as
+// the candidates), so `max_tokens=100`, `keyword=x`, `MONKEY=y` and
+// `AUTHOR=z` lost their values in a bypass reason, and the recorder's scrub
+// (distill/scrub.ts, through isSecretName) took them as secret argument names.
+// Now a candidate is a secret's unless every stem it holds sits in a word that
+// is a known over-match: the rule drops named over-matches, never a secret
+// name the substring rule took, since a missed secret costs more than a kept
+// count. A name is cut into words at `_`, `-`, `.`, a digit, a change from
+// lower to upper case and the end of an upper-case run before a capitalised
+// word of two lower-case letters or more (`APIKey`, not `KEYs`). In each word,
+// - `authorization` is always a secret's;
+// - the words of NOT_SECRET (`keyword`, `monkey`, `hotkey`, `author`,
+//   `authent...`, `tokeniz...`) are taken out;
+// - `tokens` is taken out when the name says it is a count: the rest of its
+//   own word (`MAXTOKENS`) or another word of the name is one of COUNT_WORDS
+//   (`max_tokens`, `prompt_tokens`, `tokens_used`);
+// and the word is a secret's if a stem (STEMS) is left in it. Over-matches
+// that stay, on purpose: `token_count`, `keystore`, `PWD` (a shell's working
+// directory) and `primary_key` still lose their values. A name in mixed case
+// within one word (`tOKEN`) is cut where its case changes, and can lose its
+// stem: no tool writes names so.
 
-/** Words that make a name a secret's. */
-const NAME_WORDS = [
+/** What the rule before card E2.16 looked for, lower-cased. */
+const STEMS = [
   "key",
-  "keys",
   "token",
   "secret",
-  "secrets",
   "password",
-  "passwords",
   "passwd",
   "pwd",
   "auth",
   "credential",
-  "credentials",
 ] as const;
-/** Words that make a name a secret's at the end of a longer word too. */
-const NAME_SUFFIXES = ["token", "secret", "password", "passwd"] as const;
-/** What makes `key` a secret's inside one word (`apikey`), as the scrub's KEY_QUALIFIERS do between words. */
-const KEY_QUALIFIERS = ["api", "access", "secret", "private", "signing", "auth"] as const;
+/** Words that hold a stem and name no secret; taken out of a word before the stems are looked for. */
+const NOT_SECRET = [
+  "keyword",
+  "keyboard",
+  "monkey",
+  "turnkey",
+  "donkey",
+  "hotkey",
+  "whiskey",
+  "hockey",
+  "jockey",
+  "author",
+  "authent",
+  "tokeniz",
+] as const;
+/** Words that make TOKENS a count. */
+const COUNT_WORDS = new Set([
+  "max",
+  "min",
+  "prompt",
+  "input",
+  "output",
+  "completion",
+  "total",
+  "num",
+  "n",
+  "count",
+  "cached",
+  "reasoning",
+  "context",
+  "remaining",
+  "used",
+]);
 
-/** A word in upper case, lower case or capitalised. */
-const cased = (word: string) =>
-  [word.toUpperCase(), word, word[0]?.toUpperCase() + word.slice(1)].join("|");
-/** A word starts here: not after a letter, or at a case change into it. */
-const WORD_START = "(?:(?<![A-Za-z])|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]))";
-/** A word ends here: before no letter, or where the next word starts. */
-const WORD_END = "(?:(?![A-Za-z])|(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]))";
-const SECRET_WORD = [
-  `${WORD_START}(?:${NAME_WORDS.map(cased).join("|")})`,
-  `(?:${NAME_SUFFIXES.map(cased).join("|")})`,
-  `${WORD_START}(?:${KEY_QUALIFIERS.map(cased).join("|")})(?:KEY|key)`,
-]
-  .map((w) => `${w}${WORD_END}`)
-  .join("|");
+/** A name's words: cut at `_`, `-`, `.`, digits and case changes, lower-cased. */
+export function nameWords(name: string): string[] {
+  return name
+    .replace(/([a-z])([A-Z])/g, "$1_$2")
+    .replace(/([A-Z]+)([A-Z][a-z]{2,})/g, "$1_$2")
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter((w) => w !== "");
+}
+
+/** Whether one word of `words` makes the name a secret's. */
+function secretWord(word: string, words: readonly string[]): boolean {
+  if (word.includes("authorization")) return true;
+  let rest = word;
+  if (rest.endsWith("tokens")) {
+    const stem = rest.slice(0, -"tokens".length);
+    const counted = COUNT_WORDS.has(stem) || words.some((w) => w !== word && COUNT_WORDS.has(w));
+    if (counted) rest = stem;
+  }
+  for (const over of NOT_SECRET) rest = rest.replaceAll(over, " ");
+  return STEMS.some((s) => rest.includes(s));
+}
 
 /**
- * A name that says it holds a secret, by its words (card E2.16); the
- * redactor's first entry reads it, and so does plane/bypass.ts's
- * isSecretName. Matched without the `i` flag: case marks the words.
+ * Whether a name says it holds a secret, by its words (card E2.16): the
+ * redactor's first entry asks it of every name SECRET_NAME finds, and so does
+ * plane/bypass.ts's isSecretName.
  */
-export const SECRET_NAME = `[A-Za-z0-9_]*(?:${SECRET_WORD})[A-Za-z0-9_]*`;
+export function isSecretWordName(name: string): boolean {
+  const words = nameWords(name);
+  return words.some((w) => secretWord(w, words));
+}
+
+/**
+ * The candidates of the name rule: a name holding a secret word anywhere, in
+ * any case (the rule before card E2.16, unchanged). Matched with the `i` flag;
+ * isSecretWordName decides.
+ */
+export const SECRET_NAME =
+  "[A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD|AUTH|CREDENTIALS?)[A-Za-z0-9_]*";
+/** A candidate's assignment anywhere in a value. */
+const CANDIDATE_ASSIGNMENT = new RegExp(`\\b${SECRET_NAME}=`, "i");
 const VALUE = `(?:'[^']*'|"[^"]*"|\\S+)`;
 const REDACTED = "<redacted>";
 const BYPASS: TableEntry[] = [
-  // NAME=value where the name says it holds a secret.
+  // NAME=value where the name says it holds a secret: a candidate SECRET_NAME
+  // finds, whose words say so (card E2.16), or whose value holds a
+  // candidate's assignment, which goes whole, as before the card.
   {
     kind: "secret/named-assignment",
-    pattern: new RegExp(`(\\b${SECRET_NAME}=)${VALUE}`, "g"),
-    redact: `$1${REDACTED}`,
+    pattern: new RegExp(`(\\b${SECRET_NAME}=)${VALUE}`, "gi"),
+    redact: (match: string, assigned: string) =>
+      isSecretWordName(assigned.slice(0, -1)) ||
+      CANDIDATE_ASSIGNMENT.test(match.slice(assigned.length))
+        ? `${assigned}${REDACTED}`
+        : match,
   },
   // --api-key value, --token=value, --password value.
   {
@@ -780,7 +845,7 @@ export const REDACTION_LONG_TOKEN = (() => {
 })();
 
 /** The redactor's patterns and replacements, in table order (plane/bypass.ts). */
-export const REDACTIONS: readonly (readonly [RegExp, string])[] = SECRET_TABLE.flatMap((e) =>
+export const REDACTIONS: readonly (readonly [RegExp, Redaction])[] = SECRET_TABLE.flatMap((e) =>
   e.redact === undefined ? [] : [[e.pattern, e.redact] as const],
 );
 

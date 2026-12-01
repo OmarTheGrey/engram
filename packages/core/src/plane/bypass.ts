@@ -12,7 +12,7 @@ import { z } from "zod";
 import { type Actor, InvalidCallError } from "../actor.ts";
 import { appendEvent } from "../events.ts";
 import type { Bypass, PlaneDeps } from "../plane.ts";
-import { REDACTION_LONG_TOKEN, REDACTIONS, SECRET_NAME } from "../policy/secrets.ts";
+import { isSecretWordName, REDACTION_LONG_TOKEN, REDACTIONS } from "../policy/secrets.ts";
 import type { MemoryEvent } from "../schema.ts";
 import { checkCall } from "./write.ts";
 
@@ -47,7 +47,11 @@ const LONG_TOKEN = REDACTION_LONG_TOKEN;
  */
 export function redactSecrets(text: string, options: { longTokens?: boolean } = {}): string {
   let kept = text;
-  for (const [pattern, replacement] of SECRETS) kept = kept.replace(pattern, replacement);
+  for (const [pattern, replacement] of SECRETS)
+    kept =
+      typeof replacement === "string"
+        ? kept.replace(pattern, replacement)
+        : kept.replace(pattern, (match: string, first: string) => replacement(match, first));
   if (options.longTokens !== false) kept = kept.replace(LONG_TOKEN[0], LONG_TOKEN[1]);
   return kept;
 }
@@ -65,7 +69,7 @@ const SECRET_WORDS = new Set(["pass", "passphrase", "pw", "cookie"]);
 
 export function isSecretName(name: string): boolean {
   const snake = name.replaceAll("-", "_");
-  if (new RegExp(`^${SECRET_NAME}$`).test(snake)) return true;
+  if (isSecretWordName(snake)) return true;
   const words = snake
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
     .toLowerCase()

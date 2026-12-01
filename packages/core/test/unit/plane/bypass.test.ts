@@ -15,6 +15,7 @@ import {
   bypassAttempt,
   MAX_ATTEMPT_LENGTH,
 } from "../../../src/plane.ts";
+import { SECRET_NAME } from "../../../src/policy/secrets.ts";
 import { AT, fresh } from "./helpers.ts";
 
 const agent = { id: "person:omar", level: "person" as const, memberships: ["person:omar"] };
@@ -156,24 +157,37 @@ describe("redactSecrets and isSecretName: the table on its own (card D1)", () =>
     ).toEqual([]);
   });
 
-  // Card E2.16: the name rule takes a name's words, not its substrings, so a
-  // count or a word that merely contains KEY, TOKEN or AUTH keeps its value.
+  // Card E2.16: the name rule reads a name's words, so a count or a word that
+  // merely contains KEY, TOKEN or AUTH keeps its value; its review (finding
+  // E2.16-1) pinned that it still takes every secret name the substring rule
+  // before it took: a missed secret is worse than a kept count.
   test("the name rule reads a name's words, not its substrings (card E2.16)", () => {
     const kept = [
       "max_tokens",
       "MAX_TOKENS",
       "maxTokens",
+      "MAXTOKENS",
+      "prompt_tokens",
+      "input_tokens",
+      "output_tokens",
+      "completion_tokens",
+      "total_tokens",
+      "num_tokens",
+      "cached_tokens",
+      "tokens_used",
       "keyword",
       "MONKEY",
       "monkey_count",
       "AUTHOR",
       "author",
+      "authority",
       "turnkey",
-      "tokens",
-      "prompt_tokens",
-      "input_tokens",
+      "hotkey",
+      "donkey",
+      "whiskey",
+      "hockey",
+      "jockey",
       "tokenizer",
-      "pwdx",
     ];
     expect(kept.filter(isSecretName)).toEqual([]);
     const secret = [
@@ -190,6 +204,7 @@ describe("redactSecrets and isSecretName: the table on its own (card D1)", () =>
       "PWD",
       "AUTH",
       "auth_header",
+      "AUTHHEADER",
       "authToken",
       "dbPassword",
       "APIKey",
@@ -203,6 +218,39 @@ describe("redactSecrets and isSecretName: the table on its own (card D1)", () =>
       "keys",
       "aws_secrets",
       "passwords",
+      "passwords_seen",
+      "token_count",
+      // The names the review found the first word rule missed (E2.16-1).
+      "tokens",
+      "TOKENS",
+      "API_TOKENS",
+      "refreshTokens",
+      "accessTokens",
+      "bearer_tokens",
+      "authorization",
+      "Authorization",
+      "AUTHORIZATION",
+      "proxy_authorization",
+      "OAUTH",
+      "oauth",
+      "SSHKEY",
+      "GPGKEY",
+      "MASTERKEY",
+      "ENCRYPTIONKEY",
+      "privkey",
+      "APIKEYS",
+      "apikeys",
+      "AWSSECRETACCESSKEY",
+      "mysqlpwd",
+      "secretsmanager",
+      // One-word compounds the substring rule took: still taken.
+      "myauth",
+      "BASICAUTH",
+      "APIKEYID",
+      "TOKENID",
+      "pwdx",
+      "keystore",
+      "metakeywordtoken",
     ];
     expect(secret.filter((n) => !isSecretName(n))).toEqual([]);
     expect(bypassAttempt("max_tokens=100 keyword=x MONKEY=y AUTHOR=jane mem0 list")).toBe(
@@ -213,6 +261,48 @@ describe("redactSecrets and isSecretName: the table on its own (card D1)", () =>
     ).toBe(
       "API_KEY=<redacted> authToken=<redacted> NGROK_AUTHTOKEN=<redacted> SECRET_KEY_BASE=<redacted> mem0 list",
     );
+    for (const name of ["API_TOKENS", "AUTHORIZATION", "OAUTH", "SSHKEY", "ENCRYPTIONKEY"])
+      expect(bypassAttempt(`${name}=abc,def mem0 list`), name).toBe(`${name}=<redacted> mem0 list`);
+    // A kept name whose value holds an assignment of a secret's name: the
+    // whole value goes, as it did before the card.
+    expect(bypassAttempt("MONKEY=TOKEN=abc mem0 list")).toBe("MONKEY=<redacted> mem0 list");
+  });
+
+  test("every generated name the substring rule took is still taken (card E2.16 review)", () => {
+    // The rule before card E2.16, as it was: any name holding a stem, any case.
+    const before = new RegExp(`^${SECRET_NAME}$`, "i");
+    const heads = ["", "db", "API", "my", "refresh", "Access", "x2", "proxy", "basic"];
+    const stems = [
+      "key",
+      "KEY",
+      "Key",
+      "keys",
+      "token",
+      "TOKEN",
+      "Tokens",
+      "secret",
+      "Secrets",
+      "password",
+      "PASSWD",
+      "pwd",
+      "auth",
+      "Auth",
+      "OAUTH",
+      "credential",
+      "CREDENTIALS",
+      "authorization",
+      "Authorization",
+    ];
+    const tails = ["", "_value", "Id", "ID", "2", "_file", "s", "Header"];
+    const missed: string[] = [];
+    for (const head of heads)
+      for (const stem of stems)
+        for (const tail of tails)
+          for (const sep of ["_", ""]) {
+            const name = head === "" ? `${stem}${tail}` : `${head}${sep}${stem}${tail}`;
+            if (before.test(name) && !isSecretName(name)) missed.push(name);
+          }
+    expect(missed).toEqual([]);
   });
 
   test("longTokens false leaves out only the rule for a run of 32 or more key characters", () => {
