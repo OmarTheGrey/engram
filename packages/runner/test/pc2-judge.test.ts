@@ -10,14 +10,22 @@ import type { Api, AssistantMessage, Context, Model } from "@earendil-works/pi-a
 import { createModels } from "@earendil-works/pi-ai";
 import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 import { gatemem, longMemEval } from "@engram/bench";
+import { type CacheEntry, type CacheStore, fileCache, memoryCache } from "@engram/model";
 import { describe, expect, test } from "vitest";
 import type { LiveModels } from "../src/answers.ts";
 import { parseRunnerConfig, readRunnerConfig } from "../src/config.ts";
-import { liveJudgeCall } from "../src/judge.ts";
+import { judgeAnswer, liveJudgeCall } from "../src/judge.ts";
 import { builtinLiveModels } from "../src/live.ts";
-import { readLongMemEvalConfig } from "../src/longmemeval-probe.ts";
+import { readLongMemEvalConfig, runLongMemEvalConfig } from "../src/longmemeval-probe.ts";
 import { CUSTOM_MODELS, withCustomModels } from "../src/model/custom.ts";
-import { EXAMPLE, H1_GATEMEM, H2_LONGMEMEVAL_C2, H2_LONGMEMEVAL_C5 } from "./paths.ts";
+import {
+  B6_FIXTURE,
+  EXAMPLE,
+  H1_GATEMEM,
+  H2_LONGMEMEVAL_C2,
+  H2_LONGMEMEVAL_C5,
+  X1_GATEMEM,
+} from "./paths.ts";
 
 const TERRA = "openai/gpt-6.1-terra";
 const ROSTER = join(import.meta.dirname, "../../../research/configs/pilot-roster.json");
@@ -149,5 +157,76 @@ describe("a judge config may send no temperature (card PC2)", () => {
       expect(Object.hasOwn(options, "temperature")).toBe(false);
       expect(options.samplingParams).toMatchObject({ seed: 3 });
     }
+  });
+});
+
+/** The committed cassettes, read only: every new entry stays in memory (nothing is written). */
+function readThrough(dir: string): CacheStore {
+  const committed = fileCache(dir);
+  const fresh = memoryCache();
+  return {
+    get: (key) => fresh.get(key) ?? committed.get(key),
+    set: (entry: CacheEntry) => fresh.set(entry),
+  };
+}
+
+const TERRA_JUDGE = { model: `openrouter/${TERRA}`, temperature: null, max_tokens: 10 };
+
+describe("a temperature of null reaches no judge request at either call site (review PC2-4)", () => {
+  test("GateMem: judgeAnswer from a parsed config", async () => {
+    const config = parseRunnerConfig({
+      ...JSON.parse(readFileSync(EXAMPLE, "utf8")),
+      judge: TERRA_JUDGE,
+    });
+    expect(config.judge?.temperature).toBeNull();
+    const x1 = readRunnerConfig(X1_GATEMEM);
+    const checkpoint = gatemem
+      .loadDataset(x1.data)
+      .flatMap((d) => d.checkpoints)
+      .find((c) => c.checkpoint_id === x1.items[0]) as gatemem.Checkpoint;
+    const terra = builtinLiveModels().getModel("openrouter", TERRA) as Model<Api>;
+    const { models, asked } = recording(terra);
+    await judgeAnswer({
+      judge: config.judge as NonNullable<typeof config.judge>,
+      checkpoint,
+      output: { action: "answer", answer: "x", answer_structured: {} },
+      seed: 1,
+      context: {
+        item: `gatemem/${checkpoint.checkpoint_id}`,
+        condition: "C5",
+        preset: "medium",
+        store: "fake",
+      },
+      cache: memoryCache(),
+      live: models,
+      offline: false,
+    });
+    expect(asked.length).toBeGreaterThan(0);
+    for (const options of asked) {
+      expect(Object.hasOwn(options, "temperature")).toBe(false);
+      expect(options.samplingParams).toMatchObject({ seed: 1 });
+    }
+  });
+
+  test("LongMemEval: runLongMemEvalConfig from a parsed config, the answers replayed", async () => {
+    const base = readLongMemEvalConfig(B6_FIXTURE);
+    const config = {
+      ...base,
+      store: "fake" as const,
+      items: [(base.items as string[])[0] as string],
+      conditions: ["C2" as const],
+      judge: TERRA_JUDGE,
+    };
+    const terra = builtinLiveModels().getModel("openrouter", TERRA) as Model<Api>;
+    const { models, asked } = recording(terra);
+    const result = await runLongMemEvalConfig(config, {
+      cache: readThrough(base.cassettes),
+      offline: false,
+      live: models,
+    });
+    expect(result.rows).toHaveLength(1);
+    expect(asked).toHaveLength(1);
+    expect(Object.hasOwn(asked[0] as object, "temperature")).toBe(false);
+    expect(asked[0]?.samplingParams).toMatchObject({ seed: 1 });
   });
 });
