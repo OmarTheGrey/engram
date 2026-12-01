@@ -71,6 +71,8 @@ function newlineStore(inner: Adapter): Adapter {
 
 /** One instant for every item a tied store returns, so items equal in relevance and confidence tie. */
 const TIED_AT = "2020-01-01T00:00:00.000Z";
+/** A time after every item's valid_from, real or tied, at which the test ranks a list. */
+const LATER = "2100-01-01T00:00:00.000Z";
 
 /**
  * A store that reads every item back at one valid_from, so recency no
@@ -203,16 +205,22 @@ describe("acceptance (card X23): the request-identity check", () => {
     );
     expect(report.identical).toBe(true);
     expect(report.rows).toHaveLength(4 * 3);
-    // The read's candidates hold ties, so the order the store lists them in
-    // reaches the ranking's tie-break: without it the requests would differ.
+    // Within one list the store returned, the read's candidates tie, so the
+    // order it lists them in reaches the ranking's tie-break: without it the
+    // requests would differ. Each list is ranked on its own (one copy of each
+    // item) at a time after every item, where only a forced tie makes two
+    // items' recency equal.
     const query = "Linden lesson Marisol arrival rain";
-    const ranked = rankForRead(
-      seen.flat().filter((i) => termShareOf(i, queryTerms(query)) > 0),
-      query,
-      TIED_AT,
-    );
-    const ties = ranked.filter((r, k) => k > 0 && r.total === ranked[k - 1]?.total).length;
-    expect(ties).toBeGreaterThan(0);
+    const tiesIn = (list: readonly MemoryItem[]) => {
+      const once = [...new Map(list.map((i) => [i.id, i])).values()];
+      const ranked = rankForRead(
+        once.filter((i) => termShareOf(i, queryTerms(query)) > 0),
+        query,
+        LATER,
+      );
+      return ranked.filter((r, k) => k > 0 && r.total === ranked[k - 1]?.total).length;
+    };
+    expect(Math.max(...seen.map(tiesIn))).toBeGreaterThan(0);
   }, 120_000);
 
   test("the four real stores make the same requests on the committed cassettes, with no new call", async () => {
