@@ -8,7 +8,7 @@
 // and the read filter is the property test beside this file (ceiling.test.ts).
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import type { Actor } from "../../../src/actor.ts";
+import { type Actor, InvalidCallError } from "../../../src/actor.ts";
 import {
   CaseSuiteError,
   itemDefaults,
@@ -751,6 +751,35 @@ describe("the ceiling", () => {
       "replay-drift.min-trials": 2,
     });
     expect(ceilingWidenings(strictest, ceiling)).toEqual([]);
+  });
+
+  test("policyDiff and the case runner refuse what the loader refuses (review E2.20-9)", () => {
+    // A first team rule wide open and a second equal to the ceiling's: the
+    // evaluator takes the first, so the diff may not compare the second.
+    const wide = {
+      ...row(medium, "team"),
+      allowed_sources: [...row(medium, "team").allowed_sources, "model" as const],
+    };
+    const twice: Policy = { ...medium, write: [wide, ...medium.write] };
+    expect(() => policyDiff(medium, twice)).toThrow(InvalidCallError);
+    expect(() => policyDiff(medium, twice)).toThrow(
+      /candidate preset\.medium: write\.\d+\.scope: a second write rule for team/,
+    );
+    expect(() => policyDiff(medium, medium, twice)).toThrow(/ceiling preset\.medium/);
+    const unbuilt = { ...medium, erasure: { mode: "shred" } } as Policy;
+    expect(() => policyDiff(medium, unbuilt)).toThrow(/erasure\.mode is not built yet/);
+    const gap: Policy = {
+      ...medium,
+      read: { ...medium.read, matrix: medium.read.matrix.slice(1) },
+    };
+    expect(() => policyDiff(medium, gap)).toThrow(/no read matrix row for person/);
+    expect(() => runCaseSuite(twice, parseCaseSuite(SMALL, "s.yaml"))).toThrow(
+      /a second write rule for team/,
+    );
+    // Even so, ceilingWidenings alone keys a rule by its first occurrence, as the evaluator does.
+    expect(ceilingWidenings(twice, medium).map((w) => w.path)).toEqual([
+      "write.team.allowed_sources",
+    ]);
   });
 
   test("lint and erasure changes are listed but never a widening", () => {

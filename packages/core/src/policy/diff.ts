@@ -45,9 +45,11 @@
 // Taken as an idea (ADR 0037, mode idea): `opa test` and Cerbos (see
 // cases.ts) for policy checks run as data. Pure: no I/O.
 import { z } from "zod";
+import { InvalidCallError } from "../actor.ts";
 import { driftSettings } from "../distill/drift.ts";
 import { canonicalJson } from "../model.ts";
 import { JsonValue, type Policy, type ScopeLevel } from "../schema.ts";
+import { policyProblems } from "./load.ts";
 import { routeFor } from "./promotion.ts";
 
 type Json = z.infer<typeof JsonValue>;
@@ -616,6 +618,21 @@ export function ceilingWidenings(candidate: Policy, ceiling: Policy): Widening[]
 }
 
 /**
+ * Refuses (InvalidCallError, a 400 on the HTTP API) a policy the loader would
+ * refuse: a policy object a route takes from a request body never met the
+ * loader, and a second rule for a key, which the evaluator resolves by its
+ * first, or an option nothing builds would make the diff compare what the
+ * plane does not decide by (review E2.20-9).
+ */
+export function refuseUnloadable(role: string, policy: Policy): void {
+  const problems = policyProblems(policy);
+  if (problems.length > 0)
+    throw new InvalidCallError(
+      `${role} ${policy.id}: ${problems.map((p) => `${p.path.join(".")}: ${p.message}`).join("; ")}`,
+    );
+}
+
+/**
  * The diff of `candidate` against `baseline`, and its widenings against
  * `ceiling`, the baseline when none is named: a candidate that opens anything
  * the policy in force does not is not within it.
@@ -625,6 +642,8 @@ export function policyDiff(
   candidate: Policy,
   ceiling: Policy = baseline,
 ): PolicyDiff {
+  refuseUnloadable("candidate", candidate);
+  if (ceiling !== baseline) refuseUnloadable("ceiling", ceiling);
   const widenings = ceilingWidenings(candidate, ceiling);
   return {
     baseline: label(baseline),

@@ -409,7 +409,7 @@ export const ROUTES: readonly Route[] = [
       "The structural diff of a candidate policy against the workspace's, and where it widens a ceiling (the workspace's policy unless one is given); within is false on any widening (card E2.20).",
     request: C.PolicyDiffRequest,
     response: C.PolicyDiff,
-    errors: [],
+    errors: [400],
     handler: async ({ workspace, body }) =>
       policyDiff(workspace.policy, body.candidate, body.ceiling ?? workspace.policy),
   }),

@@ -639,6 +639,26 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(C.ErrorResponse.parse(error).error.message).toContain('no actor "nobody"');
   });
 
+  it("policyDiff: a candidate with a second rule for a level, or an option nothing builds, is 400", async () => {
+    const { client } = testWorkspace();
+    const medium = loadPreset("medium");
+    const team = medium.write.find((r) => r.scope === "team");
+    const { error, response } = await client.POST("/api/v1/policy/diff", {
+      body: {
+        candidate: {
+          ...medium,
+          write: [{ ...team, allowed_sources: ["model"] }, ...medium.write],
+        } as never,
+      },
+    });
+    expect(response.status).toBe(400);
+    expect(C.ErrorResponse.parse(error).error.message).toContain("a second write rule for team");
+    const unbuilt = await client.POST("/api/v1/policy/diff", {
+      body: { candidate: { ...medium, erasure: { mode: "shred" } } as never },
+    });
+    expect(unbuilt.response.status).toBe(400);
+  });
+
   it("policyDiff: a candidate against the workspace's policy, the ceiling by default", async () => {
     const { client } = testWorkspace();
     const { data, response } = await client.POST("/api/v1/policy/diff", {
@@ -657,7 +677,16 @@ describe("the routes, through the generated client, on the fake store", () => {
     const named = await client.POST("/api/v1/policy/diff", {
       body: { candidate: loadPreset("strict"), ceiling: loadPreset("permissive") },
     });
-    expect(C.PolicyDiff.parse(named.data)).toMatchObject({ within: true, widenings: [] });
+    // Strict is not within permissive: its episodic ttl and retention rules
+    // differ beside permissive's evicting budgets (card E2.20, review E2.20-7).
+    expect(C.PolicyDiff.parse(named.data).within).toBe(false);
+    const same = await client.POST("/api/v1/policy/diff", {
+      body: {
+        candidate: { ...loadPreset("strict"), retention: loadPreset("permissive").retention },
+        ceiling: loadPreset("permissive"),
+      },
+    });
+    expect(C.PolicyDiff.parse(same.data)).toMatchObject({ within: true, widenings: [] });
   });
 
   it("simulate: a step naming no actor of the workload is 400", async () => {

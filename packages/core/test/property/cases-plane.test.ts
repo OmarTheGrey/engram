@@ -8,7 +8,7 @@ import { describe, expect, test } from "vitest";
 import type { Actor } from "../../src/actor.ts";
 import { type CaseSuite, runCaseSuite } from "../../src/policy/cases.ts";
 import { loadPreset, PRESETS } from "../../src/policy/load.ts";
-import type { MemoryItem } from "../../src/schema.ts";
+import type { MemoryItem, Policy } from "../../src/schema.ts";
 import { arbInstant, arbItem, arbPolicy, seedFor } from "../generators.ts";
 import { fresh } from "../unit/plane/helpers.ts";
 
@@ -16,10 +16,44 @@ const KINDS = ["user", "document", "tool", "model", "import", "compaction", "ext
 const SCOPES = ["person:omar", "role:lead", "team:platform", "org"] as const;
 const RUNS = Number(process.env.ENGRAM_CEILING_RUNS ?? 300);
 
+/**
+ * A generated policy the loader would take: a level with no write rule or
+ * read matrix row gets one that admits nothing, which decides as the default
+ * deny does, but under the policy's own rule id. The runner refuses what the
+ * loader refuses (review E2.20-9).
+ */
+function complete(policy: Policy): Policy {
+  const levels = ["person", "role", "team", "org"] as const;
+  return {
+    ...policy,
+    write: [
+      ...policy.write,
+      ...levels
+        .filter((l) => !policy.write.some((r) => r.scope === l))
+        .map((scope) => ({
+          scope,
+          allowed_sources: [],
+          confidence_floor: 1,
+          forbidden_classes: [],
+          requires_review: false,
+        })),
+    ],
+    read: {
+      ...policy.read,
+      matrix: [
+        ...policy.read.matrix,
+        ...levels
+          .filter((l) => !policy.read.matrix.some((r) => r.reader === l))
+          .map((reader) => ({ reader, may_read: [] })),
+      ],
+    },
+  };
+}
+
 const arbCase = fc.record({
   policy: fc.oneof(
     { weight: 3, arbitrary: fc.constantFrom(...PRESETS).map(loadPreset) },
-    { weight: 1, arbitrary: arbPolicy },
+    { weight: 1, arbitrary: arbPolicy.map(complete) },
   ),
   actor: fc.record(
     {

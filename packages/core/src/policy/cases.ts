@@ -21,8 +21,8 @@ import { z } from "zod";
 import { type Actor, ActorShape, InvalidCallError } from "../actor.ts";
 import { judgeWrite } from "../plane/write.ts";
 import { JsonValue, MemoryItem, type Policy, Timestamp } from "../schema.ts";
+import { refuseUnloadable } from "./diff.ts";
 import { evaluateRead, SCHEMA_ID } from "./evaluate.ts";
-import { notBuiltOptions } from "./options.ts";
 
 const name = z.string().min(1);
 /** Fields of a MemoryItem, any subset; merged over the defaults, then held to the schema. */
@@ -407,9 +407,10 @@ function result(
  * the deciders would silently ignore (card E2.14, as Plane.simulate refuses it).
  */
 export function runCaseSuite(policy: Policy, suite: CaseSuite): CaseReport {
-  const unbuilt = notBuiltOptions(policy);
-  if (unbuilt.length > 0)
-    throw new InvalidCallError(`policy ${policy.id}: ${unbuilt.map((o) => o.message).join("; ")}`);
+  // What the loader refuses, as POST /policy/diff refuses it (review
+  // E2.20-9): an option nothing builds, a second rule for a key, a level
+  // with no rule.
+  refuseUnloadable("policy", policy);
   const problems = suiteProblems(suite);
   if (problems.length > 0)
     throw new InvalidCallError(
