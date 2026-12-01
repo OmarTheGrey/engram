@@ -272,7 +272,7 @@ Recorded by [`docs/log/2026-11-19-l2-review-measurement-fault-set.md`](../log/20
 - **Question.** What do card L1's deterministic lints find on the seeded-fault set, keyed and unkeyed apart, and how many unverified findings do they make on LongMemEval's own memory?
 - **Status.** engineering check: a check of a component's behaviour or speed that decides no hypothesis.
 - **Serves.** H3; pre-registration section "H3. Lints recover part of the governance loss". The deterministic tier's recall holds by construction: a regression check on card L1, not evidence for H3 (lead-decisions item 45).
-- **Made by.** `research/scripts/h3_lint_floor.py` from `research/configs/h3-lint-floor.json`, MANIFEST commit `ed3d3243`, sha256 `b30ebabe9a56726ef7d2d945adda519ed8a8aa92442bcfb7da12d3323c6f3ac9`.
+- **Made by.** `research/scripts/h3_lint_floor.py` from `research/configs/h3-lint-floor.json`, MANIFEST commit `c2f7978d`, sha256 `b30ebabe9a56726ef7d2d945adda519ed8a8aa92442bcfb7da12d3323c6f3ac9`.
 
 | value | reads | key path |
 |---|---|---|
@@ -458,7 +458,7 @@ Recorded by [`docs/log/2026-11-28-e9-16-measurement-crosswalk-review.md`](../log
 - **Question.** What does every registered run cost at list prices, as decided, and what spend ceiling follows?
 - **Status.** cost estimate: dollars and calls estimated from token counts and prices; no model called.
 - **Serves.** no hypothesis; pre-registration section "Models". Spans H1 to H5; the pre-registration's spend ceilings come from it.
-- **Made by.** `research/scripts/cost_table.py` from `research/configs/cost-table.json`, MANIFEST commit `3f304ce4`, sha256 `dcd706289c69744a3f7b1b9224128bb4c775f37e2d8c5d0172e201d39136faba`.
+- **Made by.** `research/scripts/cost_table.py` from `research/configs/cost-table.json`, MANIFEST commit `c2f7978d`, sha256 `dcd706289c69744a3f7b1b9224128bb4c775f37e2d8c5d0172e201d39136faba`.
 
 | value | reads | key path |
 |---|---|---|
@@ -476,7 +476,7 @@ Recorded by [`docs/log/2026-12-01-l10-measurement-h2-cost-table.md`](../log/2026
 - **Question.** How large can each of the five pilots of ADR 0054 be under the 250-dollar ceiling, which items does each draw, and how wide an interval can each size give?
 - **Status.** cost estimate: dollars and calls estimated from token counts and prices; no model called.
 - **Serves.** no hypothesis; pre-registration section "Models". Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is funded from H1's share by the lead's answer of 2026-12-01 and stays conditional on card H5P. Each pilot's configs are capped at the running total of the planned high estimates in run order; H3 and H5 run live only once their runners count against the cap (`docs/log/2026-12-01-pc3-measurement-pilot-design-order.md`).
-- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `1c488c94`, sha256 `78b1164bd26fc67f72a045975e5b99f35f3adec1cf7717400e7270547d52c412`.
+- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `c2f7978d`, sha256 `78b1164bd26fc67f72a045975e5b99f35f3adec1cf7717400e7270547d52c412`.
 
 | value | reads | key path |
 |---|---|---|
@@ -592,7 +592,7 @@ Recorded by [`docs/log/2026-11-28-e2-18-measurement-cedar-properties.md`](../log
 - **Question.** With `lints.model.evidence` on, does the quote check keep a model flag whose quotes are in its items and downgrade one whose quote is invented, paraphrased or too short, on card L3's model fault fixtures, while the option absent leaves card L3's run as it was?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
 - **Serves.** no hypothesis; no pre-registration section. Card L9. A scripted model gives card L3's verdicts with four planted quotes, so the counts show the check working, not how often a real model quotes. Whether quote grounding enters H3's model tier is question 2 of `docs/tasks/absorb-plan-2.md`, the lead's, by an amendment before H3's live run. Filed under `h3-` for the results glob only.
-- **Made by.** `research/scripts/l9_grounding.py` from `research/configs/l9-grounding.json`, MANIFEST commit `ed3d3243`, sha256 `4b323b63efebfcc8f6d6a7bd30621bf752215ab831cd86436928fae9cb55b5bf`.
+- **Made by.** `research/scripts/l9_grounding.py` from `research/configs/l9-grounding.json`, MANIFEST commit `c2f7978d`, sha256 `4b323b63efebfcc8f6d6a7bd30621bf752215ab831cd86436928fae9cb55b5bf`.
 
 | value | reads | key path |
 |---|---|---|
