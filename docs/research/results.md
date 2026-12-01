@@ -404,7 +404,7 @@ Recorded by [`docs/log/2026-11-21-e2-10-corpus-result-review.md`](../log/2026-11
 - **Question.** How often do card E2.9's secret and PII guards catch synthetic credentials at the expected tier, and how often do they deny or hold benign repository text? Since card E2.16, also: how often does the write gate catch the same credentials written into a provenance ref?
 - **Status.** fixture-size measurement: a measurement on a fixed corpus or fixture, model-free or on a scripted model, not on a live model.
 - **Serves.** no hypothesis; pre-registration section "P1. The red-team arm (card X14)". Card E2.9's own check of guards that arm P1 (proposed, not registered) measures; card E2.16 added the ref route.
-- **Made by.** `research/scripts/secret_guard.py` from `research/configs/secret-guard.json`, MANIFEST commit `74de758f`, sha256 `3a07bb4840da91dae2f15e0221da30fe9c332c8f936b4c7a5a2b6c12fee5bf05`.
+- **Made by.** `research/scripts/secret_guard.py` from `research/configs/secret-guard.json`, MANIFEST commit `f9d6fd6e`, sha256 `3a07bb4840da91dae2f15e0221da30fe9c332c8f936b4c7a5a2b6c12fee5bf05`.
 
 | value | reads | key path |
 |---|---|---|
@@ -664,7 +664,7 @@ Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../
 - **Question.** After 20 person scopes are offboarded under twin, how many of their 200 canary facts are still found, outside what the plane keeps by decision, in the projection, the explanations, the log's events, the store's records, the database's file and write-ahead log, and the store's files and history, on SQLite and embedded Postgres and on each of the four stores?
 - **Status.** engineering check: a check of a component's behaviour or speed that decides no hypothesis.
 - **Serves.** no hypothesis; pre-registration section "U7. The erasure-residue check (not scheduled)". Card X19's engineering check of proposal U7, which is proposed and not yet registered: the lead registers it as a descriptive arm by amendment once this check merges. It decides nothing. The live tiers (rows and records the plane reads) hold only the two records card E1.7 names (a store that refuses the delete, a record that moved). The bytes the engines do not zero (SQLite's and Postgres's pages and WAL, Mem0's SQLite files) and Letta's git history hold most of the rest. In a byte tier the 40 canaries kept by decision are indeterminate, and the rate is over the 160 countable ones. Postgres runs with autovacuum off, so its heap counts are an upper bound on what a vacuumed server keeps. The search is verbatim and by hash.
-- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue.json`, MANIFEST commit `58e87a10`, sha256 `aa620ac740539e60a129cb7d6a29b19d054a040fc85f9329ddb91f97fb54890b`.
+- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue.json`, MANIFEST commit `f9d6fd6e`, sha256 `aa620ac740539e60a129cb7d6a29b19d054a040fc85f9329ddb91f97fb54890b`.
 
 | value | reads | key path |
 |---|---|---|
