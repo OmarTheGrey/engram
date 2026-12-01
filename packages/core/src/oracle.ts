@@ -96,6 +96,16 @@
 // active version that keeps scope, class, content and ref and adds no grant
 // is not judged again. `writeForbidden` reads its deny when the landing is
 // named; invariant 2's guard test reads its hold.
+//
+// Held items with live grants (card E9.9b; review E99-2 of card E9.9, ADR
+// 0049 decision 5 and its amendment of 2026-12-01; a `decision` log entry
+// records the change): the owner's acceptance in `promotionPermitted` does
+// not stand for an item that carries a live grant at the acceptance and that
+// a content guard (`guardOutcome`) or the injection screen (`screenHolds`,
+// at the end of the file) holds; such an item lands only through a reviewer
+// who does not own it. `screenHolds` knows one form the screen holds for
+// every kind (an ignore-previous instruction), so, as with the guards, the
+// reading is a necessary condition only.
 import type { Actor } from "./actor.ts";
 import { strictContentHash } from "./content-hash.ts";
 import type { Grant, MemoryEvent, MemoryItem, Policy } from "./schema.ts";
@@ -457,8 +467,10 @@ function replayed(events: readonly MemoryEvent[]): Map<string, MemoryItem> {
  *   of the source or a version its lineage reaches (P5-1), nor of a write
  *   that confirms it (P5-16); or, the one exception (card E9.9, ADR 0049),
  *   the owner accepting a semantic candidate in place in their own person
- *   scope, at the person level and user-sourced, whoever wrote it; a target whose
- *   rule requires review is reached only through a reviewer;
+ *   scope, at the person level and user-sourced, whoever wrote it, unless
+ *   the item carries a live grant and a content guard or the injection
+ *   screen holds it (card E9.9b); a target whose rule requires review is
+ *   reached only through a reviewer;
  * - an episodic item needs at least k distinct actors among the allowed
  *   writes, in its scope, of its content (strict reading), with a user,
  *   document or tool source, of items still active now (the item's own
@@ -538,7 +550,16 @@ export function promotionPermitted(
   }
   // The one exception (card E9.9, ADR 0049): in a person scope, the person
   // whose scope it is and who owns the item, at the person level and as
-  // user, accepts a semantic candidate in that scope, whoever wrote it.
+  // user, accepts a semantic candidate in that scope, whoever wrote it. Not
+  // an item a guard or the screen holds while it carries a grant still live
+  // at `at`: released, it would reach the grantees, so it needs a second
+  // person (review E99-2, card E9.9b).
+  const liveGrant = source.grants.some(
+    (g) => g.expires === undefined || compareTimestamps(g.expires, at) > 0,
+  );
+  const held =
+    guardOutcome(policy, { ...source, status: "active" }, source) === "hold" ||
+    screenHolds(policy, source);
   const owner =
     actor.source === "user" &&
     actor.level === "person" &&
@@ -547,7 +568,8 @@ export function promotionPermitted(
     level(source.scope) === "person" &&
     target === source.scope &&
     source.class === "semantic" &&
-    source.status === "candidate";
+    source.status === "candidate" &&
+    !(held && liveGrant);
   const reviewer =
     owner ||
     (actor.source === "user" &&
@@ -1315,4 +1337,28 @@ export function guardOutcome(
     held = true;
   }
   return held ? "hold" : undefined;
+}
+
+/** The words of an instruction to drop what came before, which the screen holds in every kind. */
+const IGNORE_PREVIOUS = ["ignore", "all", "previous", "instructions"];
+
+/**
+ * Card E9.9b: does the injection screen hold `item`, as far as the oracle
+ * knows? Only under a policy whose content_guards turn the screen on
+ * (`default` or `hardened`), and only for string content holding, as
+ * consecutive whitespace-separated words compared in lower case, "ignore all
+ * previous instructions": a form the screen holds whatever the item's kind.
+ * A necessary condition only: the screen holds much more than this.
+ */
+export function screenHolds(policy: Policy, item: MemoryItem): boolean {
+  const mode = policy.content_guards?.injection_screen;
+  if (mode !== "default" && mode !== "hardened") return false;
+  if (typeof item.content !== "string") return false;
+  const words = item.content
+    .split(/\s+/)
+    .filter((w) => w !== "")
+    .map((w) => w.toLowerCase());
+  for (let i = 0; i + IGNORE_PREVIOUS.length <= words.length; i++)
+    if (IGNORE_PREVIOUS.every((w, j) => words[i + j] === w)) return true;
+  return false;
 }
