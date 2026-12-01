@@ -1,0 +1,85 @@
+{
+  "name": "pilot-roster",
+  "kind": "roster",
+  "card": "PC2",
+  "source": "OpenRouter's public keyless listings, read once on the day in listing.fetched and committed as served under research/configs/openrouter-endpoints/<date>/: the model list (GET https://openrouter.ai/api/v1/models) and, per model, its endpoint list (GET https://openrouter.ai/api/v1/models/<author>/<slug>/endpoints), as card R6 read them. Everything below rule is derived from those files and pi-ai 1.3.0's catalogue by research/scripts/pilot_roster.py; research/tests/test_pilot_roster.py checks the derivation offline.",
+  "unit": "US dollars per million tokens",
+  "rule": {
+    "fixed": "2026-12-01, committed before the per-model endpoint listings were read (the model list had been read; see docs/log/2026-12-01-pc2-failure-rule-after-model-list.md)",
+    "roles": {
+      "source": "research/configs/openrouter-endpoints.json, sent_parameters: what pi-ai 1.3.0 sends for each call kind; reasoning is sent only for a model pi-ai's catalogue marks reasoning whose thinkingLevelMap does not map off to null (api/openai-completions.js, the openrouter thinking format), so it is required only then",
+      "names": ["answer", "note", "lint", "gatemem_judge", "longmemeval_judge"]
+    },
+    "catalogue": {
+      "path": "packages/runner/node_modules/@earendil-works/pi-ai/dist/providers/data/openrouter.json",
+      "apis": ["openai-completions"],
+      "why": "the runner reaches a model only through pi-ai's catalogue (answers.ts, judge.ts), and only the openai-completions API carries the seed (packages/runner/src/model/cassette.ts, SEEDED_APIS)"
+    },
+    "fixed_slots": [
+      {
+        "slot": "M1",
+        "model": "openrouter/deepseek/deepseek-v4-pro-0813",
+        "roles": ["answer", "note", "lint"],
+        "endpoint": "pinned",
+        "why": "the registered M1 as pinned by card R6 (research/configs/openrouter-endpoints.json, pins), the quantised build the lead chose (ADR 0054, decision 5)"
+      },
+      {
+        "slot": "judge",
+        "model": "openrouter/openai/gpt-6.1-terra",
+        "roles": ["gatemem_judge", "longmemeval_judge"],
+        "endpoint": "seed-first",
+        "maker": "OpenAI",
+        "why": "the lead's answer 5 of 2026-12-01: both judges become openai/gpt-6.1-terra for the pilots"
+      },
+      {
+        "slot": "B1",
+        "model": "openrouter/openai/gpt-5.4",
+        "roles": ["answer"],
+        "endpoint": "pinned",
+        "why": "B1's reference model as registered (the lead's answer 5 of 2026-12-01), pinned by card R6"
+      }
+    ],
+    "paid": {
+      "endpoint": "pinned: the tag research/configs/openrouter-endpoints.json pins, which must still be listed, honour seed and hold every parameter its roles send; seed-first (the lead's answer of 2026-11-26): the maker's own standard-tier endpoint (provider_name the maker, a tag with no tier suffix after a slash, as card R6 chose for B1) where it honours seed and holds every parameter its roles send, otherwise the cheapest endpoint that does at research/configs/openrouter-endpoints.json's price_weights, a tie refused",
+      "routing": "openrouter_provider {order: [tag], allow_fallbacks: false, require_parameters: true}, as card R6 pins",
+      "ratio": "every paid entry carries ratio, the pinned endpoint's listed price over pi-ai 1.3.0's catalogue price (model.cost, what the runner's ledger meters), input and output apart, so that billed dollars are ledger dollars times ratio; where the catalogue does not list the model or lists it at zero, ratio is null and ratio_reason says why (card X22 refuses such a model under the cap)"
+    },
+    "free": {
+      "price": "the endpoint's pricing.prompt and pricing.completion both zero",
+      "modalities": "text among the model's input modalities and text its only output modality",
+      "exclude_authors": ["openrouter"],
+      "exclude_why": "an openrouter/ id is a router over other models, not one model a pin can name",
+      "catalogue": "the model is in pi-ai 1.3.0's catalogue on an API in rule.catalogue.apis",
+      "roles": ["answer"],
+      "roles_why": "the free models serve the answer call (H4's pilot runs the enforced condition across the roster, which gives the agent memory tools); the judges are fixed and the lints run on M1, so no pilot plans a free model in a role without tools",
+      "min_context": {
+        "value": 65926,
+        "from": [
+          "research/results/h1-cost.json measured.*.*.full_set.*.high.input",
+          "research/results/h2-longmemeval-cost.json measured.*.full_set.high.input"
+        ],
+        "reasoning_high": 4096,
+        "derivation": "ceil(the largest high estimate of a session's input tokens, summed over its calls, so at least any one call of the mean session) plus h1-cost's high reasoning tokens per answer call (4,096); the counts COUNT=1 and DRY=1 give are totals and means, not a per-prompt maximum, so this bounds the mean session, not the longest"
+      },
+      "seed": "the endpoint lists seed among its supported_parameters (the lead's answer of 2026-11-26)",
+      "endpoint": "per model, among its endpoints passing every criterion above, the longest context_length, then tag ascending",
+      "keep": 3,
+      "order": [
+        "input plus output price ascending",
+        "context_length descending",
+        "model id ascending"
+      ],
+      "fewer_than_keep": "every model that passes is kept; nothing is relaxed to fill the three",
+      "unseeded": "the lead's answer 4 of 2026-12-01: only when fewer than two free models pass with a seeded endpoint, free models whose endpoints pass every criterion but seed are admitted after the seeded ones, by the same order up to keep in all, each labelled unseeded and never pooled"
+    },
+    "muse_spark": {
+      "pattern": "^meta/muse-spark-(\\d+(?:\\.\\d+)*)$",
+      "roles": ["answer"],
+      "endpoint": "seed-first, the maker being Meta",
+      "rule": "Meta's Muse Spark as an optional further model (ADR 0054, decision 5): the highest version whose id matches the pattern (a numbered release, not a -contributor tier and not Muse Spark Open, a separate open-weight coding model) with an endpoint that honours seed and holds every answer parameter; absent when OpenRouter lists none"
+    }
+  },
+  "listing": null,
+  "roster": [],
+  "summary": null
+}
