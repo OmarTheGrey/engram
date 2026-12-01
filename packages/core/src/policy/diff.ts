@@ -493,15 +493,17 @@ export function ceilingWidenings(candidate: Policy, ceiling: Policy): Widening[]
         "on",
         `the candidate records an unattested write as external, which the ceiling's opt-outs naming ${sortedSet(bySource.map((o) => o.source)).join(", ")} no longer cover`,
       );
-    // Under protect_trusted the kind of the write decides which items its
-    // eviction may take: floored to external it takes others than the
-    // ceiling's would, and leaves active one the ceiling evicts.
-    if (on(candidate.trust?.protect_trusted) && evicting.length > 0)
+    // Under protect_trusted the recorded kind decides what is shielded: an
+    // item recorded at external is shielded from nothing, so a less trusted
+    // source rewrites or retires what the ceiling, recording the claimed
+    // kind, shields (verification N1); and the written kind decides which
+    // items a budget eviction may take.
+    if (on(candidate.trust?.protect_trusted))
       widen(
         "trust.unattested_floor",
         ceiling.trust?.unattested_floor,
         "on",
-        "under protect_trusted the floored kind changes which items a budget eviction may take, so one the ceiling evicts may stay active",
+        "under protect_trusted the floored kind is shielded from no source, so a less trusted source may rewrite or retire an item the ceiling shields, and a budget eviction may take another victim",
       );
   }
 
@@ -621,15 +623,29 @@ export function ceilingWidenings(candidate: Policy, ceiling: Policy): Widening[]
           cd.floor,
           `the candidate keeps a procedure whose success rate is below the ceiling's floor ${kd.floor}`,
         );
-      if (cd.min_trials > kd.min_trials)
+      // More trials keep a drifted procedure longer; fewer restore a
+      // drift-retired one sooner (Plane.revalidate restores only after the
+      // minimum trials, verification N2): any change opens one of the two.
+      if (cd.min_trials !== kd.min_trials)
         widen(
           "lints.thresholds.replay-drift.min-trials",
           kd.min_trials,
           cd.min_trials,
-          `the candidate waits for ${cd.min_trials} trials before retiring a drifted procedure; the ceiling, ${kd.min_trials}`,
+          cd.min_trials > kd.min_trials
+            ? `the candidate waits for ${cd.min_trials} trials before retiring a drifted procedure; the ceiling, ${kd.min_trials}`
+            : `the candidate restores a drift-retired procedure after ${cd.min_trials} trials; the ceiling waits for ${kd.min_trials}`,
         );
     }
-  }
+  } else if (cd !== null)
+    // Without drift settings Plane.revalidate refuses every restore; with
+    // them, a drift-retired procedure held from an earlier policy may be
+    // restored (verification N2).
+    widen(
+      "procedures.drift",
+      ceiling.procedures?.drift,
+      candidate.procedures?.drift,
+      "the candidate restores a drift-retired procedure that reaches its floor; the ceiling has no drift, so it restores none",
+    );
 
   return out;
 }

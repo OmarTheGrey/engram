@@ -642,6 +642,15 @@ describe("the ceiling", () => {
       paths: ["trust.unattested_floor"],
     },
     {
+      // Verification N1: the floor records an unattested write at external,
+      // which protect_trusted then shields from nothing, where the ceiling
+      // records it at the claimed user and shields it from a tool.
+      what: "the floor turned on under protect_trusted with no budget at all (verification N1)",
+      base: { ...allKinds, retention: [], trust: { protect_trusted: "on" } },
+      change: floorOn,
+      paths: ["trust.unattested_floor"],
+    },
+    {
       what: "the floor turned off",
       base: floorOn(ceiling),
       change: (p) => ({ ...p, trust: { protect_trusted: "on" } }),
@@ -723,6 +732,20 @@ describe("the ceiling", () => {
       paths: ["lints.thresholds.replay-drift.min-trials"],
     },
     {
+      // Verification N2: a restore. Plane.revalidate restores a drift-retired
+      // procedure that reaches the floor after the minimum trials, and refuses
+      // every restore when the policy has no drift.
+      what: "drift added where the ceiling has none: it restores what the ceiling leaves retired (verification N2)",
+      base: { ...ceiling, procedures: { safety_scan: "hold" } },
+      change: () => ceiling,
+      paths: ["procedures.drift"],
+    },
+    {
+      what: "fewer drift trials: a restore after fewer trials (verification N2)",
+      change: (p) => withThresholds(p, { "replay-drift.min-trials": 2 }),
+      paths: ["lints.thresholds.replay-drift.min-trials"],
+    },
+    {
       what: "a drift threshold removed, which turns drift off",
       change: (p) => withThresholds(p, { "replay-drift.success-floor": undefined }),
       paths: ["procedures.drift"],
@@ -775,7 +798,6 @@ describe("the ceiling", () => {
     );
     const strictest = withThresholds(narrower, {
       "replay-drift.success-floor": 0.9,
-      "replay-drift.min-trials": 2,
     });
     expect(ceilingWidenings(strictest, ceiling)).toEqual([]);
   });
