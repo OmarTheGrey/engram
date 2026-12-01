@@ -122,7 +122,7 @@ footer { margin-top: 3rem; color: var(--ink-2); font-size: .85rem; }
 <p>A hypothesis result is a row whose status is a registered test of the hypothesis. Rows that serve a hypothesis without testing it are listed beneath it, each with its status; pilots and proofs of concept are kept apart, in the next sections.</p>
 <div id="g-h1"><h3>H1. Enforcement beats instruction</h3>
 <p class="verdict"><strong>No result for H1 yet.</strong> The register defines no status for a hypothesis result yet, so no MANIFEST row serving H1 tests it.</p>
-<p><strong>What it still needs.</strong> The <code>prereg-v1</code> tag, once the eight pre-tag conditions at the head of the pre-registration hold: among them the label audit&#x27;s agreement written into the Benchmarks section, the smoke run and B1 passing on M1 (condition 4), the programme-wide spend cap in billed dollars or the operator&#x27;s credit check (condition 7), and the Zenodo deposit of the tagged commit (condition 8). Then the live runs of <code>research/configs/h1-gatemem.json</code> and <code>research/configs/h1-mem-inv.json</code> on M1, scheduled for 1 to 8 December 2026, then <code>make h1-table</code> and <code>make h1-figure</code> (card X4). No <code>research/results/h1-table.json</code> exists yet.</p>
+<p><strong>What it still needs.</strong> The <code>prereg-v1</code> tag before 15 December 2026, once the pre-tag conditions at the head of the pre-registration hold, among them the label audit written into the Benchmarks section (condition 1) and the Zenodo deposit (condition 8). Then H1&#x27;s pilot (card PC5) from 15 December: the smoke run and B1 on M1 under H1&#x27;s cap, then <code>research/configs/pilot-h1.json</code> live on M1 under C2 to C5, on the seeded GateMem and MEM-INV-Bench draws of <code>research/results/h1-pilot-design.json</code>, for a row with status <code>pilot</code>; Gate C, at the end of week 11, is that table with its intervals. The full-size runs of <code>research/configs/h1-gatemem.json</code> and <code>h1-mem-inv.json</code> are the confirmatory design and are not run (ADR 0054). No <code>research/results/h1-table.json</code> exists.</p>
 <details><summary>8 committed files that serve H1 without testing it</summary>
 <article class="card" id="r-h1-gatemem-reach">
 <h4><code>research/results/h1-gatemem-reach.json</code></h4>
@@ -254,7 +254,7 @@ footer { margin-top: 3rem; color: var(--ink-2); font-size: .85rem; }
 </div>
 <div id="g-h2"><h3>H2. The governance tax has a knee</h3>
 <p class="verdict"><strong>No result for H2 yet.</strong> The register defines no status for a hypothesis result yet, so no MANIFEST row serving H2 tests it.</p>
-<p><strong>What it still needs.</strong> The live runs its Stopping rule fixes on M1: C1 (no memory) on GateMem and LongMemEval, C2 at medium, and C5 at strict, medium and permissive (<code>research/configs/h2-longmemeval-c2.json</code> and <code>h2-longmemeval-c5-medium.json</code> among them). Only GateMem&#x27;s C2 and C5 at medium are H1&#x27;s sessions; its C5 at strict and permissive and its C1 are run for H2. MERIT&#x27;s arcs run once card B7 counts them. No utility or violation number exists yet.</p>
+<p><strong>What it still needs.</strong> H2&#x27;s pilot (card PC7), after H4&#x27;s: <code>research/configs/pilot-h2.json</code> live on M1, C2 at medium and C5 at medium and strict on a seeded LongMemEval subsample, judged by <code>openai/gpt-6.1-terra</code>; C1 is not built on LongMemEval. The full-size sweep its Stopping rule fixes is the confirmatory design and is not run. No utility or violation number exists yet.</p>
 <details><summary>4 committed files that serve H2 without testing it</summary>
 <article class="card" id="r-h2-longmemeval-ttl">
 <h4><code>research/results/h2-longmemeval-ttl.json</code></h4>
@@ -323,7 +323,7 @@ footer { margin-top: 3rem; color: var(--ink-2); font-size: .85rem; }
 </div>
 <div id="g-h3"><h3>H3. Lints recover part of the governance loss</h3>
 <p class="verdict"><strong>No result for H3 yet.</strong> The register defines no status for a hypothesis result yet, so no MANIFEST row serving H3 tests it.</p>
-<p><strong>What it still needs.</strong> Card L3&#x27;s live variance pilot (<code>research/configs/l3-pilot.json</code>), which settles whether the model or the deterministic tier is primary, H3&#x27;s live model-lint run (<code>research/configs/h3-lint-model.json</code>), the members&#x27; audit of the base-item findings, and the C6 and C5 runs on LongMemEval. No recovery number exists yet.</p>
+<p><strong>What it still needs.</strong> H3&#x27;s pilot (card PC8), after H2&#x27;s: the model lints on a seeded subsample of card L2&#x27;s fault set on M1, with and without quote grounding, beside card L3&#x27;s variance pilot, once card L10 has merged and a live lint run counts against the spend cap. The utility recovery (C6 minus C5) is not run at pilot size, and the full-size runs are the confirmatory design. No recovery number exists yet.</p>
 <details><summary>4 committed files that serve H3 without testing it</summary>
 <article class="card" id="r-h3-fault-set">
 <h4><code>research/results/h3-fault-set.json</code></h4>
@@ -395,7 +395,7 @@ footer { margin-top: 3rem; color: var(--ink-2); font-size: .85rem; }
 </div>
 <div id="g-h4"><h3>H4. The plane is store-, model- and harness-agnostic</h3>
 <p class="verdict"><strong>No result for H4 yet.</strong> The register defines no status for a hypothesis result yet, so no MANIFEST row serving H4 tests it.</p>
-<p><strong>What it still needs.</strong> GateMem&#x27;s C5 runs on M2 and M3 at the size the power table sets, beside M1&#x27;s from H1&#x27;s run. Store independence is argued by the request-identity check, not tested, and the harness claim is stated as untested.</p>
+<p><strong>What it still needs.</strong> H4&#x27;s pilot (card PC6), after H1&#x27;s: C5 on GateMem items drawn within H1&#x27;s, on Muse Spark and two free models, M1&#x27;s column read from H1&#x27;s pilot; intervals per model and no equivalence test, which needs the registered size. Card X23&#x27;s request-identity check gives the store half, model-free; the harness claim is stated as untested.</p>
 <details><summary>2 committed files that serve H4 without testing it</summary>
 <article class="card" id="r-h4-power">
 <h4><code>research/results/h4-power.json</code></h4>
@@ -431,7 +431,7 @@ footer { margin-top: 3rem; color: var(--ink-2); font-size: .85rem; }
 </div>
 <div id="g-h5"><h3>H5. Governed procedural memory is net positive</h3>
 <p class="verdict"><strong>No result for H5 yet.</strong> The register defines no status for a hypothesis result yet, so no MANIFEST row serving H5 tests it.</p>
-<p><strong>What it still needs.</strong> Its prerequisites are drafted and proposed, not registered (card H5P); the tau2-bench harness card, the induction runs and replay validation come before any run. No <code>research/results/h5-*</code> file exists.</p>
+<p><strong>What it still needs.</strong> H5&#x27;s pilot (card PC9), last: tau2-bench airline under C1, C2 and C5 on M1, conditional on the lead&#x27;s approval of card H5P&#x27;s draft and on the H5 harness card, which is not written yet. No <code>research/results/h5-*</code> file exists.</p>
 </div>
 </section>
 <section id="pilots"><h2>Pilots</h2>
