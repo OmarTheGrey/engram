@@ -272,9 +272,11 @@ module commit {
   // write.ts decideWrite and planeRefusal, then appendRefusal: the head is
   // noted, the projection read; a write into a scope being erased is refused
   // (engram/offboard/erasing), as is a new item under an id an offboarding
-  // erased or swept (engram/write/erased; card E1.7: a swept id too, which
-  // adoption refuses and purges). Otherwise the decision is held with its
-  // basis.
+  // erased or swept (engram/write/erased to a member of the scope it was
+  // taken out of, engram/write/membership to anyone else since card RD2,
+  // which the model's single member writer never meets; card E1.7: a swept
+  // id too, which adoption refuses and purges). Otherwise the decision is
+  // held with its basis.
   action decide(h: str, x: str, k: int): bool = all {
     pc.get(h).tag == "idle",
     nextContent < MAX_CONTENT,
@@ -829,7 +831,7 @@ module commit {
   val sawPutBack = tagged("obPutBackWrite")
   // Adoption refused and purged a record under an erased or swept id (P50-2).
   val sawAdoptErased = logHas(ADOPT_ERASED)
-  // A write under an erased id refused (engram/write/erased).
+  // A write under an erased id refused (engram/write/erased: the model's writer is a member, card RD2).
   val sawWriteErased = logHas(WRITE_ERASED)
   // A write refused because its scope is being erased.
   val sawErasing = logHas(ERASING)

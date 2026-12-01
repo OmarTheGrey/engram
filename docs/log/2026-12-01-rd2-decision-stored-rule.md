@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** No registered config offboards, so no registered run makes such a write; the Quint trace replay matched with no change.
 
-**Consequence.** An audit reading only the event sees the membership rule; the erasure stays in the log under the id. If wrong, an audit query for `engram/write/erased` misses non-members' attempts.
+**Consequence.** An audit reading only the event sees the membership rule; under the item's own id the erasure stays in the log, joinable by id. A lineage refusal stores no ancestor, so the log cannot tell it from a held-id refusal (review RD2-9). If wrong, an audit of attempts to reuse erased content misses non-members'.

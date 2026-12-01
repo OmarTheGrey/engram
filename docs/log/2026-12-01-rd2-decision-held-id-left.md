@@ -13,10 +13,10 @@ evidence:
 supersedes: docs/log/2026-11-28-e8-16-finding-write-id-oracle.md
 ---
 
-**What.** A write or a check under a held id the writer may not see stays refused while a free id lands; the card closes every other part of that answer and leaves this one pinned.
+**What.** A write or a check under a held id the writer may not see stays refused while a free id lands; this part stays pinned.
 
-**Why.** While ids are unique across scopes, accepting the write would break the id, and lying would put an allow in the log with no item. Ids unique per scope need a schema change (rule 5); ids the plane mints change every write surface. The asker must already hold the UUIDv7, and RD1 and RD2 keep ids from actors who may not ask for them.
+**Why.** With ids unique across scopes, accepting the write breaks the id and lying logs an allow with no item. Per-scope ids need a schema change (rule 5); plane-minted ids change every write surface. The asker must already hold the UUIDv7.
 
-**Result.** Held, erased and swept ids now answer a non-member alike (one rule, one reason); the held-versus-free difference is pinned in `EXPECTED_ORACLES` and in a backlog row naming both ways to close it.
+**Result.** Under the item's own id, held, erased and swept ids now answer a non-member alike (one rule, one reason, one provenance note); a lineage naming an erased id does not (review RD2-1, its own backlog row). Held versus free is pinned in `EXPECTED_ORACLES` and a backlog row.
 
 **Consequence.** If wrong, a former member who kept ids can still test whether they are held.
