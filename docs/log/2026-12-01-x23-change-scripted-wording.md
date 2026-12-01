@@ -13,7 +13,7 @@ evidence:
 supersedes: docs/log/2026-12-01-x23-change-measurement-wording.md
 ---
 
-**What.** The texts the superseded entry moved to "measurement with no model called" now name the scripted tier. These are the row's first limit, the script's docstring and the module header. Each now reads: shown end to end on a scripted model replayed from cassettes, not a proof and not a measurement with no model. The docstring, the header and both positioning passages no longer say the plane alone decides what reaches the model. The passages also no longer call the check unbuilt.
+**What.** The texts the superseded entry moved to "measurement with no model called" now name the scripted tier. These are the row's first limit, the docstring and the module header: shown on a scripted model, neither a proof nor a measurement with no model. The docstring, the header and both positioning passages no longer say the plane alone decides what reaches the model.
 
 **Why.** The verification of the review fixes (N1, N3) found that the row's own limit named a tier above its claim. It also found that the sentence about the plane deciding alone is wrong for C2 to C4, where core ranks what each store lists.
 
