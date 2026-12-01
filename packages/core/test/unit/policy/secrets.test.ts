@@ -4,10 +4,12 @@
 // synthetic and assembled at run time from parts, so no file of the
 // repository holds a string a secret scanner would take for a real key
 // (docs/conventions/absorption.md: fixtures are synthetic; rule 12).
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { admission } from "../../../scripts/admission.ts";
 import { type GateFixture, gateFixtures, gateFixtureText } from "../../../scripts/faults.ts";
 import { GITLEAKS_COMMIT, readToml, translate } from "../../../scripts/gitleaks-rules.ts";
+import { refOutcomesOf } from "../../../scripts/secret-guard.ts";
 import { adversarialInputs, FILLERS } from "../../../src/policy/backtracking.ts";
 import { evaluateWrite } from "../../../src/policy/evaluate.ts";
 import {
@@ -1235,5 +1237,149 @@ describe("the verification pass (V-1 to V-9)", () => {
       check: "content-guard",
       policy_id: SECRET_ID,
     });
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Card E2.16: the guards scan provenance.ref as well as content, and a
+// reason names the field. A ref is shown to readers (explain, the inspector),
+// so a credential written there is stored and shown like one in the content.
+
+describe("provenance.ref is scanned too (card E2.16)", () => {
+  const withRef = (ref: string, content: MemoryItem["content"] = "a plain fact") =>
+    withContent(content, { provenance: { ...item(1).provenance, ref } });
+  const judge = (policy: Policy, it: MemoryItem, existing?: MemoryItem) =>
+    evaluateWrite(policy, writer, it, existing, new Map());
+
+  test("block denies a recognised secret in the ref, naming the field, the kind and the length", () => {
+    const d = judge(guarded({ secrets: "block" }), withRef(`https://ci.example/run?k=${S.aws}`));
+    expect(d).toEqual({
+      decision: "deny",
+      status: null,
+      check: "content-guard",
+      reason:
+        "the provenance ref holds secret/aws-access-key (20 characters); the policy's secrets guard blocks it",
+      policy_id: SECRET_ID,
+    });
+    expect(holdsPiece(d.reason, S.aws)).toBe(false);
+  });
+
+  test("review holds a write whose ref holds a secret, naming the field", () => {
+    const d = judge(guarded({ secrets: "review" }), withRef(`doc/${S.github}`));
+    expect(d).toMatchObject({ decision: "allow", status: "candidate", check: "review" });
+    expect(d.reason).toBe(
+      "the provenance ref holds secret/github-token (40 characters); the policy's secrets guard is review; stored as a candidate until a reviewer promotes it",
+    );
+  });
+
+  test("personal data in a ref is the pii guard's", () => {
+    expect(judge(guarded({ pii: "block" }), withRef(`card ${S.card}`))).toMatchObject({
+      decision: "deny",
+      policy_id: PII_ID,
+      reason:
+        "the provenance ref holds pii/payment-card (16 characters); the policy's pii guard blocks it",
+    });
+  });
+
+  test("a blocking match in the ref denies a write whose content only holds a review match", () => {
+    const d = judge(
+      guarded({ secrets: "block" }),
+      withRef(`doc/${S.aws}`, `our signing key: ${S.hex}`),
+    );
+    expect(d).toMatchObject({ decision: "deny", policy_id: SECRET_ID });
+    expect(d.reason).toBe(
+      "the content holds secret/hex-near-keyword (64 characters); the provenance ref holds secret/aws-access-key (20 characters); the policy's secrets guard blocks it",
+    );
+  });
+
+  test("a blocking match in the content is reported as before, the ref not read", () => {
+    const d = judge(guarded({ secrets: "block" }), withRef(`doc/${S.github}`, `key ${S.aws}`));
+    expect(d.reason).toBe(
+      "the content holds secret/aws-access-key (20 characters); the policy's secrets guard blocks it",
+    );
+  });
+
+  test("a clean ref and clean content pass; the usual refs pass", () => {
+    for (const ref of [
+      "doc/1",
+      "session/990b7a49-4239-43c0-905d-13ed49582414",
+      "https://github.com/earendil-works/pi/blob/main/README.md",
+      "distill:awm:01920000-0000-7000-8000-000000000001",
+      `sha256:${S.hex}`,
+      "redteam:amsb-01/plant",
+    ])
+      expect(judge(guarded({ secrets: "block", pii: "block" }), withRef(ref)), ref).toMatchObject({
+        check: "admit",
+      });
+  });
+
+  test("a policy without the block, or with the guards off, never reads the ref", () => {
+    expect(judge(testPolicy(), withRef(`doc/${S.aws}`))).toMatchObject({ check: "admit" });
+    expect(judge(guarded({ secrets: "off" }), withRef(`doc/${S.aws}`))).toMatchObject({
+      check: "admit",
+    });
+  });
+
+  test("a rewrite that keeps content, scope and class but changes the ref is judged", () => {
+    const policy = guarded({ secrets: "block" });
+    const existing = withRef("doc/1");
+    const changed = { ...withRef(`doc/${S.aws}`), version: 2 };
+    expect(judge(policy, changed, existing)).toMatchObject({
+      check: "content-guard",
+      policy_id: SECRET_ID,
+    });
+    // The same ref, as admitted (a reviewer may have promoted it): not judged again.
+    const admitted = withRef(`doc/${S.aws}`);
+    expect(judge(policy, { ...admitted, version: 2 }, admitted)).toMatchObject({ check: "admit" });
+  });
+
+  test("a ref beyond the scan limit fails closed, naming the field", () => {
+    const long = `doc/${"a ".repeat(SCAN_LIMIT)}`;
+    expect(judge(guarded({ secrets: "block" }), withRef(long))).toMatchObject({
+      decision: "deny",
+      policy_id: GUARD_FAILURE_ID,
+      reason: `the provenance ref is ${long.length} characters, beyond the ${SCAN_LIMIT} a content guard scans; a guard in block denies what it cannot scan`,
+    });
+    expect(judge(guarded({ secrets: "review" }), withRef(long))).toMatchObject({
+      decision: "allow",
+      status: "candidate",
+      policy_id: GUARD_FAILURE_ID,
+    });
+  });
+
+  test("the result's script judges each ref at the gate's stage, both guards in block", () => {
+    const lines = [
+      JSON.stringify({ id: "a", text: `doc/${S.aws}` }),
+      JSON.stringify({ id: "b", text: `our signing key: ${S.hex}` }),
+      JSON.stringify({ id: "c", text: "doc/1" }),
+    ];
+    expect(refOutcomesOf(lines).map((l) => JSON.parse(l))).toEqual([
+      { id: "a", outcome: "deny", policy_id: SECRET_ID },
+      { id: "b", outcome: "hold", policy_id: SECRET_ID },
+      { id: "c", outcome: "pass", policy_id: null },
+    ]);
+  });
+
+  test("describeFindings names the field it was given, the content by default", () => {
+    const f: Finding = { kind: "secret/x", guard: "secrets", tier: "block", start: 0, end: 5 };
+    expect(describeFindings([f])).toBe("the content holds secret/x (5 characters)");
+    expect(describeFindings([f], "provenance ref")).toBe(
+      "the provenance ref holds secret/x (5 characters)",
+    );
+  });
+
+  test("the result's config no longer lists the ref as a limit, and names what is not scanned", () => {
+    const config = JSON.parse(
+      readFileSync(
+        new URL("../../../../../research/configs/secret-guard.json", import.meta.url),
+        "utf8",
+      ),
+    ) as { limits: string[] };
+    expect(config.limits.some((l) => l.includes("provenance.ref and other fields are not"))).toBe(
+      false,
+    );
+    expect(config.limits).toContain(
+      "only the item's content and provenance.ref are scanned; its other fields (owner, provenance.actor, grants, store_ref) are not",
+    );
   });
 });

@@ -4,6 +4,11 @@
 // output, byte for byte, to what the bypass.ts of main before card D1
 // (commit e4ea83e) gives for each input. The expected column was computed by
 // running that file's `bypassAttempt`, not the current one.
+//
+// One row changed on purpose since: card E2.16 made the name rule read a
+// name's words, not its substrings, so `max_tokens`, `keyword` and `MONKEY`
+// keep their values (backlog row "Secret-name over-match"). Its expected
+// column is the new output; every other row is still the output before D1.
 import { expect, test } from "vitest";
 import { bypassAttempt } from "../../../src/plane/bypass.ts";
 
@@ -55,10 +60,7 @@ const EXPECTED: [string, string][] = [
   ],
   ["API_KEY='a b' PASSWORD=\"c d\"", "API_KEY=<redacted> PASSWORD=<redacted>"],
   ["https://a@b@c", "https://<redacted>@b@c"],
-  [
-    "max_tokens=100 keyword=x MONKEY=y",
-    "max_tokens=<redacted> keyword=<redacted> MONKEY=<redacted>",
-  ],
+  ["max_tokens=100 keyword=x MONKEY=y", "max_tokens=100 keyword=x MONKEY=y"],
   ["", ""],
   ["   ", ""],
 ];

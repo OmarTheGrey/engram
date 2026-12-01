@@ -21,7 +21,7 @@
     "Card E1.7's put-back leftover (a sweep's put-back whose delete fails) is not replayed: its race needs paused stores on two log handles. Its end state, a record under an erased id after an erasure that found no record at its ref, is the moved-record case here (person 2, slot 5), and is pinned by packages/core/test/unit/plane/erasure-gaps.test.ts, 'known limit'."
   ],
   "name": "h3-erasure-residue",
-  "outcomes_sha256": "a03f08e216f751eaac537ae5413bcdd68937c829c609f3334a1e89889a5b6670",
+  "outcomes_sha256": "5bc28387201861b6190914a09d2f69c04f3c419ea334c2d8971c70dab3afc95f",
   "persons": 20,
   "policy": "packages/pi-package/profiles/twin.yaml",
   "proposal": "U7",
@@ -146,7 +146,7 @@
       "searched": {
         "events": 13600,
         "explanations": 7600,
-        "log-other": 140,
+        "log-other": 160,
         "projection": 800,
         "store-records": 840
       },
@@ -495,7 +495,7 @@
       "searched": {
         "events": 13600,
         "explanations": 7600,
-        "log-other": 140,
+        "log-other": 160,
         "projection": 800,
         "store-records": 840
       },
@@ -882,7 +882,7 @@
       "searched": {
         "events": 13600,
         "explanations": 7600,
-        "log-other": 140,
+        "log-other": 160,
         "projection": 800,
         "store-records": 840
       },
@@ -1231,7 +1231,7 @@
       "searched": {
         "events": 13600,
         "explanations": 7600,
-        "log-other": 140,
+        "log-other": 160,
         "projection": 800,
         "store-records": 840
       },
@@ -1586,7 +1586,7 @@
       "searched": {
         "events": 13600,
         "explanations": 7600,
-        "log-other": 140,
+        "log-other": 160,
         "projection": 800,
         "store-records": 840
       },
@@ -1934,7 +1934,7 @@
       "searched": {
         "events": 13600,
         "explanations": 7600,
-        "log-other": 140,
+        "log-other": 160,
         "projection": 800,
         "store-records": 840
       },
@@ -2319,7 +2319,7 @@
       "searched": {
         "events": 13600,
         "explanations": 7600,
-        "log-other": 140,
+        "log-other": 160,
         "projection": 800,
         "store-records": 840
       },
@@ -2666,7 +2666,7 @@
       "searched": {
         "events": 13600,
         "explanations": 7600,
-        "log-other": 140,
+        "log-other": 160,
         "projection": 800,
         "store-records": 840
       },

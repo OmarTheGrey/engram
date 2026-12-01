@@ -64,6 +64,7 @@ import {
   shellBypass as coreShellBypass,
   createPlane,
   type Db,
+  type DigestKeyring,
   keepChain,
   keepsChain,
   loadPreset,
@@ -72,6 +73,7 @@ import {
   type Plane,
   type Policy,
   type ReadResult,
+  readDigestKeyring,
   readGenesis,
   STORE_COMMANDS,
   syncBeforeRead,
@@ -242,7 +244,21 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
   const actor = options.actor;
   /** The actor of the agent's tool calls: what it writes is model content (decision D4). */
   const agent: Actor = { ...actor, source: "model" };
-  const built = createPlane({ db, adapter, policy: options.policy, newId });
+  // The log's digest key (card E2.16, review finding E2.16-2): followed when
+  // the log keeps one, as openWorkspace makes on every surface's log, so the
+  // agent's adoptions write and match the same notes; never made here, so a
+  // research run's scratch log keeps none. Read again until found.
+  let digest: DigestKeyring | undefined;
+  const built = createPlane({
+    db,
+    adapter,
+    policy: options.policy,
+    newId,
+    get digest() {
+      digest ??= readDigestKeyring(db);
+      return digest;
+    },
+  });
   const plane = options.wrapPlane ? options.wrapPlane(built) : built;
 
   return (pi: ExtensionAPI) => {
