@@ -28,20 +28,24 @@ import {
   createMcpMemoryAdapter,
   deferLettaAdapter,
   NotMemfsRepositoryError,
+  sealFilesAdapter,
 } from "@engram/adapters";
 import {
   type Actor,
   type Adapter,
+  checkLiveOperatorKey,
   createPlane,
   type Db,
   type DigestKeyReport,
   type DigestKeyring,
   digestKeyReport,
+  holdsWrappedKeys,
   type KeyProvider,
   keepChain,
   keepDigestKey,
   loadPreset,
   MIGRATIONS,
+  markSealingStore,
   migrate,
   openPostgres,
   openSqlite,
@@ -53,8 +57,11 @@ import {
   type PresetName,
   parsePolicy,
   type Row,
+  shredding,
+  useSealing,
 } from "@engram/core";
 import { attestingDb } from "./attest.ts";
+import { loadOperatorKey, OPERATOR_KEY_ENV, operatorKeyPath } from "./operator-key.ts";
 
 /** Bad input: printed with the command name, exit code 2. */
 export class UsageError extends Error {}
@@ -328,7 +335,8 @@ export function keepLogChain(db: Db): void {
  * notes are written under. One key per log, kept in the log, so every surface
  * and host over it agrees. `openWorkspace().open()` does it for every
  * surface; research runs open their logs elsewhere and keep no key. With ADR
- * 0051's key provider the key is held wrapped; no surface configures one yet.
+ * 0051's key provider the key is held wrapped: the opener passes the operator
+ * key (card OKP) when the policy shreds or the log already holds a wrapped key.
  */
 export function keepLogDigestKey(db: Db, provider?: KeyProvider): DigestKeyring {
   return keepDigestKey(db, {
@@ -713,6 +721,12 @@ export interface WorkspaceOptions extends StoreFlags {
   db?: string;
   /** --policy: a preset name or a policy file. */
   policy?: string;
+  /**
+   * The operator key file (card OKP, operator-key.ts); else ENGRAM_OPERATOR_KEY.
+   * Read only when the policy sets erasure.mode shred or the log holds a key
+   * wrapped under an operator key.
+   */
+  operatorKey?: string;
   /** Open a store even when no store flag is given (read, write and promote need one). */
   requireStore?: boolean;
   viewer?: Actor | null;
@@ -729,7 +743,54 @@ export interface LocalWorkspace extends Workspace {
   policyLabel: string;
   /** Opens and migrates the log now; `mustExist` refuses a target with no log. */
   open(mustExist?: boolean): Log;
+  /**
+   * The operator key provider the workspace loaded (card OKP): under shred at
+   * once, otherwise when `open` finds a wrapped key in the log; undefined
+   * when none was needed. Never the key.
+   */
+  keyProvider(): KeyProvider | undefined;
   close(): void;
+}
+
+/**
+ * The files store `inner` with a person scope's content sealed under the
+ * plane's keys (card E9.13's wrapper), built on the log's handle when the
+ * plane first calls it, since the opener opens the log on first use (card
+ * OKP). Marked as a sealing store from the start, so an offboarding's report
+ * says what the shred reaches in it.
+ */
+function sealedOnFirstUse(inner: Adapter, db: () => Db): Adapter {
+  let sealed: Adapter | undefined;
+  const s = () => {
+    sealed ??= sealFilesAdapter(inner, db());
+    return sealed;
+  };
+  type Ref = Parameters<Adapter["read"]>[0];
+  type Item = Parameters<Adapter["write"]>[0];
+  return markSealingStore<Adapter>({
+    name: inner.name,
+    capabilities: inner.capabilities,
+    write: (item) => s().write(item),
+    read: (ref) => s().read(ref),
+    delete: (ref) => s().delete(ref),
+    list: (scope) => s().list(scope),
+    ...(inner.search
+      ? {
+          search: (query: string, scopes: readonly string[]) =>
+            s().search?.(query, scopes) ?? Promise.resolve([]),
+        }
+      : {}),
+    ...(inner.history ? { history: (ref: Ref) => s().history?.(ref) ?? Promise.resolve([]) } : {}),
+    ...(inner.diagnostics ? { diagnostics: () => s().diagnostics?.() ?? [] } : {}),
+    ...(inner.derivedFields
+      ? { derivedFields: (item: Item) => s().derivedFields?.(item) ?? [] }
+      : {}),
+  });
+}
+
+/** A reason the log's wrapped keys cannot be opened, with the variable to set. */
+function keyHint(message: string): string {
+  return `${message}; name the operator key file with ${OPERATOR_KEY_ENV} (engram operator-key create makes one)`;
 }
 
 /**
@@ -746,21 +807,67 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
   // --owner alone names an actor (explain, retain); a store needs --root or --store.
   const wantsStore =
     options.requireStore === true || options.store !== undefined || options.root !== undefined;
-  const store = wantsStore ? openStore(options, (p) => resolve(options.cwd, p)) : null;
+  const opened = wantsStore ? openStore(options, (p) => resolve(options.cwd, p)) : null;
+  // Card OKP: the operator key (operator-key.ts), from --operator-key or
+  // ENGRAM_OPERATOR_KEY, never from inside the log's folder. Under shred it is
+  // loaded now and required, so a shred policy with none fails closed here
+  // with a reason, before the log is touched; otherwise only when the log
+  // turns out to hold a key wrapped under an operator key (open, below).
+  const shred = shredding(policy);
+  const keyPath = operatorKeyPath(options.operatorKey, options.env, options.cwd);
+  const place =
+    target.backend === "sqlite" && target.path !== MEMORY_DB ? { logPath: target.path } : {};
+  if (shred && keyPath === undefined)
+    throw new UsageError(
+      `the policy erases by crypto-shredding (erasure.mode shred), which needs the operator key: name its file with ${OPERATOR_KEY_ENV} (engram operator-key create makes one)`,
+    );
+  let provider: KeyProvider | undefined =
+    shred && keyPath !== undefined ? loadOperatorKey(keyPath, place) : undefined;
   let log: Log | undefined;
   // Every user of the workspace gets the one attesting handle (attest.ts,
   // card E8.12), so the write queue, keyed by handle, stays one queue.
   const open = (mustExist = false) => {
     if (log === undefined) {
-      const opened = openLog(target, mustExist);
-      log = { ...opened, db: attestingDb(opened.db) };
-      // The handle the plane uses keeps the chain (E1.6-1).
-      keepLogChain(log.db);
-      // And the log's digest key, made here on a log that has none (E2.16-2).
-      digest = keepLogDigestKey(log.db);
+      const raw = openLog(target, mustExist);
+      const db = attestingDb(raw.db);
+      try {
+        // The handle the plane uses keeps the chain (E1.6-1).
+        keepLogChain(db);
+        // A log holding a wrapped key needs the operator key to open it (OKP).
+        if (provider === undefined && keyPath !== undefined && holdsWrappedKeys(db))
+          provider = loadOperatorKey(keyPath, place);
+        if (provider !== undefined) {
+          // A key rotated away from opens nothing here: refused with both ids.
+          try {
+            checkLiveOperatorKey(db, provider.kek);
+          } catch (e) {
+            throw new Error(
+              `${(e as Error).message}; ${OPERATOR_KEY_ENV} names ${keyPath}, which holds ${provider.kek}`,
+            );
+          }
+          // Under redaction the handle only opens what an earlier shred sealed.
+          if (!shred) useSealing(db, provider, false);
+        }
+        // And the log's digest key, made here on a log that has none (E2.16-2).
+        try {
+          digest = keepLogDigestKey(db, provider);
+        } catch (e) {
+          throw provider === undefined ? new Error(keyHint((e as Error).message)) : e;
+        }
+      } catch (e) {
+        raw.db.close();
+        throw e;
+      }
+      log = { ...raw, db };
     }
     return log;
   };
+  // Under shred the files store keeps a person scope's content sealed too
+  // (card E9.13's wrapper), on the handle the plane seals with.
+  const store =
+    opened !== null && shred && opened.name === "files"
+      ? { ...opened, adapter: sealedOnFirstUse(opened.adapter, () => open().db) }
+      : opened;
   let digest: DigestKeyring | undefined;
   const deps: PlaneDeps = {
     get db() {
@@ -769,6 +876,10 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     get digest() {
       open();
       return digest;
+    },
+    // Read without opening the log: undefined until open finds it is needed.
+    get keyProvider() {
+      return provider;
     },
     adapter: store?.adapter ?? NO_STORE,
     policy,
@@ -783,6 +894,7 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     target,
     policyLabel: `${policy.id} v${policy.version}`,
     open,
+    keyProvider: () => provider,
     close: () => log?.db.close(),
   };
 }
