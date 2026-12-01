@@ -207,9 +207,12 @@ function openText(
     .prepare("SELECT wrapped FROM data_keys WHERE scope = ? AND version = ?")
     .get(scope, version);
   if (row && (row.wrapped === null || row.wrapped === undefined)) return null;
-  const cacheKey = `${scope} ${version} ${String(row?.wrapped)}`;
+  const cacheKey = `${scope}\u0000${version}\u0000${String(row?.wrapped)}`;
   let cache = unwrapped.get(db);
-  if (!cache) unwrapped.set(db, (cache = new Map()));
+  if (!cache) {
+    cache = new Map();
+    unwrapped.set(db, cache);
+  }
   let key = cache.get(cacheKey);
   if (!key) {
     try {
@@ -448,7 +451,10 @@ export function openFromStore(db: Db, item: MemoryItem): MemoryItem {
   const r = openContent(db, item);
   if ("item" in r) return r.item;
   let set = unopened.get(db);
-  if (!set) unopened.set(db, (set = new Set()));
+  if (!set) {
+    set = new Set();
+    unopened.set(db, set);
+  }
   set.add(recordKey(item));
   return item;
 }
