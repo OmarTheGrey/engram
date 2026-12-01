@@ -38,9 +38,16 @@ const MODEL_KEY =
  * user key would turn the agent's writes into user content and its approvals
  * into a reviewer's. GET /viewer names the credential's actor; anything but
  * source model is refused before a tool is served. A server under the
- * waiver (`credential` false) believes the sent source, which is model.
+ * waiver (`credential` false) believes the sent source, which is model. It
+ * fails closed (verification N1): an answer without `credential` is a server
+ * from before this check, refused. And the credential's actor must be the
+ * launch actor, when there is one (N2), or every call would be refused.
  */
-async function modelSourced(client: EngramClient, server: string): Promise<void> {
+async function modelSourced(
+  client: EngramClient,
+  server: string,
+  launch: Actor | undefined,
+): Promise<void> {
   const { data, response } = await client.GET("/api/v1/viewer");
   if (response.status === 401)
     throw new UsageError(
@@ -48,11 +55,22 @@ async function modelSourced(client: EngramClient, server: string): Promise<void>
     );
   if (data === undefined)
     throw new Error(`the server at ${server} answered ${response.status} to GET /api/v1/viewer`);
-  if (!data.credential) return;
+  // The generated client does not validate answers: only an explicit false is the waiver.
+  const credential = (data as { credential?: unknown }).credential;
+  if (credential === false) return;
+  if (credential !== true)
+    throw new UsageError(
+      `the server at ${server} predates the check that every MCP call is made with source model (its GET /api/v1/viewer does not say whether it answers for a credential, card E8.8); upgrade it before engram mcp --server uses it`,
+    );
   const source = data.viewer?.source ?? "none";
   if (source !== "model")
     throw new UsageError(
       `ENGRAM_TOKEN is a credential of source ${source}, and the server at ${server} stamps every call with it (ADR 0042), so the agent would act as ${data.viewer?.id ?? "its actor"} with source ${source}; every MCP call must be made with source model: ${MODEL_KEY}`,
+    );
+  const held = data.viewer?.id;
+  if (launch !== undefined && held !== launch.id)
+    throw new UsageError(
+      `ENGRAM_TOKEN is a credential of ${held ?? "no actor"}, but engram mcp would act as ${launch.id}; the server refuses every call made as another actor than its credential's (ADR 0042), so give --as ${held ?? "<its actor>"} or a model-sourced key of ${launch.id}`,
     );
 }
 
@@ -99,7 +117,7 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
   );
   try {
     const named = serverOf(io, values);
-    if (named !== undefined) await modelSourced(conn.client, named);
+    if (named !== undefined) await modelSourced(conn.client, named, actor);
     const makeServer = (held?: Actor) => {
       const who = held ?? actor;
       if (who === undefined) throw new Error("an authenticated MCP session has no credential");

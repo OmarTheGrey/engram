@@ -216,3 +216,54 @@ describe("engram mcp --server starts only with a model-sourced credential", () =
     }
   });
 });
+
+/** A transport answering GET /viewer with `answer` and nothing else: a stub server. */
+const stub =
+  (answer: object) => (): ((request: Request) => Promise<Response>) => async (request) => {
+    if (new URL(request.url).pathname !== "/api/v1/viewer")
+      return new Response("{}", { status: 404 });
+    return new Response(JSON.stringify(answer), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  };
+const STUB = "http://127.0.0.1:1";
+const adaWith = (source: string) => ({
+  id: "person:ada",
+  level: "person",
+  memberships: ["person:ada"],
+  source,
+});
+
+describe("the startup check fails closed (verification N1 and N2)", () => {
+  it("refuses a server whose /viewer says nothing of a credential: it predates the check", async () => {
+    const old = await cli(["mcp", "--as", "person:ada", "--server", STUB], {
+      transport: stub({ viewer: adaWith("user") }),
+    });
+    expect(old.code).toBe(2);
+    expect(old.err).toContain("predates");
+    expect(old.err).toContain("upgrade");
+  });
+
+  it("refuses a credential whose actor is not the --as actor, naming both", async () => {
+    const other = await cli(["mcp", "--as", "person:omar", "--server", STUB], {
+      transport: stub({ viewer: adaWith("model"), credential: true }),
+    });
+    expect(other.code).toBe(2);
+    expect(other.err).toContain("person:omar");
+    expect(other.err).toContain("person:ada");
+  });
+
+  it("control: a model credential of the --as actor, and a waiver server, pass the check", async () => {
+    for (const answer of [
+      { viewer: adaWith("model"), credential: true },
+      { viewer: null, credential: false },
+    ]) {
+      const ok = await cli(["mcp", "--as", "person:ada", "--server", STUB], {
+        transport: stub(answer),
+      });
+      // Past the check, stdio needs a terminal the test does not give: that is the refusal seen.
+      expect(ok.err, JSON.stringify(answer)).toContain("standard input");
+    }
+  });
+});
