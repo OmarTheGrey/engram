@@ -476,12 +476,12 @@ Recorded by [`docs/log/2026-12-01-l10-measurement-h2-cost-table.md`](../log/2026
 - **Question.** How large can each of the five pilots of ADR 0054 be under the 250-dollar ceiling, which items does each draw, and how wide an interval can each size give?
 - **Status.** cost estimate: dollars and calls estimated from token counts and prices; no model called.
 - **Serves.** no hypothesis; pre-registration section "Models". Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is funded from H1's share by the lead's answer of 2026-12-01 and stays conditional on card H5P. Each pilot's configs are capped at the running total of the planned high estimates in run order; H3 and H5 run live only once their runners count against the cap (`docs/log/2026-12-01-pc3-measurement-pilot-design-order.md`).
-- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `ecb80cec`, sha256 `18e90ae0c90f66330c9f1e70061819518fdf7fc2408809aec90ad310989903b5`.
+- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `1c488c94`, sha256 `78b1164bd26fc67f72a045975e5b99f35f3adec1cf7717400e7270547d52c412`.
 
 | value | reads | key path |
 |---|---|---|
-| all pilots, dollars, high | 249.419382 | `total.high` |
-| all pilots, dollars, low | 17.270277 | `total.low` |
+| all pilots, dollars, high | 249.474573 | `total.high` |
+| all pilots, dollars, low | 17.297844 | `total.low` |
 | H1 GateMem items | 216 | `pilots.H1.items` |
 | H1 dollars, high | 82.78622 | `pilots.H1.cost.high` |
 | H2 LongMemEval questions | 199 | `pilots.H2.items` |
@@ -490,7 +490,7 @@ Recorded by [`docs/log/2026-12-01-l10-measurement-h2-cost-table.md`](../log/2026
 | H5 airline test tasks | 20 | `pilots.H5.items` |
 | H5 dollars, high | 60.153649 | `pilots.H5.cost.high` |
 
-Recorded by [`docs/log/2026-12-01-pc3-measurement-pilot-design-order.md`](../log/2026-12-01-pc3-measurement-pilot-design-order.md).
+Recorded by [`docs/log/2026-12-01-l10-measurement-h1-pilot-design.md`](../log/2026-12-01-l10-measurement-h1-pilot-design.md).
 
 ### `research/results/h2-perf-budget.json`
 

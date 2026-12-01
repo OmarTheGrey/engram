@@ -2,9 +2,9 @@
   "caps": {
     "H1": 82.79,
     "H2": 157.5,
-    "H3": 189.27,
+    "H3": 189.33,
     "H4": 107.54,
-    "H5": 249.42
+    "H5": 249.48
   },
   "card": "PC3",
   "ceiling_usd": 250,
@@ -46,7 +46,7 @@
     },
     "h2-cost-table": {
       "file": "research/results/h2-cost-table.json",
-      "sha256": "074d4fb068460e78916c215bebcbfe0f2ac637fa65eb0ba670da9d6063fec8c1"
+      "sha256": "dcd706289c69744a3f7b1b9224128bb4c775f37e2d8c5d0172e201d39136faba"
     },
     "h2-longmemeval-cost": {
       "file": "research/results/h2-longmemeval-cost.json",
@@ -76,7 +76,7 @@
   },
   "moves": [
     {
-      "amount": 6.765967,
+      "amount": 6.821158,
       "from": "H1",
       "to": "H3"
     },
@@ -504,7 +504,7 @@
         },
         "mem-inv-bench_notes": 8
       },
-      "share": 83.080384,
+      "share": 83.025193,
       "strata": {
         "gatemem": {
           "access control": 71,
@@ -904,8 +904,8 @@
       "calls": {
         "checks": {
           "l3-pilot": {
-            "high": 51.0,
-            "low": 51.0
+            "high": 54.0,
+            "low": 54.0
           }
         },
         "fault_set": {
@@ -917,26 +917,26 @@
           "low": 63.478
         }
       },
-      "cap_usd": 189.27,
+      "cap_usd": 189.33,
       "capped_by_runner": false,
       "card": "PC8",
       "conditional": false,
       "cost": {
-        "high": 31.765967,
-        "low": 0.77035
+        "high": 31.821158,
+        "low": 0.797917
       },
       "cost_by_part": {
         "grounding off": {
-          "high": 15.721082,
-          "low": 0.381272
+          "high": 15.738997,
+          "low": 0.394708
         },
         "grounding on": {
-          "high": 15.721082,
-          "low": 0.381272
+          "high": 15.738997,
+          "low": 0.394708
         },
         "l3-pilot": {
-          "high": 0.323802,
-          "low": 0.007807
+          "high": 0.343163,
+          "low": 0.008501
         }
       },
       "drawn": {
@@ -1010,7 +1010,7 @@
         "contradiction": 2.0,
         "unsupported-claim": 1.0
       },
-      "minimum_cost_high": 31.765967,
+      "minimum_cost_high": 31.821158,
       "minimum_units": 39,
       "models": {
         "lint": {
@@ -1044,7 +1044,7 @@
       "seeds": [
         1
       ],
-      "share": 31.765967,
+      "share": 31.821158,
       "strata": {
         "fault-set": {
           "knowledge-update": 5,
@@ -1308,7 +1308,7 @@
     },
     "H5": {
       "analysis_units": 20,
-      "cap_usd": 249.42,
+      "cap_usd": 249.48,
       "capped_by_runner": false,
       "card": "PC9",
       "conditional": true,
@@ -1527,7 +1527,7 @@
     }
   },
   "rules": {
-    "caps": "Each pilot's runner configs carry spend_cap_usd equal to the running total, in run_order, of the planned pilots' high estimates up to and including that pilot, rounded up to the cent, so an overrun in one pilot pauses it at its own cap and cannot spend a later pilot's share; the last cap is at most the ceiling. This holds only if the pilots run strictly in run_order, each after the previous pilot's live runs end, since every cap sums the same ledgers; the operator exports ENGRAM_SPEND_CAP_USD=249.42 for the whole programme, the lower of it and a config's cap holding, so the smoke run and B1 and any run without a cap are capped too and a live lint run is refused until card PC8. The caps assume a spend root empty of other live runs at the start: any ledger already recorded there lowers every pilot's room, the last pilot's most, and an earlier pilot cannot be resumed once a later one has spent; `make spend` before card PC5 shows the starting total. The high estimate is the cost table's estimate, not a bound: sensitivities gives the total under the overruns the review named (docs/log/2026-12-01-pc3-decision-cumulative-caps.md)",
+    "caps": "Each pilot's runner configs carry spend_cap_usd equal to the running total, in run_order, of the planned pilots' high estimates up to and including that pilot, rounded up to the cent, so an overrun in one pilot pauses it at its own cap and cannot spend a later pilot's share; the last cap is at most the ceiling. This holds only if the pilots run strictly in run_order, each after the previous pilot's live runs end, since every cap sums the same ledgers; the operator exports ENGRAM_SPEND_CAP_USD=249.48 for the whole programme, the lower of it and a config's cap holding, so the smoke run and B1 and any run without a cap are capped too and a live lint run is refused until card PC8. The caps assume a spend root empty of other live runs at the start: any ledger already recorded there lowers every pilot's room, the last pilot's most, and an earlier pilot cannot be resumed once a later one has spent; `make spend` before card PC5 shows the starting total. The high estimate is the cost table's estimate, not a bound: sensitivities gives the total under the overruns the review named (docs/log/2026-12-01-pc3-decision-cumulative-caps.md)",
     "draw": "Per benchmark, the items of each stratum in a seeded permutation (numpy default_rng([draw_seed, stream, stratum index]), strata and ids sorted first), interleaved into one order by giving each stratum one seat, largest first, then seats by the Sainte-Lague quotient (size over twice the seats plus one), ties by stratum name; every draw is a prefix of that order, so a smaller draw is a subset of a larger one and a draw of n keeps each stratum within one item of its share",
     "rebalance": "Before sizing, a pilot whose share is below its minimum's high cost at one seed takes the difference from the other pilots, largest surplus over its own minimum first (ties in the split's order), and no donor goes below its own minimum; a conditional pilot neither gives nor receives unless the lead has funded it (`funded`), and then takes part like the others; the design is refused when the minimums do not fit the ceiling. A pilot's share left over after sizing is not moved: it stays unspent (docs/log/2026-12-01-pc3-decision-rebalancing-rule.md)",
     "size": "Each pilot is the longest prefix of its seeded order whose high estimate fits its share, at three seeds when that prefix holds at least the minimum, else at one seed; a pilot that cannot reach its minimum at one seed is refused, never shrunk below it (docs/log/2026-12-01-pc3-decision-seeds-before-items.md)"
@@ -1552,36 +1552,36 @@
   "sensitivities": {
     "cost_table_ceiling_factor": {
       "factor": 1.25,
-      "total_high": 311.774228,
+      "total_high": 311.843217,
       "why": "the cost table's ceiling, its high times ceiling_factor, as the registered runs' ceilings take it; the pilots are sized on the high itself"
     },
     "m1_reasoning_ignored": {
       "by_pilot_high": {
         "H1": 251.686378,
         "H2": 147.675593,
-        "H3": 99.99552,
+        "H3": 100.09163,
         "H4": 24.752621,
         "H5": 112.189028
       },
-      "total_high": 636.29914,
+      "total_high": 636.39525,
       "why": "M1 ignores reasoning off: 256 (low) and 4,096 (high) reasoning tokens a call in place of 0 and 1,024, on every M1 call (H1, H2, H3, H5's agent, the smoke run)"
     },
     "simulator_reasoning": {
       "by_pilot_high": {
         "H1": 82.78622,
         "H2": 49.960925,
-        "H3": 31.765967,
+        "H3": 31.821158,
         "H4": 24.752621,
         "H5": 79.609649
       },
-      "total_high": 268.875382,
+      "total_high": 268.930573,
       "why": "H5's simulator is not sent effort none and reasons: 1,024 tokens a call at the high"
     }
   },
   "shares": {
-    "H1": 83.080384,
+    "H1": 83.025193,
     "H2": 50.0,
-    "H3": 31.765967,
+    "H3": 31.821158,
     "H4": 25.0,
     "H5": 60.153649
   },
@@ -1594,8 +1594,8 @@
   },
   "status": "cost estimate",
   "total": {
-    "high": 249.419382,
-    "low": 17.270277
+    "high": 249.474573,
+    "low": 17.297844
   },
   "under_ceiling": true,
   "unit": "billed US dollars: tokens priced at each model's pinned endpoint (research/configs/spend-ratios.json), list price where it has no ratio"
