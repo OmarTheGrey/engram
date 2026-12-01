@@ -20,6 +20,7 @@ import { parseArgs } from "node:util";
 import {
   type AbsenceExplanation,
   type Actor,
+  APPROVAL_REFUSED_ID,
   type BundleRow,
   type Grant,
   Id,
@@ -32,6 +33,7 @@ import {
   type MemoryEvent,
   type MemoryItem,
   mapLineage,
+  type QueuedRequest,
   Scope,
   type SimReport,
   type SubjectAccessReport,
@@ -50,6 +52,7 @@ import {
   plural,
   policyLines,
   preview,
+  reviewLines,
   type SupersedeAnswer,
   scopesLines,
   simulationLines,
@@ -678,6 +681,144 @@ export const PROMOTE = plane({
   },
 });
 
+/** The subcommands of `engram review` (card E8.8). */
+const REVIEW_USAGE =
+  "give a subcommand: engram review list | approve <item-id> --to <scope> | reject <item-id> --reason <text>";
+
+/** A positive whole number for --reviewed-version, else a usage error. */
+function reviewedVersionOf(value: string | undefined): number | undefined {
+  if (value === undefined) return undefined;
+  if (!/^[1-9]\d*$/.test(value) || !Number.isSafeInteger(Number(value)))
+    throw new UsageError(
+      `--reviewed-version ${value} is not an item version (a whole number, 1 or more)`,
+    );
+  return Number(value);
+}
+
+/**
+ * `engram review list | approve | reject` (card E8.8): the approval queue of
+ * card E2.19 (ADR 0053) through the generated client, as a user-sourced
+ * actor. list is one POST /approvals and appends nothing; approve is the
+ * promotion into the request's target as a reviewer (POST
+ * /approvals/approve), pinned to --reviewed-version when given; reject is
+ * Plane.refuse with the approver's reason (POST /approvals/refuse). The
+ * plane decides each. Exit 0 when the list is printed, the approval allowed
+ * or the refusal recorded (its event's rule is engram/approval/refused,
+ * whether it retired a held candidate or denied a widening); 1 otherwise.
+ */
+export const REVIEW = plane({
+  options: OPTIONS.review,
+  allowPositionals: true,
+  prepare(values, positionals, io) {
+    const [sub, ...rest] = positionals;
+    if (sub !== "list" && sub !== "approve" && sub !== "reject") throw new UsageError(REVIEW_USAGE);
+    const version = reviewedVersionOf(values["reviewed-version"]);
+    if (sub === "list") {
+      if (rest.length > 0) throw new UsageError("engram review list takes no item id");
+      for (const flag of ["to", "reason", "reviewed-version"] as const)
+        if (values[flag] !== undefined)
+          throw new UsageError(`--${flag} is approve's and reject's: engram review list lists`);
+    }
+    const itemId =
+      sub === "list"
+        ? ""
+        : oneItemId(rest, `give exactly one item id: engram review ${sub} <item-id>`);
+    if (sub === "approve" && values.to === undefined)
+      throw new UsageError(
+        "give the request's target with --to <scope>, as engram review list names it",
+      );
+    if (sub === "approve" && values.reason !== undefined)
+      throw new UsageError("--reason is reject's: an approval records no reason of its own");
+    if (sub === "reject" && (values.reason === undefined || values.reason.trim() === ""))
+      throw new UsageError("give the refusal's reason with --reason <text>; the event records it");
+    if (values.to !== undefined && !Scope.safeParse(values.to).success)
+      throw new UsageError(
+        `--to ${values.to} is not a scope (person:<id>, role:<id>, team:<id> or org)`,
+      );
+    const clock = callClock(values, io);
+    const actor = buildActor(values, values.owner, "user");
+    return {
+      io: clock.io,
+      flags: values,
+      session:
+        sub === "list"
+          ? { requireStore: false, mustExist: true, readOnlyStore: true }
+          : { requireStore: true },
+      actor: () => actor,
+      json: values.json === true,
+      sub,
+      itemId,
+      to: values.to,
+      reason: values.reason ?? "",
+      version,
+    };
+  },
+  request: (p, actor) => {
+    const base = { actor: must(actor) };
+    const pin = p.version === undefined ? {} : { reviewed_version: p.version };
+    if (p.sub === "list") return { route: "list" as const, body: base };
+    if (p.sub === "approve")
+      return {
+        route: "approve" as const,
+        body: { ...base, item_id: p.itemId, to: p.to as string, ...pin },
+      };
+    return {
+      route: "refuse" as const,
+      body: {
+        ...base,
+        item_id: p.itemId,
+        reason: p.reason,
+        ...(p.to === undefined ? {} : { to: p.to }),
+        ...pin,
+      },
+    };
+  },
+  call: async (conn, request) => {
+    if (request.route === "list")
+      return {
+        kind: "list" as const,
+        list: result(await conn.client.POST("/api/v1/approvals", { body: request.body })) as {
+          requests: QueuedRequest[];
+          policy: string;
+        },
+      };
+    const gate = (request.route === "approve"
+      ? result(await conn.client.POST("/api/v1/approvals/approve", { body: request.body }))
+      : result(
+          await conn.client.POST("/api/v1/approvals/refuse", { body: request.body }),
+        )) as unknown as {
+      decision: MemoryEvent["decision"];
+      event: MemoryEvent;
+      events: MemoryEvent[];
+      item: MemoryItem | null;
+    };
+    return { kind: "gate" as const, gate };
+  },
+  print(p, actor, answer, conn) {
+    if (answer.kind === "list") {
+      const { list } = answer;
+      if (p.json) return { code: 0, out: json(list) };
+      return {
+        code: 0,
+        out: text([
+          ...reviewLines(list.requests, must(actor)),
+          `policy ${list.policy}`,
+          logHint(conn),
+        ]),
+      };
+    }
+    const { decision, event, events, item } = answer.gate;
+    // A refusal is recorded under its own rule, a retire allowed or a widening denied alike.
+    const done =
+      p.sub === "approve" ? decision === "allow" : event.policy_id === APPROVAL_REFUSED_ID;
+    const code = done ? 0 : 1;
+    if (p.json) return { code, out: json(answer.gate) };
+    const lines = decisionLines(event, item);
+    for (const e of events.slice(1)) lines.push(eventLine(e));
+    return { code, out: text([...lines, logHint(conn)]) };
+  },
+});
+
 const GRANT_MODES = ["read", "read_write"] as const;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -1179,6 +1320,9 @@ export function checkCommand(args: string[], io: Io): Promise<number> {
 }
 export function promoteCommand(args: string[], io: Io): Promise<number> {
   return runPlane(PROMOTE, args, io);
+}
+export function reviewCommand(args: string[], io: Io): Promise<number> {
+  return runPlane(REVIEW, args, io);
 }
 export function supersedeCommand(args: string[], io: Io): Promise<number> {
   return runPlane(SUPERSEDE, args, io);

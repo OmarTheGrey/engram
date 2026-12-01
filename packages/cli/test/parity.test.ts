@@ -263,6 +263,28 @@ const USER_OPS = (readId: string): UserOp[] => [
       body: { actor: DANA, item_id: byLabel("dana-person").id, to: "team:x" },
     },
   },
+  // Card E8.8: the approval queue, and its two decisions under a policy with no approval block.
+  {
+    name: "review list, as a member",
+    argv: ["review", "list", ...as(DANA)],
+    http: { path: "/approvals", body: { actor: DANA } },
+  },
+  {
+    name: "review approve, refused to the owner",
+    argv: ["review", "approve", byLabel("dana-person").id, "--to", "team:x", ...as(DANA)],
+    http: {
+      path: "/approvals/approve",
+      body: { actor: DANA, item_id: byLabel("dana-person").id, to: "team:x" },
+    },
+  },
+  {
+    name: "review reject, off without an approval block",
+    argv: ["review", "reject", byLabel("dana-person").id, "--reason", "parity", ...as(DANA)],
+    http: {
+      path: "/approvals/refuse",
+      body: { actor: DANA, item_id: byLabel("dana-person").id, reason: "parity" },
+    },
+  },
   {
     name: "grants, added by the owner",
     argv: ["grants", byLabel("dana-person").id, "--add", GRANT, ...as(DANA)],
@@ -518,6 +540,11 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
     ]),
   check: () => ids.map((id) => ["check", "--id", id, "--content", "a probe's note"]),
   promote: () => ids.map((id) => ["promote", id, "--to", "team:x", "--review"]),
+  // Card E8.8: the approval queue, and an approver's two decisions on every id.
+  "review list": () => [["review", "list"]],
+  "review approve": () =>
+    ids.map((id) => ["review", "approve", id, "--to", "team:x", "--reviewed-version", "1"]),
+  "review reject": () => ids.map((id) => ["review", "reject", id, "--reason", "a probe's refusal"]),
   supersede: () =>
     ids.flatMap((id) => [
       ["supersede", id],
