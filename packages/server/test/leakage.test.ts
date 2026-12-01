@@ -535,6 +535,12 @@ describe("E8.16: no route of the HTTP API leaks a canary", () => {
       ["whoCanReadItem", (actor, id) => ({ body: { actor, item_id: id } })],
       ["explainAbsent", (actor, id) => ({ body: { actor, item_id: id, text: "canary" } })],
       ["promote", (actor, id) => ({ body: { actor, item_id: id, to: "team:x" } })],
+      // Card E8.8's approver routes (card RD2: a refusal names nothing the actor may not see).
+      [
+        "approve",
+        (actor, id) => ({ body: { actor, item_id: id, to: "team:x", reviewed_version: 1 } }),
+      ],
+      ["refuse", (actor, id) => ({ body: { actor, item_id: id, reason: "a probe's refusal" } })],
       ["changeGrants", (actor, id) => ({ body: { actor, item_id: id, add: [grantTo(actor.id)] } })],
       ["supersede", (actor, id) => ({ body: { actor, item_id: id, accept: [] } })],
       [
