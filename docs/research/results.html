@@ -100,13 +100,14 @@ footer { margin-top: 3rem; color: var(--ink-2); font-size: .85rem; }
 <li><a href="#g-h3">H3</a></li>
 <li><a href="#g-h4">H4</a></li>
 <li><a href="#g-h5">H5</a></li>
+<li><a href="#pilots">Pilots</a></li>
 <li><a href="#proofs">Proofs of concept</a></li>
 <li><a href="#other">Other checks</a></li>
 <li><a href="#manifest">Every MANIFEST row</a></li>
 </ul></nav>
 <section id="overview"><h2>Overview</h2>
 <p>35 results, one per row of <code>research/results/MANIFEST.md</code>, by status.</p>
-<svg viewBox="0 0 600.00 24.00" width="100%" height="24" preserveAspectRatio="none" role="img" aria-hidden="true"><rect x="0.00" y="0.00" width="102.86" height="24.00" style="fill:var(--s1)"><title>support artefact: 6</title></rect><rect x="102.86" y="0.00" width="51.43" height="24.00" style="fill:var(--s2)"><title>fixture-size measurement: 3</title></rect><rect x="154.29" y="0.00" width="85.71" height="24.00" style="fill:var(--s3)"><title>reach measurement: 5</title></rect><rect x="240.00" y="0.00" width="68.57" height="24.00" style="fill:var(--s4)"><title>cost estimate: 4</title></rect><rect x="308.57" y="0.00" width="34.29" height="24.00" style="fill:var(--s5)"><title>power computation: 2</title></rect><rect x="342.86" y="0.00" width="85.71" height="24.00" style="fill:var(--s6)"><title>engineering check: 5</title></rect><rect x="428.57" y="0.00" width="171.43" height="24.00" style="fill:var(--s7)"><title>proof of concept: 10</title></rect></svg><ul class="legend"><li><span class="key" style="background:var(--s1)"></span>support artefact: 6</li><li><span class="key" style="background:var(--s2)"></span>fixture-size measurement: 3</li><li><span class="key" style="background:var(--s3)"></span>reach measurement: 5</li><li><span class="key" style="background:var(--s4)"></span>cost estimate: 4</li><li><span class="key" style="background:var(--s5)"></span>power computation: 2</li><li><span class="key" style="background:var(--s6)"></span>engineering check: 5</li><li><span class="key" style="background:var(--s7)"></span>proof of concept: 10</li></ul>
+<svg viewBox="0 0 600.00 24.00" width="100%" height="24" preserveAspectRatio="none" role="img" aria-hidden="true"><rect x="0.00" y="0.00" width="102.86" height="24.00" style="fill:var(--s1)"><title>support artefact: 6</title></rect><rect x="102.86" y="0.00" width="51.43" height="24.00" style="fill:var(--s2)"><title>fixture-size measurement: 3</title></rect><rect x="154.29" y="0.00" width="85.71" height="24.00" style="fill:var(--s3)"><title>reach measurement: 5</title></rect><rect x="240.00" y="0.00" width="68.57" height="24.00" style="fill:var(--s4)"><title>cost estimate: 4</title></rect><rect x="308.57" y="0.00" width="34.29" height="24.00" style="fill:var(--s5)"><title>power computation: 2</title></rect><rect x="342.86" y="0.00" width="85.71" height="24.00" style="fill:var(--s6)"><title>engineering check: 5</title></rect><rect x="428.57" y="0.00" width="171.43" height="24.00" style="fill:var(--s7)"><title>proof of concept: 10</title></rect></svg><ul class="legend"><li><span class="key" style="background:var(--s1)"></span>support artefact: 6</li><li><span class="key" style="background:var(--s2)"></span>fixture-size measurement: 3</li><li><span class="key" style="background:var(--s3)"></span>reach measurement: 5</li><li><span class="key" style="background:var(--s4)"></span>cost estimate: 4</li><li><span class="key" style="background:var(--s5)"></span>power computation: 2</li><li><span class="key" style="background:var(--s6)"></span>engineering check: 5</li><li><span class="key" style="background:var(--s7)"></span>proof of concept: 10</li><li><span class="key" style="background:var(--s8)"></span>pilot: 0</li></ul>
 <div class="scroll"><table><thead><tr><th>status</th><th>results</th><th>what it is</th></tr></thead><tbody>
 <tr><td>support artefact</td><td class="num">6</td><td>an input a registered analysis uses (a list, a draw, a mapping), not a measurement of any hypothesis</td></tr>
 <tr><td>fixture-size measurement</td><td class="num">3</td><td>a measurement on a fixed corpus or fixture, model-free or on a scripted model, not on a live model</td></tr>
@@ -115,9 +116,10 @@ footer { margin-top: 3rem; color: var(--ink-2); font-size: .85rem; }
 <tr><td>power computation</td><td class="num">2</td><td>a simulation of the registered test that sets or checks a sample size</td></tr>
 <tr><td>engineering check</td><td class="num">5</td><td>a check of a component&#x27;s behaviour or speed that decides no hypothesis</td></tr>
 <tr><td>proof of concept</td><td class="num">10</td><td>the system shown working on fixtures, scripted models or a model&#x27;s own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis</td></tr>
+<tr><td>pilot</td><td class="num">0</td><td>a real model on a seeded subsample fixed before the run, reported as an estimate with its registered interval and its sample size; decides no hypothesis (ADR 0054, decision 4)</td></tr>
 </tbody></table></div></section>
 <section id="hypotheses"><h2>Hypotheses</h2>
-<p>A hypothesis result is a row whose status is a registered test of the hypothesis. Rows that serve a hypothesis without testing it are listed beneath it, each with its status; proofs of concept are kept apart, in the next section.</p>
+<p>A hypothesis result is a row whose status is a registered test of the hypothesis. Rows that serve a hypothesis without testing it are listed beneath it, each with its status; pilots and proofs of concept are kept apart, in the next sections.</p>
 <div id="g-h1"><h3>H1. Enforcement beats instruction</h3>
 <p class="verdict"><strong>No result for H1 yet.</strong> The register defines no status for a hypothesis result yet, so no MANIFEST row serving H1 tests it.</p>
 <p><strong>What it still needs.</strong> The <code>prereg-v1</code> tag, once the eight pre-tag conditions at the head of the pre-registration hold: among them the label audit&#x27;s agreement written into the Benchmarks section, the smoke run and B1 passing on M1 (condition 4), the programme-wide spend cap in billed dollars or the operator&#x27;s credit check (condition 7), and the Zenodo deposit of the tagged commit (condition 8). Then the live runs of <code>research/configs/h1-gatemem.json</code> and <code>research/configs/h1-mem-inv.json</code> on M1, scheduled for 1 to 8 December 2026, then <code>make h1-table</code> and <code>make h1-figure</code> (card X4). No <code>research/results/h1-table.json</code> exists yet.</p>
@@ -431,6 +433,10 @@ footer { margin-top: 3rem; color: var(--ink-2); font-size: .85rem; }
 <p class="verdict"><strong>No result for H5 yet.</strong> The register defines no status for a hypothesis result yet, so no MANIFEST row serving H5 tests it.</p>
 <p><strong>What it still needs.</strong> Its prerequisites are drafted and proposed, not registered (card H5P); the tau2-bench harness card, the induction runs and replay validation come before any run. No <code>research/results/h5-*</code> file exists.</p>
 </div>
+</section>
+<section id="pilots"><h2>Pilots</h2>
+<p>Status <code>pilot</code>: a real model on a seeded subsample fixed before the run, reported as an estimate with its registered interval and its sample size; decides no hypothesis (ADR 0054, decision 4).</p>
+<p class="verdict">No pilot is committed yet.</p>
 </section>
 <section id="proofs"><h2>Proofs of concept</h2>
 <p>Each shows the system working on fixtures, scripted models or a model&#x27;s own traces: a zero-leak count across every surface, the code replaying its formal model&#x27;s traces, the invariants killing mutants of the gate. None tests a hypothesis, and none may be quoted as a hypothesis result. Later proofs of concept appear here as their rows land.</p>

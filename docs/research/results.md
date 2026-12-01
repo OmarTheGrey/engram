@@ -17,6 +17,7 @@ H1's live runs, the first that can decide a hypothesis, are scheduled for 1 to 8
 | power computation | 2 | a simulation of the registered test that sets or checks a sample size |
 | engineering check | 5 | a check of a component's behaviour or speed that decides no hypothesis |
 | proof of concept | 10 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
+| pilot | 0 | a real model on a seeded subsample fixed before the run, reported as an estimate with its registered interval and its sample size; decides no hypothesis (ADR 0054, decision 4) |
 
 35 results in all, one per MANIFEST row.
 
@@ -27,6 +28,12 @@ H1's live runs, the first that can decide a hypothesis, are scheduled for 1 to 8
 - **H3. Lints recover part of the governance loss.** Card L3's live variance pilot (`research/configs/l3-pilot.json`), which settles whether the model or the deterministic tier is primary, H3's live model-lint run (`research/configs/h3-lint-model.json`), the members' audit of the base-item findings, and the C6 and C5 runs on LongMemEval. No recovery number exists yet.
 - **H4. The plane is store-, model- and harness-agnostic.** GateMem's C5 runs on M2 and M3 at the size the power table sets, beside M1's from H1's run. Store independence is argued by the request-identity check, not tested, and the harness claim is stated as untested.
 - **H5. Governed procedural memory is net positive.** Its prerequisites are drafted and proposed, not registered (card H5P); the tau2-bench harness card, the induction runs and replay validation come before any run. No `research/results/h5-*` file exists.
+
+## Pilots
+
+Status `pilot`: a real model on a seeded subsample fixed before the run, reported as an estimate with its registered interval and its sample size; decides no hypothesis (ADR 0054, decision 4).
+
+No pilot row is committed yet.
 
 ## H1. Enforcement beats instruction
 

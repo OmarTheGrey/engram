@@ -65,6 +65,7 @@ REPO = Path(__file__).resolve().parents[2]
 PROPOSED = "## Proposed amendments, not yet registered"
 REGISTER_CONFIG = "research/configs/results-register.json"
 PROOF = "proof of concept"
+PILOT = "pilot"
 EXPLORATORY = "exploratory: a proposed arm, not registered"
 NO_MODEL = "no model call: regenerated offline from committed inputs"
 
@@ -325,6 +326,13 @@ class _Page:
                     f"{file}: a proof of concept needs a title for its section: add `title` to "
                     f"its section in {REGISTER_CONFIG}, then run make results-page"
                 )
+            if r["status"] == PILOT and not r.get("title"):
+                problems.append(
+                    f"{file}: a pilot needs a title for its section: add `title` to its section "
+                    f"in {REGISTER_CONFIG}, then run make results-page"
+                )
+            if r["status"] == PILOT and r["hypothesis"] == "none":
+                problems.append(f"{file}: a pilot serves one of H1 to H5, not none")
             raw = (self.root / file).read_bytes()
             if hashlib.sha256(raw).hexdigest() != rows[file].sha256:
                 problems.append(f"{file}: sha256 does not match MANIFEST.md")
@@ -450,6 +458,7 @@ def build(
     span = f"{ids[0]} to {ids[-1]}" if len(ids) > 1 else (ids[0] if ids else "any hypothesis")
     decided = [r for r in results if r["status"] in hypothesis_results]
     proofs = [r for r in results if r["status"] == PROOF]
+    pilots = [r for r in results if r["status"] == PILOT]
     present = [s for s in statuses if counts[s] and s not in hypothesis_results]
     kinds = (
         ", ".join(present[:-1])
@@ -480,6 +489,7 @@ def build(
         '<li><a href="#overview">Overview</a></li>',
         '<li><a href="#hypotheses">Hypotheses</a></li>',
         *(f'<li><a href="#g-{escape(g["id"].lower())}">{escape(g["id"])}</a></li>' for g in groups),
+        '<li><a href="#pilots">Pilots</a></li>',
         '<li><a href="#proofs">Proofs of concept</a></li>',
         '<li><a href="#other">Other checks</a></li>',
         '<li><a href="#manifest">Every MANIFEST row</a></li>',
@@ -499,13 +509,15 @@ def build(
         '<section id="hypotheses"><h2>Hypotheses</h2>',
         "<p>A hypothesis result is a row whose status is a registered test of the hypothesis. "
         "Rows that serve a hypothesis without testing it are listed beneath it, each with its "
-        "status; proofs of concept are kept apart, in the next section.</p>",
+        "status; pilots and proofs of concept are kept apart, in the next sections.</p>",
     ]
     for g in groups:
         gid = g["id"]
         mine = [r for r in decided if r["hypothesis"] == gid]
         inputs = [
-            r for r in results if r["hypothesis"] == gid and r not in decided and r not in proofs
+            r
+            for r in results
+            if r["hypothesis"] == gid and r not in decided and r not in proofs and r not in pilots
         ]
         body.append(f'<div id="g-{escape(gid.lower())}"><h3>{escape(g["title"])}</h3>')
         if mine:
@@ -522,6 +534,11 @@ def build(
             body.append(
                 f'<p class="verdict"><strong>No result for {escape(gid)} yet.</strong> {why}</p>'
             )
+        for r in (r for r in pilots if r["hypothesis"] == gid):
+            body.append(
+                f'<p><strong>Its pilot.</strong> <a href="#{anchor(r["file"])}">'
+                f"{escape(r['title'])}</a>, an estimate at pilot size that decides nothing.</p>"
+            )
         if g.get("needs"):
             body.append(f"<p><strong>What it still needs.</strong> {_text(g['needs'])}</p>")
         if inputs:
@@ -535,6 +552,16 @@ def build(
     body.append("</section>")
 
     body += [
+        '<section id="pilots"><h2>Pilots</h2>',
+        f"<p>Status <code>pilot</code>: {escape(statuses.get(PILOT, ''))}.</p>",
+    ]
+    if pilots:
+        body += [p.card(r) for r in pilots]
+    else:
+        body.append('<p class="verdict">No pilot is committed yet.</p>')
+    body.append("</section>")
+
+    body += [
         '<section id="proofs"><h2>Proofs of concept</h2>',
         f"<p>{_text(page['proofs_intro'])}</p>",
     ]
@@ -545,7 +572,9 @@ def build(
     body.append("</section>")
 
     other = [
-        r for r in results if r["hypothesis"] == "none" and r not in proofs and r not in decided
+        r
+        for r in results
+        if r["hypothesis"] == "none" and r not in proofs and r not in decided and r not in pilots
     ]
     body += ['<section id="other"><h2>Other checks</h2>', f"<p>{_text(page['other_intro'])}</p>"]
     body += [p.card(r) for r in other]

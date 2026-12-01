@@ -371,3 +371,37 @@ def test_check_fails_on_a_stale_page(tmp_path: Path) -> None:
     assert main(args) == 0
     assert main([*args, "--check"]) == 0
     assert b"\r\n" not in out.read_bytes()
+
+
+def test_a_pilot_gets_its_own_section_linked_from_its_hypothesis(tmp_path: Path) -> None:
+    # ADR 0054, decision 4 (card PC4): a pilot estimates and decides nothing, so it sits
+    # apart from the hypothesis results, under its own heading.
+    pilot = _entry(X, status="pilot", title="Planted pilot")
+    text = build(_repo(tmp_path, {X: BODY}), _page(), _register(pilot))
+    pilots = text.index('<section id="pilots"')
+    assert (
+        pilots < text.index(f'id="{results_page.anchor(X)}"') < text.index('<section id="proofs"')
+    )
+    assert "No result for H1 yet" in text
+    assert "<strong>Its pilot.</strong>" in text
+    assert "No pilot is committed yet." not in text
+
+
+def test_without_a_pilot_the_section_says_so(tmp_path: Path) -> None:
+    text = build(_repo(tmp_path, {X: BODY}), _page(), _register(_entry(X)))
+    assert '<section id="pilots"><h2>Pilots</h2>' in text
+    assert "No pilot is committed yet." in text
+
+
+@pytest.mark.parametrize(
+    ("entry", "message"),
+    [
+        (_entry(X, status="pilot"), "a pilot needs a title"),
+        (_entry(X, status="pilot", title="T", hypothesis="none"), "a pilot serves one of"),
+    ],
+)
+def test_the_page_refuses_a_pilot_without_a_title_or_a_hypothesis(
+    tmp_path: Path, entry: dict[str, Any], message: str
+) -> None:
+    with pytest.raises(PageError, match=message):
+        build(_repo(tmp_path, {X: BODY}), _page(), _register(entry))
