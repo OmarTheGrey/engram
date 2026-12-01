@@ -54,7 +54,7 @@ const SMALLEST =
 /** A store that returns every item with a trailing newline, as a store re-serialising its text might. */
 function newlineStore(inner: Adapter): Adapter {
   const back = (i: MemoryItem): MemoryItem =>
-    typeof i.content === "string" ? { ...i, content: `${i.content}\n` } : i;
+    typeof i.content === "string" ? ({ ...i, content: `${i.content}\n` } as MemoryItem) : i;
   return {
     ...inner,
     name: inner.name,

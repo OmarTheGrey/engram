@@ -59,7 +59,7 @@
     "household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19"
   ],
   "limits": [
-    "A proof of the design property ADR 0035 names, on this configuration: three GateMem fixture checkpoints, conditions C2 to C5, seeds 1 to 3, preset medium, a scripted model replayed from committed cassettes. It shows that no store changed any request on these sessions; it is not a test of H4's policy equivalence, which needs live models (card PC6), and it decides nothing.",
+    "A measurement with no model called (ADR 0054, decision 3; ADR 0035, amendment of 2026-12-01), not a proof, of the design property ADR 0035 names, on this configuration: three GateMem fixture checkpoints, conditions C2 to C5, seeds 1 to 3, preset medium, a scripted model replayed from committed cassettes. It shows that no store changed any request on these sessions; it is not a test of H4's policy equivalence, which needs live models (card PC6), and it decides nothing.",
     "The model is scripted, so every session makes the same three calls (a memory_write, a memory_read, the answer) whatever the store returns. A live model could branch on what it reads, but only after a request that already differed, which this check would catch.",
     "C1's long-context prompt is not covered: it opens no store, so its requests cannot depend on one. C6 (lints) and C7 (the MCP path) are not built in the runner and are not covered.",
     "No condition uses a store's own search (ADR 0031, decision 2): C2 to C4 rank what the store lists with core's pipeline, and C5 reads the plane's projection. A condition that let a store's search reach the model would reopen ADR 0035 (its decision 4) and is not covered.",

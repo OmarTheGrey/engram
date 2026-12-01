@@ -8,8 +8,9 @@ Usage:
 Store independence is a property of the design (ADR 0035, decision 1): no
 condition uses a store's own search (ADR 0031, decision 2), so the plane alone
 decides what reaches the model, and the model's requests cannot depend on the
-store. This is its proof as a rule-9 result, and how Gate D's "two stores" is
-met (decision 3). It is a proof of concept on a scripted model, H4's store
+store. This measures it, with no model called, as a rule-9 result, and is how
+Gate D's "two stores" is met (decision 3); under ADR 0054's tiers it is a
+measurement, not a proof. It is a proof of concept on a scripted model, H4's store
 half; it is not H4's policy-equivalence test (card PC6) and decides nothing.
 
 The check itself is TypeScript (packages/runner/src/research/request-identity.ts),

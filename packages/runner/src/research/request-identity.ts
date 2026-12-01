@@ -3,8 +3,9 @@
 // every model request compared per (item, condition, seed, call). Store
 // independence is a property of the design (ADR 0031, decision 2: no
 // condition uses a store's own search, so the plane alone decides what
-// reaches the model); this is its proof as a rule-9 result. Any difference
-// fails it.
+// reaches the model); this measures it, with no model called, as a rule-9
+// result (a measurement under ADR 0054's tiers, not a proof). Any
+// difference fails it.
 //
 // What is hashed is the request's prompt hash, the one ADR 0017's cache key
 // is built on (core's requestHash over model/cassette.ts's transcriptRequest):
