@@ -210,6 +210,27 @@ def test_the_judge_is_terra_pinned_seed_first_and_sent_no_temperature() -> None:
     assert not [u for u in CONFIG["unpinned"] if u["slot"] == "judge"]
 
 
+def test_the_judge_runs_at_reasoning_effort_none_or_is_not_pinned() -> None:
+    (judge,) = [e for e in CONFIG["roster"] if e["slot"] == "judge"]
+    assert judge["reasoning_effort"] == "none"
+    assert CATALOGUE["openai/gpt-6.1-terra"]["off_effort"] == "none"
+    slot = CONFIG["rule"]["fixed_slots"][1]
+    _, endpoints = pr.load_snapshot(CONFIG)
+    for sent in ("medium", None):
+        catalogue = {**CATALOGUE, "openai/gpt-6.1-terra": {**CATALOGUE["openai/gpt-6.1-terra"]}}
+        catalogue["openai/gpt-6.1-terra"]["off_effort"] = sent
+        pinned, unpinned = pr.fixed_slot(slot, endpoints, catalogue, R6, "2026-12-01")
+        assert pinned is None and unpinned is not None
+        assert any("reasoning effort none" in r for r in unpinned["reasons"])
+
+
+def test_the_effort_pi_ai_sends_with_thinking_off() -> None:
+    assert pr.off_effort(True, {"off": "none"}) == "none"
+    assert pr.off_effort(True, None) == "none"
+    assert pr.off_effort(True, {"off": None}) is None
+    assert pr.off_effort(False, {"off": "none"}) is None
+
+
 def test_a_fixed_slot_no_endpoint_qualifies_for_is_reported_unpinned_with_reasons() -> None:
     slot = {**CONFIG["rule"]["fixed_slots"][1]}
     slot.pop("omit")

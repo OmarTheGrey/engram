@@ -40,7 +40,9 @@
         "maker": "OpenAI",
         "why": "the lead's answer 5 of 2026-12-01: both judges become openai/gpt-6.1-terra for the pilots",
         "omit": ["temperature"],
-        "omit_why": "the lead's answer of 2026-12-01, \"Terra, no temperature\": the judges' calls on this model go without temperature, which none of its endpoints lists; every call is still seeded and cached (added in the fix pass, after the listing was read: docs/log/2026-12-01-pc2-decision-judge-without-temperature.md)"
+        "omit_why": "the lead's answer of 2026-12-01, \"Terra, no temperature\": the judges' calls on this model go without temperature, which none of its endpoints lists; every call is still seeded and cached (added in the fix pass, after the listing was read: docs/log/2026-12-01-pc2-decision-judge-without-temperature.md)",
+        "reasoning_effort": "none",
+        "reasoning_why": "the orchestrating session's decision of 2026-12-01, under the lead's delegation: the judge runs with reasoning effort none (OpenRouter's default for the model is medium), since the registered GPT-4o judges did no reasoning, LongMemEval's judge answers in about 10 tokens, and it keeps the judge's cost and variance down. pi-ai sends it as reasoning {effort: none} from the custom entry's thinkingLevelMap.off; the slot is not pinned if the catalogue would send anything else (docs/log/2026-12-01-pc2-decision-judge-reasoning-none.md)"
       },
       {
         "slot": "B1",
@@ -311,7 +313,8 @@
         "cache_read": 1.0
       },
       "ratio_reason": null,
-      "cache_read_reason": null
+      "cache_read_reason": null,
+      "reasoning_effort": "none"
     },
     {
       "slot": "B1",

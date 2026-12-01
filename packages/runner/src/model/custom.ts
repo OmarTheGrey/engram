@@ -16,7 +16,12 @@ export interface CustomModel {
   /** A catalogue model of the same provider whose API and request shape it shares. */
   template: string;
   name: string;
+  /** The endpoint list its price and limits are read from. */
   listing: string;
+  /** The model list its thinking levels are read from. */
+  thinkingLevelsListing: string;
+  /** Why off maps where it does: the effort a call with thinking off sends. */
+  offWhy: string;
   cost: Model<Api>["cost"];
   contextWindow: number;
   maxTokens: number;

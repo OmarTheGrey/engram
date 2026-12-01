@@ -74,6 +74,16 @@ def per_million(value: Any) -> float | None:
 # -- inputs -----------------------------------------------------------------
 
 
+def off_effort(reasoning: bool, levels: Any) -> str | None:
+    """The reasoning effort pi-ai 1.3.0 sends with thinking off on OpenRouter, or None for none
+    sent (api/openai-completions.js: `thinkingLevelMap.off ?? "none"`, nothing where off is null
+    or the model does not reason)."""
+    if not reasoning:
+        return None
+    off = levels.get("off", "none") if isinstance(levels, dict) else "none"
+    return None if off is None else str(off)
+
+
 def cache_price(cost: dict[str, Any]) -> float | None:
     value = cost.get("cacheRead")
     return None if value is None else float(value)
@@ -100,6 +110,7 @@ def load_catalogue(path: Path, custom: Path | None = None) -> dict[str, dict[str
                     "off_null": isinstance(levels, dict)
                     and "off" in levels
                     and levels["off"] is None,
+                    "off_effort": off_effort(bool(model.get("reasoning")), levels),
                     "input": float(model["cost"]["input"]),
                     "output": float(model["cost"]["output"]),
                     "cache_read": cache_price(model["cost"]),
@@ -115,6 +126,7 @@ def load_catalogue(path: Path, custom: Path | None = None) -> dict[str, dict[str
                 "api": template["api"],
                 "reasoning": template["reasoning"],
                 "off_null": model["thinkingLevelMap"].get("off", "") is None,
+                "off_effort": off_effort(template["reasoning"], model["thinkingLevelMap"]),
                 "input": float(model["cost"]["input"]),
                 "output": float(model["cost"]["output"]),
                 "cache_read": cache_price(model["cost"]),
@@ -354,6 +366,11 @@ def fixed_slot(
             chosen, by = found[0], "R6 pin"
     else:
         chosen, by, reasons = seed_first(listed, slot["maker"], params, r6)
+    effort = slot.get("reasoning_effort")
+    if effort is not None and (cat is None or cat["off_effort"] != effort):
+        sent = None if cat is None else cat["off_effort"]
+        reasons.append(f"the slot runs at reasoning effort {effort}, and pi-ai would send {sent}")
+        chosen = None
     if chosen is None:
         seeded = [e for e in listed if "seed" in e["supported_parameters"]]
         alone, _, _ = seed_first(seeded, slot.get("maker", ""), ["seed"], r6)
@@ -379,7 +396,8 @@ def fixed_slot(
             params=params,
             cat=cat,
             free=False,
-        ),
+        )
+        | ({} if effort is None else {"reasoning_effort": effort}),
         None,
     )
 

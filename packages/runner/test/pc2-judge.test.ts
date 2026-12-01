@@ -42,6 +42,8 @@ describe("the pilots' judge is reachable (card PC2)", () => {
     expect(terra?.api).toBe("openai-completions");
     expect(terra?.baseUrl).toBe(template.baseUrl);
     expect(terra?.reasoning).toBe(true);
+    // The judge runs at reasoning effort none (docs/log/2026-12-01-pc2-decision-judge-reasoning-none.md):
+    // pi-ai sends reasoning {effort: thinkingLevelMap.off} for a reasoning model with thinking off.
     expect(terra?.thinkingLevelMap?.off).toBe("none");
     expect(terra?.cost.input).toBe(1);
     expect(terra?.cost.output).toBe(5);
