@@ -55,8 +55,10 @@ export interface BackendOptions {
    * during a run on a loaded machine and recycle a WAL segment, so whether an
    * old segment still holds a byte depends on the clock; under shred the
    * counts sit near those edges (one run found 20 wrapped keys in the WAL, the
-   * next 19). Card E9.13 turns it on for the shred runs only, so card X19's
-   * row under redaction runs exactly as it did.
+   * next 19). It also sets wal_level minimal, so the background writer logs
+   * no running-transactions record on its timer (verification V-4). Card
+   * E9.13 turns it on for the shred runs only, so card X19's row under
+   * redaction runs exactly as it did.
    */
   pinCheckpoints?: boolean;
 }
@@ -102,6 +104,13 @@ export async function openBackend(
             "max_wal_size=16GB",
             "-c",
             "bgwriter_lru_maxpages=0",
+            // No running-transactions records on the background writer's
+            // timer, which shift later records against the WAL's page
+            // headers (verification V-4); minimal needs no WAL senders.
+            "-c",
+            "wal_level=minimal",
+            "-c",
+            "max_wal_senders=0",
           ]
         : []),
     ],

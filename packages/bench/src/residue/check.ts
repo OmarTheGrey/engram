@@ -99,6 +99,25 @@ export const LATER = "2026-11-29T12:00:00.000Z";
 export const SUMMARY_MODEL = "scripted/x19-summary";
 export const SHARED_REF_FIXTURE_ID = "x19/fixture/shared-ref";
 
+/**
+ * Under shred, each wrapped key is searched for as this many disjoint parts,
+ * and a person counts when any part is found (verification of card E9.13,
+ * V-4): a WAL page header (24 bytes every 8 kB on Postgres) can split a
+ * wrapped key's 120 hex characters at most once, so one part always lies
+ * whole on a page, and whether a page boundary falls inside the key, which
+ * depends on how much WAL came before it, no longer changes the count.
+ */
+export const WRAPPED_PARTS = 2;
+
+/** A wrapped key's needles: its WRAPPED_PARTS disjoint parts, each under the person's key. */
+export function keyNeedles(key: string, text: string): ResidueNeedle[] {
+  const size = Math.ceil(text.length / WRAPPED_PARTS);
+  return Array.from({ length: WRAPPED_PARTS }, (_, k) => ({
+    key,
+    text: text.slice(k * size, (k + 1) * size),
+  }));
+}
+
 /** What each slot's fact is put through before the offboarding. */
 export const SLOT_ROLES = [
   "summary",
@@ -651,8 +670,8 @@ async function check(
           .get(personScope(i + 1));
         if (!row || row.wrapped === null)
           throw new Error(`x19: ${personScope(i + 1)} has no live data key`);
-        return { key: personScope(i + 1), text: String(row.wrapped) };
-      })
+        return keyNeedles(personScope(i + 1), String(row.wrapped));
+      }).flat()
     : [];
   let shreddedKeys = 0;
 

@@ -3,11 +3,13 @@
 // record that moved. The full run (20 persons, both backends, four stores) is
 // research/scripts/h3_erasure_residue.py's, through `make test-repro`.
 import { fileURLToPath } from "node:url";
+import { scanBytes } from "@engram/core";
 import { describe, expect, test } from "vitest";
 import { drawCanaries } from "../../src/residue/canaries.ts";
 import {
   type CanaryRow,
   type CheckOutcome,
+  keyNeedles,
   runResidueCheck,
   type StoreName,
 } from "../../src/residue/check.ts";
@@ -157,4 +159,20 @@ describe("the check under shred, on SQLite and files", () => {
     expect("erasure" in o).toBe(false);
     expect("keys" in o).toBe(false);
   }, 120_000);
+});
+
+// Verification V-4: a wrapped key split by a WAL page header is still found.
+describe("the wrapped-key search", () => {
+  test("finds a key a 24-byte page header splits once, which a whole-key search misses", () => {
+    const hex = "0123456789abcdef".repeat(8).slice(0, 120);
+    for (const at of [1, 30, 59, 60, 61, 90, 119]) {
+      const bytes = new TextEncoder().encode(
+        `${hex.slice(0, at)}${"\u0000".repeat(24)}${hex.slice(at)}`,
+      );
+      expect(new Set(scanBytes(bytes, keyNeedles("person:p01", hex))).size, `split at ${at}`).toBe(
+        1,
+      );
+      expect(scanBytes(bytes, [{ key: "person:p01", text: hex }])).toEqual([]);
+    }
+  });
 });
