@@ -444,7 +444,9 @@ export async function runResidueCheck(options: CheckOptions): Promise<CheckOutco
   let backend: BackendHandle | undefined;
   let store: StoreHandle | undefined;
   try {
-    backend = await openBackend(options.backend, join(work, "log"));
+    backend = await openBackend(options.backend, join(work, "log"), {
+      pinCheckpoints: options.erasure === "shred",
+    });
     store = await openStore(options.store, join(work, "store"), options.seed);
     return await check(options, backend.db, backend, store);
   } finally {
