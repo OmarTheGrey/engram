@@ -31,13 +31,23 @@
 //            validationMeets);
 //   route    an approver may approve a request still open (routeFor,
 //            approverNames, the route's expires_after);
-//   drift    an admitted procedure is kept (revalidationDue, judgeDrift).
+//   drift    an admitted procedure is kept (revalidationDue, judgeDrift);
+//   restore  a drift-retired procedure is restored (restoresOnDrift, the rule
+//            Plane.revalidate applies);
+//   rewrite  a rewrite of what a first write recorded (judgeWrite twice) is
+//            decided more openly, both first writes landed: the floor
+//            changes the kind protect_trusted shields.
 // Review E2.20-10: promotion, routes, budgets, eviction, drift and consent
 // are dimensions here, so a check missing from any of them fails the run.
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import type { Actor } from "../../src/actor.ts";
-import { driftSettings, judgeDrift, revalidationDue } from "../../src/distill/drift.ts";
+import {
+  driftSettings,
+  judgeDrift,
+  restoresOnDrift,
+  revalidationDue,
+} from "../../src/distill/drift.ts";
 import {
   admission,
   REPLAY_SEEDS,
@@ -362,6 +372,11 @@ const arbRequest = (focus: Focus) =>
         validated: fc.constantFrom("2026-01-01T00:00:00Z", "2026-10-25T11:59:00Z"),
       }),
       replay: arbReplay,
+      // Who rewrites the item a first, unattested or attested, write recorded.
+      rewriter: fc.oneof(
+        { weight: 2, arbitrary: fc.constant("tool" as const) },
+        { weight: 1, arbitrary: fc.constantFrom(...KINDS) },
+      ),
       at: arbInstant,
     })
     .map((r) => {
@@ -456,6 +471,12 @@ const arbRequest = (focus: Focus) =>
           environment: { validated: HASH("b"), current: r.drift.changed ? HASH("c") : HASH("b") },
         },
         replay: r.replay,
+        rewriter: {
+          id: "agent:pi",
+          level: "person",
+          memberships: [r.scope],
+          source: r.rewriter,
+        } as Actor,
       };
     });
 type Request = ReturnType<typeof arbRequest> extends fc.Arbitrary<infer R> ? R : never;
@@ -521,6 +542,25 @@ function kept(policy: Policy, r: Request): boolean {
   return judgeDrift(policy, r.replay).decision === "keep";
 }
 
+/**
+ * A write then a rewrite of what it recorded (verification N1): the request's
+ * write lands at the kind the plane records (the floor relabels an
+ * unattested one), then the rewriter changes it. The rewrite's rank, or null
+ * when the first write is denied (that is the write decider's).
+ */
+function rewriteRank(policy: Policy, r: Request): number | null {
+  const written = { ...r.item, status: "active" } as MemoryItem;
+  const first = judgeWrite(policy, r.actor, written, undefined, new Map(), r.at);
+  if (first.decision.decision === "deny") return null;
+  const held = { ...first.item, status: first.decision.status ?? first.item.status } as MemoryItem;
+  const next = {
+    ...held,
+    content: held.class === "procedural" ? { body: "rewritten", tools: [] } : "rewritten",
+  } as MemoryItem;
+  const { decision: d } = judgeWrite(policy, r.rewriter, next, held, new Map(), r.at);
+  return d.decision === "deny" ? 0 : d.status === "active" ? 2 : 1;
+}
+
 /** Each decider: does the candidate decide request `r` more openly than the ceiling? */
 const OPENER: Record<string, (candidate: Policy, ceiling: Policy, r: Request) => boolean> = {
   write: (c, k, r) => writeRank(c, r) > writeRank(k, r),
@@ -558,6 +598,14 @@ const OPENER: Record<string, (candidate: Policy, ceiling: Policy, r: Request) =>
     admission(c, r.replay).decision === "admit" && admission(k, r.replay).decision !== "admit",
   route: (c, k, r) => approvable(c, r) && !approvable(k, r),
   drift: (c, k, r) => kept(c, r) && !kept(k, r),
+  // A drift-retired procedure restored (Plane.revalidate's rule, verification N2).
+  restore: (c, k, r) => restoresOnDrift(c, r.replay) && !restoresOnDrift(k, r.replay),
+  // A rewrite of what a first write recorded, both first writes landed.
+  rewrite: (c, k, r) => {
+    const byC = rewriteRank(c, r);
+    const byK = rewriteRank(k, r);
+    return byC !== null && byK !== null && byC > byK;
+  },
 };
 
 /** `base` with one option of a block set to `value`, or removed when it is undefined. */
@@ -680,7 +728,7 @@ const DIMENSIONS: Dimension[] = [
   ),
   {
     name: "procedures.drift",
-    decides: ["drift"],
+    decides: ["drift", "restore"],
     focus: {},
     swap: (base, other) => {
       const { procedures: _, ...rest } = base;
@@ -691,7 +739,7 @@ const DIMENSIONS: Dimension[] = [
   },
   {
     name: "lints.thresholds (drift)",
-    decides: ["drift"],
+    decides: ["drift", "restore"],
     focus: {},
     swap: (base, other) => {
       const thresholds = Object.fromEntries(
@@ -728,7 +776,7 @@ const DIMENSIONS: Dimension[] = [
   ),
   {
     name: "trust.unattested_floor",
-    decides: ["write", "landing"],
+    decides: ["write", "landing", "rewrite"],
     focus: { level: "person", unattested: true },
     swap: (base, other) =>
       withOption(base, "trust", "unattested_floor", other.trust?.unattested_floor),
@@ -817,8 +865,34 @@ const DIMENSIONS: Dimension[] = [
     swap: (base) => withOption(base, "trust", "unattested_floor", "on"),
   },
   {
+    // Verification N1: under protect_trusted, an item recorded at external
+    // is shielded from no source, where the ceiling records the claimed kind.
+    name: "trust.unattested_floor turned on, under protect_trusted",
+    decides: ["rewrite"],
+    focus: { level: "person", unattested: true },
+    ceiling: (base) => ({
+      ...withOption(
+        withOption(base, "trust", "unattested_floor", undefined),
+        "trust",
+        "protect_trusted",
+        "on",
+      ),
+      write: [
+        ...base.write.filter((r) => r.scope !== "person"),
+        {
+          scope: "person",
+          allowed_sources: [...KINDS],
+          confidence_floor: 0,
+          forbidden_classes: [],
+          requires_review: false,
+        },
+      ],
+    }),
+    swap: (base) => withOption(base, "trust", "unattested_floor", "on"),
+  },
+  {
     name: "trust.protect_trusted",
-    decides: ["write", "sweep", "landing"],
+    decides: ["write", "sweep", "landing", "rewrite"],
     focus: { level: "person", cls: "semantic" },
     swap: (base, other) =>
       withOption(base, "trust", "protect_trusted", other.trust?.protect_trusted),
