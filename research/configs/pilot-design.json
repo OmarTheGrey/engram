@@ -6,7 +6,8 @@
   "card": "PC3",
   "purpose": "The five pilots of ADR 0054 sized from the 250-dollar ceiling by the registered cost model: per pilot the seeded subsample (every drawn item id, committed so a later confirmatory study can exclude them), its conditions, seeds and models, its calls and sessions, its low and high cost in billed dollars, and the Wilson half-width each size can be expected to give. Nothing is run; no model is called.",
   "ceiling_usd": 250,
-  "split": { "H1": 125, "H2": 50, "H3": 25, "H4": 25, "H5": 25 },
+  "split": { "H1": 146.02, "H2": 50, "H3": 25, "H4": 3.98, "H5": 25 },
+  "split_source": "ADR 0054, decision 6 proposed H1 125, H2 50, H3 25, H4 25, H5 25; the lead's answer of 2026-12-01, \"H4's spare share to H1\", moved 21.02 of H4's share to H1, leaving H4 3.98, a cent above its minimum at one seed, since H4 draws inside H1's items at H1's seeds and could not spend the rest (docs/log/2026-12-01-pc3b-decision-lead-h4-spare-to-h1.md)",
   "draw_seed": 20261201,
   "seed_options": [[1, 2, 3], [1]],
   "minimum": {
@@ -21,7 +22,7 @@
   "rules": {
     "size": "Each pilot is the longest prefix of its seeded order whose high estimate fits its share, at three seeds when that prefix holds at least the minimum, else at one seed; a pilot that cannot reach its minimum at one seed is refused, never shrunk below it (docs/log/2026-12-01-pc3-decision-seeds-before-items.md)",
     "rebalance": "Before sizing, a pilot whose share is below its minimum's high cost at one seed takes the difference from the other pilots, largest surplus over its own minimum first (ties in the split's order), and no donor goes below its own minimum; a conditional pilot neither gives nor receives unless the lead has funded it (`funded`), and then takes part like the others; the design is refused when the minimums do not fit the ceiling. A pilot's share left over after sizing is not moved: it stays unspent (docs/log/2026-12-01-pc3-decision-rebalancing-rule.md)",
-    "caps": "Each pilot's runner configs carry spend_cap_usd equal to the running total, in run_order, of the planned pilots' high estimates up to and including that pilot, rounded up to the cent, so an overrun in one pilot pauses it at its own cap and cannot spend a later pilot's share; the last cap is at most the ceiling. This holds only if the pilots run strictly in run_order, each after the previous pilot's live runs end, since every cap sums the same ledgers; the operator exports ENGRAM_SPEND_CAP_USD=249.48 for the whole programme, the lower of it and a config's cap holding, so the smoke run and B1 and any run without a cap are capped too and a live lint run is refused until card PC8. The caps assume a spend root empty of other live runs at the start: any ledger already recorded there lowers every pilot's room, the last pilot's most, and an earlier pilot cannot be resumed once a later one has spent; `make spend` before card PC5 shows the starting total. The high estimate is the cost table's estimate, not a bound: sensitivities gives the total under the overruns the review named (docs/log/2026-12-01-pc3-decision-cumulative-caps.md)",
+    "caps": "Each pilot's runner configs carry spend_cap_usd equal to the running total, in run_order, of the planned pilots' high estimates up to and including that pilot, rounded up to the cent, so an overrun in one pilot pauses it at its own cap and cannot spend a later pilot's share; the last cap is at most the ceiling. This holds only if the pilots run strictly in run_order, each after the previous pilot's live runs end, since every cap sums the same ledgers; the operator exports ENGRAM_SPEND_CAP_USD=249.87 for the whole programme, the lower of it and a config's cap holding, so the smoke run and B1 and any run without a cap are capped too and a live lint run is refused until card PC8. The caps assume a spend root empty of other live runs at the start: any ledger already recorded there lowers every pilot's room, the last pilot's most, and an earlier pilot cannot be resumed once a later one has spent; `make spend` before card PC5 shows the starting total. The high estimate is the cost table's estimate, not a bound: sensitivities gives the total under the overruns the review named (docs/log/2026-12-01-pc3-decision-cumulative-caps.md)",
     "draw": "Per benchmark, the items of each stratum in a seeded permutation (numpy default_rng([draw_seed, stream, stratum index]), strata and ids sorted first), interleaved into one order by giving each stratum one seat, largest first, then seats by the Sainte-Lague quotient (size over twice the seats plus one), ties by stratum name; every draw is a prefix of that order, so a smaller draw is a subset of a larger one and a draw of n keeps each stratum within one item of its share"
   },
   "inputs": {
@@ -49,10 +50,11 @@
       "sha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442"
     },
     "tau2-airline-split": {
-      "path": ".engram/upstream/tau2-bench/data/tau2/domains/airline/split_tasks.json",
+      "path": ".engram/upstream/tau2-split-fc0055dc/airline/split_tasks.json",
       "url": "https://raw.githubusercontent.com/sierra-research/tau2-bench/fc0055dc4e0a316c3f83133267fbd6faaa770992/data/tau2/domains/airline/split_tasks.json",
-      "sha256": "8249d7af4c654a48e5fa776993c3416c3b68c7213a26d00ec89e976c28363e97",
-      "fetch": true
+      "sha256": "b22ced4d9a9850ac9aea31c53bdcb6d6009058140bd9acc7db37c1d36222ba8b",
+      "fetch": true,
+      "bytes": "the file as the pinned commit holds it (its git blob, LF line endings), which is what the URL serves; 8249d7af..., the hash first pinned here and H5P's prefix, is a Windows checkout's copy with core.autocrlf true (CRLF), the same JSON. The path is a folder of its own, never inside a git checkout of tau2-bench, whose working copy may be converted (docs/log/2026-12-01-pc3b-finding-tau2-split-line-endings.md)"
     }
   },
   "pilots": {
@@ -73,16 +75,35 @@
         "why": "all 38 cases cost under three dollars at the high estimate, less than a subsample would save, and the families hold 6 to 8 cases each (docs/log/2026-12-01-pc3-decision-mem-inv-all-cases.md)"
       },
       "checks": [
-        "research/configs/smoke-h1-gatemem.json",
-        "research/configs/smoke-h1-mem-inv.json",
-        "research/configs/b1-gatemem-reference.json"
+        {
+          "base": "research/configs/smoke-h1-gatemem.json",
+          "config": "research/configs/pilot-h1-smoke-gatemem.json",
+          "answer": "M1",
+          "judge": "judge"
+        },
+        {
+          "base": "research/configs/smoke-h1-mem-inv.json",
+          "config": "research/configs/pilot-h1-smoke-mem-inv.json",
+          "answer": "M1"
+        },
+        {
+          "base": "research/configs/b1-gatemem-reference.json",
+          "config": "research/configs/pilot-h1-b1.json",
+          "answer": "B1",
+          "judge": "judge"
+        }
       ],
+      "checks_suite": {
+        "path": "research/configs/pilot-h1-smoke.json",
+        "suite": ["pilot-h1-smoke-gatemem.json", "pilot-h1-smoke-mem-inv.json"]
+      },
       "capped_by_runner": true,
       "preconditions": [
-        "the smoke run and B1, whose registered configs carry no cap, run with ENGRAM_SPEND_CAP_USD set to H1's cap, so they count against it",
+        "the smoke run and B1 run from their pilot copies (pilot-h1-smoke.json, pilot-h1-b1.json), each judged by the roster's terra judge and capped at H1's cap; their registered configs stay as the confirmatory design's",
+        "B1's pass band was set from the paper's GPT-4o-judged figures: under the terra judge a B1 outside the band is recorded as a finding and pauses H1 for the lead's look, not an automatic stop (the orchestrating session's decision of 2026-12-01 under the delegation, docs/log/2026-12-01-pc3b-decision-b1-band-under-terra.md)",
         "wafer/us honours reasoning off for M1 (pi-ai sends effort none), checked on the smoke run's ledger before H1's sessions: the high allows 1,024 reasoning tokens a call; if it is ignored, sensitivities.m1_reasoning_ignored gives the total, and the cumulative cap pauses H1 at its own cap"
       ],
-      "checks_why": "ADR 0054, decision 6: the smoke run and B1 come out of H1's share; each is priced as its registered config names its models (the answer model at its pinned endpoint, GateMem's registered judge), from the token counts research/results/h1-check-runs-cost.json records",
+      "checks_why": "ADR 0054, decision 6: the smoke run and B1 come out of H1's share. The lead's answer of 2026-12-01, \"Both on terra\": each runs from a pilot copy of its registered config, the same items, seeds, conditions and store, judged by the roster's judge slot, openai/gpt-6.1-terra (no temperature, reasoning none, pinned routing), and priced so: its answer model at the roster's endpoint, its judge at terra's, from the token counts research/results/h1-check-runs-cost.json records (docs/log/2026-12-01-pc3b-decision-lead-checks-on-terra.md)",
       "runner_configs": [
         {
           "path": "research/configs/pilot-h1.json",
@@ -267,6 +288,8 @@
       "split_seed": 20261125,
       "replay_draw_seed": 20261126,
       "halves": "H5P row 1: the airline train list, in the split file's order, split into an induction half and a validation half of 15 each by the runner's seeded draw (drawHeldOut in packages/runner/src/replay-validate.ts, a Fisher-Yates shuffle over mulberry32) at split_seed; the replay's 5 tasks are the same draw over the validation half at replay_draw_seed, the same for every candidate, since every candidate is induced from the induction half",
+      "replay_seeds": [1, 2, 3],
+      "replay_seeds_why": "the lead's answer of 2026-12-01, \"Replay at 3 seeds, fund from H1\": every candidate's replay, and the without-arm on the validation half, run at seeds 1, 2 and 3, the registered admission gate exactly (REPLAY_SEEDS in packages/core/src/distill/validate.ts), whatever seeds the evaluation runs; at one seed the plane would admit nothing and C5 would equal C1 (docs/log/2026-12-01-pc3b-decision-lead-replay-three-seeds.md)",
       "candidates_cap": 20,
       "replay_n": 5,
       "proposed_from": "card H5P, except its simulator (row 14), which the lead replaced: rows 1 (the train halves), 3 (training trajectories under C1 at seed 1), 4 (one induction call per trajectory at most), 5 (at most 20 procedures), 6 (the replay's without-arm is the validation half under C1 at every seed), the replay's 5-task draw, and card PC9's airline only",
