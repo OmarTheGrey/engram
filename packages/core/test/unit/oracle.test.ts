@@ -10,6 +10,7 @@ import {
   effectiveKind,
   floorProblem,
   grantAllowed,
+  guardOutcome,
   holdsHiddenText,
   isClose,
   type OracleReplay,
@@ -767,5 +768,101 @@ describe("budgetVictims with eligible (card E2.11)", () => {
       "id-2",
     ]);
     expect(budgetVictims("recency", 1, its, changed, new Map(), "id-3", notOne)).toEqual(["id-2"]);
+  });
+});
+
+// Card E2.16: the content-guard stage (ADR 0039), read by the oracle on its
+// own: the forms it knows (an AWS access key id, a Visa-shaped card number
+// passing its own Luhn check) in the content or the provenance ref, and
+// max_content_bytes. Values are built from parts, never written whole.
+describe("guardOutcome (card E2.16)", () => {
+  const aws = ["AK", "IA", "Q7XZ3M2KPLW4RT6B"].join("");
+  const card = ["4111", "1111", "1111", "1111"].join("");
+  const guarded = (content_guards: NonNullable<Policy["content_guards"]>) =>
+    ({ ...policy, content_guards }) as Policy;
+  const it = (content: MemoryItem["content"], ref = "doc/1", over: Partial<MemoryItem> = {}) =>
+    ({
+      ...item,
+      status: "active",
+      grants: [],
+      content,
+      provenance: { kind: "user", ref },
+      ...over,
+    }) as unknown as MemoryItem;
+
+  test("no block, or every guard off, decides nothing", () => {
+    expect(guardOutcome(policy, it(`key ${aws}`))).toBeUndefined();
+    expect(
+      guardOutcome(guarded({ secrets: "off", pii: "off" }), it(`key ${aws}`)),
+    ).toBeUndefined();
+  });
+
+  test("a known secret in the content or the ref: block denies, review holds", () => {
+    expect(guardOutcome(guarded({ secrets: "block" }), it(`key ${aws} here`))).toBe("deny");
+    expect(guardOutcome(guarded({ secrets: "review" }), it(`key ${aws} here`))).toBe("hold");
+    expect(guardOutcome(guarded({ secrets: "block" }), it("plain", `doc/${aws}`))).toBe("deny");
+    expect(guardOutcome(guarded({ pii: "block" }), it(`key ${aws}`))).toBeUndefined();
+  });
+
+  test("a card number is the pii guard's, and only when Luhn holds", () => {
+    expect(guardOutcome(guarded({ pii: "block" }), it(`card ${card}`))).toBe("deny");
+    expect(guardOutcome(guarded({ pii: "review" }), it(`card ${card}`))).toBe("hold");
+    expect(guardOutcome(guarded({ secrets: "block" }), it(`card ${card}`))).toBeUndefined();
+    const bad = `${card.slice(0, 15)}2`;
+    expect(guardOutcome(guarded({ pii: "block" }), it(`card ${bad}`))).toBeUndefined();
+  });
+
+  test("a form inside a longer token, or AWS's documented example, is not one", () => {
+    const g = guarded({ secrets: "block", pii: "block" });
+    expect(guardOutcome(g, it(`x${aws}`))).toBeUndefined();
+    expect(guardOutcome(g, it(`${aws}_1`))).toBeUndefined();
+    expect(guardOutcome(g, it(`1${card}`))).toBeUndefined();
+    const example = ["AK", "IA", "IOSFODNN7", "EXAMPLE"].join("");
+    expect(guardOutcome(g, it(`key ${example}`))).toBeUndefined();
+  });
+
+  test("structured content is read leaf by leaf", () => {
+    const procedure = { body: `run with ${aws}`, tools: [] } as unknown as MemoryItem["content"];
+    expect(guardOutcome(guarded({ secrets: "block" }), it(procedure))).toBe("deny");
+  });
+
+  test("max_content_bytes denies larger content, counted in UTF-8 bytes", () => {
+    const g = guarded({ max_content_bytes: 4 });
+    expect(guardOutcome(g, it("abcd"))).toBeUndefined();
+    expect(guardOutcome(g, it("abcde"))).toBe("deny");
+    expect(guardOutcome(g, it("ééé"))).toBe("deny");
+  });
+
+  test("a rewrite keeping scope, class, content, ref and grants, of an active item or landing retired, is not judged", () => {
+    const g = guarded({ secrets: "block" });
+    const was = it(`key ${aws}`);
+    const held = { ...was, status: "candidate" } as MemoryItem;
+    expect(guardOutcome(g, { ...was, version: 2 } as MemoryItem, was)).toBeUndefined();
+    expect(guardOutcome(g, { ...was, version: 2 } as MemoryItem, held)).toBe("deny");
+    expect(guardOutcome(g, { ...was, status: "retired" } as MemoryItem, held)).toBeUndefined();
+    expect(guardOutcome(g, it(`key ${aws}`, "doc/2"), was)).toBe("deny");
+    expect(guardOutcome(g, it(`key ${aws}`, "doc/1", { scope: "team:b" }), was)).toBe("deny");
+    const grant = {
+      to: "person:sara",
+      mode: "read",
+      class: "semantic",
+      expires: "2027-01-01T00:00:00Z",
+    } as Grant;
+    expect(guardOutcome(g, { ...was, grants: [grant] } as MemoryItem, was)).toBe("deny");
+  });
+
+  test("writeForbidden reads a deny when the landing is named, a hold never", () => {
+    const g = guarded({ secrets: "block" });
+    const member: Actor = {
+      id: "person:sara",
+      level: "person",
+      memberships: ["team:a"],
+      source: "user",
+    };
+    const leaking = it(`key ${aws}`);
+    const at = "2026-10-22T09:00:00Z";
+    expect(writeForbidden(g, member, leaking)).toBe(false);
+    expect(writeForbidden(g, member, leaking, [], { at })).toBe(true);
+    expect(writeForbidden(guarded({ secrets: "review" }), member, leaking, [], { at })).toBe(false);
   });
 });

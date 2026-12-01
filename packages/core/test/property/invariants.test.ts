@@ -153,6 +153,7 @@ import {
   budgetVictims,
   floorProblem,
   grantsAlike,
+  guardOutcome,
   pastTtl,
   patternCovers,
   promotionPermitted,
@@ -441,6 +442,106 @@ const isolationOnly: fc.Arbitrary<WriteCase> = fc
       memberships: [...new Set([...writer.memberships, scope])],
     };
     return [admitting(policy, scope, [kind]), [[written], actor], []] as const;
+  });
+
+/**
+ * Card E2.16: the forms invariant 2's guard reading knows (oracle.ts
+ * `guardOutcome`), built from parts at run time so no file holds one whole:
+ * an AWS access key id (the secrets guard) and a Visa-shaped card number
+ * passing Luhn (the pii guard). Each is BLOCK-tier in the plane's table.
+ */
+const GUARD_FORMS = {
+  aws: ["AK", "IA", "Q7XZ3M2KPLW4RT6B"].join(""),
+  card: ["4111", "1111", "1111", "1111"].join(""),
+} as const;
+
+/** Where a case plants its form: nowhere, the content, the provenance ref, or both. */
+type Planted = "none" | "content" | "ref" | "both";
+
+interface GuardCase {
+  policy: Policy;
+  item: MemoryItem;
+  actor: Actor;
+  /** A version of the item's id written first, under ADMIT_ALL, or none. */
+  before: MemoryItem | null;
+  planted: Planted;
+}
+
+/**
+ * A write the policy's rule admits (a member, a trusted source the rule
+ * takes, no grants), under a policy whose content_guards turn each guard off,
+ * to review or to block, sometimes with a small max_content_bytes, carrying
+ * a known form in its content, its ref, both or neither. A third of the cases
+ * rewrite a version already in the log: active or a candidate, with the same
+ * content and ref (a rewrite the stage does not judge again when active) or
+ * other content. A gate that skipped the stage, the ref, a guard's mode or
+ * the rewrite rule would land a write the oracle forbids, or land active one
+ * it holds.
+ */
+const arbGuardCase: fc.Arbitrary<GuardCase> = fc
+  .tuple(
+    arbPolicy,
+    arbGatedItem,
+    arbWriter,
+    fc.record(
+      {
+        secrets: fc.constantFrom("off", "review", "block"),
+        pii: fc.constantFrom("off", "review", "block"),
+        max_content_bytes: fc.integer({ min: 8, max: 96 }),
+      },
+      { requiredKeys: ["secrets", "pii"] },
+    ),
+    fc.constantFrom<keyof typeof GUARD_FORMS>("aws", "card"),
+    fc.constantFrom<Planted>("none", "content", "ref", "both"),
+    fc.constantFrom<MemoryItem["provenance"]["kind"]>("user", "document", "tool", "import"),
+    fc.oneof(
+      { arbitrary: fc.constant(null), weight: 2 },
+      {
+        arbitrary: fc.record({
+          status: fc.constantFrom<MemoryItem["status"]>("active", "candidate"),
+          same: fc.boolean(),
+        }),
+        weight: 1,
+      },
+    ),
+  )
+  .map(([policy, base, writer, content_guards, form, planted, kind, prior]) => {
+    const value = GUARD_FORMS[form];
+    const inContent = planted === "content" || planted === "both";
+    const inRef = planted === "ref" || planted === "both";
+    const plant = (text: string) => (inContent ? `${text} note ${value} end` : text);
+    const content: MemoryItem["content"] =
+      typeof base.content === "string"
+        ? plant(base.content)
+        : { ...base.content, body: plant((base.content as { body: string }).body) };
+    const item = {
+      ...base,
+      content,
+      grants: [],
+      provenance: { ...base.provenance, kind, ref: inRef ? `doc/${value}` : "doc/1" },
+    } as MemoryItem;
+    const actor = {
+      ...writer,
+      source: kind,
+      memberships: [...new Set([...writer.memberships, item.scope])],
+    };
+    const before =
+      prior === null
+        ? null
+        : ({
+            ...item,
+            version: 1,
+            status: prior.status,
+            content: prior.same ? item.content : "an earlier version",
+            provenance: prior.same ? item.provenance : { ...item.provenance, ref: "doc/0" },
+          } as MemoryItem);
+    return {
+      policy: { ...admitting(policy, item.scope, [kind]), content_guards },
+      item,
+      actor,
+      before,
+      planted,
+    };
   });
 
 /** Upper-cases the ASCII letters of every string in `content` and pads text with whitespace. */
@@ -829,6 +930,68 @@ describe("invariants", () => {
       `invariant 2 needs writes that land, writes it forbids, and writes the policy's rule admits that are forbidden only by a grant without a class, a grant without an expiry, source isolation, retired content, or the grant cap and first-write rule; it saw ${JSON.stringify(seen)}`,
     ).toBe(true);
     await promotionsLandOnlyWherePermitted(`${I2}, promotions`);
+  }, 240_000);
+
+  // Card E2.16 (ADR 0039; a `decision` log entry records the change):
+  // invariant 2 with the content guards on. The oracle reads the stage on
+  // its own (`guardOutcome`): a write it denies never lands, and one it holds
+  // never lands active. A separate test, so invariant 2's own draws, and the
+  // mutation audit that runs it (card X16), stay as they were.
+  const I2G =
+    "invariant 2 with the content guards on: no write lands that the guards deny, and none they hold lands active";
+  test(I2G, async () => {
+    const seen = { denied: 0, held: 0, refOnly: 0, bytes: 0, quiet: 0, landed: 0 };
+    await fc.assert(
+      fc.asyncProperty(arbGuardCase, arbTimestamp, async (c, at) => {
+        const { policy, item, actor, before: prior, planted } = c;
+        const { db, adapter, plane, under } = freshPlane(policy);
+        if (prior) {
+          const owner = { id: prior.owner, level: "person" as const, memberships: [prior.scope] };
+          const { event } = await under(ADMIT_ALL).write(owner, prior, at);
+          expect(event.decision, "the earlier version lands").toBe("allow");
+        }
+        const before = currentItems(db).find((x) => x.id === item.id);
+        const outcome = guardOutcome(policy, item, before);
+        const forbidden = writeForbidden(policy, actor, item, [], { at, before });
+        const { event } = await plane.write(actor, item, at);
+        const why = `${actor.id} (source ${actor.source}) wrote ${item.id} into ${item.scope} with the form planted in ${planted}, under content_guards ${JSON.stringify(policy.content_guards)}${before ? `, over a ${before.status} version` : ""}`;
+        if (event.decision === "allow") seen.landed++;
+        if (forbidden) {
+          expect(event.decision, `${why}: the oracle forbids it, and it landed`).toBe("deny");
+          expect(
+            currentItems(db).find((x) => x.id === item.id),
+            `${why}: the projection changed`,
+          ).toEqual(before);
+          if (!before)
+            expect(
+              (await adapter.list(item.scope)).map((x) => x.id),
+              `${why}: the store holds it`,
+            ).not.toContain(item.id);
+        }
+        if (outcome === "hold" && event.decision === "allow")
+          expect(event.item?.status, `${why}: the guards hold it, and it landed active`).not.toBe(
+            "active",
+          );
+        // What the cases reached, so the property cannot pass vacuously.
+        if (outcome === "deny") seen.denied++;
+        if (outcome === "hold") seen.held++;
+        if (outcome !== undefined && planted === "ref") seen.refOnly++;
+        const max = policy.content_guards?.max_content_bytes;
+        if (outcome === "deny" && planted === "none" && max !== undefined) seen.bytes++;
+        if (before?.status === "active" && planted !== "none" && outcome === undefined)
+          seen.quiet++;
+      }),
+      { numRuns: RUNS, seed: seedFor(I2G) },
+    );
+    expect(
+      seen.denied > RUNS / 50 &&
+        seen.held > RUNS / 50 &&
+        seen.refOnly > RUNS / 50 &&
+        seen.bytes > RUNS / 50 &&
+        seen.quiet > RUNS / 100 &&
+        seen.landed > RUNS / 50,
+      `invariant 2 with the guards on needs writes the guards deny, writes they hold, a form found only in the ref, content over max_content_bytes, a rewrite of an active version the stage does not judge again, and writes that land; it saw ${JSON.stringify(seen)}`,
+    ).toBe(true);
   }, 240_000);
 
   const I3 =

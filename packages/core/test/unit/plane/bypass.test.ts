@@ -156,6 +156,62 @@ describe("redactSecrets and isSecretName: the table on its own (card D1)", () =>
     ).toEqual([]);
   });
 
+  // Card E2.16: the name rule takes a name's words, not its substrings, so a
+  // count or a word that merely contains KEY, TOKEN or AUTH keeps its value.
+  test("the name rule reads a name's words, not its substrings (card E2.16)", () => {
+    const kept = [
+      "max_tokens",
+      "MAX_TOKENS",
+      "maxTokens",
+      "keyword",
+      "MONKEY",
+      "monkey_count",
+      "AUTHOR",
+      "author",
+      "turnkey",
+      "tokens",
+      "keys",
+      "passwords_seen",
+      "tokenizer",
+      "pwdx",
+    ];
+    expect(kept.filter(isSecretName)).toEqual([]);
+    const secret = [
+      "KEY",
+      "TOKEN",
+      "API_KEY",
+      "OPENAI_API_KEY",
+      "GITHUB_TOKEN",
+      "SECRET_KEY_BASE",
+      "DB_PASSWORD",
+      "PGPASSWD",
+      "PGPASSWORD",
+      "clientSecret",
+      "PWD",
+      "AUTH",
+      "auth_header",
+      "authToken",
+      "dbPassword",
+      "APIKey",
+      "OpenAIKey",
+      "APIKEY",
+      "NGROK_AUTHTOKEN",
+      "ACCESS_TOKEN2",
+      "GOOGLE_APPLICATION_CREDENTIALS",
+      "credential",
+      "x_api_key",
+    ];
+    expect(secret.filter((n) => !isSecretName(n))).toEqual([]);
+    expect(bypassAttempt("max_tokens=100 keyword=x MONKEY=y AUTHOR=jane mem0 list")).toBe(
+      "max_tokens=100 keyword=x MONKEY=y AUTHOR=jane mem0 list",
+    );
+    expect(
+      bypassAttempt("API_KEY=a authToken=b NGROK_AUTHTOKEN=c SECRET_KEY_BASE=d mem0 list"),
+    ).toBe(
+      "API_KEY=<redacted> authToken=<redacted> NGROK_AUTHTOKEN=<redacted> SECRET_KEY_BASE=<redacted> mem0 list",
+    );
+  });
+
   test("longTokens false leaves out only the rule for a run of 32 or more key characters", () => {
     const long = "mcp__a_very_long_server_name__and_a_long_tool_name";
     expect(redactSecrets(long)).toBe("<redacted>");
