@@ -2,6 +2,8 @@
 
 Status: planned, proof-of-concept programme (2026-11-29).
 
+Note of card PC3 (2026-12-01, review finding PC3-B2): H4's M1 column is not run again. It is H1's C5 rows (`pilot-h1-gatemem`'s results) for H4's 81 items at seeds 1 to 3, which are H1's; a run of its own would record into its own folder and pay again. `research/configs/pilot-h4.json` holds only the three other models, and is for `COUNT=1`: each member runs live on its own model, since a live run refuses a member pinned for another (`make run CONFIG=research/configs/pilot-h4-muse-spark.json MODEL=openrouter/meta/muse-spark-1.3 LIVE=1`, and likewise `pilot-h4-f1.json` and `pilot-h4-f2.json`). Each carries H4's cumulative cap, `research/results/h1-pilot-design.json` `pilots.H4.cap_usd`.
+
 From `docs/tasks/poc-plan.md` and ADR 0054. Lane: research. Week: W11 to W12. Effort: S. Read AGENTS.md, cards X9 and X23, `research/results/h4-power.json` and the roster (card PC2) before starting.
 
 Goal: The violation rate under enforcement (C5) on H1's pilot subsample, on every model of the roster, each with its interval, in `research/results/pilot-h4.json`, beside the model-free request-identity check for the stores.

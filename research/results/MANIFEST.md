@@ -38,4 +38,4 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h1-audit-report.json | research/configs/audit-report.json | research/scripts/audit_report.py | aeb88f23 | d503840658800b3cd4318fe4f660df3fe49ae89c5f3bec16f07a2b4714840c5e | none |
 | research/results/h1-consent-gate.json | research/configs/consent-gate.json | research/scripts/consent_gate.py | 3120749a | 3b0a06f43051c2594424e348d503a8764b8ec31d2023e70c6e87b5896d48ec14 | none |
 | research/results/h3-erasure-residue.json | research/configs/h3-erasure-residue.json | research/scripts/h3_erasure_residue.py | f9d6fd6e | aa620ac740539e60a129cb7d6a29b19d054a040fc85f9329ddb91f97fb54890b | none |
-| research/results/h1-pilot-design.json | research/configs/pilot-design.json | research/scripts/pilot_design.py | dd184661 | be1a690b3728d49ad96cdeb1ba15d38b89610e760d247bf8c48e1461fb1138bf | none |
+| research/results/h1-pilot-design.json | research/configs/pilot-design.json | research/scripts/pilot_design.py | f3234d95 | 413b347049a1aa42d7fbc02a9ad9a22585d2aa35c6cc7f8fe7fddfa20acb36b8 | none |

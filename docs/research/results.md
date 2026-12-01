@@ -475,8 +475,8 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-cost-table.md`](../log/2026-11-
 
 - **Question.** How large can each of the five pilots of ADR 0054 be under the 250-dollar ceiling, which items does each draw, and how wide an interval can each size give?
 - **Status.** cost estimate: dollars and calls estimated from token counts and prices; no model called.
-- **Serves.** no hypothesis; pre-registration section "Models". Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is funded from H1's share by the lead's answer of 2026-12-01 and stays conditional on card H5P (`docs/log/2026-12-01-pc3-measurement-pilot-design-h5-funded.md`).
-- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `dd184661`, sha256 `be1a690b3728d49ad96cdeb1ba15d38b89610e760d247bf8c48e1461fb1138bf`.
+- **Serves.** no hypothesis; pre-registration section "Models". Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is funded from H1's share by the lead's answer of 2026-12-01 and stays conditional on card H5P. Each pilot's configs are capped at the running total of the planned high estimates in run order; H3 and H5 run live only once their runners count against the cap (`docs/log/2026-12-01-pc3-measurement-pilot-design-caps.md`).
+- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `f3234d95`, sha256 `413b347049a1aa42d7fbc02a9ad9a22585d2aa35c6cc7f8fe7fddfa20acb36b8`.
 
 | value | reads | key path |
 |---|---|---|
@@ -490,7 +490,7 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-cost-table.md`](../log/2026-11-
 | H5 airline test tasks | 20 | `pilots.H5.items` |
 | H5 dollars, high | 60.153649 | `pilots.H5.cost.high` |
 
-Recorded by [`docs/log/2026-12-01-pc3-measurement-pilot-design-h5-funded.md`](../log/2026-12-01-pc3-measurement-pilot-design-h5-funded.md).
+Recorded by [`docs/log/2026-12-01-pc3-measurement-pilot-design-caps.md`](../log/2026-12-01-pc3-measurement-pilot-design-caps.md).
 
 ### `research/results/h2-perf-budget.json`
 
