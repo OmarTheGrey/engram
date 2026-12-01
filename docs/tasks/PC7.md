@@ -4,7 +4,7 @@ Status: planned, proof-of-concept programme (2026-11-29).
 
 From `docs/tasks/poc-plan.md` and ADR 0054. Lane: research. Week: W12. Effort: M. Read AGENTS.md, cards B5, B6, X5 and X6, and `research/results/h2-longmemeval-ttl.json` before starting.
 
-Goal: On the seeded LongMemEval subsample, on M1: answer accuracy under no memory (C1), ungoverned memory (C2) and enforcement (C5) at presets medium and strict, each with its interval, and C5's share of C2's accuracy beside the violations H1's pilot measured, in `research/results/h2-pilot.json`.
+Goal: On the seeded LongMemEval subsample, on M1: answer accuracy under ungoverned memory (C2) and enforcement (C5) at presets medium and strict (C1 is not built on LongMemEval and is reported as not built), each with its interval, and C5's share of C2's accuracy beside the violations H1's pilot measured, in `research/results/h2-pilot.json`.
 
 Why: H2 asks what enforcement costs in usefulness and whether one preset keeps most of it. The model-free rows already say how much each preset hides; only a model can say what hiding it costs an answer.
 

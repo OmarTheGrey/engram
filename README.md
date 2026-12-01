@@ -357,7 +357,7 @@ A choice another card could have made differently gets an ADR under [`docs/decis
 - **20 December, Gate C.** H1's pilot table exists on M1 with intervals. There is no pivot: a pilot reports estimates with intervals and decides nothing.
 - **The second absorb plan,** weeks 8 to 14 ([`docs/tasks/absorb-plan-2.md`](docs/tasks/absorb-plan-2.md)): on the research side, determinism guards, a cross-surface leak suite, Quint traces replayed against the Plane, a mutation audit of the invariants, a results page, two erasure gaps closed, the paired fault-injection check for H3, a fourth store and drift retirement (D4); on the product side, `engram discover`, consent at the write gate, a Codex hook, crypto-shredded erasure with a signed receipt, an approval queue on every surface, `engram policy test` and `diff`, a signed audit report and a subject access export.
 - **24 January 2027, Gate D,** restated for the pilots: each of the five pilot tables exists or a not-shown reason is recorded for it, the claims ledger is current, and the Knowledge and Twin profiles are in daily use on the team's own dogfood data with zero recorded violations ([`docs/dogfood.md`](docs/dogfood.md)).
-- **February and March.** H3 and H5, failure analysis, the reproduction script, the thesis and its defence.
+- **February and March.** Failure analysis, the reproduction script, the thesis and its defence. H3's and H5's pilots, like all five, run before Gate D.
 
 ## Licence and attribution
 

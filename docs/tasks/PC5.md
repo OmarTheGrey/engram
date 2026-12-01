@@ -20,7 +20,7 @@ Steps:
 
 Files: research/scripts/pilot_h1.py, research/tests/test_pilot_h1.py, research/results/h1-pilot.json, research/results/MANIFEST.md, research/configs/results-register.json, research/configs/claims.json, docs/research/, docs/log/
 
-Depends on: PC1 merged (and tagged, if the lead keeps the tag), PC2, PC3, PC4 (the `pilot` status), X22, a key with credit.
+Depends on: PC1 merged and tagged `prereg-v1` before 15 December 2026 (the lead's answer 2 of 2026-12-01), PC2, PC3, PC4 (the `pilot` status), X22, a key with credit.
 
 Decision: none of design; any exclusion beyond the registered ones is a `decision` entry before the table is read.
 
