@@ -28,12 +28,16 @@
 // left_in_store), and person 2's slot-5 record has moved, so the store holds
 // no record at its ref when the erasure reads it (not_found_in_store; the
 // end state E1.7's put-back leftover also reaches, pinned by
-// packages/core/test/unit/plane/erasure-gaps.test.ts, "known limit"). Both are
+// packages/core/test/unit/plane/erasure-gaps.test.ts). Both are
 // fault-injecting wrappers over the real store, not mocks: the record's bytes
 // stay in the store.
 //
-// Each person is then offboarded, and every canary, with its fact's strict
-// and merging content hashes, is searched for in every tier: core's
+// Each person is then offboarded, and then (card ERASE-RES) each person
+// scope is adopted once from the store where its records are, the moved
+// record found again at its ref, so a record an erasure left under an erased
+// id is refused and deleted as adoption deletes it; the record whose store
+// refuses the delete for good stays. Every canary, with its fact's strict
+// and merging content hashes, is then searched for in every tier: core's
 // findResidue over the log's tables and the store's records, then the bytes
 // the log and store tiers cannot see (bytes.ts). Nothing here reads a clock
 // or draws randomness: ids are sequential, times fixed, the canaries drawn
@@ -41,8 +45,9 @@
 //
 // Under shred (card E9.13, `erasure: "shred"`; ADR 0051) the same run is made
 // with Twin's profile set to `erasure.mode: shred`, a key provider seeded
-// from the run's seed (keys.ts), and the files store behind its sealing
-// wrapper (the other stores are not sealed, as the offboarding report says).
+// from the run's seed (keys.ts), and the store behind its sealing wrapper:
+// the files store's (card E9.13), Mem0's and Letta's (card ERASE-RES); the
+// MCP memory file is not sealed, as the offboarding report says.
 // The outcome then also says, per byte tier of the log, how many persons'
 // wrapped data keys, as they stood before the offboarding, the bytes still
 // hold: a copy that opens with the operator key until the operator rotates
@@ -51,10 +56,10 @@
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { sealFilesAdapter } from "@engram/adapters";
 import {
   type Actor,
   type Adapter,
+  adoptStoreItems,
   appendEvent,
   createPlane,
   currentItems,
@@ -432,6 +437,11 @@ export interface CheckOutcome {
   byte_tiers: Record<ByteTier, boolean>;
   /** The summary calls: replayed from cassettes (hits) or recorded. */
   summary_calls: { hits: number; recorded: number };
+  /**
+   * The adoption of each person scope after the offboardings (card
+   * ERASE-RES), summed: records listed, refused, and still listed after it.
+   */
+  adoptions: { listed: number; denied: number; records_left: number };
   /** Under shred only (card E9.13): how offboarding erased. */
   erasure?: "shred";
   /**
@@ -491,10 +501,10 @@ async function check(
   const policy = shred ? { ...twin, erasure: { mode: "shred" as const } } : twin;
   const refs = new Map<string, StoreRef>();
   const refOf = (p: number, slot: number) => refs.get(`${p}/${slot}`);
-  // Under shred the files store is sealed by its wrapper (card E9.13); the
-  // scans below read the store through it, as the plane does.
-  const raw =
-    shred && options.store === "files" ? sealFilesAdapter(store.adapter, db) : store.adapter;
+  // Under shred the store is sealed by its wrapper, where it has one (cards
+  // E9.13 and ERASE-RES); the scans below read the store through it, as the
+  // plane does.
+  const raw = shred ? (store.seal?.(db) ?? store.adapter) : store.adapter;
   let offboarding = false;
   const adapter = movedRecord(
     refusingDelete(raw, () => refOf(LEFT_IN_STORE.person, LEFT_IN_STORE.slot)),
@@ -704,6 +714,20 @@ async function check(
     shreddedKeys += report.shredded?.versions.length ?? 0;
   }
 
+  // Card ERASE-RES: each person scope adopted once, from the store where its
+  // records are (the moved record is found at its ref again), as the
+  // person's next read through the plane would. A record left under an
+  // erased id is refused and deleted; one whose store refuses the delete for
+  // good stays.
+  offboarding = false;
+  const adoptions = { listed: 0, denied: 0, records_left: 0 };
+  for (let p = 1; p <= persons; p++) {
+    const r = await adoptStoreItems(deps, person(p, "user"), personScope(p), LATER);
+    adoptions.listed += r.listed;
+    adoptions.denied += r.denied;
+    adoptions.records_left += (await raw.list(personScope(p))).length;
+  }
+
   // After: the log and store tiers, through core, against the store as it is.
   const searched: Record<string, number> = {};
   const live = new Map<string, Outcome>();
@@ -766,6 +790,7 @@ async function check(
     searched: Object.fromEntries(Object.entries(searched).sort(([a], [b]) => (a < b ? -1 : 1))),
     byte_tiers: byteTiers,
     summary_calls: summaryCalls,
+    adoptions,
     ...(shred
       ? {
           erasure: "shred" as const,

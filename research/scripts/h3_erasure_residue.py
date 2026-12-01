@@ -17,8 +17,10 @@ findResidue and scanBytes in packages/core/src/residue.ts), reached through
 packages/bench/scripts/erasure-residue.ts once per log backend (SQLite,
 embedded Postgres) and store (files, Mem0, Letta, the MCP memory file), one
 after another, never reimplemented here: 20 person scopes, 10 exposed and 10
-never-exposed canaries each, every person offboarded, every canary and its
-fact's content hashes searched for in every tier. This script reduces each
+never-exposed canaries each, every person offboarded, each person scope then
+adopted once from the store where its records are (card ERASE-RES: a record
+an erasure left under an erased id is deleted), every canary and its fact's
+content hashes searched for in every tier. This script reduces each
 run to the share of exposed canaries found outside what is retained by
 decision, per tier, with Wilson intervals; the count retained by decision per
 tier and kind; and the never-exposed canaries' found rate, the floor. The
@@ -27,13 +29,15 @@ nothing is fetched.
 
 Under shred (card E9.13, a config with "erasure": "shred", such as
 research/configs/h3-erasure-residue-shred.json): the same runs with Twin's
-profile set to erasure.mode shred, the files store behind its sealing
-wrapper, and the data key of each person shredded at offboarding (ADR 0051).
+profile set to erasure.mode shred, the files, Mem0 and Letta stores behind
+their sealing wrappers (cards E9.13 and ERASE-RES; the MCP memory file has
+none), and the data key of each person shredded at offboarding (ADR 0051).
 Each run's summary then also gives the keys shredded and, per byte tier of
 the log, the persons whose wrapped data key (as it stood before the
 offboarding) the bytes still hold, which opens with the operator key until
 the operator rotates it. A config without "erasure" gives card X19's result,
-byte for byte.
+byte for byte. Each run's summary also gives the adoption's counts
+(records listed, refused, and still in the store after it).
 """
 
 from __future__ import annotations
@@ -178,6 +182,7 @@ def summarise(run: Mapping[str, Any], confidence: float) -> dict[str, Any]:
         "deletion_reports": dict(sorted(run["reports"].items())),
         "searched": dict(sorted(run["searched"].items())),
         "summary_calls": dict(sorted(run["summary_calls"].items())),
+        **({"adoptions": dict(sorted(run["adoptions"].items()))} if "adoptions" in run else {}),
         **({"keys": keys_summary(run["keys"])} if "keys" in run else {}),
     }
 

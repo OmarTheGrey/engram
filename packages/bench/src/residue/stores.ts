@@ -8,7 +8,10 @@
 //   tree, and its history as `git cat-file --batch-all-objects --batch`
 //   prints it (every object, reachable or not, decompressed);
 // - mcp-memory: the MCP reference memory server's JSONL file (card A6).
-// The fake adapter keeps nothing on disk and is not a store here.
+// The fake adapter keeps nothing on disk and is not a store here. Under shred
+// the check reads and writes a store through its sealing wrapper (`seal`):
+// the files store's (card E9.13), Mem0's and Letta's (card ERASE-RES); the
+// MCP memory file has none.
 import { execFileSync } from "node:child_process";
 import crypto, { createHash } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, statSync } from "node:fs";
@@ -21,7 +24,11 @@ import {
   createLettaAdapter,
   createMcpMemoryAdapter,
   createMem0Adapter,
+  sealFilesAdapter,
+  sealLettaAdapter,
+  sealMem0Adapter,
 } from "@engram/adapters";
+import type { Db } from "@engram/core";
 import { filesUnder } from "./backend.ts";
 
 export interface StoreHandle {
@@ -30,6 +37,8 @@ export interface StoreHandle {
   fileBytes(): Promise<Uint8Array[]>;
   /** The store's own history (Letta's git objects); none for a store that keeps none. */
   historyBytes(): Promise<Uint8Array[]>;
+  /** The adapter behind its sealing wrapper over `db`'s keys, for a store that has one. */
+  seal?: (db: Db) => Adapter;
   close(): Promise<void>;
 }
 
@@ -67,10 +76,12 @@ export async function openStore(
   const done = async () => {};
   if (name === "files") {
     const root = join(dir, "memory");
+    const adapter = createFilesAdapter({ root, owner: OWNER });
     return {
-      adapter: createFilesAdapter({ root, owner: OWNER }),
+      adapter,
       fileBytes: async () => filesUnder(root),
       historyBytes: none,
+      seal: (db) => sealFilesAdapter(adapter, db),
       close: done,
     };
   }
@@ -80,10 +91,8 @@ export async function openStore(
     seedRandomUuid(seed);
     const root = join(dir, "mem0");
     mkdirSync(root, { recursive: true });
-    const adapter = await createMem0Adapter({
-      embedder: createHashingEmbedder(),
-      dbPath: join(root, "vectors.db"),
-    });
+    const embedder = createHashingEmbedder();
+    const adapter = await createMem0Adapter({ embedder, dbPath: join(root, "vectors.db") });
     // Its home folder is searched too: the adapter writes nothing there
     // (packages/adapters/src/mem0/index.ts), and if Mem0 ever did, the bytes
     // would be in this tier rather than unsearched.
@@ -92,6 +101,7 @@ export async function openStore(
       adapter,
       fileBytes: async () => [...filesUnder(root), ...filesUnder(home)],
       historyBytes: none,
+      seal: (db) => sealMem0Adapter(adapter, db, { embedder }),
       close: done,
     };
   }
@@ -108,6 +118,7 @@ export async function openStore(
           windowsHide: true,
         }),
       ],
+      seal: (db) => sealLettaAdapter(adapter, db),
       close: done,
     };
   }
