@@ -24,7 +24,7 @@ Depends on: Nothing unmerged (cards E8.8 and E8.14 are merged).
 
 Decision: whether the check runs at the first call or at an explicit async `ready()`; the error type (a typed rejection carrying no event, since no call was made).
 
-Acceptance: `make test-one T=packages/kit/test/kit.test.ts`, the ai-sdk project's tests (`ENGRAM_OFFLINE=1 pnpm exec vitest run --project ai-sdk`), and `make lint`.
+Acceptance: `make test-one T=packages/kit/test/kit.test.ts`, the ai-sdk project's tests (`ENGRAM_OFFLINE=1 pnpm exec vitest run --project @engram/ai-sdk`), and `make lint`.
 
 Risks: A server from before card E8.8 answers `/viewer` without `credential`; the kit refuses it, as `engram mcp` does, which a user of an old server sees as a break.
 
