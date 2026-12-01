@@ -13,14 +13,14 @@ The novelty sentence of `docs/research/positioning.md` is a claim of its own, `n
 | tier | claims | what it means | the strongest wording it allows |
 |---|---|---|---|
 | proved or model-checked | 2 | a solver over all requests in a stated domain, or a model checker to a stated bound, each naming what it is a proof of | Proved of what the proof is of, over its stated domain, or model-checked on the model to its stated bound, with the object and the domain or bound named in the same sentence; never said of code the proof was not run on. |
-| measured model-free | 25 | a script, a property test or a trace replay over a benchmark's own data, a fixture or the real plane, no model | Measured with no model, on the data, fixture or plane named, with the row or test that produced the number. A claim of never or always holds only for what the tests, traces or data reached. |
+| measured model-free | 26 | a script, a property test or a trace replay over a benchmark's own data, a fixture or the real plane, no model | Measured with no model, on the data, fixture or plane named, with the row or test that produced the number. A claim of never or always holds only for what the tests, traces or data reached. |
 | shown on scripted models | 9 | the pipeline end to end, from cassettes | Shown end to end on scripted models, replayed from cassettes: the pipeline runs and records what it should. It says nothing about how a real model behaves. |
 | shown at pilot size | 0 | a real model, a seeded subsample | Estimated at pilot size: the model, the sample size and the interval the pre-registration names, and that the pilot decides nothing; never worded as a test of a hypothesis. |
 | not shown | 13 | stated as a limit | Not shown: stated as a design, an open question or a limit, never as a finding. |
 
 Above every tier, a confirmatory test: a registered test at registered size that decides a hypothesis. Under ADR 0054 (decisions 1 and 4) none is run and a pilot decides nothing, so no claim reaches it, and a phrasing that implies one is always refused.
 
-49 claims in all.
+50 claims in all.
 
 ## How a row's status bounds a claim
 
@@ -325,6 +325,17 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
   - `research/results/h4-holm-levels.json` (MANIFEST row, status power computation; measured model-free).
 - **Claimed in.** `docs/research/results.md`.
 - **Limits.** A pilot is far below these sizes, so it is never read as this test.
+
+### `policy-as-code`: The starter suites of the three presets and the two profiles pass under the policies they document, the case runner decides a write as Plane.checkWrite does, and engram policy diff flags each generated candidate the plane's deciders decide more openly than its ceiling.
+
+- **Tier.** measured model-free
+- **About.** the system; no hypothesis.
+- **Say it as.** Measured with no model: 109 of 109 starter cases pass on the bundled policies (h1-policy-cases), and on the generated policies and requests the property tests draw, the runner agrees with Plane.checkWrite and the ceiling flags every candidate a decider judges more openly.
+- **Evidence.**
+  - `research/results/h1-policy-cases.json` (MANIFEST row, status proof of concept; measured model-free).
+  - `packages/core/test/property/ceiling.test.ts`, `packages/core/test/property/cases-plane.test.ts`, `packages/core/test/unit/policy/cases.test.ts` (test; measured model-free). Samples generated policies and requests, one dimension of the ceiling at a time, against the plane's own deciders; not exhaustive.
+- **Claimed in.** `docs/research/results.md`.
+- **Limits.** The suites are the card's own, about twenty cases each. The property samples generated policies and requests one dimension at a time over eight deciders; a dimension it does not name is not covered. The ceiling may flag an equivalent rewrite.
 
 ## Shown on scripted models
 
