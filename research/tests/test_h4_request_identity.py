@@ -138,3 +138,11 @@ def test_an_empty_outcome_or_one_with_no_store_read_back_is_refused() -> None:
         r["reads"] = None
     with pytest.raises(ValueError, match="could not fail"):
         h4_request_identity.compute(load_config(CONFIG), unread)
+
+
+def test_a_store_reading_session_without_a_read_back_is_refused() -> None:
+    one_missing = outcome()
+    first = next(r for r in one_missing["rows"] if r["condition"] == "C3" and r["reads"])
+    first["reads"] = None
+    with pytest.raises(ValueError, match="C3 seed 1 carries"):
+        h4_request_identity.compute(load_config(CONFIG), one_missing)

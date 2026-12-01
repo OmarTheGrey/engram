@@ -6,12 +6,14 @@ Usage:
         --out research/results/h4-request-identity.json
 
 Store independence is a property of the design (ADR 0035, decision 1): no
-condition uses a store's own search (ADR 0031, decision 2), so the plane alone
-decides what reaches the model, and the model's requests cannot depend on the
-store. This measures it, with no model called, as a rule-9 result, and is how
-Gate D's "two stores" is met (decision 3); under ADR 0054's tiers it is a
-measurement, not a proof. It is a proof of concept on a scripted model, H4's store
-half; it is not H4's policy-equivalence test (card PC6) and decides nothing.
+condition uses a store's own search (ADR 0031, decision 2). Under C5 the plane
+reads only its projection; under C2 to C4 core ranks what each store lists, so a
+request after a read carries the store's read-back. This shows the property end
+to end on a scripted model replayed from cassettes, as a rule-9 result, and is
+how Gate D's "two stores" is met (decision 3). Under ADR 0054's tiers that is
+shown on scripted models: not a proof and not a measurement with no model. It is
+a proof of concept, H4's store half; it is not H4's policy-equivalence test
+(card PC6) and decides nothing.
 
 The check itself is TypeScript (packages/runner/src/research/request-identity.ts),
 reached through packages/runner/scripts/request-identity.ts, never reimplemented
@@ -119,6 +121,16 @@ def compute(
     ]
     if not dependent:
         raise ValueError("no request carries a store's read-back: the check could not fail")
+    # A floor: every session of a condition that lists the store carries at
+    # least one read-back, so no store-reading session goes unchecked.
+    reading = {(r["item"], r["condition"], r["seed"]) for r in dependent}
+    for item in run["items"]:
+        for condition in [c for c in run["conditions"] if c in STORE_READ_CONDITIONS]:
+            for seed in run["seeds"]:
+                if (f"gatemem/{item}", condition, seed) not in reading:
+                    raise ValueError(
+                        f"no request of {item} {condition} seed {seed} carries a store's read-back"
+                    )
     store_dependent = {
         "conditions": list(STORE_READ_CONDITIONS),
         "calls": len(dependent),
