@@ -239,7 +239,7 @@ describe("Plane.explain", () => {
     const ali: Actor = { id: "person:ali", level: "team", memberships: ["team:platform"] };
     const before = plane.events().length;
     await expect(plane.explain(ali, event.id)).rejects.toThrow(ExplainDeniedError);
-    await expect(plane.explain(ali, event.id)).rejects.toThrow(/made by another actor/);
+    await expect(plane.explain(ali, event.id)).rejects.toThrow(/names no read event of yours/);
     expect(plane.events()).toHaveLength(before);
   });
 });

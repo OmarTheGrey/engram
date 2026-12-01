@@ -306,7 +306,6 @@ export const ErrorResponse = z.strictObject({
     code: z.enum([
       "bad_request",
       "invalid_call",
-      "explain_denied",
       "not_found",
       "unsupported_media_type",
       "payload_too_large",

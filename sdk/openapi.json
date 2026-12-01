@@ -63,7 +63,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -73,7 +73,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -177,7 +177,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -187,7 +187,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -281,7 +281,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -291,7 +291,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -395,7 +395,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -405,7 +405,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -499,7 +499,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -509,7 +509,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -554,7 +554,7 @@
     "/api/v1/explain/{readId}": {
       "post": {
         "operationId": "explain",
-        "summary": "The explanations a read recorded and the counts its event's reason records, for the actor who made it only (decision D5).",
+        "summary": "The explanations a read recorded and the counts its event's reason records, for the actor who made it only (decision D5); another actor's read answers 404 as an id no read holds (card RD2).",
         "security": [
           {},
           {
@@ -613,7 +613,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -623,7 +623,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -717,7 +717,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -727,7 +727,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -821,7 +821,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -831,7 +831,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -935,7 +935,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -945,7 +945,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1049,7 +1049,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1059,7 +1059,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1153,7 +1153,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1163,7 +1163,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1257,7 +1257,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1267,7 +1267,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1361,7 +1361,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1371,7 +1371,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1465,7 +1465,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1475,7 +1475,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1549,7 +1549,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1559,7 +1559,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1633,7 +1633,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1643,7 +1643,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1737,7 +1737,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1747,7 +1747,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1841,7 +1841,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1851,7 +1851,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1955,7 +1955,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1965,7 +1965,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2069,7 +2069,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2079,7 +2079,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2153,7 +2153,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2163,7 +2163,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2201,7 +2201,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2211,7 +2211,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -6096,7 +6096,6 @@
                 "enum": [
                   "bad_request",
                   "invalid_call",
-                  "explain_denied",
                   "not_found",
                   "unsupported_media_type",
                   "payload_too_large",

@@ -498,7 +498,8 @@ export interface Plane {
   recordBypass(actor: Actor, bypass: Bypass, at: string): Promise<MemoryEvent>;
   /**
    * The explanations recorded for a read, for the actor who made it only;
-   * another actor is refused with ExplainDeniedError (decision D5).
+   * another actor is refused with ExplainDeniedError (decision D5), which
+   * answers as an unknown read id does, UnknownReadError (card RD2).
    */
   explain(actor: Actor, readId: ReadId): Promise<Explanation[]>;
   /**

@@ -11,6 +11,7 @@
 // Counterexample style: dana writes into her person scope and is offboarded
 // by hr; sam holds an item of his own; mallory is a member of nothing else.
 import { describe, expect, test } from "vitest";
+import { UnknownReadError } from "../../src/actor.ts";
 import { type Actor, offboard } from "../../src/plane.ts";
 import type { MemoryEvent } from "../../src/schema.ts";
 import { fresh, id, item, testPolicy } from "../unit/plane/helpers.ts";
@@ -70,5 +71,31 @@ describe("RD2: a write under an erased id tells a non-member no more than a held
     const r = await w.plane.write(hr, own(hr, 1), LATER);
     expect(r.event).toMatchObject({ decision: "deny", policy_id: "engram/write/erased" });
     expect(r.event.reason).toMatch(/erased with person:dana at an offboarding/);
+  });
+});
+
+describe("RD2: explain answers another actor's read as an unknown read id", () => {
+  test("mallory asking about sam's read and about an id no read holds gets one error, word for word but for the id", async () => {
+    const w = await world();
+    const samRead = await w.plane.read(sam, { at: LATER });
+    const unknown = id(424242);
+    const errorOf = async (readId: string) => {
+      try {
+        await w.plane.explain(mallory, readId);
+      } catch (e) {
+        return e as Error;
+      }
+      throw new Error(`explain of ${readId} was answered`);
+    };
+    const another = await errorOf(samRead.event.id);
+    const none = await errorOf(unknown);
+    expect(another).toBeInstanceOf(UnknownReadError);
+    expect(none).toBeInstanceOf(UnknownReadError);
+    expect(another.name).toBe(none.name);
+    expect(another.message.replaceAll(samRead.event.id, "<asked>")).toBe(
+      none.message.replaceAll(unknown, "<asked>"),
+    );
+    // Its reader is still answered.
+    expect(await w.plane.explain(sam, samRead.event.id)).toEqual(samRead.explanations);
   });
 });

@@ -94,7 +94,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The explanations a read recorded and the counts its event's reason records, for the actor who made it only (decision D5). */
+        /** The explanations a read recorded and the counts its event's reason records, for the actor who made it only (decision D5); another actor's read answers 404 as an id no read holds (card RD2). */
         post: operations["explain"];
         delete?: never;
         options?: never;
@@ -1217,7 +1217,7 @@ export interface components {
         ErrorResponse: {
             error: {
                 /** @enum {string} */
-                code: "bad_request" | "invalid_call" | "explain_denied" | "not_found" | "unsupported_media_type" | "payload_too_large" | "forbidden_host" | "forbidden_origin" | "unauthorized" | "forbidden_actor" | "not_implemented" | "no_store" | "internal";
+                code: "bad_request" | "invalid_call" | "not_found" | "unsupported_media_type" | "payload_too_large" | "forbidden_host" | "forbidden_origin" | "unauthorized" | "forbidden_actor" | "not_implemented" | "no_store" | "internal";
                 message: string;
                 card?: string;
             };
@@ -1271,7 +1271,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1280,7 +1280,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description no such route, or the read id names no read event */
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1367,7 +1367,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1376,7 +1376,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description no such route, or the read id names no read event */
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1454,7 +1454,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1463,7 +1463,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description no such route, or the read id names no read event */
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1543,7 +1543,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1552,7 +1552,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description no such route, or the read id names no read event */
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1630,7 +1630,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1639,7 +1639,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description no such route, or the read id names no read event */
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1719,7 +1719,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1728,7 +1728,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description no such route, or the read id names no read event */
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1806,7 +1806,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1815,7 +1815,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description no such route, or the read id names no read event */
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1893,7 +1893,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1902,7 +1902,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description no such route, or the read id names no read event */
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -1989,7 +1989,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1998,7 +1998,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description no such route, or the read id names no read event */
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2085,7 +2085,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2094,7 +2094,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description no such route, or the read id names no read event */
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2172,7 +2172,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2181,7 +2181,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description no such route, or the read id names no read event */
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2259,7 +2259,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2268,7 +2268,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description no such route, or the read id names no read event */
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2346,7 +2346,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2355,7 +2355,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description no such route, or the read id names no read event */
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2433,7 +2433,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2442,7 +2442,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description no such route, or the read id names no read event */
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2507,7 +2507,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2516,7 +2516,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description no such route, or the read id names no read event */
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2576,7 +2576,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2585,7 +2585,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description no such route, or the read id names no read event */
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2663,7 +2663,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2672,7 +2672,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description no such route, or the read id names no read event */
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2750,7 +2750,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2759,7 +2759,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description no such route, or the read id names no read event */
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2846,7 +2846,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2855,7 +2855,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description no such route, or the read id names no read event */
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -2942,7 +2942,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2951,7 +2951,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description no such route, or the read id names no read event */
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3016,7 +3016,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3025,7 +3025,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description no such route, or the read id names no read event */
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
                     [name: string]: unknown;
@@ -3063,7 +3063,7 @@ export interface operations {
                     "application/json": components["schemas"]["HealthResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3072,7 +3072,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description no such route, or the read id names no read event */
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
                 headers: {
                     [name: string]: unknown;

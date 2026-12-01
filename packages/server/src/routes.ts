@@ -187,13 +187,13 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/explain/{readId}",
     summary:
-      "The explanations a read recorded and the counts its event's reason records, for the actor who made it only (decision D5).",
+      "The explanations a read recorded and the counts its event's reason records, for the actor who made it only (decision D5); another actor's read answers 404 as an id no read holds (card RD2).",
     request: C.ExplainRequest,
     response: C.ExplainResponse,
-    errors: [400, 403, 404],
+    errors: [400, 404],
     handler: async ({ workspace, body, params }) => {
       const readId = params.readId ?? "";
-      // Plane.explain refuses an unknown read and another actor's read first.
+      // Plane.explain refuses an unknown read and another actor's read first, alike (card RD2).
       const explanations = await workspace.plane.explain(body.actor, readId);
       const event = eventById(workspace.deps.db, readId);
       return { read_id: readId, explanations, counts: event ? readCounts(event) : null };

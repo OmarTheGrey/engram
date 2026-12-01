@@ -409,7 +409,7 @@ export function logHead(db: PlaneDeps["db"]): string | undefined {
 /**
  * The explanations stored for the read event `readId`, in rank order, for
  * the actor who made that read only (decision D5); another actor is refused
- * with ExplainDeniedError.
+ * with ExplainDeniedError, which answers as UnknownReadError does (card RD2).
  */
 export function storedExplanations(deps: PlaneDeps, actor: Actor, readId: string): Explanation[] {
   const { db } = deps;
