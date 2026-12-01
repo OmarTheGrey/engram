@@ -246,18 +246,20 @@ function fixActor(actor: Actor): Readonly<Actor> {
  * (`credential` true) must name a model-sourced credential of the kit's actor;
  * one under the loopback waiver or in process (`credential` false) believes
  * the source the kit sends, which is model. It fails closed: any other
- * `credential`, such as a server from before E8.8 that leaves it out, is
- * refused. A refusal is EngramCredentialRefused; a failed request is the
+ * `credential`, such as a server from before E8.8 that leaves it out, or a
+ * 2xx whose body is null or empty (review finding KITSRC-2), is refused. A
+ * refusal is EngramCredentialRefused; a failed request (not 2xx) is the
  * client's error or EngramCallError.
  */
 async function checkCredential(client: EngramClient, actor: Readonly<Actor>): Promise<void> {
   const answer = await client.GET("/api/v1/viewer");
-  if (answer.data === undefined) throw callError(answer);
+  if (!answer.response.ok) throw callError(answer);
   // The generated client does not validate answers: only an explicit false is the waiver.
-  const credential = (answer.data as { credential?: unknown }).credential;
+  const body = answer.data as { credential?: unknown; viewer?: Actor | null } | null | undefined;
+  const credential = body?.credential;
   if (credential === false) return;
   if (credential !== true) throw new EngramCredentialRefused("unverified", actor.id);
-  const viewer = answer.data.viewer;
+  const viewer = body?.viewer;
   if (viewer?.source !== "model")
     throw new EngramCredentialRefused("source", actor.id, viewer?.source, viewer?.id);
   if (viewer.id !== actor.id)

@@ -337,6 +337,17 @@ describe("a kit on a server that answers for a credential (card KITSRC)", () => 
     expect([...asked, ...truthy.asked]).toEqual(["GET /api/v1/viewer", "GET /api/v1/viewer"]);
   });
 
+  test("a null or empty /viewer body is refused as unverified, not a raw error (review KITSRC-2)", async () => {
+    for (const answer of [
+      () => json(null),
+      () => new Response("", { status: 200, headers: { "content-type": "application/json" } }),
+    ]) {
+      const { kit, asked } = stubbed(answer);
+      expect((await refusal(kit.recall("x"))).refusal).toBe("unverified");
+      expect(asked).toEqual(["GET /api/v1/viewer"]);
+    }
+  });
+
   test("a credential the server answers for with no viewer is refused on its source", async () => {
     const { kit } = stubbed(() => json({ viewer: null, credential: true }));
     const error = await refusal(kit.recall("x"));
