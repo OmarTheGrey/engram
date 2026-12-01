@@ -163,7 +163,8 @@ describe("Read and explain (8.5, 8.6)", () => {
     await h.press(CTRL_S);
     const text = await h.text();
     expect(text).toContain("✗ refused   exit 1");
-    expect(text).toContain("only its reader may explain it");
+    // As for an id no read holds (card RD2).
+    expect(text).toMatch(/names no read\s+event/);
     await h.quit();
   });
 });

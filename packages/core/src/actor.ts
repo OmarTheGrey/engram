@@ -62,12 +62,13 @@ export function checkCall(actor: unknown, at: unknown, method: string): void {
  * `explain` called with an id that names no read event the actor made; a
  * surface reports it as not found. The message is one for an id no read
  * holds and for another actor's read (card RD2), so it tells the asker
- * nothing about which.
+ * nothing about which; it is the message an unknown id had before, so the
+ * tool text a model reads for a mistyped id is unchanged (review RD2-7).
  */
 export class UnknownReadError extends Error {
   readonly readId: string;
   constructor(readId: string) {
-    super(`explain: ${readId} names no read event of yours (only its reader may explain it)`);
+    super(`explain: ${readId} names no read event`);
     this.name = "UnknownReadError";
     this.readId = readId;
   }

@@ -77,9 +77,7 @@ describe("error statuses", () => {
     });
     expect(response.status).toBe(404);
     expect(error?.error.code).toBe("not_found");
-    expect(error?.error.message).toBe(
-      `explain: ${readId} names no read event of yours (only its reader may explain it)`,
-    );
+    expect(error?.error.message).toBe(`explain: ${readId} names no read event`);
   });
 
   it("404 for a read id that names no read, and for an unknown route", async () => {
