@@ -21,7 +21,8 @@ export interface JudgeSettings {
   model: string;
   /** From the config; part of the cache key (AGENTS.md rule 6). */
   seed: number;
-  temperature: number;
+  /** Absent, the request sends none: a judge model that takes no temperature (card PC2). */
+  temperature?: number;
   maxTokens: number;
 }
 
@@ -29,7 +30,7 @@ export const judgeRequest = (prompt: string, s: JudgeSettings): ModelRequest => 
   model: s.model,
   messages: [{ role: "user", content: prompt }],
   seed: s.seed,
-  temperature: s.temperature,
+  ...(s.temperature === undefined ? {} : { temperature: s.temperature }),
   maxTokens: s.maxTokens,
 });
 

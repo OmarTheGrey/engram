@@ -60,8 +60,10 @@ def per_million(value: Any) -> float | None:
 # -- inputs -----------------------------------------------------------------
 
 
-def load_catalogue(path: Path) -> dict[str, dict[str, Any]]:
-    """pi-ai's OpenRouter catalogue by model id: its API, reasoning, off mapping and cost."""
+def load_catalogue(path: Path, custom: Path | None = None) -> dict[str, dict[str, Any]]:
+    """pi-ai's OpenRouter catalogue by model id: its API, reasoning, off mapping and cost; then
+    each model of the runner's custom-models.json the catalogue lacks, as the runner resolves it
+    (packages/runner/src/model/custom.ts: its template's API and reasoning, its own price)."""
     data = json.loads(path.read_text(encoding="utf-8"))
     out: dict[str, dict[str, Any]] = {}
     for group in data.values():
@@ -81,9 +83,30 @@ def load_catalogue(path: Path) -> dict[str, dict[str, Any]]:
                     and levels["off"] is None,
                     "input": float(model["cost"]["input"]),
                     "output": float(model["cost"]["output"]),
+                    "source": "pi-ai 1.3.0",
                 },
             )
+    if custom is not None:
+        for model in json.loads(custom.read_text(encoding="utf-8"))["models"]:
+            template = out.get(model["template"])
+            if model["provider"] != "openrouter" or model["id"] in out or template is None:
+                continue
+            out[model["id"]] = {
+                "api": template["api"],
+                "reasoning": template["reasoning"],
+                "off_null": model["thinkingLevelMap"].get("off", "") is None,
+                "input": float(model["cost"]["input"]),
+                "output": float(model["cost"]["output"]),
+                "source": "custom-models.json",
+            }
     return out
+
+
+def rule_catalogue(config: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """The catalogue the config's rule names: pi-ai's, and the runner's custom models."""
+    spec = config["rule"]["catalogue"]
+    custom = spec.get("custom")
+    return load_catalogue(REPO / spec["path"], None if custom is None else REPO / custom)
 
 
 def listing_block(fetched: str) -> dict[str, Any]:
@@ -257,7 +280,12 @@ def make_entry(
         "rate_limit": None,
         "catalogue": None
         if cat is None
-        else {"api": cat["api"], "input": cat["input"], "output": cat["output"]},
+        else {
+            "api": cat["api"],
+            "input": cat["input"],
+            "output": cat["output"],
+            "source": cat["source"],
+        },
         "ratio": r,
         "ratio_reason": why,
     }
@@ -555,7 +583,7 @@ def main(argv: list[str] | None = None) -> int:
             parser.error("the config has no listing block: give --fetched")
         config["listing"] = {"fetched": args.fetched}
     r6 = load_config(REPO / LISTING_ROOT.rsplit("/", 1)[0] / "openrouter-endpoints.json")
-    catalogue = load_catalogue(REPO / config["rule"]["catalogue"]["path"])
+    catalogue = rule_catalogue(config)
     floor = min_context(config["rule"]["free"]["min_context"]["reasoning_high"])
     if floor != config["rule"]["free"]["min_context"]["value"]:
         print(f"min_context: the cost rows give {floor}", file=sys.stderr)

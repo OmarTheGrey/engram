@@ -22,7 +22,7 @@ from scripts.results_io import REPO, load_config, sha256_file
 CONFIG_PATH = REPO / "research" / "configs" / "pilot-roster.json"
 CONFIG = load_config(CONFIG_PATH)
 R6 = load_config(REPO / "research" / "configs" / "openrouter-endpoints.json")
-CATALOGUE = pr.load_catalogue(REPO / CONFIG["rule"]["catalogue"]["path"])
+CATALOGUE = pr.rule_catalogue(CONFIG)
 
 # Card R6's pins, which this card must not move.
 R6_PINS = {
@@ -290,6 +290,7 @@ def synthetic(
             "off_null": False,
             "input": 0.0,
             "output": 0.0,
+            "source": "pi-ai 1.3.0",
         }
     return models, endpoints, catalogue
 
