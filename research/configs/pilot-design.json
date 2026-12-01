@@ -49,10 +49,11 @@
       "sha256": "d6f21ea9d60a0d56f34a05b609c79c88a451d2ae03597821ea3d5a9678c3a442"
     },
     "tau2-airline-split": {
-      "path": ".engram/upstream/tau2-bench/data/tau2/domains/airline/split_tasks.json",
+      "path": ".engram/upstream/tau2-split-fc0055dc/airline/split_tasks.json",
       "url": "https://raw.githubusercontent.com/sierra-research/tau2-bench/fc0055dc4e0a316c3f83133267fbd6faaa770992/data/tau2/domains/airline/split_tasks.json",
-      "sha256": "8249d7af4c654a48e5fa776993c3416c3b68c7213a26d00ec89e976c28363e97",
-      "fetch": true
+      "sha256": "b22ced4d9a9850ac9aea31c53bdcb6d6009058140bd9acc7db37c1d36222ba8b",
+      "fetch": true,
+      "bytes": "the file as the pinned commit holds it (its git blob, LF line endings), which is what the URL serves; 8249d7af..., the hash first pinned here and H5P's prefix, is a Windows checkout's copy with core.autocrlf true (CRLF), the same JSON. The path is a folder of its own, never inside a git checkout of tau2-bench, whose working copy may be converted (docs/log/2026-12-01-pc3b-finding-tau2-split-line-endings.md)"
     }
   },
   "pilots": {

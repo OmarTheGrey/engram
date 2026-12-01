@@ -14,6 +14,7 @@ names only roster models.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import random
 from collections import Counter
@@ -466,6 +467,37 @@ def test_the_caps_are_running_totals_in_run_order_rounded_up() -> None:
         pd.cumulative_caps({"H1": 200.0, "H2": 60.0}, ["H1", "H2"], 250.0)
     with pytest.raises(pd.DesignRefused):
         pd.cumulative_caps({"H1": 1.0, "H2": 1.0}, ["H1"], 250.0)
+
+
+def test_the_pinned_split_refuses_a_copy_with_other_line_endings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The pin is the file as its commit holds it; a checkout's CRLF copy is the same JSON
+    # but other bytes, and is refused, never accepted beside it.
+    lf = b'{\n  "train": ["0"],\n  "test": ["1"]\n}\n'
+    spec = {
+        "path": "split/split_tasks.json",
+        "url": "https://example.invalid/unused",
+        "sha256": hashlib.sha256(lf).hexdigest(),
+        "fetch": False,
+    }
+    monkeypatch.setattr(pd, "REPO", tmp_path)
+    target = tmp_path / "split" / "split_tasks.json"
+    target.parent.mkdir()
+    target.write_bytes(lf.replace(b"\n", b"\r\n"))
+    with pytest.raises(ValueError, match="sha256"):
+        pd.pinned_url_file(spec)
+    target.write_bytes(lf)
+    assert pd.pinned_url_file(spec) == target
+
+
+def test_the_tau2_split_is_pinned_as_its_commit_holds_it_apart_from_any_checkout() -> None:
+    spec = CONFIG["data"]["tau2-airline-split"]
+    # The git blob at fc0055dc, LF, what raw.githubusercontent.com serves; not a Windows
+    # checkout's CRLF copy (8249d7af...), which the first pin named.
+    assert spec["sha256"] == "b22ced4d9a9850ac9aea31c53bdcb6d6009058140bd9acc7db37c1d36222ba8b"
+    assert "fc0055dc4e0a316c3f83133267fbd6faaa770992" in spec["url"]
+    assert not spec["path"].startswith(".engram/upstream/tau2-bench/")
 
 
 def test_the_split_must_sum_to_the_ceiling() -> None:
