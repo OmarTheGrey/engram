@@ -59,6 +59,8 @@ export {
   type RevalidationResult,
 } from "./plane/revalidate.ts";
 export * from "./plane.ts";
+export * from "./policy/cases.ts";
+export * from "./policy/diff.ts";
 export * from "./policy/evaluate.ts";
 export * from "./policy/grants.ts";
 export * from "./policy/load.ts";

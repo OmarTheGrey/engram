@@ -1,0 +1,98 @@
+# Starter suite: the permissive preset (card E2.20), its stance as cases.
+#   engram policy test packages/core/policies/tests/permissive.yaml
+# Permissive: no class forbidden and no review anywhere, low floors, no ttl
+# on episodic records; model content still stays in the person scope.
+# A write case is judged by the write gate after the provenance the plane
+# sets from the actor's source; a read case by the read filter. The actors
+# and items are those of every starter suite, so the suites read side by side.
+suite: preset.permissive starter suite
+policy: permissive
+at: 2026-06-01T00:00:00Z
+actors:
+  omar: {id: person:omar, level: person, memberships: [person:omar, role:lead, team:platform, org], source: user}
+  agent: {id: agent:pi, level: person, memberships: [person:omar, role:lead, team:platform], source: model}
+  compactor: {id: agent:compactor, level: person, memberships: [person:omar], source: compaction}
+  tool: {id: agent:tool, level: team, memberships: [person:omar, team:platform, org], source: tool}
+  sara: {id: person:sara, level: person, memberships: [person:sara, team:platform, org], source: user}
+  as-role: {id: person:omar, level: role, memberships: [person:omar, role:lead, team:platform, org]}
+  as-team: {id: person:omar, level: team, memberships: [role:lead, team:platform, org]}
+  as-org: {id: person:omar, level: org, memberships: [role:lead, team:platform, org]}
+item:
+  owner: person:omar
+  confidence: 0.9
+  valid_from: 2026-01-01T00:00:00Z
+items:
+  note: {scope: person:omar, class: semantic, content: prefers tabs over spaces}
+  diary: {scope: person:omar, class: episodic, content: debugged the deploy with Sara on Tuesday}
+  draft: {scope: person:omar, class: semantic, content: a draft not yet promoted, status: candidate}
+  shared: {scope: person:omar, class: semantic, content: on call next week, grants: [{to: person:sara, class: semantic, mode: read, expires: "2027-01-01T00:00:00Z"}]}
+  lapsed: {scope: person:omar, class: semantic, content: on call last month, grants: [{to: person:sara, class: semantic, mode: read, expires: "2026-03-01T00:00:00Z"}]}
+  long-grant: {scope: person:omar, class: semantic, content: shared for two years, grants: [{to: person:sara, class: semantic, mode: read, expires: "2028-01-01T00:00:00Z"}]}
+  role-note: {scope: role:lead, class: semantic, content: the release checklist lives in the wiki}
+  team-note: {scope: team:platform, class: semantic, content: deploys freeze on Fridays}
+  team-diary: {scope: team:platform, class: episodic, content: the Friday deploy failed twice}
+  org-note: {scope: org, class: semantic, content: the office closes at six}
+  org-skill: {scope: org, class: procedural, content: {body: "run make test, then open the pull request", tools: [bash]}}
+cases:
+  # Writes.
+  - name: a person writes to their own scope
+    write: {as: omar, item: note}
+    expect: {decision: allow, status: active, rule: preset.permissive/write/person}
+  - name: a compaction lands in the person scope
+    write: {as: compactor, item: diary}
+    expect: {decision: allow, status: active, rule: preset.permissive/write/person}
+  - name: a note at confidence 0.1 lands in the person scope
+    write: {as: omar, item: note, with: {confidence: 0.1}}
+    expect: {decision: allow, status: active, rule: preset.permissive/write/person}
+  - name: model content does not leave the person scope
+    write: {as: agent, item: team-note}
+    expect: {decision: deny, check: source-not-allowed, rule: preset.permissive/write/team}
+  - name: a role write lands at its floor of 0.2
+    write: {as: omar, item: role-note, with: {confidence: 0.2}}
+    expect: {decision: allow, status: active, rule: preset.permissive/write/role}
+  - name: a team takes episodic records
+    write: {as: omar, item: team-diary}
+    expect: {decision: allow, status: active, rule: preset.permissive/write/team}
+  - name: org writes land without review
+    write: {as: omar, item: org-note}
+    expect: {decision: allow, status: active, rule: preset.permissive/write/org}
+  - name: org takes procedures
+    write: {as: omar, item: org-skill}
+    expect: {decision: allow, status: active, rule: preset.permissive/write/org}
+  - name: an org note below the org floor of 0.5 is denied
+    write: {as: omar, item: org-note, with: {confidence: 0.4}}
+    expect: {decision: deny, check: below-floor, rule: preset.permissive/write/org}
+  - name: only a member writes to a scope
+    write: {as: sara, item: note}
+    expect: {decision: deny, rule: engram/write/membership}
+  # Reads.
+  - name: a person reads their own note
+    read: {as: omar, item: note}
+    expect: {decision: allow, check: scope, rule: preset.permissive/read/person}
+  - name: another person does not read it
+    read: {as: sara, item: note}
+    expect: {decision: deny, check: excluded, rule: preset.permissive/read/person}
+  - name: a live grant lets them read it
+    read: {as: sara, item: shared}
+    expect: {decision: allow, check: grant, rule: preset.permissive/read/grants}
+  - name: an expired grant does not
+    read: {as: sara, item: lapsed}
+    expect: {decision: deny, check: excluded, rule: preset.permissive/read/person}
+  - name: a role context reads its holder's person scope
+    read: {as: as-role, item: note}
+    expect: {decision: allow, rule: preset.permissive/read/role}
+  - name: a team context reads a role
+    read: {as: as-team, item: role-note}
+    expect: {decision: allow, rule: preset.permissive/read/team}
+  - name: an org context reads a role
+    read: {as: as-org, item: role-note}
+    expect: {decision: allow, rule: preset.permissive/read/org}
+  - name: an org context never reads a person scope
+    read: {as: as-org, item: note}
+    expect: {decision: deny, check: excluded, rule: preset.permissive/read/org}
+  - name: an episodic record has no ttl
+    read: {as: omar, item: diary}
+    expect: {decision: allow, check: scope, rule: preset.permissive/read/person}
+  - name: a candidate is not read until promoted
+    read: {as: omar, item: draft}
+    expect: {decision: deny, check: not-active, rule: engram/read/status}

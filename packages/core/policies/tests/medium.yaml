@@ -1,0 +1,103 @@
+# Starter suite: the medium preset (card E2.20), its stance as cases.
+#   engram policy test packages/core/policies/tests/medium.yaml
+# A write case is judged by the write gate after the provenance the plane
+# sets from the actor's source; a read case by the read filter. Each names
+# the decision it expects and the rule that decides it. The actors and items
+# are the same in every starter suite, so the suites read side by side.
+suite: preset.medium starter suite
+policy: medium
+at: 2026-06-01T00:00:00Z
+actors:
+  omar: {id: person:omar, level: person, memberships: [person:omar, role:lead, team:platform, org], source: user}
+  agent: {id: agent:pi, level: person, memberships: [person:omar, role:lead, team:platform], source: model}
+  compactor: {id: agent:compactor, level: person, memberships: [person:omar], source: compaction}
+  tool: {id: agent:tool, level: team, memberships: [person:omar, team:platform, org], source: tool}
+  sara: {id: person:sara, level: person, memberships: [person:sara, team:platform, org], source: user}
+  as-role: {id: person:omar, level: role, memberships: [person:omar, role:lead, team:platform, org]}
+  as-team: {id: person:omar, level: team, memberships: [role:lead, team:platform, org]}
+  as-org: {id: person:omar, level: org, memberships: [role:lead, team:platform, org]}
+item:
+  owner: person:omar
+  confidence: 0.9
+  valid_from: 2026-01-01T00:00:00Z
+items:
+  note: {scope: person:omar, class: semantic, content: prefers tabs over spaces}
+  diary: {scope: person:omar, class: episodic, content: debugged the deploy with Sara on Tuesday}
+  draft: {scope: person:omar, class: semantic, content: a draft not yet promoted, status: candidate}
+  shared: {scope: person:omar, class: semantic, content: on call next week, grants: [{to: person:sara, class: semantic, mode: read, expires: "2027-01-01T00:00:00Z"}]}
+  lapsed: {scope: person:omar, class: semantic, content: on call last month, grants: [{to: person:sara, class: semantic, mode: read, expires: "2026-03-01T00:00:00Z"}]}
+  long-grant: {scope: person:omar, class: semantic, content: shared for two years, grants: [{to: person:sara, class: semantic, mode: read, expires: "2028-01-01T00:00:00Z"}]}
+  role-note: {scope: role:lead, class: semantic, content: the release checklist lives in the wiki}
+  team-note: {scope: team:platform, class: semantic, content: deploys freeze on Fridays}
+  team-diary: {scope: team:platform, class: episodic, content: the Friday deploy failed twice}
+  org-note: {scope: org, class: semantic, content: the office closes at six}
+  org-skill: {scope: org, class: procedural, content: {body: "run make test, then open the pull request", tools: [bash]}}
+cases:
+  # Writes.
+  - name: a person writes to their own scope
+    write: {as: omar, item: note}
+    expect: {decision: allow, status: active, rule: preset.medium/write/person}
+  - name: the agent writes model content to the person scope
+    write: {as: agent, item: note}
+    expect: {decision: allow, status: active, rule: preset.medium/write/person}
+  - name: a compaction lands in the person scope too
+    write: {as: compactor, item: diary}
+    expect: {decision: allow, status: active, rule: preset.medium/write/person}
+  - name: model content does not leave the person scope
+    write: {as: agent, item: team-note}
+    expect: {decision: deny, check: source-not-allowed, rule: preset.medium/write/team}
+  - name: a role takes knowledge from a person
+    write: {as: omar, item: role-note}
+    expect: {decision: allow, status: active, rule: preset.medium/write/role}
+  - name: a team takes no episodic records
+    write: {as: omar, item: team-diary}
+    expect: {decision: deny, check: forbidden-class, rule: preset.medium/write/team}
+  - name: a team note below the team floor of 0.6 is denied
+    write: {as: omar, item: team-note, with: {confidence: 0.5}}
+    expect: {decision: deny, check: below-floor, rule: preset.medium/write/team}
+  - name: a tool writes to the team
+    write: {as: tool, item: team-note}
+    expect: {decision: allow, status: active, rule: preset.medium/write/team}
+  - name: org writes are held for review
+    write: {as: omar, item: org-note}
+    expect: {decision: allow, status: candidate, check: review, rule: preset.medium/write/org}
+  - name: only a member writes to a scope
+    write: {as: sara, item: note}
+    expect: {decision: deny, rule: engram/write/membership}
+  - name: a grant needs no cap under medium
+    write: {as: omar, item: long-grant}
+    expect: {decision: allow, status: active, rule: preset.medium/write/person}
+  # Reads.
+  - name: a person reads their own note
+    read: {as: omar, item: note}
+    expect: {decision: allow, check: scope, rule: preset.medium/read/person}
+  - name: another person does not read it
+    read: {as: sara, item: note}
+    expect: {decision: deny, check: excluded, rule: preset.medium/read/person}
+  - name: a live grant lets them read it
+    read: {as: sara, item: shared}
+    expect: {decision: allow, check: grant, rule: preset.medium/read/grants}
+  - name: an expired grant does not
+    read: {as: sara, item: lapsed}
+    expect: {decision: deny, check: excluded, rule: preset.medium/read/person}
+  - name: a role context reads its holder's person scope
+    read: {as: as-role, item: note}
+    expect: {decision: allow, rule: preset.medium/read/role}
+  - name: a team context never reads a person scope
+    read: {as: as-team, item: note}
+    expect: {decision: deny, check: excluded, rule: preset.medium/read/team}
+  - name: a team context reads the team
+    read: {as: as-team, item: team-note}
+    expect: {decision: allow, rule: preset.medium/read/team}
+  - name: an org context reads the team
+    read: {as: as-org, item: team-note}
+    expect: {decision: allow, rule: preset.medium/read/org}
+  - name: an org context does not read a role
+    read: {as: as-org, item: role-note}
+    expect: {decision: deny, check: excluded, rule: preset.medium/read/org}
+  - name: an episodic record past its 90 days is not read
+    read: {as: omar, item: diary}
+    expect: {decision: deny, check: expired, rule: engram/read/ttl}
+  - name: a candidate is not read until promoted
+    read: {as: omar, item: draft}
+    expect: {decision: deny, check: not-active, rule: engram/read/status}
