@@ -81,6 +81,9 @@ const SCREENS: Record<
   // Results from fixed fixture content, so a preset or HELP change elsewhere does not move them (review M16).
   result: { given: USABLE, keys: async (h) => show(h, ALLOWED) },
   denied: { given: USABLE, keys: async (h) => show(h, DENIED) },
+  // Card E2.20: a policy test's and a policy diff's answers, in the result screen.
+  "policy-test": { given: USABLE, keys: async (h) => show(h, POLICY_TEST, "policy test") },
+  "policy-diff": { given: USABLE, keys: async (h) => show(h, POLICY_DIFF, "policy diff") },
 };
 
 /** A write's answer as the CLI prints it, fixed here: the frames pin the TUI's drawing, not a preset's words. */
@@ -112,8 +115,40 @@ const DENIED = writeResult(
   "a fixture rule refuses it: the writer is not a member of team:lantern",
 );
 
-async function show(h: Harness, r: RunResult) {
-  h.app.push(new ResultScreen(command("write") as never, r, {}));
+/** Card E2.20's answers as the CLI prints them, fixed here as the write's are. */
+const POLICY_TEST: RunResult = {
+  argv: ["policy", "test", "suite.yaml", "--policy", "strict"],
+  code: 1,
+  out: [
+    "engram policy test: fixture suite against fixture.policy v1: 1 of 2 cases passed",
+    "  ok    write a person writes to their own scope",
+    "  FAIL  write a compaction lands in the person scope",
+    "        expected allow, got deny",
+    "        the write gate: deny by fixture.policy/write/person (check source-not-allowed): source compaction is not allowed in person scope",
+    "        provenance: provenance set by the plane: source compaction, actor agent:compactor",
+    "",
+  ].join("\n"),
+  err: "",
+  calls: [{ method: "POST", path: "/api/v1/policy/test", status: 200, body: { failed: 1 } }],
+};
+const POLICY_DIFF: RunResult = {
+  argv: ["policy", "diff", "--candidate", "candidate.yaml"],
+  code: 1,
+  out: [
+    "engram policy diff: fixture.candidate v1 against fixture.policy v1: 2 changes",
+    "  ~ write.org.requires_review: true -> false",
+    '  + grants: {"expiry_cap":"on"}',
+    "widens the ceiling fixture.policy v1 in 1 place:",
+    "  write.org.requires_review: the ceiling holds every org write for review; the candidate lands it active",
+    "    ceiling true, candidate false",
+    "",
+  ].join("\n"),
+  err: "",
+  calls: [{ method: "POST", path: "/api/v1/policy/diff", status: 200, body: { within: false } }],
+};
+
+async function show(h: Harness, r: RunResult, name = "write") {
+  h.app.push(new ResultScreen(command(name) as never, r, {}));
   await h.frame();
 }
 

@@ -1,0 +1,5 @@
+{
+  "name": "pilot-h4",
+  "kind": "pipeline",
+  "suite": ["pilot-h4-muse-spark.json", "pilot-h4-f1.json", "pilot-h4-f2.json"]
+}

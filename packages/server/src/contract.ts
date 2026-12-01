@@ -9,6 +9,10 @@ import {
   ActorShape,
   BUNDLE_FORMAT,
   BUNDLE_VERSION,
+  CaseExpect,
+  CaseReport,
+  CaseResult,
+  CaseSuite,
   CONTRACTS,
   Explanation,
   Grant,
@@ -17,6 +21,8 @@ import {
   MemoryEvent,
   MemoryItem,
   Policy,
+  PolicyChange,
+  PolicyDiff,
   ReadCounts,
   ReaderEntry,
   SCHEMA_VERSION,
@@ -25,6 +31,7 @@ import {
   SupersessionProposal,
   Timestamp,
   WhoCanReadAnswer,
+  Widening,
   Workload,
 } from "@engram/core";
 import { z } from "zod";
@@ -319,6 +326,23 @@ export const SimulateRequest = z.strictObject({
       "The candidate policy; the workspace's own policy when absent. The baseline is always the workspace's.",
   }),
 });
+/** Core's policy-as-code shapes (card E2.20), under their own component names. */
+export { CaseExpect, CaseReport, CaseResult, CaseSuite, PolicyChange, PolicyDiff, Widening };
+
+export const PolicyTestRequest = z.strictObject({
+  suite: CaseSuite,
+  policy: Policy.optional().meta({
+    description:
+      "The policy the cases run against; the workspace's own policy when absent. Run at the decision level: the write gate and the read filter, no log or store.",
+  }),
+});
+export const PolicyDiffRequest = z.strictObject({
+  candidate: Policy,
+  ceiling: Policy.optional().meta({
+    description:
+      "The ceiling the candidate must stay within; the workspace's own policy, the baseline, when absent.",
+  }),
+});
 export const DistillRequest = z.strictObject({
   sessions: z.array(z.record(z.string(), JsonValue)),
   method: z.strictObject({ id: z.literal("awm"), model: z.string(), seed: z.int() }),
@@ -450,6 +474,15 @@ export const COMPONENTS = {
   Workload,
   SimulateRequest,
   SimReport,
+  CaseExpect,
+  CaseSuite,
+  CaseResult,
+  CaseReport,
+  PolicyTestRequest,
+  PolicyChange,
+  Widening,
+  PolicyDiff,
+  PolicyDiffRequest,
   DistillRequest,
   OpenReport,
   BypassRequest,

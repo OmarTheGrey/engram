@@ -48,10 +48,12 @@ Items 1 to 5 rest on the lead's five answers, quoted in `docs/tasks/lead-decisio
 | X22 | The runner enforces the spend cap (brought forward; no longer waits on `MERGE=4`) | no | X20 (merged) |
 | PC4 | The claims ledger: every thesis claim with its evidence tier | no | none |
 | PC5 | H1's pilot, live from 15 December | yes | PC1, PC2, PC3, PC4, X22; the tag if the lead keeps it |
-| PC6 | H4's pilot: the enforced condition across the roster | yes | PC5, PC2 |
-| PC7 | H2's pilot: usefulness with and without enforcement | yes | PC5, PC3 |
-| PC8 | H3's pilot: model lints on the seeded-fault set | yes | PC5, L10 |
-| PC9 | H5's pilot, and the read-out of all five | yes | PC5 to PC8, H5P's approval |
+| PC6 | H4's pilot: the enforced condition across the roster | yes | PC5 (its live runs ended), PC2 |
+| PC7 | H2's pilot: usefulness with and without enforcement | yes | PC6 (its live runs ended), PC5, PC3 |
+| PC8 | H3's pilot: model lints on the seeded-fault set | yes | PC7 (its live runs ended), L10, the per-call cap check for lint runs |
+| PC9 | H5's pilot, and the read-out of all five | yes | PC8 (its live runs ended), H5P's approval, the H5 harness card |
+
+The live pilots run strictly one after another, H1, H4, H2, H3, H5, each after the previous pilot's live runs end: card PC3 caps each pilot at the running total of the planned estimates in that order, and every cap sums the same ledgers, so a pilot run early or beside another would spend a later pilot's room (card PC3's verification, N-2).
 
 Model-free work that continues beside them: the five open cards of the second absorb plan (E2.16, E9.13, E9.14, E8.8, E2.20), X23 (the request-identity check) and L10 (the contradiction prompt), all carded; and, not yet carded, the follow-ups on existence oracles and on purging store residue, and the README with a recorded demonstration.
 

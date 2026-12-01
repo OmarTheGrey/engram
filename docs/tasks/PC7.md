@@ -17,7 +17,7 @@ Steps:
 
 Files: research/configs/pilot-h2.json, research/scripts/pilot_h2.py, research/tests/test_pilot_h2.py, research/results/pilot-h2.json, research/results/MANIFEST.md, research/configs/results-register.json, research/configs/claims.json, docs/research/, docs/log/
 
-Depends on: PC5 (the harness shown live once), PC3.
+Depends on: PC6 (H4's live runs ended: the pilots run strictly in order H1, H4, H2, H3, H5, since card PC3's caps are cumulative in that order, and H2 run before or beside H4 would spend H4's room), PC5 (the harness shown live once), PC3.
 
 Decision: whether the share allows the permissive preset as a third point; if not, it is named as not run.
 

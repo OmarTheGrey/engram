@@ -287,6 +287,12 @@
       "tier": "shown on scripted models",
       "note": "Session shapes (calls, read turns, output tokens) come from the committed scripted cassettes"
     },
+    "row-pilot-design": {
+      "kind": "row",
+      "paths": ["research/results/h1-pilot-design.json"],
+      "tier": "shown on scripted models",
+      "note": "Card PC3: the pilots' sizes and costs read the session shapes the scripted cassettes measured (through the cost rows) and the roster's prices; the drawn item ids are a seeded rule, not a measurement"
+    },
     "row-label-audit": {
       "kind": "row",
       "paths": ["research/results/h1-label-audit.json"],
@@ -386,6 +392,21 @@
       "paths": ["research/results/h1-audit-report.json"],
       "tier": "measured model-free"
     },
+    "row-policy-cases": {
+      "kind": "row",
+      "paths": ["research/results/h1-policy-cases.json"],
+      "tier": "measured model-free"
+    },
+    "ceiling-property": {
+      "kind": "test",
+      "paths": [
+        "packages/core/test/property/ceiling.test.ts",
+        "packages/core/test/property/cases-plane.test.ts",
+        "packages/core/test/unit/policy/cases.test.ts"
+      ],
+      "tier": "measured model-free",
+      "note": "Samples generated policies and requests, one dimension of the ceiling at a time, against the plane's own deciders; not exhaustive"
+    },
     "row-consent-gate": {
       "kind": "row",
       "paths": ["research/results/h1-consent-gate.json"],
@@ -402,6 +423,12 @@
       "paths": ["research/results/h3-erasure-residue-shred.json"],
       "tier": "shown on scripted models",
       "note": "Card E9.13: card X19's run under erasure.mode shred; the summaries are replayed from the same cassettes (fixtures/cassettes/x19-erasure-residue), so the strict tier is scripted, though the scan and the seal call no model"
+    },
+    "row-request-identity": {
+      "kind": "row",
+      "paths": ["research/results/h4-request-identity.json"],
+      "tier": "shown on scripted models",
+      "note": "Each session is a pi SDK session driven end to end by a scripted model replayed from cassettes (fixtures/cassettes/h4-request-identity): the memory_write content that lands in every store and the memory_read query that selects what reaches the request both come from the script, so the strict tier is scripted (PC4's rule, as for row-erasure-residue), though the comparison itself calls no model"
     }
   },
   "claims": [
@@ -710,6 +737,20 @@
       "limits": "The full-size programme is the design of a confirmatory study this thesis does not run (ADR 0054)."
     },
     {
+      "id": "pilot-design",
+      "claim": "Each pilot's seeded subsample and size are fixed by a script before any live call, and the planned pilots together are estimated to cost under the 250-dollar ceiling.",
+      "tier": "shown on scripted models",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["row-pilot-design"],
+      "sources": [
+        "docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md",
+        "docs/tasks/PC3.md"
+      ],
+      "wording": "Estimated with no live call: the drawn items are committed, and the cost is an estimate from scripted session shapes and the roster's prices, not a bill. The runner's cumulative caps bound the session pilots (H1, H4, H2), each paused at the running total of the planned estimates in run order; H3 and H5 run live only once their runners count every call against the cap.",
+      "limits": "The high estimate is not a bound: it assumes M1 honours reasoning off at wafer/us and H5's simulator is sent effort none, and the row gives the total without each (sensitivities). H3 needs card PC8's per-call cap check and H5 the harness card before either runs live; H5 is funded from H1's share (the lead's answer of 2026-12-01) and stays conditional on card H5P."
+    },
+    {
       "id": "power",
       "claim": "H4's registered equivalence test has the power its table states at the sizes it commits, and each size holds its level at every Holm threshold.",
       "tier": "measured model-free",
@@ -865,14 +906,14 @@
     },
     {
       "id": "h4-stores",
-      "claim": "The requests a model receives are the same on every store, so governance does not depend on the store.",
-      "tier": "not shown",
+      "claim": "The requests a model receives do not depend on the store: under C5 the plane reads only its projection, and under C2 to C4 core ranks what each store lists, which the four adapters return identically on the reads measured.",
+      "tier": "shown on scripted models",
       "behaviour": false,
       "hypothesis": "H4",
-      "evidence": [],
+      "evidence": ["row-request-identity"],
       "sources": ["README.md", "docs/research/positioning.md"],
-      "wording": "A design property (ADR 0035): no condition uses a store's own search. The request-identity check that is to measure it (card X23) is not built.",
-      "limits": "Moves to measured model-free when card X23's row lands."
+      "wording": "Shown end to end on a scripted model replayed from cassettes, by card X23's request-identity check (`research/results/h4-request-identity.json`): on three GateMem fixture checkpoints under C2 to C5, seeds 1 to 3 and preset medium, the requests that carry what a store reads back (C2 to C4, after the read) hash the same on files, Mem0, Letta and mcp-memory, and C5's requests never carry the store's read-back. It says nothing about how a real model behaves.",
+      "limits": "Only the requests after a read can depend on a store (the row's store_dependent count); C5's rows and the calls before a read agree by construction, and the seeds do not vary the reads. A fixed script of three calls per session, conditions C2 to C5: C1 opens no store, and C6 and C7 are not built in the runner. A condition that let a store's own search reach the model would reopen ADR 0035 (decision 4). What the provider adds on the wire is not compared."
     },
     {
       "id": "h4-harness",
@@ -962,8 +1003,19 @@
       "hypothesis": "none",
       "evidence": [],
       "sources": ["README.md", "docs/research/positioning.md"],
-      "wording": "Quoted with its hedge, to our knowledge, and as the conjunction of its five conditions, each a claim of its own here; it is no stronger than the weakest, and two (`h4-stores`, `governance-tax-measured`) are not shown.",
+      "wording": "Quoted with its hedge, to our knowledge, and as the conjunction of its five conditions, each a claim of its own here; it is no stronger than the weakest, and one (`governance-tax-measured`) is not shown.",
       "limits": "Priority rests on the literature read in the positioning, which no tier measures."
+    },
+    {
+      "id": "policy-as-code",
+      "claim": "The starter suites of the three presets and the two profiles pass under the policies they document, the case runner decides a write as Plane.checkWrite does, and engram policy diff flags each generated candidate the plane's deciders decide more openly than its ceiling.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["row-policy-cases", "ceiling-property"],
+      "sources": ["docs/research/results.md"],
+      "wording": "Measured with no model: 109 of 109 starter cases pass on the bundled policies (h1-policy-cases), and on the generated policies and requests the property tests draw, the runner agrees with Plane.checkWrite and the ceiling flags every candidate a decider judges more openly.",
+      "limits": "The suites are the card's own, about twenty cases each. The property samples generated policies and requests one dimension at a time over eight deciders; a dimension it does not name is not covered. The ceiling may flag an equivalent rewrite."
     }
   ],
   "phrasings": [
@@ -1014,14 +1066,14 @@
       "pattern": "\\bstore independence (?:is|was|has been|holds) (?:a )?(?:\\w+ly )?(?:proved|proven|guaranteed|assured|by construction)\\b",
       "implies": "proved or model-checked",
       "about": ["h4-stores"],
-      "why": "Store independence is a design property (ADR 0035); the request-identity check, once built, measures it, and a measurement is not a proof."
+      "why": "Store independence is a design property (ADR 0035); the request-identity check (card X23) shows it on a scripted model, and that is not a proof."
     },
     {
       "id": "BP06",
       "pattern": "\\bstore independence (?:is|was|has been) (?:\\w+ly )?(?:shown|measured|demonstrated|established|tested)\\b",
       "implies": "measured model-free",
       "about": ["h4-stores"],
-      "why": "Allowed once card X23's request-identity check lands as a row; until then it is not shown."
+      "why": "Store independence is shown end to end on a scripted model (card X23's row reads cassettes), not measured with no model."
     },
     {
       "id": "BP07",
@@ -1123,7 +1175,7 @@
       "pattern": "\\bthe request-identity check (?:shows|showed|proves|proved|confirms|confirmed)\\b",
       "implies": "measured model-free",
       "about": ["h4-stores"],
-      "why": "The check is not built (card X23)."
+      "why": "The check (card X23) runs pi sessions on a scripted model replayed from cassettes: it shows the requests agree on the sessions it ran, at the scripted tier, not as a measurement with no model."
     },
     {
       "id": "BP15",

@@ -150,13 +150,23 @@ const readers: Record<string, (path: string) => unknown> = {
 };
 const raw = (name: string) =>
   JSON.parse(readFileSync(join(CONFIGS, name), "utf8")) as Record<string, unknown>;
-const experiments = readdirSync(CONFIGS)
+const sessionExperiments = readdirSync(CONFIGS)
   .filter((f) => f.endsWith(".json"))
   .filter((f) => {
     const c = raw(f);
     return c.kind === "experiment" && RUNNER_BENCHMARKS.has(String(c.benchmark));
   })
   .sort();
+// The pilot configs (card PC3, `pilot-` prefix) pin the models of card PC2's roster, read from
+// the 2026-12-01 listing, which this snapshot of 2026-11-26 does not hold; they are checked
+// against the roster below.
+// With them, the smoke run's and B1's pilot copies (pipeline configs, the lead's answer of
+// 2026-12-01, "Both on terra").
+const PILOTS = readdirSync(CONFIGS)
+  .filter((f) => f.startsWith("pilot-") && f.endsWith(".json"))
+  .filter((f) => RUNNER_BENCHMARKS.has(String(raw(f).benchmark)))
+  .sort();
+const experiments = sessionExperiments.filter((f) => !f.startsWith("pilot-"));
 const LIVE = [
   ...new Set([
     "smoke-h1-gatemem.json",
@@ -305,6 +315,42 @@ describe("card R6: every live config pins its answer model and its judge", () =>
     else {
       expect(pin.judge).toEqual(pinOf(judge));
       expectSupports(judge, [JUDGE_ROLE[benchmark] as string]);
+    }
+  });
+});
+
+interface RosterEntry {
+  slot: string;
+  model: string;
+  routing: { order: string[]; allow_fallbacks: boolean; require_parameters: boolean };
+}
+const roster = (
+  JSON.parse(readFileSync(join(CONFIGS, "pilot-roster.json"), "utf8")) as { roster: RosterEntry[] }
+).roster;
+
+describe("card PC3: every pilot config pins its models as card PC2's roster does", () => {
+  test("there are pilot session configs", () => {
+    expect(PILOTS.length).toBeGreaterThan(0);
+  });
+
+  test.each(PILOTS)("%s", (name) => {
+    const config = raw(name);
+    const benchmark = String(config.benchmark);
+    const pin = OpenRouterProvider.parse(config.openrouter_provider);
+    const answer = roster.find((e) => e.model === pin.answer_model);
+    expect(answer, `${name}: its answer model is on the roster`).toBeDefined();
+    // A slot (`prereg/M1`, `roster/<slot>`), or a check's registered model as it names it.
+    expect([
+      answer?.slot === "M1" ? "prereg/M1" : `roster/${answer?.slot as string}`,
+      answer?.model,
+    ]).toContain(config.model);
+    expect(pin.answer).toEqual(answer?.routing);
+    const judge = judgeModel(readers[benchmark]?.(join(CONFIGS, name)) as LiveRunConfig);
+    if (judge === undefined) expect(pin.judge).toBeUndefined();
+    else {
+      const slot = roster.find((e) => e.slot === "judge");
+      expect(judge).toBe(slot?.model);
+      expect(pin.judge).toEqual(slot?.routing);
     }
   });
 });

@@ -1,0 +1,26 @@
+ engram  Diff a policy against a ceiling       in process  person:dana (person)
+ ✗ exit 1  the candidate widens the ceiling, or an error
+
+ engram policy diff: fixture.candidate v1 against fixture.policy v1: 2 changes
+   ~ write.org.requires_review: true -> false
+   + grants: {"expiry_cap":"on"}
+ widens the ceiling fixture.policy v1 in 1 place:
+   write.org.requires_review: the ceiling holds every org write for review; the
+ candidate lands it active
+     ceiling true, candidate false
+
+
+
+
+
+
+
+
+
+
+
+
+$ engram policy diff --candidate candidate.yaml   exit 1
+ ? help  r run again  up down scroll  ; commands  esc back
+--- styles
+r0 c0-79 inverse

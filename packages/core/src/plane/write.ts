@@ -60,6 +60,7 @@ import {
   sameGrant,
   scopeLevel,
   WRITE_MEMBERSHIP_ID,
+  type WriteDecision,
 } from "../policy/evaluate.ts";
 import { leastTrusted } from "../policy/promotion.ts";
 import { ITEM_TTL_ID } from "../policy/retention.ts";
@@ -579,6 +580,71 @@ function offboardedScope(gone: MemoryEvent): string | null {
   return /an offboarding of (person:\S+?) took out/.exec(gone.reason)?.[1] ?? null;
 }
 
+/** The write gate's judgement of one parsed item, before any refusal that needs the log. */
+export interface WriteJudgement {
+  /** The item as the plane would record it: its provenance set, capped or floored. */
+  item: MemoryItem;
+  /** How the plane set the provenance, as the event's reason carries it. */
+  provenanceNote: string;
+  decision: WriteDecision;
+}
+
+/**
+ * The write gate's decision on a parsed item, pure: the provenance the plane
+ * sets (withPlaneProvenance, or `adopted` for an adoption, which comes with
+ * its own), the policy evaluated against the projected item of the same id
+ * and the retired content of its scope, and the import cap's second
+ * judgement. Shared by the plane's write path (decideWrite) and the policy
+ * case runner (policy/cases.ts, card E2.20, review E2.20-5), so a case is
+ * judged exactly as the plane judges the write before any refusal that
+ * reads the log (planeRefusal, the held-untrusted rule, the budget).
+ */
+export function judgeWrite(
+  policy: Policy,
+  actor: Actor,
+  input: MemoryItem,
+  existing: MemoryItem | undefined,
+  retired: ReadonlyMap<string, string>,
+  at: string,
+  adopted?: [MemoryItem, string],
+): WriteJudgement {
+  const adopting = adopted !== undefined;
+  let [item, provenanceNote] = adopted ?? withPlaneProvenance(actor, input, policy, existing);
+  let decision = evaluateWrite(policy, actor, item, existing, retired, at);
+  // The import cap only lowers the kind recorded (card E2.15): a write the
+  // gate refuses at the attested `import` stays refused, so a rule that
+  // admits the lower kind and not `import` admits nothing more.
+  if (
+    !adopting &&
+    actor.source === "import" &&
+    item.provenance.kind !== "import" &&
+    decision.decision === "allow"
+  ) {
+    const attested: MemoryItem = {
+      ...input,
+      provenance: { ...input.provenance, kind: "import", actor: actor.id },
+    } as MemoryItem;
+    const plain = evaluateWrite(policy, actor, attested, existing, retired, at);
+    if (plain.decision === "deny") {
+      item = attested;
+      provenanceNote = `provenance set by the plane: source import, actor ${actor.id}`;
+      decision = plain;
+    }
+  }
+  // An opaque refusal (the id is held by an item the writer may not read)
+  // tells nothing of that item: the provenance note is the one a write under
+  // a free id gets, so the import cap's mention of the plane's item and its
+  // kind is not appended (card RD2, review RD2-2).
+  if (
+    existing !== undefined &&
+    decision.decision === "deny" &&
+    decision.policy_id === WRITE_MEMBERSHIP_ID &&
+    !readableScope(policy, actor, existing.scope)
+  )
+    provenanceNote = withPlaneProvenance(actor, input, policy, undefined)[1];
+  return { item, provenanceNote, decision };
+}
+
 /**
  * The gate's decision on a write, pure: the call is checked (throwing
  * InvalidCallError), the item validated, its provenance set and the policy
@@ -614,44 +680,20 @@ function decideWrite(
   const existing = itemById(deps.db, parsed.data.id);
   // Adoption records the store's record without raising its trust or
   // widening its grants (card RV4); every other write takes the plane's
-  // provenance from its harness-set source.
+  // provenance from its harness-set source (judgeWrite).
   const capped = adopting
     ? adoptedItem(actor, parsed.data, existing, sameContent(parsed.data))
-    : withPlaneProvenance(actor, parsed.data, deps.policy, existing);
+    : undefined;
   const retired = retiredContent(deps.db, parsed.data.scope);
-  let [item, provenanceNote] = capped;
-  let decision = evaluateWrite(deps.policy, actor, item, existing, retired, at);
-  // The import cap only lowers the kind recorded (card E2.15): a write the
-  // gate refuses at the attested `import` stays refused, so a rule that
-  // admits the lower kind and not `import` admits nothing more.
-  if (
-    !adopting &&
-    actor.source === "import" &&
-    item.provenance.kind !== "import" &&
-    decision.decision === "allow"
-  ) {
-    const attested: MemoryItem = {
-      ...parsed.data,
-      provenance: { ...parsed.data.provenance, kind: "import", actor: actor.id },
-    } as MemoryItem;
-    const plain = evaluateWrite(deps.policy, actor, attested, existing, retired, at);
-    if (plain.decision === "deny") {
-      item = attested;
-      provenanceNote = `provenance set by the plane: source import, actor ${actor.id}`;
-      decision = plain;
-    }
-  }
-  // An opaque refusal (the id is held by an item the writer may not read)
-  // tells nothing of that item: the provenance note is the one a write under
-  // a free id gets, so the import cap's mention of the plane's item and its
-  // kind is not appended (card RD2, review RD2-2).
-  if (
-    existing !== undefined &&
-    decision.decision === "deny" &&
-    decision.policy_id === WRITE_MEMBERSHIP_ID &&
-    !readableScope(deps.policy, actor, existing.scope)
-  )
-    provenanceNote = withPlaneProvenance(actor, parsed.data, deps.policy, undefined)[1];
+  const { item, provenanceNote, decision } = judgeWrite(
+    deps.policy,
+    actor,
+    parsed.data,
+    existing,
+    retired,
+    at,
+    capped,
+  );
   if (decision.decision === "allow") {
     // A landing that trust.protect_trusted keeps from evicting a more trusted
     // item is refused too (card E2.11; plane/retention.ts budgetRefusal).

@@ -49,6 +49,7 @@ import {
   environmentProblem,
   isDriftRetirement,
   judgeDrift,
+  reachesFloor,
   revalidationDue,
 } from "../distill/drift.ts";
 import {
@@ -260,7 +261,7 @@ function decide(
     // with the same replay (the review of card D4): the replay rule, expiry,
     // the write rule, a duplicate and the budget all judge it.
     const j = judgeDrift(policy, replay);
-    const floor = j.decision === "keep" && j.trials >= j.min_trials;
+    const floor = reachesFloor(j);
     const head = `drift restore of item ${item.id}, retired under ${retiredBy.policy_id} at ${retiredBy.ts}: ${j.text}; ${envText}`;
     if (!floor)
       return {

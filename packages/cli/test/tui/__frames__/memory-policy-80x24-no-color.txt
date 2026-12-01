@@ -2,6 +2,7 @@
  fixture.policy v1   read only: a policy is edited in its file, then named wi...
  opened from a decision: policy id fixture/write/team
   Find [                          ]
+ [ Test cases ]  [ Diff against a ceiling ]   a suite of cases, or a candidat...
 
  >   id  fixture.policy
      version  1
@@ -19,9 +20,8 @@
 
 
 
-
 $ engram policy   exit 0
  ? help  J json  enter fold  / find  ; commands  esc back
 --- styles
 r0 c0-79 inverse
-r5 c0-79 inverse
+r6 c0-79 inverse

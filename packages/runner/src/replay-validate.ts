@@ -55,7 +55,6 @@ import {
   createAgentSession,
   DefaultResourceLoader,
   type ExtensionFactory,
-  ModelRuntime,
   SessionManager,
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
@@ -92,6 +91,7 @@ import {
 } from "@engram/model";
 import { Type } from "typebox";
 import { z } from "zod";
+import { sessionModelRuntime } from "./conditions.ts";
 import { NO_STORE } from "./config.ts";
 import { sequentialIds } from "./gatemem-probe.ts";
 import { readInduceConfig, runInduceConfig } from "./induce.ts";
@@ -554,11 +554,9 @@ export async function replaySession(
     onUsage,
   });
   try {
+    // pi's stores in memory, so pi writes nothing into the cwd (card TMPLEAK).
     const agentDir = join(cwd, ".pi-agent");
-    const modelRuntime = await ModelRuntime.create({
-      authPath: join(agentDir, "auth.json"),
-      modelsPath: join(agentDir, "models.json"),
-    });
+    const modelRuntime = await sessionModelRuntime();
     modelRuntime.registerNativeProvider(cassette.provider);
     const resourceLoader = new DefaultResourceLoader({
       cwd,

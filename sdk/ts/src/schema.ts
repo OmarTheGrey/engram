@@ -306,6 +306,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/policy/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run a suite of policy cases (actor, item, time, expected decision and rule) against the workspace's policy or a candidate, each failure explained; no log or store is read (card E2.20). */
+        post: operations["policyTest"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/policy/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The structural diff of a candidate policy against the workspace's, and where it widens a ceiling (the workspace's policy unless one is given); within is false on any widening (card E2.20). */
+        post: operations["policyDiff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/lint": {
         parameters: {
             query?: never;
@@ -1249,6 +1283,123 @@ export interface components {
             }[];
             /** @constant */
             model_calls: 0;
+        };
+        CaseExpect: {
+            /** @enum {string} */
+            decision: "allow" | "deny";
+            /** @enum {string} */
+            status?: "active" | "candidate" | "retired";
+            rule?: string;
+            check?: string;
+        };
+        CaseSuite: {
+            suite: string;
+            description?: string;
+            policy?: string;
+            /** Format: date-time */
+            at?: string;
+            actors: {
+                [key: string]: {
+                    id: string;
+                    /** @enum {string} */
+                    level: "person" | "role" | "team" | "org";
+                    memberships: string[];
+                    /** @enum {string} */
+                    source?: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+                };
+            };
+            item?: {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            items: {
+                [key: string]: {
+                    [key: string]: components["schemas"]["JsonValue"];
+                };
+            };
+            cases: ({
+                name: string;
+                /** Format: date-time */
+                at?: string;
+                write: {
+                    as: string;
+                    item: string;
+                    existing?: string;
+                    with?: {
+                        [key: string]: components["schemas"]["JsonValue"];
+                    };
+                };
+                expect: components["schemas"]["CaseExpect"];
+            } | {
+                name: string;
+                /** Format: date-time */
+                at?: string;
+                read: {
+                    as: string;
+                    item: string;
+                    with?: {
+                        [key: string]: components["schemas"]["JsonValue"];
+                    };
+                    /** Format: date-time */
+                    valid_at?: string;
+                };
+                expect: components["schemas"]["CaseExpect"];
+            })[];
+        };
+        CaseResult: {
+            name: string;
+            /** @enum {string} */
+            op: "write" | "read";
+            passed: boolean;
+            mismatches: ("decision" | "status" | "rule" | "check")[];
+            expected: components["schemas"]["CaseExpect"];
+            got: {
+                /** @enum {string} */
+                decision: "allow" | "deny";
+                status: ("active" | "candidate" | "retired") | null;
+                check: string;
+                rule: string;
+                reason: string;
+            };
+            explanation: string[];
+        };
+        CaseReport: {
+            suite: string;
+            policy: string;
+            total: number;
+            passed: number;
+            failed: number;
+            results: components["schemas"]["CaseResult"][];
+        };
+        PolicyTestRequest: {
+            suite: components["schemas"]["CaseSuite"];
+            /** @description The policy the cases run against; the workspace's own policy when absent. Run at the decision level: the write gate and the read filter, no log or store. */
+            policy?: components["schemas"]["Policy"];
+        };
+        PolicyChange: {
+            path: string;
+            /** @enum {string} */
+            change: "added" | "removed" | "changed";
+            from?: components["schemas"]["JsonValue"];
+            to?: components["schemas"]["JsonValue"];
+        };
+        Widening: {
+            path: string;
+            ceiling?: components["schemas"]["JsonValue"];
+            candidate?: components["schemas"]["JsonValue"];
+            reason: string;
+        };
+        PolicyDiff: {
+            baseline: string;
+            candidate: string;
+            ceiling: string;
+            changes: components["schemas"]["PolicyChange"][];
+            widenings: components["schemas"]["Widening"][];
+            within: boolean;
+        };
+        PolicyDiffRequest: {
+            candidate: components["schemas"]["Policy"];
+            /** @description The ceiling the candidate must stay within; the workspace's own policy, the baseline, when absent. */
+            ceiling?: components["schemas"]["Policy"];
         };
         DistillRequest: {
             sessions: {
@@ -2908,6 +3059,180 @@ export interface operations {
             };
             /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    policyTest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyTestRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CaseReport"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    policyDiff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PolicyDiffRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PolicyDiff"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
                 headers: {
                     [name: string]: unknown;
                 };

@@ -2,7 +2,7 @@
 // adapter, through the generated client (card E8.3: a client call round-trips
 // against the server), each response checked against the route's response
 // schema; and every route is in the OpenAPI document.
-import { appendEvent, type MemoryEvent, readCounts } from "@engram/core";
+import { appendEvent, loadPreset, type MemoryEvent, readCounts } from "@engram/core";
 import { describe, expect, it } from "vitest";
 import * as C from "../src/contract.ts";
 import { openApiDocument } from "../src/openapi.ts";
@@ -591,6 +591,102 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(body.code).toBe("invalid_call");
     expect(body.message).toContain("erasure.mode is not built yet: card E9.13");
     expect(workspace.plane.events(), "nothing is logged").toEqual([]);
+  });
+
+  // Card E2.20: policy as code, at the decision level.
+  const suite = {
+    suite: "contract",
+    at: NOW,
+    actors: { dana: { ...dana, source: "user" as const } },
+    items: { note: { scope: dana.memberships[0] as string, owner: dana.id } },
+    cases: [
+      {
+        name: "dana writes to her own scope",
+        write: { as: "dana", item: "note" },
+        expect: { decision: "allow" as const, status: "active" as const },
+      },
+      {
+        name: "a wrong expectation is explained",
+        read: { as: "dana", item: "note" },
+        expect: { decision: "deny" as const },
+      },
+    ],
+  };
+
+  it("policyTest: the cases run against the workspace's policy, a failure explained, nothing logged", async () => {
+    const { client, workspace } = testWorkspace();
+    const { data, response } = await client.POST("/api/v1/policy/test", { body: { suite } });
+    hit.add("policyTest");
+    expect(response.status).toBe(200);
+    const report = C.CaseReport.parse(data);
+    expect(report).toMatchObject({ policy: "preset.medium v1", total: 2, passed: 1, failed: 1 });
+    expect(report.results[1]?.explanation[0]).toBe("expected deny, got allow");
+    expect(workspace.plane.events(), "the workspace's own log is untouched").toEqual([]);
+  });
+
+  it("policyTest: a candidate policy, and a suite naming no actor is 400", async () => {
+    const { client } = testWorkspace();
+    const strict = await client.POST("/api/v1/policy/test", {
+      body: { suite, policy: loadPreset("strict") },
+    });
+    expect(C.CaseReport.parse(strict.data).policy).toBe("preset.strict v1");
+    const { error, response } = await client.POST("/api/v1/policy/test", {
+      body: {
+        suite: { ...suite, cases: [{ ...suite.cases[0], write: { as: "nobody", item: "note" } }] },
+      } as never,
+    });
+    expect(response.status).toBe(400);
+    expect(C.ErrorResponse.parse(error).error.message).toContain('no actor "nobody"');
+  });
+
+  it("policyDiff: a candidate with a second rule for a level, or an option nothing builds, is 400", async () => {
+    const { client } = testWorkspace();
+    const medium = loadPreset("medium");
+    const team = medium.write.find((r) => r.scope === "team");
+    const { error, response } = await client.POST("/api/v1/policy/diff", {
+      body: {
+        candidate: {
+          ...medium,
+          write: [{ ...team, allowed_sources: ["model"] }, ...medium.write],
+        } as never,
+      },
+    });
+    expect(response.status).toBe(400);
+    expect(C.ErrorResponse.parse(error).error.message).toContain("a second write rule for team");
+    const unbuilt = await client.POST("/api/v1/policy/diff", {
+      body: { candidate: { ...medium, erasure: { mode: "shred" } } as never },
+    });
+    expect(unbuilt.response.status).toBe(400);
+  });
+
+  it("policyDiff: a candidate against the workspace's policy, the ceiling by default", async () => {
+    const { client } = testWorkspace();
+    const { data, response } = await client.POST("/api/v1/policy/diff", {
+      body: { candidate: loadPreset("permissive") },
+    });
+    hit.add("policyDiff");
+    expect(response.status).toBe(200);
+    const diff = C.PolicyDiff.parse(data);
+    expect(diff).toMatchObject({
+      baseline: "preset.medium v1",
+      candidate: "preset.permissive v1",
+      ceiling: "preset.medium v1",
+      within: false,
+    });
+    expect(diff.widenings.map((w) => w.path)).toContain("write.org.requires_review");
+    const named = await client.POST("/api/v1/policy/diff", {
+      body: { candidate: loadPreset("strict"), ceiling: loadPreset("permissive") },
+    });
+    // Strict is not within permissive: its episodic ttl and retention rules
+    // differ beside permissive's evicting budgets (card E2.20, review E2.20-7).
+    expect(C.PolicyDiff.parse(named.data).within).toBe(false);
+    const same = await client.POST("/api/v1/policy/diff", {
+      body: {
+        candidate: { ...loadPreset("strict"), retention: loadPreset("permissive").retention },
+        ceiling: loadPreset("permissive"),
+      },
+    });
+    expect(C.PolicyDiff.parse(same.data)).toMatchObject({ within: true, widenings: [] });
   });
 
   it("simulate: a step naming no actor of the workload is 400", async () => {

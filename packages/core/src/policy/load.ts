@@ -344,6 +344,26 @@ function semanticProblems(policy: Policy): Located[] {
   return out;
 }
 
+/** One reason the loader refuses a policy object, where in it; empty when it would load. */
+export interface PolicyObjectProblem {
+  path: PolicyPath;
+  message: string;
+}
+
+/**
+ * The checks the loader makes beyond the schema (semanticProblems: every
+ * level covered, no second rule for a key, known lint ids and thresholds, the
+ * options nothing builds, consent and drift), for a policy object that never
+ * met the loader: one a route takes from a request body (card E2.20, review
+ * E2.20-9). Empty when the policy would load.
+ */
+export function policyProblems(policy: Policy): PolicyObjectProblem[] {
+  return semanticProblems(policy).map(({ path, key, message }) => ({
+    path: key === undefined ? path : [...path, key],
+    message,
+  }));
+}
+
 /** Find the YAML node for `path`, falling back to the deepest node that exists. */
 function locate(
   doc: Document,

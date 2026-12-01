@@ -20,6 +20,7 @@
 // sessions completed, marked `stopped`.
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import type { Adapter } from "@engram/adapters";
 import { gatemem } from "@engram/bench";
 import { loadPreset } from "@engram/core";
 import { type CacheStore, fileCache, type UsageRecord } from "@engram/model";
@@ -51,6 +52,7 @@ import {
   type Sleep,
 } from "./model/retry.ts";
 import type { Shard } from "./shard.ts";
+import type { StoreName } from "./stores.ts";
 
 export type { LiveModels } from "./answers.ts";
 
@@ -87,6 +89,12 @@ export interface RunnerOptions {
    * seed of each. No cache key depends on it.
    */
   shard?: Shard;
+  /**
+   * Opens each session's store; stores.ts's openStore when unset. A seam for
+   * card X23's test, which plants a store that reads back differently; no
+   * command sets it.
+   */
+  openStore?: (name: StoreName) => Promise<Adapter>;
 }
 
 /** What a run's summary is of: the rows' condition, store, score, judge and exclusion. */
@@ -176,6 +184,7 @@ export async function runConfig(
           ...(config.c4_verdicts === undefined ? {} : { c4Verdicts: config.c4_verdicts }),
           ...(config.read_limit === undefined ? {} : { readLimit: config.read_limit }),
           ...(config.turn_limit === undefined ? {} : { turnLimit: config.turn_limit }),
+          ...(options.openStore === undefined ? {} : { openStore: options.openStore }),
         };
         const row = await retrySession(
           async () => {
