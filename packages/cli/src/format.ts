@@ -2,10 +2,12 @@
 import type {
   AbsenceExplanation,
   Actor,
+  CaseReport,
   Explanation,
   Grant,
   MemoryEvent,
   MemoryItem,
+  PolicyDiff,
   PolicyRun,
   QueuedRequest,
   SimReport,
@@ -248,6 +250,48 @@ function yamlLines(value: unknown, indent: string): string[] {
 export function policyLines(policy: Record<string, unknown>, label: string): string[] {
   return [`# ${label}: the policy the workspace decides with`, ...yamlLines(policy, "")];
 }
+/**
+ * A policy test's report as `engram policy test` prints it (card E2.20): a
+ * summary line, then each case, a failed one with its explanation from core.
+ */
+export function caseReportLines(report: CaseReport): string[] {
+  const out = [
+    `engram policy test: ${report.suite} against ${report.policy}: ${report.passed} of ${plural(report.total, "case")} passed`,
+  ];
+  for (const r of report.results) {
+    out.push(`  ${r.passed ? "ok  " : "FAIL"}  ${r.op} ${r.name}`);
+    if (!r.passed) for (const line of r.explanation) out.push(`        ${line}`);
+  }
+  return out;
+}
+
+const valueText = (v: unknown) => (v === undefined ? "absent" : JSON.stringify(v));
+
+/**
+ * A policy diff as `engram policy diff` prints it (card E2.20): each path that
+ * changed, then each widening of the ceiling with core's reason.
+ */
+export function policyDiffLines(diff: PolicyDiff): string[] {
+  const mark = { added: "+", removed: "-", changed: "~" } as const;
+  const out = [
+    `engram policy diff: ${diff.candidate} against ${diff.baseline}: ${plural(diff.changes.length, "change")}`,
+    ...diff.changes.map((c) =>
+      c.change === "changed"
+        ? `  ${mark[c.change]} ${c.path}: ${valueText(c.from)} -> ${valueText(c.to)}`
+        : `  ${mark[c.change]} ${c.path}: ${valueText(c.change === "added" ? c.to : c.from)}`,
+    ),
+    diff.within
+      ? `within the ceiling ${diff.ceiling}: the candidate widens nothing it allows`
+      : `widens the ceiling ${diff.ceiling} in ${plural(diff.widenings.length, "place")}:`,
+  ];
+  for (const w of diff.widenings)
+    out.push(
+      `  ${w.path}: ${w.reason}`,
+      `    ceiling ${valueText(w.ceiling)}, candidate ${valueText(w.candidate)}`,
+    );
+  return out;
+}
+
 /** The supersede route's answer as engram supersede prints it (card L6). */
 export interface SupersedeAnswer {
   item_id: string;

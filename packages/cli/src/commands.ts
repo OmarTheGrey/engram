@@ -15,13 +15,15 @@
 // command parses are its registry entry's (./registry.ts).
 import { createHash } from "node:crypto";
 import { readFileSync, statSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { dirname, resolve } from "node:path";
 import { parseArgs } from "node:util";
 import {
   type AbsenceExplanation,
   type Actor,
   APPROVAL_REFUSED_ID,
   type BundleRow,
+  type CaseReport,
+  CaseSuiteError,
   type Grant,
   Id,
   type ImportSource,
@@ -33,6 +35,9 @@ import {
   type MemoryEvent,
   type MemoryItem,
   mapLineage,
+  type PolicyDiff,
+  PRESETS,
+  parseCaseSuite,
   type QueuedRequest,
   Scope,
   type SimReport,
@@ -45,11 +50,13 @@ import {
 import { type Connection, connect, result, serverOf } from "./connect.ts";
 import {
   absenceLines,
+  caseReportLines,
   decisionLines,
   eventsLines,
   explanationLines,
   grantLines,
   plural,
+  policyDiffLines,
   policyLines,
   preview,
   reviewLines,
@@ -1224,6 +1231,103 @@ export const POLICY = plane({
 });
 
 /**
+ * `engram policy test <file>` (card E2.20): POST /policy/test. The suite is
+ * read and checked here (core's parseCaseSuite, so a bad suite is a usage
+ * error at its line), and sent with the policy the cases run against: --policy,
+ * else the suite's own `policy` field (a preset, or a file relative to the
+ * suite), loaded here as --policy is; with neither, the workspace's (medium
+ * in process, the server's with --server). No actor; no log is opened. Exit
+ * 0 when every case passed, 1 when one failed.
+ */
+export const POLICY_TEST = plane({
+  options: OPTIONS["policy test"],
+  allowPositionals: true,
+  prepare(values, positionals, io) {
+    const [file, ...extra] = positionals;
+    if (file === undefined)
+      throw new UsageError("policy test needs a suite file: policy test <file>");
+    if (extra.length > 0)
+      throw new UsageError(`policy test takes one suite file, not ${positionals.length}`);
+    const path = resolve(io.cwd, file);
+    let text: string;
+    try {
+      text = readFileSync(path, "utf8");
+    } catch {
+      throw new UsageError(`${file} is not a readable file`);
+    }
+    let suite: ReturnType<typeof parseCaseSuite>;
+    try {
+      suite = parseCaseSuite(text, file);
+    } catch (e) {
+      if (e instanceof CaseSuiteError)
+        throw new UsageError(`the suite does not load:\n${e.message}`);
+      throw e;
+    }
+    const named = suite.policy;
+    const policy =
+      values.policy !== undefined
+        ? loadPolicy(values.policy, io.cwd)
+        : named === undefined
+          ? undefined
+          : (PRESETS as readonly string[]).includes(named)
+            ? loadPolicy(named, io.cwd)
+            : loadPolicy(resolve(dirname(path), named), io.cwd, "the suite's policy");
+    return {
+      io,
+      flags: { server: values.server },
+      session: null,
+      actor: noActor,
+      json: values.json === true,
+      suite,
+      policy,
+    };
+  },
+  request: (p) => ({ suite: p.suite, ...(p.policy ? { policy: p.policy } : {}) }),
+  call: async (conn, body) =>
+    result(
+      await conn.client.POST("/api/v1/policy/test", { body: body as never }),
+    ) as unknown as CaseReport,
+  print: (p, _actor, report) => ({
+    code: report.failed === 0 ? 0 : 1,
+    out: p.json ? json(report) : text(caseReportLines(report)),
+  }),
+});
+
+/**
+ * `engram policy diff --candidate <policy> [--ceiling <policy>]` (card
+ * E2.20): POST /policy/diff. The baseline is the workspace's policy
+ * (--policy in process, the server's with --server); the candidate and the
+ * ceiling are loaded here as --policy is and sent. Prints every change and
+ * every widening, or the diff with --json. Exit 0 within the ceiling, 1 when
+ * the candidate widens it.
+ */
+export const POLICY_DIFF = plane({
+  options: OPTIONS["policy diff"],
+  allowPositionals: false,
+  prepare(values, _positionals, io) {
+    if (values.candidate === undefined)
+      throw new UsageError("policy diff needs --candidate <preset|path>");
+    return {
+      io,
+      flags: { policy: values.policy, server: values.server },
+      session: null,
+      actor: noActor,
+      json: values.json === true,
+      candidate: loadPolicy(values.candidate, io.cwd, "--candidate"),
+      ceiling:
+        values.ceiling === undefined ? undefined : loadPolicy(values.ceiling, io.cwd, "--ceiling"),
+    };
+  },
+  request: (p) => ({ candidate: p.candidate, ...(p.ceiling ? { ceiling: p.ceiling } : {}) }),
+  call: async (conn, body) =>
+    result(await conn.client.POST("/api/v1/policy/diff", { body })) as unknown as PolicyDiff,
+  print: (p, _actor, diff) => ({
+    code: diff.within ? 0 : 1,
+    out: p.json ? json(diff) : text(policyDiffLines(diff)),
+  }),
+});
+
+/**
  * `engram scopes` (card E8.15a, over card E8.14's route): the scopes the
  * actor can see, by membership or through a live grant, POST /scopes. It is
  * a read: one read event, and with a store the same sweep and adoption as
@@ -1347,6 +1451,10 @@ export function simulateCommand(args: string[], io: Io): Promise<number> {
   return runPlane(SIMULATE, args, io);
 }
 export function policyCommand(args: string[], io: Io): Promise<number> {
+  // Card E2.20: the subcommands; a bare `engram policy` shows the policy in force.
+  const [sub, ...rest] = args;
+  if (sub === "test") return runPlane(POLICY_TEST, rest, io);
+  if (sub === "diff") return runPlane(POLICY_DIFF, rest, io);
   return runPlane(POLICY, args, io);
 }
 export function scopesCommand(args: string[], io: Io): Promise<number> {
