@@ -480,6 +480,27 @@ def test_a_free_model_with_two_endpoints_is_pinned_to_the_longer_context() -> No
     assert entry_["context_length"] == 2_000_000
 
 
+def test_a_free_model_is_never_pinned_to_a_paid_endpoint() -> None:
+    # Verification N2: a free model whose longer-context endpoint is paid keeps its free one,
+    # and one with only paid endpoints is excluded, never pinned at a price the roster calls free.
+    models, endpoints, catalogue = synthetic(["a/m:free", "b/n:free"], [])
+    add_endpoint(endpoints, "a/m:free", "paid-long", 2_000_000, seed=True)
+    endpoints["a/m:free"]["data"]["endpoints"][-1]["pricing"] = {
+        "prompt": "0.000001",
+        "completion": "0.000002",
+    }
+    endpoints["b/n:free"]["data"]["endpoints"][0]["pricing"] = {
+        "prompt": "0.000001",
+        "completion": "0",
+    }
+    out = pr.select_free(CONFIG["rule"], models, endpoints, catalogue, R6, "2026-12-01")
+    (entry_,) = out["roster"]
+    assert entry_["model"] == "openrouter/a/m:free"
+    assert entry_["endpoint"]["tag"] == "p"
+    assert entry_["price"]["input"] == 0 and entry_["price"]["output"] == 0
+    assert out["summary"]["free_excluded"]["b/n:free"] == "no free endpoint listed"
+
+
 def test_a_roster_with_more_free_models_than_keep_is_refused() -> None:
     (f1,) = [e for e in CONFIG["roster"] if e["slot"] == "F1"]
     four = [{**f1, "slot": f"F{i}", "model": f"openrouter/m{i}/x:free"} for i in range(1, 5)]
