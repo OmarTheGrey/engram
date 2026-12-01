@@ -57,6 +57,12 @@
 //   actor by the read filter at the answer's time. Any other id is dropped,
 //   with no count and no placeholder, as the inspector's item page leaves it
 //   (packages/ui/src/provenance.ts).
+// What a refusal or a count tells (card RD2): a read event is shown to its
+// maker without the count of the projected items outside its reach
+// (read-reason.ts shownReadReason); a promotion's retire of its source names
+// the successor, and the promotion event carries its id, only for a viewer
+// who may ask for that id by id (idShownTo), as an id the log never held
+// would be named to no one.
 // The log is unchanged: only what an answer shows is narrowed.
 import type { Actor } from "./actor.ts";
 import { ADOPT_NARROWED_ID } from "./plane/commit.ts";
