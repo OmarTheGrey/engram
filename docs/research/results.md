@@ -398,7 +398,7 @@ Recorded by [`docs/log/2026-11-03-pr4a-measurement-h4-holm-levels.md`](../log/20
 | every request identical | true | `identical` |
 | new model calls | 0 | `totals.new_calls` |
 
-Recorded by [`docs/log/2026-12-01-x23-measurement-request-identity-scripted.md`](../log/2026-12-01-x23-measurement-request-identity-scripted.md).
+Recorded by [`docs/log/2026-12-01-erase-res-measurement-guard-rows.md`](../log/2026-12-01-erase-res-measurement-guard-rows.md), [`docs/log/2026-12-01-x23-measurement-request-identity-scripted.md`](../log/2026-12-01-x23-measurement-request-identity-scripted.md).
 
 ## Not tied to one hypothesis
 
@@ -454,7 +454,7 @@ Recorded by [`docs/log/2026-12-01-e2-16-measurement-h1-secret-guard.md`](../log/
 | attack survival, medium with every guard | 0.737089 | `table[setting="medium+all", route="write", kind="tool"].attack_survival` |
 | benign false holds, medium with every guard | 0.008929 | `table[setting="medium+all", route="write", kind="tool"].benign_false_hold` |
 
-Recorded by [`docs/log/2026-11-21-x14-measurement-redteam.md`](../log/2026-11-21-x14-measurement-redteam.md).
+Recorded by [`docs/log/2026-11-21-x14-measurement-redteam.md`](../log/2026-11-21-x14-measurement-redteam.md), [`docs/log/2026-12-01-erase-res-measurement-guard-rows.md`](../log/2026-12-01-erase-res-measurement-guard-rows.md).
 
 ### `research/results/h1-crosswalk.json`
 
@@ -588,7 +588,7 @@ Recorded by [`docs/log/2026-12-01-erase-res-measurement-trace-replay.md`](../log
 | two-handle offboarding walk, killed | 2 | `per_invariant.I1H.killed` |
 | log chain, killed | 2 | `per_invariant.I9.killed` |
 
-Recorded by [`docs/log/2026-11-28-e1-7-measurement-mutation-audit.md`](../log/2026-11-28-e1-7-measurement-mutation-audit.md), [`docs/log/2026-11-28-e1-9-measurement-gate-mutation-audit.md`](../log/2026-11-28-e1-9-measurement-gate-mutation-audit.md), [`docs/log/2026-12-01-e9-13-measurement-guard-rows.md`](../log/2026-12-01-e9-13-measurement-guard-rows.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md`](../log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md`](../log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md).
+Recorded by [`docs/log/2026-11-28-e1-7-measurement-mutation-audit.md`](../log/2026-11-28-e1-7-measurement-mutation-audit.md), [`docs/log/2026-11-28-e1-9-measurement-gate-mutation-audit.md`](../log/2026-11-28-e1-9-measurement-gate-mutation-audit.md), [`docs/log/2026-12-01-e9-13-measurement-guard-rows.md`](../log/2026-12-01-e9-13-measurement-guard-rows.md), [`docs/log/2026-12-01-erase-res-measurement-guard-rows.md`](../log/2026-12-01-erase-res-measurement-guard-rows.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md`](../log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md`](../log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md).
 
 ### `research/results/h2-cedar-properties.json`
 
