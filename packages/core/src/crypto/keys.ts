@@ -187,6 +187,48 @@ function wrapChecked(
   return wrapped;
 }
 
+type Reader = Pick<Db, "dialect" | "prepare">;
+
+function hasTable(db: Reader, table: string): boolean {
+  const sql =
+    db.dialect === "postgres"
+      ? "SELECT count(*)::int AS n FROM pg_tables WHERE schemaname = current_schema() AND tablename = ?"
+      : "SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ?";
+  return Number(db.prepare(sql).get(table)?.n) > 0;
+}
+
+/**
+ * The ids of the operator keys the log's live wrapped keys are under, data
+ * keys and digest keys (digest-key.ts) alike, sorted; by SELECT queries
+ * only. A log written through one provider and rotated (rotate.ts) names
+ * one, a log with no wrapped key none.
+ */
+export function liveOperatorKeys(db: Reader): string[] {
+  const keks = new Set<string>();
+  for (const table of ["data_keys", "digest_keys"])
+    if (hasTable(db, table))
+      for (const r of db
+        .prepare(`SELECT DISTINCT kek FROM ${table} WHERE wrapped IS NOT NULL`)
+        .all())
+        keks.add(String(r.kek));
+  return [...keks].sort();
+}
+
+/**
+ * Refuses to wrap a new key under operator key `kek` when the log's live keys
+ * are under another (card OKP): after a rotation, a surface still holding the
+ * old operator key would otherwise add a key the old key opens, which the
+ * rotation promised it no longer does. Run inside the transaction that
+ * inserts, so a rotation between the check and the insert cannot pass.
+ */
+export function checkLiveOperatorKey(db: Reader, kek: string): void {
+  const other = liveOperatorKeys(db).filter((k) => k !== kek);
+  if (other.length > 0)
+    throw new DataKeyError(
+      `the log's keys are wrapped under operator key ${other.join(", ")}, not ${kek}: the operator key was rotated; open the log with the current one`,
+    );
+}
+
 /** What the table says of `scope`'s latest key; never key bytes. */
 export function dataKeyState(db: Db, scope: string): DataKeyState {
   const row = latest(db, scope);
@@ -257,6 +299,7 @@ export function ensureDataKey(db: Db, provider: KeyProvider, scope: string, at: 
   return db.transaction(() => {
     const row = latest(db, scope);
     if (row) return opened(provider, scope, row);
+    checkLiveOperatorKey(db, provider.kek);
     const key = checkKey(provider.newDataKey(), "a provider's new data key");
     const version = 1;
     const wrapped = wrapChecked(provider, key, scope, version);
