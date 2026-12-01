@@ -1068,8 +1068,14 @@ forEachBackend((backend) => {
   describe("a stale writer's recovery under a digest key (card E2.16)", () => {
     test("an adoption that denied the writer's bytes and retracted the item is withdrawn", async () => {
       const env = setup(backend);
-      const key = new TextEncoder().encode("a digest key of thirty-two bytes");
-      const mine = createPlane({ ...env.depsMine, digestKey: key });
+      const key = {
+        current: {
+          id: "0000000d",
+          key: new TextEncoder().encode("a digest key of thirty-two bytes"),
+        },
+        earlier: [],
+      };
+      const mine = createPlane({ ...env.depsMine, digest: key });
       // The other handle decides under a policy that forbids semantic items
       // in role scopes, so its adoption denies the writer's bytes for a reason
       // other than their source, and retracts the plane's version.
@@ -1098,7 +1104,7 @@ forEachBackend((backend) => {
       before.release();
       await after.arrived;
       const adopted = await adoptStoreItems(
-        { ...env.depsTheirs, policy: strict, digestKey: key },
+        { ...env.depsTheirs, policy: strict, digest: key },
         dana,
         "role:release",
         AT,

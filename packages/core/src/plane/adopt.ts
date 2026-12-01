@@ -16,12 +16,13 @@
 // The hash (card E2.16, ADR 0039 decision 4). Every adoption event's reason
 // ends with a note naming the store item it judged (commit.ts `hashNote`),
 // which is how a record denied before, with the same bytes, is left alone.
-// With the plane's digest key (PlaneDeps.digestKey) the note is an
-// HMAC-SHA256 under that key, so a reader of a deny event cannot confirm a
-// guess at the record it refused (a short secret, say) by hashing guesses;
-// without one it is the plain sha256, as before. A key changed between
-// adoptions gates each denied record once more, and records its deny again
-// under the new note.
+// Under the log's digest key (PlaneDeps.digest, crypto/digest-key.ts) the
+// note is an HMAC-SHA256 under the current key, so a reader of a deny event
+// cannot confirm a guess at the record it refused (a short secret, say) by
+// hashing guesses; without one it is the plain sha256, as before. A note
+// under an earlier key, or a plain one from before the key, still matches,
+// so adding or rotating the key gates nothing again. A log that keeps a key
+// is never adopted without it.
 //
 // What adoption records (card RV4, write.ts adoptedItem): it never raises
 // trust and never widens grants. A record whose content and provenance are
@@ -143,9 +144,10 @@
 // store has since changed into something unreadable. An item retired by
 // anything else (an owner, eviction) is not brought back while the store has
 // it unchanged.
-import type { Actor } from "../actor.ts";
+import { type Actor, InvalidCallError } from "../actor.ts";
 import { isNotDeletable } from "../adapter.ts";
 import { mergingContentHash } from "../content-hash.ts";
+import { keepsDigestKey } from "../crypto/digest-key.ts";
 import {
   appendEvent,
   currentItems,
@@ -162,12 +164,11 @@ import { type MemoryEvent, type MemoryItem, MemoryItem as MemoryItemSchema } fro
 import {
   ADOPT_ERASED_ID,
   ADOPTION_PREFIX,
+  adoptionNotes,
   comparable,
   ERASING_ID,
   erasureBegunSince,
   erasureOpen,
-  hashNote,
-  itemHash,
   lastRemoval,
   logHead,
   removedAncestor,
@@ -227,6 +228,13 @@ export async function adoptStoreItems(
   at: string,
 ): Promise<AdoptReport> {
   const { db, adapter, newId } = deps;
+  // A log that keeps a digest key is adopted under it, never without: an
+  // adopter with no key would miss every keyed note and gate each denied
+  // record again (card E2.16 review, E2.16-2).
+  if (deps.digest === undefined && keepsDigestKey(db))
+    throw new InvalidCallError(
+      "adoptStoreItems: the log keeps a digest key (card E2.16); open it with keepDigestKey or readDigestKeyring and pass it as PlaneDeps.digest",
+    );
   const adopter: Actor = { ...actor, source: "import" };
   const prefix = `${ADOPTION_PREFIX}${adapter.name}: `;
   // The log's head before the store is listed: a change the log records
@@ -355,7 +363,8 @@ export async function adoptStoreItems(
     const history = eventsByItem(db, item.id);
     const [asAdopted] = adoptedItem(adopter, item, known, sameContent(item));
     const derived = adapter.derivedFields?.(item) ?? [];
-    const note = hashNote(itemHash(item, derived, deps.digestKey));
+    const notes = adoptionNotes(item, derived, deps.digest);
+    const note = notes.record;
     // The store's record is what the plane holds once its unrecorded grants
     // are dropped: nothing to adopt, but the strip is recorded once per
     // store content (I-4), and a deny of it leaves the plane's item.
@@ -367,7 +376,7 @@ export async function adoptStoreItems(
         if (
           !stripped ||
           known.status === "retired" ||
-          history.some((e) => e.reason.endsWith(note))
+          history.some((e) => notes.matches(e.reason))
         ) {
           report.unchanged++;
           continue;
@@ -382,12 +391,12 @@ export async function adoptStoreItems(
     const decided =
       purgeable &&
       lastWrite?.decision === "deny" &&
-      lastWrite.reason.endsWith(note) &&
+      notes.matches(lastWrite.reason) &&
       (lastWrite.policy_id === ADOPT_ERASED_ID || lastWrite.policy_id === STORE_FAILURE_ID) &&
       history.some(
         (e) =>
           e.policy_id === ADOPT_ERASED_ID &&
-          e.reason.endsWith(note) &&
+          notes.matches(e.reason) &&
           e.reason.includes(PURGE_CLAUSE),
       );
     if (decided) {
@@ -403,7 +412,7 @@ export async function adoptStoreItems(
     // completed: the refusal was for the time being (card E1.7, E18-F2).
     const sameDenied =
       lastWrite?.decision === "deny" &&
-      lastWrite.reason.endsWith(note) &&
+      notes.matches(lastWrite.reason) &&
       !(lastWrite.policy_id === ERASING_ID && !erasureOpen(db, scope));
     if (sameDenied && !purgeable) {
       report.unchanged++;

@@ -27,7 +27,8 @@ const BOB = "person:bob";
 test("migration 7 is the data key table, after every earlier migration", () => {
   const m = MIGRATIONS.find((x) => x.id === 7);
   expect(m?.name).toBe("per-person data keys for crypto-shredded erasure");
-  expect(Math.max(...MIGRATIONS.map((x) => x.id))).toBe(7);
+  // Card E2.16 added migration 8 (the digest key) after it.
+  expect(MIGRATIONS.filter((x) => x.id < 7).every((x) => x.id < (m?.id ?? 0))).toBe(true);
 });
 
 test("the wrap's associated data names the scope and the version, so a row moved to another scope or version does not open", () => {
@@ -92,7 +93,12 @@ forEachBackend((backend) => {
       db,
       MIGRATIONS.filter((m) => m.id < 7),
     );
-    expect(migrate(db)).toEqual([7]);
+    expect(
+      migrate(
+        db,
+        MIGRATIONS.filter((m) => m.id <= 7),
+      ),
+    ).toEqual([7]);
     const cols = db
       .prepare(
         backend.name === "sqlite"
@@ -110,7 +116,12 @@ forEachBackend((backend) => {
       "version",
       "wrapped",
     ]);
-    expect(migrate(db)).toEqual([]);
+    expect(
+      migrate(
+        db,
+        MIGRATIONS.filter((m) => m.id <= 7),
+      ),
+    ).toEqual([]);
   });
 
   test("a person scope's first key is drawn from the provider, wrapped, stored, and opens again", () => {

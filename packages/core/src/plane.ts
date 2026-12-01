@@ -14,8 +14,9 @@
 // filter, and why an item is not in a read (card E2.17,
 // plane/explain-absent.ts) from the read's own predicates. Methods whose cards have
 // not landed reject with NotImplementedYet, naming the card that implements them.
-import { type Actor, InvalidCallError } from "./actor.ts";
+import type { Actor } from "./actor.ts";
 import type { Adapter } from "./adapter.ts";
+import type { DigestKeyring } from "./crypto/digest-key.ts";
 import type { Db } from "./db/db.ts";
 import type { ReplayEvidence } from "./distill/validate.ts";
 import type { DistillMethod, Session } from "./distill.ts";
@@ -39,7 +40,6 @@ import {
   refuse,
 } from "./plane/approvals.ts";
 import { recordBypass } from "./plane/bypass.ts";
-import { MIN_DIGEST_KEY_BYTES } from "./plane/commit.ts";
 import { type AbsenceExplanation, explainAbsent } from "./plane/explain-absent.ts";
 import { type ExportResult, exportBundle } from "./plane/export.ts";
 import { changeGrants } from "./plane/grants.ts";
@@ -602,22 +602,18 @@ export interface PlaneDeps {
    */
   distillTasks?: ReadonlyMap<string, string>;
   /**
-   * The key of the hash an adoption event's reason ends with (card E2.16,
-   * plane/adopt.ts): with it, an HMAC-SHA256 under the key, so a reader of
-   * the log cannot confirm a guessed record by hashing guesses (ADR 0039,
-   * decision 4); unset, the plain sha256, as before the card. At least 16
-   * bytes, and the same across processes over one log, or a record denied
-   * once is gated again under the other key. Injected by the opener, since
-   * core draws no randomness.
+   * The log's digest keyring (card E2.16, crypto/digest-key.ts): adoption
+   * notes are an HMAC-SHA256 under its current key, so a reader of the log
+   * cannot confirm a guessed record by hashing guesses (ADR 0039, decision
+   * 4). Unset, the plain sha256, as before the card, and refused over a log
+   * that keeps a key. The opener reads or makes it (keepDigestKey), since
+   * core draws no randomness; research runs keep none. May be a getter: it is
+   * read only when an adoption runs, never by createPlane.
    */
-  digestKey?: Uint8Array;
+  digest?: DigestKeyring;
 }
 
 export function createPlane(deps: PlaneDeps): Plane {
-  if (deps.digestKey !== undefined && deps.digestKey.length < MIN_DIGEST_KEY_BYTES)
-    throw new InvalidCallError(
-      `createPlane: digestKey must hold at least ${MIN_DIGEST_KEY_BYTES} bytes; it holds ${deps.digestKey.length}`,
-    );
   return {
     write: (actor, item, at) => gatedWrite(deps, actor, item, at),
     checkWrite: async (actor, item, at) => checkWrite(deps, actor, item, at),

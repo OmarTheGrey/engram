@@ -293,6 +293,41 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
     },
   },
+  {
+    // Card E2.16, its review's finding E2.16-2 (crypto/digest-key.ts). The
+    // key of the HMAC an adoption event's note names the store record by,
+    // one row per key, the highest pos the current one: its id, and either
+    // the key (hex) or, under ADR 0051's key provider, the wrapped key with
+    // the operator key's id and the wrap's algorithm. Filled by the opener in
+    // one transaction, insert-if-absent, as keepChain fills the genesis. A
+    // side table, as migrations 6 and 7 are: no event body, item or
+    // explanation changes and schema_version stays (AGENTS.md rule 5). Not a
+    // projection: rebuild() leaves it alone. Never exported.
+    id: 8,
+    name: "the digest key of adoption notes (card E2.16)",
+    up: {
+      sqlite: `
+      CREATE TABLE digest_keys (
+        pos INTEGER PRIMARY KEY,
+        id TEXT NOT NULL UNIQUE,
+        key TEXT,
+        kek TEXT,
+        alg TEXT,
+        wrapped TEXT
+      );
+    `,
+      postgres: `
+      CREATE TABLE digest_keys (
+        pos INTEGER PRIMARY KEY,
+        id TEXT COLLATE "C" NOT NULL UNIQUE,
+        key TEXT,
+        kek TEXT,
+        alg TEXT,
+        wrapped TEXT
+      );
+    `,
+    },
+  },
 ];
 
 /**
