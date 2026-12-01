@@ -148,6 +148,8 @@ describe("the check under shred, on SQLite and files", () => {
         expect(outcome, `${c.person}/${c.slot} in ${tier}`).not.toBe("residue");
     expect(o.keys?.shredded).toBe(2);
     expect(o.keys?.persons).toBe(2);
+    // secure_delete and the truncated WAL (review finding E9.13-3).
+    expect(o.keys?.wrapped_in_bytes).toEqual({ "db-file": 0, "db-wal": 0 });
   }, 120_000);
 
   test("the redaction's outcome carries no shred fields", async () => {

@@ -207,6 +207,20 @@ describe("the sealing wrapper", () => {
     expect(await readFile(join(root, `${id(2)}.md`), "utf8")).toContain(LOOKALIKE);
     expect(await readFile(join(root, `${id(1)}.md`), "utf8")).not.toContain(LOOKALIKE);
     const adopted = await adoptStoreItems(deps, alice, ALICE, at(2));
+    // A team record the plane never wrote, in the same folder: adopted as content.
+    await createFilesAdapter({ root, owner: "x" }).write({
+      ...note(5, LOOKALIKE),
+      scope: "team:core",
+    } as MemoryItem);
+    await adoptStoreItems(
+      deps,
+      { ...alice, memberships: [ALICE, "team:core"] },
+      "team:core",
+      at(2),
+    );
+    const five = plane.events().filter((e) => e.item_id === id(5));
+    expect(five.map((e) => e.decision)).toEqual(["allow"]);
+    expect(five[0]?.item?.content).toBe(LOOKALIKE);
     expect(plane.events().some((e) => e.policy_id === ADOPT_SEALED_ID)).toBe(false);
     expect(adopted).toBeTruthy();
     expect((await plane.read(alice, { at: at(2) })).items.map((i) => i.content)).toEqual([

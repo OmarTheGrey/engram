@@ -202,6 +202,13 @@ describe("E9.13-3: the defence in depth on SQLite", () => {
     const db = openSqlite(path);
     const { deps, plane } = planeOn(db, shredPolicy());
     await plane.write(alice, note(1, ALICE, "x"), at(1));
+    // The sealing handle zeroes what it frees; a handle that does not seal keeps
+    // SQLite's default.
+    expect(Number(db.prepare("PRAGMA secure_delete").get()?.secure_delete)).toBe(1);
+    const plain = openSqlite(join(dir, "other.sqlite"));
+    planeOn(plain, testPolicy());
+    expect(Number(plain.prepare("PRAGMA secure_delete").get()?.secure_delete)).toBe(0);
+    plain.close();
     const wrapped = String(db.prepare("SELECT wrapped FROM data_keys").get()?.wrapped);
     expect(wrapped.length).toBeGreaterThan(64);
     const report = await offboard(deps, alice, { person: ALICE, roles: [] }, at(2));
