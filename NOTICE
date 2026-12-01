@@ -12,7 +12,11 @@ Remnic
 
 packages/core/src/policy/injection-screen.ts copies parts of Remnic
 (https://github.com/joshuaswarren/remnic, commit ce22909cc219e36d0e31b1158a4ab74f175008a0,
-packages/remnic-core/src/security/injection-screen.ts), under the MIT License:
+packages/remnic-core/src/security/injection-screen.ts), and
+packages/core/src/crypto/seal.ts copies the AES-256-GCM envelope of
+packages/remnic-core/src/secure-store/cipher.ts (commit
+01adfceedee8faae53e20e899d316e30f033a1cd; card E9.13; modified here: see the
+header of seal.ts), under the MIT License:
 
   MIT License
 

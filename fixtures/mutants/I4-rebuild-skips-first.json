@@ -3,7 +3,7 @@
   "invariant": "I4",
   "area": "replay",
   "file": "packages/core/src/events.ts",
-  "find": "for (const event of allEvents(db)) project(db, event);",
-  "replace": "for (const event of allEvents(db).slice(1)) project(db, event);",
+  "find": "for (const r of db.prepare(\"SELECT body FROM events ORDER BY seq\").all())",
+  "replace": "for (const r of db.prepare(\"SELECT body FROM events ORDER BY seq\").all().slice(1))",
   "what": "rebuilding the projection skips the log's first event"
 }

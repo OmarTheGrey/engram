@@ -214,6 +214,36 @@ export function openDataKey(db: Db, provider: KeyProvider, scope: string): DataK
 }
 
 /**
+ * `scope`'s data key of `version`, unwrapped (card E9.13: a sealed blob names
+ * the key version it was sealed under). Throws DataKeyShreddedError when that
+ * version was shredded, and DataKeyError when there is no such key or its
+ * wrapped bytes do not open.
+ */
+export function openDataKeyVersion(
+  db: Db,
+  provider: KeyProvider,
+  scope: string,
+  version: number,
+): DataKey {
+  checkScope(scope);
+  const r = db
+    .prepare(
+      "SELECT version, kek, alg, wrapped, created_at, shredded_at FROM data_keys WHERE scope = ? AND version = ?",
+    )
+    .get(scope, version);
+  if (!r) throw new DataKeyError(`${scope} holds no data key of version ${version}`);
+  return opened(provider, scope, {
+    version: Number(r.version),
+    kek: String(r.kek),
+    alg: String(r.alg),
+    wrapped: r.wrapped === null || r.wrapped === undefined ? null : String(r.wrapped),
+    created_at: String(r.created_at),
+    shredded_at:
+      r.shredded_at === null || r.shredded_at === undefined ? null : String(r.shredded_at),
+  });
+}
+
+/**
  * `scope`'s live data key, made on first use: drawn from the provider,
  * wrapped under its operator key and stored at `at`, in one transaction, so
  * two handles of one log that ensure at once agree on one key. A scope whose

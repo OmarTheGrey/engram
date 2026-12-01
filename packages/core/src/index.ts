@@ -6,6 +6,7 @@ export * from "./audit/ropa.ts";
 export * from "./content-hash.ts";
 export * from "./crypto/digest-key.ts";
 export * from "./crypto/keys.ts";
+export * from "./crypto/sealed.ts";
 export * from "./db/db.ts";
 export { MIGRATIONS, type Migration, migrate, migrationText } from "./db/migrate.ts";
 export {

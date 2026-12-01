@@ -40,6 +40,7 @@
 // its policy_id is `<policy>/lint/<lint_id>`. A finding's id is its event's id.
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import { strictContentHash } from "../content-hash.ts";
+import { parseEvent } from "../crypto/sealed.ts";
 import type { Db } from "../db/db.ts";
 import { allEvents, appendEvent, currentItems, erases } from "../events.ts";
 import { type DetFinding, type LintContext, lintScope } from "../lint/det.ts";
@@ -125,7 +126,7 @@ function withoutErased<F extends { item_id: string | null; message: string; evid
       "SELECT item_id, body FROM events WHERE seq > ? AND op = 'retire' AND item_id IS NOT NULL",
     )
     .all(head)
-    .map((r) => JSON.parse(String(r.body)) as MemoryEvent)
+    .map((r) => parseEvent(db, r.body))
     .filter(erases)
     .map((e) => e.item_id as string);
   if (erased.length === 0) return found;

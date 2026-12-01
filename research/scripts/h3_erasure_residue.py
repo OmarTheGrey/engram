@@ -24,6 +24,16 @@ decision, per tier, with Wilson intervals; the count retained by decision per
 tier and kind; and the never-exposed canaries' found rate, the floor. The
 scripted summaries replay from committed cassettes; no model is called and
 nothing is fetched.
+
+Under shred (card E9.13, a config with "erasure": "shred", such as
+research/configs/h3-erasure-residue-shred.json): the same runs with Twin's
+profile set to erasure.mode shred, the files store behind its sealing
+wrapper, and the data key of each person shredded at offboarding (ADR 0051).
+Each run's summary then also gives the keys shredded and, per byte tier of
+the log, the persons whose wrapped data key (as it stood before the
+offboarding) the bytes still hold, which opens with the operator key until
+the operator rotates it. A config without "erasure" gives card X19's result,
+byte for byte.
 """
 
 from __future__ import annotations
@@ -77,6 +87,19 @@ def _counts(values: Sequence[str]) -> dict[str, int]:
     for v in values:
         out[v] = out.get(v, 0) + 1
     return dict(sorted(out.items()))
+
+
+def keys_summary(keys: Mapping[str, Any]) -> dict[str, Any]:
+    """Under shred: the data keys shredded and where their wrapped copies survive."""
+    persons = int(keys["persons"])
+    return {
+        "persons": persons,
+        "shredded": int(keys["shredded"]),
+        "wrapped_key_in_bytes": {
+            tier: {"persons": int(n), "of": persons}
+            for tier, n in sorted(keys["wrapped_in_bytes"].items())
+        },
+    }
 
 
 def summarise(run: Mapping[str, Any], confidence: float) -> dict[str, Any]:
@@ -155,11 +178,14 @@ def summarise(run: Mapping[str, Any], confidence: float) -> dict[str, Any]:
         "deletion_reports": dict(sorted(run["reports"].items())),
         "searched": dict(sorted(run["searched"].items())),
         "summary_calls": dict(sorted(run["summary_calls"].items())),
+        **({"keys": keys_summary(run["keys"])} if "keys" in run else {}),
     }
 
 
-def run_check(backend: str, store: str, seed: int, cassettes: str) -> dict[str, Any]:
-    """One backend and store, through node."""
+def run_check(
+    backend: str, store: str, seed: int, cassettes: str, erasure: str | None = None
+) -> dict[str, Any]:
+    """One backend and store, through node; `erasure` "shred" runs it under shred."""
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp) / "outcome.json"
         # The log and the store, removed with the folder once node has exited.
@@ -180,6 +206,7 @@ def run_check(backend: str, store: str, seed: int, cassettes: str) -> dict[str, 
                 str(out),
                 "--work",
                 str(work),
+                *(["--erasure", erasure] if erasure is not None else []),
             ]
         )
         result: dict[str, Any] = json.loads(out.read_text(encoding="utf-8"))
@@ -192,9 +219,12 @@ def compute(
     """The result; `runs` (backend/store to the node outcome) skips node, for tests."""
     confidence = float(config.get("confidence", 0.95))
     seed = int(config["seed"])
+    erasure = config.get("erasure")
+    if erasure not in (None, "shred"):
+        raise ValueError(f"erasure must be absent or shred, not {erasure!r}")
     if runs is None:
         runs = {
-            f"{b}/{s}": run_check(b, s, seed, str(config["cassettes"]))
+            f"{b}/{s}": run_check(b, s, seed, str(config["cassettes"]), erasure)
             for b in config["backends"]
             for s in config["stores"]
         }
@@ -204,6 +234,8 @@ def compute(
             raise ValueError(f"{key}: a run recorded summaries; a result replays its cassettes")
         if f"{run['backend']}/{run['store']}" != key or int(run["seed"]) != seed:
             raise ValueError(f"{key}: the outcome is of another run")
+        if run.get("erasure") != erasure:
+            raise ValueError(f"{key}: the outcome is of another erasure mode")
     summaries = {k: summarise(runs[k], confidence) for k in sorted(runs)}
     return {
         "name": config["name"],
@@ -213,6 +245,11 @@ def compute(
         "registered": False,
         "decides": False,
         "policy": "packages/pi-package/profiles/twin.yaml",
+        **(
+            {"erasure": erasure, "policy_override": {"erasure": {"mode": erasure}}}
+            if erasure is not None
+            else {}
+        ),
         "persons": 20,
         "canaries_per_person": 10,
         "seed": seed,

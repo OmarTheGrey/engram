@@ -90,6 +90,18 @@
 // whether a completed offboarding should refuse such records is an open
 // question for the lead (ADR 0010).
 //
+// Crypto-shredding (card E9.13, ADR 0051). Under `erasure.mode: shred` the
+// person scope's content was sealed under its data key wherever Engram wrote
+// it (crypto/sealed.ts). Offboarding does all of the above unchanged, and in
+// the transaction that appends the report it also shreds the scope's data
+// key (keys.ts shredDataKeys), making one first if the scope never held one,
+// so a tombstone always stands and the scope is not keyed again. The report's
+// reason names the versions shredded, and its not_reached says what the
+// shred reaches and what it does not. An item kept back by a store failure
+// keeps the key: it is still in the projection, and the rerun that erases it
+// needs its content's hashes; that rerun shreds. On SQLite the write-ahead
+// log is then checkpointed and truncated (defence in depth, decision 9).
+//
 // Who may offboard: a user-sourced actor who is a member of the person scope
 // and of every role scope handed over, else one deny event
 // (`engram/offboard/membership`) and nothing changes. Memberships are the
@@ -98,6 +110,14 @@
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import { isNotDeletable, type StoreRef } from "../adapter.ts";
 import { mergingContentHash, strictContentHash } from "../content-hash.ts";
+import { dataKeyState, ensureDataKey, type KeyProvider, shredDataKeys } from "../crypto/keys.ts";
+import {
+  forgetDataKeys,
+  openEvent,
+  prepareSealing,
+  sealsStore,
+  shredding,
+} from "../crypto/sealed.ts";
 import {
   appendEvent,
   currentItems,
@@ -197,6 +217,12 @@ export interface DeletionReport {
   not_reached: string[];
   /** The events appended, in log order. */
   events: MemoryEvent[];
+  /**
+   * Under erasure.mode shred only (card E9.13): the data key versions of the
+   * person scope this offboarding shredded, none when an earlier one had.
+   * Absent when the key was kept (an item not erased) and under redaction.
+   */
+  shredded?: { versions: number[] };
 }
 
 function checkRequest(request: unknown): OffboardRequest {
@@ -544,12 +570,16 @@ async function run(
     for (const i of erased) hashes.add(strictContentHash(i.content));
     for (const id of ids) {
       for (const row of db.prepare("SELECT seq, id, body FROM events WHERE item_id = ?").all(id)) {
+        // The body as stored is what is rewritten, so its marks and the
+        // chain's skeleton stay (card E9.13); the hashes are the opened
+        // content's. Without sealing the two are one object.
         const event = JSON.parse(String(row.body)) as MemoryEvent;
         if (!event.item) continue;
-        hashes.add(strictContentHash(event.item.content));
-        leftContent.get(id)?.add(mergingContentHash(event.item.content));
-        const source = refItemId(event.item.provenance.ref);
-        if (source === null || !survivingIds.has(source)) hashes.add(event.item.provenance.hash);
+        const opened = openEvent(db, event).item as MemoryItem;
+        hashes.add(strictContentHash(opened.content));
+        leftContent.get(id)?.add(mergingContentHash(opened.content));
+        const source = refItemId(opened.provenance.ref);
+        if (source === null || !survivingIds.has(source)) hashes.add(opened.provenance.hash);
         update.run(JSON.stringify({ ...event, item: redacted(event.item) }), String(row.id));
         redactedSeqs.push(Number(row.seq));
         redactedEvents++;
@@ -565,8 +595,9 @@ async function run(
     if (ids.size > 0)
       for (const row of db.prepare("SELECT seq, id, body FROM events WHERE op = 'lint'").all()) {
         const event = JSON.parse(String(row.body)) as MemoryEvent;
+        const evidence = openEvent(db, event).reason;
         const about = event.item_id !== null && ids.has(event.item_id);
-        if (!about && !traces.some((t) => event.reason.includes(t))) continue;
+        if (!about && !traces.some((t) => evidence.includes(t))) continue;
         const reason = redactedLintReason(event.reason);
         if (reason === event.reason) continue;
         update.run(JSON.stringify({ ...event, reason }), String(row.id));
@@ -760,9 +791,26 @@ async function run(
   const leftClause =
     (notHanded.length > 0 ? `, ${notHanded.length} not handed over` : "") +
     (swept + sweepFailed > 0 ? `, ${swept + sweepFailed} left records swept` : "");
-  const reason = `offboarded ${person}: ${ids.size} items erased, ${keptClause}${handover.reduce((n, h) => n + h.items.length, 0)} handed over in ${roles.length} role scope${roles.length === 1 ? "" : "s"}${leftClause}`;
-  events.push(
-    appendEvent(db, {
+  const counted = `offboarded ${person}: ${ids.size} items erased, ${keptClause}${handover.reduce((n, h) => n + h.items.length, 0)} handed over in ${roles.length} role scope${roles.length === 1 ? "" : "s"}${leftClause}`;
+  // Card E9.13: under shred, the key goes in the report's transaction, so a
+  // crash before the report leaves both the key and the frozen scope.
+  const shred = shredding(deps.policy);
+  const shredNow = shred && keptBack.length === 0;
+  const { report, versions, reason } = db.transaction(() => {
+    let versions: number[] | null = null;
+    if (shredNow) {
+      if (dataKeyState(db, person).state === "none")
+        ensureDataKey(db, deps.keyProvider as KeyProvider, person, at);
+      versions = shredDataKeys(db, person, at);
+      forgetDataKeys(db, person);
+    }
+    const shredClause =
+      versions === null
+        ? ""
+        : versions.length > 0
+          ? `; data key version${versions.length === 1 ? "" : "s"} ${versions.join(", ")} of ${person} shredded (ADR 0051)`
+          : `; the data key of ${person} was shredded at an earlier offboarding`;
+    const report = appendEvent(db, {
       ...base,
       id: newId(),
       op: "retire",
@@ -770,10 +818,41 @@ async function run(
       scope_from: person,
       scope_to: null,
       decision: "allow",
-      reason: `${reason}; ${closesClause(begun.id)}`,
+      reason: `${counted}${shredClause}; ${closesClause(begun.id)}`,
       policy_id: OFFBOARD_REPORT_ID,
-    }),
-  );
+    });
+    return { report, versions, reason: `${counted}${shredClause}` };
+  });
+  events.push(report);
+  // Defence in depth (ADR 0051, decision 9): the write-ahead log's frames of
+  // what was shredded and redacted are copied back and the file truncated.
+  // A reader holding a snapshot keeps the checkpoint from truncating; the
+  // report says so rather than claim it (review finding E9.13-4).
+  const walKept =
+    shredNow &&
+    db.dialect === "sqlite" &&
+    Number(db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get()?.busy ?? 0) !== 0;
+  if (shred)
+    not_reached.push(
+      ...(shredNow
+        ? [
+            `the data key of ${person} was shredded: what Engram sealed under it no longer opens anywhere a copy of it lies (the log database's free pages and write-ahead log, a copy or backup of the log${sealsStore(adapter) ? `, the store ${adapter.name}'s records and any copy of them` : ""}); a copy of the key table taken before the shred (a backup, a free page, a write-ahead log, a dead tuple) still opens it with the operator key that wrapped it, until the operator rewraps the live keys under a new operator key and destroys the old one (ADR 0051, decision 9)`,
+          ]
+        : [
+            `the data key of ${person} is kept, since ${keptBack.length} item${keptBack.length === 1 ? " was" : "s were"} not erased; offboarding again erases ${keptBack.length === 1 ? "it" : "them"} and shreds the key`,
+          ]),
+      ...(sealsStore(adapter)
+        ? []
+        : [
+            `the store ${adapter.name} is not sealed by Engram: the shred does not reach its copies of the erased items (its own files, history or indexes), which only their deletion there reaches`,
+          ]),
+      ...(walKept
+        ? [
+            "the log's write-ahead log could not be truncated after the shred, since another connection was reading: until a later checkpoint it keeps the frames of the wrapped key and of what was redacted",
+          ]
+        : []),
+      "under shred, an item's provenance ref and hash, the content hashes erase events keep, and content written before erasure.mode was shred are not sealed: earlier copies of them are reached only by the redaction of the live log, and each such hash, unsalted, confirms a guess of short or guessable content, which the shred does not change",
+    );
   return {
     decision: "allow",
     reason,
@@ -790,6 +869,7 @@ async function run(
     },
     not_reached,
     events,
+    ...(versions === null ? {} : { shredded: { versions } }),
   };
 }
 
@@ -807,5 +887,8 @@ export async function offboard(
 ): Promise<DeletionReport> {
   checkCall(actor, at, "offboard");
   const checked = checkRequest(request);
+  // Card E9.13: shred needs the key provider (InvalidCallError before
+  // anything is touched), and the handle seals and opens with it.
+  prepareSealing(deps, true);
   return inWriteQueue(deps.db, () => run(deps, actor, checked, at));
 }

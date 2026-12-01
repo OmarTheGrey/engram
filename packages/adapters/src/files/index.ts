@@ -300,6 +300,21 @@ interface Loaded {
   engram: boolean;
 }
 
+/**
+ * Whether `item` matches `query` as the folder's search matches it: every
+ * whitespace-separated term of the query, lowercased, is in the content's
+ * text (a structured content's JSON), lowercased. The empty query matches
+ * every item. Shared with the sealing wrapper (sealed.ts), which matches the
+ * opened content.
+ */
+export function matchesFilesQuery(item: MemoryItem, query: string): boolean {
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const text = (
+    typeof item.content === "string" ? item.content : JSON.stringify(item.content)
+  ).toLowerCase();
+  return terms.every((t) => text.includes(t));
+}
+
 export function createFilesAdapter(options: FilesAdapterOptions): FilesAdapter {
   const name = options.name ?? "files";
   const root = options.root;
@@ -579,13 +594,9 @@ export function createFilesAdapter(options: FilesAdapterOptions): FilesAdapter {
     },
     async search(query, scopeFilter) {
       if (scopeFilter.length === 0) return [];
-      const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-      return (await all()).filter((i) => {
-        const text = (
-          typeof i.content === "string" ? i.content : JSON.stringify(i.content)
-        ).toLowerCase();
-        return scopeFilter.includes(i.scope) && terms.every((t) => text.includes(t));
-      });
+      return (await all()).filter(
+        (i) => scopeFilter.includes(i.scope) && matchesFilesQuery(i, query),
+      );
     },
   };
   return adapter;

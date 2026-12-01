@@ -48,6 +48,7 @@
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import type { StoreRef } from "../adapter.ts";
 import { strictContentHash } from "../content-hash.ts";
+import { ensureScopeKey } from "../crypto/sealed.ts";
 import {
   bindingProblem,
   type ReplayEvidence,
@@ -409,6 +410,9 @@ async function decideAndCommit(
     | { stale: string; policy_id?: string }
     | { committed: MemoryEvent[]; retention: MemoryEvent[] };
   try {
+    // Card E9.13: a target person scope has its data key before the store
+    // sees the item, under shred; one whose key was shredded fails here.
+    ensureScopeKey(db, toStore.scope, at);
     ref = await adapter.write(toStore);
     stored = { ...toStore, store_ref: ref };
     const written = stored;

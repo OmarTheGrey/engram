@@ -61,6 +61,7 @@ import { createHash, createHmac } from "node:crypto";
 import { InvalidCallError } from "../actor.ts";
 import type { StoreRef } from "../adapter.ts";
 import { type DigestKey, type DigestKeyring, MIN_DIGEST_KEY_BYTES } from "../crypto/digest-key.ts";
+import { parseEvent } from "../crypto/sealed.ts";
 import type { Db } from "../db/db.ts";
 import { appendEvent, applyEvent, erases, eventsByItem } from "../events.ts";
 import { itemById } from "../items.ts";
@@ -206,7 +207,7 @@ export function touchedSince(
     )
     .all(itemId, head);
   return rows.some((r) => {
-    const e = JSON.parse(String(r.body)) as MemoryEvent;
+    const e = parseEvent(db, r.body);
     if (ignore?.(e)) return false;
     return e.decision === "allow" || COUNTED_DENIES.has(e.policy_id);
   });
@@ -223,7 +224,7 @@ function marks(db: Db, scope: string): MemoryEvent[] {
        AND item_id IS NULL AND decision = 'allow' ORDER BY seq`,
     )
     .all(scope)
-    .map((r) => JSON.parse(String(r.body)) as MemoryEvent)
+    .map((r) => parseEvent(db, r.body))
     .filter((e) => e.policy_id === OFFBOARD_BEGIN_ID || e.policy_id === OFFBOARD_REPORT_ID);
 }
 
