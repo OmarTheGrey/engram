@@ -143,7 +143,7 @@ export const ExplainResponse = z.strictObject({
   explanations: z.array(Explanation),
   counts: ReadCounts.nullable().meta({
     description:
-      "The counts the read event's reason records (core's readCounts, decision 5 of the Gate B plan); null for a read event written before that format. Audit data for the human inspector: out_of_reach counts items outside the reader's reach, which decision D5 keeps from the reader, so a surface that answers a model (the MCP tools, the pi extension) must not pass the counts on.",
+      "The counts the read event's reason records as its reader is shown them (core's readerCounts, decision 5 of the Gate B plan); null for a read event written before that format. They never carry out_of_reach, the count of items outside the reader's reach, which only the log keeps (card RD2). Audit data for the human inspector: a surface that answers a model (the MCP tools, the pi extension) does not pass the counts on.",
   }),
 });
 

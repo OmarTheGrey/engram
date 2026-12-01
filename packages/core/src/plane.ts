@@ -140,11 +140,14 @@ export { PROMOTE_CONFLICT_ID } from "./plane/promote.ts";
 export { inWriteQueue, NestedWriteQueueError } from "./plane/queue.ts";
 export {
   formatReadReason,
+  OUT_OF_REACH_WITHHELD,
   parseReadReason,
   ReadCounts,
   readByIdTarget,
   readCounts,
+  readerCounts,
   readValidAt,
+  shownReadReason,
 } from "./plane/read-reason.ts";
 export { enforceBudget, retentionUsage } from "./plane/retention.ts";
 export {

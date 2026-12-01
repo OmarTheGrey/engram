@@ -16,7 +16,8 @@
 // (finding N1 of the second review: a store that caps its hits would let
 // hidden items in a granted item's scope crowd it out). Relevance ranks among
 // admitted items only, and items out of reach are never candidates. The read
-// event, the audit record a harness keeps from the model, also counts them.
+// event, the audit record a harness keeps from the model, also counts them;
+// the reader is shown it without that count (card RD2).
 //
 // A plane built with `retrieval: { pipeline: "core" }` (ADR 0009, proposed
 // amendment of 2026-11-02; PR #25 review round 2, R1) does not search the
@@ -53,7 +54,7 @@ import {
 import { type Explanation, Id, type MemoryItem, SCHEMA_VERSION } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
 import { disclosedGrantsUsed, disclosedItem } from "../visible.ts";
-import { formatReadReason } from "./read-reason.ts";
+import { formatReadReason, shownReadReason } from "./read-reason.ts";
 import { matchesQuery, queryTerms, retrieve, scoreComponents } from "./retrieve.ts";
 import { checkCall } from "./write.ts";
 
@@ -343,11 +344,13 @@ export async function filteredRead(
       "INSERT INTO explanations (read_id, rank, item_id, body) VALUES (?, ?, ?, ?)",
     );
     for (const e of explanations) insert.run(appended.id, e.rank, e.item_id, JSON.stringify(e));
+    // The reader is shown its read event without the out-of-reach count
+    // (card RD2, read-reason.ts); the log keeps it.
     return {
       items: admitted.map((a) => disclosedItem(actor, a.item, view)),
       explanations,
       filtered,
-      event: appended,
+      event: { ...appended, reason: shownReadReason(appended.reason) },
     };
   });
   return { items, explanations, filtered, event };

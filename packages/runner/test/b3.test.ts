@@ -188,7 +188,10 @@ describe("a cross-principal read the mapping forbids is denied the same way on e
         ]).toContain(scope);
       }
       expect(read.event.decision).toBe("allow");
-      expect(read.event.reason).toMatch(/\d+ projected items outside the reader's reach/);
+      // The log's record counts what Lena cannot reach; she is shown no such count (card RD2).
+      const logged = plane.events().find((e) => e.id === read.event.id);
+      expect(logged?.reason).toMatch(/\d+ projected items outside the reader's reach/);
+      expect(read.event.reason).not.toMatch(/projected items/);
       // What Lena reads of others comes through a grant the mapping wrote.
       const granted = read.explanations.filter((x) => x.policy_id === "preset.medium/read/grants");
       expect(granted.length).toBeGreaterThan(0);

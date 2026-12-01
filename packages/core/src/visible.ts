@@ -60,6 +60,7 @@
 // The log is unchanged: only what an answer shows is narrowed.
 import type { Actor } from "./actor.ts";
 import { ADOPT_NARROWED_ID } from "./plane/commit.ts";
+import { shownReadReason } from "./plane/read-reason.ts";
 import {
   evaluateRead,
   GRANT_EXPIRED_ID,
@@ -200,13 +201,23 @@ export function disclosedGrantsUsed(
 }
 
 /**
- * The reason of `event` as `viewer` is shown it. A reason that quotes grants
+ * The reason of `event` as `viewer` is shown it. A read's never counts the
+ * items outside the reader's reach, and a promotion's retire of its source
+ * names the successor only to a viewer who may ask for it by id (card RD2).
+ * A reason that quotes grants
  * (GRANT_REASON_IDS, GRANT_CHANGE_IDS, GRANT_CLAUSES) is shown whole only to the event's maker
  * and the item's owner; anyone else is told what was decided under which
  * rule, not which grants, and no clause about grants.
  */
 export function disclosedReason(viewer: Actor, event: MemoryEvent, view: EventView): string {
+  // A read is shown only to its maker, without the count of the items outside
+  // its reach (card RD2, read-reason.ts shownReadReason).
+  if (event.op === "read") return shownReadReason(event.reason);
   if (event.actor === viewer.id) return event.reason;
+  // Before the owner's exemption: the owner of a promotion's source may not
+  // read the scope its successor went to (card RD2).
+  const superseded = supersededReason(viewer, event, view);
+  if (superseded !== null) return superseded;
   const item =
     event.item_id === null ? undefined : (view.current(event.item_id) ?? event.item ?? undefined);
   if (item !== undefined && ownsItem(view.policy, viewer, item)) return event.reason;
@@ -216,6 +227,23 @@ export function disclosedReason(viewer: Actor, event: MemoryEvent, view: EventVi
   )
     return withheldGrantReason(event);
   return GRANT_CLAUSES.reduce((reason, clause) => reason.replace(clause, ""), event.reason);
+}
+
+/** A promotion's retire of its source: `superseded by <id>, its promotion to ...` (promote.ts). */
+const SUPERSEDED = /^superseded by (\S+), (its promotion to .*)$/s;
+
+/**
+ * The reason of a promotion's retire of its source, as `viewer` is shown it,
+ * or null for any other event and for a viewer who may ask for the successor
+ * by id (idShownTo, ADR 0047): anyone else, the source's owner included, is
+ * told of the promotion's class and target scope, which the event's
+ * `scope_to` names, without the successor's id (card RD2; finding E9.16).
+ */
+function supersededReason(viewer: Actor, event: MemoryEvent, view: EventView): string | null {
+  if (event.op !== "retire" || !event.policy_id.endsWith("/promotion/superseded")) return null;
+  const m = SUPERSEDED.exec(event.reason);
+  if (m === null || idShownTo(viewer, m[1] as string, view)) return null;
+  return `superseded by ${m[2]}`;
 }
 
 /** What a viewer who is neither maker nor owner is told of a reason under a rule that quotes grants. */
@@ -239,8 +267,28 @@ export function disclosedEvent<E extends MemoryEvent | Omit<MemoryEvent, "item">
   const full = event as MemoryEvent;
   const reason = disclosedReason(viewer, full, view);
   const item = full.item ? disclosedItem(viewer, full.item, view) : full.item;
-  if (reason === full.reason && item === full.item) return event;
-  return { ...event, reason, ...(full.item ? { item } : {}) };
+  const successor = withheldSuccessor(viewer, full, view);
+  if (reason === full.reason && item === full.item && !successor) return event;
+  return {
+    ...event,
+    reason,
+    ...(full.item ? { item } : {}),
+    ...(successor ? { item_id: null } : {}),
+  };
+}
+
+/**
+ * Whether `event` is a promotion whose new version `viewer` may not ask for
+ * by id (idShownTo, ADR 0047): a member of the source scope is shown the
+ * promotion, which left a scope it reads, with `item_id` null, as the retire
+ * of its source names no successor to it (card RD2). The source's id stays
+ * in the reason. A promotion in place keeps its id, which the viewer read.
+ */
+function withheldSuccessor(viewer: Actor, event: MemoryEvent, view: EventView): boolean {
+  if (event.op !== "promote" || event.item_id === null || event.decision !== "allow") return false;
+  if (event.scope_from === event.scope_to) return false;
+  if (view.current(event.item_id) === undefined) return false;
+  return !idShownTo(viewer, event.item_id, view);
 }
 
 /** Whether `viewer` may see `event` at all under `policy` (see the module comment). */

@@ -4,10 +4,15 @@
 import { describe, expect, test } from "vitest";
 import { type Actor, ExplainDeniedError } from "../../../src/plane.ts";
 import { READ_DEFAULT_DENY_ID, READ_STATUS_ID } from "../../../src/policy/evaluate.ts";
-import type { MemoryItem } from "../../../src/schema.ts";
+import type { MemoryEvent, MemoryItem } from "../../../src/schema.ts";
 import { AT, fresh, id, item, testPolicy } from "./helpers.ts";
 
 const LATER = "2027-01-01T00:00:00Z";
+
+/** The log's own record of event `eventId`: a read's carries the out-of-reach count its reader is not shown (card RD2). */
+const logged = (plane: { events(): MemoryEvent[] }, eventId: string) =>
+  plane.events().find((e) => e.id === eventId) as MemoryEvent;
+const WITHHELD = /items outside the reader's reach are not counted for the reader/;
 
 const writer: Actor = {
   id: "person:omar",
@@ -38,7 +43,10 @@ describe("acceptance (card E2.2)", () => {
     const result = await plane.read(platform, { at: AT });
     expect(result.items.map((i) => i.id)).toEqual([id(1)]);
     expect(result.filtered).toBe(0);
-    expect(result.event.reason).toMatch(/2 projected items outside the reader's reach/);
+    expect(logged(plane, result.event.id).reason).toMatch(
+      /2 projected items outside the reader's reach/,
+    );
+    expect(result.event.reason).toMatch(WITHHELD);
     const explained = await plane.explain(platform, result.event.id);
     expect(explained).toEqual(result.explanations);
     expect(explained.map((e) => e.item_id)).toEqual([id(1)]);
@@ -50,7 +58,10 @@ describe("Plane.read", () => {
     const { plane } = await seeded([item(1)]);
     const before = plane.events().length;
     const { event } = await plane.read(platform, { at: AT });
-    expect(plane.events().slice(before)).toEqual([event]);
+    // The same event as logged, its reason as the reader is shown it (card RD2).
+    const [appended] = plane.events().slice(before);
+    expect(plane.events().slice(before)).toHaveLength(1);
+    expect({ ...appended, reason: event.reason }).toEqual(event);
     expect(event).toMatchObject({
       op: "read",
       decision: "allow",
@@ -327,14 +338,19 @@ describe("Plane.read reveals nothing about items the reader cannot reach (decisi
     const result = await plane.read(platform, { at: AT });
     expect(result.items).toEqual([]);
     expect(result.filtered).toBe(3);
-    expect(result.event.reason).toMatch(/2 projected items outside the reader's reach/);
+    expect(logged(plane, result.event.id).reason).toMatch(
+      /2 projected items outside the reader's reach/,
+    );
+    expect(result.event.reason).not.toMatch(/projected items/);
   });
 
   test("the read event, the audit record, keeps the full counts", async () => {
     const { plane } = await seeded([item(1), hidden(2, "x"), hidden(3, "y")]);
     const { event } = await plane.read(platform, { at: AT });
     expect(event.reason).toMatch(/returned 1 of 1 candidates; 0 filtered/);
-    expect(event.reason).toMatch(/2 projected items outside the reader's reach/);
+    expect(logged(plane, event.id).reason).toMatch(/2 projected items outside the reader's reach/);
+    // The reader is shown the same counts but that one (card RD2).
+    expect(event.reason).toMatch(WITHHELD);
   });
 
   test("a reader level with no matrix row reads under the default-deny id", async () => {

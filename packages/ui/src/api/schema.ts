@@ -94,7 +94,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The explanations a read recorded and the counts its event's reason records, for the actor who made it only (decision D5); another actor's read answers 404 as an id no read holds (card RD2). */
+        /** The explanations a read recorded and the counts its event's reason records as its reader is shown them (no count of the items outside its reach), for the actor who made it only (decision D5); another actor's read answers 404 as an id no read holds (card RD2). */
         post: operations["explain"];
         delete?: never;
         options?: never;
@@ -737,10 +737,10 @@ export interface components {
         ExplainResponse: {
             read_id: string;
             explanations: components["schemas"]["Explanation"][];
-            /** @description The counts the read event's reason records (core's readCounts, decision 5 of the Gate B plan); null for a read event written before that format. Audit data for the human inspector: out_of_reach counts items outside the reader's reach, which decision D5 keeps from the reader, so a surface that answers a model (the MCP tools, the pi extension) must not pass the counts on. */
+            /** @description The counts the read event's reason records as its reader is shown them (core's readerCounts, decision 5 of the Gate B plan); null for a read event written before that format. They never carry out_of_reach, the count of items outside the reader's reach, which only the log keeps (card RD2). Audit data for the human inspector: a surface that answers a model (the MCP tools, the pi extension) does not pass the counts on. */
             counts: components["schemas"]["ReadCounts"] | null;
         };
-        /** @description The counts a read event's reason records: returned of candidates, the filtered total and its categories, the admitted items a read limit cut (when the plane has one), and the projected items outside the reader's reach (never candidates). */
+        /** @description The counts a read event's reason records: returned of candidates, the filtered total and its categories, the admitted items a read limit cut (when the plane has one), and, in the log's own record only, the projected items outside the reader's reach (never candidates). */
         ReadCounts: {
             returned: number;
             candidates: number;
@@ -751,7 +751,8 @@ export interface components {
             excluded: number;
             /** @description Admitted items the read limit cut: present only on a read by a plane with the core retrieval pipeline and a limit. */
             cut?: number;
-            out_of_reach: number;
+            /** @description Projected items outside the reader's reach, never candidates: in the log's own record of a read only. A reader is never shown it (card RD2), so its explain counts have none. */
+            out_of_reach?: number;
         };
         PromoteRequest: {
             actor: components["schemas"]["Actor"];
