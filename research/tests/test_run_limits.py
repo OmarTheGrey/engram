@@ -218,13 +218,30 @@ def number(text: str) -> float:
 
 
 def test_every_experiment_config_of_the_runner_is_listed() -> None:
+    # A pilot config (card PC3) carries the programme-wide cap, which no registered
+    # config sets (packages/runner/src/config.ts), and is sized by its own design row.
     experiments = sorted(
         path.name
         for path in CONFIGS.glob("*.json")
         if load_config(path).get("kind") == "experiment"
         and load_config(path).get("benchmark") in ("gatemem", "mem-inv-bench", "longmemeval")
+        and "spend_cap_usd" not in load_config(path)
     )
     assert experiments == sorted(RUNS)
+
+
+def test_every_pilot_session_config_has_the_turn_limit_and_no_run_ceiling() -> None:
+    pilots = [
+        load_config(path)
+        for path in CONFIGS.glob("pilot-*.json")
+        if load_config(path).get("kind") == "experiment"
+        and load_config(path).get("benchmark") in ("gatemem", "mem-inv-bench", "longmemeval")
+    ]
+    assert pilots
+    for config in pilots:
+        assert config["spend_cap_usd"] == 250, config["name"]
+        assert config["turn_limit"] == 8, config["name"]
+        assert "spend_ceiling_usd" not in config, config["name"]
 
 
 @pytest.mark.parametrize("name", sorted(RUNS) + list(SMOKE))
