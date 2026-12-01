@@ -256,6 +256,8 @@ describe("engram serve", () => {
     expect(await running).toBe(0);
     expect(viewer).toEqual({
       viewer: { id: "person:dana", level: "person", memberships: ["person:dana"] },
+      // Card E8.8: under the waiver the viewer is --as's, not a credential's.
+      credential: false,
     });
   });
 
