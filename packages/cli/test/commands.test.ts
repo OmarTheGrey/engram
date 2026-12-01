@@ -23,6 +23,8 @@ commands:
   lint              run the policy's deterministic lints over a scope, each finding with its reason
   simulate          replay a recorded workload under the policy and a candidate; compare them
   policy            the policy the workspace decides with, and its label
+  policy test       run a YAML suite of cases against a policy, each failure explained
+  policy diff       a structural diff of a candidate policy; fails when it widens the ceiling
   export            write the actor's memories as a bundle (docs/bundle.md), optionally encrypted
   export --subject <person>  a person's own bundle, and a report of what was derived from it
   import <bundle>   bring a bundle, or a pasted Claude memory list, in as candidates
@@ -184,6 +186,24 @@ policy options:
   --server <url>              instead, the policy that server decides with
   printed as YAML a policy file may hold, under a comment naming it; --json for JSON.
   No actor is needed and the log is not opened
+
+policy test options (card E2.20):
+  <file>                      a YAML suite: actors and items by name, and cases, each a
+                              write or a read with the decision (and rule, status or check)
+                              it expects
+  --policy <preset|path>      the policy the cases run against (default the suite's own
+                              policy field, else the workspace's: medium, or the server's)
+  each case is judged by the write gate or the read filter alone; no log or store is read.
+  Starter suites: packages/core/policies/tests/ and packages/pi-package/profiles/tests/
+
+policy diff options (card E2.20):
+  --candidate <preset|path>   the policy diffed against the baseline (required)
+  --policy <preset|path>      the baseline (default medium; with --server, the server's)
+  --ceiling <preset|path>     the policy the candidate must stay within (default the baseline)
+  every write rule, read matrix row, retention rule and option that differs; then each
+  place the candidate allows more than the ceiling: a source, a lower floor, a class or a
+  level opened, review dropped, a longer ttl, a weaker guard or trust option, an opt-out
+  or approval route dropped. Lints and erasure are listed, never a widening
 
 engram export options (the bundle format: docs/bundle.md in the repository):
   --db <path|url>  --policy <preset|path>  and --as or --owner: who exports

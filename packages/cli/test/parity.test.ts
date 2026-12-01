@@ -567,6 +567,9 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
   lint: () => [...SCOPES, "team:nobody"].map((s) => ["lint", "--scope", s]),
   simulate: () => [["simulate"]],
   policy: () => [["policy"]],
+  // Card E2.20: neither opens the log or the store; a starter suite, and a diff that widens.
+  "policy test": () => [["policy", "test", join(REPO, "packages/core/policies/tests/medium.yaml")]],
+  "policy diff": () => [["policy", "diff", "--candidate", "permissive"]],
   export: () => [["export"]],
   import: () => [["import", "--claude", "claude.txt"]],
   "who-can-read": () => [

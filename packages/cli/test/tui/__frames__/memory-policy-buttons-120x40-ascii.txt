@@ -1,0 +1,43 @@
+ engram  Policy in force                                              in process  log ~/engram.db  person:dana (person)
+ fixture.policy v1   read only: a policy is edited in its file, then named with --policy
+  Find [                          ]
+ [ Test cases ]  [ Diff against a ceiling ]   a suite of cases, or a candidate against a ceiling
+
+ >   id  fixture.policy
+     version  1
+   ~ write  person, team
+   ~ read  honour_grants
+   ~ lints  enabled
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+$ engram policy   exit 0
+ ? help  J json  enter fold  / find  ; commands  esc back
+--- styles
+r0 c0-119 inverse
+r3 c1-14 inverse

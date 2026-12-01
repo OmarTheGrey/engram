@@ -1,0 +1,43 @@
+ engram  Test a policy                                                  in process  log engram.db  person:dana (person)
+ ✗ exit 1  a case failed, or an error
+
+ engram policy test: fixture suite against fixture.policy v1: 1 of 2 cases passed
+   ok    write a person writes to their own scope
+   FAIL  write a compaction lands in the person scope
+         expected allow, got deny
+         the write gate: deny by fixture.policy/write/person (check source-not-allowed): source compaction is not
+ allowed in person scope
+         provenance: provenance set by the plane: source compaction, actor agent:compactor
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+$ engram policy test suite.yaml --policy strict   exit 1
+ ? help  r run again  up down scroll  ; commands  esc back
+--- styles
+r0 c0-119 inverse
+r1 c1-1 fg #E86A1A

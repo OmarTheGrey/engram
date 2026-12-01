@@ -1656,7 +1656,7 @@ export const REGISTRY: readonly CommandSpec[] = [
   {
     name: "policy test",
     title: "Test a policy",
-    usage: "policy test <file>",
+    usage: "policy test",
     summary: "run a YAML suite of cases against a policy, each failure explained",
     listed: true,
     // Home at 120x40 is full; the policy screen reaches it, and the palette (card E2.20).
