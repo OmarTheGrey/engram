@@ -166,7 +166,13 @@ export {
   whoCanReadAs,
   whoCanReadItemAs,
 } from "./plane/who-can-read.ts";
-export { retiredContent, WRITE_CONFLICT_ID, WRITE_ERASED_ID } from "./plane/write.ts";
+export {
+  ADOPT_SEALED_ID,
+  retiredContent,
+  SHREDDED_SCOPE_ID,
+  WRITE_CONFLICT_ID,
+  WRITE_ERASED_ID,
+} from "./plane/write.ts";
 
 export interface ReadQuery {
   text?: string;

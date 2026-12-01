@@ -13,10 +13,12 @@ export {
   type FilesAdapterOptions,
   folderIdentity,
   importedItemId,
+  matchesFilesQuery,
   ReadOnlyItemError,
   UnreadableItemError,
   UnsafeKeyError,
 } from "./files/index.ts";
+export { sealFilesAdapter } from "./files/sealed.ts";
 export { checkMemfsRoot, deferLettaAdapter } from "./letta/deferred.ts";
 export {
   createLettaAdapter,
