@@ -14,8 +14,8 @@ What every adapter for an agent framework repeats, in one place, so each adapter
 
 | module | what it holds |
 |---|---|
-| `src/index.ts` | `createKit(options)`: `remember` (one write through the gate, an `EngramRejected` carrying the deny event when the plane does not store it), `recall` (a governed read rendered in the shared memory tag of `@engram/tag`, with its event), `get` (`POST /read/{itemId}`) and `scopes` (`POST /scopes`); `scopeOf` and `namespaceOf` (`["person", "omar"]` to `person:omar`, `["org"]` to `org`, deeper namespaces refused); `EngramRejected`, `EngramCallError` |
-| `test/conformance/suite.ts` | `@engram/kit/conformance`: `kitConformance(subject)`, the cases every adapter on the kit must pass (no path to a store but the plane, a denied write as `EngramRejected`, the actor unchanged by model output), and `staticViolations(root)` |
+| `src/index.ts` | `createKit(options)`: `remember` (one write through the gate, an `EngramRejected` carrying the deny event when the plane does not store it), `recall` (a governed read rendered in the shared memory tag of `@engram/tag`, with its event), `get` (`POST /read/{itemId}`) and `scopes` (`POST /scopes`), each first awaiting the kit's one credential check (`GET /viewer`, card KITSRC); `scopeOf` and `namespaceOf` (`["person", "omar"]` to `person:omar`, `["org"]` to `org`, deeper namespaces refused); `EngramRejected`, `EngramCallError`, `EngramCredentialRefused` |
+| `test/conformance/suite.ts` | `@engram/kit/conformance`: `kitConformance(subject)`, the cases every adapter on the kit must pass (no path to a store but the plane, a denied write as `EngramRejected`, the actor unchanged by model output, no write or read with a credential that is not model-sourced), and `staticViolations(root)` |
 
 ## Use
 
@@ -33,7 +33,7 @@ await kit.remember({ scope: scopeOf(["person", "dana"]), content: "prefers short
 const { text } = await kit.recall("summaries"); // the memory tag a model may be shown
 ```
 
-On a server with credentials (ADR [0042](../../docs/decisions/0042-verified-actors.md)), give the client a `fetch` that adds `Authorization: Bearer <key or token>`: the server then binds the kit's actor to the credential's, refuses a different one (403), and attests each event. The server then uses the credential's source, not the kit's, so the kit's key must be a model-sourced one: once card KITSRC is built, the kit asks the server who its credential makes it and refuses to make any call when that source is not `model`, as `engram mcp --server` does (ADRs [0047](../../docs/decisions/0047-by-id-read-and-scope-list.md) and [0042](../../docs/decisions/0042-verified-actors.md), amendments of 2026-12-01). Until then, give a kit only a model-sourced key. On a server without credentials the kit sends source `model` itself.
+On a server with credentials (ADR [0042](../../docs/decisions/0042-verified-actors.md)), give the client a `fetch` that adds `Authorization: Bearer <key or token>`: the server then binds the kit's actor to the credential's, refuses a different one (403), and attests each event. The server uses the credential's source, not the kit's, so the kit checks its credential before its first call (card KITSRC, ADRs [0047](../../docs/decisions/0047-by-id-read-and-scope-list.md) and [0042](../../docs/decisions/0042-verified-actors.md), amendments of 2026-12-01): it asks `GET /api/v1/viewer` once, as `engram mcp --server` does, and when the server answers for a credential whose source is not `model`, or whose actor is not the kit's, every call rejects with `EngramCredentialRefused` (its `refusal`, the credential's `source` and `holder`, the kit's `actor`; no event, since no call was made) and nothing reaches the plane. A server whose answer does not say whether it answers for a credential predates card E8.8 and is refused the same way (fail closed). `createKit` makes no request; the first call awaits the check, a pass or a refusal is kept for the kit's life, and a request that failed (the server unreachable, or a 401 when the server accepts no credential the client sends) is the client's error or an `EngramCallError`, and the next call asks again. Create the kit's key with `engram key create --source model`. On a server without credentials (in process, or under `--insecure-loopback`) the check passes and the kit sends source `model` itself.
 
 An adapter package runs the suite in its own tests:
 
@@ -49,7 +49,7 @@ make test-one T=packages/kit/test/kit.test.ts
 make test-one T=packages/kit/test/conformance.test.ts
 ```
 
-`test/conformance.test.ts` runs the suite on the reference adapter (`test/conformance/subjects.ts`) and on five broken ones, each of which must fail the case named for it: an adapter that trusts a model-named actor, one that reads the actor late, one that swallows a refusal, one that turns it into a plain error, and a package that imports a store (`test/fixtures/bypassing/`).
+`test/conformance.test.ts` runs the suite on the reference adapter (`test/conformance/subjects.ts`) and on eight broken ones, each of which must fail the case named for it: an adapter that trusts a model-named actor, one that reads the actor late, one that swallows a refusal, one that turns it into a plain error, one that writes with the caller's source, one that writes around the kit and so never checks its credential, one that shows the model nothing it read, and a package that imports a store (`test/fixtures/bypassing/`).
 
 ## What is next
 
