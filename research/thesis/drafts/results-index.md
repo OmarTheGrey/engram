@@ -39,6 +39,9 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 | 2026-12-01 | E2.16 | none | research/results/h3-erasure-residue.json | research/configs/h3-erasure-residue.json | none | docs/log/2026-12-01-e2-16-measurement-h3-erasure-residue.md |
 | 2026-12-01 | E2.20 | none | research/results/h1-leakage.json | research/configs/leakage.json | none | docs/log/2026-12-01-e2-20-measurement-leakage-row.md |
 | 2026-12-01 | E2.20 | none | research/results/h1-policy-cases.json | research/configs/policy-cases.json | none | docs/log/2026-12-01-e2-20-measurement-policy-cases-v2.md |
+| 2026-12-01 | E9.13 | none | research/results/h3-erasure-residue-shred.json | research/configs/h3-erasure-residue-shred.json | none | docs/log/2026-12-01-e9-13-measurement-erasure-residue-shred-deterministic.md |
+| 2026-12-01 | E9.13 | none | research/results/h1-gate-mutation-audit.json | research/configs/gate-mutation-audit.json | none | docs/log/2026-12-01-e9-13-measurement-guard-rows.md |
+| 2026-12-01 | E9.13 | none | research/results/h3-erasure-residue.json | research/configs/h3-erasure-residue.json | none | docs/log/2026-12-01-e9-13-measurement-guard-rows.md |
 | 2026-12-01 | L10 | none | research/results/h2-cost-table.json | research/configs/cost-table.json | none | docs/log/2026-12-01-l10-measurement-h2-cost-table.md |
 | 2026-12-01 | L10 | none | research/results/h3-l9-grounding.json | research/configs/l9-grounding.json | none | docs/log/2026-12-01-l10-measurement-h3-l9-grounding.md |
 | 2026-12-01 | L10 | H3 | research/results/h3-lint-floor.json | research/configs/h3-lint-floor.json | none | docs/log/2026-12-01-l10-measurement-h3-lint-floor.md |

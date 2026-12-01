@@ -40,6 +40,7 @@ Supersedes: nothing. It amends ADR 0003 (the event log is the source of truth) w
   - The chain is kept by the shared opener (`openWorkspace().open()` in packages/server), so every surface chains its events; the card was widened to packages/server for this.
   - Card E8.12's `event_attestations` rows are outside the chain; an edited attestation verifies clean until a later card adds their digest to each event's chain record.
 - **2026-11-28, card E1.9 (second absorb plan; for the lead's acceptance).** Builds on ADR 0042 decision 8 (the attestation side table) and changes nothing it decided.
+  - Accepted by the lead on 2026-12-01 ("Accept them all"; `docs/tasks/lead-decisions.md`, "The lead's answers, 2026-12-01", card ADRC's questions; `docs/log/2026-12-01-adrc-decision-lead-accepts-amendments.md`).
   - Chain version 2. Each event's attestation row, written by the attesting handle in the statement call that appends the event, is digested (SHA-256 under the tag `engram.attestation.v1` over the row in canonical form) into that event's chain entry, beside its commitments, under the key `attestation`, in the same transaction. An event with no row carries no such key, and its record is version 1's.
   - A new chain's genesis says version 2. A chain begun under version 1 still verifies as it is: the first event a keeping handle appends to it is preceded by one `version` entry (`{"kind":"version","version":2}`), and attestations are chained from there on. Rows of events chained under version 1, or before the chain began, are counted as uncovered and named in a note; nothing vouches for them.
   - The verifier reads both versions: a version entry must raise the version by exactly one, to one it knows; a digest under version 1 fails the links. A new check, `attestations`, after `commitments`, fails on a row edited, deleted, added after its event was chained, or naming no event in the log.
@@ -68,3 +69,7 @@ Supersedes: nothing. It amends ADR 0003 (the event log is the source of truth) w
 - ADR 0003; ADR 0010 and its amendments from card E2.6; `packages/core/src/plane/offboard.ts`.
 - RFC 6962 (Certificate Transparency); C2SP tlog-checkpoint.
 - `docs/tasks/lead-decisions.md`, item 49, and item 38 of 2026-11-20 (what an offboarding keeps).
+
+## Amendment (2026-12-01, card ADRC): the one rewrite, against ADR 0010
+
+ADR 0010's amendment of card E9.7 says "The redaction is the one rewrite of the append-only log (ADR 0003)", and ADR 0051 repeats it. Decision 6 of this ADR names "the migrations that rewrote bodies in place": migration 4 (schema version 1, ADR 0025's amendment accepted on 2026-11-19) filled in the ids of every older read event (`packages/core/src/db/migrate.ts`). Both hold, read so: once the plane runs, the redaction is the one rewrite of an event; a migration that rewrote bodies predates the chain on every log (decision 6) and was a schema change under rule 5, never a run-time operation. Recorded by card ADRC (`docs/decisions/consistency.md`, pair E8); nothing new is decided.

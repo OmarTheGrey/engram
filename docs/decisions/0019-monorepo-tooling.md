@@ -38,3 +38,7 @@ Unblocks E0.1. Changing this decision needs a new ADR that supersedes this one a
 ## Sources
 
 - `docs/decisions/README.md` (the proposal)
+
+## Amendment (2026-12-01, card ADRC): no service containers, against ADR 0013
+
+ADR 0013's decision says "real stores run the same suite in CI service containers". The amendment of card E0.4 above (no Docker, the lead's instruction of 2026-10-29) holds: no test, gate or CI job runs a service container (`scripts/test/no-docker.test.ts`), and the conformance suite runs on every registered adapter in process, on local disk, behind a network guard (`packages/adapters/test/conformance/registry.ts`), Letta's MemFS repository included (ADR 0028). The Gate B amendment's "The services come with the card that adds authentication" did not follow card E8.12 (ADR 0042): `docker-compose.yml` still holds only `postgres`, which a backlog row records. Recorded by card ADRC (`docs/decisions/consistency.md`, pair S7); nothing new is decided.

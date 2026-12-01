@@ -47,6 +47,8 @@ Amendment made by card RV7, 2026-11-20 (branch `rv7`, core review finding RV-COR
 
 Drafted by card RD2 under the lead's delegation, for acceptance.
 
+Accepted by the lead on 2026-12-01 ("Accept them all"; `docs/tasks/lead-decisions.md`, "The lead's answers, 2026-12-01", card ADRC's questions; `docs/log/2026-12-01-adrc-decision-lead-accepts-amendments.md`).
+
 - Decision 6: `ExplainDeniedError` is no longer 403. Another actor's read is answered 404 `not_found` with the message an unknown read id gets, so the two cannot be told apart (ADR 0009's amendment of 2026-12-01); the error code `explain_denied` is gone from `ErrorResponse`. The inspector shows the line that only a read's reader may explain it on a 404 as it did on a 403.
 - The counts (decision 7's note): the explain route returns `readerCounts`, the counts a reader is shown, with no `out_of_reach`, which `ReadCounts` now marks optional and only the log's own record carries. The inspector and the TUI print that items outside the reader's reach are not counted for the reader.
 

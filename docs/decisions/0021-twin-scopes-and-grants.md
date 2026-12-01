@@ -18,6 +18,8 @@ Amendments made in the review fix pass, 2026-10-25 (PR #5, findings R5-1 to R5-1
 
 Amendments made by cards E9.2 and E9.7, 2026-11-06 (branches `e9-2-twin-profile` and `e9-7-offboarding`; the lead assigned E9.7 off the kill list in the post Gate B plan):
 
+Accepted by the lead on 2026-12-01 ("Accept them all"; `docs/tasks/lead-decisions.md`, "The lead's answers, 2026-12-01", card ADRC's questions; `docs/log/2026-12-01-adrc-decision-lead-accepts-amendments.md`).
+
 - The twin profile (`packages/pi-package/profiles/twin.yaml`, card E9.2) encodes the split: a role context reads role, team and org and never a person scope; a role scope takes no episodic records and no model or compaction content; no grant exists by default.
 - Offboarding is implemented (card E9.7, `offboard` in `packages/core/src/plane/offboard.ts`): each role scope the leaver holds is handed to its successor by one `update` event per item the leaver owns (`engram/offboard/handover`: owner becomes the successor, version plus one, rewritten to the store), and the person scope is erased (ADR 0010's amendment of the same day) with a deletion report. Reading the role stays a matter of membership, which the harness supplies. Only a user-sourced member of the person scope and of every role handed over may offboard; without authentication that holds as far as the machine does (ADR 0027).
 
@@ -26,6 +28,8 @@ Amendments made in the review of PR #33, 2026-11-13, accepted by the lead on 202
 - A store failure while handing a role over is a decision with its own event: one `update` event of decision `deny` under `engram/write/store-failure`, naming the item and the handover, and the call throws before anything is erased. The items handed over before the failure stay the successor's, so offboarding again once the store recovers completes the handover and the erasure (`packages/core/test/unit/plane/offboard-edges.test.ts`).
 
 Amendments made by card RV4, 2026-11-20 (branch `rv4`; proposed, for the lead's acceptance):
+
+Accepted by the lead on 2026-12-01 ("Accept them all"; `docs/tasks/lead-decisions.md`, "The lead's answers, 2026-12-01", card ADRC's questions; `docs/log/2026-12-01-adrc-decision-lead-accepts-amendments.md`).
 
 - Decision D4 ("model content carries no grants") now holds through adoption: adoption keeps an agent-written item `model` (ADR 0004's amendment of card RV4), so the owner's grant on it is refused after any number of adoptions; before, the re-adoption after every plane write over the files adapter raised it to `import` and the gate accepted the grant (finding of card E9.5). The twin dogfood's report still counts a grant on a raised item as a violation, and a raise under `watch.provenance_raised`, which is 0 on its realistic synthetic log (`packages/core/test/unit/dogfood-report.test.ts`).
 
