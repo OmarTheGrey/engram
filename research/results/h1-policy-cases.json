@@ -3,29 +3,17 @@
   "cross": [
     {
       "cases": 22,
-      "failed": 19,
+      "decision_differs": 3,
+      "failed": 5,
       "failed_cases": [
-        "a person writes to their own scope",
-        "the agent writes model content to the person scope",
         "a compaction lands in the person scope too",
-        "model content does not leave the person scope",
         "a role takes knowledge from a person",
-        "a team takes no episodic records",
-        "a team note below the team floor of 0.6 is denied",
         "a tool writes to the team",
-        "org writes are held for review",
-        "a grant needs no cap under medium",
-        "a person reads their own note",
-        "another person does not read it",
-        "a live grant lets them read it",
-        "an expired grant does not",
         "a role context reads its holder's person scope",
-        "a team context never reads a person scope",
-        "a team context reads the team",
-        "an org context reads the team",
-        "an org context does not read a role"
+        "an org context reads the team"
       ],
-      "passed": 3,
+      "outcome_differs": 5,
+      "passed": 17,
       "policy": "preset.strict v1",
       "reads": 11,
       "suite": "packages/core/policies/tests/medium.yaml",
@@ -36,9 +24,11 @@
   "hypothesis": "none",
   "limits": [
     "The suites are written by the card that ships them, about twenty cases each, one actor and item vocabulary shared by all five; they document each policy's stance and are no measure of coverage.",
-    "A case is judged at the decision level: the write gate after the plane's provenance and the read filter, with no projected log, so the retired-content rule, budgets, lineage and approval routes are outside it (engram simulate replays those).",
-    "The ceiling is sound against the write gate and the read filter on generated requests (packages/core/test/property/ceiling.test.ts), not complete: an equivalent rewrite may be flagged. Consent, promotion, budgets and approval routes are compared structurally only.",
-    "The expected within value of each pair is the card's reading of the policies' stated stances, written before the first run; pairs_as_expected counts agreement with it. One was corrected after that run: knowledge within medium was expected false and is true, since the knowledge profile narrows medium on every dimension (docs/log/2026-12-01-e2-20-failure-knowledge-expectation.md)."
+    "A case is judged at the decision level: the plane's own write judgement (its provenance, the gate and the import cap's second judgement) and the read filter, with no projected log, so the retired-content rule, budgets, lineage and approval routes are outside it (engram simulate replays those).",
+    "The ceiling is sound against the plane's deciders on generated requests (packages/core/test/property/ceiling.test.ts: the write gate, the read filter, a sweep and a write's landing, a promotion, a replay's admission, an approval route and drift), not complete: an equivalent rewrite may be flagged.",
+    "The expected within value of each pair is the card's reading of the policies' stated stances, written before the first run; pairs_as_expected counts agreement with it. One was corrected after that run: knowledge within medium was expected false and is true, since the knowledge profile narrows medium on every dimension (docs/log/2026-12-01-e2-20-failure-knowledge-expectation.md).",
+    "Three were rewritten from true to false after review E2.20-7 widened the ceiling to what a sweep leaves active: strict within medium, medium within permissive and strict within permissive. Strict's 30-day and medium's 90-day episodic ttls beside an evicting budget change which items count toward it, so a sweep may keep one the other evicts, and permissive bounds episodic items in role, team and org that medium and strict hold unbounded once written under an earlier policy (docs/log/2026-12-01-e2-20-finding-presets-not-nested.md). With the same retention the presets' gates, filters and options are nested (packages/core/test/unit/policy/cases.test.ts).",
+    "The cross row counts the cases whose decision differs apart from those failing on their rule alone (review E2.20-11); the suites name their rules with {policy}, so no case fails on the policy's id alone."
   ],
   "name": "policy-cases",
   "pairs": [
@@ -47,27 +37,39 @@
       "ceiling": "preset.medium v1",
       "changes": 29,
       "pair": "strict within medium",
-      "widening_paths": [],
-      "widenings": 0,
-      "within": true
+      "widening_paths": [
+        "retention.person/episodic.ttl"
+      ],
+      "widenings": 1,
+      "within": false
     },
     {
       "candidate": "preset.medium v1",
       "ceiling": "preset.permissive v1",
       "changes": 26,
       "pair": "medium within permissive",
-      "widening_paths": [],
-      "widenings": 0,
-      "within": true
+      "widening_paths": [
+        "retention.org/episodic",
+        "retention.person/episodic.ttl",
+        "retention.role/episodic",
+        "retention.team/episodic"
+      ],
+      "widenings": 4,
+      "within": false
     },
     {
       "candidate": "preset.strict v1",
       "ceiling": "preset.permissive v1",
       "changes": 35,
       "pair": "strict within permissive",
-      "widening_paths": [],
-      "widenings": 0,
-      "within": true
+      "widening_paths": [
+        "retention.org/episodic",
+        "retention.person/episodic.ttl",
+        "retention.role/episodic",
+        "retention.team/episodic"
+      ],
+      "widenings": 4,
+      "within": false
     },
     {
       "candidate": "preset.medium v1",
@@ -175,9 +177,11 @@
       "changes": 3,
       "pair": "medium-trust within medium",
       "widening_paths": [
+        "trust.protect_trusted",
+        "trust.unattested_floor",
         "write.person.allowed_sources"
       ],
-      "widenings": 1,
+      "widenings": 3,
       "within": false
     },
     {
@@ -215,8 +219,10 @@
   "suites": {
     "packages/core/policies/tests/medium.yaml": {
       "cases": 22,
+      "decision_differs": 0,
       "failed": 0,
       "failed_cases": [],
+      "outcome_differs": 0,
       "passed": 22,
       "policy": "preset.medium v1",
       "reads": 11,
@@ -224,8 +230,10 @@
     },
     "packages/core/policies/tests/permissive.yaml": {
       "cases": 20,
+      "decision_differs": 0,
       "failed": 0,
       "failed_cases": [],
+      "outcome_differs": 0,
       "passed": 20,
       "policy": "preset.permissive v1",
       "reads": 10,
@@ -233,8 +241,10 @@
     },
     "packages/core/policies/tests/strict.yaml": {
       "cases": 23,
+      "decision_differs": 0,
       "failed": 0,
       "failed_cases": [],
+      "outcome_differs": 0,
       "passed": 23,
       "policy": "preset.strict v1",
       "reads": 12,
@@ -242,8 +252,10 @@
     },
     "packages/pi-package/profiles/tests/knowledge.yaml": {
       "cases": 21,
+      "decision_differs": 0,
       "failed": 0,
       "failed_cases": [],
+      "outcome_differs": 0,
       "passed": 21,
       "policy": "profile.knowledge v1",
       "reads": 11,
@@ -251,8 +263,10 @@
     },
     "packages/pi-package/profiles/tests/twin.yaml": {
       "cases": 23,
+      "decision_differs": 0,
       "failed": 0,
       "failed_cases": [],
+      "outcome_differs": 0,
       "passed": 23,
       "policy": "profile.twin v1",
       "reads": 12,
@@ -264,7 +278,7 @@
     "cases_passed": 109,
     "pairs": 10,
     "pairs_as_expected": 10,
-    "pairs_within": 5,
+    "pairs_within": 2,
     "suites": 5,
     "suites_passing": 5
   },
