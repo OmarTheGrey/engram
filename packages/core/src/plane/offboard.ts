@@ -111,7 +111,13 @@ import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import { isNotDeletable, type StoreRef } from "../adapter.ts";
 import { mergingContentHash, strictContentHash } from "../content-hash.ts";
 import { dataKeyState, ensureDataKey, type KeyProvider, shredDataKeys } from "../crypto/keys.ts";
-import { openEvent, prepareSealing, sealsStore, shredding } from "../crypto/sealed.ts";
+import {
+  forgetDataKeys,
+  openEvent,
+  prepareSealing,
+  sealsStore,
+  shredding,
+} from "../crypto/sealed.ts";
 import {
   appendEvent,
   currentItems,
@@ -796,6 +802,7 @@ async function run(
       if (dataKeyState(db, person).state === "none")
         ensureDataKey(db, deps.keyProvider as KeyProvider, person, at);
       versions = shredDataKeys(db, person, at);
+      forgetDataKeys(db, person);
     }
     const shredClause =
       versions === null

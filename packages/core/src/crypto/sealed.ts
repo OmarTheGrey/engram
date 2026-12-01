@@ -140,7 +140,33 @@ export function prepareSealing(deps: {
     throw new InvalidCallError(
       "erasure.mode shred needs a key provider (PlaneDeps.keyProvider, ADR 0051): a plane cannot seal a person scope's content without one",
     );
+  // A handle that seals keeps sealing, whatever a later plane brings, with a
+  // provider or without one (verification of the fix pass, V-1): a redacting
+  // plane or offboarding on it would erase a sealed scope without shredding
+  // its key, which no report could own up to.
+  if (!shred && sealsOnWrite(deps.db))
+    throw new InvalidCallError(
+      "this log handle already seals person scopes' content under erasure.mode shred; a plane or offboarding with another erasure mode on it would erase sealed scopes without shredding their keys: give it erasure.mode shred and the key provider, or open a separate handle",
+    );
   if (deps.keyProvider) useSealing(deps.db, deps.keyProvider, shred);
+}
+
+/**
+ * Drops the unwrapped keys of `scope` this handle cached (verification V-3):
+ * an offboarding calls it when it shreds the scope's key, so the key's bytes
+ * leave the process heap. Another handle reads the key's row before its cache
+ * and sees the shred at once.
+ */
+export function forgetDataKeys(db: Db, scope: string): void {
+  const cache = unwrapped.get(db);
+  if (!cache) return;
+  for (const k of [...cache.keys()]) if (k.startsWith(`${scope}\u0000`)) cache.delete(k);
+}
+
+/** How many unwrapped keys of `scope` this handle holds in its cache (for tests). */
+export function cachedDataKeys(db: Db, scope: string): number {
+  const cache = unwrapped.get(db);
+  return cache ? [...cache.keys()].filter((k) => k.startsWith(`${scope}\u0000`)).length : 0;
 }
 
 /** The key provider `db` was given, if any. */

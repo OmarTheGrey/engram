@@ -10,7 +10,13 @@ import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
 import { dataKeyState, type KeyProvider, shredDataKeys } from "../../../src/crypto/keys.ts";
-import { SEALED_PREFIX, storedEvent, UNOPENABLE, useSealing } from "../../../src/crypto/sealed.ts";
+import {
+  cachedDataKeys,
+  SEALED_PREFIX,
+  storedEvent,
+  UNOPENABLE,
+  useSealing,
+} from "../../../src/crypto/sealed.ts";
 import type { Db } from "../../../src/db/db.ts";
 import { migrate } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
@@ -380,5 +386,55 @@ describe("E9.13-9: smaller fixes", () => {
     expect(rest).toEqual([]);
     expect(o?.path).toEqual(["erasure", "mode"]);
     expect(o?.message).toContain("card X0");
+  });
+});
+
+// The verification of the fix pass (verify-e9-13, V-1, V-3, V-6).
+describe("verification: a sealing handle stays sealing, its cache forgets, and the guards hold", () => {
+  test("V-1: a redacting plane or offboarding without a provider on a sealing handle is refused, and the key stays", async () => {
+    const db = openSqlite(":memory:");
+    const { plane, deps } = planeOn(db, shredPolicy());
+    await plane.write(alice, note(1, ALICE, "x"), at(1));
+    expect(() => planeOn(db, testPolicy(), null)).toThrow(/already seals/);
+    const before = allEvents(db).length;
+    await expect(
+      offboard(
+        { ...deps, policy: testPolicy(), keyProvider: undefined } as PlaneDeps,
+        alice,
+        { person: ALICE, roles: [] },
+        at(2),
+      ),
+    ).rejects.toThrow(InvalidCallError);
+    expect(allEvents(db).length).toBe(before);
+    expect(dataKeyState(db, ALICE).state).toBe("live");
+  });
+
+  test("V-3: an offboarding's shred drops the scope's unwrapped key from the handle's cache", async () => {
+    const db = openSqlite(":memory:");
+    const { plane, deps } = planeOn(db, shredPolicy());
+    await plane.write(alice, note(1, ALICE, "x"), at(1));
+    await plane.write(bob, note(2, BOB, "y"), at(1));
+    currentItems(db);
+    expect(cachedDataKeys(db, ALICE)).toBe(1);
+    expect(cachedDataKeys(db, BOB)).toBe(1);
+    await offboard(deps, alice, { person: ALICE, roles: [] }, at(2));
+    expect(cachedDataKeys(db, ALICE)).toBe(0);
+    expect(cachedDataKeys(db, BOB)).toBe(1);
+  });
+
+  test("V-6: offboard refuses shred without a key provider before anything is written", async () => {
+    const db = openSqlite(":memory:");
+    migrate(db);
+    let n = 0;
+    const deps: PlaneDeps = {
+      db,
+      adapter: createFakeAdapter(),
+      policy: shredPolicy(),
+      newId: () => id(900_000 + ++n),
+    };
+    await expect(offboard(deps, alice, { person: ALICE, roles: [] }, at(1))).rejects.toThrow(
+      /needs a key provider/,
+    );
+    expect(allEvents(db)).toEqual([]);
   });
 });

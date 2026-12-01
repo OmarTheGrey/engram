@@ -248,3 +248,49 @@ describe("the sealing wrapper", () => {
     );
   });
 });
+
+// Verification V-6: the promotion's store write makes the scope's key first,
+// as the write path does. An item written before the log sealed (no key yet)
+// and promoted in place, as its owner accepts it, reaches the sealing store
+// sealed; without the key the wrapper would refuse the store write.
+describe("a promotion through the sealing files store", () => {
+  test("an owner's acceptance of a candidate written before sealing makes the key and stores it sealed", async () => {
+    const root = await tempDir();
+    const dir = await tempDir();
+    const path = join(dir, "plane.sqlite");
+    // First, a redacting plane on its own handle writes the candidate.
+    const first = openSqlite(path);
+    migrate(first);
+    let n = 0;
+    const before = createPlane({
+      db: first,
+      adapter: createFilesAdapter({ root, owner: "x" }),
+      policy: { ...policy(), erasure: undefined } as Policy,
+      newId: () => id(800_000 + ++n),
+    });
+    const w = await before.write(
+      alice,
+      { ...note(1, "a candidate note"), status: "candidate" } as MemoryItem,
+      at(1),
+    );
+    expect(w.event.decision).toBe("allow");
+    first.close();
+    // Then a shred plane on a new handle, behind the sealing wrapper.
+    const db = openSqlite(path);
+    const adapter = sealFilesAdapter(createFilesAdapter({ root, owner: "x" }), db);
+    const plane = createPlane({
+      db,
+      adapter,
+      policy: policy(),
+      newId: () => id(900_000 + ++n),
+      keyProvider: fakeKeyProvider(),
+    });
+    expect(dataKeyState(db, ALICE).state).toBe("none");
+    const p = await plane.promote(alice, id(1), ALICE, at(2), { review: true });
+    expect(p.event.decision).toBe("allow");
+    expect(dataKeyState(db, ALICE).state).toBe("live");
+    expect(await readFile(join(root, `${id(1)}.md`), "utf8")).not.toContain("a candidate note");
+    expect((await adapter.list(ALICE)).map((i) => i.content)).toEqual(["a candidate note"]);
+    db.close();
+  });
+});
