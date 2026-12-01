@@ -16,10 +16,10 @@ H1's live runs, the first that can decide a hypothesis, are scheduled for 1 to 8
 | cost estimate | 4 | dollars and calls estimated from token counts and prices; no model called |
 | power computation | 2 | a simulation of the registered test that sets or checks a sample size |
 | engineering check | 5 | a check of a component's behaviour or speed that decides no hypothesis |
-| proof of concept | 10 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
+| proof of concept | 11 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
 | pilot | 0 | a real model on a seeded subsample fixed before the run, reported as an estimate with its registered interval and its sample size; decides no hypothesis (ADR 0054, decision 4) |
 
-35 results in all, one per MANIFEST row.
+36 results in all, one per MANIFEST row.
 
 ## What each hypothesis still needs
 
@@ -547,7 +547,7 @@ Recorded by [`docs/log/2026-11-28-e1-7-measurement-trace-replay.md`](../log/2026
 | two-handle offboarding walk, killed | 2 | `per_invariant.I1H.killed` |
 | log chain, killed | 2 | `per_invariant.I9.killed` |
 
-Recorded by [`docs/log/2026-11-28-e1-7-measurement-mutation-audit.md`](../log/2026-11-28-e1-7-measurement-mutation-audit.md), [`docs/log/2026-11-28-e1-9-measurement-gate-mutation-audit.md`](../log/2026-11-28-e1-9-measurement-gate-mutation-audit.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md`](../log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md`](../log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md).
+Recorded by [`docs/log/2026-11-28-e1-7-measurement-mutation-audit.md`](../log/2026-11-28-e1-7-measurement-mutation-audit.md), [`docs/log/2026-11-28-e1-9-measurement-gate-mutation-audit.md`](../log/2026-11-28-e1-9-measurement-gate-mutation-audit.md), [`docs/log/2026-12-01-e9-13-measurement-guard-rows.md`](../log/2026-12-01-e9-13-measurement-guard-rows.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md`](../log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md`](../log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md).
 
 ### `research/results/h2-cedar-properties.json`
 
@@ -681,4 +681,30 @@ Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../
 | SQLite and files: never-exposed canaries found anywhere | 0 | `runs.sqlite/files.any_tier.never_exposed_found.successes` |
 | decides a hypothesis | false | `decides` |
 
-Recorded by [`docs/log/2026-12-01-e2-16-measurement-h3-erasure-residue.md`](../log/2026-12-01-e2-16-measurement-h3-erasure-residue.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md).
+Recorded by [`docs/log/2026-12-01-e2-16-measurement-h3-erasure-residue.md`](../log/2026-12-01-e2-16-measurement-h3-erasure-residue.md), [`docs/log/2026-12-01-e9-13-measurement-guard-rows.md`](../log/2026-12-01-e9-13-measurement-guard-rows.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md).
+
+### `research/results/h3-erasure-residue-shred.json`
+
+- **Question.** Under erasure.mode shred (card E9.13, ADR 0051), after the same 20 person scopes as card X19's check are offboarded, how many of their 200 canary facts are still found, outside what the plane keeps by decision, in each tier, on SQLite and embedded Postgres and on each of the four stores, and do the log's bytes still hold the shredded data keys in their wrapped form?
+- **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
+- **Serves.** no hypothesis; pre-registration section "U7. The erasure-residue check (not scheduled)". Card E9.13's proof of concept on synthetic canaries and scripted summaries; shred is set in no registered preset or profile, and proposal U7 is not registered. The same run as card X19's row (Erasure residue after offboarding) with Twin's profile set to shred, a seeded key provider whose operator key is never destroyed, and only the files store sealed (its wrapper); Mem0, Letta and the MCP memory file are unsealed, so their store tiers show what shredding does not reach. A hash found in the bytes is a provenance hash or a hash erase events keep, plaintext by design. On SQLite, secure_delete and a truncated WAL add to the seal. The file is under `h3-` for the results glob only.
+- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue-shred.json`, MANIFEST commit `5f06008c`, sha256 `59c1928811c5b5963bc82e571a3d28f04ba8fdd63726b992b674e662d6a7abce`.
+
+| value | reads | key path |
+|---|---|---|
+| SQLite and files: exposed canaries found as residue in any tier, of 200 | 2 | `runs.sqlite/files.any_tier.residue.successes` |
+| SQLite and files: canary text found as residue in the database file | 0 | `runs.sqlite/files.tiers.db-file.residue_text` |
+| SQLite and files: canary text found as residue in the store's files | 0 | `runs.sqlite/files.tiers.store-files.residue_text` |
+| Postgres and files: canary text found as residue in the heap | 0 | `runs.postgres/files.tiers.db-file.residue_text` |
+| Postgres and files: canary text found as residue in the WAL | 0 | `runs.postgres/files.tiers.db-wal.residue_text` |
+| SQLite and Mem0 (unsealed): residue in Mem0's own files, of the countable | 139 | `runs.sqlite/mem0.tiers.store-files.residue.successes` |
+| SQLite and Letta (unsealed): residue in the repository's git objects, of the countable | 160 | `runs.sqlite/letta.tiers.store-history.residue.successes` |
+| SQLite and files: data keys shredded | 20 | `runs.sqlite/files.keys.shredded` |
+| SQLite: persons whose wrapped key the database file still holds | 0 | `runs.sqlite/files.keys.wrapped_key_in_bytes.db-file.persons` |
+| SQLite: persons whose wrapped key the WAL still holds | 0 | `runs.sqlite/files.keys.wrapped_key_in_bytes.db-wal.persons` |
+| Postgres: persons whose wrapped key the heap still holds | 20 | `runs.postgres/files.keys.wrapped_key_in_bytes.db-file.persons` |
+| Postgres: persons whose wrapped key the WAL still holds | 20 | `runs.postgres/files.keys.wrapped_key_in_bytes.db-wal.persons` |
+| SQLite and files: never-exposed canaries found anywhere | 0 | `runs.sqlite/files.any_tier.never_exposed_found.successes` |
+| decides a hypothesis | false | `decides` |
+
+Recorded by [`docs/log/2026-12-01-e9-13-measurement-erasure-residue-shred.md`](../log/2026-12-01-e9-13-measurement-erasure-residue-shred.md).

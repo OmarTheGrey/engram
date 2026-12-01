@@ -396,6 +396,12 @@
       "paths": ["research/results/h3-erasure-residue.json"],
       "tier": "shown on scripted models",
       "note": "Part of what each store holds is written from cassettes (fixtures/cassettes/x19-erasure-residue), so the strict tier is scripted, though the scan itself calls no model"
+    },
+    "row-erasure-residue-shred": {
+      "kind": "row",
+      "paths": ["research/results/h3-erasure-residue-shred.json"],
+      "tier": "shown on scripted models",
+      "note": "Card E9.13: card X19's run under erasure.mode shred; the summaries are replayed from the same cassettes (fixtures/cassettes/x19-erasure-residue), so the strict tier is scripted, though the scan and the seal call no model"
     }
   },
   "claims": [
@@ -801,6 +807,17 @@
       "sources": ["README.md", "docs/research/results.md"],
       "wording": "Shown with copies written from cassettes: canary residue per store after offboarding, by a verbatim byte search.",
       "limits": "A literal byte match; recovery of an erased fact by a model composing fragments is not measured."
+    },
+    {
+      "id": "erasure-residue-shred",
+      "claim": "Under erasure.mode shred, what an offboarding leaves of a person's facts in each store and in the log's bytes, and whether the bytes still hold the shredded data keys in their wrapped form, is counted.",
+      "tier": "shown on scripted models",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["row-erasure-residue-shred"],
+      "sources": ["docs/research/results.md", "docs/decisions/0051-crypto-shredded-erasure.md"],
+      "wording": "Shown with copies written from cassettes: canary residue per tier, backend and store after a shredding offboarding, by a verbatim byte search, beside the wrapped keys found in the log's bytes.",
+      "limits": "A literal byte match on one seeded run per backend and store; only the files store is sealed; the operator key is never rotated in the run, so a wrapped key found in the bytes still opens with it; recovery by a model composing fragments is not measured."
     },
     {
       "id": "h1-behaviour",

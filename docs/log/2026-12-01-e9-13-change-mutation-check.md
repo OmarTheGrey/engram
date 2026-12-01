@@ -1,7 +1,7 @@
 ---
 date: 2026-12-01
 author: claude-agent
-type: measurement
+type: change
 card: E9.13
 chapter: evaluation
 pillar: twin

@@ -8,6 +8,8 @@ pillar: research
 hypothesis: none
 evidence:
   - research/results/MANIFEST.md
+  - research/configs/gate-mutation-audit.json
+  - research/configs/h3-erasure-residue.json
   - research/results/h1-gate-mutation-audit.json
   - research/results/h3-erasure-residue.json
   - fixtures/mutants/I4-rebuild-skips-first.json
