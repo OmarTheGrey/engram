@@ -37,8 +37,8 @@ interface Sent {
  * sides run over two logs, each with its own random digest key, so the notes
  * differ by design; everything else is compared byte for byte.
  */
-const unkeyed = (text: string) =>
-  text.replace(/hmac-sha256:[0-9a-f]{8}:[0-9a-f]{64}/g, "hmac-sha256:<key>:<mac>");
+const unkeyed = (text: string | undefined) =>
+  text?.replace(/hmac-sha256:[0-9a-f]{8}:[0-9a-f]{64}/g, "hmac-sha256:<key>:<mac>");
 
 /** A transport that records each request's method, path and JSON body. */
 function recorder(into: Sent[]) {
