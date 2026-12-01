@@ -49,7 +49,7 @@ import {
   openSqlite,
   type PlaneDeps,
 } from "@engram/core";
-import { bindRefusal, hasCredentialFlags, openCredentials } from "@engram/server";
+import { bindRefusal, hasCredentialFlags, inspectDigestKey, openCredentials } from "@engram/server";
 import { parse } from "./commands.ts";
 import {
   type DiscoverInput,
@@ -121,6 +121,27 @@ export function checkLog(target: DbTarget): CheckResult {
       `${name}: ${plural(n, "migration")} pending; the next read or write applies ${n === 1 ? "it" : "them"}`,
     ];
   return ["ok", `${name}: opens; up to date`];
+}
+
+/**
+ * The log's digest key (card E2.16, review finding E2.16-2), read without
+ * creating or changing anything: keyed or not, the key's id and whether it is
+ * held wrapped, and how many adoption notes are still a plain sha256 (written
+ * before the key, and confirmable for good). Never the key.
+ */
+export function checkDigestKey(target: DbTarget): CheckResult {
+  const report = inspectDigestKey(target);
+  if (report === undefined)
+    return ["skip", "no log yet; the first open by a surface makes its key"];
+  const plain =
+    report.plainNotes === 0
+      ? "no plain sha256 notes"
+      : `${plural(report.plainNotes, "adoption note")} from before the key still a plain sha256, confirmable for good`;
+  if (!report.keyed) return ["ok", `no key yet; the next open by a surface makes one; ${plain}`];
+  return [
+    "ok",
+    `keyed: key ${report.id}${report.wrapped ? ", wrapped under the key provider" : ", held in the log unwrapped"}${report.keys > 1 ? ` (${report.keys} keys)` : ""}; ${plural(report.keyedNotes, "keyed note")}; ${plain}`,
+  ];
 }
 
 /** Runs `fn` on a Plane over `adapter` with a fresh in-memory log and the medium preset. */
@@ -733,6 +754,7 @@ export async function doctorCommand(args: string[], io: Io): Promise<number> {
   };
 
   await check("log", () => checkLog(target));
+  await check("digest key", () => checkDigestKey(target));
   await check("policy", () => {
     const p = loadPolicy(values.policy, io.cwd);
     return ["ok", `${p.id} v${p.version} loads and validates`];

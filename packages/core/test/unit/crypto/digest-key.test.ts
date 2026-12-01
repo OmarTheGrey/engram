@@ -50,6 +50,32 @@ test("the wrap's associated data names the key's id", () => {
   );
 });
 
+test("a concurrent first open converges on one key: a racer between the read and the insert waits and fails, and the first key stands", () => {
+  // SQLite only, as keys.test.ts does it for data keys: the racer is the
+  // other handle of one file, called from inside the first handle's
+  // transaction, so it meets BEGIN IMMEDIATE's lock at once.
+  const [a, b] = sqliteBackend.pair();
+  migrate(a);
+  b.exec("PRAGMA busy_timeout = 50");
+  const bytes = seededBytes("first");
+  let racer: unknown;
+  const made = keepDigestKey(a, {
+    newKey() {
+      try {
+        keepDigestKey(b, source("racer"));
+      } catch (e) {
+        racer = e;
+      }
+      return bytes(32);
+    },
+  });
+  expect(String(racer)).toMatch(/locked|busy/i);
+  expect(readDigestKeyring(b)?.current.id).toBe(made.current.id);
+  expect(Number(b.prepare("SELECT count(*) AS n FROM digest_keys").get()?.n)).toBe(1);
+  a.close();
+  b.close();
+});
+
 forEachBackend((backend) => {
   describe("the log's digest key (card E2.16)", () => {
     test("the first opener inserts a key; every later opener, on another handle, reads the same one", () => {
