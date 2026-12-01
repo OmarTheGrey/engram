@@ -1,6 +1,9 @@
-// Card PC4: the phrasing check over README.md, docs/research/positioning.md and
-// the thesis drafts, from research/configs/claims.json (ADR 0054, decision 3).
-import { readFileSync } from "node:fs";
+// Card PC4: the phrasing check over the files research/configs/claims.json
+// scans (ADR 0054, decision 3), and its agreement with the ledger script.
+import { spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 import { describe, expect, test } from "vitest";
 import {
   applyExemptions,
@@ -14,6 +17,7 @@ import {
   scannedFiles,
 } from "../check-claims.ts";
 
+const SHARED = "fixtures/ci/claims-phrasings.json";
 const TIERS = [
   "proved or model-checked",
   "measured model-free",
@@ -37,7 +41,7 @@ function planted(tier: string): ClaimsConfig {
       },
       {
         id: "P-confirm",
-        pattern: "(?<!never )\\bsupports H[1-5]\\b",
+        pattern: "\\bsupports H[1-5]\\b",
         implies: "confirmatory test",
         about: [],
         why: "a pilot decides nothing",
@@ -69,15 +73,21 @@ describe("findHits", () => {
   const refused = refusedPhrasings(planted("not shown"));
 
   test("reports the file, the one-based line and the phrasing, case-insensitive", () => {
-    const text = "fine\nThe arm Supports H1 here.\nfine\nh1's pilot found a gap";
+    const text = "fine\n\nThe arm Supports H1 here.\n\nfine\n\nh1's pilot found a gap";
     expect(findHits("x.md", text, refused).map((h) => [h.line, h.phrasing])).toEqual([
-      [2, "P-confirm"],
-      [4, "P-pilot"],
+      [3, "P-confirm"],
+      [7, "P-pilot"],
     ]);
   });
 
-  test("a lookbehind keeps a stated decision rule out", () => {
-    expect(findHits("x.md", "the arm never supports H1", refused)).toEqual([]);
+  test("joins a paragraph's lines, and reports the line the phrase starts on", () => {
+    const hits = findHits("x.md", "intro\nthe pilot supports\nH1, as said", refused);
+    expect(hits.map((h) => [h.line, h.text])).toEqual([[2, "the pilot supports"]]);
+  });
+
+  test("a negation earlier in the clause drops the hit, one in another clause does not", () => {
+    expect(findHits("x.md", "We never say the arm supports H1.", refused)).toEqual([]);
+    expect(findHits("x.md", "Not this one, but the arm supports H1.", refused)).toHaveLength(1);
   });
 });
 
@@ -108,39 +118,88 @@ describe("applyExemptions", () => {
   });
 });
 
+describe("check and the command on a planted repository", () => {
+  function plantedRoot(): string {
+    const root = mkdtempSync(join(tmpdir(), "engram-check-claims-"));
+    mkdirSync(join(root, "research", "configs"), { recursive: true });
+    mkdirSync(join(root, "docs", "log"), { recursive: true });
+    const config = { ...planted("not shown"), scan: ["README.md", "docs/log"] };
+    writeFileSync(join(root, CONFIG), JSON.stringify(config));
+    writeFileSync(join(root, "README.md"), "fine\n");
+    const entry = (supersedes: string, body: string) =>
+      `---\ndate: 2026-12-01\nsupersedes: ${supersedes}\n---\n\n${body}\n`;
+    writeFileSync(join(root, "docs/log/a.md"), entry("none", "The arm supports H1."));
+    writeFileSync(join(root, "docs/log/b.md"), entry("docs/log/a.md", "Restated."));
+    writeFileSync(join(root, "docs/log/_template.md"), entry("none", "The arm supports H2."));
+    return root;
+  }
+
+  test("scans current log entries only, superseded ones and the template left out", () => {
+    const root = plantedRoot();
+    expect(scannedFiles(["docs/log"], root)).toEqual(["docs/log/b.md"]);
+    expect(check(loadConfig(join(root, CONFIG)), root)).toEqual([]);
+  });
+
+  test("check reports a hit and a stale exemption, and the command exits 1", () => {
+    const root = plantedRoot();
+    writeFileSync(join(root, "README.md"), "The pilot supports H1.\n");
+    const config = loadConfig(join(root, CONFIG));
+    config.exemptions = [
+      { file: "README.md", phrasing: "P-pilot", text: "x", why: "w", until: "u" },
+    ];
+    writeFileSync(join(root, CONFIG), JSON.stringify(config));
+    const problems = check(config, root);
+    expect(problems).toHaveLength(2);
+    expect(problems[0]).toMatch(/^README\.md:1: phrasing P-confirm/);
+    expect(problems[1]).toMatch(/exemption for README\.md \(P-pilot, "x"\) matches nothing/);
+    const run = spawnSync(process.execPath, [resolve("scripts/check-claims.ts")], {
+      cwd: root,
+      encoding: "utf8",
+      timeout: 20_000,
+    });
+    expect(run.status).toBe(1);
+    expect(run.stderr).toContain("README.md:1: phrasing P-confirm");
+  }, 30_000);
+});
+
 describe("the committed config and the repository", () => {
   const config = loadConfig(CONFIG);
+  const shared = JSON.parse(readFileSync(SHARED, "utf8")) as {
+    sentences: { text: string; hits: string[] }[];
+    tiers: { set: Record<string, string>; not_refused: string[] }[];
+  };
 
   test("every pattern compiles in JavaScript as in Python", () => {
-    for (const p of config.phrasings) expect(() => new RegExp(p.pattern, "i"), p.id).not.toThrow();
+    for (const p of config.phrasings) expect(() => new RegExp(p.pattern, "gi"), p.id).not.toThrow();
   });
 
-  test("scans README.md, the positioning and every thesis draft", () => {
+  test("scans the READMEs, the register, every draft and the current log entries", () => {
     const files = scannedFiles(config.scan);
-    expect(files).toContain("README.md");
-    expect(files).toContain("docs/research/positioning.md");
+    for (const f of ["README.md", "docs/research/positioning.md", "docs/research/results.md"])
+      expect(files).toContain(f);
     expect(files).toContain("research/thesis/drafts/design.md");
-    expect(files.filter((f) => f.startsWith("research/thesis/drafts/")).length).toBeGreaterThan(5);
+    expect(files).not.toContain("docs/log/2026-11-21-answers-decision-gate-d.md");
+    expect(files).toContain("docs/log/2026-12-01-pc4-decision-gate-d-entry-reworded.md");
   });
 
-  test("refuses the confirmatory phrasings and the overstated tiers today", () => {
-    const refused = refusedPhrasings(config).map((p) => p.id);
-    expect(refused).toContain("BP01");
-    expect(refused).toContain("BP05");
-    expect(refused).toContain("BP12-H1");
+  test.each(shared.sentences)("the shared case $text hits $hits", ({ text, hits }) => {
+    const found = findHits("x.md", text, refusedPhrasings(config)).map((h) => h.phrasing);
+    expect(found).toEqual(hits);
   });
 
-  test("README.md, the positioning and the drafts pass, each exemption still matching", () => {
+  test.each(shared.tiers)(
+    "with $set, the refused phrasings are those the shared file says",
+    (c) => {
+      const claims = config.claims.map((x) => ({ ...x, tier: c.set[x.id] ?? x.tier }));
+      const refused = refusedPhrasings({ ...config, claims }).map((p) => p.id);
+      const expected = config.phrasings
+        .map((p) => p.id)
+        .filter((id) => !c.not_refused.includes(id));
+      expect(refused).toEqual(expected);
+    },
+  );
+
+  test("every file the config scans passes, each exemption still matching", () => {
     expect(check(config)).toEqual([]);
-  });
-
-  test("a planted overclaim in the README is refused", () => {
-    const readme = `${readFileSync("README.md", "utf8")}\nOur pilot shows that enforcement beats instruction.\n`;
-    const hits = findHits("README.md", readme, refusedPhrasings(config));
-    expect(hits.map((h) => h.phrasing)).toEqual(["BP04"]);
-    const sentence = "Store independence is a proven design property.";
-    expect(
-      findHits("README.md", sentence, refusedPhrasings(config)).map((h) => h.phrasing),
-    ).toEqual(["BP05"]);
   });
 });

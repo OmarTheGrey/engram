@@ -384,13 +384,13 @@ def test_a_pilot_gets_its_own_section_linked_from_its_hypothesis(tmp_path: Path)
     )
     assert "No result for H1 yet" in text
     assert "<strong>Its pilot.</strong>" in text
-    assert "No pilot is committed yet." not in text
+    assert "No pilot row is committed yet." not in text
 
 
 def test_without_a_pilot_the_section_says_so(tmp_path: Path) -> None:
     text = build(_repo(tmp_path, {X: BODY}), _page(), _register(_entry(X)))
     assert '<section id="pilots"><h2>Pilots</h2>' in text
-    assert "No pilot is committed yet." in text
+    assert "No pilot row is committed yet." in text
 
 
 @pytest.mark.parametrize(

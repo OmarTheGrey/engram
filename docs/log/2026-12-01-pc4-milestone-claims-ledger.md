@@ -19,6 +19,6 @@ supersedes: none
 
 **Why.** The lead's aim is a project proven in its entirety; that is checkable only when each claim is tied to its evidence and no sentence says more than its tier.
 
-**Result.** 48 claims: 2 proved or model-checked (the Cedar export's properties, modulo grants; the Quint model to depth 4), 26 measured model-free, 8 shown on scripted models, none at pilot size, 12 not shown (H1 to H5's behaviour among them). Every MANIFEST row backs a claim and hashes. `uv run pytest research/tests/test_claims_ledger.py`: 35 passed; removing the status ceiling fails the pilot-row test, removing the weakest-evidence rule fails two cases.
+**Result.** 49 claims: 2 proved or model-checked (the Cedar export's properties, modulo grants; the Quint model to depth 4), 25 measured model-free, 9 shown on scripted models, none at pilot size, 13 not shown (H1 to H5's behaviour and the novelty sentence among them). Every MANIFEST row backs a claim and hashes. `uv run pytest research/tests/test_claims_ledger.py`: 101 passed; each refusal has a case that fails without it.
 
 **Consequence.** Cards PC5 to PC9 move their claim to pilot size with their pilot row.

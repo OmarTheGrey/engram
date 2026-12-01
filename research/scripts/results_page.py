@@ -558,7 +558,7 @@ def build(
     if pilots:
         body += [p.card(r) for r in pilots]
     else:
-        body.append('<p class="verdict">No pilot is committed yet.</p>')
+        body.append('<p class="verdict">No pilot row is committed yet.</p>')
     body.append("</section>")
 
     body += [

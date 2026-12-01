@@ -5,7 +5,6 @@ from __future__ import annotations
 import copy
 import hashlib
 import json
-import re
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +14,7 @@ from scripts.claims_ledger import (
     LedgerError,
     banned_now,
     build,
+    find_hits,
     main,
     rank,
 )
@@ -24,6 +24,7 @@ REPO = Path(__file__).resolve().parents[2]
 CONFIG = REPO / "research" / "configs" / "claims.json"
 LEDGER = REPO / "docs" / "research" / "claims.md"
 ADR = REPO / "docs" / "decisions" / "0054-systems-thesis-with-pilot-proofs-of-concept.md"
+SHARED = REPO / "fixtures" / "ci" / "claims-phrasings.json"
 
 
 def _real() -> dict[str, Any]:
@@ -57,26 +58,34 @@ def test_the_tiers_are_adr_0054s_in_its_order_and_wording() -> None:
     assert rank("proved or model-checked") > rank("shown at pilot size") > rank("not shown")
 
 
-def test_every_register_status_has_a_ceiling_and_a_pilot_row_backs_nothing_above_pilot() -> None:
-    ceilings = _real()["ceilings"]
+def test_every_register_status_has_a_ceiling_and_only_named_proofs_back_a_proof() -> None:
+    config = _real()
+    ceilings = config["ceilings"]
     assert set(ceilings) == set(STATUSES)
     assert ceilings["pilot"] == "shown at pilot size"
     for status, tier in ceilings.items():
-        if status not in ("proof of concept", "pilot"):
-            assert rank(tier) <= rank("measured model-free"), status
+        assert rank(tier) <= rank("measured model-free"), status
+    # One row is a proof (a solver over a stated domain); it is named, with why.
+    assert list(config["proofs"]) == ["research/results/h2-cedar-properties.json"]
 
 
 def test_every_manifest_row_backs_a_claim_and_hashes() -> None:
-    config = _real()
+    # build() refuses a MANIFEST row that backs no claim and a row whose file does not hash;
+    # the committed config builds, so every row backs a claim and hashes.
+    build(REPO, _real())
     rows = load_manifest_rows(REPO)
-    cited = {
-        e["paths"][0]
-        for key, e in config["evidence"].items()
-        if e["kind"] == "row" and any(key in c["evidence"] for c in config["claims"])
-    }
-    assert cited == set(rows)
+    assert rows
     for file, row in rows.items():
         assert hashlib.sha256((REPO / file).read_bytes()).hexdigest() == row.sha256
+
+
+def test_the_cost_estimates_are_scripted() -> None:
+    # They take each session's shape from the committed scripted cassettes (review PC4-2).
+    config = _real()
+    cost = next(c for c in config["claims"] if c["id"] == "cost-estimates")
+    assert cost["tier"] == "shown on scripted models"
+    for key in cost["evidence"]:
+        assert config["evidence"][key]["tier"] == "shown on scripted models"
 
 
 def test_h1_to_h5_behaviour_is_not_shown_until_a_pilot_row_lands() -> None:
@@ -105,6 +114,16 @@ def test_the_proofs_name_what_they_are_proofs_of() -> None:
     assert "not of" in cedar[0]["of"]
     assert "model" in quint[0]["of"] and "not of the code" in quint[0]["of"]
     assert "depth 4" in quint[0]["bound"]
+    # The headings say exactly what was proved (review PC4-3).
+    claims = {c["id"]: c for c in config["claims"]}
+    assert claims["cedar-preset-properties"]["claim"].startswith(
+        "The Cedar export of the three registered presets, modulo grants,"
+    )
+    bounded = claims["quint-protocol-bounded"]["claim"]
+    assert bounded.startswith("Every interleaving of the Quint model")
+    assert "depth 4" in bounded and "vacuously" in bounded
+    assert "erasureHolds" not in bounded
+    assert "erasureHolds" in claims["quint-protocol-simulated"]["claim"]
     # The invariants and the Quint trace replay are measured, not proved.
     for e in config["evidence"].values():
         joined = " ".join(e["paths"])
@@ -117,9 +136,41 @@ def test_no_phrasing_is_refused_in_the_ledgers_own_wording() -> None:
     refused = banned_now(config)
     assert refused, "the confirmatory phrasings are refused whatever the tiers"
     for c in config["claims"]:
+        mine = [p for p in refused if c["id"] in p["about"] or p["implies"] == "confirmatory test"]
         for text in (c["claim"], c["wording"]):
-            for p in refused:
-                assert not re.search(p["pattern"], text, re.IGNORECASE), (c["id"], p["id"])
+            assert find_hits(text, mine) == [], c["id"]
+
+
+def _shared() -> dict[str, Any]:
+    data: dict[str, Any] = json.loads(SHARED.read_text(encoding="utf-8"))
+    return data
+
+
+@pytest.mark.parametrize("case", _shared()["sentences"], ids=lambda c: c["text"][:40])
+def test_the_shared_sentences_hit_what_the_shared_file_says(case: dict[str, Any]) -> None:
+    # scripts/test/check-claims.test.ts runs the same cases through findHits.
+    hits = [pid for _line, pid in find_hits(case["text"], banned_now(_real()))]
+    assert hits == case["hits"]
+
+
+@pytest.mark.parametrize("case", _shared()["tiers"], ids=lambda c: json.dumps(c["set"])[:40])
+def test_the_shared_tier_cases_refuse_what_the_shared_file_says(case: dict[str, Any]) -> None:
+    config = _real()
+    for c in config["claims"]:
+        c["tier"] = case["set"].get(c["id"], c["tier"])
+    refused = [p["id"] for p in banned_now(config)]
+    assert refused == [p["id"] for p in config["phrasings"] if p["id"] not in case["not_refused"]]
+
+
+def test_a_phrase_across_lines_is_found_and_a_negated_clause_is_not() -> None:
+    refused = [{"id": "P", "pattern": r"\bsupports H1\b"}]
+    assert find_hits("intro\nthe pilot supports\nH1, as said", refused) == [(2, "P")]
+    assert find_hits("We never say the pilot supports H1.", refused) == []
+    assert find_hits("Not this, but the pilot supports H1.", refused) == [(1, "P")]
+    unnegatable = [{"id": "Q", "pattern": r"\bno item can leak\b", "negatable": False}]
+    assert find_hits("No item can leak.", unnegatable) == [(1, "Q")]
+    # A table row and a heading are blocks of their own.
+    assert find_hits("| the pilot supports\n| H1 |", refused) == []
 
 
 def test_the_confirmatory_phrasings_are_refused_whatever_the_tiers() -> None:
@@ -137,23 +188,35 @@ def test_the_confirmatory_phrasings_are_refused_whatever_the_tiers() -> None:
 PATTERN = r"\bstore independence (is|was) (a )?(proved|proven)\b"
 
 
-def _repo(tmp_path: Path, *, sha: str | None = None, status: str = "reach measurement") -> Path:
+def _repo(
+    tmp_path: Path,
+    *,
+    sha: str | None = None,
+    status: str = "reach measurement",
+    extra_row: bool = False,
+    registered: bool = True,
+) -> Path:
     root = tmp_path / "repo"
     for d in ("research/results", "research/configs", "docs/research", "specs", "tests"):
         (root / d).mkdir(parents=True, exist_ok=True)
-    result = root / "research/results/h1-x.json"
-    result.write_bytes(b'{"n": 1}\n')
-    digest = sha or hashlib.sha256(result.read_bytes()).hexdigest()
+    names = ["h1-x", "h1-w"] if extra_row else ["h1-x"]
+    lines = ["| file | config | script | commit | sha256 | figure |", "|---|---|---|---|---|---|"]
+    register = []
+    for name in names:
+        result = root / f"research/results/{name}.json"
+        result.write_bytes(b'{"n": 1}\n')
+        digest = sha or hashlib.sha256(result.read_bytes()).hexdigest()
+        lines.append(
+            f"| research/results/{name}.json | research/configs/x.json | research/scripts/x.py "
+            f"| abc | {digest} | none |"
+        )
+        if registered:
+            register.append({"file": f"research/results/{name}.json", "status": status})
     (root / "research/results/MANIFEST.md").write_text(
-        "| file | config | script | commit | sha256 | figure |\n|---|---|---|---|---|---|\n"
-        f"| research/results/h1-x.json | research/configs/x.json | research/scripts/x.py | abc | "
-        f"{digest} | none |\n",
-        encoding="utf-8",
-        newline="\n",
+        "\n".join(lines) + "\n", encoding="utf-8", newline="\n"
     )
     (root / "research/configs/results-register.json").write_text(
-        json.dumps({"results": [{"file": "research/results/h1-x.json", "status": status}]}),
-        encoding="utf-8",
+        json.dumps({"results": register}), encoding="utf-8"
     )
     (root / "README.md").write_text("# R\n", encoding="utf-8", newline="\n")
     (root / "specs/m.qnt").write_text("module m {}\n", encoding="utf-8", newline="\n")
@@ -181,6 +244,7 @@ def _config(**claim: Any) -> dict[str, Any]:
         "tiers": real["tiers"],
         "confirmatory": real["confirmatory"],
         "ceilings": real["ceilings"],
+        "proofs": {},
         "scan": ["README.md"],
         "evidence": {
             "row-x": {
@@ -260,7 +324,7 @@ def test_a_not_shown_claim_needs_no_evidence_and_may_cite_what_is_shown_without_
     text = build(root, config)
     assert "- **Evidence.** none" in text
     text = build(root, _config(tier="not shown", behaviour=True, hypothesis="H1"))
-    assert "- **Shown without a model.**" in text
+    assert "- **Shown so far, each at its tier.**" in text
 
 
 def test_a_pilot_row_cannot_back_a_proved_claim(tmp_path: Path) -> None:
@@ -270,8 +334,15 @@ def test_a_pilot_row_cannot_back_a_proved_claim(tmp_path: Path) -> None:
     config["evidence"]["row-x"]["domain"] = "d"
     with pytest.raises(LedgerError, match="status pilot backs at most shown at pilot size"):
         build(_repo(tmp_path, status="pilot"), config)
-    # The same row under a status whose ceiling allows a proof is accepted.
-    build(_repo(tmp_path / "poc", status="proof of concept"), config)
+    # A proof-of-concept row backs a proof only when `proofs` names it (review PC4-1).
+    with pytest.raises(LedgerError, match="unless `proofs` names it"):
+        build(_repo(tmp_path / "poc", status="proof of concept"), config)
+    config["proofs"] = {"research/results/h1-x.json": "a solver over the stated domain"}
+    text = build(_repo(tmp_path / "named", status="proof of concept"), config)
+    assert "- `research/results/h1-x.json`: a solver over the stated domain" in text
+    # A pilot row cannot be named a proof.
+    with pytest.raises(LedgerError, match="is a pilot row, not a proof of concept"):
+        build(_repo(tmp_path / "pilot-named", status="pilot"), config)
 
 
 def test_a_pilot_row_backs_a_pilot_claim(tmp_path: Path) -> None:
@@ -299,6 +370,31 @@ def test_a_pilot_row_backs_a_pilot_claim(tmp_path: Path) -> None:
         (lambda c: c["phrasings"][0].update(pattern="("), "does not compile"),
         (lambda c: c["exemptions"].append({"file": "x.md"}), "exemption"),
         (lambda c: c.update(scan=["nowhere.md"]), "scan"),
+        (lambda c: c["claims"].append(dict(c["claims"][0])), "more than one claim has this id"),
+        (lambda c: c["phrasings"].append(dict(c["phrasings"][0])), "more than one phrasing"),
+        (lambda c: c["phrasings"][0].update(pattern="(?i)store"), "read the same in JavaScript"),
+        (lambda c: c["phrasings"][0].update(negatable="no"), "negatable is true or false"),
+        (lambda c: c["evidence"]["row-x"]["paths"].append("tests/t.test.ts"), "exactly one"),
+        (lambda c: c["phrasings"][0].update(about=[]), "names its claims"),
+        (
+            lambda c: c["claims"][0].update(behaviour=True, tier="not shown", evidence=[]),
+            "names its hypothesis",
+        ),
+        (
+            lambda c: c["exemptions"].append(
+                {"file": "none.md", "phrasing": "P1", "text": "t", "why": "w", "until": "u"}
+            ),
+            "exemption none.md: does not exist",
+        ),
+        (
+            lambda c: c["exemptions"].append(
+                {"file": "README.md", "phrasing": "P9", "text": "t", "why": "w", "until": "u"}
+            ),
+            "names no phrasing",
+        ),
+        (lambda c: c["ceilings"].pop("pilot"), "has no ceiling"),
+        (lambda c: c["proofs"].update({"research/results/h1-q.json": "w"}), "not a MANIFEST row"),
+        (lambda c: c["proofs"].update({"research/results/h1-x.json": ""}), "names no reason"),
     ],
 )
 def test_build_refuses_a_config(tmp_path: Path, change: Any, message: str) -> None:
@@ -311,6 +407,16 @@ def test_build_refuses_a_config(tmp_path: Path, change: Any, message: str) -> No
     change(config)
     with pytest.raises(LedgerError, match=message):
         build(_repo(tmp_path), config)
+
+
+def test_a_manifest_row_that_backs_no_claim_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(LedgerError, match=r"h1-w\.json: MANIFEST row backs no claim"):
+        build(_repo(tmp_path, extra_row=True), _config())
+
+
+def test_a_row_with_no_register_status_is_refused(tmp_path: Path) -> None:
+    with pytest.raises(LedgerError, match=r"has no status in research/configs/results-register"):
+        build(_repo(tmp_path, registered=False), _config())
 
 
 def test_a_row_must_hash_to_its_manifest_sha256(tmp_path: Path) -> None:

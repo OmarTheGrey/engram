@@ -15,7 +15,9 @@ The script refuses:
   cite what is shown without a model;
 - a MANIFEST row backing a tier stronger than its register status allows (the
   config's `ceilings`, one per status of research/scripts/results_register.py:
-  a `pilot` row backs at most `shown at pilot size`);
+  a `pilot` row backs at most `shown at pilot size`), unless the config's
+  `proofs` names the row, with what makes it a proof (only a proof-of-concept
+  row may be named, and only a named row backs `proved or model-checked`);
 - a claim about a model's behaviour at any tier but `not shown` or `shown at
   pilot size`, and at pilot size without a row whose status is `pilot`;
 - proved or model-checked evidence that does not name what it is a proof of
@@ -27,8 +29,15 @@ The script refuses:
 A phrasing in `phrasings` implies a tier (or a confirmatory test, which no
 claim reaches: a pilot decides nothing, ADR 0054 decision 4). It is refused
 while any claim it is `about` sits below that tier. scripts/check-claims.ts, run
-by `make lint-docs`, greps README.md, docs/research/positioning.md and the
-thesis drafts for the refused phrasings, with the same rule.
+by `make lint-docs`, greps the config's `scan` (README.md, the positioning, the
+results register, the thesis drafts and the current log entries among them)
+for the refused phrasings, with the same rule and the same matching as
+`find_hits` here: lines are joined into blocks (a paragraph, a list item, a
+table row or a heading), so a phrase broken across lines is found, and a hit is
+dropped when a negation (no, not, never, nothing, none, neither, nor, without,
+cannot, n't) stands earlier in its clause, unless the phrasing sets
+`"negatable": false`. fixtures/ci/claims-phrasings.json holds the cases both
+implementations must agree on.
 
 The output is byte-stable. With --check it writes nothing and fails when the
 committed ledger differs from what it would write.
@@ -69,6 +78,66 @@ _TIERS: tuple[str, ...] = (
     NOT_SHOWN,
 )
 CONFIRMATORY = "confirmatory test"
+PROOF_STATUS = "proof of concept"
+
+# The matching both this script and scripts/check-claims.ts apply (keep them alike;
+# fixtures/ci/claims-phrasings.json is checked by both test suites).
+NEGATION = re.compile(r"\b(?:no|not|never|nothing|none|neither|nor|without|cannot)\b|n't\b", re.I)
+CLAUSE_ENDS = ".;:,!?"
+BLOCK_START = re.compile(r"^\s*(?:[-*>] |\||#|\d+\. )")
+OWN_BLOCK = re.compile(r"^\s*(?:\||#)")
+
+
+def blocks(text: str) -> list[tuple[str, list[tuple[int, int]]]]:
+    """Each block's joined text, and per source line its offset in that text and its number.
+
+    A block is a run of non-blank lines; a list item, a quote or a numbered item starts
+    one, and a table row or a heading is one on its own.
+    """
+    out: list[tuple[str, list[tuple[int, int]]]] = []
+    current: list[tuple[int, str]] = []
+
+    def flush() -> None:
+        if not current:
+            return
+        joined = ""
+        starts: list[tuple[int, int]] = []
+        for number, content in current:
+            if joined:
+                joined += " "
+            starts.append((len(joined), number))
+            joined += content
+        out.append((joined, starts))
+        current.clear()
+
+    for number, raw in enumerate(text.split("\n"), start=1):
+        line = raw.rstrip("\r")
+        if not line.strip():
+            flush()
+            continue
+        own = OWN_BLOCK.match(line) is not None
+        if own or BLOCK_START.match(line):
+            flush()
+        current.append((number, line.strip()))
+        if own:
+            flush()
+    flush()
+    return out
+
+
+def find_hits(text: str, refused: Sequence[Mapping[str, Any]]) -> list[tuple[int, str]]:
+    """(line, phrasing id) for each refused phrasing in `text`, negated clauses aside."""
+    hits: set[tuple[int, str]] = set()
+    for joined, starts in blocks(text):
+        for p in refused:
+            for m in re.finditer(p["pattern"], joined, re.IGNORECASE):
+                s = m.start()
+                clause = max(joined.rfind(ch, 0, s) for ch in CLAUSE_ENDS) + 1
+                if p.get("negatable", True) and NEGATION.search(joined[clause:s]):
+                    continue
+                line = max(n for offset, n in starts if offset <= s)
+                hits.add((line, p["id"]))
+    return sorted(hits)
 
 
 class LedgerError(Exception):
@@ -125,6 +194,9 @@ def _check_vocabulary(config: Mapping[str, Any], problems: list[str]) -> None:
             problems.append(f"ceilings: {status!r} is not a register status")
         if tier not in _TIERS:
             problems.append(f"ceilings: {tier!r} is not a tier")
+    for file, why in config["proofs"].items():
+        if not why:
+            problems.append(f"proofs: {file} names no reason it is a proof")
 
 
 def _check_evidence(
@@ -173,11 +245,19 @@ def _check_evidence(
             continue
         row_status[key] = status
         ceiling = config["ceilings"].get(status)
+        if file in config["proofs"]:
+            if status != PROOF_STATUS:
+                problems.append(f"proofs: {file} is a {status} row, not a {PROOF_STATUS}")
+            else:
+                ceiling = PROVED
         if ceiling in _TIERS and rank(e["tier"]) > rank(ceiling):
             problems.append(
                 f"{where}: {file} is {e['tier']}, but a row of status {status} backs at most "
-                f"{ceiling}"
+                f"{ceiling}" + (" unless `proofs` names it" if status == PROOF_STATUS else "")
             )
+    for file in config["proofs"]:
+        if file not in rows:
+            problems.append(f"proofs: {file} is not a MANIFEST row")
     return row_status
 
 
@@ -226,12 +306,14 @@ def _check_claims(
                 problems.append(f"{where}: {tier} is stronger than its weakest evidence, {weakest}")
             elif rank(tier) < rank(weakest):
                 problems.append(f"{where}: {tier} is weaker than its weakest evidence, {weakest}")
-        for p in refused:
-            if c["id"] not in p["about"] and p["implies"] != CONFIRMATORY:
-                continue
-            for field in ("claim", "wording"):
-                if _compiles(p["pattern"]) and re.search(p["pattern"], c[field], re.IGNORECASE):
-                    problems.append(f"{where}: its {field} uses refused phrasing {p['id']}")
+        mine = [
+            p
+            for p in refused
+            if (c["id"] in p["about"] or p["implies"] == CONFIRMATORY) and _compiles(p["pattern"])
+        ]
+        for field in ("claim", "wording"):
+            for _line, pid in find_hits(c[field], mine):
+                problems.append(f"{where}: its {field} uses refused phrasing {pid}")
 
 
 def _compiles(pattern: str) -> bool:
@@ -262,6 +344,8 @@ def _check_phrasings(root: Path, config: Mapping[str, Any], problems: list[str])
         problems += [f"{where}: names no claim {a!r}" for a in p["about"] if a not in ids]
         if p["implies"] != CONFIRMATORY and not p["about"]:
             problems.append(f"{where}: a phrasing short of a confirmatory test names its claims")
+        if not isinstance(p.get("negatable", True), bool):
+            problems.append(f"{where}: negatable is true or false")
     for s in config["scan"]:
         if not (root / s).exists():
             problems.append(f"scan: {s} does not exist")
@@ -322,6 +406,13 @@ def _render(config: Mapping[str, Any], row_status: Mapping[str, str]) -> str:
         "|---|---|",
     ]
     out += [f"| {s} | {config['ceilings'][s]} |" for s in STATUSES]
+    out += [
+        "",
+        "A proof-of-concept row backs a proved or model-checked claim only when the config's "
+        "`proofs` names it, with what makes it a proof:",
+        "",
+    ]
+    out += [f"- `{f}`: {why}" for f, why in config["proofs"].items()] or ["- none"]
     out.append("")
     for t in _TIERS:
         mine = [c for c in claims if c["tier"] == t]
@@ -339,7 +430,7 @@ def _render(config: Mapping[str, Any], row_status: Mapping[str, str]) -> str:
                 f"- **About.** {about}; {serves}.",
                 f"- **Say it as.** {c['wording']}",
             ]
-            label = "Shown without a model" if t == NOT_SHOWN and c["evidence"] else "Evidence"
+            label = "Shown so far, each at its tier" if t == NOT_SHOWN else "Evidence"
             if c["evidence"]:
                 lines.append(f"- **{label}.**")
                 lines += [_evidence_line(k, evidence[k], row_status) for k in c["evidence"]]
@@ -355,7 +446,11 @@ def _render(config: Mapping[str, Any], row_status: Mapping[str, str]) -> str:
         + ", ".join(f"`{s}`" for s in config["scan"])
         + " for each phrasing, case-insensitive, and fails on a hit while it is refused: a "
         "phrasing is refused while a claim it is about sits below the tier it implies, and a "
-        "phrasing that implies a confirmatory test is always refused.",
+        "phrasing that implies a confirmatory test is always refused. A directory stands for "
+        "its Markdown files, and `docs/log` for its current entries, superseded ones left out. "
+        "Lines are joined into blocks (a paragraph, a list item, a table row, a heading), so a "
+        "phrase broken across lines is found; a hit is dropped when a negation stands earlier "
+        "in its clause, unless the phrasing is marked not negatable (here, an asterisk).",
         "",
         "| id | pattern | implies | about | refused now | why |",
         "|---|---|---|---|---|---|",
@@ -363,8 +458,9 @@ def _render(config: Mapping[str, Any], row_status: Mapping[str, str]) -> str:
     for p in config["phrasings"]:
         about = ", ".join(f"`{a}`" for a in p["about"]) or "any"
         now = "yes" if p["id"] in refused else "no"
+        star = "" if p.get("negatable", True) else "*"
         out.append(
-            f"| {p['id']} | `{_cell(p['pattern'])}` | {p['implies']} | {about} | {now} "
+            f"| {p['id']}{star} | `{_cell(p['pattern'])}` | {p['implies']} | {about} | {now} "
             f"| {_cell(p['why'])} |"
         )
     out += ["", "## Exemptions", ""]

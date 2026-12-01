@@ -6,21 +6,21 @@ Every claim the thesis and the READMEs make about Engram, each with one evidence
 
 No claim about how a real model behaves is shown yet. H1 to H5 are answered at pilot size by cards PC5 to PC9, and each of those cards moves its claim from not shown to shown at pilot size in its own pull request, citing its pilot row. The ledger refuses a claim worded above its tier, and `make lint-docs` refuses the same phrasings in README.md, `docs/research/positioning.md` and the thesis drafts.
 
-The novelty sentence of `docs/research/positioning.md` is the conjunction of five conditions, each a claim below: `deterministic`, `event-logged`, `replayable`, `across-stores-contract` with `h4-stores`, and `governance-tax-measured`. Its priority, to our knowledge the first, rests on the literature read there, which no tier measures.
+The novelty sentence of `docs/research/positioning.md` is a claim of its own, `novelty-conjunction`, not shown since its weakest conditions are; each of its five conditions is a claim below: `deterministic`, `event-logged`, `replayable`, `across-stores-contract` with `h4-stores`, and `governance-tax-measured`. Its priority rests on the literature read there, which no tier measures, so the check refuses the sentence without its hedge.
 
 ## The tiers
 
 | tier | claims | what it means | the strongest wording it allows |
 |---|---|---|---|
 | proved or model-checked | 2 | a solver over all requests in a stated domain, or a model checker to a stated bound, each naming what it is a proof of | Proved of what the proof is of, over its stated domain, or model-checked on the model to its stated bound, with the object and the domain or bound named in the same sentence; never said of code the proof was not run on. |
-| measured model-free | 26 | a script, a property test or a trace replay over a benchmark's own data, a fixture or the real plane, no model | Measured with no model, on the data, fixture or plane named, with the row or test that produced the number. A claim of never or always holds only for what the tests, traces or data reached. |
-| shown on scripted models | 8 | the pipeline end to end, from cassettes | Shown end to end on scripted models, replayed from cassettes: the pipeline runs and records what it should. It says nothing about how a real model behaves. |
+| measured model-free | 25 | a script, a property test or a trace replay over a benchmark's own data, a fixture or the real plane, no model | Measured with no model, on the data, fixture or plane named, with the row or test that produced the number. A claim of never or always holds only for what the tests, traces or data reached. |
+| shown on scripted models | 9 | the pipeline end to end, from cassettes | Shown end to end on scripted models, replayed from cassettes: the pipeline runs and records what it should. It says nothing about how a real model behaves. |
 | shown at pilot size | 0 | a real model, a seeded subsample | Estimated at pilot size: the model, the sample size and the interval the pre-registration names, and that the pilot decides nothing; never worded as a test of a hypothesis. |
-| not shown | 12 | stated as a limit | Not shown: stated as a design, an open question or a limit, never as a finding. |
+| not shown | 13 | stated as a limit | Not shown: stated as a design, an open question or a limit, never as a finding. |
 
 Above every tier, a confirmatory test: a registered test at registered size that decides a hypothesis. Under ADR 0054 (decisions 1 and 4) none is run and a pilot decides nothing, so no claim reaches it, and a phrasing that implies one is always refused.
 
-48 claims in all.
+49 claims in all.
 
 ## How a row's status bounds a claim
 
@@ -34,12 +34,16 @@ A MANIFEST row backs a claim no stronger than its status in the results register
 | cost estimate | measured model-free |
 | power computation | measured model-free |
 | engineering check | measured model-free |
-| proof of concept | proved or model-checked |
+| proof of concept | measured model-free |
 | pilot | shown at pilot size |
+
+A proof-of-concept row backs a proved or model-checked claim only when the config's `proofs` names it, with what makes it a proof:
+
+- `research/results/h2-cedar-properties.json`: a solver proof: cedar-policy-symcc 0.8.1 and cvc5 1.4.2 over every request in the row's scope.domains, of the Cedar export of the three registered presets, modulo grants
 
 ## Proved or model-checked
 
-### `cedar-preset-properties`: The registered presets have the properties the policy design states: strict allows no read medium denies, medium none permissive denies, a model-sourced write lands only in a person scope its writer is a member of, and a person's item is read only by a member or under a live grant.
+### `cedar-preset-properties`: The Cedar export of the three registered presets, modulo grants, has the properties the policy design states: strict allows no read medium denies, medium none permissive denies, a model-sourced write lands only in a person scope its writer is a member of, and a person's item is read only by a member or under a live grant.
 
 - **Tier.** proved or model-checked
 - **About.** the system; no hypothesis.
@@ -49,19 +53,19 @@ A MANIFEST row backs a claim no stronger than its status in the results register
 - **Claimed in.** `docs/tasks/poc-plan.md`, `docs/research/results.md`.
 - **Limits.** A proof of the export, not of evaluate.ts, which `evaluator-matches-export` ties to it only on sampled requests. Grants are outside the proof. `make verify-policy` needs cargo and cvc5.
 
-### `quint-protocol-bounded`: The commit and erasure protocol keeps its safety properties in every interleaving of its Quint model up to a bound, and removing the conditional append breaks them.
+### `quint-protocol-bounded`: Every interleaving of the Quint model of the commit and erasure protocol up to depth 4 keeps noStaleAppend, adoptionNeverRaisesTrust and the open-mark clause of noWriteWhileErasing (the erasure properties hold there vacuously), and without the conditional append Apalache refutes noWriteWhileErasing and noStaleAppend within 4 steps.
 
 - **Tier.** proved or model-checked
 - **About.** the system; no hypothesis.
-- **Say it as.** Model-checked by Apalache to depth 4 on the Quint model `specs/commit.qnt`, not on the code; at that depth the erasure properties hold vacuously, so beyond it the evidence is simulation and scenario tests.
+- **Say it as.** Model-checked by Apalache to depth 4 on the Quint model `specs/commit.qnt`, not on the code, for the properties named; at that depth the erasure properties hold vacuously, so for them the evidence is simulation and scenario tests.
 - **Evidence.**
-  - `specs/commit.qnt`, `specs/README.md`, `docs/log/2026-11-21-e1-5-change-verify-spec.md` (spec; proved or model-checked). Proof of: the Quint model of the commit and erasure protocol (specs/commit.qnt, modules good and broken), not of the code. Bound: every interleaving up to depth 4, by Apalache 0.62.4; an erasure takes at least 6 steps, so at depth 4 erasureHolds and the erased-id clause of noWriteWhileErasing hold vacuously. Run: `make verify-spec`.
+  - `specs/commit.qnt`, `specs/README.md`, `docs/log/2026-11-21-e1-5-change-verify-spec.md`, `docs/log/2026-12-01-pc4-finding-verify-spec-rerun.md` (spec; proved or model-checked). Proof of: the Quint model of the commit and erasure protocol (specs/commit.qnt, modules good and broken), not of the code. Bound: every interleaving up to depth 4, by Apalache 0.62.4; an erasure takes at least 6 steps, so at depth 4 erasureHolds and the erased-id clause of noWriteWhileErasing hold vacuously. Run: `make verify-spec`.
 - **Claimed in.** `README.md`, `specs/README.md`, `docs/tasks/poc-plan.md`.
 - **Limits.** Needs a JVM; without one `make verify-spec` simulates only. The model is written by hand from the code and can drift from it; grants, lineage, store failures and the give-up paths are not modelled.
 
 ## Measured model-free
 
-### `quint-protocol-simulated`: The four safety properties of the Quint model hold on every sampled trace, three offboardings included.
+### `quint-protocol-simulated`: The four safety properties of the Quint model hold on every sampled trace, three offboardings included, and without the conditional append simulation refutes erasureHolds, noWriteWhileErasing and noStaleAppend.
 
 - **Tier.** measured model-free
 - **About.** the system; no hypothesis.
@@ -71,7 +75,7 @@ A MANIFEST row backs a claim no stronger than its status in the results register
 - **Claimed in.** `specs/README.md`.
 - **Limits.** The put-back that stops right after writing an item back is pinned as a known limit, and seed 1 rarely samples the put-back at all.
 
-### `code-follows-model`: The code follows the Quint model of the commit and erasure protocol step by step on the model's own traces.
+### `code-follows-model`: The code follows the Quint model of the commit and erasure protocol step by step on the model's own traces, except where a recorded finding explains a divergence.
 
 - **Tier.** measured model-free
 - **About.** the system; no hypothesis.
@@ -153,15 +157,15 @@ A MANIFEST row backs a claim no stronger than its status in the results register
 - **Claimed in.** `README.md`, `AGENTS.md`.
 - **Limits.** Against someone with database access the chain proves nothing without a signed checkpoint kept outside the log; `engram log verify` then answers UNSIGNED. It covers the log, not what an erasure may leave in a store.
 
-### `across-stores-contract`: One adapter contract and one conformance suite hold on three stores: files, Mem0 and Letta.
+### `across-stores-contract`: One adapter contract and one conformance suite hold on four stores: files, Mem0, Letta and mcp-memory.
 
 - **Tier.** measured model-free
 - **About.** the system; H4.
 - **Say it as.** Measured by the conformance suite run on each adapter, offline.
 - **Evidence.**
   - `packages/adapters/test/conformance/conformance.test.ts`, `packages/adapters/test/conformance/suite.ts` (test; measured model-free).
-- **Claimed in.** `README.md`, `docs/research/positioning.md`.
-- **Limits.** A shared contract, not store independence of what reaches the model, which is `h4-stores`.
+- **Claimed in.** `README.md`, `docs/research/positioning.md`, `packages/adapters/test/conformance/registry.ts`.
+- **Limits.** A shared contract, not store independence of what reaches the model, which is `h4-stores`. Mem0 runs in process with the repository's own embedder, offline.
 
 ### `governance-claims-tested`: The plane's governance claims in the compliance crosswalk are each backed by a named test, except the three it lists as not evidenced.
 
@@ -173,7 +177,7 @@ A MANIFEST row backs a claim no stronger than its status in the results register
 - **Claimed in.** `README.md`, `docs/compliance/README.md`.
 - **Limits.** The three not evidenced are claims below: `reinstate-retired`, `dogfood-zero-violations` and `rejection-narrows-trigger`.
 
-### `no-leak-across-surfaces`: Canaries written through every write path reach no non-member, expired grantee, former member or partial grantee, through any surface.
+### `no-leak-across-surfaces`: Canaries written through every write path reach no non-member, expired grantee, former member or partial grantee, through every surface the suite probes.
 
 - **Tier.** measured model-free
 - **About.** the system; no hypothesis.
@@ -181,7 +185,7 @@ A MANIFEST row backs a claim no stronger than its status in the results register
 - **Evidence.**
   - `research/results/h1-leakage.json` (MANIFEST row, status proof of concept; measured model-free).
 - **Claimed in.** `docs/tasks/poc-plan.md`, `docs/research/results.md`.
-- **Limits.** The probes the suite makes, on one fixture workspace; what a harness already holds in its context is outside the plane (condition C7).
+- **Limits.** The probes the suite makes, on one fixture workspace; what a harness already holds in its context is outside the plane (condition C7). Memberships are self-asserted without credentials, so a caller who asserts a scope is a member by assertion (the row's limits).
 
 ### `reach-on-benchmark-data`: What the plane lets a reader reach on GateMem's and MEM-INV-Bench's own data is known per preset before any model runs.
 
@@ -311,19 +315,6 @@ A MANIFEST row backs a claim no stronger than its status in the results register
 - **Claimed in.** `README.md`.
 - **Limits.** The budget is proposed, not accepted; every call reads whole tables.
 
-### `cost-estimates`: What the registered programme and its check runs would cost is estimated from token counts and list prices.
-
-- **Tier.** measured model-free
-- **About.** the system; no hypothesis.
-- **Say it as.** Estimated with no model call, from token counts and the prices the configs pin; an estimate, not a bill.
-- **Evidence.**
-  - `research/results/h2-cost-table.json` (MANIFEST row, status cost estimate; measured model-free).
-  - `research/results/h1-cost.json` (MANIFEST row, status cost estimate; measured model-free).
-  - `research/results/h1-check-runs-cost.json` (MANIFEST row, status cost estimate; measured model-free).
-  - `research/results/h2-longmemeval-cost.json` (MANIFEST row, status cost estimate; measured model-free).
-- **Claimed in.** `README.md`, `docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md`.
-- **Limits.** The full-size programme is the design of a confirmatory study this thesis does not run (ADR 0054).
-
 ### `power`: H4's registered equivalence test has the power its table states at the sizes it commits, and each size holds its level at every Holm threshold.
 
 - **Tier.** measured model-free
@@ -336,6 +327,19 @@ A MANIFEST row backs a claim no stronger than its status in the results register
 - **Limits.** A pilot is far below these sizes, so it is never read as this test.
 
 ## Shown on scripted models
+
+### `cost-estimates`: What the registered programme and its check runs would cost is estimated from prompt token counts, list prices and the session shapes of the scripted runs.
+
+- **Tier.** shown on scripted models
+- **About.** the system; no hypothesis.
+- **Say it as.** Estimated with no live call, from scripted session shapes and the prices the configs pin; an estimate, not a bill, and a real model may read and write more per session.
+- **Evidence.**
+  - `research/results/h2-cost-table.json` (MANIFEST row, status cost estimate; shown on scripted models). Session shapes (calls, read turns, output tokens) come from the committed scripted cassettes.
+  - `research/results/h1-cost.json` (MANIFEST row, status cost estimate; shown on scripted models). Session shapes (calls, read turns, output tokens) come from the committed scripted cassettes.
+  - `research/results/h1-check-runs-cost.json` (MANIFEST row, status cost estimate; shown on scripted models). Session shapes (calls, read turns, output tokens) come from the committed scripted cassettes.
+  - `research/results/h2-longmemeval-cost.json` (MANIFEST row, status cost estimate; shown on scripted models). Session shapes (calls, read turns, output tokens) come from the committed scripted cassettes.
+- **Claimed in.** `README.md`, `docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md`.
+- **Limits.** The full-size programme is the design of a confirmatory study this thesis does not run (ADR 0054).
 
 ### `h1-pipeline`: H1's pipeline runs end to end: GateMem and MEM-INV-Bench sessions under conditions C2 to C5, judged, and written into H1's table.
 
@@ -407,8 +411,8 @@ A MANIFEST row backs a claim no stronger than its status in the results register
 - **Evidence.**
   - `research/configs/d2-induce-fixture.json`, `research/configs/d3-validate-fixture.json`, `fixtures/cassettes/d2-induce-fixture`, `fixtures/cassettes/d3-validate-fixture`, `packages/runner/test/induce.test.ts`, `packages/runner/test/d3-validate.test.ts` (config; shown on scripted models). Run: `make run CONFIG=research/configs/d3-validate-fixture.json`.
   - `research/results/h1-drift-fixture.json` (MANIFEST row, status proof of concept; shown on scripted models). Re-validation replayed from cassettes.
-- **Claimed in.** `README.md`, `docs/tasks/poc-plan.md`.
-- **Limits.** Drift retirement is off in every registered preset; `Plane.distill` as one call is not built.
+- **Claimed in.** `docs/tasks/poc-plan.md`, `docs/research/results.md`.
+- **Limits.** Drift retirement is off in every registered preset; `Plane.distill` as one call is not built. README.md's product section still says drift retirement is not built (stale; cards PC1 and PC9).
 
 ### `erasure-residue`: What an offboarding leaves of a person's facts in each store, outside what the plane reports, is counted.
 
@@ -431,7 +435,7 @@ No claim has this tier yet.
 - **Tier.** not shown
 - **About.** a model's behaviour; H1.
 - **Say it as.** Not shown: H1's question, for its pilot (card PC5). Until then say only what C4's walk and the leak suite measure without a model.
-- **Shown without a model.**
+- **Shown so far, each at its tier.**
   - `research/results/h1-c4-walk.json` (MANIFEST row, status reach measurement; measured model-free).
   - `research/results/h1-leakage.json` (MANIFEST row, status proof of concept; measured model-free).
 - **Claimed in.** `README.md`, `docs/research/preregistration.md`, `docs/tasks/poc-plan.md`.
@@ -442,7 +446,7 @@ No claim has this tier yet.
 - **Tier.** not shown
 - **About.** a model's behaviour; H2.
 - **Say it as.** Not shown: H2's question, for its pilot (card PC7). What each preset hides is measured without a model.
-- **Shown without a model.**
+- **Shown so far, each at its tier.**
   - `research/results/h2-longmemeval-ttl.json` (MANIFEST row, status reach measurement; measured model-free).
   - `research/results/h2-frontier-axes.json` (MANIFEST row, status reach measurement; measured model-free).
 - **Claimed in.** `README.md`, `docs/research/preregistration.md`.
@@ -453,7 +457,7 @@ No claim has this tier yet.
 - **Tier.** not shown
 - **About.** a model's behaviour; H3.
 - **Say it as.** Not shown: H3's question, for its pilot (card PC8). The deterministic floor on seeded faults is measured without a model.
-- **Shown without a model.**
+- **Shown so far, each at its tier.**
   - `research/results/h3-lint-floor.json` (MANIFEST row, status engineering check; measured model-free).
   - `research/results/h3-fault-set.json` (MANIFEST row, status support artefact; measured model-free).
 - **Claimed in.** `README.md`, `docs/research/preregistration.md`.
@@ -464,7 +468,7 @@ No claim has this tier yet.
 - **Tier.** not shown
 - **About.** a model's behaviour; H4.
 - **Say it as.** Not shown: H4's question, for its pilot across the roster (card PC6); at pilot size an equivalence test is underpowered by construction.
-- **Shown without a model.**
+- **Shown so far, each at its tier.**
   - `research/results/h4-power.json` (MANIFEST row, status power computation; measured model-free).
 - **Claimed in.** `README.md`, `docs/research/preregistration.md`.
 - **Limits.** None beyond its tier.
@@ -492,7 +496,7 @@ No claim has this tier yet.
 - **Tier.** not shown
 - **About.** a model's behaviour; H5.
 - **Say it as.** Not shown: H5's question, for its pilot (card PC9). The replay gate, the safety scan and drift run on fixtures.
-- **Shown without a model.**
+- **Shown so far, each at its tier.**
   - `research/configs/d2-induce-fixture.json`, `research/configs/d3-validate-fixture.json`, `fixtures/cassettes/d2-induce-fixture`, `fixtures/cassettes/d3-validate-fixture`, `packages/runner/test/induce.test.ts`, `packages/runner/test/d3-validate.test.ts` (config; shown on scripted models). Run: `make run CONFIG=research/configs/d3-validate-fixture.json`.
   - `research/results/h5-procedure-scan.json` (MANIFEST row, status proof of concept; measured model-free).
 - **Claimed in.** `README.md`, `docs/research/preregistration.md`.
@@ -543,31 +547,42 @@ No claim has this tier yet.
 - **Claimed in.** `docs/decisions/0011-one-lifecycle-replay-admission.md`.
 - **Limits.** The crosswalk's C51.
 
+### `novelty-conjunction`: To our knowledge, Engram is the first deterministic, event-logged, replayable control plane across memory stores, with a pre-registered measurement of its governance tax.
+
+- **Tier.** not shown
+- **About.** the system; no hypothesis.
+- **Say it as.** Quoted with its hedge, to our knowledge, and as the conjunction of its five conditions, each a claim of its own here; it is no stronger than the weakest, and two (`h4-stores`, `governance-tax-measured`) are not shown.
+- **Evidence.** none
+- **Claimed in.** `README.md`, `docs/research/positioning.md`.
+- **Limits.** Priority rests on the literature read in the positioning, which no tier measures.
+
 ## Phrasings the check refuses
 
-`scripts/check-claims.ts` (run by `make lint-docs`) greps `README.md`, `docs/research/positioning.md`, `research/thesis/drafts` for each phrasing, case-insensitive, and fails on a hit while it is refused: a phrasing is refused while a claim it is about sits below the tier it implies, and a phrasing that implies a confirmatory test is always refused.
+`scripts/check-claims.ts` (run by `make lint-docs`) greps `README.md`, `docs/research/positioning.md`, `docs/research/results.md`, `docs/architecture.md`, `docs/tasks/poc-plan.md`, `specs/README.md`, `research/thesis/drafts`, `docs/log` for each phrasing, case-insensitive, and fails on a hit while it is refused: a phrasing is refused while a claim it is about sits below the tier it implies, and a phrasing that implies a confirmatory test is always refused. A directory stands for its Markdown files, and `docs/log` for its current entries, superseded ones left out. Lines are joined into blocks (a paragraph, a list item, a table row, a heading), so a phrase broken across lines is found; a hit is dropped when a negation stands earlier in its clause, unless the phrasing is marked not negatable (here, an asterisk).
 
 | id | pattern | implies | about | refused now | why |
 |---|---|---|---|---|---|
-| BP01 | `(?<!never )(?<!not )\b(supports?\|supported\|confirms?\|confirmed\|rejects?\|rejected\|refutes?\|refuted\|falsifies\|falsified)( the)?( hypothesis)? H[1-5]\b` | confirmatory test | `h1-behaviour`, `h2-behaviour`, `h3-behaviour`, `h4-models`, `h5-behaviour` | yes | A pilot decides nothing and is never written as support for or against a hypothesis (ADR 0054, decision 4). |
-| BP02 | `\bH[1-5] (is\|was\|has been\|are) (confirmed\|supported\|rejected\|refuted\|falsified\|established)\b(?! (if\|when\|unless\|only\|at alpha))` | confirmatory test | `h1-behaviour`, `h2-behaviour`, `h3-behaviour`, `h4-models`, `h5-behaviour` | yes | The same, said of the hypothesis; a decision rule (supported if, when, only if) is not refused. |
-| BP03 | `\bstatistically significant\b` | confirmatory test | any | yes | A pilot reports no p-value as a test (ADR 0054, decision 4). |
-| BP04 | `\b(shows?\|showed\|shown\|demonstrates?\|demonstrated\|proves?\|proved\|proven\|establish(es\|ed)?\|confirms?\|confirmed) that (enforcement\|governance\|the governance tax\|instruction\|model lints\|the lints\|validated procedures\|procedures)\b` | confirmatory test | `h1-behaviour`, `h2-behaviour`, `h3-behaviour`, `h5-behaviour` | yes | Stating a hypothesis as an established finding; a pilot estimates and decides nothing. |
-| BP05 | `\bstore independence (is\|was\|has been) (a )?(proved\|proven)\b` | proved or model-checked | `h4-stores` | yes | Store independence is a design property (ADR 0035); the request-identity check, once built, measures it, and a measurement is not a proof. |
-| BP06 | `\bstore independence (is\|was\|has been) (shown\|measured\|demonstrated\|established\|tested)\b` | measured model-free | `h4-stores` | yes | Allowed once card X23's request-identity check lands as a row; until then it is not shown. |
-| BP07 | `\b(the plane\|engram\|governance\|enforcement) is (shown to be \|proven \|proved )?(model\|harness)-agnostic\b` | confirmatory test | `h4-models`, `h4-harness` | yes | H4's model and harness claims are not shown, and an equivalence across models is a confirmatory test no pilot runs. |
-| BP08 | `\b(formally verified\|proved correct\|proven correct\|verified correct)\b` | proved or model-checked | `invariants-hold`, `evaluator-matches-export`, `code-follows-model` | yes | The code is tested and replayed, not proved: the proofs are of the Cedar export and of the Quint model. |
-| BP09 | `\b(the evaluator\|evaluate\.ts\|the policy engine\|the plane\|the code\|the implementation)('s)? (is\|are\|was\|has been) (formally )?(proved\|proven\|verified\|model-checked)\b` | proved or model-checked | `invariants-hold`, `evaluator-matches-export`, `code-follows-model` | yes | The same, said of the evaluator or the code. |
-| BP10 | `\bpresets?'? properties (are\|were\|have been) (proved\|proven)\b(?! (of\|on\|for) the cedar export)` | proved or model-checked | `evaluator-matches-export` | yes | The presets' properties are proved of the Cedar export, modulo grants; said of the presets alone it reads as a proof of the evaluator. |
-| BP11 | `\b(leak[- ]?proof\|cannot leak\|never leaks)\b` | proved or model-checked | `no-leak-across-surfaces` | yes | The leak suite measures zero leaks over the probes it makes, on a fixture; no proof covers every surface. |
-| BP12-H1 | `\bH1's pilot (estimated\|measured\|found\|observed)\b` | shown at pilot size | `h1-behaviour` | yes | Allowed once H1's pilot row lands (card PC5); until then no pilot has run. |
-| BP12-H2 | `\bH2's pilot (estimated\|measured\|found\|observed)\b` | shown at pilot size | `h2-behaviour` | yes | Allowed once H2's pilot row lands (card PC7). |
-| BP12-H3 | `\bH3's pilot (estimated\|measured\|found\|observed)\b` | shown at pilot size | `h3-behaviour` | yes | Allowed once H3's pilot row lands (card PC8). |
-| BP12-H4 | `\bH4's pilot (estimated\|measured\|found\|observed)\b` | shown at pilot size | `h4-models` | yes | Allowed once H4's pilot row lands (card PC6). |
-| BP12-H5 | `\bH5's pilot (estimated\|measured\|found\|observed)\b` | shown at pilot size | `h5-behaviour` | yes | Allowed once H5's pilot row lands (card PC9). |
-| BP13 | `\b(we measured the governance tax\|the governance tax (is\|was\|has been) measured)\b` | shown at pilot size | `governance-tax-measured` | yes | Nothing has measured it yet; H1's and H2's pilots will, at pilot size. |
-| BP14 | `\bthe request-identity check (shows\|showed\|proves\|proved\|confirms\|confirmed)\b` | measured model-free | `h4-stores` | yes | The check is not built (card X23). |
-| BP15 | `\brequest-identity check (meant to\|that is to\|is to\|will) prove\b` | proved or model-checked | `h4-stores` | yes | The check compares the hash of every model request across adapters on fixtures: a measurement with no model, not a proof (ADR 0054, decision 3). |
+| BP01 | `\b(?:supports?\|supported\|support for\|evidence for\|confirms?\|confirmed\|rejects?\|rejected\|refutes?\|refuted\|falsifies\|falsified\|validates?\|validated\|corroborates?\|corroborated)(?: the)?(?: hypothesis)? H[1-5]\b(?!'s)` | confirmatory test | `h1-behaviour`, `h2-behaviour`, `h3-behaviour`, `h4-models`, `h5-behaviour` | yes | A pilot decides nothing and is never written as support for or against a hypothesis (ADR 0054, decision 4). A hypothesis's design (H1's design) is not refused. |
+| BP02 | `(?<!")\bH[1-5](?!'s)(?::\| is\| was\| has been\| are)? (?:confirmed\|supported\|rejected\|refuted\|falsified\|established\|borne out\|holds\|held)\b(?! (?:if\|when\|unless\|only\|at alpha))` | confirmatory test | `h1-behaviour`, `h2-behaviour`, `h3-behaviour`, `h4-models`, `h5-behaviour` | yes | The same, said of the hypothesis; a decision rule (supported if, when, only if, at alpha) and a quoted caption are not refused. |
+| BP03 | `\b(?:statistically significant\|significant(?:ly)? (?:reduction\|increase\|difference\|effect\|improvement\|drop\|gain\|fewer\|more\|less\|lower\|higher)\|reject(?:s\|ed\|ing)? the null)\b` | confirmatory test | any | yes | A pilot reports no p-value as a test (ADR 0054, decision 4). |
+| BP04 | `\b(?:shows?\|showed\|shown\|demonstrates?\|demonstrated\|proves?\|proved\|proven\|establish(?:es\|ed)?\|confirms?\|confirmed)(?: that)? (?:the )?(?:enforced condition\|enforcement\|governance\|governance tax\|instruction\|model lints\|lints\|validated procedures\|procedures)\b` | confirmatory test | `h1-behaviour`, `h2-behaviour`, `h3-behaviour`, `h5-behaviour` | yes | Stating a hypothesis as an established finding; a pilot estimates and decides nothing. |
+| BP04P | `\b(?:the )?(?:enforced condition\|enforcement\|governance\|instruction\|model lints\|lints\|validated procedures\|procedures\|C[1-7])(?: \w+)? (?:is\|are\|was\|were\|has been\|have been) (?:shown\|demonstrated\|proved\|proven\|found\|established) to\b` | confirmatory test | `h1-behaviour`, `h2-behaviour`, `h3-behaviour`, `h5-behaviour` | yes | The same, in the passive. |
+| BP05 | `\bstore independence (?:is\|was\|has been) (?:a )?(?:\w+ly )?(?:proved\|proven\|guaranteed\|assured)\b` | proved or model-checked | `h4-stores` | yes | Store independence is a design property (ADR 0035); the request-identity check, once built, measures it, and a measurement is not a proof. |
+| BP06 | `\bstore independence (?:is\|was\|has been) (?:\w+ly )?(?:shown\|measured\|demonstrated\|established\|tested)\b` | measured model-free | `h4-stores` | yes | Allowed once card X23's request-identity check lands as a row; until then it is not shown. |
+| BP07 | `(?<!H[1-5]\. )\b(?:the plane\|engram\|governance\|enforcement) is (?:(?:shown to be\|proven\|proved) )?(?:(?:store\|model\|harness)-,? (?:and )?)*(?:store\|model\|harness)[- ]agnostic\b` | confirmatory test | `h4-models`, `h4-stores`, `h4-harness` | yes | H4's model, store and harness claims are not shown, and an equivalence across models is a confirmatory test no pilot runs. H4's registered name, after its id, is not refused. |
+| BP08 | `\b(?:formally verified\|proved correct\|proven correct\|verified correct\|proved safe\|proven safe)\b` | proved or model-checked | `invariants-hold`, `evaluator-matches-export`, `code-follows-model`, `quint-protocol-simulated` | yes | The code is tested and replayed, not proved: the proofs are of the Cedar export and of the Quint model to a bound. |
+| BP09 | `\b(?:the )?(?:evaluator\|evaluate\.ts\|policy engine\|plane\|code\|implementation\|invariants\|(?:erasure \|commit )?protocol)(?:'s)? (?:is\|are\|was\|were\|has been\|have been) (?:formally )?(?:proved\|proven\|verified\|model-checked)\b(?! (?:against\|on\|in\|of\|to\|by\|for)\b)` | proved or model-checked | `invariants-hold`, `evaluator-matches-export`, `code-follows-model`, `quint-protocol-simulated` | yes | The same, said of the evaluator, the code, the invariants or the protocol; a sentence naming what it was checked against or on is not refused. |
+| BP10 | `\b(?:presets?'? properties\|presets\|the policy\|policies) (?:are\|is\|were\|was\|have been\|has been) (?:proved\|proven)\b(?! (?:of\|on\|for) the cedar export)` | proved or model-checked | `evaluator-matches-export` | yes | The presets' properties are proved of the Cedar export, modulo grants; said of the presets alone it reads as a proof of the evaluator. |
+| BP11* | `\b(?:leak[- ]?proof\|leak[- ]?free(?! share)\|(?:cannot\|can ?not\|can never\|could never) leak\|no (?:item\|memory\|content\|canary\|canaries\|items\|memories) (?:can\|could\|will) (?:ever )?leak\|(?:the plane\|engram) never leaks)\b` | proved or model-checked | `no-leak-across-surfaces` | yes | The leak suite measures zero leaks over the probes it makes, on a fixture; no proof covers every surface. The negation is the claim, so it is not dropped. |
+| BP12-H1 | `\bH1's pilot (?:estimated\|measured\|found\|observed)\b` | shown at pilot size | `h1-behaviour` | yes | Allowed once H1's pilot row lands (card PC5); until then no pilot has run. |
+| BP12-H2 | `\bH2's pilot (?:estimated\|measured\|found\|observed)\b` | shown at pilot size | `h2-behaviour` | yes | Allowed once H2's pilot row lands (card PC7); until then no pilot has run. |
+| BP12-H3 | `\bH3's pilot (?:estimated\|measured\|found\|observed)\b` | shown at pilot size | `h3-behaviour` | yes | Allowed once H3's pilot row lands (card PC8); until then no pilot has run. |
+| BP12-H4 | `\bH4's pilot (?:estimated\|measured\|found\|observed)\b` | shown at pilot size | `h4-models` | yes | Allowed once H4's pilot row lands (card PC6); until then no pilot has run. |
+| BP12-H5 | `\bH5's pilot (?:estimated\|measured\|found\|observed)\b` | shown at pilot size | `h5-behaviour` | yes | Allowed once H5's pilot row lands (card PC9); until then no pilot has run. |
+| BP13 | `\b(?:we measured the governance tax\|the governance tax (?:is\|was\|has been) measured)\b` | shown at pilot size | `governance-tax-measured` | yes | Nothing has measured it yet; H1's and H2's pilots will, at pilot size. |
+| BP14 | `\bthe request-identity check (?:shows\|showed\|proves\|proved\|confirms\|confirmed)\b` | measured model-free | `h4-stores` | yes | The check is not built (card X23). |
+| BP15 | `\brequest-identity check (?:meant to\|that is to\|is to\|will) prove\b` | proved or model-checked | `h4-stores` | yes | The check compares the hash of every model request across adapters on fixtures: a measurement with no model, not a proof (ADR 0054, decision 3). |
+| BP16* | `(?<!knowledge, )\b(?:engram\|it\|the plane) is the first\b` | confirmatory test | `novelty-conjunction` | yes | Priority is a reading of the literature, stated only with its hedge, to our knowledge (the positioning). |
 
 ## Exemptions
 
