@@ -22,6 +22,7 @@ from scripts.results_io import REPO, load_config, sha256_file
 CONFIG_PATH = REPO / "research" / "configs" / "pilot-roster.json"
 CONFIG = load_config(CONFIG_PATH)
 R6 = load_config(REPO / "research" / "configs" / "openrouter-endpoints.json")
+SPEND = load_config(REPO / "research" / "configs" / "spend-ratios.json")["models"]
 CATALOGUE = pr.rule_catalogue(CONFIG)
 
 # Card R6's pins, which this card must not move.
@@ -499,3 +500,52 @@ def test_a_catalogue_entry_wins_over_a_custom_model_of_the_same_id(tmp_path: Any
         15.0,
     )
     assert catalogue["openai/gpt-6.1-terra"]["source"] == "custom-models.json"
+
+
+# -- one source of the ratios the cap counts: spend-ratios.json (card X22) ------
+
+
+def spend_entry(e: dict[str, Any]) -> dict[str, Any]:
+    """spend-ratios.json's entry for a roster entry's model at its pinned endpoint."""
+    model = SPEND.get(e["model"])
+    assert model is not None, f"{e['model']}: no entry in spend-ratios.json"
+    found = model["endpoints"].get(e["endpoint"]["tag"])
+    assert found is not None, f"{e['model']}: no entry at {e['endpoint']['tag']}"
+    return dict(found)
+
+
+def check_no_drift(roster: list[dict[str, Any]]) -> None:
+    """Each roster ratio is at most spend-ratios.json's, so the cap never counts less than the
+    roster states; a free entry is ratio 0 there; the catalogue prices are the same."""
+    for e in roster:
+        spend = spend_entry(e)
+        catalogue = SPEND[e["model"]]["catalogue"]
+        assert catalogue == {k: e["catalogue"][k] for k in ("input", "output", "cache_read")}, e[
+            "model"
+        ]
+        if e["free"]:
+            assert e["ratio"] is None
+            assert spend["ratio"] == {"input": 0.0, "output": 0.0, "cache_read": 0.0}, e["model"]
+            continue
+        assert spend["ratio"] is not None, e["model"]
+        for part in ("input", "output", "cache_read"):
+            mine = e["ratio"][part]
+            assert mine is not None, f"{e['model']}: {part}"
+            assert mine <= spend["ratio"][part], f"{e['model']}: {part} {mine} above X22's"
+
+
+def test_each_roster_ratio_is_at_most_spend_ratios_entry() -> None:
+    check_no_drift(CONFIG["roster"])
+    (m1,) = [e for e in CONFIG["roster"] if e["slot"] == "M1"]
+    # X22 keeps wafer/us's higher output price of 2026-11-26 (4.44 over this listing's 4.3).
+    assert spend_entry(m1)["price"]["output"] == 4.44 and m1["price"]["output"] == 4.3
+
+
+def test_a_roster_ratio_above_spend_ratios_is_caught() -> None:
+    (b1,) = [e for e in CONFIG["roster"] if e["slot"] == "B1"]
+    drifted = {**b1, "ratio": {**b1["ratio"], "output": 1.5}}
+    with pytest.raises(AssertionError, match="above X22"):
+        check_no_drift([drifted])
+    (f1,) = [e for e in CONFIG["roster"] if e["slot"] == "F1"]
+    with pytest.raises(AssertionError, match="no entry"):
+        check_no_drift([{**f1, "endpoint": {**f1["endpoint"], "tag": "elsewhere"}}])
