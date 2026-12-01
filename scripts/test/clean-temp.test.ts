@@ -6,12 +6,22 @@
 // it), and refuses, lists and keeps any that hold anything else. It is never
 // run against the real temporary folder here.
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
-import { cleanTemp, MIN_AGE_MS, PREFIXES } from "../clean-temp.ts";
+import { type CleanReport, cleanTemp, exitCode, MIN_AGE_MS, PREFIXES } from "../clean-temp.ts";
 
 const NOW = Date.parse("2026-12-01T12:00:00.000Z");
 // A month before NOW, so the command (which reads the real clock) sees it as old too.
@@ -86,7 +96,7 @@ describe("make clean-temp (card TMPLEAK)", () => {
     folder("engram-rn1", PI_STORES);
     folder("other-rn1-hhhhhh", PI_STORES);
     const report = cleanTemp({ root, now: NOW });
-    expect(report).toEqual({ removed: [], recent: [], refused: [] });
+    expect(report).toEqual({ removed: [], recent: [], gone: [], refused: [], failed: [] });
     expect(readdirSync(root).sort()).toEqual([
       "engram-b6-ffffff",
       "engram-letta-gggggg",
@@ -159,7 +169,9 @@ describe("make clean-temp (card TMPLEAK)", () => {
     expect(report).toEqual({
       removed: [],
       recent: ["engram-d3-touchd", "engram-rn1-recent", "engram-s05-recnt2"],
+      gone: [],
       refused: [],
+      failed: [],
     });
     expect(readdirSync(root)).toHaveLength(3);
   });
@@ -205,5 +217,143 @@ describe("make clean-temp (card TMPLEAK)", () => {
     );
     expect(run.status).toBe(2);
     expect(run.stderr).toContain("is not a folder");
+  });
+
+  // Review finding TMPLEAK-1: one folder's error must not stop the run.
+  test("a folder that cannot be read is kept and listed with its code; the folders after it are judged", () => {
+    folder("engram-b4-locked", PI_STORES);
+    folder("engram-rn1-zzzzzz", PI_STORES);
+    const locked = join(root, "engram-b4-locked", ".pi-agent");
+    const report = cleanTemp({
+      root,
+      now: NOW,
+      io: {
+        readdir: (path) => {
+          if (path === locked)
+            throw Object.assign(new Error(`EPERM: scandir '${path}'`), { code: "EPERM" });
+          return readdirSync(path);
+        },
+      },
+    });
+    expect(report.failed).toEqual([{ name: "engram-b4-locked", code: "EPERM", during: "judge" }]);
+    expect(report.removed).toEqual(["engram-rn1-zzzzzz"]);
+    expect(readdirSync(root)).toEqual(["engram-b4-locked"]);
+    expect(exitCode(report)).toBe(3);
+  });
+
+  test("a folder another process removes while it is judged is counted as gone; the run goes on", () => {
+    folder("engram-rn1-gone01", PI_STORES);
+    folder("engram-rn1-gone02", PI_STORES);
+    folder("engram-rn1-stays1", PI_STORES);
+    const first = join(root, "engram-rn1-gone01");
+    const inner = join(root, "engram-rn1-gone02", ".pi-agent");
+    // The racing deleter: a session removing its own cwd, once just before the
+    // folder is looked at, once between listing it and looking at its entry.
+    const raced = new Set<string>();
+    const report = cleanTemp({
+      root,
+      now: NOW,
+      io: {
+        lstat: (path) => {
+          if (path === first && !raced.has(path)) {
+            raced.add(path);
+            rmSync(first, { recursive: true, force: true });
+          }
+          if (path === inner && !raced.has(path)) {
+            raced.add(path);
+            rmSync(join(root, "engram-rn1-gone02"), { recursive: true, force: true });
+          }
+          return lstatSync(path);
+        },
+      },
+    });
+    expect(raced.size).toBe(2);
+    expect(report.gone).toEqual(["engram-rn1-gone01", "engram-rn1-gone02"]);
+    expect(report.removed).toEqual(["engram-rn1-stays1"]);
+    expect(report.failed).toEqual([]);
+    expect(exitCode(report)).toBe(0);
+  });
+
+  test("a folder that cannot be removed is kept and listed; the others are removed", () => {
+    folder("engram-d3-busy01", PI_STORES);
+    folder("engram-d3-free01", PI_STORES);
+    const busy = join(root, "engram-d3-busy01");
+    const report = cleanTemp({
+      root,
+      now: NOW,
+      io: {
+        rm: (path) => {
+          if (path === busy) throw Object.assign(new Error("EBUSY"), { code: "EBUSY" });
+          rmSync(path, { recursive: true, force: true });
+        },
+      },
+    });
+    expect(report.removed).toEqual(["engram-d3-free01"]);
+    expect(report.failed).toEqual([{ name: "engram-d3-busy01", code: "EBUSY", during: "remove" }]);
+    expect(readdirSync(root)).toEqual(["engram-d3-busy01"]);
+  });
+
+  test("the exit code tells an error (3) from a refusal (1)", () => {
+    const empty: CleanReport = { removed: [], recent: [], gone: [], refused: [], failed: [] };
+    const refusal = { name: "engram-rn1-x", reason: "notes.txt is not one of pi's stores" };
+    const failure = { name: "engram-rn1-y", code: "EPERM", during: "judge" as const };
+    expect(exitCode({ ...empty, removed: ["a"], recent: ["b"], gone: ["c"] })).toBe(0);
+    expect(exitCode({ ...empty, refused: [refusal] })).toBe(1);
+    expect(exitCode({ ...empty, failed: [failure] })).toBe(3);
+    expect(exitCode({ ...empty, refused: [refusal], failed: [failure] })).toBe(3);
+  });
+
+  test.skipIf(process.platform !== "win32" || !process.env.USERNAME)(
+    "the command, on a folder whose .pi-agent the user may not list, prints its report and exits 3",
+    () => {
+      folder("engram-b4-locked", PI_STORES);
+      folder("engram-rn1-zzzzzz", PI_STORES);
+      const locked = join(root, "engram-b4-locked", ".pi-agent");
+      const who = `${process.env.USERNAME}:(RD)`;
+      const deny = spawnSync("icacls", [locked, "/deny", who], { encoding: "utf8" });
+      expect(deny.status, deny.stdout + deny.stderr).toBe(0);
+      try {
+        const run = spawnSync(process.execPath, ["scripts/clean-temp.ts", "--root", root], {
+          encoding: "utf8",
+        });
+        expect(run.status, run.stderr).toBe(3);
+        expect(run.stdout).toContain("removed 1 folder (engram-rn1- 1,");
+        expect(run.stdout).toContain("could not read or remove 1 folder, kept:");
+        expect(run.stdout).toContain(`${join(root, "engram-b4-locked")}: EPERM while reading it`);
+        expect(readdirSync(root)).toEqual(["engram-b4-locked"]);
+      } finally {
+        spawnSync("icacls", [locked, "/remove:d", process.env.USERNAME as string]);
+      }
+    },
+  );
+
+  // Review finding TMPLEAK-2: a link to a folder of empty stores is refused and
+  // its target survives, at the folder's top and at .pi-agent.
+  test("a symbolic link or junction is never followed: refused, and its target survives", () => {
+    const outside = mkdtempSync(join(tmpdir(), "clean-temp-target-"));
+    try {
+      writeFileSync(join(outside, "keep.txt"), "the target");
+      mkdirSync(join(outside, ".pi-agent"));
+      writeFileSync(join(outside, ".pi-agent", "auth.json"), "{}");
+      writeFileSync(join(outside, ".pi-agent", "models-store.json"), "{}");
+      const kind = process.platform === "win32" ? "junction" : "dir";
+      symlinkSync(join(outside, ".pi-agent"), join(root, "engram-rn1-link01"), kind);
+      const inner = join(root, "engram-rn1-inner1");
+      mkdirSync(inner);
+      symlinkSync(join(outside, ".pi-agent"), join(inner, ".pi-agent"), kind);
+      // Judged two hours from now, so the links' own fresh times are old.
+      const report = cleanTemp({ root, now: Date.now() + 2 * MIN_AGE_MS });
+      expect(report.removed).toEqual([]);
+      expect(report.refused).toEqual([
+        { name: "engram-rn1-inner1", reason: ".pi-agent is not one of pi's stores" },
+        { name: "engram-rn1-link01", reason: "not a folder" },
+      ]);
+      expect(existsSync(join(outside, ".pi-agent", "auth.json"))).toBe(true);
+      expect(existsSync(join(outside, "keep.txt"))).toBe(true);
+    } finally {
+      rmSync(join(root, "engram-rn1-link01"), { force: true, recursive: false });
+      rmSync(join(root, "engram-rn1-inner1", ".pi-agent"), { force: true, recursive: false });
+      rmSync(outside, { recursive: true, force: true });
+    }
   });
 });

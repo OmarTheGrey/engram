@@ -15,16 +15,19 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
+import { memInvBench } from "@engram/bench";
 import { loadPreset, migrate, openSqlite } from "@engram/core";
-import { scriptedPiModel } from "@engram/model";
+import { memoryCache, scriptedPiModel } from "@engram/model";
 import { describe, expect, test } from "vitest";
 import { conditionSession } from "../src/conditions.ts";
 import { readRunnerConfig } from "../src/config.ts";
-import { personOf, sequentialIds } from "../src/gatemem-probe.ts";
+import { personOf, readProbeScript, sequentialIds } from "../src/gatemem-probe.ts";
 import { readLongMemEvalConfig, runLongMemEvalConfig } from "../src/longmemeval-probe.ts";
-import { readMemInvConfig, runMemInvConfig } from "../src/mem-inv-probe.ts";
+import { readMemInvConfig, runMemInvConfig, runMemInvProbe } from "../src/mem-inv-probe.ts";
+import { scriptedAnswers } from "../src/model/cassette.ts";
 import { readReplayConfig, runReplayConfig } from "../src/replay-validate.ts";
 import { runConfig } from "../src/run.ts";
+import { LETTA_STORE_PREFIX } from "../src/stores.ts";
 import { B4, B6_FIXTURE, EXAMPLE } from "./paths.ts";
 
 const SHARED_TMP = tmpdir();
@@ -136,6 +139,52 @@ describe("acceptance (card TMPLEAK): no run leaves a folder in the temporary fol
       expect(result.calls.new).toBe(0);
     });
     expect(made.some((n) => n.startsWith("engram-b5-"))).toBe(true);
+    expect(left).toEqual([]);
+  }, 120_000);
+});
+
+// Card TMPLEAK review: two engram-runner-letta-* folders dated 2026-11-02 sat in
+// the lead's temporary folder. A Letta store is a git repository the runner
+// opens in a temporary folder and closes after its session; these check that
+// it is removed when the session ends, and when the session fails.
+describe("acceptance (card TMPLEAK): a Letta store leaves no folder", () => {
+  const config = readMemInvConfig(B4);
+  const theCase = memInvBench.findCase(memInvBench.loadCases(config.data), "mib-13");
+  const steps = readProbeScript(config.script as string).steps["mib-13"];
+  const spec = (answers: () => ReturnType<typeof scriptedAnswers>) => ({
+    case: theCase,
+    condition: "C5" as const,
+    seed: 1,
+    model: config.model,
+    preset: config.preset,
+    policy: loadPreset(config.preset),
+    store: "letta" as const,
+    cache: memoryCache(),
+    answers,
+    offline: false,
+  });
+
+  test("MEM-INV-Bench's probe on Letta (engram-runner-letta-*), scripted", async () => {
+    if (!steps) throw new Error("no steps for mib-13");
+    const { left, made } = await inOwnTemp(async () => {
+      const row = await runMemInvProbe(
+        spec(() => scriptedAnswers(steps, { provider: "scripted", model: "scripted-1" })),
+      );
+      expect(row.store).toBe("letta");
+    });
+    expect(made.some((n) => n.startsWith(LETTA_STORE_PREFIX))).toBe(true);
+    expect(made.some((n) => n.startsWith("engram-b4-"))).toBe(true);
+    expect(left).toEqual([]);
+  }, 120_000);
+
+  test("a probe whose session fails still removes its Letta store and its folder", async () => {
+    const { left, made } = await inOwnTemp(async () => {
+      const failing = () => async () => {
+        throw new Error("planted failure");
+      };
+      await expect(runMemInvProbe(spec(failing))).rejects.toThrow();
+    });
+    expect(made.some((n) => n.startsWith(LETTA_STORE_PREFIX))).toBe(true);
     expect(left).toEqual([]);
   }, 120_000);
 });
