@@ -193,7 +193,8 @@ def test_the_size_never_passes_the_population() -> None:
         min_units=10,
     )
     assert s is not None
-    assert (s.seeds, s.items, s.high) == ([1, 2, 3], 10, pytest.approx(30.0))
+    assert (s.seeds, s.items) == ([1, 2, 3], 10)
+    assert s.high == pytest.approx(30.0)
 
 
 def test_the_minimum_cost_is_the_cheapest_seed_option_at_the_minimum() -> None:
@@ -370,15 +371,64 @@ def test_the_committed_total_is_under_the_ceiling() -> None:
 @needs_result
 def test_every_pilot_config_names_exactly_the_items_the_design_drew() -> None:
     assert RESULT is not None
-    for name, pilot in RESULT["pilots"].items():
+    checked = 0
+    for pilot in RESULT["pilots"].values():
         for run in pilot.get("runner_configs", []):
             config = runner_config(run["config"])
             key = "questions" if config["benchmark"] == "fault-set" else "items"
-            assert config[key] == run["items"], run["config"]
-            assert config["seeds"] == run["seeds"], run["config"]
-            drawn = set(pilot["drawn"][run["draw"]]) if run["draw"] in pilot["drawn"] else None
-            if drawn is not None:
-                assert set(run["items"]) <= drawn, run["config"]
+            assert config[key] == pilot["drawn"][run["draw"]], run["config"]
+            assert config["seeds"] == pilot["seeds"] == run["seeds"], run["config"]
+            checked += 1
+    assert checked == 9
+
+
+@needs_result
+def test_each_pilots_suite_runs_its_session_configs() -> None:
+    assert RESULT is not None
+    for name in ("H1", "H2", "H4"):
+        pilot = RESULT["pilots"][name]
+        suite = runner_config(pilot["runner_suite"])
+        assert suite["kind"] == "pipeline"
+        leaves = [Path(r["config"]).name for r in pilot["runner_configs"]]
+        assert suite["suite"] == leaves
+
+
+@needs_result
+def test_the_drawn_items_keep_the_strata_of_their_benchmark() -> None:
+    assert RESULT is not None
+    h1 = RESULT["pilots"]["H1"]
+    assert set(h1["strata"]["gatemem"]) == {"access control", "active forgetting", "utility"}
+    assert len(h1["drawn"]["mem-inv-bench"]) == 38
+    for name, draw in (("H2", "longmemeval"), ("H3", "fault-set")):
+        strata = RESULT["pilots"][name]["strata"][draw]
+        assert len(strata) == 10, name
+        assert sum(strata.values()) == RESULT["pilots"][name]["items"]
+
+
+@needs_result
+def test_a_refused_pilot_says_why_and_what_its_minimum_would_cost() -> None:
+    assert RESULT is not None
+    for pilot in RESULT["pilots"].values():
+        if not pilot["planned"]:
+            assert pilot["conditional"] is True
+            assert "cannot afford" in pilot["why_not"]
+            assert pilot["minimum_cost_high"] > pilot["share"]
+    funded = RESULT["if_conditional_pilots_funded"]
+    assert funded["total"]["high"] < CONFIG["ceiling_usd"]
+
+
+@needs_result
+def test_the_committed_design_is_what_the_script_computes() -> None:
+    try:
+        computed = pd.compute(CONFIG)
+    except (FileNotFoundError, RuntimeError) as e:
+        pytest.skip(f"pinned data not present offline: {e}")
+    from scripts.results_io import dumps_result
+
+    assert dumps_result(computed) == RESULT_PATH.read_text(encoding="utf-8")
+    assert pd.runner_configs(CONFIG, computed) == {
+        path: runner_config(path) for path in pd.runner_configs(CONFIG, computed)
+    }
 
 
 @needs_result
