@@ -561,6 +561,8 @@ const STALE_KEYS = new Set([
   "who",
   "supersede",
   "why-not",
+  "approve",
+  "reject",
   "undo",
   "follow",
 ]);

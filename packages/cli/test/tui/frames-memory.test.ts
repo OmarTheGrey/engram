@@ -20,6 +20,7 @@ import { EventsScreen, PolicyScreen } from "../../src/tui/screens/events.ts";
 import { GrantsScreen } from "../../src/tui/screens/grants.ts";
 import { ItemScreen } from "../../src/tui/screens/item.ts";
 import { ExplainScreen, ReadScreen } from "../../src/tui/screens/read.ts";
+import { ReviewScreen } from "../../src/tui/screens/review.ts";
 import { SupersedeScreen, WhoScreen } from "../../src/tui/screens/who.ts";
 import { WhyNotScreen } from "../../src/tui/screens/why-not.ts";
 import { PromoteScreen, WriteScreen } from "../../src/tui/screens/write.ts";
@@ -422,6 +423,69 @@ const WHY_NOT_RUN = ran(
   `why not ${id(3)} in a read at ${AT} with query "deploy" as person:dana: absent at status
 `,
 );
+/** Card E8.8: the approval queue as an approver sees it: one request to decide, one approved, one expired. */
+const request = (n: number, over: Record<string, unknown> = {}) => ({
+  item_id: id(n),
+  version: 1,
+  scope: "team:lantern",
+  target: "team:lantern",
+  opened_by: id(600 + n),
+  opened_at: AT,
+  requester: "person:sam",
+  route: "team",
+  approvers: ["role:lead"],
+  expires_at: "2026-10-25T13:00:00.000Z",
+  restore: false,
+  state: "pending",
+  due: false,
+  closed_by: null,
+  closed_at: null,
+  closed_under: null,
+  closer: null,
+  may_decide: true,
+  ...over,
+});
+const QUEUE_RUN = ran(
+  ["review", "list", "--owner", "dana", "--db", "engram.db"],
+  "/api/v1/approvals",
+  {
+    requests: [
+      request(7),
+      request(8, {
+        state: "approved",
+        closed_by: id(708),
+        closed_at: AT,
+        closed_under: "fixture/promotion/review",
+        closer: "person:lee",
+        may_decide: false,
+      }),
+      request(9, {
+        state: "expired",
+        closed_by: id(709),
+        closed_at: "2026-10-25T13:05:00.000Z",
+        closed_under: "fixture/approval/expired",
+        closer: "person:lee",
+        may_decide: false,
+      }),
+    ],
+    policy: "fixture.review v1",
+  },
+  "approval queue as person:dana: 3 requests, 1 pending\n",
+);
+const REJECT_RUN = ran(
+  ["review", "reject", id(10), "--reason", "not ours", "--to", "team:lantern"],
+  "/api/v1/approvals/refuse",
+  {
+    decision: "allow",
+    item: null,
+    event: event(9, { op: "retire", item_id: id(10), policy_id: "fixture/approval/refused" }),
+    events: [],
+  },
+  `retire ${id(509)} at ${AT} by person:dana
+allow: refused by person:dana: not ours
+policy fixture/approval/refused
+`,
+);
 /** The item page: v2 of an item whose v1 the viewer saw written, and the events naming it. */
 const V2 = item(1, {
   version: 2,
@@ -606,6 +670,16 @@ const SCREENS: Record<string, Build> = {
       result: WHY_NOT_RUN,
       focus: 4,
     }),
+  // Card E8.8: the queue, the pending request selected; then after a refusal, its decision below.
+  review: (h) => set(new ReviewScreen(spec("review list"), h.app), { result: QUEUE_RUN, focus: 0 }),
+  "review-decided": (h) => {
+    const s = set(new ReviewScreen(spec("review list"), h.app), {
+      result: QUEUE_RUN,
+      focus: 0,
+      selected: 2,
+    });
+    return set(s, { decided: { spec: spec("review reject"), result: REJECT_RUN } });
+  },
   item: (h) => {
     h.app.results.push(PAGE_READ);
     return set(new ItemScreen(spec("read --item"), h.app, {}, [id(1)]), {

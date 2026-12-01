@@ -471,10 +471,11 @@ export const OPTIONS = {
       control: "scope",
       card: "E8.8",
     }),
-    reason: flag({
+    // Not --reason: the TUI's guard keeps that name for a decision's own field (no-policy.test.ts).
+    note: flag({
       type: "string",
       label: "Reason",
-      help: "why the request is refused; the refusal's event records it",
+      help: "why the request is refused, in your words; the refusal's event records them",
       control: "text",
       card: "E8.8",
     }),
@@ -1349,7 +1350,7 @@ export const REGISTRY: readonly CommandSpec[] = [
     home: false,
     group: "memory",
     positionals: [],
-    options: omit(OPTIONS.review, ["to", "reason", "reviewed-version"]),
+    options: omit(OPTIONS.review, ["to", "note", "reviewed-version"]),
     parse: OPTIONS.review,
     allowPositionals: true,
     helpSection: [
@@ -1360,9 +1361,9 @@ export const REGISTRY: readonly CommandSpec[] = [
       "  approve <itemId> --to <scope> [--reviewed-version <n>]",
       "                              approve the request into that scope: the promotion as a reviewer,",
       "                              decided by the promotion gate and the policy's route",
-      "  reject <itemId> --reason <text> [--to <scope>] [--reviewed-version <n>]",
+      "  reject <itemId> --note <text> [--to <scope>] [--reviewed-version <n>]",
       "                              refuse it: a held candidate is retired, a widening denied; the",
-      "                              event records the reason",
+      "                              event records your note as its reason",
       "  with the store and actor options above, as a user-sourced actor; --reviewed-version",
       "  pins the version you reviewed. exit 1 on deny, or a refusal not recorded. engram mcp",
       "  --review lists memory_approvals, memory_approve and memory_reject, made as source model",
@@ -1383,7 +1384,7 @@ export const REGISTRY: readonly CommandSpec[] = [
     home: false,
     group: "memory",
     positionals: [ITEM],
-    options: omit(OPTIONS.review, ["reason"]),
+    options: omit(OPTIONS.review, ["note"]),
     parse: OPTIONS.review,
     allowPositionals: true,
     helpSection: [],

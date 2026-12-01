@@ -279,7 +279,7 @@ const USER_OPS = (readId: string): UserOp[] => [
   },
   {
     name: "review reject, off without an approval block",
-    argv: ["review", "reject", byLabel("dana-person").id, "--reason", "parity", ...as(DANA)],
+    argv: ["review", "reject", byLabel("dana-person").id, "--note", "parity", ...as(DANA)],
     http: {
       path: "/approvals/refuse",
       body: { actor: DANA, item_id: byLabel("dana-person").id, reason: "parity" },
@@ -544,7 +544,7 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
   "review list": () => [["review", "list"]],
   "review approve": () =>
     ids.map((id) => ["review", "approve", id, "--to", "team:x", "--reviewed-version", "1"]),
-  "review reject": () => ids.map((id) => ["review", "reject", id, "--reason", "a probe's refusal"]),
+  "review reject": () => ids.map((id) => ["review", "reject", id, "--note", "a probe's refusal"]),
   supersede: () =>
     ids.flatMap((id) => [
       ["supersede", id],

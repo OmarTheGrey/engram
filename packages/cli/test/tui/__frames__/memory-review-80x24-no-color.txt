@@ -1,0 +1,27 @@
+ engram  Approval queue                        in process  person:dana (person)
+ The queue as person:dana: 3 requests, 1 pending
+
+   state      item                                 v   into
+ > ◆ pending  01940000-0000-7000-8000-000000000007  v1  team:lantern
+   ✓ approved 01940000-0000-7000-8000-000000000008  v1  team:lantern
+   ▲ expired  01940000-0000-7000-8000-000000000009  v1  team:lantern
+
+ item 01940000-0000-7000-8000-000000000007 v1 into team:lantern
+   requested by person:sam at 2026-10-25T12:00:00.000Z
+   routed to role:lead (route team); expires 2026-10-25T13:00:00.000Z
+   you may approve or reject it
+
+   Reason         [                                          ]  why you refus...
+   [ Approve ]   [ Reject ]   a and x act on the selected request
+   ▸ Advanced: id, the test clock and this command's workspace flags
+
+
+
+
+
+
+$ engram review list --owner dana --db engram.db   exit 0
+ ? help  a approve  x reject  r list again  J json  tab next  ; commands  esc...
+--- styles
+r0 c0-79 inverse
+r4 c0-79 inverse

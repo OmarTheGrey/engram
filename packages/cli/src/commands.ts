@@ -683,7 +683,7 @@ export const PROMOTE = plane({
 
 /** The subcommands of `engram review` (card E8.8). */
 const REVIEW_USAGE =
-  "give a subcommand: engram review list | approve <item-id> --to <scope> | reject <item-id> --reason <text>";
+  "give a subcommand: engram review list | approve <item-id> --to <scope> | reject <item-id> --note <text>";
 
 /** A positive whole number for --reviewed-version, else a usage error. */
 function reviewedVersionOf(value: string | undefined): number | undefined {
@@ -715,7 +715,7 @@ export const REVIEW = plane({
     const version = reviewedVersionOf(values["reviewed-version"]);
     if (sub === "list") {
       if (rest.length > 0) throw new UsageError("engram review list takes no item id");
-      for (const flag of ["to", "reason", "reviewed-version"] as const)
+      for (const flag of ["to", "note", "reviewed-version"] as const)
         if (values[flag] !== undefined)
           throw new UsageError(`--${flag} is approve's and reject's: engram review list lists`);
     }
@@ -727,10 +727,10 @@ export const REVIEW = plane({
       throw new UsageError(
         "give the request's target with --to <scope>, as engram review list names it",
       );
-    if (sub === "approve" && values.reason !== undefined)
-      throw new UsageError("--reason is reject's: an approval records no reason of its own");
-    if (sub === "reject" && (values.reason === undefined || values.reason.trim() === ""))
-      throw new UsageError("give the refusal's reason with --reason <text>; the event records it");
+    if (sub === "approve" && values.note !== undefined)
+      throw new UsageError("--note is reject's: an approval records no note of its own");
+    if (sub === "reject" && (values.note === undefined || values.note.trim() === ""))
+      throw new UsageError("give the refusal's reason with --note <text>; the event records it");
     if (values.to !== undefined && !Scope.safeParse(values.to).success)
       throw new UsageError(
         `--to ${values.to} is not a scope (person:<id>, role:<id>, team:<id> or org)`,
@@ -749,7 +749,8 @@ export const REVIEW = plane({
       sub,
       itemId,
       to: values.to,
-      reason: values.reason ?? "",
+      // The approver's words: the event records them as the refusal's reason.
+      refusal: values.note ?? "",
       version,
     };
   },
@@ -767,7 +768,7 @@ export const REVIEW = plane({
       body: {
         ...base,
         item_id: p.itemId,
-        reason: p.reason,
+        reason: p.refusal,
         ...(p.to === undefined ? {} : { to: p.to }),
         ...pin,
       },

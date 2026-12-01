@@ -124,9 +124,9 @@ review options (card E8.8; the approval queue of ADR 0053):
   approve <itemId> --to <scope> [--reviewed-version <n>]
                               approve the request into that scope: the promotion as a reviewer,
                               decided by the promotion gate and the policy's route
-  reject <itemId> --reason <text> [--to <scope>] [--reviewed-version <n>]
+  reject <itemId> --note <text> [--to <scope>] [--reviewed-version <n>]
                               refuse it: a held candidate is retired, a widening denied; the
-                              event records the reason
+                              event records your note as its reason
   with the store and actor options above, as a user-sourced actor; --reviewed-version
   pins the version you reviewed. exit 1 on deny, or a refusal not recorded. engram mcp
   --review lists memory_approvals, memory_approve and memory_reject, made as source model
