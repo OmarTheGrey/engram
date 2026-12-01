@@ -74,6 +74,11 @@ def per_million(value: Any) -> float | None:
 # -- inputs -----------------------------------------------------------------
 
 
+def cache_price(cost: dict[str, Any]) -> float | None:
+    value = cost.get("cacheRead")
+    return None if value is None else float(value)
+
+
 def load_catalogue(path: Path, custom: Path | None = None) -> dict[str, dict[str, Any]]:
     """pi-ai's OpenRouter catalogue by model id: its API, reasoning, off mapping and cost; then
     each model of the runner's custom-models.json the catalogue lacks, as the runner resolves it
@@ -97,6 +102,7 @@ def load_catalogue(path: Path, custom: Path | None = None) -> dict[str, dict[str
                     and levels["off"] is None,
                     "input": float(model["cost"]["input"]),
                     "output": float(model["cost"]["output"]),
+                    "cache_read": cache_price(model["cost"]),
                     "source": "pi-ai 1.3.0",
                 },
             )
@@ -111,6 +117,7 @@ def load_catalogue(path: Path, custom: Path | None = None) -> dict[str, dict[str
                 "off_null": model["thinkingLevelMap"].get("off", "") is None,
                 "input": float(model["cost"]["input"]),
                 "output": float(model["cost"]["output"]),
+                "cache_read": cache_price(model["cost"]),
                 "source": "custom-models.json",
             }
     return out
@@ -233,9 +240,18 @@ def seed_first(
     return None, "", reasons or ["no endpoint listed"]
 
 
+def cache_ratio(price: dict[str, Any], cat: dict[str, Any]) -> tuple[float | None, str | None]:
+    """The cache-read ratio, or why there is none (card X22 reads it beside input and output)."""
+    if price["cache_read"] is None:
+        return None, "the endpoint lists no cache-read price"
+    if not cat.get("cache_read"):
+        return None, "pi-ai's catalogue lists no cache-read price, so the ledger meters none"
+    return round(price["cache_read"] / cat["cache_read"], 6), None
+
+
 def ratio(
     free: bool, price: dict[str, Any], cat: dict[str, Any] | None
-) -> tuple[dict[str, float] | None, str | None]:
+) -> tuple[dict[str, float | None] | None, str | None]:
     if free:
         return None, FREE_REASON
     if cat is None:
@@ -245,9 +261,11 @@ def ratio(
         )
     if cat["input"] == 0 or cat["output"] == 0:
         return None, "pi-ai 1.3.0's catalogue lists a zero price, so the ledger meters nothing"
+    cache, _ = cache_ratio(price, cat)
     return {
         "input": round(price["input"] / cat["input"], 6),
         "output": round(price["output"] / cat["output"], 6),
+        "cache_read": cache,
     }, None
 
 
@@ -271,6 +289,7 @@ def make_entry(
     }
     seed = "seed" in endpoint["supported_parameters"]
     r, why = ratio(free, price, cat)
+    cache_why = None if r is None or cat is None else cache_ratio(price, cat)[1]
     return {
         "slot": slot,
         "model": f"openrouter/{model_id}",
@@ -298,10 +317,12 @@ def make_entry(
             "api": cat["api"],
             "input": cat["input"],
             "output": cat["output"],
+            "cache_read": cat.get("cache_read"),
             "source": cat["source"],
         },
         "ratio": r,
         "ratio_reason": why,
+        "cache_read_reason": cache_why,
     }
 
 
@@ -595,6 +616,14 @@ def check_entry(entry: dict[str, Any], summary: dict[str, Any]) -> None:
             raise ValueError(f"{entry.get('model')}: a paid entry needs a ratio or a ratio_reason")
         if r is not None and not has_ratio:
             raise ValueError(f"{entry.get('model')}: a ratio has a positive input and output")
+        if has_ratio:
+            cache = r.get("cache_read") if isinstance(r, dict) else None
+            if not (isinstance(cache, int | float) and cache > 0) and not entry.get(
+                "cache_read_reason"
+            ):
+                raise ValueError(
+                    f"{entry.get('model')}: a ratio needs a cache_read ratio or a cache_read_reason"
+                )
 
 
 def check_roster(roster: list[dict[str, Any]], summary: dict[str, Any], keep: int) -> None:

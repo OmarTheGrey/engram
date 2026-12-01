@@ -258,13 +258,16 @@
         "api": "openai-completions",
         "input": 0.66,
         "output": 1.98,
+        "cache_read": 0.022,
         "source": "pi-ai 1.3.0"
       },
       "ratio": {
         "input": 0.168182,
-        "output": 2.171717
+        "output": 2.171717,
+        "cache_read": 4.409091
       },
-      "ratio_reason": null
+      "ratio_reason": null,
+      "cache_read_reason": null
     },
     {
       "slot": "judge",
@@ -299,13 +302,16 @@
         "api": "openai-completions",
         "input": 1.0,
         "output": 5.0,
+        "cache_read": 0.05,
         "source": "custom-models.json"
       },
       "ratio": {
         "input": 1.0,
-        "output": 1.0
+        "output": 1.0,
+        "cache_read": 1.0
       },
-      "ratio_reason": null
+      "ratio_reason": null,
+      "cache_read_reason": null
     },
     {
       "slot": "B1",
@@ -340,13 +346,16 @@
         "api": "openai-completions",
         "input": 2.5,
         "output": 15.0,
+        "cache_read": 0.25,
         "source": "pi-ai 1.3.0"
       },
       "ratio": {
         "input": 1.0,
-        "output": 1.0
+        "output": 1.0,
+        "cache_read": 1.0
       },
-      "ratio_reason": null
+      "ratio_reason": null,
+      "cache_read_reason": null
     },
     {
       "slot": "muse-spark",
@@ -381,13 +390,16 @@
         "api": "openai-completions",
         "input": 1.25,
         "output": 4.25,
+        "cache_read": 0.15,
         "source": "pi-ai 1.3.0"
       },
       "ratio": {
         "input": 1.0,
-        "output": 1.0
+        "output": 1.0,
+        "cache_read": 1.0
       },
-      "ratio_reason": null
+      "ratio_reason": null,
+      "cache_read_reason": null
     },
     {
       "slot": "F1",
@@ -422,10 +434,12 @@
         "api": "openai-completions",
         "input": 0.0,
         "output": 0.0,
+        "cache_read": 0.0,
         "source": "pi-ai 1.3.0"
       },
       "ratio": null,
       "ratio_reason": "free: the endpoint lists a zero price for input and output, so nothing is billed",
+      "cache_read_reason": null,
       "total_parameters_b": 550.0
     },
     {
@@ -461,10 +475,12 @@
         "api": "openai-completions",
         "input": 0.0,
         "output": 0.0,
+        "cache_read": 0.0,
         "source": "pi-ai 1.3.0"
       },
       "ratio": null,
       "ratio_reason": "free: the endpoint lists a zero price for input and output, so nothing is billed",
+      "cache_read_reason": null,
       "total_parameters_b": 31.0
     }
   ],

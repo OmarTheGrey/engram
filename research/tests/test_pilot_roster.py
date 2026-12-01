@@ -45,8 +45,9 @@ def entry(**changes: Any) -> dict[str, Any]:
         "seed": True,
         "label": "seeded",
         "pooled": True,
-        "ratio": {"input": 1.0, "output": 1.0},
+        "ratio": {"input": 1.0, "output": 1.0, "cache_read": 1.0},
         "ratio_reason": None,
+        "cache_read_reason": None,
     }
     for key, value in changes.items():
         if value is None:
@@ -153,6 +154,22 @@ def test_a_paid_entry_needs_a_ratio_or_a_recorded_reason() -> None:
     pr.check_entry(entry(ratio=None, ratio_reason="not in the catalogue"), SEEDED_ENOUGH)
 
 
+def test_a_ratio_needs_a_cache_read_ratio_or_a_reason() -> None:
+    with pytest.raises(ValueError, match="cache_read"):
+        pr.check_entry(entry(ratio={"input": 1.0, "output": 1.0}), SEEDED_ENOUGH)
+    with pytest.raises(ValueError, match="cache_read"):
+        pr.check_entry(
+            entry(ratio={"input": 1.0, "output": 1.0, "cache_read": None}), SEEDED_ENOUGH
+        )
+    pr.check_entry(
+        entry(
+            ratio={"input": 1.0, "output": 1.0, "cache_read": None},
+            cache_read_reason="the endpoint lists no cache-read price",
+        ),
+        SEEDED_ENOUGH,
+    )
+
+
 def test_every_committed_entry_passes_the_checks() -> None:
     pr.check_roster(CONFIG["roster"], CONFIG["summary"], CONFIG["rule"]["free"]["keep"])
     assert CONFIG["roster"], "the roster is empty"
@@ -250,6 +267,12 @@ def test_each_paid_ratio_is_the_endpoint_price_over_pi_ais_catalogue() -> None:
         assert cat is not None
         assert e["ratio"]["input"] == pytest.approx(e["price"]["input"] / cat["input"], abs=5e-7)
         assert e["ratio"]["output"] == pytest.approx(e["price"]["output"] / cat["output"], abs=5e-7)
+        if e["ratio"]["cache_read"] is None:
+            assert e["cache_read_reason"]
+        else:
+            assert e["ratio"]["cache_read"] == pytest.approx(
+                e["price"]["cache_read"] / cat["cache_read"], abs=5e-7
+            )
 
 
 # -- the free rule on a synthetic listing ----------------------------------
