@@ -880,6 +880,45 @@ export const OPTIONS = {
     }),
     json: JSON_OUT,
   },
+  // Card OKP: the operator key file (ADR 0051), made and rotated.
+  "operator-key create": {
+    out: flag({
+      type: "string",
+      label: "Write it to",
+      help: "the new key file: it must not exist, nor lie in the log's folder or a repository",
+      control: "file",
+      card: "OKP",
+    }),
+    db: { ...DB, help: "the log the key will wrap: the key file may not lie in its folder" },
+    json: JSON_OUT,
+  },
+  "operator-key rotate": {
+    db: { ...DB, help: "the event log whose keys are rewrapped; it must exist" },
+    "operator-key": flag({
+      type: "string",
+      label: "Current operator key",
+      help: "the key file the log's keys are wrapped under now",
+      control: "file",
+      defaultText: "$ENGRAM_OPERATOR_KEY",
+      card: "OKP",
+    }),
+    out: flag({
+      type: "string",
+      label: "New key file",
+      help: "where the new operator key is written: it must not exist, nor lie in the log's folder or a repository",
+      control: "file",
+      card: "OKP",
+    }),
+    as: flag({
+      type: "string",
+      label: "Recorded as",
+      help: "the principal the rotation's event names",
+      control: "text",
+      defaultText: "operator",
+      card: "OKP",
+    }),
+    json: JSON_OUT,
+  },
   "audit export": {
     from: flag({
       type: "string",
@@ -1129,6 +1168,7 @@ const H = {
   mcp: handler(async () => (await import("./mcp.ts")).mcpCommand),
   hook: handler(async () => (await import("./hook.ts")).hookCommand),
   key: handler(async () => (await import("./key.ts")).keyCommand),
+  operatorKey: handler(async () => (await import("./operator-key.ts")).operatorKeyCommand),
   doctor: handler(async () => (await import("./doctor.ts")).doctorCommand),
   discover: handler(async () => (await import("./discover.ts")).discoverCommand),
   log: handler(async () => (await import("./log.ts")).logCommand),
@@ -1167,6 +1207,8 @@ const PLANE_EXITS = {
 const HOME_ENV = ["HOME", "USERPROFILE"] as const;
 const PLANE_ENV = [
   "ENGRAM_DB_URL",
+  // Card OKP: the operator key file, read by every workspace the opener opens.
+  "ENGRAM_OPERATOR_KEY",
   "ENGRAM_SERVER_URL",
   "ENGRAM_TOKEN",
   "ENGRAM_OTLP_URL",
@@ -1174,7 +1216,13 @@ const PLANE_ENV = [
   ...HOME_ENV,
 ] as const;
 /** engram serve opens its own workspace and calls no server. */
-const SERVE_ENV = ["ENGRAM_DB_URL", "ENGRAM_OTLP_URL", "ENGRAM_EXPORT_JSONL", ...HOME_ENV] as const;
+const SERVE_ENV = [
+  "ENGRAM_DB_URL",
+  "ENGRAM_OPERATOR_KEY",
+  "ENGRAM_OTLP_URL",
+  "ENGRAM_EXPORT_JSONL",
+  ...HOME_ENV,
+] as const;
 
 // engram key reads and writes its key file only: a bad file or flag is usage.
 const KEY_ERROR = { code: 1, when: "an error writing the key file" };
@@ -2088,6 +2136,70 @@ export const REGISTRY: readonly CommandSpec[] = [
     handler: H.key,
   },
   {
+    name: "operator-key create",
+    title: "Create an operator key",
+    usage: "operator-key",
+    summary: "create the operator key that wraps a log's data keys, or rotate it",
+    listed: true,
+    // Home at 120x40 is full; the doctor screen reaches both (card OKP), and the palette.
+    home: false,
+    group: "machine",
+    positionals: [],
+    options: OPTIONS["operator-key create"],
+    allowPositionals: true,
+    helpSection: [
+      "operator-key options (ADR 0051; every surface finds the key by $ENGRAM_OPERATOR_KEY):",
+      "  create --out <file>         a new operator key file, never overwriting one; refused in the",
+      "                              log's folder (--db, default as above) or inside a repository",
+      "  rotate --out <file>         every data key and digest key of the log (--db) rewrapped under",
+      "                              a new key written to <file>, in one transaction, recorded as an",
+      "                              event (--as, default operator); the current key is",
+      "                              --operator-key <file>, else $ENGRAM_OPERATOR_KEY",
+      "  after a rotation the old key opens nothing in the log; copies taken before it (backups,",
+      "  free pages, the write-ahead log, dead tuples) open only with the old key, until every",
+      "  copy of it is destroyed, which is the operator's; take a fresh backup",
+    ],
+    listedIn: [],
+    exitCodes: [
+      { code: 0, when: "created, or rotated" },
+      {
+        code: 1,
+        when: "refused: the log's keys are under another key, no log, or an error; nothing changed",
+      },
+      PLANE_EXITS.usage,
+    ],
+    writes: () => "file",
+    env: ["ENGRAM_DB_URL", ...HOME_ENV],
+    handler: H.operatorKey,
+    card: "OKP",
+  },
+  {
+    name: "operator-key rotate",
+    title: "Rotate the operator key",
+    usage: "operator-key rotate",
+    summary: "rewrap every data key and digest key of the log under a new operator key",
+    listed: false,
+    home: false,
+    group: "machine",
+    positionals: [],
+    options: OPTIONS["operator-key rotate"],
+    allowPositionals: true,
+    helpSection: [],
+    listedIn: [],
+    exitCodes: [
+      { code: 0, when: "rotated, and recorded as an event" },
+      {
+        code: 1,
+        when: "refused: the log's keys are under another key, no log, or an error; nothing changed",
+      },
+      PLANE_EXITS.usage,
+    ],
+    writes: () => "state",
+    env: ["ENGRAM_DB_URL", "ENGRAM_OPERATOR_KEY", ...HOME_ENV],
+    handler: H.operatorKey,
+    card: "OKP",
+  },
+  {
     name: "doctor",
     title: "Doctor",
     usage: "doctor",
@@ -2113,7 +2225,7 @@ export const REGISTRY: readonly CommandSpec[] = [
       PLANE_EXITS.usage,
     ],
     writes: () => "none",
-    env: ["ENGRAM_DB_URL", ...HOME_ENV, "CODEX_HOME"],
+    env: ["ENGRAM_DB_URL", "ENGRAM_OPERATOR_KEY", ...HOME_ENV, "CODEX_HOME"],
     envFrom: "packages/runner/src/model/provider-keys.json",
     handler: H.doctor,
   },

@@ -43,12 +43,15 @@ import {
   type KeyProvider,
   keepChain,
   keepDigestKey,
+  liveOperatorKeys,
   loadPreset,
   MIGRATIONS,
   markSealingStore,
   migrate,
+  type OperatorKeyReport,
   openPostgres,
   openSqlite,
+  operatorKeyReport,
   type Param,
   type Plane,
   type PlaneDeps,
@@ -351,18 +354,35 @@ export function keepLogDigestKey(db: Db, provider?: KeyProvider): DigestKeyring 
  * Never the key.
  */
 export function inspectDigestKey(target: DbTarget): DigestKeyReport | undefined {
+  return readOnly(target, digestKeyReport);
+}
+
+/**
+ * What doctor says of the operator key a log's keys are wrapped under (card
+ * OKP), by SELECT queries only: undefined when there is no Engram log to ask.
+ * Never a key.
+ */
+export function inspectOperatorKeys(target: DbTarget): OperatorKeyReport | undefined {
+  return readOnly(target, operatorKeyReport);
+}
+
+/** `ask` over the log at `target` by SELECT queries only (a SQLite file opened read-only); undefined when there is no Engram log. */
+function readOnly<T>(
+  target: DbTarget,
+  ask: (db: Pick<Db, "dialect" | "prepare">) => T,
+): T | undefined {
   const state = inspectLog(target);
   if (state.state !== "engram") return undefined;
   if (target.backend === "sqlite") {
     const raw = new DatabaseSync(target.path, { readOnly: true });
     try {
-      return digestKeyReport({
+      return ask({
         dialect: "sqlite",
         prepare: (sql) => {
           const s = raw.prepare(sql);
           return {
             run: () => {
-              throw new Error("inspectDigestKey reads only");
+              throw new Error("a read-only inspection reads only");
             },
             get: (...p: Param[]) => s.get(...p) as Row | undefined,
             all: (...p: Param[]) => s.all(...p) as Row[],
@@ -375,7 +395,7 @@ export function inspectDigestKey(target: DbTarget): DigestKeyReport | undefined 
   }
   const db = openDb(target);
   try {
-    return digestKeyReport(db);
+    return ask(db);
   } finally {
     db.close();
   }
@@ -833,9 +853,18 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
       try {
         // The handle the plane uses keeps the chain (E1.6-1).
         keepLogChain(db);
-        // A log holding a wrapped key needs the operator key to open it (OKP).
-        if (provider === undefined && keyPath !== undefined && holdsWrappedKeys(db))
+        // A log holding a wrapped key needs the operator key to open it (OKP),
+        // whatever the policy: without it the plane could not open what was
+        // sealed, and adoption would read a sealed store record as content.
+        if (provider === undefined && holdsWrappedKeys(db)) {
+          if (keyPath === undefined)
+            throw new Error(
+              keyHint(
+                `${target.label} holds keys wrapped under operator key ${liveOperatorKeys(db).join(", ")}, which open its sealed content`,
+              ),
+            );
           provider = loadOperatorKey(keyPath, place);
+        }
         if (provider !== undefined) {
           // A key rotated away from opens nothing here: refused with both ids.
           try {
@@ -863,9 +892,11 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     return log;
   };
   // Under shred the files store keeps a person scope's content sealed too
-  // (card E9.13's wrapper), on the handle the plane seals with.
+  // (card E9.13's wrapper), on the handle the plane seals with; with a key
+  // named and another mode, the wrapper only opens what an earlier shred
+  // sealed there, so adoption never reads a sealed record as content.
   const store =
-    opened !== null && shred && opened.name === "files"
+    opened !== null && (shred || keyPath !== undefined) && opened.name === "files"
       ? { ...opened, adapter: sealedOnFirstUse(opened.adapter, () => open().db) }
       : opened;
   let digest: DigestKeyring | undefined;

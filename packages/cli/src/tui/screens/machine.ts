@@ -12,12 +12,14 @@
 // counts drawn with a warning symbol when any file sits outside every
 // store root. The screen reads the command's own text, never a file.
 import { plural } from "../../format.ts";
-import type { CommandSpec, Values } from "../../registry.ts";
+import { type CommandSpec, command, type Values } from "../../registry.ts";
 import { clean, para, visibleWidth } from "../layout.ts";
 import type { RunResult } from "../runner.ts";
 import type { Ctx } from "../screen.ts";
 import type { StatusKind } from "../theme.ts";
 import { type Button, type Row, SurfaceScreen, sharedOf } from "./surface.ts";
+
+const spec = (name: string) => command(name) as CommandSpec;
 
 export interface DoctorCheck {
   status: "ok" | "warn" | "fail" | "skip";
@@ -52,6 +54,11 @@ export const DOCTOR_HELP: Readonly<Record<string, { means: string; todo: string 
     means:
       "The policy every command decides with: a preset or a policy file, loaded and validated.",
     todo: "Choose a preset or a readable policy file in the workspace (ctrl+o, Policy).",
+  },
+  "operator key": {
+    means:
+      "The operator key that wraps each person scope's data key under erasure.mode shred (ADR 0051): the file ENGRAM_OPERATOR_KEY names, its id, and whether the log's keys are under it. Never the key.",
+    todo: "Create a key (Create an operator key, below), keep it outside the log's folder and any repository, and name it with ENGRAM_OPERATOR_KEY; after a rotation, name the new key.",
   },
   store: {
     means: "The store folder the commands adopt memories from: whether it is a readable folder.",
@@ -158,11 +165,23 @@ export class DoctorScreen extends SurfaceScreen {
     return [{ kind: "para", text: said }];
   }
   protected override buttons() {
+    // The operator key's two commands (card OKP) are reached from here: Home is full.
+    const db = () => (this.form.get("db") as string | undefined) || undefined;
     return [
       {
         id: "button:run",
         label: this.result === undefined ? "Run doctor" : "Run doctor again",
         press: (c: Ctx) => this.run(c),
+      },
+      {
+        id: "button:operator-key-create",
+        label: "Create an operator key",
+        press: (c: Ctx) => c.openCommand(spec("operator-key create"), { db: db() }),
+      },
+      {
+        id: "button:operator-key-rotate",
+        label: "Rotate the operator key",
+        press: (c: Ctx) => c.openCommand(spec("operator-key rotate"), { db: db() }),
       },
     ];
   }

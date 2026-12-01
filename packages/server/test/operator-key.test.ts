@@ -358,6 +358,36 @@ describe("the shared opener and the operator key", () => {
     }
   });
 
+  test("a log holding wrapped data keys beside an unwrapped digest key still needs the key named", () => {
+    const { home, keys, db } = places();
+    openWorkspace({ db, cwd: home, home, env: {}, newId })
+      .open()
+      .db.close();
+    const key = createOperatorKeyFile(join(keys, "op.key"));
+    const raw = openSqlite(db);
+    ensureDataKey(raw, loadOperatorKey(key.path), "person:dana", AT);
+    raw.close();
+    const bare = openWorkspace({ db, cwd: home, home, env: {}, newId });
+    try {
+      expect(() => bare.open()).toThrow(new RegExp(`${key.id}.*${OPERATOR_KEY_ENV}`));
+    } finally {
+      bare.close();
+    }
+    const named = openWorkspace({
+      db,
+      cwd: home,
+      home,
+      env: { [OPERATOR_KEY_ENV]: key.path },
+      newId,
+    });
+    try {
+      named.open();
+      expect(named.keyProvider()?.kek).toBe(key.id);
+    } finally {
+      named.close();
+    }
+  });
+
   test("a key file inside the log's folder is refused by the opener", () => {
     const { home, db } = places();
     const policy = shredPolicy(temp("policy"));

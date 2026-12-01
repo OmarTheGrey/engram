@@ -92,6 +92,9 @@ const ADDED = [
   // Card E2.20.
   "policy test",
   "policy diff",
+  // Card OKP.
+  "operator-key create",
+  "operator-key rotate",
 ];
 
 describe("HELP from the registry", () => {
