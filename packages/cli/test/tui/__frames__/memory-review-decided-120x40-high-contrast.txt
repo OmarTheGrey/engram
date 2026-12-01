@@ -1,0 +1,48 @@
+ engram  Approval queue                                               in process  log ~/engram.db  person:dana (person)
+ The queue as person:dana: 3 requests, 1 pending
+
+   state      item                                 v   into            approvers       expires
+   ◆ pending  01940000-0000-7000-8000-000000000007  v1  team:lantern    role:lead       2026-10-25T13:00:00.000Z yours
+   ✓ approved 01940000-0000-7000-8000-000000000008  v1  team:lantern    role:lead       2026-10-25T13:00:00.000Z
+ > ▲ expired  01940000-0000-7000-8000-000000000009  v1  team:lantern    role:lead       2026-10-25T13:00:00.000Z
+
+ item 01940000-0000-7000-8000-000000000009 v1 into team:lantern
+   requested by person:sam at 2026-10-25T12:00:00.000Z
+   routed to role:lead (route team); expires 2026-10-25T13:00:00.000Z
+   expired at 2026-10-25T13:05:00.000Z by person:lee, fixture/approval/expired
+
+   Reason         [                                          ]  why you refuse; the event records it
+   [ Approve ]   [ Reject ]   a and x act on the selected request
+   ▸ Advanced: id, the test clock and this command's workspace flags
+
+ ✓ allow   exit 0  the refusal is recorded
+ retire 01940000-0000-7000-8000-000000000509 at 2026-10-25T12:00:00.000Z by person:dana
+ allow: refused by person:dana: not ours
+ policy fixture/approval/refused
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+$ engram review list --owner dana --db engram.db   exit 0
+ ? help  a approve  x reject  r list again  J json  tab next  ; commands  esc back
+--- styles
+r0 c0-119 inverse
+r4 c3-3 bold
+r5 c3-3 bold
+r6 c0-2 inverse
+r6 c3-3 bold inverse
+r6 c4-119 inverse
+r17 c1-1 bold

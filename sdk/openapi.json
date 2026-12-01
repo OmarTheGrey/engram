@@ -63,7 +63,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -73,7 +73,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -177,7 +177,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -187,7 +187,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -281,7 +281,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -291,7 +291,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -395,7 +395,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -405,7 +405,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -499,7 +499,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -509,7 +509,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -554,7 +554,7 @@
     "/api/v1/explain/{readId}": {
       "post": {
         "operationId": "explain",
-        "summary": "The explanations a read recorded and the counts its event's reason records, for the actor who made it only (decision D5).",
+        "summary": "The explanations a read recorded and the counts its event's reason records as its reader is shown them (no count of the items outside its reach), for the actor who made it only (decision D5); another actor's read answers 404 as an id no read holds (card RD2).",
         "security": [
           {},
           {
@@ -613,7 +613,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -623,7 +623,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -717,7 +717,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -727,7 +727,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -821,7 +821,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -831,7 +831,339 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "the workspace has no store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/approvals": {
+      "post": {
+        "operationId": "approvals",
+        "summary": "The approval queue at the server's clock as the actor may see it (card E8.8 over Plane.approvals, ADR 0053): every request on an item whose scope the read matrix lets the actor read as a member, in the order they opened, with its route, expiry and state, and whether the actor may decide it now. Decides nothing; appends no event.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApprovalsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/approve": {
+      "post": {
+        "operationId": "approve",
+        "summary": "Approve a request (card E8.8): the promotion of the item into the request's target as a reviewer, pinned to the version reviewed when given (Plane.promote with review); 200 with the decision. The promotion gate and the policy's route decide.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "the workspace has no store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/approvals/refuse": {
+      "post": {
+        "operationId": "refuse",
+        "summary": "Refuse a request with a reason (card E8.8 over Plane.refuse): a held candidate refused in its own scope is retired under engram/approval/refused, a widening is one deny; 200 with the decision, one event either way. An empty reason is 400 with no event.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RefuseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/GateResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -935,7 +1267,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -945,7 +1277,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1049,7 +1381,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1059,7 +1391,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1153,7 +1485,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1163,7 +1495,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1257,7 +1589,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1267,7 +1599,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1361,7 +1693,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1371,7 +1703,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1465,7 +1797,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1475,7 +1807,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1549,7 +1881,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1559,7 +1891,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1633,7 +1965,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1643,7 +1975,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1737,7 +2069,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1747,7 +2079,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1841,7 +2173,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1851,7 +2183,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1955,7 +2287,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -1965,7 +2297,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2069,7 +2401,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2079,7 +2411,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2124,7 +2456,7 @@
     "/api/v1/viewer": {
       "get": {
         "operationId": "viewer",
-        "summary": "The viewer `engram serve --as` named, or null.",
+        "summary": "The viewer the inspector acts as: on a server with credentials the actor the request's credential names, with `credential` true (card E8.8; `engram mcp --server` checks its source), else the one `engram serve --as` named, or null.",
         "security": [
           {},
           {
@@ -2153,7 +2485,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2163,7 +2495,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2201,7 +2533,7 @@
             }
           },
           "403": {
-            "description": "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
             "content": {
               "application/json": {
                 "schema": {
@@ -2211,7 +2543,7 @@
             }
           },
           "404": {
-            "description": "no such route, or the read id names no read event",
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
             "content": {
               "application/json": {
                 "schema": {
@@ -3999,7 +4331,7 @@
                 "type": "null"
               }
             ],
-            "description": "The counts the read event's reason records (core's readCounts, decision 5 of the Gate B plan); null for a read event written before that format. Audit data for the human inspector: out_of_reach counts items outside the reader's reach, which decision D5 keeps from the reader, so a surface that answers a model (the MCP tools, the pi extension) must not pass the counts on."
+            "description": "The counts the read event's reason records as its reader is shown them (core's readerCounts, decision 5 of the Gate B plan); null for a read event written before that format. They never carry out_of_reach, the count of items outside the reader's reach, which only the log keeps (card RD2). Audit data for the human inspector: a surface that answers a model (the MCP tools, the pi extension) does not pass the counts on."
           }
         },
         "required": [
@@ -4054,6 +4386,7 @@
             "maximum": 9007199254740991
           },
           "out_of_reach": {
+            "description": "Projected items outside the reader's reach, never candidates: in the log's own record of a read only. A reader is never shown it (card RD2), so its explain counts have none.",
             "type": "integer",
             "minimum": 0,
             "maximum": 9007199254740991
@@ -4066,11 +4399,10 @@
           "outside_validity",
           "not_active",
           "expired",
-          "excluded",
-          "out_of_reach"
+          "excluded"
         ],
         "additionalProperties": false,
-        "description": "The counts a read event's reason records: returned of candidates, the filtered total and its categories, the admitted items a read limit cut (when the plane has one), and the projected items outside the reader's reach (never candidates)."
+        "description": "The counts a read event's reason records: returned of candidates, the filtered total and its categories, the admitted items a read limit cut (when the plane has one), and, in the log's own record only, the projected items outside the reader's reach (never candidates)."
       },
       "PromoteRequest": {
         "type": "object",
@@ -4131,6 +4463,228 @@
           "item",
           "event",
           "events"
+        ],
+        "additionalProperties": false
+      },
+      "ApprovalsRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "additionalProperties": false
+      },
+      "QueuedRequest": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The item version the request was opened on."
+          },
+          "scope": {
+            "type": "string",
+            "description": "The item's scope when the request opened."
+          },
+          "target": {
+            "type": "string",
+            "description": "Where the promotion would land."
+          },
+          "opened_by": {
+            "type": "string",
+            "description": "The event that opened it: a held write or a gate ask."
+          },
+          "opened_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "requester": {
+            "type": "string"
+          },
+          "route": {
+            "description": "The route's scope or level; null when none applies, and approval is ADR 0026's review.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "approvers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "expires_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "restore": {
+            "type": "boolean",
+            "description": "A drift restore's request on a retired procedure (card D4), approved by presenting the replay again (Plane.revalidate), not by approve."
+          },
+          "state": {
+            "type": "string",
+            "enum": [
+              "pending",
+              "approved",
+              "denied",
+              "expired"
+            ]
+          },
+          "due": {
+            "type": "boolean",
+            "description": "Pending and past expires_at at the server's clock: the next approval attempt records it expired."
+          },
+          "closed_by": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closed_at": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closed_under": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "closer": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "may_decide": {
+            "type": "boolean",
+            "description": "The actor may approve it now: pending, not due, the actor an approver its route names, and the promotion gate would allow the review."
+          }
+        },
+        "required": [
+          "item_id",
+          "version",
+          "scope",
+          "target",
+          "opened_by",
+          "opened_at",
+          "requester",
+          "route",
+          "approvers",
+          "expires_at",
+          "restore",
+          "state",
+          "due",
+          "closed_by",
+          "closed_at",
+          "closed_under",
+          "closer",
+          "may_decide"
+        ],
+        "additionalProperties": false,
+        "description": "One request of the approval queue (card E2.19, ADR 0053), as Plane.approvals gives it to the actor: no item content, which the read filter withholds from a candidate."
+      },
+      "ApprovalsResponse": {
+        "type": "object",
+        "properties": {
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QueuedRequest"
+            }
+          },
+          "policy": {
+            "type": "string",
+            "description": "The policy the queue is routed by: <id> v<version>."
+          }
+        },
+        "required": [
+          "requests",
+          "policy"
+        ],
+        "additionalProperties": false
+      },
+      "ApproveRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "item_id": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string",
+            "description": "The request's target scope, as the queue names it."
+          },
+          "reviewed_version": {
+            "description": "The item version the approver reviewed: a decision on any other version is refused (engram/approval/stale), so it never lands on content changed since it was reviewed.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "actor",
+          "item_id",
+          "to"
+        ],
+        "additionalProperties": false
+      },
+      "RefuseRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "item_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "description": "The approver's own reason; the event records it."
+          },
+          "to": {
+            "description": "The request's target; else the item's own scope's request, else its only pending one (Plane.refuse).",
+            "type": "string"
+          },
+          "reviewed_version": {
+            "description": "The item version the approver reviewed: a decision on any other version is refused (engram/approval/stale), so it never lands on content changed since it was reviewed.",
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "actor",
+          "item_id",
+          "reason"
         ],
         "additionalProperties": false
       },
@@ -6060,10 +6614,15 @@
                 "type": "null"
               }
             ]
+          },
+          "credential": {
+            "type": "boolean",
+            "description": "True when the viewer is the actor the request's credential names (ADR 0042): its source is the one the server stamps on every call the credential makes, whatever a body sends. False in process and under --insecure-loopback, where the viewer is the one `engram serve --as` named, or null (card E8.8)."
           }
         },
         "required": [
-          "viewer"
+          "viewer",
+          "credential"
         ],
         "additionalProperties": false
       },
@@ -6096,7 +6655,6 @@
                 "enum": [
                   "bad_request",
                   "invalid_call",
-                  "explain_denied",
                   "not_found",
                   "unsupported_media_type",
                   "payload_too_large",

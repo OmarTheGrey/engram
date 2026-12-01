@@ -26,16 +26,11 @@
 //   - the body is capped (MAX_BODY_BYTES).
 //
 // Errors (ADR 0027 decision 6): a decision is 200 with its event; a request
-// that fails its schema is 400, InvalidCallError 400, ExplainDeniedError 403,
-// UnknownReadError 404, NotImplementedYet 501 naming the card, NoStoreError
-// 503; anything else is 500 with no internals in the body, handed to
+// that fails its schema is 400, InvalidCallError 400, UnknownReadError 404
+// (another actor's read too, ExplainDeniedError, so the two answer alike:
+// card RD2), NotImplementedYet 501 naming the card, NoStoreError 503; anything else is 500 with no internals in the body, handed to
 // `onError` (the server's own log, or the CLI's stderr in process).
-import {
-  ExplainDeniedError,
-  InvalidCallError,
-  NotImplementedYet,
-  UnknownReadError,
-} from "@engram/core";
+import { InvalidCallError, NotImplementedYet, UnknownReadError } from "@engram/core";
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { z } from "zod";
@@ -118,7 +113,6 @@ export function allowedHosts(port: number): string[] {
 /** The status and body an error thrown by a handler maps to. */
 function mapError(e: unknown, onError: AppOptions["onError"]): Response {
   if (e instanceof InvalidCallError) return failure(400, "invalid_call", e.message);
-  if (e instanceof ExplainDeniedError) return failure(403, "explain_denied", e.message);
   if (e instanceof UnknownReadError) return failure(404, "not_found", e.message);
   if (e instanceof NotImplementedYet)
     return failure(501, "not_implemented", `not implemented yet (card ${e.card})`, e.card);
@@ -317,6 +311,7 @@ function register(
         body,
         params: c.req.param() as Record<string, string>,
         now: options.now,
+        ...(principal === undefined ? {} : { credentialActor: principal.actor }),
       });
     try {
       const result = await (attestation === undefined ? call() : attested(attestation, call));

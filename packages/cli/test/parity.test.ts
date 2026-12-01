@@ -21,7 +21,7 @@
 // compared field by field.
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Actor, allEvents, type MemoryEvent, openSqlite } from "@engram/core";
+import { type Actor, allEvents, type MemoryEvent, openSqlite, shownReadReason } from "@engram/core";
 import { createEngramClient } from "@engram/sdk";
 import { createApp, type Listening, listen, openWorkspace } from "@engram/server";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -263,6 +263,28 @@ const USER_OPS = (readId: string): UserOp[] => [
       body: { actor: DANA, item_id: byLabel("dana-person").id, to: "team:x" },
     },
   },
+  // Card E8.8: the approval queue, and its two decisions under a policy with no approval block.
+  {
+    name: "review list, as a member",
+    argv: ["review", "list", ...as(DANA)],
+    http: { path: "/approvals", body: { actor: DANA } },
+  },
+  {
+    name: "review approve, refused to the owner",
+    argv: ["review", "approve", byLabel("dana-person").id, "--to", "team:x", ...as(DANA)],
+    http: {
+      path: "/approvals/approve",
+      body: { actor: DANA, item_id: byLabel("dana-person").id, to: "team:x" },
+    },
+  },
+  {
+    name: "review reject, off without an approval block",
+    argv: ["review", "reject", byLabel("dana-person").id, "--note", "parity", ...as(DANA)],
+    http: {
+      path: "/approvals/refuse",
+      body: { actor: DANA, item_id: byLabel("dana-person").id, reason: "parity" },
+    },
+  },
   {
     name: "grants, added by the owner",
     argv: ["grants", byLabel("dana-person").id, "--add", GRANT, ...as(DANA)],
@@ -396,12 +418,15 @@ describe("E8.16: one operation, the same decision on every surface", () => {
         expect(reported(r.json).reason, `${op.name}: ${r.surface}`).toEqual(
           reported(cli.json).reason,
         );
-      // What each answer reports is what its log holds.
-      // (The owner's sweep and adoption before a read report in their own fields.)
+      // What each answer reports is what its log holds, a read's reason as
+      // its reader is shown it, with no count of the items out of its reach
+      // (card RD2). (The owner's sweep and adoption before a read report in
+      // their own fields.)
       const acted = cli.events.filter(
         (e) => e.actor === (op.http.body as { actor: Actor }).actor.id,
       );
-      for (const e of acted) expect(reported(cli.json).reason, op.name).toContain(e.reason);
+      for (const e of acted)
+        expect(reported(cli.json).reason, op.name).toContain(shownReadReason(e.reason));
     });
 
   it("a model's operations: MCP and the HTTP API log the same events, and MCP matches the pi extension's snapshot", async () => {
@@ -518,6 +543,11 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
     ]),
   check: () => ids.map((id) => ["check", "--id", id, "--content", "a probe's note"]),
   promote: () => ids.map((id) => ["promote", id, "--to", "team:x", "--review"]),
+  // Card E8.8: the approval queue, and an approver's two decisions on every id.
+  "review list": () => [["review", "list"]],
+  "review approve": () =>
+    ids.map((id) => ["review", "approve", id, "--to", "team:x", "--reviewed-version", "1"]),
+  "review reject": () => ids.map((id) => ["review", "reject", id, "--note", "a probe's refusal"]),
   supersede: () =>
     ids.flatMap((id) => [
       ["supersede", id],

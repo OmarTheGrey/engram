@@ -126,9 +126,13 @@ describe("Read and explain (8.5, 8.6)", () => {
     await h.quit();
   });
 
-  it("says one projected item out of reach in the singular", () => {
+  it("says one projected item out of reach in the singular, and that none is counted for a reader", () => {
     expect(reachLine(1)).toBe(" 1 projected item outside the reader's reach was not a candidate.");
     expect(reachLine(0)).toBe(" 0 projected items outside the reader's reach were not candidates.");
+    // The explain route gives a reader no such count (card RD2).
+    expect(reachLine(undefined)).toBe(
+      " Items outside the reader's reach are not counted for the reader.",
+    );
   });
 
   it("e explains the read; enter on a row opens the item page", async () => {
@@ -139,7 +143,7 @@ describe("Read and explain (8.5, 8.6)", () => {
     let text = await h.text();
     expect(text).toContain("Returned 4 of 4 candidates; 0 filtered.");
     expect(text).toContain("outside the validity window");
-    expect(text).toContain("projected items outside the reader's reach were not candidates.");
+    expect(text).toContain("Items outside the reader's reach are not counted for the reader.");
     expect(h.ran().at(-1)?.[0]).toBe("explain");
     await h.press(ENTER);
     expect(h.screen()).toBe("item");
@@ -159,7 +163,8 @@ describe("Read and explain (8.5, 8.6)", () => {
     await h.press(CTRL_S);
     const text = await h.text();
     expect(text).toContain("✗ refused   exit 1");
-    expect(text).toContain("only its reader may explain it");
+    // As for an id no read holds (card RD2).
+    expect(text).toMatch(/names no read\s+event/);
     await h.quit();
   });
 });

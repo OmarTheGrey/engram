@@ -502,7 +502,9 @@ forEachBackend((backend) => {
       const outsider: Actor = { ...lee, memberships: ["person:lee", "team:x"] };
       const elsewhere = { ...again, scope: "team:x", owner: lee.id } as MemoryItem;
       const o = await env.plane.write(outsider, elsewhere, LATER);
-      expect(o.event.policy_id).toBe("engram/write/erased");
+      // To a non-member, the refusal a held id gets (card RD2): no erasure named.
+      expect(o.event.policy_id).toBe("engram/write/membership");
+      expect(o.event.reason).toMatch(/the item id is held by an item you cannot access/);
       expect(o.event.reason).not.toMatch(/person:dana/);
       expect(await env.store.list("person:dana")).toEqual([]);
       expect(itemById(env.mine, id(1))).toBeUndefined();

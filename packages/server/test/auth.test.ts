@@ -447,3 +447,28 @@ describe("the by-id read and the scope list on a server with credentials (card E
     expect(narrowed).toEqual(["person:dana"]);
   });
 });
+
+describe("the inspector's credential (card E8.8)", () => {
+  it("GET /viewer answers the credential's actor, so the page acts as its key's actor; none without one", async () => {
+    const s = await server();
+    const dana = await s.call("/api/v1/viewer", { token: s.keys.dana });
+    expect(dana.status).toBe(200);
+    // credential: true says the viewer is the key's actor, its source the one every call is stamped with.
+    expect(await dana.json()).toEqual({ viewer: DANA, credential: true });
+    const agent = await s.call("/api/v1/viewer", { token: s.keys.agent });
+    expect(await agent.json()).toEqual({ viewer: AGENT, credential: true });
+    expect((await s.call("/api/v1/viewer")).status).toBe(401);
+  });
+
+  it("the queue is the key's actor's, and another actor's is refused before the plane", async () => {
+    const s = await server();
+    const own = await s.call("/api/v1/approvals", { token: s.keys.dana, body: { actor: asDana } });
+    expect(own.status).toBe(200);
+    expect(((await own.json()) as { requests: unknown[] }).requests).toEqual([]);
+    const other = await s.call("/api/v1/approvals", {
+      token: s.keys.dana,
+      body: { actor: { id: "person:eve", level: "person", memberships: ["person:eve"] } },
+    });
+    expect(other.status).toBe(403);
+  });
+});

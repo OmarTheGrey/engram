@@ -54,7 +54,9 @@ describe("Plane.readById", () => {
     expect(result.explanations.map((e) => [e.item_id, e.rank, e.policy_id])).toEqual([
       [id(1), 1, "test/read/team"],
     ]);
-    expect(plane.events().slice(before)).toEqual([result.event]);
+    // The event as logged, its reason as the reader is shown it (card RD2).
+    const appended = plane.events().slice(before);
+    expect(appended.map((e) => ({ ...e, reason: result.event.reason }))).toEqual([result.event]);
     expect(result.event).toMatchObject({
       op: "read",
       decision: "allow",
@@ -97,8 +99,13 @@ describe("Plane.readById", () => {
     expect(view(unknown)).toEqual(view(hidden));
     // The whole answer, the event's reason included, but for the id asked (E8.14-5).
     expect(normalised(hidden, id(1))).toEqual(normalised(unknown, id(77)));
-    // The audit record counts it as out of reach; the reader is not told.
-    expect(readCounts(hidden.event)).toMatchObject({ candidates: 0, out_of_reach: 1 });
+    // The audit record counts it as out of reach; the reader is not told (card RD2).
+    const logged = plane.events().find((e) => e.id === hidden.event.id);
+    expect(readCounts(logged as typeof hidden.event)).toMatchObject({
+      candidates: 0,
+      out_of_reach: 1,
+    });
+    expect(readCounts(hidden.event)?.out_of_reach).toBeUndefined();
   });
 
   test("an item the read matrix keeps from the reader's level is not returned", async () => {

@@ -813,9 +813,11 @@ forEachBackend((backend) => {
         lineage: [id(1)],
       });
       // Refused at the decision, before any store write: the pi extension's
-      // tool_call check gives the same refusal (decision D12).
+      // tool_call check gives the same refusal (decision D12). Lee is no
+      // member of person:dana, so the refusal is the membership rule's and
+      // names no erasure (card RD2).
       expect((await env.plane.checkWrite(lee, derived, LATER)).policy_id).toBe(
-        "engram/write/erased",
+        "engram/write/membership",
       );
       const writes: string[] = [];
       const counted = createPlane({
@@ -828,7 +830,9 @@ forEachBackend((backend) => {
         }),
       });
       const w = await counted.write(lee, derived, LATER);
-      expect(w.event).toMatchObject({ decision: "deny", policy_id: "engram/write/erased" });
+      expect(w.event).toMatchObject({ decision: "deny", policy_id: "engram/write/membership" });
+      expect(w.event.reason).toMatch(/its lineage names an item you cannot access/);
+      expect(w.event.reason).not.toMatch(/erase|offboard/);
       expect(writes).toEqual([]);
       expect(await env.store.list("team:x")).toEqual([]);
     });
@@ -1051,7 +1055,8 @@ forEachBackend((backend) => {
         item(52, { scope: "team:x", owner: lee.id, content: "Copied.", lineage: [id(9)] }),
         LATER,
       );
-      expect(w.event).toMatchObject({ decision: "deny", policy_id: "engram/write/erased" });
+      // Lee is no member of person:dana: the membership rule, no sweep named (card RD2).
+      expect(w.event).toMatchObject({ decision: "deny", policy_id: "engram/write/membership" });
       await env.store.write(
         item(53, { scope: "role:release", owner: lee.id, content: "Copied.", lineage: [id(9)] }),
       );

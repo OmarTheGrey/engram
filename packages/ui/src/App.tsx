@@ -25,6 +25,12 @@
 //
 // Who can read this memory (card E2.13): the item page asks the plane who
 // can read the item as the viewer (Plane.whoCanReadItem through data.ts).
+//
+// The approval queue (card E8.8): at `#/queue` (Queue.tsx), the requests the
+// viewer may see, each approved or rejected through the plane. On a server
+// with credentials the page sends the key it was given (credential.ts), in
+// memory only, and the viewer is the key's actor (GET /viewer); a call
+// answered 401 shows the key field.
 
 import {
   EMPTY_DRAFT,
@@ -54,7 +60,9 @@ import {
 } from "@engram/view";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type { Actor, EngramClient, Grant, MemoryEvent } from "./api/index.ts";
+import { type KeyHolder, takeKey } from "./credential.ts";
 import {
+  ApiError,
   changeGrants,
   fetchExplain,
   fetchViewer,
@@ -64,6 +72,7 @@ import {
 } from "./data.ts";
 import { EventTable } from "./EventTable.tsx";
 import { EventDetail, Pair } from "./parts.tsx";
+import { Queue } from "./Queue.tsx";
 
 const ItemPage = lazy(() => import("./ItemPage.tsx"));
 
@@ -71,8 +80,15 @@ type GrantChangeRequest = { add?: Grant[]; remove?: Grant[] };
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
-export function App({ client }: { client: EngramClient }) {
+/** The queue's page, which @engram/view's routes do not name. */
+const QUEUE_HASH = "#/queue";
+
+export function App({ client, credential }: { client: EngramClient; credential?: KeyHolder }) {
   const [viewer, setViewer] = useState<Actor | null>(null);
+  // A 401 from the server: it needs the key the page was not given (card E8.8).
+  const [needsKey, setNeedsKey] = useState(false);
+  const [keyTry, setKeyTry] = useState(0);
+  const [hash, setHash] = useState(() => window.location.hash);
   const [ready, setReady] = useState(false);
   const [inspection, setInspection] = useState<Inspection | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -89,19 +105,31 @@ export function App({ client }: { client: EngramClient }) {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
 
   useEffect(() => {
-    const follow = () => setRoute(parseRoute(window.location.hash));
+    const follow = () => {
+      // A key pasted into the address of the open page (review finding E8.8-5): taken, and gone from it.
+      if (credential !== undefined && takeKey(credential, window)) setKeyTry((n) => n + 1);
+      setRoute(parseRoute(window.location.hash));
+      setHash(window.location.hash);
+    };
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
-  }, []);
+  }, [credential]);
 
   useEffect(() => {
     let live = true;
+    void keyTry;
     fetchViewer(client)
       .then((v) => {
-        if (live) setViewer(v);
+        if (!live) return;
+        setNeedsKey(false);
+        setError(null);
+        setViewer(v);
       })
       .catch((e) => {
-        if (live) setError(message(e));
+        if (!live) return;
+        if (e instanceof ApiError && e.status === 401 && credential !== undefined)
+          setNeedsKey(true);
+        else setError(message(e));
       })
       .finally(() => {
         if (live) setReady(true);
@@ -109,7 +137,7 @@ export function App({ client }: { client: EngramClient }) {
     return () => {
       live = false;
     };
-  }, [client]);
+  }, [client, credential, keyTry]);
 
   // A new viewer resets the timeline's filters and clears a grant decision.
   const chooseViewer = (next: Actor) => {
@@ -153,8 +181,24 @@ export function App({ client }: { client: EngramClient }) {
     <div className="app">
       <header>
         <h1>Engram inspector</h1>
+        <nav>
+          <a href="#/" data-testid="nav-workspace">
+            Workspace
+          </a>{" "}
+          <a href={QUEUE_HASH} data-testid="nav-queue">
+            Approval queue
+          </a>
+        </nav>
         {ready && <ViewerPicker viewer={viewer} onChange={chooseViewer} />}
       </header>
+      {needsKey && credential !== undefined && (
+        <KeyForm
+          onKey={(key) => {
+            credential.key = key;
+            setKeyTry((n) => n + 1);
+          }}
+        />
+      )}
       {error !== null && (
         <p className="error" role="alert">
           {error}
@@ -173,7 +217,8 @@ export function App({ client }: { client: EngramClient }) {
           />
         </Suspense>
       )}
-      {inspection !== null && route.page === "workspace" && (
+      {viewer !== null && hash === QUEUE_HASH && <Queue client={client} viewer={viewer} />}
+      {inspection !== null && route.page === "workspace" && hash !== QUEUE_HASH && (
         <main>
           <Lanes
             lanes={inspection.lanes}
@@ -213,6 +258,43 @@ export function App({ client }: { client: EngramClient }) {
         </main>
       )}
     </div>
+  );
+}
+
+/**
+ * The key field (card E8.8): shown when the server answered 401. The key
+ * typed goes to the page's memory only, never to storage or the address.
+ */
+function KeyForm({ onKey }: { onKey: (key: string) => void }) {
+  const [key, setKey] = useState("");
+  return (
+    <form
+      className="key"
+      data-testid="key-form"
+      onSubmit={(e) => {
+        e.preventDefault();
+        if (key.trim() !== "") onKey(key.trim());
+      }}
+    >
+      <p>
+        This server needs a credential (ADR 0042): an API key or a token for the actor you view as.
+        The page keeps it in memory only, until it is closed or reloaded. Type it here rather than
+        in the address: a browser keeps every address it opened in its history.
+      </p>
+      <label>
+        Key
+        <input
+          type="password"
+          autoComplete="off"
+          data-testid="key-input"
+          value={key}
+          onChange={(e) => setKey(e.target.value)}
+        />
+      </label>
+      <button type="submit" data-testid="key-apply">
+        Use this key
+      </button>
+    </form>
   );
 }
 

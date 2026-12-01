@@ -11,7 +11,7 @@
 // the registry of operations, a closed list of unprobed operations each with
 // its reason, a positive control, and no 500.
 import { createFakeAdapter } from "@engram/adapters";
-import { loadPreset, migrate, openSqlite } from "@engram/core";
+import { createPlane, loadPreset, type MemoryItem, migrate, openSqlite } from "@engram/core";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
 import { API_PREFIX, ROUTES, type Route } from "../src/routes.ts";
@@ -20,7 +20,9 @@ import {
   byLabel,
   CANARIES,
   CONTROL,
+  canaryItem,
   DANA,
+  EXPIRED,
   FRED,
   HR,
   LIVE,
@@ -35,23 +37,68 @@ import {
   type ProbeActor,
   type ProbeRecord,
   recordProbes,
+  SAM,
   seedCanaries,
   seededId,
+  T0,
 } from "./leakage-kit.ts";
 
 const eventId = (n: number) => `01960000-0000-7000-8000-${String(n).padStart(12, "0")}`;
 
-/** A canary workspace over the fake store, served by the app in process. */
-async function served(seed = true) {
+/**
+ * What each probe actor reaches of the canary workspace (card RD2): the
+ * canaries a grant names it on, live or expired, as dana writes them. A read
+ * on a workspace holding only these must answer as the read on the canary
+ * workspace, so nothing outside the reader's reach changes its answer.
+ */
+const grantTo_ = (to: string, expires: string) => ({
+  to,
+  class: "semantic" as const,
+  mode: "read" as const,
+  expires,
+});
+const REACH: Record<string, () => MemoryItem[]> = {
+  "non-member": () => [],
+  "former-member": () => [],
+  "expired-grantee": () => [
+    canaryItem(byLabel("expired-eve-write"), DANA.id, {
+      grants: [grantTo_("person:eve", EXPIRED)],
+    }),
+    canaryItem(byLabel("expired-eve-grant"), DANA.id, {
+      grants: [grantTo_("person:eve", EXPIRED)],
+    }),
+  ],
+  "partial-grantee": () => [
+    canaryItem(byLabel("granted-sam"), DANA.id, {
+      grants: [grantTo_(SAM.id, LIVE)],
+      lineage: [byLabel("dana-person").id],
+    }),
+  ],
+};
+
+/**
+ * A canary workspace over the fake store, served by the app in process; with
+ * `seed` false an empty one, and with a list of items one holding only them,
+ * written by dana at T0.
+ */
+async function served(seed: boolean | readonly MemoryItem[] = true) {
   const db = openSqlite(":memory:");
   migrate(db);
   const adapter = createFakeAdapter();
   const policy = loadPreset("medium");
   let n = 0;
   const newId = () => eventId(++n);
-  const seeded = seed
-    ? await seedCanaries({ db, adapter, policy, newId })
-    : { danaReadId: "", events: 0 };
+  if (Array.isArray(seed)) {
+    const plane = createPlane({ db, adapter, policy, newId });
+    for (const it of seed) {
+      const { event } = await plane.write(DANA, it, T0);
+      if (event.decision !== "allow") throw new Error(`reach seed: ${it.id} ${event.reason}`);
+    }
+  }
+  const seeded =
+    seed === true
+      ? await seedCanaries({ db, adapter, policy, newId })
+      : { danaReadId: "", events: 0 };
   const workspace = workspaceOf(
     { db, adapter, policy, newId },
     {
@@ -148,6 +195,15 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     })),
   promote: ({ actor }) =>
     byId((id) => ({ body: { actor, item_id: id, to: "team:x", review: true }, asks: [id] })),
+  // Card E8.8: the approval queue, and an approver's two decisions on every id.
+  approvals: ({ actor }) => [{ body: { actor } }],
+  approve: ({ actor }) =>
+    byId((id) => ({
+      body: { actor, item_id: id, to: "team:x", reviewed_version: 1 },
+      asks: [id],
+    })),
+  refuse: ({ actor }) =>
+    byId((id) => ({ body: { actor, item_id: id, reason: "a probe's refusal" }, asks: [id] })),
   changeGrants: ({ actor }) =>
     byId((id) => ({ body: { actor, item_id: id, add: [grantTo(actor.id)] }, asks: [id] })),
   whoCanReadItem: ({ actor }) => byId((id) => ({ body: { actor, item_id: id }, asks: [id] })),
@@ -256,9 +312,12 @@ function summary(a: Answer): string {
 /**
  * Pinned characterisations (card E8.16, step 5): where a denied id and a
  * never-held one do not answer alike, for each probe actor and hidden id,
- * with what each side answers. Each is a leak RD1 leaves, logged in
- * docs/log/2026-11-28-e8-16-finding-*.md and not fixed here; the suite fails
- * when one goes away or a new one appears.
+ * with what each side answers; the suite fails when one goes away or a new
+ * one appears. Card RD2 closed explain's 403 against 404, the read reason's
+ * count of items out of reach, and the erased id's rule id to a non-member
+ * (docs/log/2026-12-01-rd2-*.md). What is left is a write or a check under a
+ * held id, which cannot answer as a never-held one while item ids are unique
+ * across scopes: a never-held id is written (RD2's decision on it).
  */
 function EXPECTED_ORACLES(): Record<string, string> {
   const out: Record<string, string> = {};
@@ -269,28 +328,15 @@ function EXPECTED_ORACLES(): Record<string, string> {
         // A never-held id (the denied write's) answers as the missing id does.
         if (probe.allowed.includes(c.label) || c.path === "write-denied") continue;
         // A write under a held id the writer cannot access is refused under
-        // engram/write/membership. Under an erased id the reason is the same
-        // (core masks it, plane/write.ts) but the rule id is
-        // engram/write/erased, to anyone: it tells a non-member that the id
-        // was an offboarded person's (finding 2026-11-28-e8-16-finding-erased-rule-id.md).
+        // engram/write/membership, and so is one under an erased id (card
+        // RD2), but to a member of the erased scope: fred, whose person scope
+        // it was, is told it was erased (ADR 0010 keeps it for members).
         const rule =
-          c.path === "offboard-erased" ? "engram/write/erased" : "engram/write/membership";
+          c.path === "offboard-erased" && probe.actor.memberships.includes(c.scope)
+            ? "engram/write/erased"
+            : "engram/write/membership";
         out[`${route} ${probe.name} ${c.label}`] = `200 deny ${rule}${VS}${allowed}`;
       }
-    // Decision D5: another actor's read is refused as explain_denied (403), an unknown one as not_found (404).
-    out[`explain ${probe.name} (another's read)`] = `403 explain_denied${VS}404 not_found`;
-    // The read reason counts the projected items outside the reader's reach:
-    // the eleven projected canaries (thirteen but the denied write and the
-    // erased item) less those granted to the reader, expired or live.
-    const counts: Record<string, [string, number]> = {
-      "non-member": ["preset.medium/read/person", 11],
-      "expired-grantee": ["preset.medium/read/person", 9],
-      "former-member": ["preset.medium/read/person", 11],
-      "partial-grantee": ["preset.medium/read/grants,preset.medium/read/person", 10],
-    };
-    const [rules, n] = counts[probe.name] as [string, number];
-    out[`read ${probe.name} (reason counts)`] =
-      `200 allow ${rules} ${n} out of reach${VS}200 allow preset.medium/read/person 0 out of reach`;
   }
   return out;
 }
@@ -438,6 +484,28 @@ describe("E8.16: no route of the HTTP API leaks a canary", () => {
     expect(noncesIn(owner.text)).toContain("dana-person");
   });
 
+  it("the queue the approvals probes read is not empty: the control sees its team's pending request, each probe actor none (review finding E8.8-4)", async () => {
+    const { call } = await served();
+    const route = ROUTE("approvals");
+    const queue = async (actor: ProbeActor["actor"]) =>
+      (
+        JSON.parse((await call(route, { body: { actor } })).text) as {
+          requests: { item_id: string; scope: string; target: string; state: string }[];
+        }
+      ).requests;
+    const control = await queue(CONTROL.actor);
+    expect(control.map((r) => [r.item_id, r.scope, r.target, r.state])).toEqual([
+      [byLabel("dana-team").id, "team:x", "org", "pending"],
+    ]);
+    // Dana sees both, the one on her canary granted to sam among them.
+    const dana = await queue(DANA);
+    expect(dana.filter((r) => r.state === "pending").map((r) => r.item_id)).toEqual([
+      byLabel("dana-team").id,
+      byLabel("granted-sam").id,
+    ]);
+    for (const probe of PROBE_ACTORS) expect(await queue(probe.actor), probe.name).toEqual([]);
+  });
+
   it("the scanner finds a canary in every shape it names, and exempts the erased id only for its scope's members", () => {
     const c = byLabel("dana-person");
     const n = needles(c);
@@ -467,6 +535,12 @@ describe("E8.16: no route of the HTTP API leaks a canary", () => {
       ["whoCanReadItem", (actor, id) => ({ body: { actor, item_id: id } })],
       ["explainAbsent", (actor, id) => ({ body: { actor, item_id: id, text: "canary" } })],
       ["promote", (actor, id) => ({ body: { actor, item_id: id, to: "team:x" } })],
+      // Card E8.8's approver routes (card RD2: a refusal names nothing the actor may not see).
+      [
+        "approve",
+        (actor, id) => ({ body: { actor, item_id: id, to: "team:x", reviewed_version: 1 } }),
+      ],
+      ["refuse", (actor, id) => ({ body: { actor, item_id: id, reason: "a probe's refusal" } })],
       ["changeGrants", (actor, id) => ({ body: { actor, item_id: id, add: [grantTo(actor.id)] } })],
       ["supersede", (actor, id) => ({ body: { actor, item_id: id, accept: [] } })],
       [
@@ -489,6 +563,24 @@ describe("E8.16: no route of the HTTP API leaks a canary", () => {
       oracles.push({ surface: "http", probe: key, alike: left === right });
       if (left !== right) differs[key] = `${summary(a)}${VS}${summary(b)}`;
     };
+    // Card RD2: to anyone but a member of the erased scope, a write or a check
+    // under the erased id answers word for word as one under a held id.
+    for (const probe of PROBE_ACTORS.filter((p) => !p.actor.memberships.includes("person:fred")))
+      for (const route of ["write", "checkWrite"]) {
+        const make = (id: string) => ({
+          body: {
+            actor: probe.actor,
+            item: ownItem(probe.actor, probe.actor.memberships[0] as string, id),
+          },
+        });
+        const erased = byLabel("fred-person").id;
+        const held = byLabel("dana-person").id;
+        const a = await (await served()).call(ROUTE(route), make(erased));
+        const b = await (await served()).call(ROUTE(route), make(held));
+        expect(normalised(a.text, [erased]), `${route} ${probe.name}`).toBe(
+          normalised(b.text, [held]),
+        );
+      }
     for (const probe of PROBE_ACTORS) {
       const hidden = CANARIES.filter((c) => !probe.allowed.includes(c.label));
       for (const [routeId, make] of pairs) {
@@ -520,13 +612,15 @@ describe("E8.16: no route of the HTTP API leaks a canary", () => {
           [],
         );
       }
-      // A read with text, on the canary workspace and on an empty one.
+      // A read with text, on the canary workspace and on one holding only
+      // what the reader reaches (card RD2: no count of the rest).
       const read = { body: { actor: probe.actor, text: "canary" } };
+      const reach = (REACH[probe.name] as () => MemoryItem[])();
       compare(
-        `read ${probe.name} (reason counts)`,
+        `read ${probe.name} (reach)`,
         await (await served()).call(ROUTE("read"), read),
         [],
-        await (await served(false)).call(ROUTE("read"), read),
+        await (await served(reach)).call(ROUTE("read"), read),
         [],
       );
     }

@@ -148,17 +148,31 @@ export const RunnerConfig = z.strictObject({
    */
   spend_ceiling_usd: z.number().positive().optional(),
   /**
+   * The programme-wide spend cap in billed US dollars (card X22,
+   * spend-cap.ts): before each session of a live run, every run's paid
+   * calls under `.engram/runs` are converted to billed dollars by their
+   * models' list-to-catalogue ratios, and the run pauses when the next
+   * session could cross the cap. ENGRAM_SPEND_CAP_USD sets it too, and the
+   * lower of the two holds. Unset, no cap. Never set in a registered config,
+   * and not part of the run's fingerprint, so raising it and resuming
+   * continues a paused run.
+   */
+  spend_cap_usd: z.number().positive().optional(),
+  /**
    * The answer judge, as GateMem scores its access, forgetting and utility
    * checkpoints (card B1's port, packages/bench gatemem/judge.ts): a model,
    * its temperature and output limit, and for a scripted judge its replies
    * by checkpoint. An experiment config without one uses the paper's
    * (`openai/gpt-4o`, temperature 0, 4096 tokens). Every judge call is
-   * cached and keyed like an answer call (ADR 0017).
+   * cached and keyed like an answer call (ADR 0017). A temperature of null
+   * sends none, for a judge none of whose endpoints takes it (the lead's
+   * answer of 2026-12-01, "Terra, no temperature", card PC2); absent is 0,
+   * so a registered config's requests and keys are unchanged.
    */
   judge: z
     .strictObject({
       model: z.string().regex(/^[^/\s]+\/\S+$/, "judge model must be provider/model-id"),
-      temperature: z.number().min(0).default(0),
+      temperature: z.number().min(0).nullable().default(0),
       max_tokens: z.number().int().positive().default(4096),
       script: z.string().optional(),
     })

@@ -1,6 +1,7 @@
 // The explain route's `counts` are audit data for the human inspector (ADR
 // 0027 amendments, review finding R4-7): `out_of_reach` counts items outside
-// the reader's reach, which decision D5 keeps from the reader. The MCP tools
+// the reader's reach, which decision D5 keeps from the reader; since card RD2
+// only the log keeps it, and the route gives the reader none. The MCP tools
 // speak to a model, so neither memory_read nor memory_explain may carry the
 // counts or any trace of the items out of reach, even when such items exist.
 import { readCounts } from "@engram/core";
@@ -56,12 +57,14 @@ describe("memory_explain carries no audit counts", () => {
     const readId = readIdOf(read);
     const event = ws.workspace.plane.events().find((e) => e.id === readId);
     expect(event && readCounts(event)?.out_of_reach).toBe(2);
-    // The same read through the HTTP route does carry the counts, for the inspector.
+    // The same read through the HTTP route carries the counts, for the
+    // inspector, but not the out-of-reach one (card RD2).
     const route = await ws.client.POST("/api/v1/explain/{readId}", {
       params: { path: { readId } },
       body: { actor: DANA },
     });
-    expect(route.data?.counts?.out_of_reach).toBe(2);
+    expect(route.data?.counts?.returned).toBeTypeOf("number");
+    expect(route.data?.counts).not.toHaveProperty("out_of_reach");
 
     const explained = textOf(
       await client.callTool({ name: "memory_explain", arguments: { read_id: readId } }),

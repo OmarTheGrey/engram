@@ -15,6 +15,7 @@ commands:
   promote <itemId>  promote an item through the plane's promotion gate
   supersede <itemId>  propose end dates for the versions an item supersedes; apply accepted ones
   grants <itemId>   add or remove grants on an item, as its owner
+  review            the approval queue: list its requests, approve or reject one
   explain <readId>  the explanations a read recorded
   explain --absent <id> [query]  why an item is not in the read a query would make now: the first stage that kept it out
   events            the events the actor may see, each with its decision, rule and reason
@@ -115,6 +116,21 @@ grants options:
                               carries it; repeatable
   with the store and actor options above; one governed change, decided by the plane
   and recorded as one event; exit 1 on deny
+
+review options (card E8.8; the approval queue of ADR 0053):
+  list                        every request on an item of a scope you may read as a member: its
+                              route, approvers, expiry and state, and whether you may decide it;
+                              nothing is appended
+  approve <itemId> --to <scope> [--reviewed-version <n>]
+                              approve the request into that scope: the promotion as a reviewer,
+                              decided by the promotion gate and the policy's route
+  reject <itemId> --note <text> [--to <scope>] [--reviewed-version <n>]
+                              refuse it: a held candidate is retired, a widening denied; the
+                              event records your note as its reason
+  with the store and actor options above, as a user-sourced actor; --reviewed-version
+  pins the version you reviewed. exit 1 on deny, or a refusal not recorded. engram mcp
+  --review lists memory_approvals, memory_approve and memory_reject, made as source model;
+  engram mcp --server starts only when ENGRAM_TOKEN is a model-sourced key (--source model)
 
 explain options:
   --db <path|url>  --policy <preset|path>  and --as or --owner: only the reader may explain a read

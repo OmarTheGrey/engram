@@ -520,3 +520,45 @@ code {
     grid-template-areas: "summary" "graph" "aside" "versions" "events";
   }
 }
+
+/* The approval queue (card E8.8) and the key field. */
+nav {
+  display: flex;
+  gap: 1rem;
+}
+.queue {
+  display: block;
+}
+.queue-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+/* Every cell of the queue's table, header or body. */
+.queue-table > * > tr > * {
+  border-bottom: 1px solid var(--line);
+  padding: 0.35rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+.state-pending {
+  color: var(--ask);
+}
+.state-approved {
+  color: var(--allow);
+}
+.state-denied,
+.state-expired {
+  color: var(--deny);
+}
+.queue-decide {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+}
+.key {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 0.5rem 1rem;
+  margin: 0.5rem 0;
+}

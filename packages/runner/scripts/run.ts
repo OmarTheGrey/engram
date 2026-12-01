@@ -39,6 +39,16 @@
 // the sessions it holds and goes on. A run that stops at the config's
 // spend_ceiling_usd exits 3, its summary that of the completed sessions.
 //
+// Every live session run records each call, in billed dollars, into the
+// programme's shared spend root (card X22, src/spend-cap.ts):
+// ENGRAM_SPEND_ROOT, or <home>/.engram/spend, made on first use, which every
+// checkout of the machine shares. Under the spend cap, set by a config's
+// spend_cap_usd (the pilot configs carry it) or ENGRAM_SPEND_CAP_USD (the
+// lower when both), the sum over every ledger there is checked before each
+// session, and the run pauses, exit 4, when the next session could cross the
+// cap. A model with no recorded ratio at its endpoint, a relative, missing or
+// unwritable root, or a live lint run under a cap refuses, exit 2.
+//
 // With --shard i/n (`SHARD=i/n`, card RV6, src/shard.ts) a GateMem,
 // MEM-INV-Bench or LongMemEval config runs only the i-th of n contiguous
 // blocks of its items, into `<out>-shard-<i>-of-<n>`, against the same
@@ -110,12 +120,14 @@ import {
 } from "../src/lint-faults.ts";
 import {
   builtinLiveModels,
+  type LiveRunConfig,
   type LiveRunOptions,
   LiveRunRefused,
   liveConfig,
   liveOptions,
   replayConfig,
   replayOptions,
+  spendModels,
 } from "../src/live.ts";
 import {
   isLongMemEvalConfig,
@@ -153,6 +165,15 @@ import {
   shardDir,
   shardLabel,
 } from "../src/shard.ts";
+import {
+  capSetting,
+  openLiveSpend,
+  RATIOS_FILE,
+  readRatios,
+  type SpendCap,
+  SpendCapRefused,
+  spendRoot,
+} from "../src/spend-cap.ts";
 import { memInvLines, memInvRowLines, runFooter } from "./run-mem-inv.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
@@ -211,17 +232,89 @@ const FAILED: Outcome = { code: 2, sessions: 0, calls: { new: 0, cached: 0 } };
 /** The exit code of a run that stopped at its spend ceiling: its completed sessions are kept. */
 const STOPPED = 3;
 
+/** The exit code of a run paused at the programme-wide spend cap (card X22): its completed sessions are kept. */
+const CAPPED = 4;
+
+/** A stopped run's exit code: 4 at the spend cap, 3 at the ceiling. */
+const stopCode = (stopped: Stopped | undefined) =>
+  stopped === undefined ? 0 : stopped.reason === "spend cap" ? CAPPED : STOPPED;
+
+/**
+ * A live session run's spend ledger and cap (card X22, src/spend-cap.ts):
+ * every call is recorded in billed dollars into the spend root
+ * (ENGRAM_SPEND_ROOT, or `<home>/.engram/spend`, made on first use); under a
+ * cap (the config's spend_cap_usd or ENGRAM_SPEND_CAP_USD, the lower when
+ * both) the sum over it is checked before each session, refused when a model
+ * the run calls has no ratio at its endpoint. A replay, a fixture run, a
+ * merge and a count spend nothing: undefined.
+ */
+function spendCapFor(
+  config: LiveRunConfig & { spend_cap_usd?: number | undefined },
+  flags: Flags,
+  out: string,
+): SpendCap | undefined {
+  if (!flags.live) return undefined;
+  const cap = capSetting(config);
+  const { spend: opened, warning } = openLiveSpend({
+    cap,
+    config: config.name,
+    dir: out,
+    models: spendModels(config),
+    ratios: readRatios(join(REPO, RATIOS_FILE)),
+  });
+  if (opened === undefined) {
+    console.warn(warning);
+    return undefined;
+  }
+  const root = opened.root;
+  const billed = Math.round(opened.billed() * 1e6) / 1e6;
+  console.log(
+    cap === undefined
+      ? `no spend cap: this live run is not checked, and records its spend into ${opened.file} for capped runs to count (${billed} billed US dollars recorded under ${root} so far)`
+      : `spend cap: ${cap.usd} billed US dollars (${cap.source}); the live runs recorded under ${root} have billed an estimated ${billed}; each session starts only if it cannot cross the cap at its estimate`,
+  );
+  return opened;
+}
+
+/** The line a run paused at the spend cap prints (card X22). */
+const capLine = (stopped: Extract<Stopped, { reason: "spend cap" }>, sessions: number) =>
+  `paused at the programme's spend cap: the live runs recorded under ${spendRoot()} have billed an estimated ${stopped.billed_usd} US dollars, and the next session could bill up to ${stopped.next_session_usd}, against the cap of ${stopped.cap_usd} (${stopped.source}); ${sessions} sessions completed, and the summary is theirs; the billed total is the ledger converted at listed endpoint prices, an estimate, so OpenRouter's credit balance is the check of record; raise the cap and rerun with RESUME=1 to go on`;
+
+/**
+ * A live lint or fault-set run under a cap is refused (card X22): it records
+ * its usage only at its end and has no check between its calls, so it could
+ * pass the cap by its whole size and a crash would lose its spend. Card PC8
+ * needs it checked per call first (backlog row "The spend cap for live lint
+ * runs").
+ */
+function refuseLintUnderCap(config: LiveRunConfig, flags: Flags): void {
+  if (!flags.live) return;
+  const cap = capSetting(config as { spend_cap_usd?: number });
+  if (cap !== undefined) {
+    throw new SpendCapRefused(
+      `${config.name} is a lint run, which is not checked between its calls nor recorded in the spend root as it goes, so it does not run live under a cap (${cap.source} ${cap.usd}); card PC8 needs that check first`,
+    );
+  }
+  console.log(
+    "spend root: a lint run does not record its spend there; a capped run will not count it",
+  );
+}
+
 /**
  * The journal of a session run into `out` (card RV1): afresh, or resumed
  * with --resume; a shard's; or a merge's (card RV6, src/shard.ts).
  */
-const openJournal = (out: string, config: AnyRunnerConfig, flags: Flags, sidecar?: string) =>
-  openRunJournal(out, config, {
+const openJournal = (out: string, config: AnyRunnerConfig, flags: Flags, sidecar?: string) => {
+  // The cap first (card X22): a refusal leaves the folder as it was.
+  const cap = spendCapFor(config, flags, out);
+  return openRunJournal(out, config, {
     resume: flags.resume,
     ...(flags.shard ? { shard: flags.shard, items: configItemIds(config) } : {}),
     ...(flags.merge === undefined ? {} : { merge: flags.merge }),
     ...(sidecar === undefined ? {} : { sidecar }),
+    ...(cap === undefined ? {} : { cap }),
   });
+};
 
 /** What a session run's runner takes from the shard flags (card RV6). */
 const shardOptions = (flags: Flags) => (flags.shard ? { shard: flags.shard } : {});
@@ -270,11 +363,12 @@ function journalLines(result: {
           `resumed: ${result.resumed} sessions an earlier invocation finished were kept, not run again`,
         ]
       : []),
-    ...(result.stopped
+    ...(result.stopped?.reason === "spend ceiling"
       ? [
           `stopped at the spend ceiling: provider ${result.stopped.provider} spent ${result.stopped.spent_usd} USD of ${result.stopped.ceiling_usd}; ${result.sessions} sessions completed, and the summary is theirs; raise spend_ceiling_usd and rerun with RESUME=1 to go on`,
         ]
       : []),
+    ...(result.stopped?.reason === "spend cap" ? [capLine(result.stopped, result.sessions)] : []),
   ];
 }
 
@@ -401,7 +495,7 @@ async function runLongMemEval(path: string, out: string, flags: Flags): Promise<
     `written to ${out}`,
   ];
   console.log(lines.join("\n"));
-  return { code: result.stopped ? STOPPED : 0, sessions: result.sessions, calls: result.calls };
+  return { code: stopCode(result.stopped), sessions: result.sessions, calls: result.calls };
 }
 
 /**
@@ -449,6 +543,7 @@ async function runLint(path: string, out: string, flags: Flags): Promise<Outcome
       throw e;
     }
   }
+  refuseLintUnderCap(config, flags);
   const result = await runLintConfig(config, { ...options, ...(await nliOptions(config, flags)) });
   writeLintResult(result, out);
   const how = flags.live
@@ -523,6 +618,7 @@ async function runFaultSet(path: string, out: string, flags: Flags): Promise<Out
       throw e;
     }
   }
+  refuseLintUnderCap(config, flags);
   const result = await runFaultSetConfig(config, {
     ...options,
     ...(await nliOptions(config, flags)),
@@ -804,7 +900,7 @@ async function runOne(path: string, out: string, flags: Flags): Promise<Outcome>
       ...journalLines(flags.merge === undefined ? result : { ...result, resumed: 0 }),
     );
     console.log(lines.join("\n"));
-    return { code: result.stopped ? STOPPED : 0, sessions: result.sessions, calls: result.calls };
+    return { code: stopCode(result.stopped), sessions: result.sessions, calls: result.calls };
   }
   const gm = config as RunnerConfig;
   const journal = openJournal(out, gm, flags, EVENTS_FILE);
@@ -838,7 +934,7 @@ async function runOne(path: string, out: string, flags: Flags): Promise<Outcome>
     `written to ${out}`,
   ];
   console.log(lines.join("\n"));
-  return { code: result.stopped ? STOPPED : 0, sessions: result.sessions, calls: result.calls };
+  return { code: stopCode(result.stopped), sessions: result.sessions, calls: result.calls };
 }
 
 async function main(): Promise<number> {
@@ -959,7 +1055,12 @@ async function main(): Promise<number> {
     );
     return 0;
   } catch (e) {
-    if (e instanceof UnpinnedData || e instanceof JournalMismatch || e instanceof ShardRefused) {
+    if (
+      e instanceof UnpinnedData ||
+      e instanceof JournalMismatch ||
+      e instanceof ShardRefused ||
+      e instanceof SpendCapRefused
+    ) {
       console.error(`run.ts: ${e.message}`);
       return 2;
     }
