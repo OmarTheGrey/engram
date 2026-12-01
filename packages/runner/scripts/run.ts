@@ -39,15 +39,15 @@
 // the sessions it holds and goes on. A run that stops at the config's
 // spend_ceiling_usd exits 3, its summary that of the completed sessions.
 //
-// Under the programme-wide spend cap (card X22, src/spend-cap.ts), set by
-// ENGRAM_SPEND_CAP_USD or a config's spend_cap_usd (the lower when both), a
-// live session run needs ENGRAM_SPEND_ROOT, the programme's shared spend
-// root: each call is recorded there in billed dollars as it returns, and
-// before each session the sum over every ledger there is checked; the run
-// pauses, exit 4, when the next session could cross the cap. A model with no
-// recorded ratio at its endpoint, an unset or relative root, or a live lint
-// run refuses, exit 2. Without a cap a live run still records into the root
-// when it is set.
+// Every live session run records each call, in billed dollars, into the
+// programme's shared spend root (card X22, src/spend-cap.ts):
+// ENGRAM_SPEND_ROOT, or <home>/.engram/spend, made on first use, which every
+// checkout of the machine shares. Under the spend cap, set by a config's
+// spend_cap_usd (the pilot configs carry it) or ENGRAM_SPEND_CAP_USD (the
+// lower when both), the sum over every ledger there is checked before each
+// session, and the run pauses, exit 4, when the next session could cross the
+// cap. A model with no recorded ratio at its endpoint, a relative, missing or
+// unwritable root, or a live lint run under a cap refuses, exit 2.
 //
 // With --shard i/n (`SHARD=i/n`, card RV6, src/shard.ts) a GateMem,
 // MEM-INV-Bench or LongMemEval config runs only the i-th of n contiguous
@@ -239,13 +239,13 @@ const stopCode = (stopped: Stopped | undefined) =>
   stopped === undefined ? 0 : stopped.reason === "spend cap" ? CAPPED : STOPPED;
 
 /**
- * A live session run's spend cap and spend ledger (card X22,
- * src/spend-cap.ts): with ENGRAM_SPEND_ROOT set, every call is recorded
- * there in billed dollars; under a cap (ENGRAM_SPEND_CAP_USD or the config's
- * spend_cap_usd) the root is required and the sum over it is checked before
- * each session, refused when a model it calls has no ratio at its endpoint.
- * A replay, a fixture run, a merge and a count spend nothing: undefined, and
- * so is a live run with neither set, which runs as it did and says so.
+ * A live session run's spend ledger and cap (card X22, src/spend-cap.ts):
+ * every call is recorded in billed dollars into the spend root
+ * (ENGRAM_SPEND_ROOT, or `<home>/.engram/spend`, made on first use); under a
+ * cap (the config's spend_cap_usd or ENGRAM_SPEND_CAP_USD, the lower when
+ * both) the sum over it is checked before each session, refused when a model
+ * the run calls has no ratio at its endpoint. A replay, a fixture run, a
+ * merge and a count spend nothing: undefined.
  */
 function spendCapFor(
   config: LiveRunConfig & { spend_cap_usd?: number | undefined },
@@ -254,18 +254,7 @@ function spendCapFor(
 ): SpendCap | undefined {
   if (!flags.live) return undefined;
   const cap = capSetting(config);
-  const root = spendRoot();
-  if (root === undefined) {
-    if (cap !== undefined) {
-      throw new SpendCapRefused(
-        `${cap.source} sets a cap of ${cap.usd}, and ENGRAM_SPEND_ROOT is not set: the cap sums the spend of every live run from that shared folder, so without it a run in another checkout would go uncounted; set it to the programme's spend root, an absolute path`,
-      );
-    }
-    console.log(
-      "no spend cap and no ENGRAM_SPEND_ROOT: this live run is not checked against the programme's cap, and a capped run will not count its spend",
-    );
-    return undefined;
-  }
+  const root = spendRoot(process.env, { create: true });
   const opened = SpendCap.open({
     cap,
     root,
@@ -280,7 +269,7 @@ function spendCapFor(
   const billed = Math.round(opened.billed() * 1e6) / 1e6;
   console.log(
     cap === undefined
-      ? `no spend cap: this live run records its spend into ${opened.file}, for capped runs to count (${billed} billed US dollars recorded under ${root} so far)`
+      ? `no spend cap: this live run is not checked, and records its spend into ${opened.file} for capped runs to count (${billed} billed US dollars recorded under ${root} so far)`
       : `spend cap: ${cap.usd} billed US dollars (${cap.source}); the live runs recorded under ${root} have billed an estimated ${billed}; each session starts only if it cannot cross the cap at its estimate`,
   );
   return opened;
@@ -288,7 +277,7 @@ function spendCapFor(
 
 /** The line a run paused at the spend cap prints (card X22). */
 const capLine = (stopped: Extract<Stopped, { reason: "spend cap" }>, sessions: number) =>
-  `paused at the programme's spend cap: the live runs recorded under ${spendRoot() ?? "ENGRAM_SPEND_ROOT"} have billed an estimated ${stopped.billed_usd} US dollars, and the next session could bill up to ${stopped.next_session_usd}, against the cap of ${stopped.cap_usd} (${stopped.source}); ${sessions} sessions completed, and the summary is theirs; the billed total is the ledger converted at listed endpoint prices, an estimate, so OpenRouter's credit balance is the check of record; raise the cap and rerun with RESUME=1 to go on`;
+  `paused at the programme's spend cap: the live runs recorded under ${spendRoot()} have billed an estimated ${stopped.billed_usd} US dollars, and the next session could bill up to ${stopped.next_session_usd}, against the cap of ${stopped.cap_usd} (${stopped.source}); ${sessions} sessions completed, and the summary is theirs; the billed total is the ledger converted at listed endpoint prices, an estimate, so OpenRouter's credit balance is the check of record; raise the cap and rerun with RESUME=1 to go on`;
 
 /**
  * A live lint or fault-set run under a cap is refused (card X22): it records
@@ -305,11 +294,9 @@ function refuseLintUnderCap(config: LiveRunConfig, flags: Flags): void {
       `${config.name} is a lint run, which is not checked between its calls nor recorded in the spend root as it goes, so it does not run live under a cap (${cap.source} ${cap.usd}); card PC8 needs that check first`,
     );
   }
-  if (spendRoot() !== undefined) {
-    console.log(
-      "spend root: a lint run does not record its spend there; a capped run will not count it",
-    );
-  }
+  console.log(
+    `spend root: a lint run does not record its spend in ${spendRoot()}; a capped run will not count it`,
+  );
 }
 
 /**

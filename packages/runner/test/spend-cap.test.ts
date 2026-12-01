@@ -30,6 +30,7 @@ import {
   CAP_ENV,
   type CapSetting,
   capSetting,
+  defaultSpendRoot,
   endpointFor,
   LIST,
   type ModelRatio,
@@ -38,6 +39,7 @@ import {
   RatiosFile,
   ROOT_ENV,
   readRatios,
+  readSpend,
   SpendCap,
   SpendCapRefused,
   type SpendLine,
@@ -237,15 +239,44 @@ describe("starting under a cap", () => {
     ).not.toThrow();
   });
 
-  test("the spend root is an absolute path to an existing folder; unset there is none", () => {
-    expect(spendRoot({})).toBeUndefined();
-    expect(spendRoot({ [ROOT_ENV]: " " })).toBeUndefined();
+  test("the spend root defaults to <home>/.engram/spend, made on first use; ENGRAM_SPEND_ROOT overrides it, absolute and existing", () => {
+    const home = fresh();
+    const fallback = join(home, ".engram", "spend");
+    expect(defaultSpendRoot(home)).toBe(fallback);
+    // Read without making it (make spend), then made by a live run.
+    expect(spendRoot({}, { home })).toBe(resolve(fallback));
+    expect(existsSync(fallback)).toBe(false);
+    expect(spendRoot({ [ROOT_ENV]: " " }, { home, create: true })).toBe(resolve(fallback));
+    expect(existsSync(fallback)).toBe(true);
     const root = fresh();
-    expect(spendRoot({ [ROOT_ENV]: root })).toBe(resolve(root));
-    expect(() => spendRoot({ [ROOT_ENV]: "relative/spend" })).toThrow(/not an absolute path/);
-    expect(() => spendRoot({ [ROOT_ENV]: join(root, "missing") })).toThrow(/does not exist/);
+    expect(spendRoot({ [ROOT_ENV]: root }, { home, create: true })).toBe(resolve(root));
+    expect(() => spendRoot({ [ROOT_ENV]: "relative/spend" }, { home })).toThrow(
+      /not an absolute path/,
+    );
+    // A named root is never made: a mistyped one would hold no spend.
+    expect(() => spendRoot({ [ROOT_ENV]: join(root, "missing") }, { home, create: true })).toThrow(
+      /does not exist/,
+    );
     writeFileSync(join(root, "a-file"), "");
-    expect(() => spendRoot({ [ROOT_ENV]: join(root, "a-file") })).toThrow(/not a folder/);
+    expect(() => spendRoot({ [ROOT_ENV]: join(root, "a-file") }, { home })).toThrow(/not a folder/);
+    // A default root that cannot be made (a file in its place) refuses.
+    const blocked = fresh();
+    writeFileSync(join(blocked, ".engram"), "");
+    expect(() => spendRoot({}, { home: blocked, create: true })).toThrow(/cannot be created/);
+  });
+
+  test("readSpend sums every ledger under the root by config, counts unconverted calls, and reads a missing root as nothing spent", () => {
+    const root = fresh();
+    expect(readSpend(join(root, "none"))).toMatchObject({ files: 0, calls: 0, billed_usd: 0 });
+    spent(root, "a", 1.25);
+    spent(root, "a", 0.5);
+    spent(root, "other-host/b", 2);
+    spent(root, "c", null, { model: "openrouter/x/y" });
+    appendFileSync(join(root, "a.jsonl"), '{"billed_usd":');
+    const summary = readSpend(root);
+    expect(summary).toMatchObject({ files: 3, calls: 4, unconverted: 1 });
+    expect(summary.billed_usd).toBeCloseTo(3.75, 12);
+    expect(summary.by_config.a).toEqual({ calls: 2, billed_usd: 1.75 });
   });
 
   test("the cap is read from the environment or the config's spend_cap_usd, the lower when both; unset, there is none", () => {
@@ -488,7 +519,11 @@ describe("the check before each session", () => {
 });
 
 describe("make run under a cap", () => {
-  /** The environment without any provider API key pi-ai knows of, never offline (so the live guards pass). */
+  /**
+   * The environment without any provider API key pi-ai knows of, never
+   * offline (so the live guards pass), its home a temporary folder so the
+   * default spend root is never the real one.
+   */
   const keyless = (extra: Record<string, string>): NodeJS.ProcessEnv => {
     const keys = JSON.parse(
       readFileSync(join(REPO, "packages/runner/src/model/provider-keys.json"), "utf8"),
@@ -496,7 +531,8 @@ describe("make run under a cap", () => {
     const names = new Set([...Object.values(keys.providers).flat(), CAP_ENV, ROOT_ENV]);
     const out: NodeJS.ProcessEnv = {};
     for (const [k, v] of Object.entries(process.env)) if (!names.has(k)) out[k] = v;
-    return { ...out, ENGRAM_OFFLINE: "0", ...extra };
+    const home = fresh();
+    return { ...out, HOME: home, USERPROFILE: home, ENGRAM_OFFLINE: "0", ...extra };
   };
   const runScript = (args: string[], extra: Record<string, string>) =>
     spawnSync(process.execPath, [join(REPO, "packages/runner/scripts/run.ts"), ...args], {
@@ -521,26 +557,28 @@ describe("make run under a cap", () => {
     return path;
   };
 
-  test("a cap without a spend root refuses before any session, exit 2", () => {
+  test("a relative ENGRAM_SPEND_ROOT refuses before any session, exit 2", () => {
     const out = join(fresh(), "out");
     const run = runScript(
       ["--config", pinnedB3(), "--out", out, "--live", "--model", M1, "--cassettes", fresh()],
-      { [CAP_ENV]: "250" },
+      { [CAP_ENV]: "250", [ROOT_ENV]: "spend" },
     );
-    expect(run.stderr).toMatch(/ENGRAM_SPEND_ROOT is not set/);
+    expect(run.stderr).toMatch(/ENGRAM_SPEND_ROOT=spend is not an absolute path/);
     expect(run.status).toBe(2);
     expect(existsSync(out)).toBe(false);
   }, 60_000);
 
-  test("a live run on a model with no recorded ratio at its endpoint refuses before any session, exit 2", () => {
+  test("a live run on a model with no recorded ratio at its endpoint refuses before any session, exit 2; the default spend root is made in its home first", () => {
+    const home = fresh();
     const out = join(fresh(), "out");
     const run = runScript(
       ["--config", B3, "--out", out, "--live", "--model", TERRA, "--cassettes", fresh()],
-      { [CAP_ENV]: "250", [ROOT_ENV]: fresh() },
+      { [CAP_ENV]: "250", HOME: home, USERPROFILE: home },
     );
     expect(run.stderr).toMatch(/gpt-6.1-terra at endpoint \* has no recorded ratio/);
     expect(run.status).toBe(2);
     expect(existsSync(out)).toBe(false);
+    expect(existsSync(join(home, ".engram", "spend"))).toBe(true);
   }, 60_000);
 
   test("a live lint run under a cap is refused, exit 2 (card PC8 needs a check per call first)", () => {
@@ -552,15 +590,19 @@ describe("make run under a cap", () => {
     expect(run.status).toBe(2);
   }, 60_000);
 
-  test("a pinned live run when the programme has already spent the cap pauses before its first session, exit 4, calling no model", () => {
-    const root = fresh();
+  test("with the cap in the config and no ENGRAM_SPEND_ROOT, a pinned live run reads the default root in its home; over the cap it pauses before its first session, exit 4, calling no model", () => {
+    const home = fresh();
     const out = join(fresh(), "out");
-    // Another checkout's live run billed 5.28 dollars, over a cap of 5.
-    spent(root, "elsewhere", 5.28);
+    // Another checkout's live run billed 5.28 dollars into the shared default root, over a cap of 5.
+    spent(join(home, ".engram", "spend"), "elsewhere", 5.28);
+    const config = pinnedB3();
+    const raw = JSON.parse(readFileSync(config, "utf8")) as Record<string, unknown>;
+    writeFileSync(config, JSON.stringify({ ...raw, spend_cap_usd: 5 }));
     const run = runScript(
-      ["--config", pinnedB3(), "--out", out, "--live", "--model", M1, "--cassettes", fresh()],
-      { [CAP_ENV]: "5", [ROOT_ENV]: root },
+      ["--config", config, "--out", out, "--live", "--model", M1, "--cassettes", fresh()],
+      { HOME: home, USERPROFILE: home },
     );
+    expect(run.stdout).toMatch(/spend cap: 5 billed US dollars \(spend_cap_usd\)/);
     expect(run.stdout).toMatch(/paused at the programme's spend cap/);
     expect(run.status).toBe(4);
     expect(run.stdout).toMatch(/model calls: 0 new, 0 from cassettes/);
@@ -568,6 +610,21 @@ describe("make run under a cap", () => {
       reason: "spend cap",
       billed_usd: 5.28,
       cap_usd: 5,
+      source: "spend_cap_usd",
     });
+  }, 60_000);
+
+  test("make spend prints the billed total under the default root, offline, and what is left under the cap", () => {
+    const home = fresh();
+    spent(join(home, ".engram", "spend"), "pilot-h1", 1.5);
+    spent(join(home, ".engram", "spend", "copied-from-laptop"), "pilot-h4", 0.25);
+    const run = spawnSync(process.execPath, [join(REPO, "packages/runner/scripts/spend.ts")], {
+      env: { ...keyless({ HOME: home, USERPROFILE: home, [CAP_ENV]: "250" }), ENGRAM_OFFLINE: "1" },
+      encoding: "utf8",
+    });
+    expect(run.status).toBe(0);
+    expect(run.stdout).toMatch(/billed so far: 1\.75 US dollars/);
+    expect(run.stdout).toMatch(/pilot-h1: 1 calls, 1\.5/);
+    expect(run.stdout).toMatch(/cap: 250 \(ENGRAM_SPEND_CAP_USD\); left: 248\.25/);
   }, 60_000);
 });

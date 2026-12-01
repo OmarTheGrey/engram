@@ -41,9 +41,12 @@
 //   not the bill: OpenRouter's credit balance stays the check of record.
 import { createHash } from "node:crypto";
 import {
+  accessSync,
   closeSync,
+  constants,
   type Dirent,
   existsSync,
+  mkdirSync,
   openSync,
   readdirSync,
   readFileSync,
@@ -52,7 +55,7 @@ import {
   statSync,
   writeSync,
 } from "node:fs";
-import { hostname } from "node:os";
+import { homedir, hostname } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 import type { UsageRecord } from "@engram/model";
 import { z } from "zod";
@@ -210,29 +213,114 @@ export function capSetting(
   return { usd: fromConfig, source: CAP_FIELD };
 }
 
+/** The spend root when ENGRAM_SPEND_ROOT is unset: in the user's home, outside every checkout, so all worktrees share it. */
+export const defaultSpendRoot = (home: string = homedir()): string =>
+  join(home, ".engram", "spend");
+
 /**
- * The shared spend root from ENGRAM_SPEND_ROOT: undefined when unset; refused
- * when it is not an absolute path to an existing folder (a mistyped root
- * would hold no spend and pass every check).
+ * The shared spend root: ENGRAM_SPEND_ROOT when set, else
+ * `<home>/.engram/spend`, created on first use (`create`), so no operator
+ * step is needed and every checkout of this machine records into one place.
+ * A set root must be an absolute path to an existing folder (a mistyped root
+ * would hold no spend and pass every check); either root must be writable
+ * when `create` is asked. Refused otherwise.
  */
-export function spendRoot(env: NodeJS.ProcessEnv = process.env): string | undefined {
+export function spendRoot(
+  env: NodeJS.ProcessEnv = process.env,
+  options: { home?: string; create?: boolean } = {},
+): string {
   const raw = env[ROOT_ENV]?.trim();
-  if (raw === undefined || raw === "") return undefined;
-  if (!isAbsolute(raw)) {
+  const named = raw !== undefined && raw !== "";
+  if (named && !isAbsolute(raw)) {
     throw new SpendCapRefused(
       `${ROOT_ENV}=${raw} is not an absolute path; every checkout must name the same folder`,
     );
   }
+  const root = resolve(named ? raw : defaultSpendRoot(options.home));
+  const label = named ? `${ROOT_ENV}=${raw}` : `the default spend root ${root}`;
+  if (!named && options.create) {
+    try {
+      mkdirSync(root, { recursive: true });
+    } catch (e) {
+      throw new SpendCapRefused(`${label} cannot be created: ${(e as Error).message}`);
+    }
+  }
   let stat: Stats;
   try {
-    stat = statSync(raw);
+    stat = statSync(root);
   } catch {
+    if (!named) return root;
     throw new SpendCapRefused(
-      `${ROOT_ENV}=${raw} does not exist; create the programme's spend root once, outside any checkout, and name it in every shell that runs a live model`,
+      `${label} does not exist; create it once, outside any checkout, or unset it to use ${defaultSpendRoot(options.home)}`,
     );
   }
-  if (!stat.isDirectory()) throw new SpendCapRefused(`${ROOT_ENV}=${raw} is not a folder`);
-  return resolve(raw);
+  if (!stat.isDirectory()) throw new SpendCapRefused(`${label} is not a folder`);
+  if (options.create) {
+    try {
+      accessSync(root, constants.W_OK);
+    } catch {
+      throw new SpendCapRefused(
+        `${label} is not writable, so a live run could not record its spend`,
+      );
+    }
+  }
+  return root;
+}
+
+/** What the spend root holds: the billed total, by config, and the calls recorded with no ratio. */
+export interface SpendSummary {
+  root: string;
+  files: number;
+  calls: number;
+  billed_usd: number;
+  /** Calls of a model with no ratio at its endpoint (billed_usd null): a capped run refuses until it is recorded. */
+  unconverted: number;
+  by_config: Record<string, { calls: number; billed_usd: number }>;
+}
+
+/** Every spend ledger under `root` summed (complete lines only), offline; an empty summary for a root not yet made. */
+export function readSpend(root: string): SpendSummary {
+  const summary: SpendSummary = {
+    root,
+    files: 0,
+    calls: 0,
+    billed_usd: 0,
+    unconverted: 0,
+    by_config: {},
+  };
+  if (!existsSync(root)) return summary;
+  const walk = (dir: string) => {
+    for (const e of readdirSync(dir, { withFileTypes: true })) {
+      const path = join(dir, e.name);
+      if (e.isDirectory()) walk(path);
+      else if (e.isFile() && e.name.endsWith(".jsonl")) {
+        summary.files++;
+        const text = readFileSync(path, "utf8");
+        for (const line of text.slice(0, text.lastIndexOf("\n") + 1).split("\n")) {
+          if (line.trim() === "") continue;
+          let parsed: Partial<SpendLine>;
+          try {
+            parsed = JSON.parse(line) as Partial<SpendLine>;
+          } catch {
+            throw new SpendCapRefused(`cannot read ${path}: a line that is not JSON`);
+          }
+          summary.calls++;
+          const config = String(parsed.config ?? "unknown");
+          summary.by_config[config] ??= { calls: 0, billed_usd: 0 };
+          const entry = summary.by_config[config];
+          entry.calls++;
+          if (typeof parsed.billed_usd === "number") {
+            summary.billed_usd += parsed.billed_usd;
+            entry.billed_usd += parsed.billed_usd;
+          } else {
+            summary.unconverted++;
+          }
+        }
+      }
+    }
+  };
+  walk(root);
+  return summary;
 }
 
 /** Why a run paused before a session: the programme's billed spend and the next session's estimate against the cap. */

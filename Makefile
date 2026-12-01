@@ -8,7 +8,7 @@ SHELL := bash
 PNPM ?= pnpm
 UV ?= uv
 
-.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens bench run h1-table h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli fixtures fault-workspace gitleaks-rules thesis results-register results-page engram dogfood-report verify-spec verify-policy perf-budget redteam
+.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens bench run spend h1-table h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli fixtures fault-workspace gitleaks-rules thesis results-register results-page engram dogfood-report verify-spec verify-policy perf-budget redteam
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -102,6 +102,9 @@ RUN_OUT ?= .engram/runs/$(basename $(notdir $(CONFIG)))
 run: ## replay a runner config as pi SDK sessions from its cassettes; a miss is an error: make run CONFIG=research/configs/rn1-gatemem-probe.json; MODEL=<provider/model> LIVE=1 runs it live into new cassettes under .engram/runs, REPLAY=1 replays those offline; COUNT=1 checks its data against the pin and counts its sessions, calling no model; each row is written as its session ends, and RESUME=1 continues the run already in the output folder (card RV1); a live run reruns a session a transient outage stopped, waiting up to about 12 minutes, before it stops and needs RESUME=1; a run stopped at its spend_ceiling_usd exits 3; SHARD=i/n runs the i-th of n blocks of its items into <out>-shard-<i>-of-<n>, the ceiling split n ways (the run can pass it by up to n sessions' cost), and MERGE=n (alone, or with MODEL= REPLAY=1 for a live run) joins the n shards into <out>, refusing a missing, unfinished, running or overlapping shard or another config (card RV6)
 	@[ -n "$(CONFIG)" ] || { echo "usage: make run CONFIG=<runner config>"; exit 2; }
 	node packages/runner/scripts/run.ts --config "$(CONFIG)" --out "$(RUN_OUT)$(if $(filter 1,$(LIVE) $(REPLAY)),-live)$(if $(filter 1,$(COUNT)),-count)" $(if $(filter 1,$(LIVE)),--live --model "$(MODEL)") $(if $(filter 1,$(REPLAY)),--replay --model "$(MODEL)") $(if $(filter 1,$(COUNT)),--count) $(if $(filter 1,$(RESUME)),--resume) $(if $(SHARD),--shard "$(SHARD)") $(if $(MERGE),--merge "$(MERGE)")
+
+spend: ## card X22: the programme's billed spend so far, every live run's ledger under the shared spend root (ENGRAM_SPEND_ROOT, or <home>/.engram/spend) summed by config, and what is left under ENGRAM_SPEND_CAP_USD when set; offline, no model called, nothing written; JSON=1 prints JSON
+	node packages/runner/scripts/spend.ts $(if $(filter 1,$(JSON)),--json)
 
 # The key from the blind UNREAD template's ids to H1's sessions; make h1-table writes it beside the template.
 READINGS_KEY ?= .engram/runs/h1-unread-key.json
