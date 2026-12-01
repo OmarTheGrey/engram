@@ -9,6 +9,8 @@
     "price": "input, output and cache_read, US dollars per million tokens, as listed at that endpoint",
     "source": "the file and date the price was read from",
     "ratio": "input, output and cache_read, each price over catalogue, rounded up to six decimals (the list entries keep the registered four); 0 where the price is 0; null when a price above 0 meets a catalogue price of 0, so the model does not run under a cap at that endpoint",
+    "catalogue_source": "optional, on a model pi-ai's catalogue does not list: the file its catalogue price is read from, packages/runner/src/model/custom-models.json (card PC2), whose cost.input, cost.output and cost.cacheRead it copies; a model whose catalogue has price tiers needs one ratio for all three parts",
+    "source_files": "an endpoint's source is research/configs/openrouter-prices.json (the list entry), research/configs/openrouter-endpoints.json, or a dated listing research/configs/openrouter-endpoints/<date>/<file>.json as served, followed by the date in parentheses",
     "note": "optional, on a model or an endpoint"
   },
   "models": {

@@ -114,6 +114,8 @@ export const RatiosFile = z.object({
           note: z.string().optional(),
         }),
       ),
+      /** Where the catalogue price was read when pi-ai's catalogue does not list the model (custom-models.json, card PC2). */
+      catalogue_source: z.string().min(1).optional(),
       note: z.string().optional(),
     }),
   ),
