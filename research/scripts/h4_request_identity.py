@@ -101,7 +101,10 @@ def compute(
     by_condition = {
         c: counts([r for r in rows if r["condition"] == c]) for c in sorted(run["conditions"])
     }
-    by_call = {str(n): counts([r for r in rows if r["call"] == n]) for n in sorted({r["call"] for r in rows})}
+    by_call = {
+        str(n): counts([r for r in rows if r["call"] == n])
+        for n in sorted({r["call"] for r in rows})
+    }
     canonical = "".join(json.dumps(r, sort_keys=True) + "\n" for r in rows)
     return {
         "name": config["name"],

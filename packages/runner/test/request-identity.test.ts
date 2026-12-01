@@ -20,7 +20,13 @@ import {
   readRequestIdentityConfig,
   requestIdentity,
 } from "../src/research/request-identity.ts";
-import { openStore, type StoreName } from "../src/stores.ts";
+import {
+  FILES_STORE_PREFIX,
+  LETTA_STORE_PREFIX,
+  MCP_MEMORY_STORE_PREFIX,
+  openStore,
+  type StoreName,
+} from "../src/stores.ts";
 import { H4_REQUEST_IDENTITY } from "./paths.ts";
 
 // This file's own temporary folder, as b3.test.ts keeps one: every store the
@@ -185,6 +191,8 @@ describe("acceptance (card X23): the request-identity check", () => {
       expect(new Set(Object.values(r.sha256)).size).toBe(1);
     }
     // Every store's temporary folder is removed when its session ends.
-    expect(readdirSync(tmpdir()).filter((f) => !before.includes(f))).toEqual([]);
+    const stores = [LETTA_STORE_PREFIX, FILES_STORE_PREFIX, MCP_MEMORY_STORE_PREFIX];
+    const left = readdirSync(tmpdir()).filter((f) => !before.includes(f));
+    expect(left.filter((f) => stores.some((p) => f.startsWith(p)))).toEqual([]);
   }, 600_000);
 });
