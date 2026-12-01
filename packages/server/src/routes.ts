@@ -43,6 +43,12 @@ export interface RouteContext<Req> {
    * only the time its validity windows are judged at.
    */
   now: () => string;
+  /**
+   * The actor the request's credential names, on a server with credentials
+   * (ADR 0042); undefined in process and under --insecure-loopback. Only
+   * GET /viewer reads it (card E8.8): the inspector acts as its key's actor.
+   */
+  credentialActor?: Actor;
 }
 
 export interface Route<Req = unknown> {
@@ -465,10 +471,13 @@ export const ROUTES: readonly Route[] = [
     id: "viewer",
     method: "get",
     path: "/viewer",
-    summary: "The viewer `engram serve --as` named, or null.",
+    summary:
+      "The viewer the inspector acts as: on a server with credentials the actor the request's credential names (card E8.8), else the one `engram serve --as` named, or null.",
     response: C.ViewerResponse,
     errors: [],
-    handler: async ({ workspace }) => ({ viewer: workspace.viewer }),
+    handler: async ({ workspace, credentialActor }) => ({
+      viewer: credentialActor ?? workspace.viewer,
+    }),
   }),
   route({
     id: "health",
