@@ -39,3 +39,7 @@ Supersedes: nothing. It extends decision D5 of ADR 0009 (what a read reveals) to
 - ADR 0004 (decision D4), ADR 0005, ADR 0009 (decision D5), ADR 0010, ADR 0027, ADR 0033.
 - `docs/tasks/E8.14.md`; `docs/tasks/absorb-plan.md`, pull request 30; `docs/research/absorb/12-frameworks.md`.
 - The review of card E8.14, findings E8.14-1 to E8.14-6.
+
+## Amendment (2026-12-01, the lead's answer to card ADRC): the kit refuses a credential that is not model-sourced
+
+Decision 6 of this ADR fixes a framework kit's source at `model`, "whatever it said". ADR 0042, decision 4, has a credentialed server ignore a sent source and use the credential's, so a kit given a user-sourced key wrote as `user` (`docs/decisions/consistency.md`, pair R3, finding F2). The lead answered on 2026-12-01, "Kit refuses non-model keys" (`docs/tasks/lead-decisions.md`, "The lead's answers, 2026-12-01"). Both decisions hold, and they meet so: on a server that answers for a credential, the kit asks who its credential makes it (`GET /api/v1/viewer`, as `engram mcp --server` does in `modelSourced`, card E8.8) and refuses to make any call when the credential's source is not `model`, or its actor is not the kit's; on a server under the loopback waiver the kit's own `model` is what the server believes. Neither ADR 0047's "Framework writes carry source `model`" nor ADR 0042's "a source sent in the request is ignored" changes. Card KITSRC builds the check (`docs/tasks/KITSRC.md`); until it merges, a kit must be given only a model-sourced key, as `packages/kit/README.md` says.
