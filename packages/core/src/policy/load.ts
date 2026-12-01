@@ -171,6 +171,10 @@ const NOT_ENFORCED_YET = {
 // lint/evidence.ts), loaded as written, "off" and absent alike.
 // `consent` is built too (card E9.12, policy/consent.ts); consentProblems
 // below reports an opt-out that could never cover a write.
+// `erasure.mode` is built (card E9.13, ADR 0051): `redact` and absent are
+// today's redaction; `shred` seals a person scope's content under its data
+// key and shreds the key at offboarding (crypto/sealed.ts, plane/offboard.ts),
+// and needs the plane's key provider.
 
 /** The blocks whose options are words, where YAML 1.1 may read a bare on or off as a boolean. */
 const OPTION_BLOCKS: readonly (readonly string[])[] = [

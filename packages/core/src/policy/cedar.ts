@@ -70,6 +70,14 @@
 //     promotion and retention sweeps. Plane.revalidate's events set an
 //     item's status, which the exported status rule judges, so a policy that
 //     sets it exports the same rules as one that does not, faithfully;
+//   - `erasure.mode` (card E9.13, ADR 0051): `redact` is today's erasure and
+//     exports as if absent. `shred` seals a person scope's content and, after
+//     an offboarding shreds the scope's key, has the plane refuse a write
+//     into it; like the plane's other refusals after the gate (an erasure in
+//     progress, an erased id), that depends on the log's state, not on the
+//     policy, and the export models none of them. The read and write rules
+//     are the same, so a policy setting it is exported with a header line
+//     naming it as not exported;
 //   - the lints (`lints`, `lints.model.evidence` of card L9 included): a
 //     lint decides no read or write, so the export is the same with or
 //     without them, and a policy turning quote grounding on is exported as
@@ -307,7 +315,8 @@ function refuseUntranslatable(policy: Policy): void {
       `policy ${policy.id} sets grants.expiry_cap on; the Cedar export does not translate it: its cap of 365 days and its first-write rule judge a write's grants grant by grant against the event's time, which the export does not model, outside its stated scope (ADR 0041, decision 5: agreement modulo grants); it is refused rather than flattened, as content guards and trust options are`,
     );
   // Card E2.14: an option nothing builds yet is refused as the loader refuses
-  // it; the card that builds one decides whether the export translates it.
+  // it; the card that builds one decides whether the export translates it
+  // (none is left since card E9.13; the check stays for the next).
   const unbuilt = notBuiltOptions(policy);
   if (unbuilt.length > 0)
     throw new CedarExportError(`policy ${policy.id}: ${unbuilt.map((o) => o.message).join("; ")}`);
@@ -553,6 +562,13 @@ export function exportCedar(policy: Policy): CedarExport {
       : [
           `// Not exported: the approval block's ${policy.approval.routes.length} route${policy.approval.routes.length === 1 ? "" : "s"} (card E2.19), which narrow who approves a promotion and when a request expires; the promotion gate is not exported, and the read and write rules below are the same without them.`,
         ]),
+    // Card E9.13: shred changes what is stored and refuses writes into a
+    // shredded scope after the gate, from the log's state; redact is absent.
+    ...(policy.erasure?.mode === "shred"
+      ? [
+          "// Not exported: erasure.mode shred (card E9.13, ADR 0051), which seals a person scope's content under its data key and, once an offboarding has shredded that key, has the plane refuse a write into the scope after the gate, from the log's state as it refuses one into a scope being erased; the read and write rules below are the same without it.",
+        ]
+      : []),
   ].join("\n");
   return {
     schema: SCHEMA,

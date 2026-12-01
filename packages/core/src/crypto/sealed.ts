@@ -37,13 +37,14 @@
 // Core draws no randomness and reads no clock: the seal is deterministic
 // (seal.ts), every time comes from the event, and keys come from the
 // injected provider.
+import { InvalidCallError } from "../actor.ts";
 import type { Db } from "../db/db.ts";
 import { lintHead, REDACTED } from "../log/redact.ts";
-import { type MemoryEvent, type MemoryItem, PersonScope } from "../schema.ts";
+import { type MemoryEvent, type MemoryItem, PersonScope, type Policy } from "../schema.ts";
 import {
+  type DataKey,
   DataKeyError,
   DataKeyShreddedError,
-  type DataKey,
   dataKeyState,
   ensureDataKey,
   type KeyProvider,
@@ -82,6 +83,30 @@ export function useSealing(db: Db, provider: KeyProvider, sealing: boolean): voi
 /** Whether `db` seals what it stores (useSealing with sealing on). */
 export function sealsOnWrite(db: Db): boolean {
   return sealers.get(db)?.seal === true;
+}
+
+/** Whether `policy` erases by crypto-shredding (card E9.13); absent is ADR 0010's redaction. */
+export const shredding = (policy: Pick<Policy, "erasure">): boolean =>
+  policy.erasure?.mode === "shred";
+
+/**
+ * Sets a plane's handle up for its policy (createPlane, and an offboarding
+ * called with bare deps): under shred, sealing
+ * with the plane's key provider, which shred requires (InvalidCallError
+ * without one, before anything is written); otherwise, with a provider, the
+ * handle only opens what an earlier shred sealed; with none, nothing.
+ */
+export function prepareSealing(deps: {
+  db: Db;
+  policy: Pick<Policy, "erasure">;
+  keyProvider?: KeyProvider;
+}): void {
+  const shred = shredding(deps.policy);
+  if (shred && !deps.keyProvider)
+    throw new InvalidCallError(
+      "erasure.mode shred needs a key provider (PlaneDeps.keyProvider, ADR 0051): a plane cannot seal a person scope's content without one",
+    );
+  if (deps.keyProvider) useSealing(deps.db, deps.keyProvider, shred);
 }
 
 /** The key provider `db` was given, if any. */
@@ -266,7 +291,10 @@ export function storedEvent(db: Db, event: MemoryEvent): MemoryEvent {
   let out = event;
   if (event.item && isPerson(event.item.scope)) {
     const key = ensureDataKey(db, s.provider, event.item.scope, event.ts);
-    out = { ...out, item: { ...event.item, content: sealedContent(key, event.item) } as MemoryItem };
+    out = {
+      ...out,
+      item: { ...event.item, content: sealedContent(key, event.item) } as MemoryItem,
+    };
   }
   if (event.op === "lint" && isPerson(event.scope_to) && typeof event.reason === "string") {
     const head = lintHead(event.reason) ?? "";

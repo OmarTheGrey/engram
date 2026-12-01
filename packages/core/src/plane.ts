@@ -16,6 +16,8 @@
 // not landed reject with NotImplementedYet, naming the card that implements them.
 import type { Actor } from "./actor.ts";
 import type { Adapter } from "./adapter.ts";
+import type { KeyProvider } from "./crypto/keys.ts";
+import { prepareSealing } from "./crypto/sealed.ts";
 import type { Db } from "./db/db.ts";
 import type { ReplayEvidence } from "./distill/validate.ts";
 import type { DistillMethod, Session } from "./distill.ts";
@@ -600,9 +602,20 @@ export interface PlaneDeps {
    * refused (`engram/promote/replay-split`).
    */
   distillTasks?: ReadonlyMap<string, string>;
+  /**
+   * The key provider of crypto-shredded erasure (card E9.13, ADR 0051): it
+   * holds the operator key that wraps each person scope's data key. Required
+   * when the policy sets `erasure.mode: shred` (createPlane refuses a shred
+   * policy without one); with another mode it only opens what an earlier
+   * shred sealed. Unset, nothing is sealed or opened: today's behaviour.
+   */
+  keyProvider?: KeyProvider;
 }
 
 export function createPlane(deps: PlaneDeps): Plane {
+  // Card E9.13: under erasure.mode shred the handle seals a person scope's
+  // content on write (crypto/sealed.ts); without a provider, shred refuses.
+  prepareSealing(deps);
   return {
     write: (actor, item, at) => gatedWrite(deps, actor, item, at),
     checkWrite: async (actor, item, at) => checkWrite(deps, actor, item, at),

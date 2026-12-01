@@ -28,10 +28,27 @@
 // check of the written scope and class runs (card E2.4, ADR 0025): so no
 // write sequence leaves a scope over a recency or utility budget, and a
 // manual rule's overage is asked about once per write that leaves it over.
+//
+// Under `erasure.mode: shred` (card E9.13, ADR 0051), a write the gate
+// allows into a person scope whose data key an offboarding shredded is
+// refused (engram/erasure/shredded): the scope stays empty until the person
+// is added again. The store write of a person scope's item is preceded by
+// making its data key, so a sealing store's wrapper finds it. Adoption
+// refuses a record whose content is sealed and does not open
+// (engram/adopt/sealed): erased content.
 import { z } from "zod";
 import { type Actor, checkCall } from "../actor.ts";
 import type { StoreRef } from "../adapter.ts";
 import { contentHash } from "../content-hash.ts";
+import { dataKeyState } from "../crypto/keys.ts";
+import {
+  ensureScopeKey,
+  parseEvent,
+  parseItem,
+  sealedContentText,
+  sealingProvider,
+  shredding,
+} from "../crypto/sealed.ts";
 import type { Db } from "../db/db.ts";
 import { appendEvent, erases } from "../events.ts";
 import { itemById, itemsByStoreRef } from "../items.ts";
@@ -70,6 +87,10 @@ import { budgetRefusal, enforceBudget } from "./retention.ts";
 export { checkCall, WRITE_CONFLICT_ID };
 /** The rule of a write refused because its id belongs to an item an offboarding erased (card E2.6). */
 export const WRITE_ERASED_ID = "engram/write/erased";
+/** The rule of a write refused under erasure.mode shred: its person scope's data key was shredded (card E9.13). */
+export const SHREDDED_SCOPE_ID = "engram/erasure/shredded";
+/** The rule of an adoption refused: the record's content is sealed and does not open (card E9.13). */
+export const ADOPT_SEALED_ID = "engram/adopt/sealed";
 
 type Kind = MemoryItem["provenance"]["kind"];
 
@@ -108,7 +129,7 @@ export function retiredContent(db: Db, scope: string): Map<string, string> {
   const live = new Set<string>();
   const retired: MemoryItem[] = [];
   for (const row of rows) {
-    const it = JSON.parse(String(row.body)) as MemoryItem;
+    const it = parseItem(db, row.body);
     if (it.scope !== scope) continue;
     if (it.status === "active") live.add(contentHash(it.content));
     if (it.status !== "retired") continue;
@@ -232,7 +253,7 @@ export function heldUntrusted(db: Db, id: string, seen: Set<string> = new Set())
     .all(id);
   const named = new Set<string>();
   for (const row of rows) {
-    const it = (JSON.parse(String(row.body)) as MemoryEvent).item;
+    const it = parseEvent(db, row.body).item;
     if (!it || it.id !== id) continue;
     if (UNTRUSTED_KINDS.has(it.provenance.kind)) return it.provenance.kind;
     for (const l of it.lineage) named.add(l);
@@ -479,6 +500,36 @@ function planeRefusal(
 }
 
 /**
+ * Why the plane refuses a write the gate allowed under crypto-shredding
+ * (card E9.13, ADR 0051), or null. A record adopted from a store whose
+ * content is still sealed (a sealing store's wrapper opens what it can, so
+ * this is a record under a shredded key, or one moved to another scope or
+ * id, where it does not open) is erased content (decision 8), on any handle
+ * that holds a key provider. Under shred, a write into a person scope whose
+ * data key was shredded is refused (decision 5): an offboarded person scope
+ * stays empty until the person is added again, which a later card builds.
+ * Neither applies without a provider and shred: today's behaviour.
+ */
+function shredRefusal(
+  deps: PlaneDeps,
+  item: MemoryItem,
+  adopting: boolean,
+): { reason: string; policy_id: string } | null {
+  if (adopting && sealingProvider(deps.db) && sealedContentText(item.content) !== null)
+    return {
+      reason: `the record of item ${item.id} holds sealed content that does not open in ${item.scope}: its data key was shredded, or the record was moved; adoption treats it as erased content (ADR 0051, decision 8)`,
+      policy_id: ADOPT_SEALED_ID,
+    };
+  if (!shredding(deps.policy) || scopeLevel(item.scope) !== "person") return null;
+  const key = dataKeyState(deps.db, item.scope);
+  if (key.state !== "shredded") return null;
+  return {
+    reason: `${item.scope} was offboarded and its data key (version ${key.version}) shredded: under erasure.mode shred an offboarded person scope stays empty until the person is added again (ADR 0051, decision 5)`,
+    policy_id: SHREDDED_SCOPE_ID,
+  };
+}
+
+/**
  * Why a new item under `id`, or naming `ancestor` in its lineage, is refused:
  * `gone` is the event that took the id out (commit.ts lastRemoval). It names
  * the scope the id lived in only to a member of it (finding N3), and the
@@ -586,6 +637,7 @@ function decideWrite(
     // Adoption keeps only grants the plane holds (adoptedItem), so it adds none.
     const refused =
       planeRefusal(deps.db, actor, item, existing, adopting) ??
+      shredRefusal(deps, item, adopting) ??
       (adopting ? null : heldUntrustedRefusal(deps.db, existing, item)) ??
       budgetRefusal(deps, actor, item, decision.status ?? item.status, at);
     if (refused) return { kind: "refused", item, ...refused, provenanceNote };
@@ -730,6 +782,9 @@ async function decideAndWrite(
     | { stale: string; policy_id: string }
     | { stored: MemoryItem; event: WriteResult["event"]; retention: WriteResult["retention"] };
   try {
+    // Under shred, the scope's data key exists before the store sees the
+    // item, so a sealing store seals it (card E9.13); nothing otherwise.
+    ensureScopeKey(db, toStore.scope, at);
     ref = await adapter.write(toStore);
     // Under the log's lock: the decision must still stand (commit.ts), the
     // ref must be recordable, and the budget check of the written scope and

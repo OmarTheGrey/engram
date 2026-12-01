@@ -44,6 +44,7 @@
 // other) gates it as a read and records the decision (AGENTS.md rules 2 and 3).
 import type { Adapter, StoreRef } from "./adapter.ts";
 import { strictContentHash } from "./content-hash.ts";
+import { parseItem } from "./crypto/sealed.ts";
 import type { Db } from "./db/db.ts";
 import { ERASURE_ID, keptInStore, LEFT_CONTENT_CLAUSE } from "./events.ts";
 import { itemById, itemsByStoreRef } from "./items.ts";
@@ -190,7 +191,7 @@ function context(db: Db, request: ResidueRequest): Context {
   }
   const survivingHashes = new Set<string>();
   for (const row of db.prepare("SELECT body FROM items").all()) {
-    const i = JSON.parse(String(row.body)) as MemoryItem;
+    const i = parseItem(db, row.body);
     if (i.scope === request.person) continue;
     survivingHashes.add(strictContentHash(i.content));
     survivingHashes.add(i.provenance.hash);

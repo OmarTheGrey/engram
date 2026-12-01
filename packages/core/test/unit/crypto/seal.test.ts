@@ -35,6 +35,7 @@ import { allEvents, currentItems, rebuild } from "../../../src/events.ts";
 import { keepChain } from "../../../src/log/chain.ts";
 import { REDACTED } from "../../../src/log/redact.ts";
 import { verifyChain } from "../../../src/log/verify.ts";
+import { SHREDDED_SCOPE_ID } from "../../../src/plane/write.ts";
 import {
   type Actor,
   createPlane,
@@ -45,7 +46,6 @@ import {
 } from "../../../src/plane.ts";
 import { exportCedar } from "../../../src/policy/cedar.ts";
 import { notBuiltOptions } from "../../../src/policy/options.ts";
-import { SHREDDED_SCOPE_ID } from "../../../src/plane/write.ts";
 import type { MemoryEvent, MemoryItem, Policy } from "../../../src/schema.ts";
 import { forEachBackend } from "../../db/backends.ts";
 import { fakeKeyProvider } from "../../fakes/key-provider.ts";
@@ -81,7 +81,9 @@ describe("the envelope (seal.ts, copied from remnic's cipher)", () => {
     expect(syntheticIv(KEY, bytes("x"), AAD).length).toBe(IV_LENGTH);
     // The associated data's length is hashed: moving a byte from it into the
     // plaintext changes the IV.
-    expect(syntheticIv(KEY, bytes("ab"), bytes("c")).equals(syntheticIv(KEY, bytes("b"), bytes("ca")))).toBe(false);
+    expect(
+      syntheticIv(KEY, bytes("ab"), bytes("c")).equals(syntheticIv(KEY, bytes("b"), bytes("ca"))),
+    ).toBe(false);
   });
 
   test("every tampered byte, another key or another associated data fails to open, with one error", () => {
@@ -135,14 +137,11 @@ function planeOn(db: Db, policy: Policy, adapter: Adapter = createFakeAdapter(),
 }
 
 const note = (n: number, content: MemoryItem["content"], over: Partial<MemoryItem> = {}) =>
-  item(n, { scope: ALICE, owner: ALICE, content, ...over });
+  item(n, { scope: ALICE, owner: ALICE, content, ...over } as Partial<MemoryItem>);
 
 /** Every stored body of the log's own tables, as text. */
 const storedText = (db: Db) =>
-  [
-    ...db.prepare("SELECT body FROM events").all(),
-    ...db.prepare("SELECT body FROM items").all(),
-  ]
+  [...db.prepare("SELECT body FROM events").all(), ...db.prepare("SELECT body FROM items").all()]
     .map((r) => String(r.body))
     .join("\n");
 
@@ -166,10 +165,11 @@ describe("sealed content (sealed.ts)", () => {
       ] as const) {
         const sealed = { ...it, content: sealedContent(key, it) } as MemoryItem;
         expect(JSON.stringify(sealed.content)).not.toContain(plain);
-        if (it.class === "procedural") expect(sealed.content).toEqual({
-          body: expect.stringMatching(/^engram:sealed:v1:1:/),
-          tools: [],
-        });
+        if (it.class === "procedural")
+          expect(sealed.content).toEqual({
+            body: expect.stringMatching(/^engram:sealed:v1:1:/),
+            tools: [],
+          });
         else expect(isSealed(sealed.content)).toBe(true);
         expect(openItem(db, sealed)).toEqual(it);
         // Moved to another id, it does not open.
@@ -177,7 +177,9 @@ describe("sealed content (sealed.ts)", () => {
           SealedContentError,
         );
       }
-      expect(contentAad(ALICE, id(1))).toEqual(bytes(`engram.content.v1\u0000${ALICE}\u0000${id(1)}`));
+      expect(contentAad(ALICE, id(1))).toEqual(
+        bytes(`engram.content.v1\u0000${ALICE}\u0000${id(1)}`),
+      );
     });
   });
 
@@ -217,9 +219,9 @@ describe("the policy option erasure.mode", () => {
   });
 
   test("a shred plane needs a key provider: createPlane refuses one without", () => {
-    expect(() => planeOn(openSqlite(":memory:"), shredPolicy(), createFakeAdapter(), false)).toThrow(
-      InvalidCallError,
-    );
+    expect(() =>
+      planeOn(openSqlite(":memory:"), shredPolicy(), createFakeAdapter(), false),
+    ).toThrow(InvalidCallError);
   });
 });
 
@@ -228,7 +230,11 @@ describe("the plane under erasure.mode shred", () => {
     test("a person scope's content is sealed in every stored body, and every reader gets the plaintext", async () => {
       const db = backend.open();
       const { plane } = planeOn(db, shredPolicy());
-      const w = await plane.write(alice, note(1, "Alice keeps her passport in the blue folder."), at(1));
+      const w = await plane.write(
+        alice,
+        note(1, "Alice keeps her passport in the blue folder."),
+        at(1),
+      );
       expect(w.event.decision).toBe("allow");
       expect(w.event.item?.content).toBe("Alice keeps her passport in the blue folder.");
       const team = await plane.write(
@@ -261,6 +267,7 @@ describe("the plane under erasure.mode shred", () => {
 
     test("offboarding shreds the key in the report's transaction and records it; a copy taken before no longer opens", async () => {
       const db = backend.open();
+      migrate(db);
       keepChain(db, seededKeeper(13));
       const { deps, plane } = planeOn(db, shredPolicy());
       await plane.write(alice, note(1, "Alice's door code is 4417."), at(1));
@@ -275,7 +282,9 @@ describe("the plane under erasure.mode shred", () => {
       expect(last.policy_id).toBe(OFFBOARD_REPORT_ID);
       expect(last.reason).toContain(`data key version 1 of ${ALICE} shredded`);
       expect(report.not_reached.join("\n")).toContain("operator key");
-      expect(report.not_reached.join("\n")).toContain(`the store ${deps.adapter.name} is not sealed`);
+      expect(report.not_reached.join("\n")).toContain(
+        `the store ${deps.adapter.name} is not sealed`,
+      );
       expect(dataKeyState(db, ALICE)).toEqual({
         state: "shredded",
         version: 1,
@@ -309,8 +318,13 @@ describe("the plane under erasure.mode shred", () => {
       await plane.write(alice, note(1, "Deploys freeze on Fridays."), at(1));
       const p = await plane.promote(reviewer, id(1), "team:core", at(2), { review: true });
       expect(p.event.decision).toBe("allow");
-      const row = db.prepare("SELECT body FROM items WHERE id = ?").get(id(1));
+      const target = p.event.item_id as string;
+      const row = db.prepare("SELECT body FROM items WHERE id = ?").get(target);
+      expect(JSON.parse(String(row?.body)).scope).toBe("team:core");
       expect(String(row?.body)).toContain("Deploys freeze on Fridays.");
+      // The person-scope version and its history stay sealed.
+      const source = db.prepare("SELECT body FROM items WHERE id = ?").get(id(1));
+      expect(String(source?.body)).not.toContain("Deploys freeze");
       const first = db
         .prepare("SELECT body FROM events WHERE item_id = ? AND op = 'write'")
         .get(id(1));

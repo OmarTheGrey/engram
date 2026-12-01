@@ -3,6 +3,7 @@
 // transaction; rebuild() recomputes it from the log alone, and the replay test
 // requires the two to agree; both go through applyEvent, the one projection
 // rule. Nothing here reads the clock: callers supply ids and timestamps.
+import { parseEvent, parseItem, storedEvent } from "./crypto/sealed.ts";
 import type { Db, Row } from "./db/db.ts";
 import { linkEvent } from "./log/chain.ts";
 import { type MemoryEvent, MemoryEvent as MemoryEventSchema, type MemoryItem } from "./schema.ts";
@@ -137,11 +138,13 @@ export function applyEvent(
   return before;
 }
 
+/** The projected item as stored: sealed where sealing is on (crypto/sealed.ts), never opened. */
 function storedItem(db: Db, id: string): MemoryItem | undefined {
   const row = db.prepare("SELECT body FROM items WHERE id = ?").get(id);
   return row ? (JSON.parse(String(row.body)) as MemoryItem) : undefined;
 }
 
+/** Projects `event` as stored, so the projection holds the stored (sealed) form too. */
 function project(db: Db, event: MemoryEvent): void {
   // checkConsistency guarantees an event carrying an item names it in item_id.
   if (!event.item_id) return;
@@ -184,12 +187,18 @@ function checkConsistency(input: EventInput): void {
   }
 }
 
-/** Validates the event, assigns the next dense seq, stores it and updates the projection. */
+/**
+ * Validates the event, assigns the next dense seq, stores it and updates the
+ * projection. On a handle that seals (card E9.13, crypto/sealed.ts), what is
+ * stored, projected and chained is the event with a person scope's content
+ * sealed; the event returned is the plaintext one.
+ */
 export function appendEvent(db: Db, input: EventInput): MemoryEvent {
   checkConsistency(input);
   return db.transaction(() => {
     const next = db.prepare("SELECT coalesce(max(seq) + 1, 0) AS seq FROM events").get();
     const event = MemoryEventSchema.parse({ ...input, seq: Number(next?.seq ?? 0) });
+    const stored = storedEvent(db, event);
     db.prepare(
       "INSERT INTO events (seq, id, op, item_id, actor, scope_from, scope_to, decision, body) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
     ).run(
@@ -201,20 +210,21 @@ export function appendEvent(db: Db, input: EventInput): MemoryEvent {
       event.scope_from,
       event.scope_to,
       event.decision,
-      JSON.stringify(event),
+      JSON.stringify(stored),
     );
-    project(db, event);
+    project(db, stored);
     // The hash chain (card E1.6, ADR 0038), in this transaction, when this
-    // handle keeps it; otherwise nothing.
-    linkEvent(db, event);
+    // handle keeps it; otherwise nothing. It commits to the stored form.
+    linkEvent(db, stored);
     return event;
   });
 }
 
-const parse = (rows: Row[]) => rows.map((r) => JSON.parse(String(r.body)) as MemoryEvent);
+/** Event rows parsed and opened (crypto/sealed.ts): what every reader of the log sees. */
+const parse = (db: Db, rows: Row[]) => rows.map((r) => parseEvent(db, r.body));
 
 export function allEvents(db: Db): MemoryEvent[] {
-  return parse(db.prepare("SELECT body FROM events ORDER BY seq").all());
+  return parse(db, db.prepare("SELECT body FROM events ORDER BY seq").all());
 }
 
 /**
@@ -222,7 +232,7 @@ export function allEvents(db: Db): MemoryEvent[] {
  * has not sent yet. `lastSeq` is where it starts: the log's head, or -1.
  */
 export function eventsAfter(db: Db, seq: number): MemoryEvent[] {
-  return parse(db.prepare("SELECT body FROM events WHERE seq > ? ORDER BY seq").all(seq));
+  return parse(db, db.prepare("SELECT body FROM events WHERE seq > ? ORDER BY seq").all(seq));
 }
 
 /** The seq of the log's last event, or -1 for an empty log. */
@@ -233,20 +243,24 @@ export function lastSeq(db: Db): number {
 
 /** The event with id `id`, or null; one indexed lookup, not a scan of the log. */
 export function eventById(db: Db, id: string): MemoryEvent | null {
-  return parse(db.prepare("SELECT body FROM events WHERE id = ?").all(id))[0] ?? null;
+  return parse(db, db.prepare("SELECT body FROM events WHERE id = ?").all(id))[0] ?? null;
 }
 
 export function eventsByItem(db: Db, itemId: string): MemoryEvent[] {
-  return parse(db.prepare("SELECT body FROM events WHERE item_id = ? ORDER BY seq").all(itemId));
+  return parse(
+    db,
+    db.prepare("SELECT body FROM events WHERE item_id = ? ORDER BY seq").all(itemId),
+  );
 }
 
 export function eventsByActor(db: Db, actor: string): MemoryEvent[] {
-  return parse(db.prepare("SELECT body FROM events WHERE actor = ? ORDER BY seq").all(actor));
+  return parse(db, db.prepare("SELECT body FROM events WHERE actor = ? ORDER BY seq").all(actor));
 }
 
 /** Events whose source or target scope is `scope`. */
 export function eventsByScope(db: Db, scope: string): MemoryEvent[] {
   return parse(
+    db,
     db
       .prepare("SELECT body FROM events WHERE scope_from = ? OR scope_to = ? ORDER BY seq")
       .all(scope, scope),
@@ -258,13 +272,14 @@ export function currentItems(db: Db): MemoryItem[] {
   return db
     .prepare("SELECT body FROM items ORDER BY id")
     .all()
-    .map((r) => JSON.parse(String(r.body)) as MemoryItem);
+    .map((r) => parseItem(db, r.body));
 }
 
-/** Recomputes the item projection from the event log alone. */
+/** Recomputes the item projection from the event log alone, from the events as stored. */
 export function rebuild(db: Db): void {
   db.transaction(() => {
     db.exec("DELETE FROM items");
-    for (const event of allEvents(db)) project(db, event);
+    for (const r of db.prepare("SELECT body FROM events ORDER BY seq").all())
+      project(db, JSON.parse(String(r.body)) as MemoryEvent);
   });
 }
