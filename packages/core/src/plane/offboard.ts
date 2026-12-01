@@ -889,6 +889,6 @@ export async function offboard(
   const checked = checkRequest(request);
   // Card E9.13: shred needs the key provider (InvalidCallError before
   // anything is touched), and the handle seals and opens with it.
-  prepareSealing(deps);
+  prepareSealing(deps, true);
   return inWriteQueue(deps.db, () => run(deps, actor, checked, at));
 }

@@ -438,3 +438,43 @@ describe("verification: a sealing handle stays sealing, its cache forgets, and t
     expect(allEvents(db)).toEqual([]);
   });
 });
+
+// The coordinator's finding after merging PC1: createPlane read a workspace's
+// lazy `db`, so a command that must not create a log made one.
+describe("createPlane leaves a lazily opened log alone when there is nothing to seal", () => {
+  const lazyDeps = (db: Db, policy: Policy, keyProvider?: KeyProvider) => {
+    let reads = 0;
+    let n = 0;
+    const deps = {
+      get db() {
+        reads++;
+        return db;
+      },
+      adapter: createFakeAdapter(),
+      policy,
+      newId: () => id(900_000 + ++n),
+      ...(keyProvider ? { keyProvider } : {}),
+    } as PlaneDeps;
+    return { deps, reads: () => reads };
+  };
+
+  test("a plane with no key provider and no shred never reads `db` at construction", () => {
+    const db = openSqlite(":memory:");
+    migrate(db);
+    const { deps, reads } = lazyDeps(db, testPolicy());
+    createPlane(deps);
+    expect(reads()).toBe(0);
+  });
+
+  test("an offboarding through such deps still refuses to erase a sealed scope without shredding", async () => {
+    const db = openSqlite(":memory:");
+    const { plane } = planeOn(db, shredPolicy());
+    await plane.write(alice, note(1, ALICE, "x"), at(1));
+    const { deps } = lazyDeps(db, testPolicy());
+    createPlane(deps);
+    await expect(offboard(deps, alice, { person: ALICE, roles: [] }, at(2))).rejects.toThrow(
+      /already seals/,
+    );
+    expect(dataKeyState(db, ALICE).state).toBe("live");
+  });
+});

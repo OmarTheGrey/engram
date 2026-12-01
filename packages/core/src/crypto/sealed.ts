@@ -130,12 +130,24 @@ export const shredding = (policy: Pick<Policy, "erasure">): boolean =>
  * without one, before anything is written); otherwise, with a provider, the
  * handle only opens what an earlier shred sealed; with none, nothing.
  */
-export function prepareSealing(deps: {
-  db: Db;
-  policy: Pick<Policy, "erasure">;
-  keyProvider?: KeyProvider;
-}): void {
+export function prepareSealing(
+  deps: {
+    db: Db;
+    policy: Pick<Policy, "erasure">;
+    keyProvider?: KeyProvider;
+  },
+  /** Read the handle even when nothing is to be sealed: offboard does, since it uses the log anyway. */
+  always = false,
+): void {
   const shred = shredding(deps.policy);
+  // Nothing to seal or open: the handle is not touched. A workspace's deps
+  // open their log on the first read of `db` (packages/server's opener), and
+  // a command that must not create a log (events, explain, export, policy,
+  // simulate) must not have one made by createPlane. A redacting plane with
+  // no provider on a handle that seals is still refused, by the offboarding
+  // that would erase without shredding (it reads the handle anyway).
+  const lazy = typeof Object.getOwnPropertyDescriptor(deps, "db")?.get === "function";
+  if (!shred && !deps.keyProvider && lazy && !always) return;
   if (shred && !deps.keyProvider)
     throw new InvalidCallError(
       "erasure.mode shred needs a key provider (PlaneDeps.keyProvider, ADR 0051): a plane cannot seal a person scope's content without one",
