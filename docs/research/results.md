@@ -503,7 +503,7 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-perf-budget.md`](../log/2026-11
 | a model's operations through the HTTP API agreeing with MCP | 5 | `parity.http (model).same` |
 | the suite passed | true | `suite_passed` |
 
-Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../log/2026-11-28-e8-16-measurement-leak-count-revised.md), [`docs/log/2026-12-01-e8-8-measurement-leakage-row-rerun.md`](../log/2026-12-01-e8-8-measurement-leakage-row-rerun.md), [`docs/log/2026-12-01-e8-8-measurement-leakage-row.md`](../log/2026-12-01-e8-8-measurement-leakage-row.md), [`docs/log/2026-12-01-rd2-measurement-leakage-row-merged.md`](../log/2026-12-01-rd2-measurement-leakage-row-merged.md).
+Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../log/2026-11-28-e8-16-measurement-leak-count-revised.md), [`docs/log/2026-12-01-e8-8-measurement-leakage-row-rerun.md`](../log/2026-12-01-e8-8-measurement-leakage-row-rerun.md), [`docs/log/2026-12-01-e8-8-measurement-leakage-row.md`](../log/2026-12-01-e8-8-measurement-leakage-row.md), [`docs/log/2026-12-01-rd2-measurement-leakage-refuse-vacuous.md`](../log/2026-12-01-rd2-measurement-leakage-refuse-vacuous.md).
 
 ### `research/results/h1-quint-trace-replay.json`
 
