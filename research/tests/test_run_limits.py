@@ -10,11 +10,14 @@ the ceiling is the table's high token counts (the `decided` reading, the
 lead's models) priced at pi-ai's catalogue (the coordinator's decision of
 2026-11-21, docs/log/2026-11-21-answers-decision-ceilings-in-ledger-dollars.md).
 
-The catalogue prices the ceilings were computed with are recorded here, and
-a test fails if pi-ai's catalogue changes them, since a ceiling computed at
-one price bounds another spend at another. Every figure is tied to its run or
-its model in the pre-registration, so a number typed there is checked
-against the committed table (AGENTS.md rule 9).
+The catalogue prices the ceilings were computed with, and each model's
+list-to-catalogue ratio, are typed once in research/configs/spend-ratios.json
+(card X22), which the runner reads to convert its ledger to billed dollars
+under the programme-wide spend cap; a test here fails if pi-ai's catalogue
+changes them, since a ceiling computed at one price bounds another spend at
+another, or if a ratio is not the list price over the catalogue's. Every
+figure is tied to its run or its model in the pre-registration, so a number
+typed there is checked against the committed table (AGENTS.md rule 9).
 """
 
 from __future__ import annotations
@@ -35,22 +38,20 @@ CATALOGUE = (
     REPO / "packages/runner/node_modules/@earendil-works/pi-ai/dist/providers/data/openrouter.json"
 )
 
-# pi-ai 1.3.0's catalogue price (input, output; dollars per million tokens)
-# for the lead's three models and the two judges, as the ceilings use it.
+# The ratio data the runner reads (card X22): per model, pi-ai 1.3.0's
+# catalogue price (input, output; dollars per million tokens), as the ceilings
+# use it, and the list price over it, input and output apart; null for a model
+# with no catalogue price, which has no ratio.
+SPEND_RATIOS = load_config(CONFIGS / "spend-ratios.json")["models"]
 PI_AI_PRICES = {
-    "openrouter/deepseek/deepseek-v4-pro-0813": (0.66, 1.98),
-    "openrouter/z-ai/glm-5.3-flash": (0.15, 0.5),
-    "openrouter/mistralai/mistral-large-4-0": (0.68, 2.09),
-    "openrouter/openai/gpt-4o": (2.5, 10.0),
-    "openrouter/openai/gpt-4o-2024-08-06": (2.5, 10.0),
+    model: (entry["catalogue"]["input"], entry["catalogue"]["output"])
+    for model, entry in SPEND_RATIOS.items()
+    if entry["catalogue"] is not None
 }
-# The cost table's list price over pi-ai's, input and output.
 RATIOS = {
-    "openrouter/deepseek/deepseek-v4-pro-0813": (2.0, 2.0),
-    "openrouter/z-ai/glm-5.3-flash": (0.266, 0.1568),
-    "openrouter/mistralai/mistral-large-4-0": (1.0294, 1.0048),
-    "openrouter/openai/gpt-4o": (1.0, 1.0),
-    "openrouter/openai/gpt-4o-2024-08-06": (1.0, 1.0),
+    model: (entry["ratio"]["input"], entry["ratio"]["output"])
+    for model, entry in SPEND_RATIOS.items()
+    if entry["ratio"] is not None
 }
 
 # Each experiment config of the runner, and the cost-table rows of its run.
@@ -66,6 +67,31 @@ SMOKE = ("smoke-h1-gatemem.json", "smoke-h1-mem-inv.json")
 def lead_models() -> dict[str, str]:
     option = TABLE["decided"]["item_1"]
     return {k: str(v) for k, v in TABLE["options"]["item_1"][option].items()}
+
+
+def registered_models() -> set[str]:
+    """The lead's three models and the judges of the registered experiment configs."""
+    judges = {
+        str(load_config(CONFIGS / name)["judge"]["model"])
+        for name in RUNS
+        if "judge" in load_config(CONFIGS / name)
+    }
+    return set(lead_models().values()) | judges
+
+
+def list_price(model: str) -> tuple[float, float]:
+    """A model's list price: the 2026-11-20 fetch, or the one its ratio entry names."""
+    listed = SPEND_RATIOS[model].get("list") or LIST_PRICES[model]
+    return (listed["input"], listed["output"])
+
+
+def expected_ratio(listed: float, catalogue: float) -> float | None:
+    """The ratio rule of spend-ratios.json: list over catalogue; 0 for a free model; none when the catalogue is free and the list is not."""
+    if listed == 0:
+        return 0.0
+    if catalogue == 0:
+        return None
+    return listed / catalogue
 
 
 def run_rows(prefixes: tuple[str, ...]) -> list[tuple[dict[str, Any], str]]:
@@ -91,6 +117,12 @@ def high(prefixes: tuple[str, ...], prices: dict[str, tuple[float, float]]) -> f
 
 
 def catalogue_entry(model: str) -> dict[str, Any]:
+    found = catalogue_entries(model)
+    assert len(found) == 1, f"{model}: {len(found)} catalogue entries"
+    return found[0]
+
+
+def catalogue_entries(model: str) -> list[dict[str, Any]]:
     data = json.loads(CATALOGUE.read_text(encoding="utf-8"))
     found: list[dict[str, Any]] = []
 
@@ -107,8 +139,7 @@ def catalogue_entry(model: str) -> dict[str, Any]:
                 walk(value)
 
     walk(data)
-    assert len(found) == 1, f"{model}: {len(found)} catalogue entries"
-    return found[0]
+    return found
 
 
 def prereg_line(pattern: str) -> re.Match[str]:
@@ -137,12 +168,10 @@ def test_the_turn_limit_is_8(name: str) -> None:
 
 
 def test_the_lead_models_and_judges_are_the_recorded_ones() -> None:
-    judges = {
-        str(load_config(CONFIGS / name)["judge"]["model"])
-        for name in RUNS
-        if "judge" in load_config(CONFIGS / name)
-    }
-    assert set(lead_models().values()) | judges == set(PI_AI_PRICES)
+    # Every registered model has a catalogue price and a ratio; the file may
+    # hold more, the pilots' models (card PC2), with or without a ratio.
+    assert registered_models() <= set(PI_AI_PRICES)
+    assert registered_models() <= set(RATIOS)
 
 
 @pytest.mark.parametrize("model", sorted(PI_AI_PRICES))
@@ -152,7 +181,43 @@ def test_pi_ais_catalogue_price_is_the_one_the_ceilings_use(model: str) -> None:
     assert not cost.get("tiers"), f"{model}: a tiered price changes what a call costs"
 
 
-@pytest.mark.parametrize("model", sorted(PI_AI_PRICES))
+@pytest.mark.parametrize("model", sorted(SPEND_RATIOS))
+def test_each_ratio_is_the_list_price_over_the_catalogue_price(model: str) -> None:
+    # The rule of spend-ratios.json, input and output apart (card X22).
+    listed = list_price(model)
+    if model not in PI_AI_PRICES:
+        # No catalogue price: pi-ai's catalogue has no entry for it, so it has
+        # no ratio; recording a ratio here is the step that lets it run under
+        # the cap, once the catalogue (or the definition it is called through)
+        # prices it.
+        assert not catalogue_entries(model), f"{model} is priced in pi-ai's catalogue: record it"
+        assert model not in RATIOS
+        return
+    expected = [expected_ratio(lp, cp) for lp, cp in zip(listed, PI_AI_PRICES[model], strict=True)]
+    if None in expected:
+        assert model not in RATIOS
+        return
+    assert RATIOS[model] == pytest.approx(expected, abs=5e-5)
+
+
+def test_the_ratio_rule_bills_a_free_model_at_0_and_refuses_a_free_catalogue_under_a_list_price() -> (
+    None
+):
+    assert expected_ratio(0.0, 0.0) == 0.0
+    assert expected_ratio(0.0, 0.5) == 0.0
+    assert expected_ratio(1.0, 0.0) is None
+    assert expected_ratio(1.32, 0.66) == 2.0
+
+
+def test_the_pilots_judge_is_recorded_with_its_list_price_and_no_ratio() -> None:
+    # The lead's answer of 2026-12-01: both judges of the pilots are gpt-6.1-terra,
+    # listed at 1 and 5 dollars per million; pi-ai 1.3.0's catalogue does not price it.
+    terra = "openrouter/openai/gpt-6.1-terra"
+    assert list_price(terra) == (1.0, 5.0)
+    assert terra not in RATIOS
+
+
+@pytest.mark.parametrize("model", sorted(registered_models()))
 def test_the_list_to_catalogue_ratio_is_recorded_and_registered(model: str) -> None:
     listed = LIST_PRICES[model]
     ratio = (listed["input"] / PI_AI_PRICES[model][0], listed["output"] / PI_AI_PRICES[model][1])
