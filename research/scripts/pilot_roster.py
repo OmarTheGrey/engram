@@ -51,6 +51,15 @@ def response_name(model_id: str) -> str:
     return model_id.replace("/", "_").replace(":", "_") + ".json"
 
 
+PARAMS_B = re.compile(r"-(\d+(?:\.\d+)?)B(?=-|$)")
+
+
+def total_parameters(model: dict[str, Any]) -> float | None:
+    """Billions of total parameters from the model list's hugging_face_id (rule.free)."""
+    match = PARAMS_B.search(model.get("hugging_face_id") or "")
+    return float(match.group(1)) if match else None
+
+
 def maker(model: str) -> str:
     """A model's maker: the author part of its id, `openrouter/` removed."""
     return model.removeprefix("openrouter/").split("/", 1)[0]
@@ -467,12 +476,20 @@ def select_free(
                     params=params,
                     cat=cat,
                     free=True,
-                ),
+                )
+                | {"total_parameters_b": total_parameters(m)},
             )
         )
 
-    def order(e: dict[str, Any]) -> tuple[float, int, str]:
-        return (e["price"]["input"] + e["price"]["output"], -e["context_length"], e["model"])
+    def order(e: dict[str, Any]) -> tuple[float, int, bool, float, str]:
+        size = e["total_parameters_b"]
+        return (
+            e["price"]["input"] + e["price"]["output"],
+            -e["context_length"],
+            size is None,
+            -(size or 0.0),
+            e["model"],
+        )
 
     seeded_pass = sorted((e for s, e in passing if s), key=order)
     unseeded_pass = sorted((e for s, e in passing if not s), key=order)

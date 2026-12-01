@@ -223,7 +223,12 @@ def test_at_most_keep_free_models_in_the_rule_order() -> None:
     makers = [pr.maker(e["model"]) for e in free]
     assert len(set(makers)) == len(makers), "one free model per maker (the lead's answer)"
     keys = [
-        (e["price"]["input"] + e["price"]["output"], -e["context_length"], e["model"])
+        (
+            e["price"]["input"] + e["price"]["output"],
+            -e["context_length"],
+            -(e["total_parameters_b"] or 0.0),
+            e["model"],
+        )
         for e in free
         if e["seed"]
     ]
@@ -324,6 +329,22 @@ def test_the_free_rule_keeps_one_model_per_maker() -> None:
     ]
     assert "openrouter/a/m3:free" in out["summary"]["free_passing_not_kept"]
     assert out["summary"]["free_makers_passing_seeded"] == 3
+
+
+def test_a_context_tie_goes_to_the_model_with_more_total_parameters() -> None:
+    # a/big and a/small share a maker and a context; the id order alone would keep a/big
+    # only by chance, so the ids are chosen to put the smaller model first.
+    models, endpoints, catalogue = synthetic(["a/a-small:free", "b/x:free", "a/b-big:free"], [])
+    sizes = {"a/a-small:free": "org/m-26B-A4B-it", "a/b-big:free": "org/m-31B-it"}
+    for m in models:
+        if m["id"] in sizes:
+            m["hugging_face_id"] = sizes[m["id"]]
+    out = pr.select_free(CONFIG["rule"], models, endpoints, catalogue, R6, "2026-12-01")
+    kept = [e["model"] for e in out["roster"]]
+    assert "openrouter/a/b-big:free" in kept and "openrouter/a/a-small:free" not in kept
+    assert pr.total_parameters({"hugging_face_id": "google/gemma-4-26B-A4B-it"}) == 26.0
+    assert pr.total_parameters({"hugging_face_id": "google/gemma-4-31B-it"}) == 31.0
+    assert pr.total_parameters({"hugging_face_id": None}) is None
 
 
 def test_the_free_rule_admits_unseeded_only_below_two_seeded_makers_and_labels_them() -> None:
