@@ -16,11 +16,31 @@
   "cross": [{ "suite": "packages/core/policies/tests/medium.yaml", "policy": "strict" }],
   "pairs": [
     { "name": "strict within medium", "candidate": "strict", "ceiling": "medium", "within": true },
-    { "name": "medium within permissive", "candidate": "medium", "ceiling": "permissive", "within": true },
-    { "name": "strict within permissive", "candidate": "strict", "ceiling": "permissive", "within": true },
+    {
+      "name": "medium within permissive",
+      "candidate": "medium",
+      "ceiling": "permissive",
+      "within": true
+    },
+    {
+      "name": "strict within permissive",
+      "candidate": "strict",
+      "ceiling": "permissive",
+      "within": true
+    },
     { "name": "medium within strict", "candidate": "medium", "ceiling": "strict", "within": false },
-    { "name": "permissive within medium", "candidate": "permissive", "ceiling": "medium", "within": false },
-    { "name": "permissive within strict", "candidate": "permissive", "ceiling": "strict", "within": false },
+    {
+      "name": "permissive within medium",
+      "candidate": "permissive",
+      "ceiling": "medium",
+      "within": false
+    },
+    {
+      "name": "permissive within strict",
+      "candidate": "permissive",
+      "ceiling": "strict",
+      "within": false
+    },
     {
       "name": "medium-trust within medium",
       "candidate": "packages/core/policies/medium-trust.yaml",

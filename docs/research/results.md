@@ -16,9 +16,9 @@ H1's live runs, the first that can decide a hypothesis, are scheduled for 1 to 8
 | cost estimate | 4 | dollars and calls estimated from token counts and prices; no model called |
 | power computation | 2 | a simulation of the registered test that sets or checks a sample size |
 | engineering check | 5 | a check of a component's behaviour or speed that decides no hypothesis |
-| proof of concept | 10 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
+| proof of concept | 11 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
 
-35 results in all, one per MANIFEST row.
+36 results in all, one per MANIFEST row.
 
 ## What each hypothesis still needs
 
@@ -674,3 +674,21 @@ Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../
 | decides a hypothesis | false | `decides` |
 
 Recorded by [`docs/log/2026-11-28-x19-measurement-erasure-residue-review.md`](../log/2026-11-28-x19-measurement-erasure-residue-review.md).
+
+### `research/results/h1-policy-cases.json`
+
+- **Question.** Do the starter suites of the three presets and the two profiles pass under the policies they document, and does the ceiling check order the bundled policies as their stances say: strict within medium within permissive, and medium-trust against medium?
+- **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
+- **Serves.** no hypothesis; no pre-registration section. Card E2.20, by engram policy test and engram policy diff on the bundled policies, at the decision level: no model, log or store. The file is under `h1-` for the results glob only.
+- **Made by.** `research/scripts/policy_cases.py` from `research/configs/policy-cases.json`, MANIFEST commit `7835d1b3`, sha256 `3e337e15ed0524a2bc55f47e97eeda1410eb4e1636f3eb6c6b299092f8d9dd39`.
+
+| value | reads | key path |
+|---|---|---|
+| suites passing | 5 | `totals.suites_passing` |
+| cases | 109 | `totals.cases` |
+| cases passed | 109 | `totals.cases_passed` |
+| diff pairs | 10 | `totals.pairs` |
+| pairs within their ceiling | 5 | `totals.pairs_within` |
+| pairs as expected | 10 | `totals.pairs_as_expected` |
+
+Recorded by [`docs/log/2026-12-01-e2-20-measurement-policy-cases.md`](../log/2026-12-01-e2-20-measurement-policy-cases.md).
