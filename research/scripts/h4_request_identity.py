@@ -40,6 +40,10 @@ from scripts.results_io import REPO, load_config, run_node, write_result
 CONFIG = REPO / "research" / "configs" / "h4-request-identity.json"
 ENTRY = "packages/runner/scripts/request-identity.ts"
 CHECK = "packages/runner/src/research/request-identity.ts"
+# The conditions whose memory_read lists the store (the runner's CONDITION_TABLE,
+# memory "store"): the only requests a store's read-back can reach. C5 reads the
+# plane's projection and never lists the store.
+STORE_READ_CONDITIONS = ("C2", "C3", "C4")
 HASH = (
     "core's requestHash (sha256 of canonical JSON) over the ModelRequest "
     "packages/runner/src/model/cassette.ts's transcriptRequest builds from the transcript "
@@ -79,11 +83,15 @@ def compute(
     if outcome["calls"]["new"] != 0:
         raise ValueError("a run recorded calls; a result replays its cassettes")
     rows = list(outcome["rows"])
+    sessions = len(run["items"]) * len(run["conditions"]) * len(run["seeds"])
+    # A floor: every session makes at least one call, and none is compared on an
+    # empty outcome (a runner that stopped routing calls through the cache).
+    if len(rows) < sessions or outcome["calls"]["cached"] == 0:
+        raise ValueError(f"{len(rows)} calls compared for {sessions} sessions per store")
     if not outcome["identical"] or any(not r["agree"] for r in rows):
         raise ValueError(
             f"requests differ between stores: {json.dumps(outcome['first_difference'])}"
         )
-    sessions = len(run["items"]) * len(run["conditions"]) * len(run["seeds"])
     if outcome["sessions"] != sessions * len(stores):
         raise ValueError(f"{outcome['sessions']} sessions, not {sessions * len(stores)}")
     if outcome["calls"]["cached"] != len(rows) * len(stores):
@@ -105,6 +113,17 @@ def compute(
     by_call = {
         str(n): counts([r for r in rows if r["call"] == n])
         for n in sorted({r["call"] for r in rows})
+    }
+    dependent = [
+        r for r in rows if r["condition"] in STORE_READ_CONDITIONS and r["reads"] is not None
+    ]
+    if not dependent:
+        raise ValueError("no request carries a store's read-back: the check could not fail")
+    store_dependent = {
+        "conditions": list(STORE_READ_CONDITIONS),
+        "calls": len(dependent),
+        "agree": sum(1 for r in dependent if r["agree"]),
+        "distinct_read_results": len({r["reads"] for r in dependent}),
     }
     canonical = "".join(json.dumps(r, sort_keys=True) + "\n" for r in rows)
     return {
@@ -135,6 +154,8 @@ def compute(
             "cassette_hits": outcome["calls"]["cached"],
             "new_calls": outcome["calls"]["new"],
         },
+        "store_dependent": store_dependent,
+        "by_construction": len(rows) - len(dependent),
         "identical": bool(outcome["identical"]),
         "first_difference": outcome["first_difference"],
         "by_condition": by_condition,

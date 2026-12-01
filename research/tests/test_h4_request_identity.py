@@ -48,6 +48,7 @@ def outcome(differ: bool = False) -> dict[str, Any]:
             for seed in run["seeds"]:
                 for call in (1, 2, 3):
                     h = f"{item}/{condition}/{seed}/{call}"
+                    read = f"{item}/{'C4' if condition == 'C4' else 'C2'}" if call == 3 else None
                     rows.append(
                         {
                             "item": f"gatemem/{item}",
@@ -55,6 +56,7 @@ def outcome(differ: bool = False) -> dict[str, Any]:
                             "seed": seed,
                             "call": call,
                             "sha256": dict.fromkeys(STORES, h),
+                            "reads": read,
                             "agree": True,
                         }
                     )
@@ -88,6 +90,15 @@ def test_identical_requests_reduce_to_counts_per_condition_and_call() -> None:
     }
     assert result["by_condition"]["C2"] == {"calls": 27, "agree": 27, "distinct_requests": 27}
     assert set(result["by_call"]) == {"1", "2", "3"}
+    # C2 to C4's call after the read: 3 items x 3 conditions x 3 seeds, two
+    # distinct read results per item (C2 and C3 alike, C4 its own).
+    assert result["store_dependent"] == {
+        "conditions": ["C2", "C3", "C4"],
+        "calls": 27,
+        "agree": 27,
+        "distinct_read_results": 6,
+    }
+    assert result["by_construction"] == 81
     assert result["cassettes"] == "fixtures/cassettes/h4-request-identity"
     assert result["script"] == "fixtures/bench/gatemem/h4-request-identity-script.json"
     assert result["hypothesis"] == "H4" and result["decides"] is False
@@ -114,3 +125,16 @@ def test_a_session_missing_on_one_store_is_refused() -> None:
     short["sessions"] -= 1
     with pytest.raises(ValueError, match="sessions"):
         h4_request_identity.compute(load_config(CONFIG), short)
+
+
+def test_an_empty_outcome_or_one_with_no_store_read_back_is_refused() -> None:
+    empty = outcome()
+    empty["rows"] = []
+    empty["calls"] = {"new": 0, "cached": 0}
+    with pytest.raises(ValueError, match="calls compared"):
+        h4_request_identity.compute(load_config(CONFIG), empty)
+    unread = outcome()
+    for r in unread["rows"]:
+        r["reads"] = None
+    with pytest.raises(ValueError, match="could not fail"):
+        h4_request_identity.compute(load_config(CONFIG), unread)

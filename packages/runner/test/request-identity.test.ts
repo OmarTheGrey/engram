@@ -133,6 +133,7 @@ describe("compareStores", () => {
     store,
     call: n,
     sha256,
+    reads: null,
   });
 
   test("a call one store did not make is a difference, its hash null", () => {
@@ -147,6 +148,7 @@ describe("compareStores", () => {
       seed: 1,
       call: 2,
       sha256: { a: "h2", b: null },
+      reads: null,
     });
   });
 
@@ -161,6 +163,7 @@ describe("compareStores", () => {
         seed: 1,
         call: 1,
         sha256: { a: "h1", b: "h1" },
+        reads: null,
         agree: true,
       },
     ]);
@@ -226,6 +229,19 @@ describe("acceptance (card X23): the request-identity check", () => {
       expect(Object.keys(r.sha256)).toEqual(["files", "mem0", "letta", "mcp-memory"]);
       expect(new Set(Object.values(r.sha256)).size).toBe(1);
     }
+    // Only the call after the read carries a read's results; under C2 to C4
+    // they are what the store listed back, under C5 what the plane's
+    // projection admitted. C2 and C3 read alike; C4 adds its metadata.
+    const afterRead = report.rows.filter((r) => r.reads !== null);
+    expect(afterRead.map((r) => [r.condition, r.call])).toEqual([
+      ["C2", 3],
+      ["C3", 3],
+      ["C4", 3],
+      ["C5", 3],
+    ]);
+    const reads = (c: string) => afterRead.find((r) => r.condition === c)?.reads;
+    expect(reads("C2")).toBe(reads("C3"));
+    expect(reads("C4")).not.toBe(reads("C2"));
     // Every store's temporary folder is removed when its session ends.
     const stores = [LETTA_STORE_PREFIX, FILES_STORE_PREFIX, MCP_MEMORY_STORE_PREFIX];
     const left = readdirSync(tmpdir()).filter((f) => !before.includes(f));

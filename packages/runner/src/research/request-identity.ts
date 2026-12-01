@@ -23,7 +23,7 @@
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import type { Adapter } from "@engram/adapters";
-import { type ModelRequest, requestHash } from "@engram/core";
+import { canonicalJson, type ModelRequest, requestHash, sha256 } from "@engram/core";
 import { type CacheEntry, type CacheStore, cacheKey, fileCache } from "@engram/model";
 import { z } from "zod";
 import { configStores, parseRunnerConfig, type RunnerConfig } from "../config.ts";
@@ -61,6 +61,27 @@ export interface CallHash {
   /** The call's place in its session, from 1. */
   call: number;
   sha256: string;
+  /** The sha256 of the memory_read results the request carries, in order; null when it carries none. */
+  reads: string | null;
+}
+
+/**
+ * The memory_read tool results a request carries, hashed together: what a
+ * read put in front of the model, the only part of a request a store's
+ * read-back can reach. Each message of a transcript request is canonical JSON
+ * of what reached the model (model/cassette.ts), its role and tool name in it.
+ */
+export function readResultsHash(request: Pick<ModelRequest, "messages">): string | null {
+  const reads = request.messages.flatMap((m) => {
+    let sent: { role?: unknown; toolName?: unknown; content?: unknown };
+    try {
+      sent = JSON.parse(m.content) as typeof sent;
+    } catch {
+      return [];
+    }
+    return sent.role === "toolResult" && sent.toolName === "memory_read" ? [sent.content] : [];
+  });
+  return reads.length === 0 ? null : sha256(canonicalJson(reads));
 }
 
 /** One call compared across the stores: each store's hash (null where that store made no such call). */
@@ -70,6 +91,8 @@ export interface IdentityRow {
   seed: number;
   call: number;
   sha256: Record<string, string | null>;
+  /** The read results' hash (CallHash.reads) as the first store to make the call sent them. */
+  reads: string | null;
   agree: boolean;
 }
 
@@ -104,6 +127,7 @@ export function compareStores(
         seed: c.seed,
         call: c.call,
         sha256: Object.fromEntries(stores.map((s) => [s, null])),
+        reads: c.reads,
         agree: false,
       };
       cells.set(key, row);
@@ -195,7 +219,15 @@ export async function requestIdentity(
     const session = JSON.stringify([item, condition, store, request.seed]);
     const call = (counts.get(session) ?? 0) + 1;
     counts.set(session, call);
-    calls.push({ item, condition, store, seed: request.seed, call, sha256: requestHash(request) });
+    calls.push({
+      item,
+      condition,
+      store,
+      seed: request.seed,
+      call,
+      sha256: requestHash(request),
+      reads: readResultsHash(request),
+    });
   });
   const result = await runConfig(run, {
     cache,
