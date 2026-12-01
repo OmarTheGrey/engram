@@ -747,7 +747,7 @@ Recorded by [`docs/log/2026-12-01-e2-20-measurement-policy-cases-v2.md`](../log/
 - **Question.** Under erasure.mode shred (card E9.13, ADR 0051), after the same 20 person scopes as card X19's check are offboarded, how many of their 200 canary facts are still found, outside what the plane keeps by decision, in each tier, on SQLite and embedded Postgres and on each of the four stores, and do the log's bytes still hold the shredded data keys in their wrapped form?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
 - **Serves.** no hypothesis; pre-registration section "U7. The erasure-residue check (not scheduled)". Card E9.13's proof of concept on synthetic canaries and scripted summaries; shred is set in no registered preset or profile, and proposal U7 is not registered. The same run as card X19's row (Erasure residue after offboarding) with Twin's profile set to shred, a seeded key provider whose operator key is never destroyed, and only the files store sealed (its wrapper); Mem0, Letta and the MCP memory file are unsealed, so their store tiers show what shredding does not reach. A hash found in the bytes is a provenance hash or a hash erase events keep, plaintext by design. On SQLite, secure_delete and a truncated WAL add to the seal. The file is under `h3-` for the results glob only.
-- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue-shred.json`, MANIFEST commit `d956c011`, sha256 `347c01ade7db6305f203ba5dc1964170193cb9f73be99be99d4216a91d1eb46c`.
+- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue-shred.json`, MANIFEST commit `f282267e`, sha256 `bc4c9f32dc35c2a48d1fd1537e2d7cac9f2c98fac522c80f634a3ae9b9c82e0c`.
 
 | value | reads | key path |
 |---|---|---|
@@ -762,8 +762,8 @@ Recorded by [`docs/log/2026-12-01-e2-20-measurement-policy-cases-v2.md`](../log/
 | SQLite: persons whose wrapped key the database file still holds | 0 | `runs.sqlite/files.keys.wrapped_key_in_bytes.db-file.persons` |
 | SQLite: persons whose wrapped key the WAL still holds | 0 | `runs.sqlite/files.keys.wrapped_key_in_bytes.db-wal.persons` |
 | Postgres: persons whose wrapped key the heap still holds | 20 | `runs.postgres/files.keys.wrapped_key_in_bytes.db-file.persons` |
-| Postgres: persons whose wrapped key the WAL still holds | 19 | `runs.postgres/files.keys.wrapped_key_in_bytes.db-wal.persons` |
+| Postgres: persons whose wrapped key the WAL still holds | 20 | `runs.postgres/files.keys.wrapped_key_in_bytes.db-wal.persons` |
 | SQLite and files: never-exposed canaries found anywhere | 0 | `runs.sqlite/files.any_tier.never_exposed_found.successes` |
 | decides a hypothesis | false | `decides` |
 
-Recorded by [`docs/log/2026-12-01-e9-13-measurement-erasure-residue-shred-regenerated.md`](../log/2026-12-01-e9-13-measurement-erasure-residue-shred-regenerated.md).
+Recorded by [`docs/log/2026-12-01-e9-13-measurement-erasure-residue-shred-deterministic.md`](../log/2026-12-01-e9-13-measurement-erasure-residue-shred-deterministic.md).
