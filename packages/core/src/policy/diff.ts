@@ -45,8 +45,10 @@
 // Taken as an idea (ADR 0037, mode idea): `opa test` and Cerbos (see
 // cases.ts) for policy checks run as data. Pure: no I/O.
 import { z } from "zod";
+import { driftSettings } from "../distill/drift.ts";
 import { canonicalJson } from "../model.ts";
 import { JsonValue, type Policy, type ScopeLevel } from "../schema.ts";
+import { routeFor } from "./promotion.ts";
 
 type Json = z.infer<typeof JsonValue>;
 
@@ -174,11 +176,12 @@ const on = (v: string | undefined) => v === "on";
 const ALL_KINDS = ["user", "document", "tool", "model", "import", "compaction", "external"];
 const CLASS_COUNT = 3;
 
-/** Does `rule` admit some write of `cls`: it exists, lists a source, and does not forbid the class? */
-const admitsClass = (rule: Policy["write"][number] | undefined, cls: string) =>
-  rule !== undefined &&
-  rule.allowed_sources.length > 0 &&
-  !rule.forbidden_classes.includes(cls as never);
+/** Rows by key, the first of a key kept, as the evaluator's `find` takes the first. */
+function firstBy<T>(rows: readonly T[], key: (r: T) => string): Map<string, T> {
+  const out = new Map<string, T>();
+  for (const r of rows) if (!out.has(key(r))) out.set(key(r), r);
+  return out;
+}
 
 /** Where `candidate` allows more than `ceiling`, in a fixed order of dimensions; empty when within. */
 export function ceilingWidenings(candidate: Policy, ceiling: Policy): Widening[] {
@@ -190,8 +193,8 @@ export function ceilingWidenings(candidate: Policy, ceiling: Policy): Widening[]
       ...(cand === undefined ? {} : { candidate: JSON.parse(JSON.stringify(cand)) as Json }),
       reason,
     });
-  const ceilWrite = new Map(ceiling.write.map((r) => [r.scope, r]));
-  const candWrite = new Map(candidate.write.map((r) => [r.scope, r]));
+  const ceilWrite = firstBy(ceiling.write, (r) => r.scope);
+  const candWrite = firstBy(candidate.write, (r) => r.scope);
   const LEVELS: ScopeLevel[] = ["person", "role", "team", "org"];
 
   // The write gate.
@@ -243,7 +246,9 @@ export function ceilingWidenings(candidate: Policy, ceiling: Policy): Widening[]
   }
 
   // The read filter.
-  const ceilRows = new Map(ceiling.read.matrix.map((r) => [r.reader, r.may_read]));
+  const ceilRows = new Map(
+    [...firstBy(ceiling.read.matrix, (r) => r.reader)].map(([k, r]) => [k, r.may_read]),
+  );
   for (const row of [...candidate.read.matrix].sort(
     (a, b) => LEVELS.indexOf(a.reader) - LEVELS.indexOf(b.reader),
   )) {
@@ -276,18 +281,24 @@ export function ceilingWidenings(candidate: Policy, ceiling: Policy): Widening[]
       "the candidate admits reads through grants; the ceiling honours none",
     );
 
-  // Retention: what stays readable, and how much.
-  const candRet = new Map(candidate.retention.map((r) => [`${r.scope}/${r.class}`, r]));
-  for (const k of ceiling.retention) {
+  // Retention: what a sweep leaves active, so readable (review E2.20-3, -7,
+  // -8). A ttl bounds every item, held or new: the candidate's is no longer.
+  // Where the ceiling's rule evicts (a budget, recency or utility), the sweep
+  // keeps the first items of one order and evicts the rest, so the candidate
+  // keeps no item the ceiling evicts only when it evicts in the same order
+  // (same eviction), over the same items (same ttl, which decides which items
+  // still count), from the same victims (same protect_trusted), down to no
+  // more items (budget no larger). Compared whatever the write rule admits:
+  // a forbidden class still has the items written before the policy changed.
+  const candRet = firstBy(candidate.retention, (r) => `${r.scope}/${r.class}`);
+  const evicts = (r: Policy["retention"][number] | undefined) =>
+    r !== undefined && r.budget !== null && r.eviction !== "manual";
+  for (const k of firstBy(ceiling.retention, (r) => `${r.scope}/${r.class}`).values()) {
     const key = `${k.scope}/${k.class}`;
     const c = candRet.get(key);
     const path = `retention.${key}`;
-    // A budget bounds what writes bring in, so it matters only where the
-    // candidate's gate admits the class; a ttl bounds every read of an item
-    // already held, so it always does.
-    const writable = admitsClass(candWrite.get(k.scope), k.class);
     if (c === undefined) {
-      if (k.ttl !== null || (k.budget !== null && writable))
+      if (k.ttl !== null || evicts(k))
         widen(
           path,
           k,
@@ -303,7 +314,24 @@ export function ceilingWidenings(candidate: Policy, ceiling: Policy): Widening[]
         c.ttl,
         `the candidate keeps ${k.class} items in ${k.scope} scope readable ${c.ttl === null ? "with no ttl" : `for ${c.ttl} s`}, past the ceiling's ${k.ttl} s`,
       );
-    if (writable && k.budget !== null && (c.budget === null || c.budget > k.budget))
+    else if (evicts(k) && c.ttl !== k.ttl)
+      widen(
+        `${path}.ttl`,
+        k.ttl,
+        c.ttl,
+        `a different ttl beside the ceiling's ${k.eviction} budget changes which ${k.class} items count toward it, so a sweep may keep one the ceiling evicts`,
+      );
+    if (!evicts(k)) continue;
+    if (c.eviction !== k.eviction)
+      widen(
+        `${path}.eviction`,
+        k.eviction,
+        c.eviction,
+        c.eviction === "manual"
+          ? `the candidate evicts nothing over the ${k.class} budget in ${k.scope} scope (manual asks); the ceiling evicts by ${k.eviction}`
+          : `the candidate evicts ${k.class} items in ${k.scope} scope by ${c.eviction}, so it may keep one the ceiling's ${k.eviction} order evicts`,
+      );
+    if (c.budget === null || c.budget > (k.budget as number))
       widen(
         `${path}.budget`,
         k.budget,
@@ -311,6 +339,22 @@ export function ceilingWidenings(candidate: Policy, ceiling: Policy): Widening[]
         `the candidate keeps ${c.budget === null ? "unbounded" : c.budget} active ${k.class} items in ${k.scope} scope, past the ceiling's ${k.budget}`,
       );
   }
+  // protect_trusted turned on keeps the more trusted part of a budget
+  // overage active (PROTECTED_ID), where the ceiling's sweep evicts it.
+  const evicting = [...firstBy(ceiling.retention, (r) => `${r.scope}/${r.class}`).values()].filter(
+    evicts,
+  );
+  if (
+    !on(ceiling.trust?.protect_trusted) &&
+    on(candidate.trust?.protect_trusted) &&
+    evicting.length > 0
+  )
+    widen(
+      "trust.protect_trusted",
+      ceiling.trust?.protect_trusted,
+      "on",
+      `the candidate's sweep keeps a more trusted item over a budget the ceiling's sweep evicts (${evicting.map((r) => `${r.scope}/${r.class}`).join(", ")})`,
+    );
 
   // Promotion.
   const cp = candidate.promotion;
@@ -331,12 +375,17 @@ export function ceilingWidenings(candidate: Policy, ceiling: Policy): Widening[]
     );
   const { replay_k: ck, replay_n: cn } = cp.procedural;
   const { replay_k: kk, replay_n: kn } = kp.procedural;
-  if (ck < kk || ck * kn < kk * cn)
+  // validationMeets needs at least replay_k passes, at least replay_n runs and
+  // the rate; a replay runs exactly replay_n tasks (sizeProblem), so any other
+  // replay_n admits a replay the ceiling refuses (review E2.20-1).
+  if (ck < kk || cn !== kn || ck * kn < kk * cn)
     widen(
       "promotion.procedural",
       kp.procedural,
       cp.procedural,
-      `the candidate admits a procedure at ${ck} of ${cn} replays, below the ceiling's ${kk} of ${kn}`,
+      cn !== kn
+        ? `the candidate admits a procedure on a replay of ${cn} held-out tasks; the ceiling's replay runs exactly ${kn}`
+        : `the candidate admits a procedure at ${ck} of ${cn} replays, below the ceiling's ${kk} of ${kn}`,
     );
 
   // Grants.
@@ -413,6 +462,28 @@ export function ceilingWidenings(candidate: Policy, ceiling: Policy): Widening[]
         "on",
         `the candidate records an unattested write as external, which it admits in ${opened.join(", ")} scope, where the ceiling refuses some kind the caller could claim`,
       );
+    // An opt-out naming a source covers a claimed write the floor relabels as
+    // external, which it then no longer covers (review E2.20-6).
+    const bySource = (ceiling.consent?.opt_outs ?? []).filter(
+      (o) => o.source !== undefined && o.source !== "external",
+    );
+    if (bySource.length > 0 && candWrite.get("person")?.allowed_sources.includes("external"))
+      widen(
+        "trust.unattested_floor",
+        ceiling.trust?.unattested_floor,
+        "on",
+        `the candidate records an unattested write as external, which the ceiling's opt-outs naming ${sortedSet(bySource.map((o) => o.source)).join(", ")} no longer cover`,
+      );
+    // Under protect_trusted the kind of the write decides which items its
+    // eviction may take: floored to external it takes others than the
+    // ceiling's would, and leaves active one the ceiling evicts.
+    if (on(candidate.trust?.protect_trusted) && evicting.length > 0)
+      widen(
+        "trust.unattested_floor",
+        ceiling.trust?.unattested_floor,
+        "on",
+        "under protect_trusted the floored kind changes which items a budget eviction may take, so one the ceiling evicts may stay active",
+      );
   }
 
   // Consent.
@@ -428,18 +499,40 @@ export function ceilingWidenings(candidate: Policy, ceiling: Policy): Widening[]
       `the candidate drops ${dropped.length} of the ceiling's opt-outs, so writes they refuse would land`,
     );
 
-  // Approval routes.
-  const candRoutes = new Map((candidate.approval?.routes ?? []).map((r) => [r.scope, r]));
-  const ceilRoutes = new Map((ceiling.approval?.routes ?? []).map((r) => [r.scope, r]));
-  for (const [scope, k] of [...ceilRoutes].sort(([a], [b]) => (a < b ? -1 : 1))) {
-    const c = candRoutes.get(scope);
-    const path = `approval.routes.${scope}`;
+  // Approval routes, by the route each target resolves to (routeFor: a
+  // scope's own route before its level's), for every scope or level either
+  // policy names and every level (review E2.20-2). Where the ceiling routes a
+  // target, the candidate routes it too, to approvers among the ceiling's,
+  // expiring no later; where the ceiling routes nothing, any eligible
+  // reviewer approves with no expiry, and a candidate route only narrows that,
+  // but for an owner's acceptance (ADR 0049), flagged as before.
+  const targets = [
+    ...new Set([
+      ...LEVELS,
+      ...(ceiling.approval?.routes ?? []).map((r) => r.scope),
+      ...(candidate.approval?.routes ?? []).map((r) => r.scope),
+    ]),
+  ].sort();
+  for (const target of targets) {
+    const k = routeFor(ceiling, target);
+    const c = routeFor(candidate, target);
+    const path = `approval.routes.${target}`;
+    if (k === undefined) {
+      if (c?.approvers.includes("owner") === true && c.scope === target)
+        widen(
+          path,
+          undefined,
+          { approvers: sortedSet(c.approvers) },
+          `the candidate lets the owner accept in ${target} (ADR 0049), which the ceiling has no route for`,
+        );
+      continue;
+    }
     if (c === undefined) {
       widen(
         path,
         { approvers: sortedSet(k.approvers) },
         undefined,
-        `the candidate drops the ${scope} route, so any eligible reviewer approves there`,
+        `the candidate routes no request into ${target}, so any eligible reviewer approves; the ceiling routes it to ${sortedSet(k.approvers).join(", ")}`,
       );
       continue;
     }
@@ -449,7 +542,7 @@ export function ceilingWidenings(candidate: Policy, ceiling: Policy): Widening[]
         `${path}.approvers`,
         sortedSet(k.approvers),
         sortedSet(c.approvers),
-        `the candidate adds ${sortedSet(extra).join(", ")} as approvers of ${scope}`,
+        `the candidate's route for ${target} (${c.scope}) adds ${sortedSet(extra).join(", ")} as approvers`,
       );
     if (
       k.expires_after !== undefined &&
@@ -459,17 +552,9 @@ export function ceilingWidenings(candidate: Policy, ceiling: Policy): Widening[]
         `${path}.expires_after`,
         k.expires_after,
         c.expires_after,
-        `the candidate keeps a ${scope} request open ${c.expires_after === undefined ? "with no expiry" : `for ${c.expires_after} s`}, past the ceiling's ${k.expires_after} s`,
+        `the candidate keeps a request into ${target} open ${c.expires_after === undefined ? "with no expiry" : `for ${c.expires_after} s`}, past the ceiling's ${k.expires_after} s`,
       );
   }
-  for (const [scope, c] of [...candRoutes].sort(([a], [b]) => (a < b ? -1 : 1)))
-    if (!ceilRoutes.has(scope) && c.approvers.includes("owner"))
-      widen(
-        `approval.routes.${scope}`,
-        undefined,
-        { approvers: sortedSet(c.approvers) },
-        `the candidate lets the owner accept in ${scope} (ADR 0049), which the ceiling has no route for`,
-      );
 
   // Procedures.
   if (
@@ -482,22 +567,50 @@ export function ceilingWidenings(candidate: Policy, ceiling: Policy): Widening[]
       candidate.procedures?.safety_scan,
       "the candidate's procedure safety scan is weaker than the ceiling's",
     );
-  const kd = ceiling.procedures?.drift;
-  const cd = candidate.procedures?.drift;
-  if (on(kd?.environment_change) && !on(cd?.environment_change))
-    widen(
-      "procedures.drift.environment_change",
-      "on",
-      cd?.environment_change,
-      "the candidate does not re-validate a procedure when its environment changes",
-    );
-  if (kd?.period !== undefined && (cd?.period === undefined || cd.period > kd.period))
-    widen(
-      "procedures.drift.period",
-      kd.period,
-      cd?.period,
-      "the candidate re-validates procedures less often than the ceiling",
-    );
+  // Drift retires an admitted procedure (ADR 0011, card D4): its block and
+  // the two lints.thresholds keys judgeDrift reads, which are part of the
+  // ceiling though they sit under lints (review E2.20-4).
+  const kd = driftSettings(ceiling);
+  const cd = driftSettings(candidate);
+  if (kd !== null) {
+    if (cd === null)
+      widen(
+        "procedures.drift",
+        ceiling.procedures?.drift,
+        candidate.procedures?.drift,
+        "the candidate never re-validates or retires an admitted procedure (no procedures.drift, or its replay-drift thresholds unset); the ceiling does",
+      );
+    else {
+      if (kd.environment_change && !cd.environment_change)
+        widen(
+          "procedures.drift.environment_change",
+          "on",
+          candidate.procedures?.drift?.environment_change,
+          "the candidate does not re-validate a procedure when its environment changes",
+        );
+      if (kd.period !== null && (cd.period === null || cd.period > kd.period))
+        widen(
+          "procedures.drift.period",
+          kd.period,
+          cd.period,
+          "the candidate re-validates procedures less often than the ceiling",
+        );
+      if (cd.floor < kd.floor)
+        widen(
+          "lints.thresholds.replay-drift.success-floor",
+          kd.floor,
+          cd.floor,
+          `the candidate keeps a procedure whose success rate is below the ceiling's floor ${kd.floor}`,
+        );
+      if (cd.min_trials > kd.min_trials)
+        widen(
+          "lints.thresholds.replay-drift.min-trials",
+          kd.min_trials,
+          cd.min_trials,
+          `the candidate waits for ${cd.min_trials} trials before retiring a drifted procedure; the ceiling, ${kd.min_trials}`,
+        );
+    }
+  }
 
   return out;
 }

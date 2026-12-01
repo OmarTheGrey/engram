@@ -297,43 +297,69 @@ describe("the structural diff", () => {
 describe("the ceiling", () => {
   const [strict, medium, permissive] = PRESETS.map(loadPreset) as [Policy, Policy, Policy];
 
-  test("the presets are nested: strict within medium within permissive, and not back", () => {
-    expect(ceilingWidenings(strict, medium)).toEqual([]);
-    expect(ceilingWidenings(medium, permissive)).toEqual([]);
-    expect(ceilingWidenings(strict, permissive)).toEqual([]);
-    expect(ceilingWidenings(medium, strict).length).toBeGreaterThan(0);
-    expect(ceilingWidenings(permissive, medium).length).toBeGreaterThan(0);
+  const EPISODIC = [
+    "retention.person/episodic.ttl",
+    "retention.role/episodic",
+    "retention.team/episodic",
+    "retention.org/episodic",
+  ];
+
+  test("the presets are not nested once a sweep counts: a different episodic ttl beside a budget", () => {
+    // A ttl decides which items count toward a budget, so a sweep under a
+    // shorter ttl may keep an item the longer one evicts; and permissive's
+    // episodic budgets in role, team and org bound items medium and strict
+    // keep unbounded (review E2.20-7).
+    expect(ceilingWidenings(strict, medium).map((w) => w.path)).toEqual([
+      "retention.person/episodic.ttl",
+    ]);
+    expect(ceilingWidenings(medium, permissive).map((w) => w.path)).toEqual(EPISODIC);
+    expect(ceilingWidenings(strict, permissive).map((w) => w.path)).toEqual(EPISODIC);
+    expect(ceilingWidenings(medium, strict).length).toBeGreaterThan(1);
+    expect(ceilingWidenings(permissive, medium).length).toBeGreaterThan(1);
     for (const p of [strict, medium, permissive]) expect(ceilingWidenings(p, p)).toEqual([]);
   });
 
-  test("medium-trust is not within medium: it admits external content to person scope", () => {
+  test("with the same retention, the presets' gates, filters and options are nested", () => {
+    const keep = (p: Policy, of: Policy): Policy => ({ ...p, retention: of.retention });
+    expect(ceilingWidenings(keep(strict, medium), medium)).toEqual([]);
+    expect(ceilingWidenings(keep(medium, permissive), permissive)).toEqual([]);
+    expect(ceilingWidenings(keep(strict, permissive), permissive)).toEqual([]);
+  });
+
+  test("medium-trust is not within medium: external in person scope, and protect_trusted beside budgets", () => {
     const widenings = ceilingWidenings(loadPreset("medium-trust"), medium);
-    expect(widenings).toEqual([
-      {
-        path: "write.person.allowed_sources",
-        ceiling: ["compaction", "document", "import", "model", "tool", "user"],
-        candidate: ["compaction", "document", "external", "import", "model", "tool", "user"],
-        reason: "the candidate admits external in person scope, which the ceiling does not",
-      },
+    expect(widenings.map((w) => w.path)).toEqual([
+      "write.person.allowed_sources",
+      "trust.protect_trusted",
+      "trust.unattested_floor",
     ]);
+    expect(widenings[0]).toEqual({
+      path: "write.person.allowed_sources",
+      ceiling: ["compaction", "document", "import", "model", "tool", "user"],
+      candidate: ["compaction", "document", "external", "import", "model", "tool", "user"],
+      reason: "the candidate admits external in person scope, which the ceiling does not",
+    });
   });
 
   test("policyDiff: the baseline is the ceiling unless one is named", () => {
     const own = policyDiff(medium, permissive);
     expect(own.ceiling).toBe("preset.medium v1");
     expect(own.within).toBe(false);
-    const named = policyDiff(medium, permissive, permissive);
+    const inside = { ...strict, retention: medium.retention };
+    const named = policyDiff(permissive, inside, medium);
     expect(named).toMatchObject({
-      baseline: "preset.medium v1",
-      candidate: "preset.permissive v1",
-      ceiling: "preset.permissive v1",
+      baseline: "preset.permissive v1",
+      candidate: "preset.strict v1",
+      ceiling: "preset.medium v1",
       within: true,
       widenings: [],
     });
     expect(named.changes.length).toBeGreaterThan(0);
   });
 
-  // One case per dimension: the change, and the path it is flagged at.
+  // One case per check of ceilingWidenings (review E2.20-10): the base it
+  // starts from (the strict ceiling below, or one made for the check), the
+  // change, and the paths it is flagged at, nothing else.
   const row = (p: Policy, level: string) =>
     p.write.find((r) => r.scope === level) as Policy["write"][number];
   const withWrite = (
@@ -344,32 +370,99 @@ describe("the ceiling", () => {
     ...p,
     write: p.write.map((r) => (r.scope === level ? { ...r, ...patch } : r)),
   });
-  const DIMENSIONS: [string, (p: Policy) => Policy, string][] = [
-    [
-      "a source added",
-      (p) =>
+  type Ret = Policy["retention"][number];
+  const withRetention = (p: Policy, level: string, cls: string, patch: Partial<Ret> | null) => ({
+    ...p,
+    retention:
+      patch === null
+        ? p.retention.filter((r) => !(r.scope === level && r.class === cls))
+        : p.retention.map((r) => (r.scope === level && r.class === cls ? { ...r, ...patch } : r)),
+  });
+  const withRoutes = (p: Policy, routes: NonNullable<Policy["approval"]>["routes"]): Policy => ({
+    ...p,
+    approval: { routes },
+  });
+  const withThresholds = (p: Policy, patch: Record<string, number | undefined>): Policy => {
+    const thresholds = { ...p.lints.thresholds, ...patch } as Record<string, number | undefined>;
+    for (const [k, v] of Object.entries(thresholds)) if (v === undefined) delete thresholds[k];
+    return { ...p, lints: { ...p.lints, thresholds: thresholds as Record<string, number> } };
+  };
+  const promotion = (
+    p: Policy,
+    e: Partial<Policy["promotion"]["episodic_to_semantic"]>,
+    pr: Partial<Policy["promotion"]["procedural"]> = {},
+  ): Policy => ({
+    ...p,
+    promotion: {
+      episodic_to_semantic: { ...p.promotion.episodic_to_semantic, ...e },
+      procedural: { ...p.promotion.procedural, ...pr },
+    },
+  });
+  // The ceiling: medium with every option at its strictest, routes with an
+  // expiry, drift on, review the only path for an episodic item off.
+  const ROUTES = [
+    { scope: "org", approvers: ["role:lead"], expires_after: 3600 },
+    { scope: "team", approvers: ["role:lead"], expires_after: 3600 },
+  ];
+  const ceiling: Policy = promotion(
+    {
+      ...medium,
+      read: { matrix: medium.read.matrix, honour_grants: false },
+      grants: { expiry_cap: "on" },
+      content_guards: { secrets: "block", injection_screen: "hardened", max_content_bytes: 4096 },
+      trust: { protect_trusted: "on" },
+      consent: { opt_outs: [{ scope: "person:omar", topic: "health" }] },
+      approval: { routes: ROUTES },
+      procedures: { safety_scan: "hold", drift: { environment_change: "on", period: 86_400 } },
+    },
+    { or_review: false },
+  );
+  // A ceiling with neither trust option on, and one with a source opt-out.
+  const plain: Policy = { ...ceiling, trust: {} };
+  const allKinds = withWrite(plain, "person", {
+    allowed_sources: ["user", "document", "tool", "model", "import", "compaction", "external"],
+  });
+  const bySource: Policy = {
+    ...allKinds,
+    consent: { opt_outs: [{ scope: "person:omar", source: "user" }] },
+  };
+  const floorOn = (p: Policy): Policy => ({ ...p, trust: { ...p.trust, unattested_floor: "on" } });
+  const CHECKS: {
+    what: string;
+    base?: Policy;
+    change: (p: Policy) => Policy;
+    paths: string[];
+  }[] = [
+    {
+      what: "a source added",
+      change: (p) =>
         withWrite(p, "team", { allowed_sources: [...row(p, "team").allowed_sources, "model"] }),
-      "write.team.allowed_sources",
-    ],
-    [
-      "a lower floor",
-      (p) => withWrite(p, "org", { confidence_floor: 0.1 }),
-      "write.org.confidence_floor",
-    ],
-    [
-      "a class no longer forbidden",
-      (p) => withWrite(p, "role", { forbidden_classes: [] }),
-      "write.role.forbidden_classes",
-    ],
-    [
-      "review dropped",
-      (p) => withWrite(p, "org", { requires_review: false }),
-      "write.org.requires_review",
-    ],
-    ["a write rule the ceiling lacks", (p) => p, "write.org"],
-    [
-      "a readable level added",
-      (p) => ({
+      paths: ["write.team.allowed_sources"],
+    },
+    {
+      what: "a lower floor",
+      change: (p) => withWrite(p, "org", { confidence_floor: 0.1 }),
+      paths: ["write.org.confidence_floor"],
+    },
+    {
+      what: "a class no longer forbidden",
+      change: (p) => withWrite(p, "role", { forbidden_classes: [] }),
+      paths: ["write.role.forbidden_classes"],
+    },
+    {
+      what: "review dropped",
+      change: (p) => withWrite(p, "org", { requires_review: false }),
+      paths: ["write.org.requires_review"],
+    },
+    {
+      what: "a write rule the ceiling lacks",
+      base: { ...ceiling, write: ceiling.write.filter((r) => r.scope !== "org") },
+      change: () => ceiling,
+      paths: ["write.org"],
+    },
+    {
+      what: "a readable level added",
+      change: (p) => ({
         ...p,
         read: {
           ...p.read,
@@ -378,158 +471,286 @@ describe("the ceiling", () => {
           ),
         },
       }),
-      "read.matrix.org.may_read",
-    ],
-    ["a reader row the ceiling lacks", (p) => p, "read.matrix.org"],
-    [
-      "grants honoured",
-      (p) => ({ ...p, read: { ...p.read, honour_grants: true } }),
-      "read.honour_grants",
-    ],
-    [
-      "a longer ttl",
-      (p) => ({
-        ...p,
-        retention: p.retention.map((r) =>
-          r.scope === "person" && r.class === "episodic" ? { ...r, ttl: 99_999_999 } : r,
-        ),
-      }),
-      "retention.person/episodic.ttl",
-    ],
-    [
-      "no ttl",
-      (p) => ({
-        ...p,
-        retention: p.retention.map((r) =>
-          r.scope === "person" && r.class === "episodic" ? { ...r, ttl: null } : r,
-        ),
-      }),
-      "retention.person/episodic.ttl",
-    ],
-    [
-      "a larger budget",
-      (p) => ({
-        ...p,
-        retention: p.retention.map((r) =>
-          r.scope === "team" && r.class === "semantic" ? { ...r, budget: 10_000_000 } : r,
-        ),
-      }),
-      "retention.team/semantic.budget",
-    ],
-    [
-      "a retention rule dropped",
-      (p) => ({
-        ...p,
-        retention: p.retention.filter((r) => !(r.scope === "team" && r.class === "semantic")),
-      }),
-      "retention.team/semantic",
-    ],
-    [
-      "fewer confirmations",
-      (p) => ({
-        ...p,
-        promotion: {
-          ...p.promotion,
-          episodic_to_semantic: { ...p.promotion.episodic_to_semantic, confirmations: 1 },
-        },
-      }),
-      "promotion.episodic_to_semantic.confirmations",
-    ],
-    [
-      "a lower replay pass rate",
-      (p) => ({ ...p, promotion: { ...p.promotion, procedural: { replay_k: 4, replay_n: 10 } } }),
-      "promotion.procedural",
-    ],
-    [
-      "the expiry cap turned off",
-      (p) => ({ ...p, grants: { expiry_cap: "off" } }),
-      "grants.expiry_cap",
-    ],
-    [
-      "a weaker secrets guard",
-      (p) => ({ ...p, content_guards: { ...p.content_guards, secrets: "review" } }),
-      "content_guards.secrets",
-    ],
-    [
-      "a weaker injection screen",
-      (p) => ({ ...p, content_guards: { ...p.content_guards, injection_screen: "default" } }),
-      "content_guards.injection_screen",
-    ],
-    [
-      "a larger content limit",
-      (p) => ({ ...p, content_guards: { ...p.content_guards, max_content_bytes: 1_000_000 } }),
-      "content_guards.max_content_bytes",
-    ],
-    [
-      "a trust floor off",
-      (p) => ({ ...p, trust: { protect_trusted: "off" } }),
-      "trust.protect_trusted",
-    ],
-    ["an opt-out dropped", (p) => ({ ...p, consent: { opt_outs: [] } }), "consent.opt_outs"],
-    [
-      "an approver added",
-      (p) => ({
-        ...p,
-        approval: { routes: [{ scope: "org", approvers: ["role:lead", "role:any"] }] },
-      }),
-      "approval.routes.org.approvers",
-    ],
-    [
-      "a weaker safety scan",
-      (p) => ({ ...p, procedures: { safety_scan: "report" } }),
-      "procedures.safety_scan",
-    ],
-  ];
-  // The ceiling: medium with every option at its strictest and org closed to a reader row.
-  const ceiling: Policy = {
-    ...medium,
-    read: { matrix: medium.read.matrix, honour_grants: false },
-    grants: { expiry_cap: "on" },
-    content_guards: { secrets: "block", injection_screen: "hardened", max_content_bytes: 4096 },
-    trust: { protect_trusted: "on" },
-    consent: { opt_outs: [{ scope: "person:omar", topic: "health" }] },
-    approval: { routes: [{ scope: "org", approvers: ["role:lead"] }] },
-    procedures: { safety_scan: "hold" },
-  };
-
-  test.each(DIMENSIONS)("%s is a widening", (what, change, path) => {
-    let base = ceiling;
-    let candidate = change(ceiling);
-    if (what === "a write rule the ceiling lacks")
-      base = { ...ceiling, write: ceiling.write.filter((r) => r.scope !== "org") };
-    if (what === "a reader row the ceiling lacks")
-      base = {
+      paths: ["read.matrix.org.may_read"],
+    },
+    {
+      what: "a reader row the ceiling lacks",
+      base: {
         ...ceiling,
         read: { ...ceiling.read, matrix: ceiling.read.matrix.filter((r) => r.reader !== "org") },
-      };
-    if (what === "a write rule the ceiling lacks" || what === "a reader row the ceiling lacks")
-      candidate = ceiling;
+      },
+      change: () => ceiling,
+      paths: ["read.matrix.org"],
+    },
+    {
+      what: "grants honoured",
+      change: (p) => ({ ...p, read: { ...p.read, honour_grants: true } }),
+      paths: ["read.honour_grants"],
+    },
+    {
+      what: "a longer ttl",
+      change: (p) => withRetention(p, "person", "episodic", { ttl: 99_999_999 }),
+      paths: ["retention.person/episodic.ttl"],
+    },
+    {
+      what: "no ttl",
+      change: (p) => withRetention(p, "person", "episodic", { ttl: null }),
+      paths: ["retention.person/episodic.ttl"],
+    },
+    {
+      what: "a shorter ttl beside an evicting budget (it changes which items count)",
+      change: (p) => withRetention(p, "person", "episodic", { ttl: 1 }),
+      paths: ["retention.person/episodic.ttl"],
+    },
+    {
+      what: "a larger budget",
+      change: (p) => withRetention(p, "team", "semantic", { budget: 10_000_000 }),
+      paths: ["retention.team/semantic.budget"],
+    },
+    {
+      what: "an evicting retention rule dropped",
+      change: (p) => withRetention(p, "team", "semantic", null),
+      paths: ["retention.team/semantic"],
+    },
+    {
+      what: "a budget dropped where the write rule forbids the class (review E2.20-7)",
+      base: {
+        ...ceiling,
+        retention: [
+          ...ceiling.retention,
+          { scope: "team", class: "episodic", ttl: null, budget: 10, eviction: "recency" },
+        ],
+      },
+      change: (p) => withRetention(p, "team", "episodic", null),
+      paths: ["retention.team/episodic"],
+    },
+    {
+      what: "eviction manual where the ceiling evicts (review E2.20-3)",
+      change: (p) => withRetention(p, "person", "semantic", { eviction: "manual" }),
+      paths: ["retention.person/semantic.eviction"],
+    },
+    {
+      what: "another eviction order",
+      change: (p) => withRetention(p, "person", "semantic", { eviction: "recency" }),
+      paths: ["retention.person/semantic.eviction"],
+    },
+    {
+      what: "protect_trusted turned on beside an evicting budget (review E2.20-8)",
+      base: plain,
+      change: (p) => ({ ...p, trust: { protect_trusted: "on" } }),
+      paths: ["trust.protect_trusted"],
+    },
+    {
+      what: "fewer confirmations",
+      change: (p) => promotion(p, { confirmations: 1 }),
+      paths: ["promotion.episodic_to_semantic.confirmations"],
+    },
+    {
+      what: "review added as a path for an episodic item",
+      change: (p) => promotion(p, { or_review: true }),
+      paths: ["promotion.episodic_to_semantic.or_review"],
+    },
+    {
+      what: "a lower replay pass rate",
+      change: (p) => promotion(p, {}, { replay_k: 4, replay_n: 10 }),
+      paths: ["promotion.procedural"],
+    },
+    {
+      what: "a lower replay_n at the same replay_k (review E2.20-1)",
+      change: (p) => promotion(p, {}, { replay_k: 4, replay_n: 4 }),
+      paths: ["promotion.procedural"],
+    },
+    {
+      what: "a higher replay_n at a higher rate (a replay runs exactly replay_n tasks)",
+      change: (p) => promotion(p, {}, { replay_k: 6, replay_n: 6 }),
+      paths: ["promotion.procedural"],
+    },
+    {
+      what: "the expiry cap turned off",
+      change: (p) => ({ ...p, grants: { expiry_cap: "off" } }),
+      paths: ["grants.expiry_cap"],
+    },
+    {
+      what: "a weaker secrets guard",
+      change: (p) => ({ ...p, content_guards: { ...p.content_guards, secrets: "review" } }),
+      paths: ["content_guards.secrets"],
+    },
+    {
+      what: "a weaker injection screen",
+      change: (p) => ({
+        ...p,
+        content_guards: { ...p.content_guards, injection_screen: "default" },
+      }),
+      paths: ["content_guards.injection_screen"],
+    },
+    {
+      what: "a larger content limit",
+      change: (p) => ({
+        ...p,
+        content_guards: { ...p.content_guards, max_content_bytes: 1_000_000 },
+      }),
+      paths: ["content_guards.max_content_bytes"],
+    },
+    {
+      what: "protect_trusted turned off",
+      change: (p) => ({ ...p, trust: { protect_trusted: "off" } }),
+      paths: ["trust.protect_trusted"],
+    },
+    {
+      what: "the floor turned on where the candidate admits external and the ceiling refuses a kind",
+      base: withWrite(plain, "person", { allowed_sources: ["document", "external"] }),
+      change: floorOn,
+      paths: ["trust.unattested_floor"],
+    },
+    {
+      what: "the floor turned on over an opt-out naming a source (review E2.20-6)",
+      base: bySource,
+      change: floorOn,
+      paths: ["trust.unattested_floor"],
+    },
+    {
+      what: "the floor turned on under protect_trusted beside an evicting budget",
+      base: { ...allKinds, trust: { protect_trusted: "on" } },
+      change: floorOn,
+      paths: ["trust.unattested_floor"],
+    },
+    {
+      what: "the floor turned off",
+      base: floorOn(ceiling),
+      change: (p) => ({ ...p, trust: { protect_trusted: "on" } }),
+      paths: ["trust.unattested_floor"],
+    },
+    {
+      what: "an opt-out dropped",
+      change: (p) => ({ ...p, consent: { opt_outs: [] } }),
+      paths: ["consent.opt_outs"],
+    },
+    {
+      what: "an approver added",
+      change: (p) =>
+        withRoutes(p, [
+          { scope: "org", approvers: ["role:lead", "role:any"], expires_after: 3600 },
+          ROUTES[1] as never,
+        ]),
+      paths: ["approval.routes.org.approvers"],
+    },
+    {
+      what: "a route dropped",
+      change: (p) => withRoutes(p, [ROUTES[1] as never]),
+      paths: ["approval.routes.org"],
+    },
+    {
+      what: "a longer expiry",
+      change: (p) =>
+        withRoutes(p, [
+          { scope: "org", approvers: ["role:lead"], expires_after: 7200 },
+          ROUTES[1] as never,
+        ]),
+      paths: ["approval.routes.org.expires_after"],
+    },
+    {
+      what: "a scope route under a level route (review E2.20-2)",
+      change: (p) =>
+        withRoutes(p, [...ROUTES, { scope: "team:platform", approvers: ["role:anyone"] }]),
+      paths: [
+        "approval.routes.team:platform.approvers",
+        "approval.routes.team:platform.expires_after",
+      ],
+    },
+    {
+      what: "an owner's acceptance on a route the ceiling does not have",
+      change: (p) => withRoutes(p, [...ROUTES, { scope: "person", approvers: ["owner"] }]),
+      paths: ["approval.routes.person"],
+    },
+    {
+      what: "a weaker safety scan",
+      change: (p) => ({ ...p, procedures: { ...p.procedures, safety_scan: "report" } }),
+      paths: ["procedures.safety_scan"],
+    },
+    {
+      what: "drift no longer re-validates on an environment change",
+      change: (p) => ({ ...p, procedures: { safety_scan: "hold", drift: { period: 86_400 } } }),
+      paths: ["procedures.drift.environment_change"],
+    },
+    {
+      what: "drift re-validates less often",
+      change: (p) => ({
+        ...p,
+        procedures: { safety_scan: "hold", drift: { environment_change: "on", period: 172_800 } },
+      }),
+      paths: ["procedures.drift.period"],
+    },
+    {
+      what: "drift dropped",
+      change: (p) => ({ ...p, procedures: { safety_scan: "hold" } }),
+      paths: ["procedures.drift"],
+    },
+    {
+      what: "a lower drift floor (review E2.20-4)",
+      change: (p) => withThresholds(p, { "replay-drift.success-floor": 0 }),
+      paths: ["lints.thresholds.replay-drift.success-floor"],
+    },
+    {
+      what: "more drift trials",
+      change: (p) => withThresholds(p, { "replay-drift.min-trials": 1_000_000 }),
+      paths: ["lints.thresholds.replay-drift.min-trials"],
+    },
+    {
+      what: "a drift threshold removed, which turns drift off",
+      change: (p) => withThresholds(p, { "replay-drift.success-floor": undefined }),
+      paths: ["procedures.drift"],
+    },
+  ];
+
+  test.each(CHECKS.map((c) => [c.what, c] as const))("%s is a widening", (_what, c) => {
+    const base = c.base ?? ceiling;
     expect(ceilingWidenings(base, base)).toEqual([]);
-    const flagged = ceilingWidenings(candidate, base).map((w) => w.path);
-    expect(flagged).toEqual([path]);
+    expect(ceilingWidenings(c.change(base), base).map((w) => w.path)).toEqual(c.paths);
   });
 
   test("narrowing on every dimension is within the ceiling", () => {
-    const narrower: Policy = {
-      ...ceiling,
-      write: ceiling.write.map((r) => ({
-        ...r,
-        allowed_sources: ["user"],
-        confidence_floor: 1,
-        forbidden_classes: ["episodic", "semantic", "procedural"],
-        requires_review: true,
-      })),
-      read: {
-        matrix: ceiling.read.matrix.map((r) => ({ ...r, may_read: [] })),
-        honour_grants: false,
+    const narrower: Policy = promotion(
+      {
+        ...ceiling,
+        write: ceiling.write.map((r) => ({
+          ...r,
+          allowed_sources: ["user"],
+          confidence_floor: 1,
+          forbidden_classes: ["episodic", "semantic", "procedural"],
+          requires_review: true,
+        })),
+        read: {
+          matrix: ceiling.read.matrix.map((r) => ({ ...r, may_read: [] })),
+          honour_grants: false,
+        },
+        // Smaller budgets in the same order over the same ttls; a ttl where the ceiling evicts nothing.
+        retention: ceiling.retention.map((r) =>
+          r.budget !== null && r.eviction !== "manual" ? { ...r, budget: 1 } : { ...r, ttl: 1 },
+        ),
+        approval: {
+          routes: [
+            { scope: "org", approvers: [], expires_after: 60 },
+            { scope: "team", approvers: ["role:lead"], expires_after: 60 },
+            { scope: "team:platform", approvers: ["role:lead"], expires_after: 60 },
+            { scope: "role", approvers: ["role:lead"] },
+          ].map((r) => (r.approvers.length === 0 ? { ...r, approvers: ["role:lead"] } : r)),
+        },
+        consent: {
+          opt_outs: [
+            ...(ceiling.consent?.opt_outs ?? []),
+            { scope: "person:omar", topic: "money" },
+          ],
+        },
+        procedures: { safety_scan: "hold", drift: { environment_change: "on", period: 3600 } },
       },
-      retention: ceiling.retention.map((r) => ({ ...r, ttl: 1, budget: 1 })),
-      approval: { routes: [{ scope: "org", approvers: ["role:lead"], expires_after: 60 }] },
-      consent: {
-        opt_outs: [...(ceiling.consent?.opt_outs ?? []), { scope: "person:omar", topic: "money" }],
-      },
-    };
-    expect(ceilingWidenings(narrower, ceiling)).toEqual([]);
+      { confirmations: 5 },
+      { replay_k: 5, replay_n: 5 },
+    );
+    const strictest = withThresholds(narrower, {
+      "replay-drift.success-floor": 0.9,
+      "replay-drift.min-trials": 2,
+    });
+    expect(ceilingWidenings(strictest, ceiling)).toEqual([]);
   });
 
   test("lint and erasure changes are listed but never a widening", () => {
