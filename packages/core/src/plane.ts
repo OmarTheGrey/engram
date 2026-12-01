@@ -16,9 +16,9 @@
 // not landed reject with NotImplementedYet, naming the card that implements them.
 import type { Actor } from "./actor.ts";
 import type { Adapter } from "./adapter.ts";
+import type { DigestKeyring } from "./crypto/digest-key.ts";
 import type { KeyProvider } from "./crypto/keys.ts";
 import { prepareSealing } from "./crypto/sealed.ts";
-import type { DigestKeyring } from "./crypto/digest-key.ts";
 import type { Db } from "./db/db.ts";
 import type { ReplayEvidence } from "./distill/validate.ts";
 import type { DistillMethod, Session } from "./distill.ts";

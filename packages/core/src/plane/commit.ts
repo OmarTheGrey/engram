@@ -60,8 +60,8 @@
 import { createHash, createHmac } from "node:crypto";
 import { InvalidCallError } from "../actor.ts";
 import type { StoreRef } from "../adapter.ts";
-import { parseEvent } from "../crypto/sealed.ts";
 import { type DigestKey, type DigestKeyring, MIN_DIGEST_KEY_BYTES } from "../crypto/digest-key.ts";
+import { parseEvent } from "../crypto/sealed.ts";
 import type { Db } from "../db/db.ts";
 import { appendEvent, applyEvent, erases, eventsByItem } from "../events.ts";
 import { itemById } from "../items.ts";
