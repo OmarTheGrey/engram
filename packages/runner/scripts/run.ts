@@ -120,7 +120,6 @@ import {
 } from "../src/lint-faults.ts";
 import {
   builtinLiveModels,
-  judgeModel,
   type LiveRunConfig,
   type LiveRunOptions,
   LiveRunRefused,
@@ -128,6 +127,7 @@ import {
   liveOptions,
   replayConfig,
   replayOptions,
+  spendModels,
 } from "../src/live.ts";
 import {
   isLongMemEvalConfig,
@@ -167,9 +167,10 @@ import {
 } from "../src/shard.ts";
 import {
   capSetting,
+  openLiveSpend,
   RATIOS_FILE,
   readRatios,
-  SpendCap,
+  type SpendCap,
   SpendCapRefused,
   spendRoot,
 } from "../src/spend-cap.ts";
@@ -254,18 +255,18 @@ function spendCapFor(
 ): SpendCap | undefined {
   if (!flags.live) return undefined;
   const cap = capSetting(config);
-  const root = spendRoot(process.env, { create: true });
-  const opened = SpendCap.open({
+  const { spend: opened, warning } = openLiveSpend({
     cap,
-    root,
     config: config.name,
     dir: out,
-    models: [
-      { model: config.model, routing: config.openrouter_provider?.answer },
-      { model: judgeModel(config), routing: config.openrouter_provider?.judge },
-    ],
+    models: spendModels(config),
     ratios: readRatios(join(REPO, RATIOS_FILE)),
   });
+  if (opened === undefined) {
+    console.warn(warning);
+    return undefined;
+  }
+  const root = opened.root;
   const billed = Math.round(opened.billed() * 1e6) / 1e6;
   console.log(
     cap === undefined
@@ -295,7 +296,7 @@ function refuseLintUnderCap(config: LiveRunConfig, flags: Flags): void {
     );
   }
   console.log(
-    `spend root: a lint run does not record its spend in ${spendRoot()}; a capped run will not count it`,
+    "spend root: a lint run does not record its spend there; a capped run will not count it",
   );
 }
 

@@ -368,6 +368,30 @@ export function readSpend(root: string, ratios: Ratios = new Map()): SpendSummar
   return summary;
 }
 
+/**
+ * A live run's spend ledger and cap, from its options and the environment's
+ * spend root (spendRoot, made on first use). Under a cap any problem with
+ * the root (relative, missing, unwritable, a ledger that cannot be read)
+ * refuses the run. With no cap the record is best effort: such a problem is
+ * returned as a warning with no ledger, and the run goes on as it did on
+ * main.
+ */
+export function openLiveSpend(
+  options: Omit<SpendCapOptions, "root">,
+  env: NodeJS.ProcessEnv = process.env,
+  home?: string,
+): { spend?: SpendCap; warning?: string } {
+  try {
+    const root = spendRoot(env, { create: true, ...(home === undefined ? {} : { home }) });
+    return { spend: SpendCap.open({ ...options, root }) };
+  } catch (e) {
+    if (options.cap !== undefined || !(e instanceof SpendCapRefused)) throw e;
+    return {
+      warning: `${e.message}; with no cap the spend record is best effort, so this live run goes on unrecorded, and a capped run will not count it`,
+    };
+  }
+}
+
 /** Why a run paused before a session: the programme's billed spend and the next session's estimate against the cap. */
 export interface CapStop {
   reason: "spend cap";
@@ -436,6 +460,8 @@ export interface SpendCapOptions {
   /** Every model the run calls (its answer model and judge) with its routing. */
   models: readonly RunModel[];
   ratios: Ratios;
+  /** Where a run with no cap reports a spend record it could not write; console.warn when unset. */
+  warn?: (message: string) => void;
 }
 
 /** The cap of one live run, and its spend ledger under the spend root (see the module comment). */
@@ -446,6 +472,8 @@ export class SpendCap {
   private readonly config: string;
   private readonly dir: string;
   private readonly ratios: Ratios;
+  private readonly warn: (message: string) => void;
+  private warned = false;
   /** Each model's endpoint key, and its ratio there when it has one. */
   private readonly endpoints = new Map<string, string>();
   private readonly rates = new Map<string, ModelRatio>();
@@ -467,6 +495,7 @@ export class SpendCap {
     this.config = options.config;
     this.dir = resolve(options.dir);
     this.ratios = options.ratios;
+    this.warn = options.warn ?? ((m) => console.warn(m));
     this.file = spendFile(this.root, options.config, options.dir);
     this.existed = existsSync(this.file);
   }
@@ -520,8 +549,20 @@ export class SpendCap {
       cost_usd: u.cost_usd,
       billed_usd: billed,
     };
-    this.fd ??= openSync(this.file, "a");
-    writeSync(this.fd, `${JSON.stringify(line)}\n`);
+    try {
+      this.fd ??= openSync(this.file, "a");
+      writeSync(this.fd, `${JSON.stringify(line)}\n`);
+    } catch (e) {
+      // Under a cap a call the cap cannot count stops the run; without one
+      // the record is best effort, and the run goes on as on main.
+      if (this.cap !== undefined) throw e;
+      if (!this.warned) {
+        this.warned = true;
+        this.warn(
+          `spend root: cannot record this run's calls in ${this.file} (${(e as Error).message}); with no cap the record is best effort, so the run goes on, and a capped run will not count these calls`,
+        );
+      }
+    }
   }
 
   /**

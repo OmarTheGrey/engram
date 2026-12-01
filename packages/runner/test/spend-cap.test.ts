@@ -22,7 +22,7 @@ import type { UsageRecord } from "@engram/model";
 import { afterAll, describe, expect, test } from "vitest";
 import { type Condition, readRunnerConfig } from "../src/config.ts";
 import { RunJournal, runFingerprint } from "../src/journal.ts";
-import { liveConfig, liveOptions } from "../src/live.ts";
+import { liveConfig, liveOptions, spendModels } from "../src/live.ts";
 import { EVENTS_FILE, runConfig } from "../src/run.ts";
 import {
   ANY,
@@ -34,6 +34,7 @@ import {
   endpointFor,
   LIST,
   type ModelRatio,
+  openLiveSpend,
   RATIOS_FILE,
   type Ratios,
   RatiosFile,
@@ -538,6 +539,139 @@ describe("the check before each session", () => {
     again.check(held, 2);
     again.close();
     expect(open(root, join(fresh(), "x"), 100).billed()).toBeCloseTo(4 * CALL, 9);
+  });
+});
+
+describe("with no cap the spend record is best effort; under a cap it is required", () => {
+  const options = (usd: number | undefined) => ({
+    cap: usd === undefined ? undefined : env(usd),
+    config: "x22",
+    dir: join(fresh(), "run"),
+    models: [{ model: FAUX_MODEL }],
+    ratios: RATIOS,
+  });
+
+  test("a default root that cannot be made: a warning and no ledger with no cap, a refusal under one", () => {
+    const home = fresh();
+    writeFileSync(join(home, ".engram"), "");
+    const free = openLiveSpend(options(undefined), {}, home);
+    expect(free.spend).toBeUndefined();
+    expect(free.warning).toMatch(/cannot be created.*best effort, so this live run goes on/);
+    expect(() => openLiveSpend(options(100), {}, home)).toThrow(/cannot be created/);
+  });
+
+  test("a bad line in the root, or a relative root: a warning with no cap, a refusal under one", () => {
+    const home = fresh();
+    mkdirSync(join(home, ".engram", "spend"), { recursive: true });
+    writeFileSync(join(home, ".engram", "spend", "bad.jsonl"), "not json\n");
+    expect(openLiveSpend(options(undefined), {}, home).warning).toMatch(/cannot read/);
+    expect(() => openLiveSpend(options(100), {}, home)).toThrow(/cannot read/);
+    const relative = { [ROOT_ENV]: "spend" };
+    expect(openLiveSpend(options(undefined), relative, fresh()).warning).toMatch(
+      /not an absolute path/,
+    );
+    expect(() => openLiveSpend(options(100), relative, fresh())).toThrow(/not an absolute path/);
+  });
+
+  test("a call that cannot be written: one warning and the run goes on with no cap, an error under one", () => {
+    const warnings: string[] = [];
+    const root = fresh();
+    const free = SpendCap.open({
+      ...options(undefined),
+      root,
+      warn: (m) => warnings.push(m),
+    });
+    const capped = SpendCap.open({ ...options(100), root });
+    rmSync(root, { recursive: true });
+    expect(() => {
+      free.record(fauxCall());
+      free.record(fauxCall());
+    }).not.toThrow();
+    expect(warnings).toHaveLength(1);
+    expect(warnings[0]).toMatch(/cannot record this run's calls.*best effort/);
+    expect(() => capped.record(fauxCall())).toThrow();
+    free.close();
+    capped.close();
+  });
+
+  test("a healthy default root is made and used, with or without a cap", () => {
+    const home = fresh();
+    const opened = openLiveSpend(options(undefined), {}, home);
+    expect(opened.warning).toBeUndefined();
+    expect(opened.spend?.root).toBe(resolve(join(home, ".engram", "spend")));
+    opened.spend?.close();
+  });
+});
+
+describe("the judge is billed at its own pinned endpoint", () => {
+  const judge = "openrouter/openai/gpt-4o";
+  const config = {
+    name: "x22-judge",
+    model: M1,
+    cassettes: "unused",
+    kind: "pipeline",
+    benchmark: "gatemem",
+    judge: { model: judge },
+    openrouter_provider: {
+      answer: WAFER,
+      answer_model: M1,
+      judge: { order: ["openai"], allow_fallbacks: false, require_parameters: true },
+    },
+  };
+
+  test("the answer model at wafer/us and the judge at openai, each call billed at its own endpoint's ratios", () => {
+    const models = spendModels(config);
+    expect(models).toEqual([
+      { model: M1, routing: WAFER },
+      { model: judge, routing: config.openrouter_provider.judge },
+    ]);
+    const root = fresh();
+    const committed = readRatios(join(REPO, RATIOS_FILE));
+    const cap = SpendCap.open({
+      cap: env(100),
+      root,
+      config: config.name,
+      dir: join(fresh(), "run"),
+      models,
+      ratios: committed,
+    });
+    // A judge call: a million input tokens at gpt-4o's catalogue 2.5, billed at openai's 2.5.
+    cap.record(paid(judge, 1e6, 0, 2.5));
+    // An answer call: a million input tokens at M1's catalogue 0.66, billed at wafer/us's 0.111.
+    cap.record(paid(M1, 1e6, 0, 0.66));
+    cap.close();
+    const lines = readFileSync(cap.file, "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l) as SpendLine);
+    expect(lines[0]).toMatchObject({ model: judge, endpoint: "openai" });
+    expect(lines[0]?.billed_usd).toBeCloseTo(2.5, 9);
+    expect(lines[1]).toMatchObject({ model: M1, endpoint: "wafer/us" });
+    expect(lines[1]?.billed_usd).toBeCloseTo(0.111, 5);
+  });
+});
+
+describe("the edges the verification's surviving mutants found", () => {
+  test("a catalogue that prices cache reads at 0: any rest of the ledger cost bills at the highest of the three ratios", () => {
+    const ratio: ModelRatio = {
+      catalogue: { input: 1, output: 2, cache_read: 0 },
+      ratio: { input: 1, output: 3, cache_read: 0 },
+    };
+    // 1 dollar of input, 2 of output, and 0.5 more the catalogue did not split out.
+    expect(billedUsd(paid("m/x", 1e6, 1e6, 3.5), ratio)).toBeCloseTo(1 + 6 + 1.5, 9);
+  });
+
+  test("a run pauses when the billed total reaches the cap exactly, not only when it would cross it", () => {
+    const root = fresh();
+    spent(root, "a", 0.5);
+    spent(root, "b", 0.25);
+    const cap = open(root, join(fresh(), "run"), 0.75);
+    expect(cap.check([])).toMatchObject({
+      reason: "spend cap",
+      billed_usd: 0.75,
+      next_session_usd: 0,
+    });
+    expect(open(root, join(fresh(), "run"), 0.75 + 1e-9).check([])).toBeUndefined();
   });
 });
 
