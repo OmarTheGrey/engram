@@ -8,6 +8,7 @@ pillar: research
 hypothesis: none
 evidence:
   - research/results/h1-pilot-design.json
+  - research/configs/pilot-design.json
   - research/results/MANIFEST.md
   - "uv run python research/scripts/pilot_design.py --config research/configs/pilot-design.json --out research/results/h1-pilot-design.json"
   - "make run CONFIG=research/configs/pilot-h1.json COUNT=1"
