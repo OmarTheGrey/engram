@@ -36,6 +36,7 @@ commands:
   hook codex        a Codex PreToolUse hook that blocks store bypasses
   hook install <harness>  merge the hook into claude-code's or codex's settings, idempotently, with a backup
   key               create, list or revoke the local API keys a server accepts
+  operator-key      create the operator key that wraps a log's data keys, or rotate it
   doctor            check the log, policy, store, adapters, provider keys, pins and Node
   discover          count harness memory files outside every store root, never their content
   log verify        verify the event log's hash chain: the first broken link, or OK or UNSIGNED
@@ -352,6 +353,17 @@ key options:
                               a key for that actor, printed once; the file holds its hash
   list --keys <file>          every key, masked, with its actor, expiry and status
   revoke <id> --keys <file>   a key never accepted again
+
+operator-key options (ADR 0051; every surface finds the key by $ENGRAM_OPERATOR_KEY):
+  create --out <file>         a new operator key file, never overwriting one; refused in the
+                              log's folder (--db, default as above) or inside a repository
+  rotate --out <file>         every data key and digest key of the log (--db) rewrapped under
+                              a new key written to <file>, in one transaction, recorded as an
+                              event (--as, default operator); the current key is
+                              --operator-key <file>, else $ENGRAM_OPERATOR_KEY
+  after a rotation the old key opens nothing in the log; copies taken before it (backups,
+  free pages, the write-ahead log, dead tuples) open only with the old key, until every
+  copy of it is destroyed, which is the operator's; take a fresh backup
 
 doctor options:
   --db <path|url>             the event log to check (default as above); doctor never creates one

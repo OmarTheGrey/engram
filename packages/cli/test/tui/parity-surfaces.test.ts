@@ -326,6 +326,32 @@ describe("E8.15d parity: this part's commands", () => {
     await h.quit();
   });
 
+  it("reaches the operator key's create and rotate from the doctor screen (card OKP)", async () => {
+    const cwd = await tempDir();
+    const h = await startHarness({ cwd, home: cwd, given: {} });
+    h.app.openCommand(command("doctor") as CommandSpec);
+    const doctor = h.app.top() as unknown as {
+      buttons(): { id: string; press(c: typeof h.app): unknown }[];
+    };
+    for (const [id, name, title] of [
+      ["button:operator-key-create", "operator-key create", "Create an operator key"],
+      ["button:operator-key-rotate", "operator-key rotate", "Rotate the operator key"],
+    ] as const) {
+      const button = doctor.buttons().find((b) => b.id === id);
+      expect(button, id).toBeDefined();
+      await button?.press(h.app);
+      expect(h.screen(), id).toBe("form");
+      expect(h.app.top().spec?.(h.app)?.name, id).toBe(name);
+      expect(h.app.top().title(h.app), id).toBe(title);
+      // The form's flags are the command's, each a control (--json shown by J).
+      const form = (h.app.top() as unknown as { form: FormScreen["form"] }).form;
+      for (const f of Object.keys((command(name) as CommandSpec).options))
+        if (f !== "json") expect(form.field(f), `${name} --${f}`).toBeDefined();
+      h.app.pop();
+    }
+    await h.quit();
+  });
+
   it("gives every flag a control whose value becomes exactly that flag", async () => {
     const cwd = await tempDir();
     const h = await startHarness({ cwd, home: cwd, given: {} });

@@ -255,6 +255,9 @@ describe("the registry's entries", () => {
       ["key create", {}, {}, "state"],
       ["key list", {}, {}, "none"],
       ["key revoke", {}, {}, "erase"],
+      // Card OKP: a new key file; a rewrap of the log's keys.
+      ["operator-key create", {}, {}, "file"],
+      ["operator-key rotate", {}, {}, "state"],
       ["doctor", ROOT, {}, "none"],
       ["discover", ROOT, SERVER, "none"],
       ["log verify", {}, {}, "none"],
@@ -303,6 +306,7 @@ describe("the registry's entries", () => {
     for (const v of read) expect(named, v).toContain(v);
     expect(command("read")?.env).toEqual([
       "ENGRAM_DB_URL",
+      "ENGRAM_OPERATOR_KEY",
       "ENGRAM_SERVER_URL",
       "ENGRAM_TOKEN",
       "ENGRAM_OTLP_URL",

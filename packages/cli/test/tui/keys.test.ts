@@ -190,6 +190,9 @@ describe("the frame's keys", () => {
         "review reject",
         "policy test",
         "policy diff",
+        // The operator key's commands on the doctor screen (card OKP).
+        "operator-key create",
+        "operator-key rotate",
       ]).toContain(s.name);
     await wide.quit();
   });
