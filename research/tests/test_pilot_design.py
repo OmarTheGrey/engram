@@ -17,6 +17,7 @@ from __future__ import annotations
 import hashlib
 import json
 import random
+import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -695,6 +696,25 @@ def test_h5s_replay_runs_the_registered_gates_three_seeds_whatever_the_evaluatio
     assert sessions["replay with a candidate"] == 20 * 5 * 3
     assert sessions["training (induction half, C1, seed 1)"] == 15
     assert all(v == h5["items"] * len(h5["seeds"]) for v in sessions["evaluation"].values())
+
+
+@needs_result
+def test_the_exported_programme_cap_is_the_last_pilots_cap_everywhere_it_is_written() -> None:
+    assert RESULT is not None
+    last = RESULT["caps"][RESULT["run_order"][-1]]
+    stated = f"ENGRAM_SPEND_CAP_USD={last:.2f}"
+    assert stated in CONFIG["rules"]["caps"]
+    first = RESULT["caps"][RESULT["run_order"][0]]
+    # The programme-wide value is the last pilot's cap; the only other value written is the
+    # smoke run's and B1's inline cap, the first pilot's.
+    for doc in ("AGENTS.md", "CLAUDE.md", "docs/tasks/PC5.md", "docs/tasks/prereg-v1-plan.md"):
+        text = (REPO / doc).read_text(encoding="utf-8")
+        values = re.findall(r"ENGRAM_SPEND_CAP_USD=(\d+\.\d\d)", text)
+        assert f"{last:.2f}" in values, doc
+        assert set(values) <= {f"{last:.2f}", f"{first:.2f}"}, doc
+    pc5 = (REPO / "docs/tasks/PC5.md").read_text(encoding="utf-8")
+    inline = re.findall(r"ENGRAM_SPEND_CAP_USD=(\d+\.\d\d) make run", pc5)
+    assert inline and set(inline) == {f"{first:.2f}"}
 
 
 @needs_result

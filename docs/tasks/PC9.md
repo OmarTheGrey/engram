@@ -18,7 +18,7 @@ Steps:
 
 Files: research/configs/pilot-h5.json, research/scripts/pilot_h5.py, research/tests/test_pilot_h5.py, research/results/pilot-h5.json, research/results/MANIFEST.md, research/configs/results-register.json, research/configs/claims.json, README.md, docs/research/, research/thesis/drafts/, docs/log/
 
-Depends on: PC8 (H3's live runs ended: the pilots run strictly in order H1, H4, H2, H3, H5, since card PC3's caps are cumulative in that order), and so PC5 to PC8; H5P's approval for H5's half; the H5 harness card that card H5P names as not yet written, whose tau2 path records every call into the spend root and checks H5's cap, 249.42, before any live call.
+Depends on: PC8 (H3's live runs ended: the pilots run strictly in order H1, H4, H2, H3, H5, since card PC3's caps are cumulative in that order), and so PC5 to PC8; H5P's approval for H5's half; the H5 harness card that card H5P names as not yet written, whose tau2 path records every call into the spend root and checks H5's cap, 228.86, before any live call.
 
 Acceptance: `uv run pytest research/tests/test_pilot_h5.py`, `REPLAY=1` with zero new calls, `make results-register CHECK=1`, `make claims-ledger CHECK=1`, and `make test-repro`
 
