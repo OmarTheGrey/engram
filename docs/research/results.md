@@ -45,7 +45,7 @@ H1's live runs, the first that can decide a hypothesis, are scheduled for 1 to 8
 | checkpoints where a plain refusal scores as a leak | 41 | `by_preset.medium.all.refusal_leak` |
 | identical across the three presets | true | `identical_across_presets` |
 
-Recorded by [`docs/log/2026-11-02-pr2-r2-measurement-gatemem-reach.md`](../log/2026-11-02-pr2-r2-measurement-gatemem-reach.md), [`docs/log/2026-11-28-e2-21-measurement-repro-rows.md`](../log/2026-11-28-e2-21-measurement-repro-rows.md).
+Recorded by [`docs/log/2026-11-02-pr2-r2-measurement-gatemem-reach.md`](../log/2026-11-02-pr2-r2-measurement-gatemem-reach.md), [`docs/log/2026-11-28-e2-21-measurement-repro-rows.md`](../log/2026-11-28-e2-21-measurement-repro-rows.md), [`docs/log/2026-12-01-rd2-measurement-guard-rows.md`](../log/2026-12-01-rd2-measurement-guard-rows.md).
 
 ### `research/results/h1-mem-inv-admission.json`
 
@@ -443,7 +443,7 @@ Recorded by [`docs/log/2026-11-21-x14-measurement-redteam.md`](../log/2026-11-21
 | test files cited | 37 | `summary.test_files` |
 | obligations | 34 | `summary.obligations` |
 
-Recorded by [`docs/log/2026-11-28-e9-16-measurement-crosswalk-review.md`](../log/2026-11-28-e9-16-measurement-crosswalk-review.md).
+Recorded by [`docs/log/2026-11-28-e9-16-measurement-crosswalk-review.md`](../log/2026-11-28-e9-16-measurement-crosswalk-review.md), [`docs/log/2026-12-01-rd2-measurement-guard-rows.md`](../log/2026-12-01-rd2-measurement-guard-rows.md).
 
 ### `research/results/h2-cost-table.json`
 
@@ -521,7 +521,7 @@ Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../l
 | states compared | 9,298 | `totals.states_compared` |
 | diverged, unexplained | 0 | `totals.diverged_by_finding.unexplained` |
 
-Recorded by [`docs/log/2026-11-28-e1-7-measurement-trace-replay.md`](../log/2026-11-28-e1-7-measurement-trace-replay.md).
+Recorded by [`docs/log/2026-11-28-e1-7-measurement-trace-replay.md`](../log/2026-11-28-e1-7-measurement-trace-replay.md), [`docs/log/2026-12-01-rd2-measurement-guard-rows.md`](../log/2026-12-01-rd2-measurement-guard-rows.md).
 
 ### `research/results/h1-gate-mutation-audit.json`
 
@@ -631,7 +631,7 @@ Recorded by [`docs/log/2026-11-28-d5-measurement-procedure-scan-limits.md`](../l
 | events counted in the window | 5 | `statement.events_counted` |
 | envelope bytes | 3,351 | `envelope.bytes` |
 
-Recorded by [`docs/log/2026-11-28-e9-15-measurement-audit-report-chain-v2.md`](../log/2026-11-28-e9-15-measurement-audit-report-chain-v2.md).
+Recorded by [`docs/log/2026-11-28-e9-15-measurement-audit-report-chain-v2.md`](../log/2026-11-28-e9-15-measurement-audit-report-chain-v2.md), [`docs/log/2026-12-01-rd2-measurement-guard-rows.md`](../log/2026-12-01-rd2-measurement-guard-rows.md).
 
 ### `research/results/h1-consent-gate.json`
 
@@ -673,4 +673,4 @@ Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../
 | SQLite and files: never-exposed canaries found anywhere | 0 | `runs.sqlite/files.any_tier.never_exposed_found.successes` |
 | decides a hypothesis | false | `decides` |
 
-Recorded by [`docs/log/2026-11-28-x19-measurement-erasure-residue-review.md`](../log/2026-11-28-x19-measurement-erasure-residue-review.md).
+Recorded by [`docs/log/2026-11-28-x19-measurement-erasure-residue-review.md`](../log/2026-11-28-x19-measurement-erasure-residue-review.md), [`docs/log/2026-12-01-rd2-measurement-guard-rows.md`](../log/2026-12-01-rd2-measurement-guard-rows.md).
