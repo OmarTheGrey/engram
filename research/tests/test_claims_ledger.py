@@ -171,6 +171,19 @@ def test_a_phrase_across_lines_is_found_and_a_negated_clause_is_not() -> None:
     assert find_hits("No item can leak.", unnegatable) == [(1, "Q")]
     # A table row and a heading are blocks of their own.
     assert find_hits("| the pilot supports\n| H1 |", refused) == []
+    # A heading or a table row ends at its own line, with no blank line after it
+    # (verification N4); the same two lines as a paragraph are one block.
+    assert find_hits("## the pilot supports\nH1 in the next line", refused) == []
+    assert find_hits("| the pilot supports |\nH1 in the next line", refused) == []
+    assert find_hits("the pilot supports\nH1 in the next line", refused) == [(1, "P")]
+
+
+def test_tiers_out_of_adr_0054s_order_are_refused(tmp_path: Path) -> None:
+    # Verification N4: the order is the ranking every other rule reads.
+    config = _config()
+    config["tiers"] = [config["tiers"][1], config["tiers"][0], *config["tiers"][2:]]
+    with pytest.raises(LedgerError, match="are not ADR 0054's, in its order"):
+        build(_repo(tmp_path), config)
 
 
 def test_the_confirmatory_phrasings_are_refused_whatever_the_tiers() -> None:

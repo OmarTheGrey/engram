@@ -11,8 +11,8 @@
 // The matching is the ledger script's `find_hits`, kept alike by the shared
 // cases in fixtures/ci/claims-phrasings.json: lines are joined into blocks (a
 // paragraph, a list item, a table row or a heading), so a phrase broken across
-// lines is found, and a hit is dropped when a negation stands earlier in its
-// clause, unless the phrasing is not negatable. A directory stands for its
+// lines is found, and a hit is dropped when a negation or a condition (if,
+// unless, whether) stands earlier in its clause, unless the phrasing is not negatable. A directory stands for its
 // Markdown files, `_` files and superseded log entries left out. An exemption
 // lets one hit stand with its reason; one that matches nothing fails, so each
 // is removed once it ends. Run by `make lint-docs`.
@@ -77,7 +77,8 @@ export function refusedPhrasings(config: ClaimsConfig): Phrasing[] {
   );
 }
 
-const NEGATION = /\b(?:no|not|never|nothing|none|neither|nor|without|cannot)\b|n't\b/i;
+const NEGATION =
+  /\b(?:no|not|never|nothing|none|neither|nor|without|cannot|whether|if|unless)\b|n't\b/i;
 const CLAUSE_ENDS = [".", ";", ":", ",", "!", "?"];
 const BLOCK_START = /^\s*(?:[-*>] |\||#|\d+\. )/;
 const OWN_BLOCK = /^\s*(?:\||#)/;

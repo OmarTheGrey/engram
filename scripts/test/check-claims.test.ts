@@ -85,6 +85,19 @@ describe("findHits", () => {
     expect(hits.map((h) => [h.line, h.text])).toEqual([[2, "the pilot supports"]]);
   });
 
+  test("a heading or a table row ends at its own line, a paragraph does not", () => {
+    expect(findHits("x.md", "## the arm supports\nH1 in the next line", refused)).toEqual([]);
+    expect(findHits("x.md", "| the arm supports |\nH1 in the next line", refused)).toEqual([]);
+    expect(findHits("x.md", "the arm supports\nH1 in the next line", refused)).toHaveLength(1);
+  });
+
+  test("the tiers rank in the config's order, which the ledger pins to ADR 0054's", () => {
+    // Reversed, not shown would rank above pilot size and the pilot phrasing would pass;
+    // research/tests/test_claims_ledger.py refuses such a config.
+    const reversed = { ...planted("not shown"), tiers: [...TIERS].reverse() };
+    expect(refusedPhrasings(reversed).map((p) => p.id)).toEqual(["P-confirm"]);
+  });
+
   test("a negation earlier in the clause drops the hit, one in another clause does not", () => {
     expect(findHits("x.md", "We never say the arm supports H1.", refused)).toEqual([]);
     expect(findHits("x.md", "Not this one, but the arm supports H1.", refused)).toHaveLength(1);

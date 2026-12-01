@@ -34,10 +34,11 @@ results register, the thesis drafts and the current log entries among them)
 for the refused phrasings, with the same rule and the same matching as
 `find_hits` here: lines are joined into blocks (a paragraph, a list item, a
 table row or a heading), so a phrase broken across lines is found, and a hit is
-dropped when a negation (no, not, never, nothing, none, neither, nor, without,
-cannot, n't) stands earlier in its clause, unless the phrasing sets
-`"negatable": false`. fixtures/ci/claims-phrasings.json holds the cases both
-implementations must agree on.
+dropped when a negation or a condition (no, not, never, nothing, none, neither,
+nor, without, cannot, n't; whether, if, unless) stands earlier in its clause,
+unless the phrasing sets `"negatable": false`.
+fixtures/ci/claims-phrasings.json holds the cases both implementations must
+agree on.
 
 The output is byte-stable. With --check it writes nothing and fails when the
 committed ledger differs from what it would write.
@@ -82,7 +83,9 @@ PROOF_STATUS = "proof of concept"
 
 # The matching both this script and scripts/check-claims.ts apply (keep them alike;
 # fixtures/ci/claims-phrasings.json is checked by both test suites).
-NEGATION = re.compile(r"\b(?:no|not|never|nothing|none|neither|nor|without|cannot)\b|n't\b", re.I)
+NEGATION = re.compile(
+    r"\b(?:no|not|never|nothing|none|neither|nor|without|cannot|whether|if|unless)\b|n't\b", re.I
+)
 CLAUSE_ENDS = ".;:,!?"
 BLOCK_START = re.compile(r"^\s*(?:[-*>] |\||#|\d+\. )")
 OWN_BLOCK = re.compile(r"^\s*(?:\||#)")
@@ -449,8 +452,9 @@ def _render(config: Mapping[str, Any], row_status: Mapping[str, str]) -> str:
         "phrasing that implies a confirmatory test is always refused. A directory stands for "
         "its Markdown files, and `docs/log` for its current entries, superseded ones left out. "
         "Lines are joined into blocks (a paragraph, a list item, a table row, a heading), so a "
-        "phrase broken across lines is found; a hit is dropped when a negation stands earlier "
-        "in its clause, unless the phrasing is marked not negatable (here, an asterisk).",
+        "phrase broken across lines is found; a hit is dropped when a negation or a condition "
+        "(if, unless, whether) stands earlier in its clause, unless the phrasing is marked "
+        "not negatable (here, an asterisk).",
         "",
         "| id | pattern | implies | about | refused now | why |",
         "|---|---|---|---|---|---|",
