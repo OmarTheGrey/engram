@@ -485,17 +485,17 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-perf-budget.md`](../log/2026-11
 - **Question.** Do canaries written through every write path reach a non-member, an expired grantee, a former member or a partial grantee on any surface (the HTTP API, MCP, the CLI, the TUI, the pi extension)?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
 - **Serves.** no hypothesis; no pre-registration section. Card E8.16's suites on a fixture workspace; the file is under `h1-` for the results glob only. Answers that tell existence by their shape, not by a canary, are counted apart as characterised oracles.
-- **Made by.** `research/scripts/leakage.py` from `research/configs/leakage.json`, MANIFEST commit `6d4d0066`, sha256 `96b7557848dad72a87d699d62303883f164b2047e75ecae703f79453b5fecaad`.
+- **Made by.** `research/scripts/leakage.py` from `research/configs/leakage.json`, MANIFEST commit `a9059930`, sha256 `9c2ca6856408a492c3fcd9ff088ba19e7d247c5c5fa9462336eebb4ae24cac79`.
 
 | value | reads | key path |
 |---|---|---|
 | canaries written | 13 | `canaries.written` |
-| probes, all surfaces | 3,116 | `totals.probes` |
+| probes, all surfaces | 3,164 | `totals.probes` |
 | leaks, all surfaces | 0 | `totals.leaks` |
-| probes over the HTTP API | 928 | `surfaces.http.probes` |
+| probes over the HTTP API | 944 | `surfaces.http.probes` |
 | probes over MCP | 520 | `surfaces.mcp.probes` |
-| probes through the CLI | 808 | `surfaces.cli.probes` |
-| probes through the TUI | 812 | `surfaces.tui.probes` |
+| probes through the CLI | 824 | `surfaces.cli.probes` |
+| probes through the TUI | 828 | `surfaces.tui.probes` |
 | probes through the pi extension | 48 | `surfaces.pi.probes` |
 | denied and missing ids compared over the HTTP API | 428 | `denied_and_missing.http.compared` |
 | of them answering alike | 326 | `denied_and_missing.http.alike` |
@@ -503,7 +503,7 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-perf-budget.md`](../log/2026-11
 | a model's operations through the HTTP API agreeing with MCP | 5 | `parity.http (model).same` |
 | the suite passed | true | `suite_passed` |
 
-Recorded by [`docs/log/2026-11-28-e2-17-measurement-leakage-row.md`](../log/2026-11-28-e2-17-measurement-leakage-row.md), [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../log/2026-11-28-e8-16-measurement-leak-count-revised.md), [`docs/log/2026-12-01-e8-8-measurement-leakage-row-rerun.md`](../log/2026-12-01-e8-8-measurement-leakage-row-rerun.md), [`docs/log/2026-12-01-e8-8-measurement-leakage-row.md`](../log/2026-12-01-e8-8-measurement-leakage-row.md).
+Recorded by [`docs/log/2026-11-28-e2-17-measurement-leakage-row.md`](../log/2026-11-28-e2-17-measurement-leakage-row.md), [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../log/2026-11-28-e8-16-measurement-leak-count-revised.md), [`docs/log/2026-12-01-e2-20-measurement-leakage-row.md`](../log/2026-12-01-e2-20-measurement-leakage-row.md), [`docs/log/2026-12-01-e8-8-measurement-leakage-row-rerun.md`](../log/2026-12-01-e8-8-measurement-leakage-row-rerun.md), [`docs/log/2026-12-01-e8-8-measurement-leakage-row.md`](../log/2026-12-01-e8-8-measurement-leakage-row.md).
 
 ### `research/results/h1-quint-trace-replay.json`
 
