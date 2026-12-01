@@ -13,7 +13,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** The design pinned tau2-bench's airline `split_tasks.json` at sha256 `8249d7af...`, but what GitHub serves at the pinned commit hashes `b22ced4d...`, so `test_the_committed_design_is_what_the_script_computes` failed on a machine that fetched it. The cause is line endings: the first pin hashed card B11's Windows checkout, cloned with `core.autocrlf` true, whose working copy has CRLF (1,550 bytes); the commit's blob and the served file have LF (1,443 bytes). The JSON is the same; the commit has not moved and no LFS pointer is involved (`git cat-file -p HEAD:<path>` in that checkout hashes `b22ced4d...`).
+**What.** The design pinned tau2-bench's airline `split_tasks.json` at sha256 `8249d7af...`, but what GitHub serves at the pinned commit hashes `b22ced4d...`, so `test_the_committed_design_is_what_the_script_computes` failed on a machine that fetched it. The cause is line endings: the first pin hashed card B11's Windows checkout, cloned with `core.autocrlf` true, whose working copy has CRLF (1,550 bytes); the commit's blob and the served file have LF (1,443 bytes). Same JSON; the commit has not moved, no LFS pointer (`git cat-file -p HEAD:<path>` in that checkout hashes `b22ced4d...`).
 
 **Why.** A pin must name the bytes the commit holds, not a checkout's conversion of them.
 
