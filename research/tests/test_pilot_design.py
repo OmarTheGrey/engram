@@ -325,6 +325,32 @@ def test_a_refused_conditional_pilot_is_reported_with_what_it_would_need() -> No
     assert design["total"]["high"] == pytest.approx(design["pilots"]["H1"]["cost"]["high"])
 
 
+def test_a_funded_conditional_pilot_takes_part_in_the_rebalancing() -> None:
+    def plan(n: int, cost: float, min_units: int, conditional: bool, funded: bool) -> pd.PilotPlan:
+        return pd.PilotPlan(
+            units_high=flat(n, cost),
+            units_low=flat(n, cost / 10),
+            analysis=[1] * n,
+            fixed_high={3: 0.0, 1: 0.0},
+            fixed_low={3: 0.0, 1: 0.0},
+            seed_options=[[1, 2, 3], [1]],
+            min_units=min_units,
+            conditional=conditional,
+            funded=funded,
+        )
+
+    plans = {
+        "H1": plan(200, 1.0, 10, conditional=False, funded=False),
+        "H5": plan(20, 5.0, 20, conditional=True, funded=True),
+    }
+    design = pd.design(plans, split={"H1": 125.0, "H5": 25.0}, ceiling=150.0)
+    h5 = design["pilots"]["H5"]
+    assert h5["planned"] is True and h5["conditional"] is True and h5["funded"] is True
+    assert design["moves"] == [{"amount": 75.0, "from": "H1", "to": "H5"}]
+    assert design["pilots"]["H1"]["items"] == 16
+    assert design["total"]["high"] <= 150.0
+
+
 def test_the_split_must_sum_to_the_ceiling() -> None:
     with pytest.raises(pd.DesignRefused, match="split"):
         pd.design({}, split={"H1": 100.0}, ceiling=250.0)
@@ -414,7 +440,22 @@ def test_a_refused_pilot_says_why_and_what_its_minimum_would_cost() -> None:
             assert "cannot afford" in pilot["why_not"]
             assert pilot["minimum_cost_high"] > pilot["share"]
     funded = RESULT["if_conditional_pilots_funded"]
-    assert funded["total"]["high"] < CONFIG["ceiling_usd"]
+    if any(p["conditional"] and not p["funded"] for p in RESULT["pilots"].values()):
+        assert funded["total"]["high"] < CONFIG["ceiling_usd"]
+    else:
+        assert funded is None
+
+
+@needs_result
+def test_h5_is_funded_by_the_leads_answer_and_still_conditional() -> None:
+    assert RESULT is not None
+    h5 = RESULT["pilots"]["H5"]
+    assert CONFIG["pilots"]["H5"]["funded"] is True
+    assert h5["conditional"] is True and h5["funded"] is True and h5["planned"] is True
+    assert h5["items"] >= h5["minimum_units"]
+    # The simulator is the roster's judge slot (the lead's answer of 2026-12-01), not gpt-4.1.
+    assert h5["models"]["user_simulator"]["model"] == "openrouter/openai/gpt-6.1-terra"
+    assert not any("gpt-4.1" in c for c in h5["conditional_on"])
 
 
 @needs_result

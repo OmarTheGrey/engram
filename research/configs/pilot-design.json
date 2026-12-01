@@ -18,7 +18,7 @@
   "assumed_rates_source": "the violation rates research/configs/h4-power.json simulates (0.02 to 0.2), and one half, the widest an interval on a proportion can be",
   "rules": {
     "size": "Each pilot is the longest prefix of its seeded order whose high estimate fits its share, at three seeds when that prefix holds at least the minimum, else at one seed; a pilot that cannot reach its minimum at one seed is refused, never shrunk below it (docs/log/2026-12-01-pc3-decision-seeds-before-items.md)",
-    "rebalance": "Before sizing, a pilot whose share is below its minimum's high cost at one seed takes the difference from the other pilots, largest surplus over its own minimum first (ties in the split's order), and no donor goes below its own minimum; a conditional pilot neither gives nor receives; the design is refused when the minimums do not fit the ceiling. A pilot's share left over after sizing is not moved: it stays unspent (docs/log/2026-12-01-pc3-decision-rebalancing-rule.md)",
+    "rebalance": "Before sizing, a pilot whose share is below its minimum's high cost at one seed takes the difference from the other pilots, largest surplus over its own minimum first (ties in the split's order), and no donor goes below its own minimum; a conditional pilot neither gives nor receives unless the lead has funded it (`funded`), and then takes part like the others; the design is refused when the minimums do not fit the ceiling. A pilot's share left over after sizing is not moved: it stays unspent (docs/log/2026-12-01-pc3-decision-rebalancing-rule.md)",
     "draw": "Per benchmark, the items of each stratum in a seeded permutation (numpy default_rng([draw_seed, stream, stratum index]), strata and ids sorted first), interleaved into one order by giving each stratum one seat, largest first, then seats by the Sainte-Lague quotient (size over twice the seats plus one), ties by stratum name; every draw is a prefix of that order, so a smaller draw is a subset of a larger one and a draw of n keeps each stratum within one item of its share"
   },
   "inputs": {
@@ -237,24 +237,25 @@
       "card": "PC9",
       "question": "tau2-bench airline task success under C1, C2 and C5 on M1, procedures induced and admitted by the replay gate",
       "conditional": true,
+      "funded": true,
+      "funded_by": "the lead's answer of 2026-12-01, \"Fund H5 from H1\": H5 takes part in the rebalancing rule like the other pilots (docs/log/2026-12-01-pc3-decision-lead-funds-h5.md)",
       "conditional_on": [
-        "the lead's approval of card H5P's proposed values, which this sizing takes as drafted",
-        "the H5 harness card H5P names (card X11 rewritten), which no runner config can be counted without",
-        "gpt-4.1's list-to-catalogue ratio (H5P row 22): without it the programme-wide cap refuses the simulator"
+        "the lead's approval of card H5P's proposed values, which this sizing takes as drafted, the simulator excepted",
+        "the H5 harness card H5P names (card X11 rewritten), which no runner config can be counted without"
       ],
       "domain": "airline",
       "stream": 5,
       "conditions": ["C1", "C2", "C5"],
       "agent": "M1",
       "user_simulator": {
-        "model": "openrouter/openai/gpt-4.1",
+        "slot": "judge",
         "reasoning": false,
-        "why": "H5P row 14 (proposed); pi-ai 1.3.0 does not price it and research/configs/spend-ratios.json has no ratio for it, so it is priced at OpenRouter's list price (research/configs/openrouter-prices.json) and does not reason, as the cost table prices it"
+        "why": "the lead's answer of 2026-12-01, \"update the simulator from 4.1 to 6 terra\": the roster's judge slot, openai/gpt-6.1-terra at its pinned endpoint, with no temperature and reasoning effort none, in place of H5P row 14's gpt-4.1 (docs/log/2026-12-01-pc3-decision-lead-simulator-terra.md)"
       },
       "induction_half": "the first half of the airline train split, H5P row 1 (15 of 30)",
       "candidates_cap": 20,
       "replay_n": 5,
-      "proposed_from": "card H5P: rows 1 (the train halves), 3 (training trajectories under C1 at seed 1), 4 (one induction call per trajectory at most), 5 (at most 20 procedures), 6 (the replay's without-arm is the validation half under C1 at every seed), the replay's 5-task draw, and card PC9's airline only",
+      "proposed_from": "card H5P, except its simulator (row 14), which the lead replaced: rows 1 (the train halves), 3 (training trajectories under C1 at seed 1), 4 (one induction call per trajectory at most), 5 (at most 20 procedures), 6 (the replay's without-arm is the validation half under C1 at every seed), the replay's 5-task draw, and card PC9's airline only",
       "runner_configs": [],
       "runner_configs_why": "tau2 runs through make bench (packages/bench/src/tau2/config.ts, a pipeline config with no count), not make run; the harness card writes H5's configs with a COUNT=1, and the drawn task ids here are what its evaluation config names"
     }

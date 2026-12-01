@@ -251,6 +251,8 @@ class PilotPlan:
     seed_options: Sequence[Sequence[int]]
     min_units: int
     conditional: bool = False
+    # A conditional pilot the lead has funded takes part in the rebalancing like the others.
+    funded: bool = False
     ids: Sequence[str] = field(default_factory=tuple)
     parent: str | None = None
 
@@ -291,10 +293,10 @@ def design(
             seed_options=plan.seed_options,
             min_units=plan.min_units,
         )
-        if cost is None and not plan.conditional:
+        if cost is None and not (plan.conditional and not plan.funded):
             raise DesignRefused(f"{name}'s population cannot reach its minimum")
         minimum[name] = math.inf if cost is None else cost
-    conditional = {n for n, p in plans.items() if p.conditional}
+    conditional = {n for n, p in plans.items() if p.conditional and not p.funded}
     shares, moves = rebalance(
         shares={n: float(split[n]) for n in split},
         minimum={n: c for n, c in minimum.items() if math.isfinite(c)},
@@ -308,6 +310,7 @@ def design(
             "minimum_units": plan.min_units,
             "minimum_cost_high": None if not math.isfinite(minimum[name]) else minimum[name],
             "conditional": plan.conditional,
+            "funded": plan.funded or not plan.conditional,
         }
         why_not = None
         sizing = None
@@ -927,7 +930,10 @@ class Builder:
         shapes = self.inputs["h2-cost-table"]["design_shapes"]
         m1 = self.prices.slot(spec["agent"])
         sim = spec["user_simulator"]
-        user = self.prices.entry(sim["model"], None, reasoning=bool(sim["reasoning"]))
+        slot = self.prices.roster[sim["slot"]]
+        user = self.prices.entry(
+            slot["model"], slot["endpoint"]["tag"], reasoning=bool(sim["reasoning"])
+        )
         session = {
             e: self.answer(shapes["tau2-agent-episode"][e], m1, e, self.scale(e))
             + self.plain(shapes["tau2-user-episode"][e], user, self.scale(e))
@@ -962,6 +968,7 @@ class Builder:
             seed_options=self.options,
             min_units=self.minimum(len(order)),
             conditional=bool(spec.get("conditional")),
+            funded=bool(spec.get("funded")),
             ids=[i for _, i in order],
         )
 
@@ -1045,24 +1052,27 @@ def compute(config: Mapping[str, Any]) -> dict[str, Any]:
                 {"tau2 airline task success per condition": spec.plan.min_units}
             )
         out_pilots[name] = entry
-    # For the lead: the same rules with every conditional pilot funded like the others.
-    try:
-        funded = design(
-            {n: replace(s.plan, conditional=False) for n, s in specs.items()},
-            split={k: float(v) for k, v in config["split"].items()},
-            ceiling=float(config["ceiling_usd"]),
-        )
-        alternative: dict[str, Any] = {
-            "shares": funded["shares"],
-            "moves": funded["moves"],
-            "pilots": {
-                n: {k: p[k] for k in ("planned", "seeds", "items", "analysis_units", "cost")}
-                for n, p in funded["pilots"].items()
-            },
-            "total": funded["total"],
-        }
-    except DesignRefused as e:
-        alternative = {"refused": str(e)}
+    # For the lead: the same rules with every conditional pilot funded like the others,
+    # reported only while one is not funded.
+    alternative: dict[str, Any] | None = None
+    if any(s.plan.conditional and not s.plan.funded for s in specs.values()):
+        try:
+            funded = design(
+                {n: replace(s.plan, funded=True) for n, s in specs.items()},
+                split={k: float(v) for k, v in config["split"].items()},
+                ceiling=float(config["ceiling_usd"]),
+            )
+            alternative = {
+                "shares": funded["shares"],
+                "moves": funded["moves"],
+                "pilots": {
+                    n: {k: p[k] for k in ("planned", "seeds", "items", "analysis_units", "cost")}
+                    for n, p in funded["pilots"].items()
+                },
+                "total": funded["total"],
+            }
+        except DesignRefused as e:
+            alternative = {"refused": str(e)}
     inputs = {
         k: {"file": v, "sha256": sha256_file(REPO / v)}
         for k, v in sorted(
