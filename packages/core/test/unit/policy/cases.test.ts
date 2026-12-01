@@ -177,6 +177,31 @@ describe("the case runner", () => {
   });
 });
 
+describe("one suite against several policies: {policy} in a rule", () => {
+  const PORTABLE = `${SMALL.replace(/cases:[\s\S]*$/, "")}cases:
+  - name: a person writes to their own scope
+    write: {as: omar, item: note}
+    expect: {decision: allow, rule: "{policy}/write/person"}
+  - name: a wrong rule is explained with the policy's id in it
+    read: {as: omar, item: note}
+    expect: {decision: allow, rule: "{policy}/read/team"}
+`;
+  test.each(PRESETS)("passes or fails alike under %s, the placeholder read as its id", (name) => {
+    const policy = loadPreset(name);
+    const report = runCaseSuite(policy, parseCaseSuite(PORTABLE, "portable.yaml"));
+    expect(report.results.map((r) => r.passed)).toEqual([true, false]);
+    expect(report.results[1]?.mismatches).toEqual(["rule"]);
+    expect(report.results[1]?.explanation[0]).toBe(
+      `expected rule ${policy.id}/read/team, got ${policy.id}/read/person`,
+    );
+  });
+
+  test("mismatches name what differs, in order; empty when the case passed", () => {
+    const report = runCaseSuite(loadPreset("medium"), parseCaseSuite(SMALL, "small.yaml"));
+    expect(report.results.map((r) => r.mismatches)).toEqual([[], ["rule"], [], []]);
+  });
+});
+
 describe("the runner judges a write as the plane does (review E2.20-5)", () => {
   // An import-sourced write claiming tool into a team whose rule admits tool but
   // not import: the import cap records tool, and the plane judges it again at
@@ -247,10 +272,12 @@ describe("the starter suites", () => {
     expect([...readers].sort()).toEqual(["org", "person", "role", "team"]);
   });
 
-  test("the suites are executable documentation: each preset's suite fails under another", () => {
-    // The medium suite under strict: strict denies what medium allows, so cases fail, explained.
+  test("the medium suite under strict: some cases differ in their decision, not only their rule (review E2.20-11)", () => {
     const report = runCaseSuite(loadPreset("strict"), suiteOf(PRESET_SUITE("medium")));
-    expect(report.failed).toBeGreaterThan(0);
+    const decided = report.results.filter((r) => r.mismatches.includes("decision"));
+    expect(decided.length).toBeGreaterThan(0);
+    // The suites write their rules with {policy}, so no case fails on the policy id alone.
+    expect(report.results.filter((r) => r.mismatches.join() === "rule")).toEqual([]);
     for (const r of report.results.filter((x) => !x.passed))
       expect(r.explanation[0]).toMatch(/^expected /);
   });

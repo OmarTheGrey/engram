@@ -107,43 +107,45 @@ describe("engram policy test", () => {
 });
 
 describe("engram policy diff", () => {
-  it("strict within medium: every change listed, exit 0", async () => {
+  it("strict against medium: every change listed, and its one widening, the episodic ttl beside a budget; exit 1", async () => {
     const r = await cli(["policy", "diff", "--policy", "medium", "--candidate", "strict"]);
-    expect(r.code).toBe(0);
+    expect(r.code).toBe(1);
     expect(r.out).toMatch(
       /^engram policy diff: preset\.strict v1 against preset\.medium v1: \d+ changes\n/,
     );
     expect(r.out).toContain("  ~ write.person.confidence_floor: 0.3 -> 0.5\n");
     expect(r.out).toContain("  - retention.org/procedural: ");
+    expect(r.out).toContain("widens the ceiling preset.medium v1 in 1 place:\n");
     expect(r.out).toContain(
-      "within the ceiling preset.medium v1: the candidate widens nothing it allows\n",
+      "  retention.person/episodic.ttl: a different ttl beside the ceiling's recency budget changes which episodic items count toward it, so a sweep may keep one the ceiling evicts\n",
     );
   });
 
-  it("permissive widens medium: each widening with its reason, exit 1; --ceiling names another", async () => {
+  it("with medium's retention, strict is within medium, exit 0; permissive widens it, exit 1; --ceiling names another", async () => {
+    const dir = await tempDir();
+    const strict = { ...loadPreset("strict"), retention: loadPreset("medium").retention };
+    await writeFile(join(dir, "strict-kept.json"), JSON.stringify(strict));
+    const within = await cli(["policy", "diff", "--candidate", "strict-kept.json"], { cwd: dir });
+    expect(within.code).toBe(0);
+    expect(within.out).toContain(
+      "within the ceiling preset.medium v1: the candidate widens nothing it allows\n",
+    );
     const r = await cli(["policy", "diff", "--candidate", "permissive"]);
     expect(r.code).toBe(1);
     expect(r.out).toMatch(/widens the ceiling preset\.medium v1 in \d+ places:\n/);
     expect(r.out).toContain(
       "  write.org.requires_review: the ceiling holds every org write for review; the candidate lands it active\n",
     );
-    const within = await cli([
-      "policy",
-      "diff",
-      "--candidate",
-      "medium",
-      "--ceiling",
-      "permissive",
-      "--json",
-    ]);
-    expect(within.code).toBe(0);
-    expect(JSON.parse(within.out)).toMatchObject({
+    const named = await cli(
+      ["policy", "diff", "--candidate", "strict-kept.json", "--ceiling", "strict", "--json"],
+      { cwd: dir },
+    );
+    expect(named.code).toBe(1);
+    expect(JSON.parse(named.out)).toMatchObject({
       baseline: "preset.medium v1",
-      candidate: "preset.medium v1",
-      ceiling: "preset.permissive v1",
-      changes: [],
-      widenings: [],
-      within: true,
+      candidate: "preset.strict v1",
+      ceiling: "preset.strict v1",
+      within: false,
     });
   });
 

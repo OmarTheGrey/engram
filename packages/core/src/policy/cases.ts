@@ -33,7 +33,11 @@ export const CaseExpect = z.strictObject({
   decision: z.enum(["allow", "deny"]),
   /** A write's landing status: `active`, or `candidate` when it is held for review. */
   status: z.enum(["active", "candidate", "retired"]).optional(),
-  /** The rule that decided, as its event's policy_id names it. */
+  /**
+   * The rule that decided, as its event's policy_id names it. `{policy}`
+   * stands for the id of the policy the case runs against, so one suite runs
+   * against several policies (`{policy}/write/person`).
+   */
   rule: z.string().min(1).optional(),
   /** The check that decided: evaluate.ts's WriteCheck or ReadCheck. */
   check: z.string().min(1).optional(),
@@ -101,10 +105,18 @@ export const CaseGot = z.strictObject({
   reason: z.string(),
 });
 
+/** What a failed case's expectation differs from the decider's answer in. */
+export const CaseMismatch = z.enum(["decision", "status", "rule", "check"]);
+
 export const CaseResult = z.strictObject({
   name: z.string(),
   op: z.enum(["write", "read"]),
   passed: z.boolean(),
+  /**
+   * The fields that differ, in this order; empty when the case passed. A
+   * case that differs only in its rule decided alike (review E2.20-11).
+   */
+  mismatches: z.array(CaseMismatch),
   expected: CaseExpect,
   got: CaseGot,
   /** Empty when the case passed; otherwise what differs first, then the decider's reason. */
@@ -122,6 +134,7 @@ export const CaseReport = z.strictObject({
 });
 
 export type CaseGot = z.infer<typeof CaseGot>;
+export type CaseMismatch = z.infer<typeof CaseMismatch>;
 export type CaseResult = z.infer<typeof CaseResult>;
 export type CaseReport = z.infer<typeof CaseReport>;
 
@@ -284,17 +297,32 @@ const parseItem = (raw: Record<string, unknown>) => MemoryItem.safeParse(raw);
 const issues = (e: z.ZodError) =>
   e.issues.map((i) => `${i.path.join(".") || "item"}: ${i.message}`).join("; ");
 
+/** The placeholder a rule may hold for the id of the policy the case runs against. */
+export const POLICY_PLACEHOLDER = "{policy}";
+
+/** An expected rule with `{policy}` read as the policy's id. */
+export const expectedRule = (rule: string, policy: Pick<Policy, "id">) =>
+  rule.split(POLICY_PLACEHOLDER).join(policy.id);
+
 /** The case's verdict: what differs between expected and got, first, in the case's words. */
-function differences(expected: CaseExpect, got: CaseGot): string[] {
-  const out: string[] = [];
+function differences(
+  expected: CaseExpect,
+  got: CaseGot,
+  policy: Pick<Policy, "id">,
+): [CaseMismatch, string][] {
+  const out: [CaseMismatch, string][] = [];
   if (expected.decision !== got.decision)
-    out.push(`expected ${expected.decision}, got ${got.decision}`);
+    out.push(["decision", `expected ${expected.decision}, got ${got.decision}`]);
   if (expected.status !== undefined && expected.status !== got.status)
-    out.push(`expected status ${expected.status}, got ${got.status ?? "none (denied)"}`);
-  if (expected.rule !== undefined && expected.rule !== got.rule)
-    out.push(`expected rule ${expected.rule}, got ${got.rule}`);
+    out.push([
+      "status",
+      `expected status ${expected.status}, got ${got.status ?? "none (denied)"}`,
+    ]);
+  const rule = expected.rule === undefined ? undefined : expectedRule(expected.rule, policy);
+  if (rule !== undefined && rule !== got.rule)
+    out.push(["rule", `expected rule ${rule}, got ${got.rule}`]);
   if (expected.check !== undefined && expected.check !== got.check)
-    out.push(`expected check ${expected.check}, got ${got.check}`);
+    out.push(["check", `expected check ${expected.check}, got ${got.check}`]);
   return out;
 }
 
@@ -350,7 +378,7 @@ function runCase(policy: Policy, suite: CaseSuite, c: PolicyCase): CaseResult {
         reason: d.reason,
       };
     }
-    return result(c.name, "write", c.expect, got, notes);
+    return result(policy, c.name, "write", c.expect, got, notes);
   }
   const actor = suite.actors[c.read.as] as Actor;
   const item = parseItem(buildItem(suite, c.read.item, c.read.with));
@@ -372,28 +400,30 @@ function runCase(policy: Policy, suite: CaseSuite, c: PolicyCase): CaseResult {
         rule: SCHEMA_ID,
         reason: `the item does not parse: ${issues(item.error)}; no read could return it`,
       };
-  return result(c.name, "read", c.expect, got, []);
+  return result(policy, c.name, "read", c.expect, got, []);
 }
 
 function result(
+  policy: Pick<Policy, "id">,
   caseName: string,
   op: "write" | "read",
   expected: CaseExpect,
   got: CaseGot,
   notes: string[],
 ): CaseResult {
-  const differs = differences(expected, got);
+  const differs = differences(expected, got, policy);
   const passed = differs.length === 0;
   return {
     name: caseName,
     op,
     passed,
+    mismatches: differs.map(([m]) => m),
     expected,
     got,
     explanation: passed
       ? []
       : [
-          ...differs,
+          ...differs.map(([, line]) => line),
           `the ${op === "write" ? "write gate" : "read filter"}: ${got.decision} by ${got.rule} (check ${got.check}): ${got.reason}`,
           ...notes,
         ],

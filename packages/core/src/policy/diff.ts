@@ -7,10 +7,11 @@
 // tree whose value differs, so a reordered list is no change and a moved rule
 // is a change of its fields, not a removal and an addition.
 //
-// ceilingWidenings says where a candidate allows more than a ceiling, on the
-// dimensions the plane's deciders read (the definition and its reasons:
-// docs/log/2026-12-01-e2-20-ceiling-definition.md). For every dimension the
-// candidate must be at most as open as the ceiling:
+// ceilingWidenings says where a candidate allows more than a ceiling: where
+// the plane could decide some request more openly under the candidate (the
+// definition and its reasons: docs/log/2026-12-01-e2-20-decision-ceiling-by-decider.md,
+// superseding docs/log/2026-12-01-e2-20-ceiling-definition.md). For every
+// dimension the candidate must be at most as open as the ceiling:
 //
 //   write.<level>              no rule where the ceiling has none (the ceiling default-denies);
 //     .allowed_sources         a subset of the ceiling's
@@ -19,28 +20,44 @@
 //     .requires_review         kept where the ceiling requires it
 //   read.matrix.<reader>       no row where the ceiling has none; may_read a subset
 //   read.honour_grants         not on where the ceiling has it off
-//   retention.<level>/<class>  kept where the ceiling bounds it; ttl no larger, never null; budget
-//                              the same where the candidate's gate admits the class at that level
+//   retention.<level>/<class>  a ttl no longer, never null; where the ceiling's rule evicts (a
+//                              budget, recency or utility), the same eviction, the same ttl and a
+//                              budget no larger, whatever the write rule admits
 //   promotion                  no fewer confirmations; review not added as a path; replay_k no
-//                              lower and the pass rate replay_k/replay_n no lower
+//                              lower, replay_n the same (a replay runs exactly replay_n tasks), and
+//                              the pass rate no lower
 //   grants.expiry_cap          on where the ceiling has it on
 //   content_guards             each guard no weaker (off, review, block; off, default, hardened);
 //                              max_content_bytes no larger, never absent
-//   trust                      protect_trusted and unattested_floor on where the ceiling has them on,
-//                              and unattested_floor not added where it would admit what the ceiling refuses
+//   trust                      both options on where the ceiling has them on; protect_trusted not
+//                              turned on beside an evicting budget; unattested_floor not turned on
+//                              where the candidate admits external and the ceiling refuses another
+//                              kind, over an opt-out naming a source, or under protect_trusted
+//                              beside an evicting budget
 //   consent.opt_outs           every opt-out of the ceiling kept, as written
-//   approval.routes.<scope>    kept; approvers a subset; expires_after no longer; and no owner
+//   approval.routes.<target>   for every scope or level either policy routes and every level, the
+//                              route the target resolves to (routeFor): where the ceiling routes it,
+//                              approvers among the ceiling's, expiring no later; and no owner
 //                              acceptance on a route the ceiling does not have
-//   procedures                 safety_scan no weaker (off, report, hold); drift kept
+//   procedures                 safety_scan no weaker (off, report, hold); drift kept where the
+//                              ceiling has it, re-validating as often or more
+//   lints.thresholds           replay-drift.success-floor no lower and replay-drift.min-trials no
+//                              higher where the ceiling has drift: they decide retirement
 //
-// Lints, their thresholds and erasure are diffed but never a widening: the
-// lints report and gate nothing at the write gate or the read filter (C5),
-// and erasure decides how, not whether, a scope is erased.
+// The other lints and thresholds, and erasure, are diffed but never a
+// widening: they report and gate nothing at the write gate, the read filter,
+// a sweep or a promotion, and erasure decides how, not whether, a scope is
+// erased.
 //
 // The check is sound against the deciders, not complete: no candidate that
-// lands a write more openly, or admits a read the ceiling would not, passes
-// it (test/property/ceiling.test.ts), while an equivalent rewrite (an
-// opt-out split in two, a rule that admits nothing) may still be flagged.
+// lands a write, admits a read, keeps an item through a sweep or a landing,
+// applies a promotion, admits a replay, lets an approver approve or keeps a
+// drifted procedure where the ceiling would not passes it
+// (test/property/ceiling.test.ts), while an equivalent rewrite (an opt-out
+// split in two, a rule that admits nothing, a reordered eviction over equal
+// items) may still be flagged. Rules are keyed by their first occurrence, as
+// the evaluator's `find` takes them; policyDiff refuses a policy the loader
+// would refuse.
 //
 // Taken as an idea (ADR 0037, mode idea): `opa test` and Cerbos (see
 // cases.ts) for policy checks run as data. Pure: no I/O.

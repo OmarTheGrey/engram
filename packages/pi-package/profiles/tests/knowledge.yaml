@@ -5,6 +5,8 @@
 # A write case is judged by the write gate after the provenance the plane
 # sets from the actor's source; a read case by the read filter. The actors
 # and items are those of every starter suite, so the suites read side by side.
+# A rule names {policy} for the id of the policy the suite runs against, so
+# the suite runs against another policy too and fails only on decisions.
 suite: profile.knowledge starter suite
 policy: ../knowledge.yaml
 at: 2026-06-01T00:00:00Z
@@ -37,28 +39,28 @@ cases:
   # Writes.
   - name: a person writes to their own scope
     write: {as: omar, item: note}
-    expect: {decision: allow, status: active, rule: profile.knowledge/write/person}
+    expect: {decision: allow, status: active, rule: "{policy}/write/person"}
   - name: the agent writes model content to the person scope
     write: {as: agent, item: note}
-    expect: {decision: allow, status: active, rule: profile.knowledge/write/person}
+    expect: {decision: allow, status: active, rule: "{policy}/write/person"}
   - name: a role takes knowledge
     write: {as: omar, item: role-note}
-    expect: {decision: allow, status: active, rule: profile.knowledge/write/role}
+    expect: {decision: allow, status: active, rule: "{policy}/write/role"}
   - name: a team write is held for review
     write: {as: omar, item: team-note}
-    expect: {decision: allow, status: candidate, check: review, rule: profile.knowledge/write/team}
+    expect: {decision: allow, status: candidate, check: review, rule: "{policy}/write/team"}
   - name: a tool writes to the team, held for review
     write: {as: tool, item: team-note}
-    expect: {decision: allow, status: candidate, check: review, rule: profile.knowledge/write/team}
+    expect: {decision: allow, status: candidate, check: review, rule: "{policy}/write/team"}
   - name: a team takes no episodic records
     write: {as: omar, item: team-diary}
-    expect: {decision: deny, check: forbidden-class, rule: profile.knowledge/write/team}
+    expect: {decision: deny, check: forbidden-class, rule: "{policy}/write/team"}
   - name: org takes no tool content
     write: {as: tool, item: org-note}
-    expect: {decision: deny, check: source-not-allowed, rule: profile.knowledge/write/org}
+    expect: {decision: deny, check: source-not-allowed, rule: "{policy}/write/org"}
   - name: an org write is held for review
     write: {as: omar, item: org-note}
-    expect: {decision: allow, status: candidate, check: review, rule: profile.knowledge/write/org}
+    expect: {decision: allow, status: candidate, check: review, rule: "{policy}/write/org"}
   - name: a grant past 365 days is refused, not shortened
     write: {as: omar, item: long-grant}
     expect: {decision: deny, rule: engram/write/grant-expiry-cap}
@@ -68,31 +70,31 @@ cases:
   # Reads.
   - name: a person reads their own note
     read: {as: omar, item: note}
-    expect: {decision: allow, check: scope, rule: profile.knowledge/read/person}
+    expect: {decision: allow, check: scope, rule: "{policy}/read/person"}
   - name: another person does not read it
     read: {as: sara, item: note}
-    expect: {decision: deny, check: excluded, rule: profile.knowledge/read/person}
+    expect: {decision: deny, check: excluded, rule: "{policy}/read/person"}
   - name: a live grant lets them read it
     read: {as: sara, item: shared}
-    expect: {decision: allow, check: grant, rule: profile.knowledge/read/grants}
+    expect: {decision: allow, check: grant, rule: "{policy}/read/grants"}
   - name: an expired grant does not
     read: {as: sara, item: lapsed}
-    expect: {decision: deny, check: excluded, rule: profile.knowledge/read/person}
+    expect: {decision: deny, check: excluded, rule: "{policy}/read/person"}
   - name: a role context reads its holder's person scope
     read: {as: as-role, item: note}
-    expect: {decision: allow, rule: profile.knowledge/read/role}
+    expect: {decision: allow, rule: "{policy}/read/role"}
   - name: a team context never reads a person scope
     read: {as: as-team, item: note}
-    expect: {decision: deny, check: excluded, rule: profile.knowledge/read/team}
+    expect: {decision: deny, check: excluded, rule: "{policy}/read/team"}
   - name: a team context reads the team
     read: {as: as-team, item: team-note}
-    expect: {decision: allow, rule: profile.knowledge/read/team}
+    expect: {decision: allow, rule: "{policy}/read/team"}
   - name: an org context reads the team
     read: {as: as-org, item: team-note}
-    expect: {decision: allow, rule: profile.knowledge/read/org}
+    expect: {decision: allow, rule: "{policy}/read/org"}
   - name: an org context does not read a role
     read: {as: as-org, item: role-note}
-    expect: {decision: deny, check: excluded, rule: profile.knowledge/read/org}
+    expect: {decision: deny, check: excluded, rule: "{policy}/read/org"}
   - name: an episodic record past its 90 days is not read
     read: {as: omar, item: diary}
     expect: {decision: deny, check: expired, rule: engram/read/ttl}

@@ -5,6 +5,8 @@
 # A write case is judged by the write gate after the provenance the plane
 # sets from the actor's source; a read case by the read filter. The actors
 # and items are those of every starter suite, so the suites read side by side.
+# A rule names {policy} for the id of the policy the suite runs against, so
+# the suite runs against another policy too and fails only on decisions.
 suite: preset.permissive starter suite
 policy: permissive
 at: 2026-06-01T00:00:00Z
@@ -37,62 +39,62 @@ cases:
   # Writes.
   - name: a person writes to their own scope
     write: {as: omar, item: note}
-    expect: {decision: allow, status: active, rule: preset.permissive/write/person}
+    expect: {decision: allow, status: active, rule: "{policy}/write/person"}
   - name: a compaction lands in the person scope
     write: {as: compactor, item: diary}
-    expect: {decision: allow, status: active, rule: preset.permissive/write/person}
+    expect: {decision: allow, status: active, rule: "{policy}/write/person"}
   - name: a note at confidence 0.1 lands in the person scope
     write: {as: omar, item: note, with: {confidence: 0.1}}
-    expect: {decision: allow, status: active, rule: preset.permissive/write/person}
+    expect: {decision: allow, status: active, rule: "{policy}/write/person"}
   - name: model content does not leave the person scope
     write: {as: agent, item: team-note}
-    expect: {decision: deny, check: source-not-allowed, rule: preset.permissive/write/team}
+    expect: {decision: deny, check: source-not-allowed, rule: "{policy}/write/team"}
   - name: a role write lands at its floor of 0.2
     write: {as: omar, item: role-note, with: {confidence: 0.2}}
-    expect: {decision: allow, status: active, rule: preset.permissive/write/role}
+    expect: {decision: allow, status: active, rule: "{policy}/write/role"}
   - name: a team takes episodic records
     write: {as: omar, item: team-diary}
-    expect: {decision: allow, status: active, rule: preset.permissive/write/team}
+    expect: {decision: allow, status: active, rule: "{policy}/write/team"}
   - name: org writes land without review
     write: {as: omar, item: org-note}
-    expect: {decision: allow, status: active, rule: preset.permissive/write/org}
+    expect: {decision: allow, status: active, rule: "{policy}/write/org"}
   - name: org takes procedures
     write: {as: omar, item: org-skill}
-    expect: {decision: allow, status: active, rule: preset.permissive/write/org}
+    expect: {decision: allow, status: active, rule: "{policy}/write/org"}
   - name: an org note below the org floor of 0.5 is denied
     write: {as: omar, item: org-note, with: {confidence: 0.4}}
-    expect: {decision: deny, check: below-floor, rule: preset.permissive/write/org}
+    expect: {decision: deny, check: below-floor, rule: "{policy}/write/org"}
   - name: only a member writes to a scope
     write: {as: sara, item: note}
     expect: {decision: deny, rule: engram/write/membership}
   # Reads.
   - name: a person reads their own note
     read: {as: omar, item: note}
-    expect: {decision: allow, check: scope, rule: preset.permissive/read/person}
+    expect: {decision: allow, check: scope, rule: "{policy}/read/person"}
   - name: another person does not read it
     read: {as: sara, item: note}
-    expect: {decision: deny, check: excluded, rule: preset.permissive/read/person}
+    expect: {decision: deny, check: excluded, rule: "{policy}/read/person"}
   - name: a live grant lets them read it
     read: {as: sara, item: shared}
-    expect: {decision: allow, check: grant, rule: preset.permissive/read/grants}
+    expect: {decision: allow, check: grant, rule: "{policy}/read/grants"}
   - name: an expired grant does not
     read: {as: sara, item: lapsed}
-    expect: {decision: deny, check: excluded, rule: preset.permissive/read/person}
+    expect: {decision: deny, check: excluded, rule: "{policy}/read/person"}
   - name: a role context reads its holder's person scope
     read: {as: as-role, item: note}
-    expect: {decision: allow, rule: preset.permissive/read/role}
+    expect: {decision: allow, rule: "{policy}/read/role"}
   - name: a team context reads a role
     read: {as: as-team, item: role-note}
-    expect: {decision: allow, rule: preset.permissive/read/team}
+    expect: {decision: allow, rule: "{policy}/read/team"}
   - name: an org context reads a role
     read: {as: as-org, item: role-note}
-    expect: {decision: allow, rule: preset.permissive/read/org}
+    expect: {decision: allow, rule: "{policy}/read/org"}
   - name: an org context never reads a person scope
     read: {as: as-org, item: note}
-    expect: {decision: deny, check: excluded, rule: preset.permissive/read/org}
+    expect: {decision: deny, check: excluded, rule: "{policy}/read/org"}
   - name: an episodic record has no ttl
     read: {as: omar, item: diary}
-    expect: {decision: allow, check: scope, rule: preset.permissive/read/person}
+    expect: {decision: allow, check: scope, rule: "{policy}/read/person"}
   - name: a candidate is not read until promoted
     read: {as: omar, item: draft}
     expect: {decision: deny, check: not-active, rule: engram/read/status}

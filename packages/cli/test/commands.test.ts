@@ -202,8 +202,9 @@ policy diff options (card E2.20):
   --ceiling <preset|path>     the policy the candidate must stay within (default the baseline)
   every write rule, read matrix row, retention rule and option that differs; then each
   place the candidate allows more than the ceiling: a source, a lower floor, a class or a
-  level opened, review dropped, a longer ttl, a weaker guard or trust option, an opt-out
-  or approval route dropped. Lints and erasure are listed, never a widening
+  level opened, review dropped, a ttl, budget or eviction a sweep keeps more under, a
+  weaker guard, trust option or drift, an opt-out or approval route dropped or opened.
+  The other lints and erasure are listed, never a widening
 
 engram export options (the bundle format: docs/bundle.md in the repository):
   --db <path|url>  --policy <preset|path>  and --as or --owner: who exports

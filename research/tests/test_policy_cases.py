@@ -19,9 +19,9 @@ def test_a_report_is_counted_by_outcome_and_operation() -> None:
             "passed": 2,
             "failed": 1,
             "results": [
-                {"name": "a", "op": "write", "passed": True},
-                {"name": "b", "op": "read", "passed": False},
-                {"name": "c", "op": "read", "passed": True},
+                {"name": "a", "op": "write", "passed": True, "mismatches": []},
+                {"name": "b", "op": "read", "passed": False, "mismatches": ["rule"]},
+                {"name": "c", "op": "read", "passed": True, "mismatches": []},
             ],
         }
     )
@@ -30,10 +30,30 @@ def test_a_report_is_counted_by_outcome_and_operation() -> None:
         "cases": 3,
         "passed": 2,
         "failed": 1,
+        "decision_differs": 0,
+        "outcome_differs": 0,
         "writes": 1,
         "reads": 2,
         "failed_cases": ["b"],
     }
+
+
+def test_a_failure_on_the_rule_alone_is_no_decision_difference() -> None:
+    """Review E2.20-11: a case failing on its rule id decided alike."""
+    counted = policy_cases.suite_counts(
+        {
+            "policy": "fixture.p v1",
+            "total": 3,
+            "passed": 0,
+            "failed": 3,
+            "results": [
+                {"name": "a", "op": "write", "passed": False, "mismatches": ["decision", "rule"]},
+                {"name": "b", "op": "write", "passed": False, "mismatches": ["status"]},
+                {"name": "c", "op": "read", "passed": False, "mismatches": ["rule"]},
+            ],
+        }
+    )
+    assert (counted["decision_differs"], counted["outcome_differs"], counted["failed"]) == (1, 2, 3)
 
 
 def test_a_diff_row_sorts_its_widening_paths() -> None:

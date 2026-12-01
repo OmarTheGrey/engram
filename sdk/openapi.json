@@ -6768,6 +6768,18 @@
           "passed": {
             "type": "boolean"
           },
+          "mismatches": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "decision",
+                "status",
+                "rule",
+                "check"
+              ]
+            }
+          },
           "expected": {
             "$ref": "#/components/schemas/CaseExpect"
           },
@@ -6826,6 +6838,7 @@
           "name",
           "op",
           "passed",
+          "mismatches",
           "expected",
           "got",
           "explanation"

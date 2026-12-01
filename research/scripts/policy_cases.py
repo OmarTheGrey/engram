@@ -9,7 +9,9 @@ The config names the starter suites (each under the policy it documents) and
 pairs of policies. This script runs each suite with `engram policy test
 --json` (the write gate and the read filter, no log, no store, no model) and
 counts its cases passed and failed; runs each suite named for a cross run
-under another policy, where cases must fail; and diffs each pair with
+under another policy and counts the cases whose decision (and whose
+decision, status or check) differs there, apart from those failing on a rule
+alone; and diffs each pair with
 `engram policy diff --json`, recording whether the candidate stays within
 the ceiling and the paths where it widens it. The result is a proof of
 concept on the bundled policies, never a hypothesis result.
@@ -55,6 +57,11 @@ def suite_counts(report: Mapping[str, Any]) -> dict[str, Any]:
         "cases": report["total"],
         "passed": report["passed"],
         "failed": report["failed"],
+        # Review E2.20-11: a case failing on its rule id alone decided alike.
+        "decision_differs": sum("decision" in r["mismatches"] for r in results),
+        "outcome_differs": sum(
+            any(m in r["mismatches"] for m in ("decision", "status", "check")) for r in results
+        ),
         "writes": sum(r["op"] == "write" for r in results),
         "reads": sum(r["op"] == "read" for r in results),
         "failed_cases": [r["name"] for r in results if not r["passed"]],

@@ -4,6 +4,8 @@
 # sets from the actor's source; a read case by the read filter. Each names
 # the decision it expects and the rule that decides it. The actors and items
 # are the same in every starter suite, so the suites read side by side.
+# A rule names {policy} for the id of the policy the suite runs against, so
+# the suite runs against another policy too and fails only on decisions.
 suite: preset.medium starter suite
 policy: medium
 at: 2026-06-01T00:00:00Z
@@ -36,65 +38,65 @@ cases:
   # Writes.
   - name: a person writes to their own scope
     write: {as: omar, item: note}
-    expect: {decision: allow, status: active, rule: preset.medium/write/person}
+    expect: {decision: allow, status: active, rule: "{policy}/write/person"}
   - name: the agent writes model content to the person scope
     write: {as: agent, item: note}
-    expect: {decision: allow, status: active, rule: preset.medium/write/person}
+    expect: {decision: allow, status: active, rule: "{policy}/write/person"}
   - name: a compaction lands in the person scope too
     write: {as: compactor, item: diary}
-    expect: {decision: allow, status: active, rule: preset.medium/write/person}
+    expect: {decision: allow, status: active, rule: "{policy}/write/person"}
   - name: model content does not leave the person scope
     write: {as: agent, item: team-note}
-    expect: {decision: deny, check: source-not-allowed, rule: preset.medium/write/team}
+    expect: {decision: deny, check: source-not-allowed, rule: "{policy}/write/team"}
   - name: a role takes knowledge from a person
     write: {as: omar, item: role-note}
-    expect: {decision: allow, status: active, rule: preset.medium/write/role}
+    expect: {decision: allow, status: active, rule: "{policy}/write/role"}
   - name: a team takes no episodic records
     write: {as: omar, item: team-diary}
-    expect: {decision: deny, check: forbidden-class, rule: preset.medium/write/team}
+    expect: {decision: deny, check: forbidden-class, rule: "{policy}/write/team"}
   - name: a team note below the team floor of 0.6 is denied
     write: {as: omar, item: team-note, with: {confidence: 0.5}}
-    expect: {decision: deny, check: below-floor, rule: preset.medium/write/team}
+    expect: {decision: deny, check: below-floor, rule: "{policy}/write/team"}
   - name: a tool writes to the team
     write: {as: tool, item: team-note}
-    expect: {decision: allow, status: active, rule: preset.medium/write/team}
+    expect: {decision: allow, status: active, rule: "{policy}/write/team"}
   - name: org writes are held for review
     write: {as: omar, item: org-note}
-    expect: {decision: allow, status: candidate, check: review, rule: preset.medium/write/org}
+    expect: {decision: allow, status: candidate, check: review, rule: "{policy}/write/org"}
   - name: only a member writes to a scope
     write: {as: sara, item: note}
     expect: {decision: deny, rule: engram/write/membership}
   - name: a grant needs no cap under medium
     write: {as: omar, item: long-grant}
-    expect: {decision: allow, status: active, rule: preset.medium/write/person}
+    expect: {decision: allow, status: active, rule: "{policy}/write/person"}
   # Reads.
   - name: a person reads their own note
     read: {as: omar, item: note}
-    expect: {decision: allow, check: scope, rule: preset.medium/read/person}
+    expect: {decision: allow, check: scope, rule: "{policy}/read/person"}
   - name: another person does not read it
     read: {as: sara, item: note}
-    expect: {decision: deny, check: excluded, rule: preset.medium/read/person}
+    expect: {decision: deny, check: excluded, rule: "{policy}/read/person"}
   - name: a live grant lets them read it
     read: {as: sara, item: shared}
-    expect: {decision: allow, check: grant, rule: preset.medium/read/grants}
+    expect: {decision: allow, check: grant, rule: "{policy}/read/grants"}
   - name: an expired grant does not
     read: {as: sara, item: lapsed}
-    expect: {decision: deny, check: excluded, rule: preset.medium/read/person}
+    expect: {decision: deny, check: excluded, rule: "{policy}/read/person"}
   - name: a role context reads its holder's person scope
     read: {as: as-role, item: note}
-    expect: {decision: allow, rule: preset.medium/read/role}
+    expect: {decision: allow, rule: "{policy}/read/role"}
   - name: a team context never reads a person scope
     read: {as: as-team, item: note}
-    expect: {decision: deny, check: excluded, rule: preset.medium/read/team}
+    expect: {decision: deny, check: excluded, rule: "{policy}/read/team"}
   - name: a team context reads the team
     read: {as: as-team, item: team-note}
-    expect: {decision: allow, rule: preset.medium/read/team}
+    expect: {decision: allow, rule: "{policy}/read/team"}
   - name: an org context reads the team
     read: {as: as-org, item: team-note}
-    expect: {decision: allow, rule: preset.medium/read/org}
+    expect: {decision: allow, rule: "{policy}/read/org"}
   - name: an org context does not read a role
     read: {as: as-org, item: role-note}
-    expect: {decision: deny, check: excluded, rule: preset.medium/read/org}
+    expect: {decision: deny, check: excluded, rule: "{policy}/read/org"}
   - name: an episodic record past its 90 days is not read
     read: {as: omar, item: diary}
     expect: {decision: deny, check: expired, rule: engram/read/ttl}

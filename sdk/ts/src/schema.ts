@@ -1350,6 +1350,7 @@ export interface components {
             /** @enum {string} */
             op: "write" | "read";
             passed: boolean;
+            mismatches: ("decision" | "status" | "rule" | "check")[];
             expected: components["schemas"]["CaseExpect"];
             got: {
                 /** @enum {string} */
