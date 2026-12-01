@@ -387,7 +387,7 @@ export interface ReadKnown {
 }
 
 /** The explain view's line for the projected items out of the reader's reach, in the number it counts (README review, 2026-11-26). */
-export const reachLine = (n: number): string => ` ${reachText(n)}`;
+export const reachLine = (n: number | undefined): string => ` ${reachText(n)}`;
 
 export class ExplainScreen extends RichScreen {
   readonly kind = "explain" as const;

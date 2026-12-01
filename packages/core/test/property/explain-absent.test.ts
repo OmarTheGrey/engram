@@ -94,8 +94,10 @@ async function checkRead(
   expect(plane.events().length, "explainAbsent appends no event").toBe(before);
 
   const r = await plane.read(actor, query);
-  const counts = readCounts(r.event);
-  if (counts === null) throw new Error(`unparsed read reason: ${r.event.reason}`);
+  // The log's record of the read: the reader is shown no out-of-reach count (card RD2).
+  const logged = plane.events().find((e) => e.id === r.event.id) ?? r.event;
+  const counts = readCounts(logged);
+  if (counts === null) throw new Error(`unparsed read reason: ${logged.reason}`);
   const n = zero();
   for (const o of outcomes.values()) n[o.stage]++;
   for (const [k, v] of Object.entries(n)) seen.stages[k as ReadStage] += v;

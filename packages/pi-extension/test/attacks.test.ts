@@ -526,7 +526,8 @@ describe("R7-13: explain and simulate stay within the session", () => {
     await run.session.prompt("explain");
     const [result] = toolResults(run.sessionManager, "x");
     expect(result?.isError).toBe(true);
-    expect(textOf(result as never)).toContain("only its reader may explain it");
+    // As for an id no read holds (card RD2).
+    expect(textOf(result as never)).toContain(`explain: ${leadRead.event.id} names no read event`);
     expect(sentToModel(run.scripted)).not.toContain(leadRead.items[0]?.id ?? "none");
   });
 

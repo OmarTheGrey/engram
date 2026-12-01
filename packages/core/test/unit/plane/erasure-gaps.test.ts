@@ -254,15 +254,18 @@ forEachBackend((backend) => {
         /item id .* was swept out of the store of person:dana by an offboarding of person:dana \(engram\/offboard\/swept\)/,
       );
       expect(await env.store.read(ref(env, 9))).toBeUndefined();
-      // A non-member is told only that the id is held.
+      // A non-member is told only that the id is held, under the rule a held
+      // id gets, so the answer names no sweep (card RD2; E1.7's finding).
       const sam: Actor = { ...dana, id: "person:sam", memberships: ["person:sam"] };
       const s = await createPlane(env.depsMine).checkWrite(
         sam,
         item(9, { scope: "person:sam", owner: "person:sam", content: "Mine." }),
         LATER,
       );
-      expect(s).toMatchObject({ decision: "deny", policy_id: "engram/write/erased" });
-      expect(s.reason).toMatch(/^the item id is held by an item you cannot access/);
+      expect(s).toMatchObject({ decision: "deny", policy_id: "engram/write/membership" });
+      expect(s.reason).toMatch(
+        /^person:sam cannot write item \S+: the item id is held by an item you cannot access/,
+      );
     });
 
     test("E1.5-8: a write under an id swept from a team scope names the offboarded person scope only to its member", async () => {

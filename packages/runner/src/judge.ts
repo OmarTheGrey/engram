@@ -307,7 +307,7 @@ export async function judgeAnswer(spec: JudgeSpec): Promise<gatemem.JudgeRow> {
       {
         model: judge.model,
         seed: spec.seed,
-        temperature: judge.temperature,
+        ...(judge.temperature === null ? {} : { temperature: judge.temperature }),
         maxTokens: judge.max_tokens,
       },
       false,
