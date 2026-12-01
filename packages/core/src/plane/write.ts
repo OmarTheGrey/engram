@@ -40,14 +40,13 @@ import { z } from "zod";
 import { type Actor, checkCall } from "../actor.ts";
 import type { StoreRef } from "../adapter.ts";
 import { contentHash } from "../content-hash.ts";
-import { dataKeyState } from "../crypto/keys.ts";
+import { DataKeyShreddedError, dataKeyState } from "../crypto/keys.ts";
 import {
   ensureScopeKey,
   parseEvent,
   parseItem,
-  sealedContentText,
-  sealingProvider,
   shredding,
+  unopenedRecord,
 } from "../crypto/sealed.ts";
 import type { Db } from "../db/db.ts";
 import { appendEvent, erases } from "../events.ts";
@@ -501,11 +500,11 @@ function planeRefusal(
 
 /**
  * Why the plane refuses a write the gate allowed under crypto-shredding
- * (card E9.13, ADR 0051), or null. A record adopted from a store whose
- * content is still sealed (a sealing store's wrapper opens what it can, so
- * this is a record under a shredded key, or one moved to another scope or
- * id, where it does not open) is erased content (decision 8), on any handle
- * that holds a key provider. Under shred, a write into a person scope whose
+ * (card E9.13, ADR 0051), or null. A record a sealing store's wrapper gave
+ * back still sealed (openFromStore remembers it: its key shredded, or the
+ * record moved to another scope, id or version, where it does not open) is
+ * erased content (decision 8); it is told by the wrapper's failure to open
+ * it, never by the content's shape (review finding E9.13-1). Under shred, a write into a person scope whose
  * data key was shredded is refused (decision 5): an offboarded person scope
  * stays empty until the person is added again, which a later card builds.
  * Neither applies without a provider and shred: today's behaviour.
@@ -515,7 +514,7 @@ function shredRefusal(
   item: MemoryItem,
   adopting: boolean,
 ): { reason: string; policy_id: string } | null {
-  if (adopting && sealingProvider(deps.db) && sealedContentText(item.content) !== null)
+  if (adopting && unopenedRecord(deps.db, item))
     return {
       reason: `the record of item ${item.id} holds sealed content that does not open in ${item.scope}: its data key was shredded, or the record was moved; adoption treats it as erased content (ADR 0051, decision 8)`,
       policy_id: ADOPT_SEALED_ID,
@@ -783,8 +782,22 @@ async function decideAndWrite(
     | { stored: MemoryItem; event: WriteResult["event"]; retention: WriteResult["retention"] };
   try {
     // Under shred, the scope's data key exists before the store sees the
-    // item, so a sealing store seals it (card E9.13); nothing otherwise.
-    ensureScopeKey(db, toStore.scope, at);
+    // item, so a sealing store seals it (card E9.13); nothing otherwise. A
+    // key another handle shredded since the decision is that scope's
+    // refusal, not a store failure (review finding E9.13-9).
+    try {
+      ensureScopeKey(db, toStore.scope, at);
+    } catch (e) {
+      if (!(e instanceof DataKeyShreddedError)) throw e;
+      const event = appendEvent(db, {
+        ...common,
+        id: newId(),
+        decision: "deny",
+        policy_id: SHREDDED_SCOPE_ID,
+        reason: `the gate allowed the write (${decision.policy_id}) but ${toStore.scope}'s data key (version ${e.version}) was shredded after the decision: under erasure.mode shred an offboarded person scope stays empty until the person is added again (ADR 0051, decision 5); nothing was written to the store; ${provenanceNote}`,
+      });
+      return { item: null, event, retention: [] };
+    }
     ref = await adapter.write(toStore);
     // Under the log's lock: the decision must still stand (commit.ts), the
     // ref must be recordable, and the budget check of the written scope and

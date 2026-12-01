@@ -23,16 +23,26 @@
 // and the residue scan read the stored bytes as they are.
 //
 // The sealed form is a string, `engram:sealed:v1:<key version>:<envelope in
-// base64url>` (seal.ts's envelope over the JSON of the content), so no item
-// or event changes shape: a knowledge item's content becomes that string, a
-// procedural item's becomes `{ body: <that string>, tools: [] }`.
+// base64url>` (seal.ts's envelope over the JSON of the content): a knowledge
+// item's content becomes that string, a procedural item's becomes
+// `{ body: <that string>, tools: [] }`. What says a stored body is sealed is
+// a mark only the plane sets, never the content's own shape (review finding
+// E9.13-1): a sealed item carries `_sealed: true` and a lint event with
+// sealed evidence `_sealed_evidence: true`. appendEvent validates every
+// event against the strict schema before it stores it, so no writer can set
+// either; content that merely begins with the prefix is content, in any
+// scope, and reads back as written. The marks are stored and chained with the
+// rest of the body and stripped by every opener, so a reader never sees them.
 //
 // A handle seals only once useSealing names its key provider with sealing on
-// (createPlane does so under shred; plane.ts). A handle with no provider
-// reads bodies exactly as stored, which is today's behaviour for every log
-// written without shred. Content under a shredded key opens to the
-// redaction marker (ADR 0010's `[erased]`), as an erasure would have left it;
-// one that does not authenticate is an error, never plaintext.
+// (createPlane does so under shred; plane.ts), and a later plane on the same
+// handle may not turn that off (E9.13-2). A body with no mark is returned as
+// stored, which is today's behaviour for every log written without shred.
+// Content under a shredded key opens to the redaction marker (ADR 0010's
+// `[erased]`), as an erasure would have left it. A marked body that does not
+// open (edited in the database, or read on a handle without the provider)
+// opens to UNOPENABLE, never to plaintext, and never takes a read of any
+// other item down; the chain reports the edit.
 //
 // Core draws no randomness and reads no clock: the seal is deterministic
 // (seal.ts), every time comes from the event, and keys come from the
@@ -56,6 +66,14 @@ import { open, SealError, seal } from "./seal.ts";
 /** What every sealed string begins with. */
 export const SEALED_PREFIX = "engram:sealed:v1:";
 
+/** What a marked body that does not open reads as (E9.13-1): never plaintext, never an error. */
+export const UNOPENABLE = "[sealed content that does not open]";
+
+/** The mark the plane sets on a stored item whose content it sealed. */
+const ITEM_MARK = "_sealed";
+/** The mark the plane sets on a stored lint event whose evidence it sealed. */
+const EVIDENCE_MARK = "_sealed_evidence";
+
 /** A sealed body that does not open on a handle that holds its key provider: tampered, moved or malformed. */
 export class SealedContentError extends Error {
   override readonly name = "SealedContentError";
@@ -69,6 +87,9 @@ interface Sealer {
 
 const sealers = new WeakMap<Db, Sealer>();
 
+/** Unwrapped data keys per handle, by scope, version and wrapped bytes (openText). */
+const unwrapped = new WeakMap<Db, Map<string, DataKey>>();
+
 /**
  * Names the key provider `db` opens sealed bodies with, and whether it seals
  * what it stores (`seal`, under erasure.mode shred). On SQLite, sealing also
@@ -76,7 +97,20 @@ const sealers = new WeakMap<Db, Sealer>();
  * are zeroed (defence in depth, ADR 0051 decision 9; never the guarantee).
  */
 export function useSealing(db: Db, provider: KeyProvider, sealing: boolean): void {
-  sealers.set(db, { provider, seal: sealing });
+  // A handle's sealing never goes down, and never changes provider (review
+  // finding E9.13-2): a later plane on the same handle with another erasure
+  // mode or key provider would otherwise store a scope's content in
+  // plaintext, or under keys the first plane cannot open, without a word.
+  const prev = sealers.get(db);
+  if (prev && prev.provider !== provider)
+    throw new InvalidCallError(
+      "this log handle opens sealed content with another key provider; a plane on it must use the same one (ADR 0051)",
+    );
+  if (prev?.seal && !sealing)
+    throw new InvalidCallError(
+      "this log handle already seals person scopes' content under erasure.mode shred; a plane with another erasure mode on it would store that content in plaintext: open a separate handle for it, or set erasure.mode shred",
+    );
+  sealers.set(db, { provider, seal: sealing || prev?.seal === true });
   if (sealing && db.dialect === "sqlite") db.exec("PRAGMA secure_delete = ON");
 }
 
@@ -118,9 +152,13 @@ const isPerson = (scope: unknown): scope is string => PersonScope.safeParse(scop
 
 const utf8 = (s: string) => new TextEncoder().encode(s);
 
-/** The associated data of an item's content: a tag, the scope and the item's id, NUL-separated. */
-export function contentAad(scope: string, itemId: string): Uint8Array {
-  return utf8(`engram.content.v1\u0000${scope}\u0000${itemId}`);
+/**
+ * The associated data of an item's content: a tag, the scope, the item's id
+ * and its version, NUL-separated (the version since the review, E9.13-5, so a
+ * ciphertext cannot be moved between versions of one item either).
+ */
+export function contentAad(scope: string, itemId: string, version: number): Uint8Array {
+  return utf8(`engram.content.v1\u0000${scope}\u0000${itemId}\u0000${version}`);
 }
 
 /** The associated data of a lint event's evidence: a tag, the scope and the event's id. */
@@ -162,12 +200,25 @@ function openText(
   aad: Uint8Array,
 ): string | null {
   const { version, envelope } = parseSealed(text);
-  let key: DataKey;
-  try {
-    key = openDataKeyVersion(db, provider, scope, version);
-  } catch (e) {
-    if (e instanceof DataKeyShreddedError) return null;
-    throw e;
+  // The key's row is read every time, so a shred on any handle is seen at
+  // once; its unwrapped bytes are cached per handle by the wrapped bytes
+  // they came from (review finding E9.13-8), one unwrap per key, not per body.
+  const row = db
+    .prepare("SELECT wrapped FROM data_keys WHERE scope = ? AND version = ?")
+    .get(scope, version);
+  if (row && (row.wrapped === null || row.wrapped === undefined)) return null;
+  const cacheKey = `${scope} ${version} ${String(row?.wrapped)}`;
+  let cache = unwrapped.get(db);
+  if (!cache) unwrapped.set(db, (cache = new Map()));
+  let key = cache.get(cacheKey);
+  if (!key) {
+    try {
+      key = openDataKeyVersion(db, provider, scope, version);
+    } catch (e) {
+      if (e instanceof DataKeyShreddedError) return null;
+      throw e;
+    }
+    cache.set(cacheKey, key);
   }
   try {
     return open(key.key, envelope, { aad }).toString("utf8");
@@ -198,68 +249,97 @@ export function sealedContentText(content: unknown): string | null {
 
 /** `item`'s content sealed under `key`, in the item's own shape. */
 export function sealedContent(key: DataKey, item: MemoryItem): MemoryItem["content"] {
-  const text = sealText(key, JSON.stringify(item.content), contentAad(item.scope, item.id));
+  const text = sealText(
+    key,
+    JSON.stringify(item.content),
+    contentAad(item.scope, item.id, item.version),
+  );
   return item.class === "procedural" ? { body: text, tools: [] } : text;
 }
 
-/** What content under a shredded key opens to: what an erasure leaves (log/redact.ts). */
-const erasedContent = (item: MemoryItem): MemoryItem["content"] =>
-  item.class === "procedural" ? { body: REDACTED, tools: [] } : REDACTED;
+/** `item` with the content `content` in its own shape (a procedure keeps `{ body, tools }`). */
+const withText = (item: MemoryItem, text: string): MemoryItem =>
+  ({
+    ...item,
+    content: item.class === "procedural" ? { body: text, tools: [] } : text,
+  }) as MemoryItem;
 
 /**
- * `item` with its content opened, when it is sealed and `db` holds a key
- * provider; otherwise `item` itself, with `shredded` set when its key was
- * shredded. `strict` (the log) throws when it does not open; lenient (a
- * store's record) gives the record back still sealed, which adoption refuses
- * as erased content.
+ * A sealed item's content opened: its plaintext, `shredded` when its key was
+ * shredded, or `failed` when it does not open (no provider on this handle, no
+ * such key, an edited body, a record moved to another id, version or scope).
+ * Never throws.
  */
-function openedItem(
+function openContent(
   db: Db,
   item: MemoryItem,
-  strict: boolean,
-): { item: MemoryItem; shredded: boolean } {
-  const text = sealedContentText(item?.content);
-  const s = text === null ? undefined : sealers.get(db);
-  if (text === null || !s) return { item, shredded: false };
+): { item: MemoryItem } | { shredded: true } | { failed: true } {
+  const text = sealedContentText(item.content);
+  const s = sealers.get(db);
+  if (text === null || !s || !isPerson(item.scope)) return { failed: true };
   try {
-    if (!isPerson(item.scope))
-      throw new SealedContentError(`sealed content in ${item.scope}, which holds no data key`);
-    const plain = openText(db, s.provider, item.scope, text, contentAad(item.scope, item.id));
-    if (plain === null) return { item, shredded: true };
-    return { item: { ...item, content: JSON.parse(plain) } as MemoryItem, shredded: false };
-  } catch (e) {
-    if (strict) throw e;
-    return { item, shredded: false };
+    const plain = openText(
+      db,
+      s.provider,
+      item.scope,
+      text,
+      contentAad(item.scope, item.id, item.version),
+    );
+    if (plain === null) return { shredded: true };
+    return { item: { ...item, content: JSON.parse(plain) } as MemoryItem };
+  } catch {
+    return { failed: true };
   }
 }
 
-/** A stored item opened for core's readers (see the header). */
+/**
+ * A stored item opened for core's readers (see the header): an unmarked item
+ * as it is; a marked one without its mark, its content opened, the
+ * redaction marker under a shredded key, UNOPENABLE when it does not open,
+ * and as stored when an erasure has already redacted it.
+ */
 export function openItem(db: Db, item: MemoryItem): MemoryItem {
-  const r = openedItem(db, item, true);
-  return r.shredded ? ({ ...item, content: erasedContent(item) } as MemoryItem) : r.item;
+  const marked = item as MemoryItem & { [ITEM_MARK]?: unknown };
+  if (marked?.[ITEM_MARK] !== true) return item;
+  const { [ITEM_MARK]: _mark, ...rest } = marked;
+  const bare = rest as MemoryItem;
+  if (sealedContentText(bare.content) === null) return bare;
+  const r = openContent(db, bare);
+  if ("item" in r) return r.item;
+  return withText(bare, "shredded" in r ? REDACTED : UNOPENABLE);
 }
 
-/** A stored event opened for core's readers: its item's content and its lint evidence. */
+/** A stored event opened for core's readers: its item's content and its lint evidence, without the marks. */
 export function openEvent(db: Db, event: MemoryEvent): MemoryEvent {
-  const s = sealers.get(db);
-  if (!s) return event;
   let out = event;
   if (event.item) {
     const item = openItem(db, event.item);
     if (item !== event.item) out = { ...out, item };
   }
-  if (event.op === "lint" && isPerson(event.scope_to) && typeof event.reason === "string") {
+  const marked = event as MemoryEvent & { [EVIDENCE_MARK]?: unknown };
+  if (marked[EVIDENCE_MARK] === true) {
+    const { [EVIDENCE_MARK]: _mark, ...rest } = out as typeof marked;
+    out = rest as MemoryEvent;
     const head = lintHead(event.reason) ?? "";
     const evidence = event.reason.slice(head.length);
+    const s = sealers.get(db);
     if (isSealed(evidence)) {
-      const plain = openText(
-        db,
-        s.provider,
-        event.scope_to,
-        evidence,
-        evidenceAad(event.scope_to, event.id),
-      );
-      out = { ...out, reason: `${head}${plain ?? REDACTED}` };
+      let plain: string | null | undefined;
+      try {
+        plain =
+          s && isPerson(event.scope_to)
+            ? openText(
+                db,
+                s.provider,
+                event.scope_to,
+                evidence,
+                evidenceAad(event.scope_to, event.id),
+              )
+            : undefined;
+      } catch {
+        plain = undefined;
+      }
+      out = { ...out, reason: `${head}${plain === null ? REDACTED : (plain ?? UNOPENABLE)}` };
     }
   }
   return out;
@@ -293,18 +373,25 @@ export function storedEvent(db: Db, event: MemoryEvent): MemoryEvent {
     const key = ensureDataKey(db, s.provider, event.item.scope, event.ts);
     out = {
       ...out,
-      item: { ...event.item, content: sealedContent(key, event.item) } as MemoryItem,
+      item: {
+        ...event.item,
+        content: sealedContent(key, event.item),
+        [ITEM_MARK]: true,
+      } as unknown as MemoryItem,
     };
   }
-  if (event.op === "lint" && isPerson(event.scope_to) && typeof event.reason === "string") {
-    const head = lintHead(event.reason) ?? "";
+  // A finding's evidence only: a lint event with no head (a membership deny)
+  // carries no evidence about content and is stored as written (E9.13-9).
+  const head = event.op === "lint" ? lintHead(event.reason) : null;
+  if (head !== null && isPerson(event.scope_to)) {
     const evidence = event.reason.slice(head.length);
     if (evidence !== "" && dataKeyState(db, event.scope_to).state !== "shredded") {
       const key = ensureDataKey(db, s.provider, event.scope_to, event.ts);
       out = {
         ...out,
         reason: `${head}${sealText(key, evidence, evidenceAad(event.scope_to, event.id))}`,
-      };
+        [EVIDENCE_MARK]: true,
+      } as MemoryEvent;
     }
   }
   return out;
@@ -338,14 +425,37 @@ export function sealForStore(db: Db, item: MemoryItem): MemoryItem {
 }
 
 /**
- * A sealing store's record opened: its content's plaintext, or the record
- * as the store holds it when it is not sealed, its key was shredded, or it
- * does not open (adoption then refuses it as erased content, plane/write.ts).
+ * The records a sealing store gave back sealed, per handle: what adoption
+ * refuses as erased content (plane/write.ts). Keyed by scope, id and the
+ * content as the store holds it, so a record whose plaintext merely begins
+ * with the prefix, which the wrapper wrote sealed and opened, is not one.
+ */
+const unopened = new WeakMap<Db, Set<string>>();
+const recordKey = (item: MemoryItem) =>
+  `${item.scope}\u0000${item.id}\u0000${JSON.stringify(item.content)}`;
+
+/**
+ * A sealing store's record opened. Only a person scope's records are
+ * opened, and only those whose content is in the sealed form, which the
+ * wrapper writes every such record in; anything else is returned as the store
+ * holds it. A record that does not open (its key shredded, the record moved
+ * to another id, version or scope, or a file written by hand in the sealed
+ * form) is returned as the store holds it and remembered, so adoption
+ * refuses it as erased content and its plaintext, if any, reaches no one.
  */
 export function openFromStore(db: Db, item: MemoryItem): MemoryItem {
-  // Under a shredded key the record stays sealed: adoption must see that it
-  // does not open, and it is not the plane's to turn into the marker.
-  return openedItem(db, item, false).item;
+  if (!isPerson(item?.scope) || sealedContentText(item.content) === null) return item;
+  const r = openContent(db, item);
+  if ("item" in r) return r.item;
+  let set = unopened.get(db);
+  if (!set) unopened.set(db, (set = new Set()));
+  set.add(recordKey(item));
+  return item;
+}
+
+/** Whether a sealing store gave `item` back sealed (openFromStore): adoption refuses it. */
+export function unopenedRecord(db: Db, item: MemoryItem): boolean {
+  return unopened.get(db)?.has(recordKey(item)) === true;
 }
 
 const SEALING_STORE = Symbol.for("engram.sealing-store");

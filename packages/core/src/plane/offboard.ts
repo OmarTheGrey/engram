@@ -111,7 +111,7 @@ import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import { isNotDeletable, type StoreRef } from "../adapter.ts";
 import { mergingContentHash, strictContentHash } from "../content-hash.ts";
 import { dataKeyState, ensureDataKey, type KeyProvider, shredDataKeys } from "../crypto/keys.ts";
-import { parseEvent, prepareSealing, sealsStore, shredding } from "../crypto/sealed.ts";
+import { openEvent, prepareSealing, sealsStore, shredding } from "../crypto/sealed.ts";
 import {
   appendEvent,
   currentItems,
@@ -564,12 +564,16 @@ async function run(
     for (const i of erased) hashes.add(strictContentHash(i.content));
     for (const id of ids) {
       for (const row of db.prepare("SELECT seq, id, body FROM events WHERE item_id = ?").all(id)) {
-        const event = parseEvent(db, row.body);
+        // The body as stored is what is rewritten, so its marks and the
+        // chain's skeleton stay (card E9.13); the hashes are the opened
+        // content's. Without sealing the two are one object.
+        const event = JSON.parse(String(row.body)) as MemoryEvent;
         if (!event.item) continue;
-        hashes.add(strictContentHash(event.item.content));
-        leftContent.get(id)?.add(mergingContentHash(event.item.content));
-        const source = refItemId(event.item.provenance.ref);
-        if (source === null || !survivingIds.has(source)) hashes.add(event.item.provenance.hash);
+        const opened = openEvent(db, event).item as MemoryItem;
+        hashes.add(strictContentHash(opened.content));
+        leftContent.get(id)?.add(mergingContentHash(opened.content));
+        const source = refItemId(opened.provenance.ref);
+        if (source === null || !survivingIds.has(source)) hashes.add(opened.provenance.hash);
         update.run(JSON.stringify({ ...event, item: redacted(event.item) }), String(row.id));
         redactedSeqs.push(Number(row.seq));
         redactedEvents++;
@@ -584,9 +588,10 @@ async function run(
     // reason: about an erased item, or naming one, the evidence goes.
     if (ids.size > 0)
       for (const row of db.prepare("SELECT seq, id, body FROM events WHERE op = 'lint'").all()) {
-        const event = parseEvent(db, row.body);
+        const event = JSON.parse(String(row.body)) as MemoryEvent;
+        const evidence = openEvent(db, event).reason;
         const about = event.item_id !== null && ids.has(event.item_id);
-        if (!about && !traces.some((t) => event.reason.includes(t))) continue;
+        if (!about && !traces.some((t) => evidence.includes(t))) continue;
         const reason = redactedLintReason(event.reason);
         if (reason === event.reason) continue;
         update.run(JSON.stringify({ ...event, reason }), String(row.id));
@@ -814,7 +819,12 @@ async function run(
   events.push(report);
   // Defence in depth (ADR 0051, decision 9): the write-ahead log's frames of
   // what was shredded and redacted are copied back and the file truncated.
-  if (shredNow && db.dialect === "sqlite") db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+  // A reader holding a snapshot keeps the checkpoint from truncating; the
+  // report says so rather than claim it (review finding E9.13-4).
+  const walKept =
+    shredNow &&
+    db.dialect === "sqlite" &&
+    Number(db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get()?.busy ?? 0) !== 0;
   if (shred)
     not_reached.push(
       ...(shredNow
@@ -829,7 +839,12 @@ async function run(
         : [
             `the store ${adapter.name} is not sealed by Engram: the shred does not reach its copies of the erased items (its own files, history or indexes), which only their deletion there reaches`,
           ]),
-      "under shred, an item's provenance ref and hash, the content hashes erase events keep, and content written before erasure.mode was shred are not sealed: earlier copies of them are reached only by the redaction of the live log",
+      ...(walKept
+        ? [
+            "the log's write-ahead log could not be truncated after the shred, since another connection was reading: until a later checkpoint it keeps the frames of the wrapped key and of what was redacted",
+          ]
+        : []),
+      "under shred, an item's provenance ref and hash, the content hashes erase events keep, and content written before erasure.mode was shred are not sealed: earlier copies of them are reached only by the redaction of the live log, and each such hash, unsalted, confirms a guess of short or guessable content, which the shred does not change",
     );
   return {
     decision: "allow",

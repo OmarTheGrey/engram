@@ -24,8 +24,8 @@ import {
   openEvent,
   openItem,
   SEALED_PREFIX,
-  SealedContentError,
   sealedContent,
+  UNOPENABLE,
   useSealing,
 } from "../../../src/crypto/sealed.ts";
 import type { Db } from "../../../src/db/db.ts";
@@ -163,7 +163,12 @@ describe("sealed content (sealed.ts)", () => {
         [object, "555-0100"],
         [procedural, "Run the check"],
       ] as const) {
-        const sealed = { ...it, content: sealedContent(key, it) } as MemoryItem;
+        // As the plane stores it: sealed, with the mark only it sets.
+        const sealed = {
+          ...it,
+          content: sealedContent(key, it),
+          _sealed: true,
+        } as unknown as MemoryItem;
         expect(JSON.stringify(sealed.content)).not.toContain(plain);
         if (it.class === "procedural")
           expect(sealed.content).toEqual({
@@ -172,25 +177,32 @@ describe("sealed content (sealed.ts)", () => {
           });
         else expect(isSealed(sealed.content)).toBe(true);
         expect(openItem(db, sealed)).toEqual(it);
-        // Moved to another id, it does not open.
-        expect(() => openItem(db, { ...sealed, id: id(99) } as MemoryItem)).toThrow(
-          SealedContentError,
-        );
+        // Moved to another id or version, it does not open: never plaintext,
+        // never an error (review finding E9.13-1).
+        for (const moved of [{ id: id(99) }, { version: 2 }]) {
+          const back = openItem(db, { ...sealed, ...moved } as MemoryItem);
+          expect(JSON.stringify(back.content)).toContain(UNOPENABLE);
+          expect("_sealed" in back).toBe(false);
+        }
       }
-      expect(contentAad(ALICE, id(1))).toEqual(
-        bytes(`engram.content.v1\u0000${ALICE}\u0000${id(1)}`),
+      expect(contentAad(ALICE, id(1), 1)).toEqual(
+        bytes(`engram.content.v1\u0000${ALICE}\u0000${id(1)}\u00001`),
       );
     });
   });
 
-  test("a handle with no key provider reads a body exactly as stored", () => {
+  test("a handle with no key provider reads an unmarked body exactly as stored", () => {
     const { deps } = planeOn(openMem(), shredPolicy());
     const key = ensureDataKey(deps.db, deps.keyProvider as never, ALICE, at(1));
     const sealed = { ...note(1, "x"), content: sealedContent(key, note(1, "x")) } as MemoryItem;
     const bare = openMem();
+    // An unmarked body is returned as stored, the same object.
     expect(openItem(bare, sealed)).toBe(sealed);
     const event = { item: sealed, op: "write", reason: "r" } as unknown as MemoryEvent;
     expect(openEvent(bare, event)).toBe(event);
+    // A marked one opens to the marker without the provider, never plaintext.
+    const marked = { ...sealed, _sealed: true } as unknown as MemoryItem;
+    expect(openItem(bare, marked).content).toBe(UNOPENABLE);
   });
 });
 

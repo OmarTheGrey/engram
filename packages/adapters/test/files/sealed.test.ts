@@ -1,8 +1,11 @@
 // Card E9.13: the files adapter's sealing wrapper (ADR 0051, decision 4). The
-// adapter contract holds through it (the conformance suite, whose scopes are
-// not person scopes, so it passes them through); a person scope's content is
-// in the folder only sealed, read, listed and searched as plaintext through
-// the plane; offboarding under shred deletes the files and shreds the key,
+// adapter contract holds through it (the conformance suite, whose corpus
+// has person-scope items too, so the harness makes their keys as the plane
+// would); a person scope's content is in the folder only sealed, read, listed
+// and searched as plaintext through the plane; content that merely begins
+// with the sealed prefix is content, in a person scope and a team scope (the
+// review's E9.13-1); offboarding under shred deletes the files and shreds the
+// key,
 // so a copy of a file taken before no longer opens; and a sealed record
 // that does not open is refused by adoption as erased content. Over a real
 // folder and an in-memory log; the key provider is the core tests' fake,
@@ -184,6 +187,31 @@ describe("the sealing wrapper", () => {
     expect(back?.content).not.toContain("31-7-22");
     expect(String(back?.content)).toContain("engram:sealed:v1:");
     expect(back?.content).not.toBe(REDACTED);
+  });
+
+  test("content that begins with the sealed prefix round-trips in a person scope and a team scope, and adoption takes it as content (E9.13-1)", async () => {
+    const env = await setup();
+    const { root, adapter, deps, plane } = env;
+    const LOOKALIKE = "engram:sealed:v1:1:AAAA";
+    const mine = await plane.write(alice, note(1, LOOKALIKE), at(1));
+    expect(mine.event.decision).toBe("allow");
+    const team = await plane.write(
+      { ...alice, memberships: [ALICE, "team:core"] },
+      { ...note(2, LOOKALIKE), scope: "team:core" } as MemoryItem,
+      at(1),
+    );
+    expect(team.event.decision).toBe("allow");
+    expect((await adapter.list(ALICE)).map((i) => i.content)).toEqual([LOOKALIKE]);
+    expect((await adapter.list("team:core")).map((i) => i.content)).toEqual([LOOKALIKE]);
+    // The team file holds the content as written; the person file holds it sealed.
+    expect(await readFile(join(root, `${id(2)}.md`), "utf8")).toContain(LOOKALIKE);
+    expect(await readFile(join(root, `${id(1)}.md`), "utf8")).not.toContain(LOOKALIKE);
+    const adopted = await adoptStoreItems(deps, alice, ALICE, at(2));
+    expect(plane.events().some((e) => e.policy_id === ADOPT_SEALED_ID)).toBe(false);
+    expect(adopted).toBeTruthy();
+    expect((await plane.read(alice, { at: at(2) })).items.map((i) => i.content)).toEqual([
+      LOOKALIKE,
+    ]);
   });
 
   test("adoption refuses a sealed record that does not open, as erased content", async () => {
