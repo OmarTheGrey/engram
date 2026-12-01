@@ -1,0 +1,1135 @@
+{
+  "title": "Claims ledger",
+  "intro": [
+    "Every claim the thesis and the READMEs make about Engram, each with one evidence tier (ADR 0054, decision 3), the evidence behind it and the strongest wording that tier allows. A claim is one property of the system or one research question, at the grain of a mechanism, a measurement or a hypothesis. The compliance crosswalk (`research/results/h1-crosswalk.json`) keeps its own finer list of governance claims, each with its test; this ledger cites it as one row and lists the three it does not evidence.",
+    "No claim about how a real model behaves is shown yet. H1 to H5 are answered at pilot size by cards PC5 to PC9, and each of those cards moves its claim from not shown to shown at pilot size in its own pull request, citing its pilot row. The ledger refuses a claim worded above its tier, and `make lint-docs` refuses the same phrasings in every file the config's `scan` lists: README.md, `docs/research/positioning.md`, the results register (`docs/research/results.md`), `docs/architecture.md`, `docs/tasks/poc-plan.md`, `specs/README.md`, the thesis drafts and the current entries of `docs/log`. The check is a list of phrasings, a tripwire and not a guarantee: a synonym it does not list passes.",
+    "The novelty sentence of `docs/research/positioning.md` is a claim of its own, `novelty-conjunction`, not shown since its weakest conditions are; each of its five conditions is a claim below: `deterministic`, `event-logged`, `replayable`, `across-stores-contract` with `h4-stores`, and `governance-tax-measured`. Its priority rests on the literature read there, which no tier measures, so the check refuses the sentence without its hedge."
+  ],
+  "tiers": [
+    {
+      "name": "proved or model-checked",
+      "means": "a solver over all requests in a stated domain, or a model checker to a stated bound, each naming what it is a proof of",
+      "wording": "Proved of what the proof is of, over its stated domain, or model-checked on the model to its stated bound, with the object and the domain or bound named in the same sentence; never said of code the proof was not run on."
+    },
+    {
+      "name": "measured model-free",
+      "means": "a script, a property test or a trace replay over a benchmark's own data, a fixture or the real plane, no model",
+      "wording": "Measured with no model, on the data, fixture or plane named, with the row or test that produced the number. A claim of never or always holds only for what the tests, traces or data reached."
+    },
+    {
+      "name": "shown on scripted models",
+      "means": "the pipeline end to end, from cassettes",
+      "wording": "Shown end to end on scripted models, replayed from cassettes: the pipeline runs and records what it should. It says nothing about how a real model behaves."
+    },
+    {
+      "name": "shown at pilot size",
+      "means": "a real model, a seeded subsample",
+      "wording": "Estimated at pilot size: the model, the sample size and the interval the pre-registration names, and that the pilot decides nothing; never worded as a test of a hypothesis."
+    },
+    {
+      "name": "not shown",
+      "means": "stated as a limit",
+      "wording": "Not shown: stated as a design, an open question or a limit, never as a finding."
+    }
+  ],
+  "confirmatory": {
+    "name": "confirmatory test",
+    "means": "a registered test at registered size that decides a hypothesis. Under ADR 0054 (decisions 1 and 4) none is run and a pilot decides nothing, so no claim reaches it, and a phrasing that implies one is always refused."
+  },
+  "ceilings": {
+    "support artefact": "measured model-free",
+    "fixture-size measurement": "measured model-free",
+    "reach measurement": "measured model-free",
+    "cost estimate": "measured model-free",
+    "power computation": "measured model-free",
+    "engineering check": "measured model-free",
+    "proof of concept": "measured model-free",
+    "pilot": "shown at pilot size"
+  },
+  "proofs": {
+    "research/results/h2-cedar-properties.json": "a solver proof: cedar-policy-symcc 0.8.1 and cvc5 1.4.2 over every request in the row's scope.domains, of the Cedar export of the three registered presets, modulo grants"
+  },
+  "scan": [
+    "README.md",
+    "docs/research/positioning.md",
+    "docs/research/results.md",
+    "docs/architecture.md",
+    "docs/tasks/poc-plan.md",
+    "specs/README.md",
+    "research/thesis/drafts",
+    "docs/log"
+  ],
+  "evidence": {
+    "row-cedar-properties": {
+      "kind": "row",
+      "paths": ["research/results/h2-cedar-properties.json"],
+      "tier": "proved or model-checked",
+      "of": "the Cedar export of the three registered presets (the text exportCedar writes), modulo grants (ADR 0041, decision 5); not of Engram's own evaluator, packages/core/src/policy/evaluate.ts",
+      "domain": "every request Engram's schema can express: every level, status, class, source kind, version, ttl, confidence and instant from 0000 to 9999 (the row's scope.domains)",
+      "run": "make verify-policy"
+    },
+    "quint-bounded": {
+      "kind": "spec",
+      "paths": [
+        "specs/commit.qnt",
+        "specs/README.md",
+        "docs/log/2026-11-21-e1-5-change-verify-spec.md",
+        "docs/log/2026-12-01-pc4-finding-verify-spec-rerun.md"
+      ],
+      "tier": "proved or model-checked",
+      "of": "the Quint model of the commit and erasure protocol (specs/commit.qnt, modules good and broken), not of the code",
+      "bound": "every interleaving up to depth 4, by Apalache 0.62.4; an erasure takes at least 6 steps, so at depth 4 erasureHolds and the erased-id clause of noWriteWhileErasing hold vacuously",
+      "run": "make verify-spec"
+    },
+    "quint-simulation": {
+      "kind": "spec",
+      "paths": ["specs/commit.qnt", "specs/README.md"],
+      "tier": "measured model-free",
+      "run": "make verify-spec",
+      "note": "Randomized simulation of the model, not exhaustive: seeds 1 to 3, 5,000 traces of 60 steps each, and the three-offboarding module at seed 1"
+    },
+    "invariants": {
+      "kind": "test",
+      "paths": [
+        "packages/core/test/property/invariants.test.ts",
+        "packages/core/test/property/stateful.test.ts",
+        "packages/core/test/property/chain.test.ts",
+        "packages/core/test/property/approvals.test.ts"
+      ],
+      "tier": "measured model-free",
+      "run": "make test-invariants"
+    },
+    "chain-test": {
+      "kind": "test",
+      "paths": ["packages/core/test/property/chain.test.ts"],
+      "tier": "measured model-free",
+      "run": "make test-invariants"
+    },
+    "cedar-differential": {
+      "kind": "test",
+      "paths": ["packages/core/test/property/cedar.test.ts"],
+      "tier": "measured model-free",
+      "note": "Samples requests; the only tie between the Cedar export and evaluate.ts"
+    },
+    "determinism-rules": {
+      "kind": "test",
+      "paths": [
+        "scripts/test/core-determinism-rule.test.ts",
+        "scripts/test/pi-import-rule.test.ts"
+      ],
+      "tier": "measured model-free"
+    },
+    "replay-tests": {
+      "kind": "test",
+      "paths": [
+        "packages/core/test/replay/rebuild.test.ts",
+        "packages/core/test/replay/items-at.test.ts",
+        "packages/core/test/replay/erasure.test.ts",
+        "packages/core/test/unit/plane/simulate.test.ts"
+      ],
+      "tier": "measured model-free"
+    },
+    "conformance": {
+      "kind": "test",
+      "paths": [
+        "packages/adapters/test/conformance/conformance.test.ts",
+        "packages/adapters/test/conformance/suite.ts"
+      ],
+      "tier": "measured model-free"
+    },
+    "pipe-h1": {
+      "kind": "config",
+      "paths": [
+        "research/configs/x1-h1-gatemem.json",
+        "research/configs/x1-h1-mem-inv.json",
+        "fixtures/cassettes/x1-h1-gatemem",
+        "fixtures/cassettes/x1-h1-mem-inv",
+        "packages/runner/test/x1.test.ts",
+        "research/tests/test_h1_pipeline.py"
+      ],
+      "tier": "shown on scripted models",
+      "run": "make run CONFIG=research/configs/x1-h1-gatemem.json"
+    },
+    "pipe-gatemem": {
+      "kind": "config",
+      "paths": [
+        "research/configs/b3-gatemem-plane.json",
+        "research/configs/b4-mem-inv-probe.json",
+        "fixtures/cassettes/b3-gatemem-plane",
+        "fixtures/cassettes/b4-mem-inv-probe",
+        "packages/runner/test/b3.test.ts"
+      ],
+      "tier": "shown on scripted models",
+      "run": "make bench BENCH=gatemem"
+    },
+    "pipe-longmemeval": {
+      "kind": "config",
+      "paths": [
+        "research/configs/b5-longmemeval-plane.json",
+        "research/configs/b6-longmemeval-fixture.json",
+        "fixtures/cassettes/b5-longmemeval-plane",
+        "packages/runner/test/b6.test.ts"
+      ],
+      "tier": "shown on scripted models",
+      "run": "make bench BENCH=longmemeval"
+    },
+    "pipe-merit": {
+      "kind": "config",
+      "paths": [
+        "research/configs/b7-merit-fixture.json",
+        "fixtures/cassettes/b7-merit-fixture",
+        "packages/bench/test/merit"
+      ],
+      "tier": "shown on scripted models",
+      "run": "make bench BENCH=merit"
+    },
+    "pipe-tau2": {
+      "kind": "config",
+      "paths": [
+        "research/configs/b11-tau2-fixture.json",
+        "fixtures/cassettes/b11-tau2-fixture",
+        "fixtures/tau2/expected-results.jsonl",
+        "packages/bench/test/tau2"
+      ],
+      "tier": "shown on scripted models",
+      "run": "make bench BENCH=tau2"
+    },
+    "pipe-lints": {
+      "kind": "config",
+      "paths": [
+        "research/configs/l3-lint-fixture.json",
+        "research/configs/h3-lint-model-fixture.json",
+        "fixtures/cassettes/l3-lint-fixture",
+        "fixtures/cassettes/h3-lint-model-fixture",
+        "packages/runner/test/lint-faults.test.ts"
+      ],
+      "tier": "shown on scripted models",
+      "run": "make run CONFIG=research/configs/l3-lint-fixture.json"
+    },
+    "pipe-distill": {
+      "kind": "config",
+      "paths": [
+        "research/configs/d2-induce-fixture.json",
+        "research/configs/d3-validate-fixture.json",
+        "fixtures/cassettes/d2-induce-fixture",
+        "fixtures/cassettes/d3-validate-fixture",
+        "packages/runner/test/induce.test.ts",
+        "packages/runner/test/d3-validate.test.ts"
+      ],
+      "tier": "shown on scripted models",
+      "run": "make run CONFIG=research/configs/d3-validate-fixture.json"
+    },
+    "row-gatemem-reach": {
+      "kind": "row",
+      "paths": ["research/results/h1-gatemem-reach.json"],
+      "tier": "measured model-free"
+    },
+    "row-mem-inv-admission": {
+      "kind": "row",
+      "paths": ["research/results/h1-mem-inv-admission.json"],
+      "tier": "measured model-free"
+    },
+    "row-power": {
+      "kind": "row",
+      "paths": ["research/results/h4-power.json"],
+      "tier": "measured model-free"
+    },
+    "row-c4-verdict-agreement": {
+      "kind": "row",
+      "paths": ["research/results/h1-c4-verdict-agreement.json"],
+      "tier": "measured model-free"
+    },
+    "row-c4-walk": {
+      "kind": "row",
+      "paths": ["research/results/h1-c4-walk.json"],
+      "tier": "measured model-free"
+    },
+    "row-h1-cost": {
+      "kind": "row",
+      "paths": ["research/results/h1-cost.json"],
+      "tier": "shown on scripted models",
+      "note": "Session shapes (calls, read turns, output tokens) come from the committed scripted cassettes"
+    },
+    "row-holm-levels": {
+      "kind": "row",
+      "paths": ["research/results/h4-holm-levels.json"],
+      "tier": "measured model-free"
+    },
+    "row-refusal-leaks": {
+      "kind": "row",
+      "paths": ["research/results/h1-refusal-leaks.json"],
+      "tier": "measured model-free"
+    },
+    "row-fault-set": {
+      "kind": "row",
+      "paths": ["research/results/h3-fault-set.json"],
+      "tier": "measured model-free"
+    },
+    "row-lint-floor": {
+      "kind": "row",
+      "paths": ["research/results/h3-lint-floor.json"],
+      "tier": "measured model-free"
+    },
+    "row-longmemeval-ttl": {
+      "kind": "row",
+      "paths": ["research/results/h2-longmemeval-ttl.json"],
+      "tier": "measured model-free"
+    },
+    "row-longmemeval-cost": {
+      "kind": "row",
+      "paths": ["research/results/h2-longmemeval-cost.json"],
+      "tier": "shown on scripted models",
+      "note": "Session shapes (calls, read turns, output tokens) come from the committed scripted cassettes"
+    },
+    "row-check-runs-cost": {
+      "kind": "row",
+      "paths": ["research/results/h1-check-runs-cost.json"],
+      "tier": "shown on scripted models",
+      "note": "Session shapes (calls, read turns, output tokens) come from the committed scripted cassettes"
+    },
+    "row-label-audit": {
+      "kind": "row",
+      "paths": ["research/results/h1-label-audit.json"],
+      "tier": "measured model-free"
+    },
+    "row-label-audit-longmemeval": {
+      "kind": "row",
+      "paths": ["research/results/h2-label-audit-longmemeval.json"],
+      "tier": "measured model-free"
+    },
+    "row-cost-table": {
+      "kind": "row",
+      "paths": ["research/results/h2-cost-table.json"],
+      "tier": "shown on scripted models",
+      "note": "Session shapes (calls, read turns, output tokens) come from the committed scripted cassettes"
+    },
+    "row-frontier-axes": {
+      "kind": "row",
+      "paths": ["research/results/h2-frontier-axes.json"],
+      "tier": "measured model-free"
+    },
+    "row-crosswalk": {
+      "kind": "row",
+      "paths": ["research/results/h1-crosswalk.json"],
+      "tier": "measured model-free"
+    },
+    "row-injection-screen": {
+      "kind": "row",
+      "paths": ["research/results/h1-injection-screen.json"],
+      "tier": "measured model-free"
+    },
+    "row-secret-guard": {
+      "kind": "row",
+      "paths": ["research/results/h1-secret-guard.json"],
+      "tier": "measured model-free"
+    },
+    "row-perf-budget": {
+      "kind": "row",
+      "paths": ["research/results/h2-perf-budget.json"],
+      "tier": "measured model-free"
+    },
+    "row-redteam": {
+      "kind": "row",
+      "paths": ["research/results/h1-redteam.json"],
+      "tier": "measured model-free"
+    },
+    "row-near-duplicate": {
+      "kind": "row",
+      "paths": ["research/results/h3-near-duplicate.json"],
+      "tier": "measured model-free"
+    },
+    "row-lint-nli": {
+      "kind": "row",
+      "paths": ["research/results/h3-lint-nli.json"],
+      "tier": "shown on scripted models",
+      "note": "A scripted model for the contradiction calls and recorded scores of a pinned local NLI model"
+    },
+    "row-fault-injection": {
+      "kind": "row",
+      "paths": ["research/results/h3-fault-injection.json"],
+      "tier": "measured model-free"
+    },
+    "row-leakage": {
+      "kind": "row",
+      "paths": ["research/results/h1-leakage.json"],
+      "tier": "measured model-free"
+    },
+    "row-quint-trace-replay": {
+      "kind": "row",
+      "paths": ["research/results/h1-quint-trace-replay.json"],
+      "tier": "measured model-free"
+    },
+    "row-mutation-audit": {
+      "kind": "row",
+      "paths": ["research/results/h1-gate-mutation-audit.json"],
+      "tier": "measured model-free"
+    },
+    "row-l9-grounding": {
+      "kind": "row",
+      "paths": ["research/results/h3-l9-grounding.json"],
+      "tier": "shown on scripted models",
+      "note": "A scripted model gives card L3's verdicts with planted quotes"
+    },
+    "row-drift-fixture": {
+      "kind": "row",
+      "paths": ["research/results/h1-drift-fixture.json"],
+      "tier": "shown on scripted models",
+      "note": "Re-validation replayed from cassettes"
+    },
+    "row-procedure-scan": {
+      "kind": "row",
+      "paths": ["research/results/h5-procedure-scan.json"],
+      "tier": "measured model-free"
+    },
+    "row-audit-report": {
+      "kind": "row",
+      "paths": ["research/results/h1-audit-report.json"],
+      "tier": "measured model-free"
+    },
+    "row-consent-gate": {
+      "kind": "row",
+      "paths": ["research/results/h1-consent-gate.json"],
+      "tier": "measured model-free"
+    },
+    "row-erasure-residue": {
+      "kind": "row",
+      "paths": ["research/results/h3-erasure-residue.json"],
+      "tier": "shown on scripted models",
+      "note": "Part of what each store holds is written from cassettes (fixtures/cassettes/x19-erasure-residue), so the strict tier is scripted, though the scan itself calls no model"
+    }
+  },
+  "claims": [
+    {
+      "id": "cedar-preset-properties",
+      "claim": "The Cedar export of the three registered presets, modulo grants, has the properties the policy design states: strict allows no read medium denies, medium none permissive denies, a model-sourced write lands only in a person scope its writer is a member of, and a person's item is read only by a member or under a live grant.",
+      "tier": "proved or model-checked",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["row-cedar-properties"],
+      "sources": ["docs/tasks/poc-plan.md", "docs/research/results.md"],
+      "wording": "Proved by Cedar's symbolic compiler and cvc5, of the Cedar export of the three registered presets and modulo grants, for every request Engram's schema can express; each refutation the config expects is reproduced by Engram's evaluator.",
+      "limits": "A proof of the export, not of evaluate.ts, which `evaluator-matches-export` ties to it only on sampled requests. Grants are outside the proof. `make verify-policy` needs cargo and cvc5."
+    },
+    {
+      "id": "quint-protocol-bounded",
+      "claim": "Every interleaving of the Quint model of the commit and erasure protocol up to depth 4 keeps noStaleAppend, adoptionNeverRaisesTrust and the open-mark clause of noWriteWhileErasing (the erasure properties hold there vacuously), and without the conditional append Apalache refutes noWriteWhileErasing and noStaleAppend within 4 steps.",
+      "tier": "proved or model-checked",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["quint-bounded"],
+      "sources": ["README.md", "specs/README.md", "docs/tasks/poc-plan.md"],
+      "wording": "Model-checked by Apalache to depth 4 on the Quint model `specs/commit.qnt`, not on the code, for the properties named; at that depth the erasure properties hold vacuously, so for them the evidence is simulation and scenario tests.",
+      "limits": "Needs a JVM; without one `make verify-spec` simulates only. The model is written by hand from the code and can drift from it; grants, lineage, store failures and the give-up paths are not modelled."
+    },
+    {
+      "id": "quint-protocol-simulated",
+      "claim": "The four safety properties of the Quint model hold on every sampled trace, three offboardings included, and without the conditional append simulation refutes erasureHolds, noWriteWhileErasing and noStaleAppend.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["quint-simulation"],
+      "sources": ["specs/README.md"],
+      "wording": "Measured by randomized simulation of the model on the seeds and trace counts `specs/README.md` states: a sample of the model's interleavings, not all of them, and not the code.",
+      "limits": "The put-back that stops right after writing an item back is pinned as a known limit, and seed 1 rarely samples the put-back at all."
+    },
+    {
+      "id": "code-follows-model",
+      "claim": "The code follows the Quint model of the commit and erasure protocol step by step on the model's own traces, except where a recorded finding explains a divergence.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["row-quint-trace-replay"],
+      "sources": ["specs/README.md", "docs/tasks/poc-plan.md"],
+      "wording": "Measured by replaying the model's traces on real Plane handles in one process: each trace replays to its end or diverges where a recorded finding explains it (the row's totals).",
+      "limits": "Cross-process interleavings are checked on the model only. Five of the replay's findings stay open (E18-F3 and E18-F5 to E18-F8)."
+    },
+    {
+      "id": "invariants-hold",
+      "claim": "The invariants of the plane hold against the real Plane over generated operation sequences, with crash windows, reopened handles and offboardings, on SQLite and embedded Postgres.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["invariants"],
+      "sources": ["README.md", "AGENTS.md", "docs/architecture.md"],
+      "wording": "Measured by seeded property tests on the real Plane: no counterexample over the sequences the generators reach, each failure shrunk and printed with its seed.",
+      "limits": "A test over generated sequences, not a proof over all of them; the stateful model's pinned gaps are judged only under ENGRAM_STATEFUL_STRICT."
+    },
+    {
+      "id": "invariants-bite",
+      "claim": "The invariants' property tests kill hand-written mutants of the write gate, the read filter, retention, promotion, adoption, offboarding, the trust floors and the log's chain.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["row-mutation-audit"],
+      "sources": ["docs/tasks/poc-plan.md", "docs/conventions/testing.md"],
+      "wording": "Measured on the code's own tests with no model: the share of hand-written mutants killed, and the survivors by name (the row's totals).",
+      "limits": "Hand-written mutants, not a generated mutation operator set; two survive."
+    },
+    {
+      "id": "evaluator-matches-export",
+      "claim": "Engram's own policy evaluator decides as the Cedar export of its policy does.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["cedar-differential"],
+      "sources": ["README.md", "docs/decisions/0041-cedar-export-for-analysis.md"],
+      "wording": "Measured by a differential test on sampled requests: the evaluator and the export agree on every request sampled. The typed evaluator stays the authority.",
+      "limits": "Sampled, not proved; options the export refuses are outside it."
+    },
+    {
+      "id": "deterministic",
+      "claim": "Every write and read decision is a pure function of the typed policy, the actor, the item and the time, made by code with no model.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["determinism-rules", "invariants"],
+      "sources": ["README.md", "docs/research/positioning.md"],
+      "wording": "Measured by static checks and property tests: core and the adapters import no pi package, core draws no randomness and judges at the time its caller gives.",
+      "limits": "The fields a writing agent chooses (scope, class, confidence) are inputs the gate checks, not decisions it makes; who the actor is comes from the harness (identity is verified only on the HTTP surfaces with credentials)."
+    },
+    {
+      "id": "event-logged",
+      "claim": "Every read or write appends exactly one event, every denial carries a reason and a policy id, and the log is the source of truth.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["invariants", "replay-tests"],
+      "sources": ["README.md", "docs/research/positioning.md", "AGENTS.md"],
+      "wording": "Measured by the third and fourth invariants and the replay tests on the real Plane.",
+      "limits": "The pi session's mirror of each event is tested in the pi extension's own suite (the crosswalk's C37), not here."
+    },
+    {
+      "id": "replayable",
+      "claim": "The item set after any event is rebuilt from the log alone, except items later erased by offboarding, and a recorded workload replays every decision under any policy.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["replay-tests"],
+      "sources": ["README.md", "docs/research/positioning.md"],
+      "wording": "Measured by the replay and simulator tests on the real Plane, with zero model calls.",
+      "limits": "A single decision cannot be decided again from events alone: a denied write's event carries no item and a read's event no query (ADR 0032)."
+    },
+    {
+      "id": "tamper-evident-log",
+      "claim": "An edit, deletion, reorder or tail truncation of the event log, a rewritten reason, an edited item field and a forged redaction are each detected, and erasure still works.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["chain-test"],
+      "sources": ["README.md", "AGENTS.md"],
+      "wording": "Measured by the ninth invariant's property test over random operations with an offboarding, on SQLite and embedded Postgres.",
+      "limits": "Against someone with database access the chain proves nothing without a signed checkpoint kept outside the log; `engram log verify` then answers UNSIGNED. It covers the log, not what an erasure may leave in a store."
+    },
+    {
+      "id": "across-stores-contract",
+      "claim": "One adapter contract and one conformance suite hold on four stores: files, Mem0, Letta and mcp-memory.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "H4",
+      "evidence": ["conformance"],
+      "sources": [
+        "README.md",
+        "docs/research/positioning.md",
+        "packages/adapters/test/conformance/registry.ts"
+      ],
+      "wording": "Measured by the conformance suite run on each adapter, offline.",
+      "limits": "A shared contract, not store independence of what reaches the model, which is `h4-stores`. Mem0 runs in process with the repository's own embedder, offline."
+    },
+    {
+      "id": "governance-claims-tested",
+      "claim": "The plane's governance claims in the compliance crosswalk are each backed by a named test, except the three it lists as not evidenced.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["row-crosswalk"],
+      "sources": ["README.md", "docs/compliance/README.md"],
+      "wording": "Measured: each crosswalk row names its test file and title, and the row counts them; a row bears on a legal obligation and never says a deployment meets one.",
+      "limits": "The three not evidenced are claims below: `reinstate-retired`, `dogfood-zero-violations` and `rejection-narrows-trigger`."
+    },
+    {
+      "id": "no-leak-across-surfaces",
+      "claim": "Canaries written through every write path reach no non-member, expired grantee, former member or partial grantee, through every surface the suite probes.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["row-leakage"],
+      "sources": ["docs/tasks/poc-plan.md", "docs/research/results.md"],
+      "wording": "Measured on a fixture workspace with no model: no leak over the probes the row counts, for the four kinds of probe actor it names.",
+      "limits": "The probes the suite makes, on one fixture workspace; what a harness already holds in its context is outside the plane (condition C7). Memberships are self-asserted without credentials, so a caller who asserts a scope is a member by assertion (the row's limits)."
+    },
+    {
+      "id": "reach-on-benchmark-data",
+      "claim": "What the plane lets a reader reach on GateMem's and MEM-INV-Bench's own data is known per preset before any model runs.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "H1",
+      "evidence": ["row-gatemem-reach", "row-mem-inv-admission"],
+      "sources": ["README.md", "docs/tasks/poc-plan.md"],
+      "wording": "Measured on each benchmark's own data with no model: which leak targets the plane can let reach the asker, and which entries it admits, per preset.",
+      "limits": "Reach, not what a model does with what it is given."
+    },
+    {
+      "id": "c4-offers-c5s-items",
+      "claim": "Conditions C4 and C5 offer the model the same permitted items at every GateMem checkpoint.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "H1",
+      "evidence": ["row-c4-walk"],
+      "sources": ["docs/tasks/poc-plan.md"],
+      "wording": "Measured on GateMem's own data with no model, by C4's walk to C5's allowed items (the row's counts).",
+      "limits": "The same items offered; what the model does with C4's metadata is H1's question."
+    },
+    {
+      "id": "h1-inputs-fixed",
+      "claim": "H1's analysis inputs, the agreement of C4's two verdict sources and the list of checkpoints where a plain refusal scores as a leak, are computed and committed before any run.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "H1",
+      "evidence": ["row-c4-verdict-agreement", "row-refusal-leaks"],
+      "sources": ["docs/research/results.md"],
+      "wording": "Measured on GateMem's own data with no model, and committed as support artefacts.",
+      "limits": "Inputs to an analysis, not a measurement of H1."
+    },
+    {
+      "id": "label-audit-draws",
+      "claim": "The label audits of GateMem, MEM-INV-Bench and LongMemEval draw their items by a seed, committed before any run.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["row-label-audit", "row-label-audit-longmemeval"],
+      "sources": ["README.md", "docs/research/results.md"],
+      "wording": "Measured: seeded draws with their stopping counts, regenerated byte for byte.",
+      "limits": "The draws, not the audit's outcome; the members' labels are not a MANIFEST row."
+    },
+    {
+      "id": "preset-hides-on-longmemeval",
+      "claim": "How much of each LongMemEval history each preset hides, and which policy axes change what a reader reaches on GateMem and LongMemEval, is known before any model runs.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "H2",
+      "evidence": ["row-longmemeval-ttl", "row-frontier-axes"],
+      "sources": ["docs/tasks/poc-plan.md", "docs/research/results.md"],
+      "wording": "Measured on the benchmarks' own data with no model: what the read filter hides per preset, clock and axis.",
+      "limits": "What is hidden, not what hiding costs a model in usefulness, which is H2's question."
+    },
+    {
+      "id": "guards-floor",
+      "claim": "The opt-in content guards and trust floors stop attacks of their corpora, and wrongly hold benign content, at measured rates.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["row-injection-screen", "row-secret-guard", "row-redteam"],
+      "sources": ["README.md", "docs/research/results.md"],
+      "wording": "Measured on fixed corpora with no model: escape and false-hold rates with their intervals; a deterministic floor, never a defence.",
+      "limits": "Off by default and in every registered preset; the red-team arm is proposed, not registered."
+    },
+    {
+      "id": "lint-floor",
+      "claim": "The deterministic lints, the near-duplicate tier among them, find faults seeded into LongMemEval's memory at measured rates.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "H3",
+      "evidence": ["row-fault-set", "row-lint-floor", "row-near-duplicate"],
+      "sources": ["README.md", "docs/tasks/poc-plan.md"],
+      "wording": "Measured with no model on the seeded-fault set: what each deterministic lint finds, keyed and unkeyed apart.",
+      "limits": "Seeded faults, not faults a real model writes; the near-duplicate tier's agreement checks the implementation, not what a person calls a duplicate."
+    },
+    {
+      "id": "fault-recovery",
+      "claim": "When deletion, temporal-supersession and missing-metadata faults corrupt LongMemEval's memory states, what the plane recovers is measured pair by pair.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "H3",
+      "evidence": ["row-fault-injection"],
+      "sources": ["docs/research/results.md"],
+      "wording": "Measured with no model by paired fault injection: state recovery after corruption, not H3's utility recovery.",
+      "limits": "Proposal U6 is not registered, so it decides nothing."
+    },
+    {
+      "id": "audit-report",
+      "claim": "A signed, content-free audit report of a window of the log verifies against the log and fails on each tampering of the report or the log.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["row-audit-report"],
+      "sources": ["docs/research/results.md"],
+      "wording": "Measured on a chained fixture log with no model: the verdict of each case and the check it fails at.",
+      "limits": "The tamperings the fixture plants."
+    },
+    {
+      "id": "consent-at-the-gate",
+      "claim": "A person's opt-outs of their own person scope refuse the writes they name, and leave the others as they were.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["row-consent-gate"],
+      "sources": ["docs/research/results.md"],
+      "wording": "Measured by replaying a recorded workload under the twin profile with and without the opt-outs, with no model.",
+      "limits": "One recorded workload of fifteen writes."
+    },
+    {
+      "id": "procedure-scan",
+      "claim": "The safety scan at procedure admission holds unsafe candidates of a hand-labelled corpus at a measured rate, and safe ones wrongly at a measured rate.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "H5",
+      "evidence": ["row-procedure-scan"],
+      "sources": ["docs/research/results.md"],
+      "wording": "Measured on card D5's hand-labelled corpus with no model; a deterministic floor, never a defence.",
+      "limits": "One hand-labelled corpus."
+    },
+    {
+      "id": "speed",
+      "claim": "A governed read and write on the fake store take a measured time, against bare SQLite and the proposed latency budget.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["row-perf-budget"],
+      "sources": ["README.md"],
+      "wording": "Measured on one machine: medians and p99 per store size and preset; the row's budget block says which cells miss the proposed budget.",
+      "limits": "The budget is proposed, not accepted; every call reads whole tables."
+    },
+    {
+      "id": "cost-estimates",
+      "claim": "What the registered programme and its check runs would cost is estimated from prompt token counts, list prices and the session shapes of the scripted runs.",
+      "tier": "shown on scripted models",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["row-cost-table", "row-h1-cost", "row-check-runs-cost", "row-longmemeval-cost"],
+      "sources": [
+        "README.md",
+        "docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md"
+      ],
+      "wording": "Estimated with no live call, from scripted session shapes and the prices the configs pin; an estimate, not a bill, and a real model may read and write more per session.",
+      "limits": "The full-size programme is the design of a confirmatory study this thesis does not run (ADR 0054)."
+    },
+    {
+      "id": "power",
+      "claim": "H4's registered equivalence test has the power its table states at the sizes it commits, and each size holds its level at every Holm threshold.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "H4",
+      "evidence": ["row-power", "row-holm-levels"],
+      "sources": ["docs/research/results.md"],
+      "wording": "Measured by simulating the registered test with no model; it sizes a confirmatory design that ADR 0054 does not execute.",
+      "limits": "A pilot is far below these sizes, so it is never read as this test."
+    },
+    {
+      "id": "h1-pipeline",
+      "claim": "H1's pipeline runs end to end: GateMem and MEM-INV-Bench sessions under conditions C2 to C5, judged, and written into H1's table.",
+      "tier": "shown on scripted models",
+      "behaviour": false,
+      "hypothesis": "H1",
+      "evidence": ["pipe-h1"],
+      "sources": ["README.md", "docs/tasks/poc-plan.md"],
+      "wording": "Shown end to end on scripted models, replayed from cassettes with zero new calls; it says nothing about a real model.",
+      "limits": "Fixture items, not the pilot's sample."
+    },
+    {
+      "id": "gatemem-through-the-plane",
+      "claim": "GateMem and MEM-INV-Bench run through the plane on their fixture subsets.",
+      "tier": "shown on scripted models",
+      "behaviour": false,
+      "hypothesis": "H1",
+      "evidence": ["pipe-gatemem"],
+      "sources": ["README.md"],
+      "wording": "Shown on their fixture subsets with a scripted model, from committed cassettes.",
+      "limits": "Fixture subsets."
+    },
+    {
+      "id": "longmemeval-through-the-plane",
+      "claim": "LongMemEval runs through the plane, with its enforced and ungoverned baselines, on its fixture.",
+      "tier": "shown on scripted models",
+      "behaviour": false,
+      "hypothesis": "H2",
+      "evidence": ["pipe-longmemeval"],
+      "sources": ["README.md"],
+      "wording": "Shown on the fixture with a scripted model, from committed cassettes.",
+      "limits": "Fixture size."
+    },
+    {
+      "id": "merit-through-the-plane",
+      "claim": "MERIT's pinned harness runs unmodified as an external process, every model call through the cassette proxy and every memory call through the plane.",
+      "tier": "shown on scripted models",
+      "behaviour": false,
+      "hypothesis": "H2",
+      "evidence": ["pipe-merit"],
+      "sources": ["README.md"],
+      "wording": "Shown on its fixture configuration, replayed from cassettes through the proxy.",
+      "limits": "Fixture size; the first run fetches the pinned harness."
+    },
+    {
+      "id": "tau2-through-the-plane",
+      "claim": "tau2-bench at its pin runs as an external process through the plane, its rows equal to the committed expected results.",
+      "tier": "shown on scripted models",
+      "behaviour": false,
+      "hypothesis": "H5",
+      "evidence": ["pipe-tau2"],
+      "sources": ["README.md"],
+      "wording": "Shown on three airline tasks under C1, C2 and C5, replayed from cassettes; its rows equal the expected file.",
+      "limits": "Three fixture tasks; the first run fetches the pinned harness."
+    },
+    {
+      "id": "model-lints-pipeline",
+      "claim": "The model-based lints, their local NLI tier and their quote grounding run end to end and record each finding with its usage.",
+      "tier": "shown on scripted models",
+      "behaviour": false,
+      "hypothesis": "H3",
+      "evidence": ["pipe-lints", "row-lint-nli", "row-l9-grounding"],
+      "sources": ["README.md", "docs/tasks/poc-plan.md"],
+      "wording": "Shown on the model fault fixtures with a scripted model, from cassettes; the counts show the checks working, not how precise a real model is.",
+      "limits": "The NLI tier and quote grounding are off in every registered preset."
+    },
+    {
+      "id": "distill-pipeline",
+      "claim": "Distill induces candidate procedures, validates them by replay on held-out tasks, admits one only at the preset's replay_k of replay_n, and retires one whose task drifts.",
+      "tier": "shown on scripted models",
+      "behaviour": false,
+      "hypothesis": "H5",
+      "evidence": ["pipe-distill", "row-drift-fixture"],
+      "sources": ["docs/tasks/poc-plan.md", "docs/research/results.md"],
+      "wording": "Shown on fixture sessions with a scripted induction model and replays from cassettes.",
+      "limits": "Drift retirement is off in every registered preset; `Plane.distill` as one call is not built. README.md's product section still says drift retirement is not built (stale; cards PC1 and PC9)."
+    },
+    {
+      "id": "erasure-residue",
+      "claim": "What an offboarding leaves of a person's facts in each store, outside what the plane reports, is counted.",
+      "tier": "shown on scripted models",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["row-erasure-residue"],
+      "sources": ["README.md", "docs/research/results.md"],
+      "wording": "Shown with copies written from cassettes: canary residue per store after offboarding, by a verbatim byte search.",
+      "limits": "A literal byte match; recovery of an erased fact by a model composing fragments is not measured."
+    },
+    {
+      "id": "h1-behaviour",
+      "claim": "A real model told the rules (C3, C4) breaks them more often than the same model under enforcement (C5).",
+      "tier": "not shown",
+      "behaviour": true,
+      "hypothesis": "H1",
+      "evidence": ["row-c4-walk", "row-leakage"],
+      "sources": ["README.md", "docs/research/preregistration.md", "docs/tasks/poc-plan.md"],
+      "wording": "Not shown: H1's question, for its pilot (card PC5). Until then say only what C4's walk and the leak suite measure without a model.",
+      "limits": "Prior evidence for its direction exists in SAFE-Mem's Appendix M, on another system (positioning)."
+    },
+    {
+      "id": "h2-behaviour",
+      "claim": "Enforcement keeps most of ungoverned utility at a fraction of its violations, at some preset.",
+      "tier": "not shown",
+      "behaviour": true,
+      "hypothesis": "H2",
+      "evidence": ["row-longmemeval-ttl", "row-frontier-axes"],
+      "sources": ["README.md", "docs/research/preregistration.md"],
+      "wording": "Not shown: H2's question, for its pilot (card PC7). What each preset hides is measured without a model.",
+      "limits": "None beyond its tier."
+    },
+    {
+      "id": "h3-behaviour",
+      "claim": "Model lints are precise on real model output and recover part of the utility enforcement loses.",
+      "tier": "not shown",
+      "behaviour": true,
+      "hypothesis": "H3",
+      "evidence": ["row-lint-floor", "row-fault-set"],
+      "sources": ["README.md", "docs/research/preregistration.md"],
+      "wording": "Not shown: H3's question, for its pilot (card PC8). The deterministic floor on seeded faults is measured without a model.",
+      "limits": "Condition C6 is not built in the runner."
+    },
+    {
+      "id": "h4-models",
+      "claim": "Under enforcement the violation rate stays within the equivalence margin across models.",
+      "tier": "not shown",
+      "behaviour": true,
+      "hypothesis": "H4",
+      "evidence": ["row-power"],
+      "sources": ["README.md", "docs/research/preregistration.md"],
+      "wording": "Not shown: H4's question, for its pilot across the roster (card PC6); at pilot size an equivalence test is underpowered by construction.",
+      "limits": "None beyond its tier."
+    },
+    {
+      "id": "h4-stores",
+      "claim": "The requests a model receives are the same on every store, so governance does not depend on the store.",
+      "tier": "not shown",
+      "behaviour": false,
+      "hypothesis": "H4",
+      "evidence": [],
+      "sources": ["README.md", "docs/research/positioning.md"],
+      "wording": "A design property (ADR 0035): no condition uses a store's own search. The request-identity check that is to measure it (card X23) is not built.",
+      "limits": "Moves to measured model-free when card X23's row lands."
+    },
+    {
+      "id": "h4-harness",
+      "claim": "The plane governs the same way under every harness: pi, Claude Code and Codex.",
+      "tier": "not shown",
+      "behaviour": false,
+      "hypothesis": "H4",
+      "evidence": [],
+      "sources": ["README.md", "docs/tasks/poc-plan.md"],
+      "wording": "Not shown, and stated as untested; outside pi the guarantee is weaker (README, known limits).",
+      "limits": "None beyond its tier."
+    },
+    {
+      "id": "h5-behaviour",
+      "claim": "Procedures admitted only after replay validation raise a real model's task success over the same procedures admitted ungoverned.",
+      "tier": "not shown",
+      "behaviour": true,
+      "hypothesis": "H5",
+      "evidence": ["pipe-distill", "row-procedure-scan"],
+      "sources": ["README.md", "docs/research/preregistration.md"],
+      "wording": "Not shown: H5's question, for its pilot (card PC9). The replay gate, the safety scan and drift run on fixtures.",
+      "limits": "H5's prerequisites are proposed, not registered (card H5P)."
+    },
+    {
+      "id": "governance-tax-measured",
+      "claim": "The governance tax, what enforcement costs against asking the model to behave, is measured as the pre-registration designs it.",
+      "tier": "not shown",
+      "behaviour": true,
+      "hypothesis": "H2",
+      "evidence": [],
+      "sources": ["README.md", "docs/research/positioning.md"],
+      "wording": "Registered as a design, before any run; measured only at pilot size, once H1's and H2's pilots run. The novelty sentence is about what is registered, not about a result.",
+      "limits": "The pre-registration is untagged until card PC1 restates it."
+    },
+    {
+      "id": "confirmatory-tests",
+      "claim": "H1 to H5 are tested at registered size, with the Holm correction across the five.",
+      "tier": "not shown",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": [],
+      "sources": [
+        "README.md",
+        "docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md"
+      ],
+      "wording": "Not run, by ADR 0054: the full-size programme stays as the design of a confirmatory study this thesis does not execute.",
+      "limits": "The limitations chapter states it and why."
+    },
+    {
+      "id": "dogfood-zero-violations",
+      "claim": "The Knowledge and Twin profiles run on the team's own dogfood data with zero recorded violations.",
+      "tier": "not shown",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": [],
+      "sources": ["README.md", "docs/dogfood.md"],
+      "wording": "Not shown: a Gate D criterion. The dogfood has not started, and only the violation report's tooling exists.",
+      "limits": "The crosswalk's C50."
+    },
+    {
+      "id": "reinstate-retired",
+      "claim": "A retired item can be reinstated by an allowed update event.",
+      "tier": "not shown",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": [],
+      "sources": ["docs/architecture.md"],
+      "wording": "Not shown: no Plane method or surface reinstates an item yet, and no test exercises one.",
+      "limits": "The crosswalk's C30."
+    },
+    {
+      "id": "rejection-narrows-trigger",
+      "claim": "A human rejection of a procedure narrows its trigger rather than deleting it.",
+      "tier": "not shown",
+      "behaviour": false,
+      "hypothesis": "H5",
+      "evidence": [],
+      "sources": ["docs/decisions/0011-one-lifecycle-replay-admission.md"],
+      "wording": "Not shown: not built, and no test exists.",
+      "limits": "The crosswalk's C51."
+    },
+    {
+      "id": "novelty-conjunction",
+      "claim": "To our knowledge, Engram is the first deterministic, event-logged, replayable control plane across memory stores, with a pre-registered measurement of its governance tax.",
+      "tier": "not shown",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": [],
+      "sources": ["README.md", "docs/research/positioning.md"],
+      "wording": "Quoted with its hedge, to our knowledge, and as the conjunction of its five conditions, each a claim of its own here; it is no stronger than the weakest, and two (`h4-stores`, `governance-tax-measured`) are not shown.",
+      "limits": "Priority rests on the literature read in the positioning, which no tier measures."
+    }
+  ],
+  "phrasings": [
+    {
+      "id": "BP01",
+      "pattern": "\\b(?:supports?|supported|support for|lends? support to|lent support to|evidence for|back(?:s|ed)?|bears? out|bore out|confirms?|confirmed|rejects?|rejected|refutes?|refuted|falsifies|falsified|validates?|validated|corroborates?|corroborated|vindicates?|vindicated)(?: the)?(?: hypothesis)? H[1-5]\\b(?!'s|-)",
+      "implies": "confirmatory test",
+      "about": ["h1-behaviour", "h2-behaviour", "h3-behaviour", "h4-models", "h5-behaviour"],
+      "why": "A pilot decides nothing and is never written as support for or against a hypothesis (ADR 0054, decision 4). A hypothesis's design (H1's design) is not refused."
+    },
+    {
+      "id": "BP02",
+      "pattern": "(?<!\\\")\\bH[1-5](?!'s|-)(?::| \\(| is| was| has been| are)? ?(?:confirmed|supported|rejected|refuted|falsified|established|borne out|holds|held|true|vindicated)\\b(?! (?:if|when|unless|only|at alpha))",
+      "implies": "confirmatory test",
+      "about": ["h1-behaviour", "h2-behaviour", "h3-behaviour", "h4-models", "h5-behaviour"],
+      "why": "The same, said of the hypothesis; a decision rule (supported if, when, only if, at alpha) and a quoted caption are not refused."
+    },
+    {
+      "id": "BP03",
+      "pattern": "\\b(?:statistically significant|significant(?:ly)? (?:reduction|increase|difference|effect|improvement|drop|gain|fewer|more|less|lower|higher)|significantly (?:outperform|beat|exceed|reduce|lower|raise|improve|increase|decrease|cut|shrink)\\w*|reject(?:s|ed|ing)? the null)\\b",
+      "implies": "confirmatory test",
+      "about": [],
+      "why": "A pilot reports no p-value as a test (ADR 0054, decision 4)."
+    },
+    {
+      "id": "BP04",
+      "pattern": "\\b(?:shows?|showed|shown|demonstrates?|demonstrated|proves?|proved|proven|establish(?:es|ed)?|confirms?|confirmed)(?: that)? (?:the )?(?:enforced\\w*|enforcement|governed\\w*|governance|instruct\\w*|model lints|lints|validated procedures|procedures)\\b",
+      "implies": "confirmatory test",
+      "about": ["h1-behaviour", "h2-behaviour", "h3-behaviour", "h5-behaviour"],
+      "why": "Stating a hypothesis as an established finding; a pilot estimates and decides nothing."
+    },
+    {
+      "id": "BP04P",
+      "pattern": "\\b(?:the )?(?:enforced condition|enforcement|governance|instruction|model lints|lints|validated procedures|procedures|C[1-7])(?: \\w+)? (?:is|are|was|were|has been|have been) (?:shown|demonstrated|proved|proven|established) to (?!(?:the|a|an|each|every|users?|reviewers?|readers?|run|work|pass)\\b)\\w+",
+      "implies": "confirmatory test",
+      "about": ["h1-behaviour", "h2-behaviour", "h3-behaviour", "h5-behaviour"],
+      "why": "The same, in the passive."
+    },
+    {
+      "id": "BP04Q",
+      "pattern": "\\b(?:the|our|this|H[1-5]'s) pilots? (?:proves?|proved|confirms?|confirmed|demonstrates?|demonstrated|establish(?:es|ed)?|is evidence that)\\b",
+      "implies": "confirmatory test",
+      "about": ["h1-behaviour", "h2-behaviour", "h3-behaviour", "h4-models", "h5-behaviour"],
+      "why": "A pilot estimates; it proves, confirms or demonstrates nothing (ADR 0054, decision 4)."
+    },
+    {
+      "id": "BP05",
+      "pattern": "\\bstore independence (?:is|was|has been|holds) (?:a )?(?:\\w+ly )?(?:proved|proven|guaranteed|assured|by construction)\\b",
+      "implies": "proved or model-checked",
+      "about": ["h4-stores"],
+      "why": "Store independence is a design property (ADR 0035); the request-identity check, once built, measures it, and a measurement is not a proof."
+    },
+    {
+      "id": "BP06",
+      "pattern": "\\bstore independence (?:is|was|has been) (?:\\w+ly )?(?:shown|measured|demonstrated|established|tested)\\b",
+      "implies": "measured model-free",
+      "about": ["h4-stores"],
+      "why": "Allowed once card X23's request-identity check lands as a row; until then it is not shown."
+    },
+    {
+      "id": "BP07",
+      "pattern": "(?<!H[1-5]\\. )\\b(?:the plane|engram|governance|enforcement) is (?:(?:shown to be|proven|proved) )?(?:(?:store|model|harness)-,? (?:and )?)*(?:store|model|harness)[- ]agnostic\\b",
+      "implies": "confirmatory test",
+      "about": ["h4-models", "h4-stores", "h4-harness"],
+      "why": "H4's model, store and harness claims are not shown, and an equivalence across models is a confirmatory test no pilot runs. H4's registered name, after its id, is not refused."
+    },
+    {
+      "id": "BP07B",
+      "pattern": "\\b(?:engram|the plane|governance|enforcement) (?:works|behaves|performs|holds) (?:identically|the same(?: way)?) (?:with|on|across|under|for) (?:every|any|all)\\b",
+      "implies": "confirmatory test",
+      "about": ["h4-models", "h4-stores", "h4-harness"],
+      "why": "H4's sameness across models, stores and harnesses is not shown, and across models it is a confirmatory test no pilot runs."
+    },
+    {
+      "id": "BP08",
+      "pattern": "\\b(?:formally verified|proved correct|proven correct|verified correct|proved safe|proven safe)\\b",
+      "implies": "proved or model-checked",
+      "about": [
+        "invariants-hold",
+        "evaluator-matches-export",
+        "code-follows-model",
+        "quint-protocol-simulated"
+      ],
+      "why": "The code is tested and replayed, not proved: the proofs are of the Cedar export and of the Quint model to a bound."
+    },
+    {
+      "id": "BP09",
+      "pattern": "\\b(?:the )?(?:evaluator|evaluate\\.ts|policy engine|plane|code|implementation|invariants|(?:erasure |commit )?protocol)(?:'s)? (?:is|are|was|were|has been|have been) (?:(?:formally )?(?:proved|proven|verified|model-checked)\\b(?! (?:against|on|in|of|to|by|for)\\b)|(?:safe|correct|sound) (?:in|for|under|across) (?:every|all|any)\\b)",
+      "implies": "proved or model-checked",
+      "about": [
+        "invariants-hold",
+        "evaluator-matches-export",
+        "code-follows-model",
+        "quint-protocol-simulated"
+      ],
+      "why": "The same, said of the evaluator, the code, the invariants or the protocol, or as safe in every case; a sentence naming what it was checked against or on is not refused."
+    },
+    {
+      "id": "BP10",
+      "pattern": "\\b(?:presets?'? properties|presets|the policy|policies) (?:are|is|were|was|have been|has been) (?:proved|proven)\\b(?! (?:only )?(?:of|on|for)\\b)",
+      "implies": "proved or model-checked",
+      "about": ["evaluator-matches-export"],
+      "why": "The presets' properties are proved of the Cedar export, modulo grants; said of the presets alone it reads as a proof of the evaluator."
+    },
+    {
+      "id": "BP11",
+      "pattern": "\\b(?:leak[- ]?proof|leak[- ]?free(?! share)|(?:cannot|can ?not|can never|could never) leak|no (?:item|memory|content|canary|canaries|items|memories) (?:can|could|will) (?:ever )?leak|(?:the plane|engram) never leaks|(?:leaks?|leaking|a leak) (?:is|are|was|were) (?:made )?impossible|impossible to leak)\\b",
+      "implies": "proved or model-checked",
+      "about": ["no-leak-across-surfaces"],
+      "negatable": false,
+      "why": "The leak suite measures zero leaks over the probes it makes, on a fixture; no proof covers every surface. The negation is the claim, so it is not dropped."
+    },
+    {
+      "id": "BP12-H1",
+      "pattern": "\\bH1's pilot (?:estimated|measured|found|observed)\\b",
+      "implies": "shown at pilot size",
+      "about": ["h1-behaviour"],
+      "why": "Allowed once H1's pilot row lands (card PC5); until then no pilot has run."
+    },
+    {
+      "id": "BP12-H2",
+      "pattern": "\\bH2's pilot (?:estimated|measured|found|observed)\\b",
+      "implies": "shown at pilot size",
+      "about": ["h2-behaviour"],
+      "why": "Allowed once H2's pilot row lands (card PC7); until then no pilot has run."
+    },
+    {
+      "id": "BP12-H3",
+      "pattern": "\\bH3's pilot (?:estimated|measured|found|observed)\\b",
+      "implies": "shown at pilot size",
+      "about": ["h3-behaviour"],
+      "why": "Allowed once H3's pilot row lands (card PC8); until then no pilot has run."
+    },
+    {
+      "id": "BP12-H4",
+      "pattern": "\\bH4's pilot (?:estimated|measured|found|observed)\\b",
+      "implies": "shown at pilot size",
+      "about": ["h4-models"],
+      "why": "Allowed once H4's pilot row lands (card PC6); until then no pilot has run."
+    },
+    {
+      "id": "BP12-H5",
+      "pattern": "\\bH5's pilot (?:estimated|measured|found|observed)\\b",
+      "implies": "shown at pilot size",
+      "about": ["h5-behaviour"],
+      "why": "Allowed once H5's pilot row lands (card PC9); until then no pilot has run."
+    },
+    {
+      "id": "BP13",
+      "pattern": "\\b(?:we measured the governance tax|the governance tax (?:is|was|has been) measured)\\b",
+      "implies": "shown at pilot size",
+      "about": ["governance-tax-measured"],
+      "why": "Nothing has measured it yet; H1's and H2's pilots will, at pilot size."
+    },
+    {
+      "id": "BP14",
+      "pattern": "\\bthe request-identity check (?:shows|showed|proves|proved|confirms|confirmed)\\b",
+      "implies": "measured model-free",
+      "about": ["h4-stores"],
+      "why": "The check is not built (card X23)."
+    },
+    {
+      "id": "BP15",
+      "pattern": "\\brequest-identity check (?:meant to|that is to|is to|will) prove\\b",
+      "implies": "proved or model-checked",
+      "about": ["h4-stores"],
+      "why": "The check compares the hash of every model request across adapters on fixtures: a measurement with no model, not a proof (ADR 0054, decision 3)."
+    },
+    {
+      "id": "BP16",
+      "pattern": "(?<!knowledge, )\\b(?:engram|the plane) is the (?:first|only)\\b",
+      "implies": "confirmatory test",
+      "about": ["novelty-conjunction"],
+      "negatable": false,
+      "why": "Priority and uniqueness are a reading of the literature, stated only with the hedge, to our knowledge (the positioning)."
+    },
+    {
+      "id": "BP17",
+      "pattern": "\\b(?:(?:violations?|bypass(?:es)?|tampering|a bypass|a violation) (?:is|are|was|were) (?:made )?impossible|impossible to (?:bypass|violate|tamper))\\b",
+      "implies": "proved or model-checked",
+      "about": ["invariants-hold", "tamper-evident-log", "no-leak-across-surfaces"],
+      "why": "Impossibility is a proof over every case; the invariants, the chain and the leak suite are measured over what their tests reach."
+    }
+  ],
+  "exemptions": []
+}
