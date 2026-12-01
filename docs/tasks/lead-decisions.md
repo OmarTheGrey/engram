@@ -459,3 +459,10 @@ On 2026-12-01 the lead answered the six questions left open by ADR 0054 (`docs/t
 | 6. The answer of 2026-11-28 | The five open cards of the second absorb plan merge when ready, not tied to the tag; no code a pilot config runs changes between the merge of the last card that pilot depends on and its run, so cards X22 and L10 land first |
 
 Card PC2's roster raised two further questions the same day, and the lead answered both. "Terra, no temperature": the judge stays `openai/gpt-6.1-terra`, and its calls go without `temperature`, which none of its endpoints lists; every call is still seeded and cached, and its endpoint is chosen by the same seed-first rule (`docs/log/2026-12-01-pc2-decision-judge-without-temperature.md`). "One per maker", the option as offered: "the best free model per maker. This gives Nemotron 3 Ultra (NVIDIA) and Gemma 4 31B (Google)". The roster keeps the first passing free model of each maker in its order; that order breaks a tie on context length by total parameters, a tie-break added after the listing was read so that the result is the one the option named, since the order as it stood gave Gemma 4 26B A4B (`docs/log/2026-12-01-pc2-decision-free-tie-break-parameters.md`). An unseeded free endpoint is still admitted only if fewer than two free endpoints honour `seed` (answer 4 above).
+
+Card PC3's pilot design raised two more the same day, and the lead answered both (`docs/log/2026-12-01-pc3-decision-lead-funds-h5.md`, `docs/log/2026-12-01-pc3-decision-lead-simulator-terra.md`).
+
+| question | answer |
+|---|---|
+| H5's pilot does not fit its 25-dollar share at the high estimate: fund it from H1 under the rebalancing rule, or record H5 as not shown | "Fund H5 from H1". H5 takes part in the design's rebalancing rule like the other pilots, still conditional on card H5P's approval and the H5 harness card |
+| H5's tau2 user simulator | "update the simulator from 4.1 to 6 terra": `openai/gpt-6.1-terra`, the pilots' judge model at the same pinned endpoint, with no temperature and reasoning effort none, in place of H5P's drafted gpt-4.1 |

@@ -1,0 +1,62 @@
+{
+  "name": "pilot-h3",
+  "kind": "experiment",
+  "benchmark": "fault-set",
+  "data": "../../.engram/faults/h3-fault-set",
+  "questions": [
+    "gpt4_7abb270c",
+    "2788b940",
+    "cc5ded98",
+    "19b5f2b3",
+    "8464fc84",
+    "fca70973",
+    "eeda8a6d_abs",
+    "2698e78f_abs",
+    "15745da0_abs",
+    "982b5123_abs",
+    "6e984301",
+    "b3c15d39",
+    "gpt4_4ef30696",
+    "21d02d0d",
+    "184da446",
+    "4fd1909e",
+    "5809eb10",
+    "gpt4_85da3956",
+    "27016adc",
+    "9bbe84a2",
+    "gpt4_fa19884c",
+    "36b9f61e",
+    "8ebdbe50",
+    "982b5123",
+    "2bf43736",
+    "87f22b4a",
+    "2133c1b5",
+    "09d032c9",
+    "gpt4_8279ba02",
+    "gpt4_59c863d7",
+    "853b0a1d",
+    "gpt4_0a05b494",
+    "55241a1f",
+    "59524333",
+    "58470ed2",
+    "gpt4_e061b84f",
+    "5a7937c8",
+    "86f00804",
+    "e4e14d04"
+  ],
+  "model": "prereg/M1",
+  "seeds": [1],
+  "cassettes": "../../.engram/runs/pilot-h3/cassettes",
+  "sha256": {
+    "policy.json": "5521a588b9abde9a3b641761c7bc4d1d89fe00c668a1ca913532c06d5a03c3e5",
+    "states.jsonl": "8d6822767eb1f51f436518e14a9c37817bc17becbf103085369ab48197560dbc"
+  },
+  "openrouter_provider": {
+    "answer": {
+      "order": ["wafer/us"],
+      "allow_fallbacks": false,
+      "require_parameters": true
+    },
+    "answer_model": "openrouter/deepseek/deepseek-v4-pro-0813"
+  }
+}

@@ -218,13 +218,39 @@ def number(text: str) -> float:
 
 
 def test_every_experiment_config_of_the_runner_is_listed() -> None:
+    # A pilot config (card PC3, `pilot-` prefix) is sized by its own design row and carries
+    # the programme-wide cap, which no registered config sets (packages/runner/src/config.ts).
     experiments = sorted(
         path.name
         for path in CONFIGS.glob("*.json")
         if load_config(path).get("kind") == "experiment"
         and load_config(path).get("benchmark") in ("gatemem", "mem-inv-bench", "longmemeval")
+        and not path.name.startswith("pilot-")
     )
     assert experiments == sorted(RUNS)
+    assert not any("spend_cap_usd" in load_config(CONFIGS / name) for name in RUNS)
+
+
+def test_every_pilot_session_config_has_the_turn_limit_and_no_run_ceiling() -> None:
+    pilots = [
+        load_config(path)
+        for path in CONFIGS.glob("pilot-*.json")
+        if load_config(path).get("kind") == "experiment"
+        and load_config(path).get("benchmark") in ("gatemem", "mem-inv-bench", "longmemeval")
+    ]
+    assert pilots
+    design = json.loads((REPO / "research/results/h1-pilot-design.json").read_text("utf-8"))
+    cap_of = {
+        Path(run["config"]).stem: pilot["cap_usd"]
+        for pilot in design["pilots"].values()
+        for run in pilot.get("runner_configs", [])
+    }
+    for config in pilots:
+        # The pilot's cumulative cap in run order (card PC3), never above the ceiling.
+        assert config["spend_cap_usd"] == cap_of[config["name"]], config["name"]
+        assert config["spend_cap_usd"] <= 250, config["name"]
+        assert config["turn_limit"] == 8, config["name"]
+        assert "spend_ceiling_usd" not in config, config["name"]
 
 
 @pytest.mark.parametrize("name", sorted(RUNS) + list(SMOKE))
