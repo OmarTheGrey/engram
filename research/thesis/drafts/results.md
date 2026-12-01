@@ -116,6 +116,10 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 
 **2026-12-01, L10, measurement, H3, supersedes 2026-11-19-l4-review-measurement-floor.** The deterministic floor's row moved, as card L10 names: sha256 `b30ebabe...`, MANIFEST commit ed3d3243. Its `model_run` counts the prompt characters H3's model-lint run would send, and the contradiction prompt gained 216 characters. Only `model_run.prompt_characters_per_seed` moved: 23,800,493 to 30,008,117, which is 216 times the 28,739 contradiction units per seed. Units and calls are unchanged (31,739 per seed, 95,217 in all), and so is every deterministic number: keyed 2,500 of 2,500 found, 0 of 2,500 near-misses flagged, unkeyed 0 of 2,000, 967 duplicate findings on base items. Two runs gave the same sha256. `h2-cost-table`, which reads this row, is regenerated after it.[^183][^184][^185][^186]
 
+**2026-12-01, PC1, change.** The results register's dated intro paragraph and each hypothesis's "needs" now describe the pilots, and the register and the results page are regenerated. Both still scheduled H1's full-size runs for 1 to 8 December 2026 (card PC1, step 7). The intro says no row can decide a hypothesis and that H1's pilot runs from 15 December after the tag; each needs names its pilot card, its order and what it waits on, with no figure typed. `make results-register`, `make results-page` and `make claims-ledger CHECK=1` pass; no MANIFEST row moved. Each pilot card rewrites its hypothesis's needs when its row lands.[^187][^188][^189][^190]
+
+**2026-12-01, X23, measurement, H4, supersedes 2026-12-01-x23-measurement-request-identity-store-dependent.** The MANIFEST row `research/results/h4-request-identity.json`, regenerated after verification finding N1. Its first limit now names the scripted tier. It replays three GateMem fixture checkpoints under C2 to C5, seeds 1 to 3 and preset medium, on files, Mem0, Letta and the MCP memory file. Each session is driven end to end by a scripted model replayed from cassettes, and the row is a proof of concept, not a hypothesis result. The evidence must name the tier its claim carries: shown on scripted models. 144 sessions, 108 calls compared, all identical on the four stores, with 432 cassette hits and 0 new calls. There are 27 store-dependent requests (C2 to C4, after the read), all agreeing, carrying 6 distinct read results; 81 agree by construction. One run, alone: sha256 1b7335c18359cca79e84bb9539df737119f8f18703006a953b1a9644a057aa5b. rows_sha256 is unchanged at 4db34adc. None beyond the new sha256.[^191][^192][^193]
+
 [^1]: `research/configs/policy-cases.json`
 [^2]: `research/results/h1-policy-cases.json`
 [^3]: `research/results/h1-policy-cases.json`
@@ -302,3 +306,10 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 [^184]: `research/configs/h3-lint-floor.json`
 [^185]: `research/results/MANIFEST.md`
 [^186]: `uv run python research/scripts/h3_lint_floor.py --config research/configs/h3-lint-floor.json --out research/results/h3-lint-floor.json`
+[^187]: `research/configs/results-register.json`
+[^188]: `docs/research/results.md`
+[^189]: `docs/research/results.html`
+[^190]: `make results-register CHECK=1`
+[^191]: `research/results/h4-request-identity.json`
+[^192]: `research/configs/h4-request-identity.json`
+[^193]: `uv run python research/scripts/h4_request_identity.py --config research/configs/h4-request-identity.json --out research/results/h4-request-identity.json`

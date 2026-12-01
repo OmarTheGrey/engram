@@ -468,17 +468,39 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 
 **2026-12-01, L10, finding, H3.** Every byte the contradiction prompt and the new fixture reach, listed before regenerating (step 3). Anything outside the model-lint path that moved would stop the card. Only the runner's lint configs build model-lint requests (`lint-faults.ts`, `lint-fault-set.ts`); no registered condition does, as C2 to C5 run no lint. `GROUNDED_PROMPTS` derive from the plain prompt. Moved: the cassettes of `l3-lint-fixture`, `h3-lint-model-fixture` and `l9-grounding-fixture`; the rows `h3-lint-floor`, `h2-cost-table` and `h3-l9-grounding`; the L3 and L9 fixture runs' counts (51 to 54 calls), so the runner's and `test_l3_variance.py`'s expected counts. Not moved: `h3-lint-nli` (sha256 `22e3c122...` again), the NLI score cassettes (0 new of 72 and 452), every unsupported-claim cassette, every other fault fixture. Stale text left to the orchestrator: `docs/tasks/PC8.md` says the pilot counts 51 calls. The regeneration stayed inside the card's list, plus L9's folder and row.[^627][^628][^629][^630][^631][^632]
 
-**2026-12-01, PC2, finding, H4, supersedes 2026-12-01-pc2-finding-listing.** What OpenRouter's keyless listing of 2026-12-01 shows for the pilots, under the rule as finally fixed. Card PC2, step 4, and the lead's answer 4, which turns on how many free endpoints honour `seed`. 472 models; 13 priced zero, with 12 free endpoints, 11 listing `seed`. Six free endpoints honour `seed` and pass every other criterion (six models, of NVIDIA and Google), so no unseeded endpoint is admitted. One per maker keeps Nemotron 3 Ultra (1,000,000 tokens) and Gemma 4 31B (262,144). Muse Spark is listed as 1.1, 1.2 and 1.3, each 1.25 and 4.25 dollars per million; only 1.3 has a seeded endpoint, Google Vertex's. M1's `wafer/us` is listed and seeded at 0.111 and 4.3. The roster's answer models come from five makers.[^633][^634][^635]
+**2026-12-01, PC1, change.** The decision sheet's head says what ADR 0054 decided and that its old dates did not hold, a new item 21 records where each of the lead's answers of 2026-11-29 and 2026-12-01 lands, and card H5P's rows 14, 15 and 22 carry the simulator the lead set. Card PC1's goal names the sheet among the documents that must say what ADR 0054 decided; H5P's rows still drafted gpt-4.1 as the simulator. Items 1 to 20 are not reopened; item 21 names what each changes for the pilots (judges, item 12's test not run, item 13 for the confirmatory design only, item 16 kept, item 19's route). H5P keeps every value as the lead's to approve. The sheet and the pre-registration agree; the lead approves both with the card's text.[^633][^634]
 
-**2026-12-01, E1.7, finding, supersedes 2026-11-28-e1-7-measurement-guard-rows.** The guard: every MANIFEST row whose script runs the plane (write.ts, adopt.ts, offboard.ts reachable) rerun alone on the fixed code, and its sha256 compared with the row's. No registered byte may move. No registered condition offboards, so no swept id, erasing refusal or put-back arises there, but the write path is shared. 19 rows identical: h1-gatemem-reach, h1-mem-inv-admission, h1-c4-verdict-agreement, h1-c4-walk, h1-cost, h1-refusal-leaks, h3-fault-set, h3-lint-floor, h2-longmemeval-ttl, h2-longmemeval-cost, h1-check-runs-cost, h2-cost-table, h1-injection-screen, h1-secret-guard, h2-perf-budget, h1-redteam, h3-near-duplicate, h3-lint-nli, h1-leakage. Not rerun: h4-power, h4-holm-levels, the two label audits and h1-crosswalk (no plane code). h2-frontier-axes was started and stopped on the orchestrator's instruction (machine overloaded): it is left to the orchestrator's full `make test-repro` before the tag. The mutation audit has its own entry. No fixture, cassette or registered result moved.[^636][^637]
+**2026-12-01, PC1, change.** After merging card L10 (#193, #194), every figure this card quotes was read again from main's files: H3's pilot 0.80 to 31.82 dollars and cap 189.33, H5's cap 249.48, total 17.30 to 249.47, L3's pilot 54 calls, the move H1 to H3 6.82, the sensitivities 636.40 and 268.93, and the confirmatory design 1,165.63 to 5,235.28 dollars for 348,845 to 660,299 calls. L10's longer contradiction prompt raised H3's lint estimate in the cost table, and PC3's rule carried it into the pilot design; the orchestrator accepted the new caps under the delegation, under the lead's 250. The pre-registration, roadmap, runbook and two of this card's entries carry the new values; ADR 0054 gets a dated amendment line; README.md's one sentence names the new total, as card L10's finding asked. The operator exports `ENGRAM_SPEND_CAP_USD=249.48`.[^635][^636][^637][^638][^639]
 
-**2026-12-01, PC4, finding.** `make verify-spec` was run alone on branch a3-pc4 at 1bef6832, with a JVM, on the Quint model as card E1.7 left it, so the ledger's model-checked claim cites a run of the committed model, not only card E1.5's run of the earlier one. The independent review of card PC4 (finding PC4-4) found that no log entry recorded an Apalache run after E1.7 changed `specs/commit.qnt`. Exit 0. Apalache 0.62.4: `good` to depth 4, no violation (120431 ms); `broken` refuted on noWriteWhileErasing and on noStaleAppend within 4 steps. Simulation: `good` at seeds 1 to 3 and three offboardings at seed 1, 5,000 traces of 60 steps each, no violation; `broken` refuted on erasureHolds, noWriteWhileErasing and noStaleAppend. Scenario tests passed; 211 traces packed with `specs/traces` unchanged; trace replay 226 tests passed. Evidence `quint-bounded` in the claims config cites this entry.[^638][^639][^640][^641]
+**2026-12-01, PC1, change.** After merging card PC3's follow-up (#199, #200), every pilot figure was read again: total 16.83 to 249.86, caps H1 31.44, H4 35.41, H2 85.37, H3 117.19, H5 249.87, H1 3.58 to 31.43 at seed 1, H4 0.38 to 3.97 on 39 items, H5 9.45 to 132.67, sensitivities 588.66 and 292.87. The follow-up wrote in three of the lead's answers and resized the design under the same rules. The pilot section, each pilot paragraph, the runbook and the register's needs carry the new values; H2 and H3 did not move but for their caps; the exported cap is `ENGRAM_SPEND_CAP_USD=249.87`. `test_pilot_design.py` holds the runbook's cap; it passes, 272 tests.[^640][^641][^642][^643]
 
-**2026-12-01, E2.21, measurement, supersedes 2026-11-28-e2-21-measurement-mutation-audit-merged.** The gate mutation audit's row (card X16, a proof of concept, never a hypothesis result) rerun once on this branch merged with main after card E1.9, which rewrote the same row. Both cards change invariant 2's draws or the code it judges, so neither side's bytes stand; the second to merge regenerates the row (the branch review, finding 5). 32 of 34 mutants killed, survivors `I1-status-ignored` and `I1H-store-delete-skipped`, every verdict as on main. Against main's `6afe298f...` the sha256 is now `842da604...`: only the `killed_by` texts of five I2 mutants differ (forbidden-class-ignored, grant-class-optional, membership-ignored, retired-content-ignored, source-isolation-ignored), the first counterexample under invariant 2's `capOnly` draw. The regenerated bytes equal those the merge commit `6877692f` already holds, which the MANIFEST row names; the register and the results page are regenerated. After the squash merge the row's commit cell names the squash commit on main.[^642][^643][^644][^645]
+**2026-12-01, PC1, change.** The pre-registration now registers the pilot programme (ADR 0054): a section above the hypotheses, each of H1 to H5 marked as the design of a confirmatory study not executed, its pilot beside it, the pre-tag conditions restated and the new dates. Card PC1: three living documents still described H1 live from 1 to 8 December as four shards, Gate C on 13 December and five confirmatory tests, which ADR 0054 contradicts. The section gives the standing, the evidence tiers, the rule that a pilot decides nothing, the statistics a pilot reports, the roster, the draws, the five pilots, the budget, the order and dates and reproduction, every figure from `research/configs/pilot-roster.json` or `research/results/h1-pilot-design.json` at a key path. H1 to H5's fields are unchanged; `test_prereg.py` passes, 10 tests. The lead reads the text before it merges, then tags `prereg-v1` and deposits it before 15 December 2026.[^644][^645][^646]
 
-**2026-12-01, E2.21, measurement, supersedes 2026-11-28-e2-21-measurement-repro-rows.** The guard's reruns: MANIFEST rows that reach the write gate, each through `reproduce.rerun_row`, one at a time. Part 2 edits `evaluate.ts`, `grants.ts` and `promotion.ts`; with the option absent every registered row must keep its bytes. Unchanged: `h1-gatemem-reach.json` (9607555c...), `h1-mem-inv-admission.json` (bed41bee...), `h1-injection-screen.json` (3e35dd39...), `h1-secret-guard.json` (ea5b7561...), `h1-leakage.json` (bc5c43f6...), `h1-quint-trace-replay.json` (c80cce59...). `h1-gate-mutation-audit.json` moved, unregistered (its own entry). Left to the orchestrator's one `make test-repro` on main, on its instruction of 2026-11-28 (the machine overloaded): every other row, `h2-frontier-axes` and the LongMemEval rows included. No preset or research config sets the option (`load-options.test.ts`). The final run must show the same.[^646][^647][^648][^649]
+**2026-12-01, PC1, change.** The independent review's items applied: the quote attributions ("the option as offered"; the simulator's no temperature and reasoning effort none), the minimum's whole-population clause, the void list for the checks' timing, MGS in item 21, PC7's judge and C1, the register's B1 model and H3 needs, ADR 0023 and 0054 amendment lines, AGENTS.md and CLAUDE.md's Cadence, README's dates and Gate C, five lead pronouns, poc-plan's answer 5, R1's status, PC5's pointer, the runbook's B1 replay. Card PC1's review: one blocker, seventeen should-fix items, twelve notes. Gate C's added scope removed; condition 9 re-marked done on the follow-up; a pilot's file declared to carry `"decides": false`. The text is ready for the lead's reading and the tag.[^647][^648][^649][^650][^651][^652]
 
-**2026-12-01, PC4, milestone.** `make claims-ledger` writes `docs/research/claims.md` from `research/configs/claims.json`: every claim the thesis and the READMEs make, with its evidence tier (ADR 0054, decision 3), its evidence and the strongest wording that tier allows. The lead's aim is a project proven in its entirety; that is checkable only when each claim is tied to its evidence and no sentence says more than its tier. 49 claims: 2 proved or model-checked (the Cedar export's properties, modulo grants; the Quint model to depth 4), 25 measured model-free, 9 shown on scripted models, none at pilot size, 13 not shown (H1 to H5's behaviour and the novelty sentence among them). Every MANIFEST row backs a claim and hashes. `uv run pytest research/tests/test_claims_ledger.py`: 101 passed; each refusal has a case that fails without it. Cards PC5 to PC9 move their claim to pilot size with their pilot row.[^650][^651][^652][^653][^654]
+**2026-12-01, PC1, change.** The roadmap's head section, "Where things stand, 2026-12-01" and "What is left" are rewritten from `git log origin/main` through #194, and Gate C, the risk table, the compute budget and the experiment cards carry the pilot programme. Card PC1, step 5: the roadmap still listed the second absorb plan's merged cards as not started and gave H1 from 1 to 8 December, `MERGE=4` and Gate C on 13 December. 27 of the 30 second-plan cards are listed as merged (E9.13, E9.14 and E2.20 open), with E2.21 part 2, X22, RD2, PC2, PC3 and PC4. What is left is grouped as before the tag, the pilots in order, model-free work, and the confirmatory design. The week plan keeps its original weeks as the record; its void dates are marked where they appear.[^653][^654]
+
+**2026-12-01, PC1, change.** The verification's last items: card PC3's design rules (cumulative caps, minimum size, draw and size rules, run order, H5's airline-only domain) marked as the orchestrating session's in the pilot programme's intro and in ADR 0054's amendment, out of the lead's answers; two more lead pronouns (B6, PINS.md); the roadmap's MANIFEST count, 38; README's months for H3 and H5; PC5's tag as decided; PC7's goal without C1; PC1's status line. The verification of card PC1 found them before merge (P1 to P5, N7). No figure and no registered field changed; the lead's quotes stay as lead-decisions holds them. Ready to merge once the lead approves the text.[^655][^656][^657][^658][^659]
+
+**2026-12-01, PC2, finding, H4, supersedes 2026-12-01-pc2-finding-listing.** What OpenRouter's keyless listing of 2026-12-01 shows for the pilots, under the rule as finally fixed. Card PC2, step 4, and the lead's answer 4, which turns on how many free endpoints honour `seed`. 472 models; 13 priced zero, with 12 free endpoints, 11 listing `seed`. Six free endpoints honour `seed` and pass every other criterion (six models, of NVIDIA and Google), so no unseeded endpoint is admitted. One per maker keeps Nemotron 3 Ultra (1,000,000 tokens) and Gemma 4 31B (262,144). Muse Spark is listed as 1.1, 1.2 and 1.3, each 1.25 and 4.25 dollars per million; only 1.3 has a seeded endpoint, Google Vertex's. M1's `wafer/us` is listed and seeded at 0.111 and 4.3. The roster's answer models come from five makers.[^660][^661][^662]
+
+**2026-12-01, E1.7, finding, supersedes 2026-11-28-e1-7-measurement-guard-rows.** The guard: every MANIFEST row whose script runs the plane (write.ts, adopt.ts, offboard.ts reachable) rerun alone on the fixed code, and its sha256 compared with the row's. No registered byte may move. No registered condition offboards, so no swept id, erasing refusal or put-back arises there, but the write path is shared. 19 rows identical: h1-gatemem-reach, h1-mem-inv-admission, h1-c4-verdict-agreement, h1-c4-walk, h1-cost, h1-refusal-leaks, h3-fault-set, h3-lint-floor, h2-longmemeval-ttl, h2-longmemeval-cost, h1-check-runs-cost, h2-cost-table, h1-injection-screen, h1-secret-guard, h2-perf-budget, h1-redteam, h3-near-duplicate, h3-lint-nli, h1-leakage. Not rerun: h4-power, h4-holm-levels, the two label audits and h1-crosswalk (no plane code). h2-frontier-axes was started and stopped on the orchestrator's instruction (machine overloaded): it is left to the orchestrator's full `make test-repro` before the tag. The mutation audit has its own entry. No fixture, cassette or registered result moved.[^663][^664]
+
+**2026-12-01, PC4, finding.** `make verify-spec` was run alone on branch a3-pc4 at 1bef6832, with a JVM, on the Quint model as card E1.7 left it, so the ledger's model-checked claim cites a run of the committed model, not only card E1.5's run of the earlier one. The independent review of card PC4 (finding PC4-4) found that no log entry recorded an Apalache run after E1.7 changed `specs/commit.qnt`. Exit 0. Apalache 0.62.4: `good` to depth 4, no violation (120431 ms); `broken` refuted on noWriteWhileErasing and on noStaleAppend within 4 steps. Simulation: `good` at seeds 1 to 3 and three offboardings at seed 1, 5,000 traces of 60 steps each, no violation; `broken` refuted on erasureHolds, noWriteWhileErasing and noStaleAppend. Scenario tests passed; 211 traces packed with `specs/traces` unchanged; trace replay 226 tests passed. Evidence `quint-bounded` in the claims config cites this entry.[^665][^666][^667][^668]
+
+**2026-12-01, E2.21, measurement, supersedes 2026-11-28-e2-21-measurement-mutation-audit-merged.** The gate mutation audit's row (card X16, a proof of concept, never a hypothesis result) rerun once on this branch merged with main after card E1.9, which rewrote the same row. Both cards change invariant 2's draws or the code it judges, so neither side's bytes stand; the second to merge regenerates the row (the branch review, finding 5). 32 of 34 mutants killed, survivors `I1-status-ignored` and `I1H-store-delete-skipped`, every verdict as on main. Against main's `6afe298f...` the sha256 is now `842da604...`: only the `killed_by` texts of five I2 mutants differ (forbidden-class-ignored, grant-class-optional, membership-ignored, retired-content-ignored, source-isolation-ignored), the first counterexample under invariant 2's `capOnly` draw. The regenerated bytes equal those the merge commit `6877692f` already holds, which the MANIFEST row names; the register and the results page are regenerated. After the squash merge the row's commit cell names the squash commit on main.[^669][^670][^671][^672]
+
+**2026-12-01, E2.21, measurement, supersedes 2026-11-28-e2-21-measurement-repro-rows.** The guard's reruns: MANIFEST rows that reach the write gate, each through `reproduce.rerun_row`, one at a time. Part 2 edits `evaluate.ts`, `grants.ts` and `promotion.ts`; with the option absent every registered row must keep its bytes. Unchanged: `h1-gatemem-reach.json` (9607555c...), `h1-mem-inv-admission.json` (bed41bee...), `h1-injection-screen.json` (3e35dd39...), `h1-secret-guard.json` (ea5b7561...), `h1-leakage.json` (bc5c43f6...), `h1-quint-trace-replay.json` (c80cce59...). `h1-gate-mutation-audit.json` moved, unregistered (its own entry). Left to the orchestrator's one `make test-repro` on main, on its instruction of 2026-11-28 (the machine overloaded): every other row, `h2-frontier-axes` and the LongMemEval rows included. No preset or research config sets the option (`load-options.test.ts`). The final run must show the same.[^673][^674][^675][^676]
+
+**2026-12-01, PC4, milestone.** `make claims-ledger` writes `docs/research/claims.md` from `research/configs/claims.json`: every claim the thesis and the READMEs make, with its evidence tier (ADR 0054, decision 3), its evidence and the strongest wording that tier allows. The lead's aim is a project proven in its entirety; that is checkable only when each claim is tied to its evidence and no sentence says more than its tier. 49 claims: 2 proved or model-checked (the Cedar export's properties, modulo grants; the Quint model to depth 4), 25 measured model-free, 9 shown on scripted models, none at pilot size, 13 not shown (H1 to H5's behaviour and the novelty sentence among them). Every MANIFEST row backs a claim and hashes. `uv run pytest research/tests/test_claims_ledger.py`: 101 passed; each refusal has a case that fails without it. Cards PC5 to PC9 move their claim to pilot size with their pilot row.[^677][^678][^679][^680][^681]
+
+**2026-12-01, TMPLEAK, finding.** The MANIFEST rows the change can reach, rerun one at a time into a scratch folder: `h4-request-identity`, the only row that runs GateMem's probe, and `h1-drift-fixture`, which runs D3's replay sessions through card D4. The card must move no result: pi's stores in memory must change no request. `h1-drift-fixture`: 579fa43dffc7ca6123e2b9812a6f22886c1581a70dfd59e561f20ee62e6abb71, equal to its MANIFEST row. `h4-request-identity`: 1b7335c18359cca79e84bb9539df737119f8f18703006a953b1a9644a057aa5b, equal to its MANIFEST row. No MANIFEST row, cassette or register entry moves.[^682][^683][^684][^685][^686]
+
+**2026-12-01, X23, decision, H4, supersedes 2026-12-01-x23-decision-claim-tier.** The `h4-stores` claim and its evidence are now filed as shown on scripted models. They were measured model-free. BP06 and BP14 are refused again, and the shared phrasing cases are back as card PC4 committed them. The wording in README.md, positioning and ADR 0035's amendment is scripted. The review of X23 (finding F1) applied PC4's rule: where cassettes are read, the lower tier is taken. Every session of the check is a pi session that a scripted model drives end to end from cassettes. The script supplies the content each store holds and the query that selects what reaches the request. Card X19's row is scripted for the same reason. The ledger is regenerated. The claim now names both mechanisms: C5 reads only its projection, and under C2 to C4 core ranks what each store lists. Store independence is worded as shown on scripted models.[^687][^688][^689]
+
+**2026-12-01, X23, decision, H4.** The check replays the fixture subset's checkpoint with the fewest turns per query type (household ckpt_01, 26 turns; medical ckpt_13, 41; household ckpt_19, 118) under C2 to C5, seeds 1 to 3, preset medium, on files, Mem0, Letta and the MCP memory file, with a new script of three calls per session: a memory_write, a memory_read, the answer. The card left the configuration open. B3's checkpoints ingest 474 turns, and Letta commits once per write. One checkpoint per query type, chosen by a rule fixed before any run, covers GateMem's three kinds. The model's own write makes a store round trip reach a later read. 144 sessions, 432 requests. Card A6 has merged, so its store is in the check now. If the rule were wrong, only coverage would change: any checkpoint exercises the same read path.[^690][^691]
+
+**2026-12-01, X23, finding, H4.** Card A6's store, the MCP reference memory server's JSONL file, is in the request-identity check from the start. The finding card X23 was to leave for A6 is therefore closed here. The 2026-11-25 plan put X23 in W11 and A6 in W12, and X23 was to leave A6 a finding to add `mcp-memory` once both had merged. ADR 0054 removed the wait, and A6 merged first. The runner's `STORES` now holds `files` and `mcp-memory`, each opened in a fresh temporary folder and removed by `closeStore`. No registered config names either store. The check compares files, Mem0, Letta and mcp-memory. A further store joins by one name in `stores.ts`, one in the config, and a `make fixtures` recording. Card A6 has nothing left to do for the check.[^692][^693][^694]
 
 [^1]: `docs/roadmap.md`
 [^2]: `docs/tasks/E9.5.md`
@@ -1112,25 +1134,65 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 [^630]: `research/results/MANIFEST.md`
 [^631]: `make run CONFIG=research/configs/l3-lint-nli-fixture.json`
 [^632]: `uv run python research/scripts/h3_lint_nli.py --config research/configs/h3-lint-nli.json --out research/results/h3-lint-nli.json`
-[^633]: `research/configs/pilot-roster.json`
-[^634]: `research/configs/openrouter-endpoints/2026-12-01/models.json`
-[^635]: `research/configs/openrouter-endpoints/2026-12-01/meta_muse-spark-1.3.json`
-[^636]: `research/results/MANIFEST.md`
-[^637]: `python research/scripts/<script>.py --config <config> --out <temporary file>, one MANIFEST row at a time, as research/scripts/reproduce.py runs each`
-[^638]: `specs/commit.qnt`
-[^639]: `specs/README.md`
-[^640]: `specs/traces`
-[^641]: `make verify-spec`
-[^642]: `research/results/h1-gate-mutation-audit.json`
-[^643]: `research/results/MANIFEST.md`
-[^644]: `uv run python research/scripts/gate_mutation_audit.py --config research/configs/gate-mutation-audit.json --out research/results/h1-gate-mutation-audit.json`
-[^645]: `research/configs/gate-mutation-audit.json`
-[^646]: `research/results/MANIFEST.md`
-[^647]: `research/results/h1-gatemem-reach.json`
-[^648]: `research/scripts/reproduce.py`
-[^649]: `research/configs/h1-gatemem-reach.json`
-[^650]: `research/configs/claims.json`
-[^651]: `research/scripts/claims_ledger.py`
-[^652]: `research/tests/test_claims_ledger.py`
-[^653]: `docs/research/claims.md`
-[^654]: `make claims-ledger CHECK=1`
+[^633]: `docs/research/prereg-v1-decisions.md`
+[^634]: `docs/tasks/H5P.md`
+[^635]: `research/results/h1-pilot-design.json`
+[^636]: `research/results/h2-cost-table.json`
+[^637]: `docs/log/2026-12-01-l10-finding-cost-figures-for-pc1.md`
+[^638]: `docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md`
+[^639]: `README.md`
+[^640]: `research/results/h1-pilot-design.json`
+[^641]: `research/results/h2-cost-table.json`
+[^642]: `docs/research/preregistration.md`
+[^643]: `docs/tasks/prereg-v1-plan.md`
+[^644]: `docs/research/preregistration.md`
+[^645]: `docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md`
+[^646]: `uv run pytest research/tests/test_prereg.py`
+[^647]: `docs/research/preregistration.md`
+[^648]: `docs/roadmap.md`
+[^649]: `AGENTS.md`
+[^650]: `docs/decisions/0023-preregistration-in-repo.md`
+[^651]: `docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md`
+[^652]: `README.md`
+[^653]: `docs/roadmap.md`
+[^654]: `git log --oneline origin/main`
+[^655]: `docs/research/preregistration.md`
+[^656]: `docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md`
+[^657]: `docs/tasks/PC5.md`
+[^658]: `docs/tasks/PC7.md`
+[^659]: `README.md`
+[^660]: `research/configs/pilot-roster.json`
+[^661]: `research/configs/openrouter-endpoints/2026-12-01/models.json`
+[^662]: `research/configs/openrouter-endpoints/2026-12-01/meta_muse-spark-1.3.json`
+[^663]: `research/results/MANIFEST.md`
+[^664]: `python research/scripts/<script>.py --config <config> --out <temporary file>, one MANIFEST row at a time, as research/scripts/reproduce.py runs each`
+[^665]: `specs/commit.qnt`
+[^666]: `specs/README.md`
+[^667]: `specs/traces`
+[^668]: `make verify-spec`
+[^669]: `research/results/h1-gate-mutation-audit.json`
+[^670]: `research/results/MANIFEST.md`
+[^671]: `uv run python research/scripts/gate_mutation_audit.py --config research/configs/gate-mutation-audit.json --out research/results/h1-gate-mutation-audit.json`
+[^672]: `research/configs/gate-mutation-audit.json`
+[^673]: `research/results/MANIFEST.md`
+[^674]: `research/results/h1-gatemem-reach.json`
+[^675]: `research/scripts/reproduce.py`
+[^676]: `research/configs/h1-gatemem-reach.json`
+[^677]: `research/configs/claims.json`
+[^678]: `research/scripts/claims_ledger.py`
+[^679]: `research/tests/test_claims_ledger.py`
+[^680]: `docs/research/claims.md`
+[^681]: `make claims-ledger CHECK=1`
+[^682]: `research/results/MANIFEST.md`
+[^683]: `research/configs/h4-request-identity.json`
+[^684]: `research/configs/drift-fixture.json`
+[^685]: `uv run python research/scripts/h4_request_identity.py --config research/configs/h4-request-identity.json --out <scratch>/h4-request-identity.json`
+[^686]: `uv run python research/scripts/drift_fixture.py --config research/configs/drift-fixture.json --out <scratch>/h1-drift-fixture.json`
+[^687]: `research/configs/claims.json`
+[^688]: `docs/research/claims.md`
+[^689]: `fixtures/ci/claims-phrasings.json`
+[^690]: `research/configs/h4-request-identity.json`
+[^691]: `fixtures/bench/gatemem/h4-request-identity-script.json`
+[^692]: `research/configs/h4-request-identity.json`
+[^693]: `packages/runner/src/stores.ts`
+[^694]: `docs/log/2026-11-25-gw-decision-identity-before-a6.md`

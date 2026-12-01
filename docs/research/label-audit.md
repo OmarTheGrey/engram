@@ -95,7 +95,7 @@ It answers a different question: whether a text match is the secret or a coincid
 
 ## The rule and the response, as config values (card RV8)
 
-The rejection rule and what a tripped stop means were the lead's to decide, so each audit config holds them. Both were answered on 2026-11-20 under his delegation: item 5 with a quorum of 2, item 6 with `drop` (`docs/tasks/lead-decisions.md`).
+The rejection rule and what a tripped stop means were the lead's to decide, so each audit config holds them. Both were answered on 2026-11-20 under the lead's delegation: item 5 with a quorum of 2, item 6 with `drop` (`docs/tasks/lead-decisions.md`).
 
 - `reject_quorum`: how many members must reject an item. 2 is the recommended answer to item 5 (both of two, two of three); 1 is "any one" (5c) and 3 is "all three" (5b).
 - `stop_share`: the stop, more than this share of a benchmark's items rejected (0.1).

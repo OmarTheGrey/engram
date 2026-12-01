@@ -1,6 +1,6 @@
 # PC1 The pre-registration restated: a systems thesis with pilots, and the new dates
 
-Status: planned, proof-of-concept programme (2026-11-29). The text needs the lead's approval before it merges.
+Status: done on branch a3-pc1, reviewed and verified (review fix pass and verification of 2026-12-01), awaiting merge; the text needs the lead's approval before it merges, then the tag. Paths: docs/research/preregistration.md, docs/research/prereg-v1-decisions.md, docs/roadmap.md, docs/tasks/prereg-v1-plan.md (section 8, the pilots' runbook), docs/tasks/H5P.md (rows 14, 15 and 22: the simulator and the retail judge on terra; the corrected hash prefixes), docs/tasks/lead-decisions.md (two answers relayed by the orchestrating session), research/configs/results-register.json, docs/research/results.md, docs/research/results.html, docs/research/claims.md, research/thesis/drafts, docs/log/2026-12-01-pc1-*; from the review: README.md (dates, gates, row count), AGENTS.md and CLAUDE.md (the Cadence line only), ADRs 0023 and 0054 (dated amendment lines), the pronouns in docs/research/label-audit.md, docs/tasks/R1.md, docs/tasks/B6.md, packages/bench/PINS.md, docs/decisions/README.md, ADRs 0045 and 0049, cards PC5 to PC9, E9.5, E9.17, R1, docs/tasks/poc-plan.md and docs/tasks/backlog.md (one row).
 
 From `docs/tasks/poc-plan.md` and ADR 0054. Lane: research. Week: W9 to W10, merged before 15 December 2026. Effort: M. Read AGENTS.md, ADR 0054, ADR 0023, `docs/research/preregistration.md` and `docs/roadmap.md` ("Where things stand, 2026-11-28") before starting.
 

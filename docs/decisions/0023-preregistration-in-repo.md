@@ -34,3 +34,5 @@ Amendment of 2026-11-21, recording answers given on 2026-11-20 under the lead's 
 - Item 27: the live cassettes are deposited on Zenodo too, with a fetch script checked by sha256 (ADR 0036).
 
 Amendment of 2026-11-29 (ADR 0054): item 18's dates no longer hold. The first live run is on 15 December 2026, not as shards; whether `prereg-v1` is tagged and deposited once card PC1 has rewritten the text is open for the lead (`docs/tasks/poc-plan.md`, section 6).
+
+Amendment of 2026-12-01: the lead answered (`docs/tasks/lead-decisions.md`, "The lead's answers, 2026-12-01", answer 2, accepting the recommendation): `prereg-v1` is tagged and deposited on Zenodo once card PC1 has rewritten the text, before 15 December 2026, so the pilot design is dated before its first call. Written into the pre-registration's pre-tag condition 8 by card PC1.

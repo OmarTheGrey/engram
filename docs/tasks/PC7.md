@@ -4,18 +4,18 @@ Status: planned, proof-of-concept programme (2026-11-29).
 
 From `docs/tasks/poc-plan.md` and ADR 0054. Lane: research. Week: W12. Effort: M. Read AGENTS.md, cards B5, B6, X5 and X6, and `research/results/h2-longmemeval-ttl.json` before starting.
 
-Goal: On the seeded LongMemEval subsample, on M1: answer accuracy under no memory (C1), ungoverned memory (C2) and enforcement (C5) at presets medium and strict, each with its interval, and C5's share of C2's accuracy beside the violations H1's pilot measured, in `research/results/pilot-h2.json`.
+Goal: On the seeded LongMemEval subsample, on M1: answer accuracy under ungoverned memory (C2) and enforcement (C5) at presets medium and strict (C1 is not built on LongMemEval and is reported as not built), each with its interval, and C5's share of C2's accuracy beside the violations H1's pilot measured, in `research/results/h2-pilot.json`.
 
 Why: H2 asks what enforcement costs in usefulness and whether one preset keeps most of it. The model-free rows already say how much each preset hides; only a model can say what hiding it costs an answer.
 
 Steps:
 
-1. `make run CONFIG=research/configs/pilot-h2.json MODEL=<M1> LIVE=1`, then `REPLAY=1`. The judge is the registered LongMemEval judge.
+1. `make run CONFIG=research/configs/pilot-h2.json MODEL=<M1> LIVE=1`, then `REPLAY=1`. The judge is `openai/gpt-6.1-terra`, the pilots' judge (the lead's answer 5 of 2026-12-01), as `pilot-h2-medium.json` and `pilot-h2-strict.json` name it. C1 is not built on LongMemEval (`research/results/h1-pilot-design.json`, `pilots.H2.not_run`): the pilot reports it as not built unless a card builds it first.
 2. `research/scripts/pilot_h2.py`: accuracy per condition and preset with Wilson intervals; C2 minus C5 with its paired BCa interval, as registered; C5's share of C2 as a plain quotient with no interval, since none is registered for a ratio; the two presets as two points of the frontier, with the registered thresholds (90 percent of C2's utility, 20 percent of C2's violations) drawn for the reader and no claim that a knee was found.
 3. The questions that lose an evidence turn to a preset's ttl (38 at medium on the full set) are reported apart, since their loss is known before any model runs.
 4. The MANIFEST row with status `pilot`, its register section, the claim's tier in the claims ledger, and the live cassettes deposited (ADR 0036).
 
-Files: research/configs/pilot-h2.json, research/scripts/pilot_h2.py, research/tests/test_pilot_h2.py, research/results/pilot-h2.json, research/results/MANIFEST.md, research/configs/results-register.json, research/configs/claims.json, docs/research/, docs/log/
+Files: research/configs/pilot-h2.json, research/scripts/pilot_h2.py, research/tests/test_pilot_h2.py, research/results/h2-pilot.json, research/results/MANIFEST.md, research/configs/results-register.json, research/configs/claims.json, docs/research/, docs/log/
 
 Depends on: PC6 (H4's live runs ended: the pilots run strictly in order H1, H4, H2, H3, H5, since card PC3's caps are cumulative in that order, and H2 run before or beside H4 would spend H4's room), PC5 (the harness shown live once), PC3.
 
