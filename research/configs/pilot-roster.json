@@ -85,7 +85,7 @@
       "fewer_than_keep": "every model that passes is kept; nothing is relaxed to fill the three",
       "per_maker": 1,
       "per_maker_rule": "the lead's answer of 2026-12-01, \"One per maker\": of the models that pass, only the first of each maker in the order above is kept, the maker being the author part of the model id (before the slash); changed in the fix pass after the listing was read (docs/log/2026-12-01-pc2-decision-free-one-per-maker.md)",
-      "unseeded": "the lead's answer 4 of 2026-12-01: only when fewer than two makers have a free model that passes with a seeded endpoint, free models whose endpoints pass every criterion but seed are admitted after the seeded ones, one per maker not yet kept, by the same order up to keep in all, each labelled unseeded and never pooled"
+      "unseeded": "the lead's answer 4 of 2026-12-01, \"only if card PC2 finds fewer than two free endpoints that honour it\": only when fewer than two free endpoints honour seed and pass every other criterion (counted before one per maker narrows who is kept), free models whose endpoints pass every criterion but seed are admitted after the seeded ones, one per maker not yet kept, by the same order up to keep in all, each labelled unseeded and never pooled"
     },
     "muse_spark": {
       "pattern": "^meta/muse-spark-(\\d+(?:\\.\\d+)*)$",
@@ -490,6 +490,7 @@
     "free_endpoints_with_seed": 11,
     "free_models_passing_seeded": 6,
     "free_makers_passing_seeded": 2,
+    "free_endpoints_passing_seeded": 6,
     "free_models_passing_unseeded_only": 0,
     "free_passing_not_kept": [
       "openrouter/nvidia/nemotron-3.5-super-vl:free",

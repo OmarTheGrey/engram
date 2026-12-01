@@ -2,9 +2,9 @@
 
 Every entry names its model, its endpoint, the date the listing was read and
 whether the endpoint honours `seed`; an unseeded entry is refused unless the
-snapshot shows fewer than two free models with a seeded endpoint that passes
-the rule (the lead's answer 4 of 2026-12-01), and then it must be labelled
-unseeded and never pooled; a paid entry carries its list-to-catalogue ratio
+snapshot shows fewer than two free endpoints that honour seed and pass every
+other criterion of the rule (the lead's answer 4 of 2026-12-01), and then it
+must be labelled unseeded and never pooled; a paid entry carries its list-to-catalogue ratio
 or the reason it has none (card X22 reads it).
 """
 
@@ -57,8 +57,8 @@ def entry(**changes: Any) -> dict[str, Any]:
     return base
 
 
-SEEDED_ENOUGH = {"free_makers_passing_seeded": 2}
-SEEDED_SHORT = {"free_makers_passing_seeded": 1}
+SEEDED_ENOUGH = {"free_endpoints_passing_seeded": 2}
+SEEDED_SHORT = {"free_endpoints_passing_seeded": 1}
 
 
 # -- the snapshot ----------------------------------------------------------
@@ -325,6 +325,17 @@ def synthetic(
     return models, endpoints, catalogue
 
 
+def add_endpoint(
+    endpoints: dict[str, Any], mid: str, tag: str, context: int, *, seed: bool
+) -> None:
+    """A second free endpoint for a synthetic model."""
+    first = endpoints[mid]["data"]["endpoints"][0]
+    params = [p for p in first["supported_parameters"] if p != "seed"] + (["seed"] if seed else [])
+    endpoints[mid]["data"]["endpoints"].append(
+        {**first, "tag": tag, "context_length": context, "supported_parameters": params}
+    )
+
+
 def test_the_free_rule_keeps_three_by_context_then_id() -> None:
     models, endpoints, catalogue = synthetic(
         ["a/m1:free", "b/m2:free", "c/m3:free", "d/m4:free"], []
@@ -370,7 +381,7 @@ def test_a_context_tie_goes_to_the_model_with_more_total_parameters() -> None:
     assert pr.total_parameters({"hugging_face_id": None}) is None
 
 
-def test_the_free_rule_admits_unseeded_only_below_two_seeded_makers_and_labels_them() -> None:
+def test_the_free_rule_admits_unseeded_only_below_two_seeded_endpoints_and_labels_them() -> None:
     models, endpoints, catalogue = synthetic(["a/s:free"], ["b/u1:free", "c/u2:free", "d/u3:free"])
     out = pr.select_free(CONFIG["rule"], models, endpoints, catalogue, R6, "2026-12-01")
     roster = out["roster"]
@@ -380,13 +391,18 @@ def test_the_free_rule_admits_unseeded_only_below_two_seeded_makers_and_labels_t
     assert out["summary"]["unseeded_admitted"] is True
     for e in roster:
         pr.check_entry(e, out["summary"])
-    # Two seeded models of one maker are one maker: unseeded ones of other makers come in.
+    # Two seeded endpoints of one maker are two seeded endpoints (the lead's answer 4):
+    # one per maker keeps only a/s1, and no unseeded model is admitted.
     models, endpoints, catalogue = synthetic(["a/s1:free", "a/s2:free"], ["b/u1:free"])
     out = pr.select_free(CONFIG["rule"], models, endpoints, catalogue, R6, "2026-12-01")
-    assert [(e["model"], e["seed"]) for e in out["roster"]] == [
-        ("openrouter/a/s1:free", True),
-        ("openrouter/b/u1:free", False),
-    ]
+    assert [(e["model"], e["seed"]) for e in out["roster"]] == [("openrouter/a/s1:free", True)]
+    assert out["summary"]["free_endpoints_passing_seeded"] == 2
+    assert out["summary"]["unseeded_admitted"] is False
+    # So are two seeded endpoints of one model.
+    models, endpoints, catalogue = synthetic(["a/s1:free"], ["b/u1:free"])
+    add_endpoint(endpoints, "a/s1:free", "p2", 262_144, seed=True)
+    out = pr.select_free(CONFIG["rule"], models, endpoints, catalogue, R6, "2026-12-01")
+    assert [(e["model"], e["seed"]) for e in out["roster"]] == [("openrouter/a/s1:free", True)]
     models, endpoints, catalogue = synthetic(["a/s1:free", "b/s2:free"], ["c/u1:free"])
     out = pr.select_free(CONFIG["rule"], models, endpoints, catalogue, R6, "2026-12-01")
     assert [e["seed"] for e in out["roster"]] == [True, True]

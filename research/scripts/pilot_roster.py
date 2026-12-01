@@ -447,7 +447,7 @@ def select_free(
     ]
     excluded: dict[str, str] = {}
     passing: list[tuple[bool, dict[str, Any]]] = []
-    endpoints_listed = endpoints_seeded = 0
+    endpoints_listed = endpoints_seeded = endpoints_passing_seeded = 0
     for m in sorted(free_models, key=lambda m: m["id"]):
         mid = m["id"]
         eps = [
@@ -482,6 +482,7 @@ def select_free(
             excluded[mid] = f"lacks {', '.join(lacks)}"
             continue
         seeded = [e for e in usable if "seed" in e["supported_parameters"]]
+        endpoints_passing_seeded += len(seeded)
         pool = seeded or usable
         best = sorted(pool, key=lambda e: (-e["context_length"], e["tag"]))[0]
         passing.append(
@@ -530,7 +531,9 @@ def select_free(
 
     seeded_eligible = first_per_maker(seeded_pass, set())
     kept = seeded_eligible[: spec["keep"]]
-    if len(seeded_eligible) < 2:
+    # The lead's answer 4 of 2026-12-01: "only if card PC2 finds fewer than two free
+    # endpoints that honour it", counted before one per maker narrows who is kept.
+    if endpoints_passing_seeded < 2:
         taken = {maker(e["model"]) for e in kept}
         kept += first_per_maker(unseeded_pass, taken)[: spec["keep"] - len(kept)]
     for i, e in enumerate(kept, start=1):
@@ -541,6 +544,7 @@ def select_free(
         "free_endpoints_with_seed": endpoints_seeded,
         "free_models_passing_seeded": len(seeded_pass),
         "free_makers_passing_seeded": len({maker(e["model"]) for e in seeded_pass}),
+        "free_endpoints_passing_seeded": endpoints_passing_seeded,
         "free_models_passing_unseeded_only": len(unseeded_pass),
         "free_passing_not_kept": [e["model"] for e in seeded_pass + unseeded_pass if e not in kept],
         "free_excluded": excluded,
@@ -597,7 +601,7 @@ def check_entry(entry: dict[str, Any], summary: dict[str, Any]) -> None:
         if entry.get("label") != "seeded" or entry.get("pooled") is not True:
             raise ValueError(f"{entry.get('model')}: a seeded entry has label seeded and is pooled")
     else:
-        allowed = entry.get("free") is True and summary["free_makers_passing_seeded"] < 2
+        allowed = entry.get("free") is True and summary["free_endpoints_passing_seeded"] < 2
         if not allowed:
             raise ValueError(
                 f"{entry.get('model')}: its endpoint does not honour seed (the lead's answer of "
