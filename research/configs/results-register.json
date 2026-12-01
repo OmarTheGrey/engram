@@ -791,7 +791,7 @@
       "prereg": "### H4. The plane is store-, model- and harness-agnostic",
       "title": "Request identity across four stores",
       "question": "Replayed on the files, Mem0, Letta and MCP memory stores, does any model request of one GateMem configuration (three fixture checkpoints, C2 to C5, seeds 1 to 3, preset medium, a scripted model) differ between stores?",
-      "note": "Card X23's proof of ADR 0035's design property, H4's store half and Gate D's \"two stores\": no condition uses a store's own search, so the plane alone decides what reaches the model. Each request is compared by its prompt hash, the one ADR 0017's cache key is built on, read from the committed cassettes; a difference fails the script and writes nothing. It is not H4's policy-equivalence test (card PC6) and decides nothing. C1, C6, C7 and any store-side search are outside it (the result's limits).",
+      "note": "Card X23's measurement, with no model called, of ADR 0035's design property, H4's store half and Gate D's \"two stores\": no condition uses a store's own search, so the plane alone decides what reaches the model. Each request is compared by its prompt hash, the one ADR 0017's cache key is built on, read from the committed cassettes; a difference fails the script and writes nothing. It is not H4's policy-equivalence test (card PC6) and decides nothing. C1, C6, C7 and any store-side search are outside it (the result's limits).",
       "meter": {
         "part": ["totals", "agree"],
         "whole": ["totals", "calls_compared"],
