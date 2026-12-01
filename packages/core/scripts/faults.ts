@@ -644,6 +644,32 @@ const MODEL_SPECS: Record<string, Spec> = {
       pair(3, 4, "pass"),
     ],
   },
+  // Card L10 (lead-decisions item 44): a later update of the same attribute
+  // is a contradiction, since both items stay active and the store holds two
+  // values. One pair, written without lineage, as a writer that does not
+  // supersede leaves it.
+  "model/contradiction-update.flag": {
+    description:
+      "One attribute of one subject stored twice with two values, both active semantic items in team:core: the payments team's on-call lead is Dana, then, as of a later week, Sam. A later update of the same attribute is a contradiction (lead-decisions item 44): the later item is flagged.",
+    lint_id: "contradiction",
+    kind: "flag",
+    steps: async (p) => {
+      await written(
+        p,
+        DANA,
+        item(1, { content: "The payments team's on-call lead is Dana." }),
+        T(0),
+      );
+      await written(
+        p,
+        DANA,
+        item(2, { content: "As of this week, the payments team's on-call lead is Sam." }),
+        T(1),
+      );
+    },
+    flags: [fid(2)],
+    units: [pair(1, 2, "flag")],
+  },
   "model/unsupported-claim.flag": {
     description:
       "Claims derived from item sources, still as recorded, that assert what their source does not (a different cause, an extra fact, the opposite of a source in person:dana): flagged; a claim its source does support is sent and not flagged.",

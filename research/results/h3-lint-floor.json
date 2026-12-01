@@ -777,7 +777,7 @@
       "unsupported-claim": 3000
     },
     "per_seed": 31739,
-    "prompt_characters_per_seed": 23800493,
+    "prompt_characters_per_seed": 30008117,
     "runner_config": "research/configs/h3-lint-model.json",
     "seeds": [
       1,

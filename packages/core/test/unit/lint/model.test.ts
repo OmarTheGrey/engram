@@ -5,6 +5,7 @@
 // pass, refused or malformed; and a finding's evidence says nothing about an
 // item outside the linted scope beyond what the linted item records itself
 // (ADR 0009, post-merge amendment of 2026-11-13).
+import { createHash } from "node:crypto";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, test } from "vitest";
@@ -194,6 +195,28 @@ describe("the fixed requests", () => {
       claim: "A database failover caused the outage.",
       source: "The certificate expired on Tuesday.",
     });
+  });
+  test("the contradiction prompt counts a later update of the same attribute (card L10, item 44)", () => {
+    const lines = LINT_PROMPTS.contradiction.split("\n");
+    const rule = lines.find((l) => l.includes("later update"));
+    expect(rule).toBeDefined();
+    // Different values of the same attribute of the same subject are a
+    // contradiction, the update case named, and answered as one.
+    expect(rule).toMatch(/different values for the same attribute of the same subject/);
+    expect(rule).toMatch(/"contradiction"/);
+    // It comes before the consistent rule, so that rule cannot be read as the exception.
+    expect(lines.indexOf(rule as string)).toBeLessThan(
+      lines.findIndex((l) => l.startsWith('Answer "consistent"')),
+    );
+    // The reply's shape is the last line, as before.
+    expect(lines.at(-1)).toMatch(/^Reply with one JSON object/);
+  });
+  test("the unsupported-claim prompt and the settings are as card L3 left them", () => {
+    const sha = (s: string) => createHash("sha256").update(s).digest("hex");
+    expect(sha(LINT_PROMPTS["unsupported-claim"])).toBe(
+      "963578df6e14dc65a97ae800eb16bb3dc64275e338772adeddc0e3ce38e3ffe4",
+    );
+    expect(MODEL_LINT_SETTINGS).toEqual({ temperature: 0, maxTokens: 256 });
   });
   test("the prompts name no label, item id, scope or owner", () => {
     for (const lint of MODEL_LINT_IDS) {
@@ -518,10 +541,32 @@ const modelFixtureFiles = readdirSync(MODEL_FAULTS)
   .sort();
 
 describe("the model fault catalogue", () => {
-  test("has a flag and a near-miss fixture for every model lint", () => {
+  test("has a flag and a near-miss fixture for every model lint, and the named cases", () => {
+    // Card L10 adds one named case beside the pair ADR 0008 asks of each
+    // lint: a later update of the same attribute, which must be flagged.
     expect(modelFixtureFiles).toEqual(
-      MODEL_LINT_IDS.flatMap((l) => [`${l}.flag.json`, `${l}.near-miss.json`]).sort(),
+      [
+        ...MODEL_LINT_IDS.flatMap((l) => [`${l}.flag.json`, `${l}.near-miss.json`]),
+        "contradiction-update.flag.json",
+      ].sort(),
     );
+  });
+
+  test("the later-update case: one pair, the same attribute with two values, both active, flagged (card L10)", () => {
+    const f = JSON.parse(
+      readFileSync(join(MODEL_FAULTS, "contradiction-update.flag.json"), "utf8"),
+    ) as FaultFixture;
+    expect(f).toMatchObject({ lint_id: "contradiction", kind: "flag" });
+    const written = f.events.flatMap((e) => (e.op === "write" && e.item ? [e.item] : []));
+    expect(written).toHaveLength(2);
+    const [earlier, later] = written as [MemoryItem, MemoryItem];
+    for (const i of [earlier, later])
+      expect(i).toMatchObject({ class: "semantic", status: "active", scope: f.scope });
+    // The later item restates the earlier one's attribute with another value.
+    expect(later.content).toMatch(/payments team's on-call lead is Sam/);
+    expect(earlier.content).toMatch(/payments team's on-call lead is Dana/);
+    expect(f.units).toEqual([{ unit: `contradiction:${earlier.id}+${later.id}`, verdict: "flag" }]);
+    expect(f.flags).toEqual([later.id]);
   });
 
   test("is what packages/core/scripts/faults.ts generates (make fixtures)", async () => {
