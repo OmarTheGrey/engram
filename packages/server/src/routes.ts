@@ -228,6 +228,50 @@ export const ROUTES: readonly Route[] = [
         review: body.review === true,
       }),
   }),
+  route<z.infer<typeof C.ApprovalsRequest>>({
+    id: "approvals",
+    method: "post",
+    path: "/approvals",
+    summary:
+      "The approval queue at the server's clock as the actor may see it (card E8.8 over Plane.approvals, ADR 0053): every request on an item whose scope the read matrix lets the actor read as a member, in the order they opened, with its route, expiry and state, and whether the actor may decide it now. Decides nothing; appends no event.",
+    request: C.ApprovalsRequest,
+    response: C.ApprovalsResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) => ({
+      requests: await workspace.plane.approvals(body.actor, now()),
+      policy: policyLabel(workspace),
+    }),
+  }),
+  route<z.infer<typeof C.ApproveRequest>>({
+    id: "approve",
+    method: "post",
+    path: "/approvals/approve",
+    summary:
+      "Approve a request (card E8.8): the promotion of the item into the request's target as a reviewer, pinned to the version reviewed when given (Plane.promote with review); 200 with the decision. The promotion gate and the policy's route decide.",
+    request: C.ApproveRequest,
+    response: C.GateResponse,
+    errors: [400, 503],
+    handler: ({ workspace, body, now }) =>
+      workspace.plane.promote(body.actor, body.item_id, body.to, now(), {
+        review: true,
+        ...(body.reviewed_version === undefined ? {} : { reviewedVersion: body.reviewed_version }),
+      }),
+  }),
+  route<z.infer<typeof C.RefuseRequest>>({
+    id: "refuse",
+    method: "post",
+    path: "/approvals/refuse",
+    summary:
+      "Refuse a request with a reason (card E8.8 over Plane.refuse): a held candidate refused in its own scope is retired under engram/approval/refused, a widening is one deny; 200 with the decision, one event either way. An empty reason is 400 with no event.",
+    request: C.RefuseRequest,
+    response: C.GateResponse,
+    errors: [400, 503],
+    handler: ({ workspace, body, now }) =>
+      workspace.plane.refuse(body.actor, body.item_id, body.reason, now(), {
+        ...(body.to === undefined ? {} : { target: body.to }),
+        ...(body.reviewed_version === undefined ? {} : { reviewedVersion: body.reviewed_version }),
+      }),
+  }),
   route<z.infer<typeof C.GrantRequest>>({
     id: "changeGrants",
     method: "post",

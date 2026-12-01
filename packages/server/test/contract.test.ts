@@ -7,7 +7,19 @@ import { describe, expect, it } from "vitest";
 import * as C from "../src/contract.ts";
 import { openApiDocument } from "../src/openapi.ts";
 import { API_PREFIX, ROUTES } from "../src/routes.ts";
-import { dana, eve, id, itemFor, NOW, testWorkspace } from "./helpers.ts";
+import {
+  ada,
+  bob,
+  dana,
+  eve,
+  id,
+  itemFor,
+  NOW,
+  omar,
+  routedPolicy,
+  teamItem,
+  testWorkspace,
+} from "./helpers.ts";
 
 /** Every route id the tests below call; checked against the table at the end. */
 const hit = new Set<string>();
@@ -635,6 +647,143 @@ describe("the routes, through the generated client, on the fake store", () => {
     const { data } = await testWorkspace().client.GET("/api/v1/health");
     hit.add("health");
     expect(C.HealthResponse.parse(data).status).toBe("ok");
+  });
+
+  // Card E8.8: the approval queue of card E2.19 (ADR 0053) over HTTP.
+  /** A routed workspace with one item omar wrote, held as a candidate in team:platform. */
+  async function heldWorkspace() {
+    let clock = NOW;
+    const w = testWorkspace({ policy: routedPolicy(), now: () => clock });
+    const written = await w.client.POST("/api/v1/items", {
+      body: { actor: omar, item: teamItem(1) },
+    });
+    expect(C.WriteResponse.parse(written.data).item?.status).toBe("candidate");
+    return {
+      ...w,
+      item: id(501),
+      setClock: (t: string) => {
+        clock = t;
+      },
+    };
+  }
+  const HOUR_ON = "2026-10-29T13:00:00.000Z";
+
+  it("approvals: an approver the route names sees the request, routed, with its expiry; an outsider sees none; no event", async () => {
+    const { client, workspace, item } = await heldWorkspace();
+    const logged = workspace.plane.events().length;
+    const { data, response } = await client.POST("/api/v1/approvals", { body: { actor: ada } });
+    hit.add("approvals");
+    expect(response.status).toBe(200);
+    const [r, ...rest] = C.ApprovalsResponse.parse(data).requests;
+    expect(rest).toEqual([]);
+    expect(r).toMatchObject({
+      item_id: item,
+      version: 1,
+      scope: "team:platform",
+      target: "team:platform",
+      requester: omar.id,
+      route: "team",
+      approvers: ["role:lead"],
+      expires_at: HOUR_ON,
+      state: "pending",
+      due: false,
+      may_decide: true,
+    });
+    // The writer sees its own request and may not decide it; an outsider sees nothing.
+    const own = await client.POST("/api/v1/approvals", { body: { actor: omar } });
+    expect(C.ApprovalsResponse.parse(own.data).requests.map((q) => q.may_decide)).toEqual([false]);
+    const outside = await client.POST("/api/v1/approvals", {
+      body: { actor: { ...eve, source: "user" } },
+    });
+    expect(C.ApprovalsResponse.parse(outside.data).requests).toEqual([]);
+    expect(workspace.plane.events()).toHaveLength(logged);
+  });
+
+  it("approve: the routed approver's approval is one allowed promote event; the request is approved", async () => {
+    const { client, item } = await heldWorkspace();
+    const { data } = await client.POST("/api/v1/approvals/approve", {
+      body: { actor: ada, item_id: item, to: "team:platform", reviewed_version: 1 },
+    });
+    hit.add("approve");
+    const body = C.GateResponse.parse(data);
+    expect(body.decision).toBe("allow");
+    expect(body.event).toMatchObject({ op: "promote", actor: ada.id, decision: "allow" });
+    expect(body.item?.status).toBe("active");
+    const after = await client.POST("/api/v1/approvals", { body: { actor: ada } });
+    expect(C.ApprovalsResponse.parse(after.data).requests[0]).toMatchObject({
+      state: "approved",
+      closed_by: body.event.id,
+      closer: ada.id,
+    });
+  });
+
+  it("approve: a reviewer the route does not name, a stale version and the writer are each a deny event", async () => {
+    const { client, item } = await heldWorkspace();
+    const rules: string[] = [];
+    for (const [actor, version] of [
+      [bob, undefined],
+      [ada, 2],
+      [omar, undefined],
+    ] as const) {
+      const { data } = await client.POST("/api/v1/approvals/approve", {
+        body: {
+          actor,
+          item_id: item,
+          to: "team:platform",
+          ...(version === undefined ? {} : { reviewed_version: version }),
+        },
+      });
+      rules.push(C.GateResponse.parse(data).event.policy_id);
+    }
+    expect(rules).toEqual([
+      "engram/approval/route",
+      "engram/approval/stale",
+      "engram/promote/reviewer",
+    ]);
+  });
+
+  it("refuse: the approver's refusal retires the held candidate under engram/approval/refused, with its reason", async () => {
+    const { client, item } = await heldWorkspace();
+    const { data } = await client.POST("/api/v1/approvals/refuse", {
+      body: { actor: ada, item_id: item, reason: "not ours to keep", reviewed_version: 1 },
+    });
+    hit.add("refuse");
+    const body = C.GateResponse.parse(data);
+    expect(body.event).toMatchObject({
+      op: "retire",
+      decision: "allow",
+      policy_id: "engram/approval/refused",
+    });
+    expect(body.event.reason).toContain("not ours to keep");
+    const after = await client.POST("/api/v1/approvals", { body: { actor: ada } });
+    expect(C.ApprovalsResponse.parse(after.data).requests[0]?.state).toBe("denied");
+  });
+
+  it("refuse: an empty reason is 400 with no event", async () => {
+    const { client, workspace, item } = await heldWorkspace();
+    const logged = workspace.plane.events().length;
+    const { response } = await client.POST("/api/v1/approvals/refuse", {
+      body: { actor: ada, item_id: item, reason: " " },
+    });
+    expect(response.status).toBe(400);
+    expect(workspace.plane.events()).toHaveLength(logged);
+  });
+
+  it("approvals: past its expiry the request is due, and an approval then records it expired", async () => {
+    const { client, item, setClock } = await heldWorkspace();
+    setClock(HOUR_ON);
+    const due = await client.POST("/api/v1/approvals", { body: { actor: ada } });
+    expect(C.ApprovalsResponse.parse(due.data).requests[0]).toMatchObject({
+      state: "pending",
+      due: true,
+      may_decide: false,
+    });
+    const late = await client.POST("/api/v1/approvals/approve", {
+      body: { actor: ada, item_id: item, to: "team:platform" },
+    });
+    expect(C.GateResponse.parse(late.data).event.policy_id).toBe("engram/approval/expired");
+    const after = await client.POST("/api/v1/approvals", { body: { actor: ada } });
+    expect(C.ApprovalsResponse.parse(after.data).requests[0]?.state).toBe("expired");
   });
 
   it("every route of the table was hit above", () => {

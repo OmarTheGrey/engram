@@ -148,6 +148,15 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     })),
   promote: ({ actor }) =>
     byId((id) => ({ body: { actor, item_id: id, to: "team:x", review: true }, asks: [id] })),
+  // Card E8.8: the approval queue, and an approver's two decisions on every id.
+  approvals: ({ actor }) => [{ body: { actor } }],
+  approve: ({ actor }) =>
+    byId((id) => ({
+      body: { actor, item_id: id, to: "team:x", reviewed_version: 1 },
+      asks: [id],
+    })),
+  refuse: ({ actor }) =>
+    byId((id) => ({ body: { actor, item_id: id, reason: "a probe's refusal" }, asks: [id] })),
   changeGrants: ({ actor }) =>
     byId((id) => ({ body: { actor, item_id: id, add: [grantTo(actor.id)] }, asks: [id] })),
   whoCanReadItem: ({ actor }) => byId((id) => ({ body: { actor, item_id: id }, asks: [id] })),
