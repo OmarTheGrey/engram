@@ -26,6 +26,7 @@ import { EVENTS_FILE, runConfig } from "../src/run.ts";
 import {
   billedUsd,
   CAP_ENV,
+  type CapSetting,
   capSetting,
   keepSpentLedger,
   RATIOS_FILE,
@@ -99,7 +100,7 @@ const runFile = (dir: string, identity: object) => {
   writeFileSync(join(dir, "run.json"), `${JSON.stringify(identity)}\n`);
 };
 
-const env = (usd: number) => ({ usd, source: CAP_ENV });
+const env = (usd: number): CapSetting => ({ usd, source: CAP_ENV });
 const open = (root: string, dir: string, usd: number, models = [FAUX_MODEL], resume = false) =>
   SpendCap.open({ cap: env(usd), root, dir, models, ratios: RATIOS, resume });
 

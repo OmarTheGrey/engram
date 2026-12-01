@@ -53,6 +53,7 @@ import { join } from "node:path";
 import { canonicalJson, sha256 } from "@engram/core";
 import type { UsageRecord } from "@engram/model";
 import type { Shard } from "./shard.ts";
+import type { CapStop, SpendCap } from "./spend-cap.ts";
 
 /** What names one session of a run: every row of every benchmark carries these fields. */
 export interface SessionKey {
@@ -153,8 +154,8 @@ export function writeJsonl(path: string, rows: Iterable<unknown>): void {
   }
 }
 
-/** The fields of a config that do not change what its sessions are: its cassettes, and the spend ceiling. */
-const UNFINGERPRINTED = new Set(["cassettes", "spend_ceiling_usd"]);
+/** The fields of a config that do not change what its sessions are: its cassettes, the spend ceiling and the spend cap (card X22). */
+const UNFINGERPRINTED = new Set(["cassettes", "spend_ceiling_usd", "spend_cap_usd"]);
 
 /** A script as its path and the sha256 of its contents, so a script edited in place is another run. */
 const scriptPrint = (path: unknown) =>
@@ -230,6 +231,8 @@ export interface JournalOptions {
   merge?: readonly string[];
   /** Reads a lock holder's start time (review P60-R2); a test injects it. */
   startOf?: StartReader;
+  /** The programme-wide spend cap of a live run (card X22, spend-cap.ts), checked before each session. */
+  cap?: SpendCap;
 }
 
 export class JournalLocked extends JournalMismatch {
@@ -467,6 +470,8 @@ export class RunJournal {
   readonly resumed: number;
   /** A merged folder (card RV6): every session is already in it, and nothing is recorded. */
   readonly sealed: boolean;
+  /** The programme-wide spend cap of a live run (card X22), when one is set. */
+  readonly cap: SpendCap | undefined;
   private readonly done = new Set<string>();
   /** A sealed folder's sessions in file order, and those the runner asked about, in its order. */
   private readonly order: string[] = [];
@@ -489,6 +494,7 @@ export class RunJournal {
     this.sidecar = options.sidecar;
     this.sealed = options.merge !== undefined;
     this.identity = options.identity;
+    this.cap = options.cap;
     mkdirSync(dir, { recursive: true });
     const startOf = options.startOf ?? processStart;
     this.lock = acquireLock(dir, startOf);
@@ -693,13 +699,19 @@ export function spentByProvider(usage: readonly UsageRecord[]): Map<string, numb
   return spent;
 }
 
-/** Why a run stopped before its last session (RV-EXP-4). */
-export interface Stopped {
+/** A run that stopped at its own spend ceiling (RV-EXP-4): a provider's ledger dollars reached it. */
+export interface CeilingStop {
   reason: "spend ceiling";
   provider: string;
   spent_usd: number;
   ceiling_usd: number;
 }
+
+/**
+ * Why a run stopped before its last session: its spend ceiling (RV-EXP-4),
+ * or the programme-wide spend cap in billed dollars (card X22, spend-cap.ts).
+ */
+export type Stopped = CeilingStop | CapStop;
 
 const usd = (x: number) => Math.round(x * 1e6) / 1e6;
 
@@ -707,7 +719,7 @@ const usd = (x: number) => Math.round(x * 1e6) / 1e6;
 export function overCeiling(
   usage: readonly UsageRecord[],
   ceiling: number | undefined,
-): Stopped | undefined {
+): CeilingStop | undefined {
   if (ceiling === undefined) return undefined;
   for (const [provider, spent] of [...spentByProvider(usage)].sort(([a], [b]) =>
     a < b ? -1 : a > b ? 1 : 0,
@@ -759,9 +771,17 @@ export class SessionSink<R extends SessionKey> {
     return this.journal?.has(key) ?? false;
   }
 
-  /** Whether the next session may start: not once a provider's spend has reached the ceiling. */
+  /**
+   * Whether the next session may start: not once a provider's spend has
+   * reached the ceiling, nor, under the journal's spend cap (card X22), once
+   * the programme's billed spend has reached the cap or the next session
+   * could cross it.
+   */
   proceed(): boolean {
     this.stopped ??= overCeiling(this.journal?.ledger ?? this.usage, this.ceiling);
+    if (this.stopped === undefined && this.journal?.cap) {
+      this.stopped = this.journal.cap.check(this.journal.ledger, this.journal.resumed);
+    }
     return this.stopped === undefined;
   }
 

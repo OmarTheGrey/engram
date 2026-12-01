@@ -151,9 +151,7 @@ export function capSetting(
   if (raw !== undefined && raw !== "") {
     fromEnv = Number(raw);
     if (!Number.isFinite(fromEnv) || fromEnv <= 0) {
-      throw new SpendCapRefused(
-        `${CAP_ENV}=${raw} is not a positive number of billed US dollars`,
-      );
+      throw new SpendCapRefused(`${CAP_ENV}=${raw} is not a positive number of billed US dollars`);
     }
   }
   const fromConfig = config.spend_cap_usd;
@@ -201,18 +199,61 @@ function readWhole(path: string): UsageRecord[] {
 }
 
 /**
+ * Whether `dir` holds MERGE=n's join of shard folders that are all still
+ * here (card RV6): each `<dir>-shard-<i>-of-<n>` a shard of its run, their
+ * ledgers together exactly the size of its own. Its calls are theirs, so it
+ * is counted through them, and never kept aside as a ledger of its own.
+ */
+function mergedFromShards(dir: string, ledger: string): boolean {
+  if (!ledger.endsWith(USAGE_LOG) || !existsSync(join(dir, RUN_FILE))) return false;
+  let fingerprint: unknown;
+  try {
+    fingerprint = (
+      JSON.parse(readFileSync(join(dir, RUN_FILE), "utf8")) as { fingerprint?: unknown }
+    ).fingerprint;
+  } catch {
+    return false;
+  }
+  const parent = dirname(dir);
+  const name = basename(dir);
+  const counts = new Set<number>();
+  for (const entry of readdirSync(parent)) {
+    const m = /^(.*)-shard-(\d+)-of-(\d+)$/.exec(entry);
+    if (m && m[1] === name) counts.add(Number(m[3]));
+  }
+  for (const n of counts) {
+    let size = 0;
+    let whole = true;
+    for (let i = 1; i <= n && whole; i++) {
+      const shard = join(parent, `${name}-shard-${i}-of-${n}`);
+      try {
+        const run = JSON.parse(readFileSync(join(shard, RUN_FILE), "utf8")) as {
+          unsharded?: unknown;
+        };
+        if (run.unsharded !== fingerprint) whole = false;
+        else if (existsSync(join(shard, USAGE_LOG))) size += statSync(join(shard, USAGE_LOG)).size;
+      } catch {
+        whole = false;
+      }
+    }
+    if (whole && size === statSync(ledger).size) return true;
+  }
+  return false;
+}
+
+/**
  * Before a fresh run replaces `dir`'s files: a ledger there holding paid
  * calls is renamed `spent-<k>.usage.jsonl` (a usage.json, `.usage.json`), so
  * the sum still counts it. A folder another process is writing is left
- * alone (its journal refuses the run), and an unpaid ledger is left to be
- * replaced.
+ * alone (its journal refuses the run), and so are an unpaid ledger and a
+ * merge of shards that are still there, which are replaced.
  */
 export function keepSpentLedger(dir: string): void {
   if (!existsSync(dir) || lockedBy(dir) !== undefined) return;
   const jsonl = join(dir, USAGE_LOG);
   const json = join(dir, USAGE_FILE);
   const path = existsSync(jsonl) ? jsonl : existsSync(json) ? json : undefined;
-  if (path === undefined) return;
+  if (path === undefined || mergedFromShards(dir, path)) return;
   let records: UsageRecord[];
   try {
     records = readWhole(path);
@@ -378,51 +419,10 @@ export class SpendCap {
     for (const { dir, ledger, spent } of folders) {
       out.push(...spent.sort());
       if (ledger === undefined || samePath(dir, this.dir)) continue;
-      if (this.mergedFromShards(dir, ledger)) continue;
+      if (mergedFromShards(dir, ledger)) continue;
       out.push(ledger);
     }
     return out;
-  }
-
-  /**
-   * Whether `dir` holds MERGE=n's join of shard folders that are all still
-   * here (card RV6): each `<dir>-shard-<i>-of-<n>` a shard of its run, their
-   * ledgers together exactly the size of its own. Its calls are theirs.
-   */
-  private mergedFromShards(dir: string, ledger: string): boolean {
-    if (!ledger.endsWith(USAGE_LOG) || !existsSync(join(dir, RUN_FILE))) return false;
-    let fingerprint: unknown;
-    try {
-      fingerprint = (JSON.parse(readFileSync(join(dir, RUN_FILE), "utf8")) as { fingerprint?: unknown })
-        .fingerprint;
-    } catch {
-      return false;
-    }
-    const parent = dirname(dir);
-    const name = basename(dir);
-    const counts = new Set<number>();
-    for (const entry of readdirSync(parent)) {
-      const m = /^(.*)-shard-(\d+)-of-(\d+)$/.exec(entry);
-      if (m && m[1] === name) counts.add(Number(m[3]));
-    }
-    for (const n of counts) {
-      let size = 0;
-      let whole = true;
-      for (let i = 1; i <= n && whole; i++) {
-        const shard = join(parent, `${name}-shard-${i}-of-${n}`);
-        try {
-          const run = JSON.parse(readFileSync(join(shard, RUN_FILE), "utf8")) as {
-            unsharded?: unknown;
-          };
-          if (run.unsharded !== fingerprint) whole = false;
-          else size += existsSync(join(shard, USAGE_LOG)) ? statSync(join(shard, USAGE_LOG)).size : 0;
-        } catch {
-          whole = false;
-        }
-      }
-      if (whole && size === statSync(ledger).size) return true;
-    }
-    return false;
   }
 
   /** One ledger file's billed total, reading only what was appended since the last check. */

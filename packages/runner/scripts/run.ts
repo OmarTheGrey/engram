@@ -39,6 +39,15 @@
 // the sessions it holds and goes on. A run that stops at the config's
 // spend_ceiling_usd exits 3, its summary that of the completed sessions.
 //
+// Under the programme-wide spend cap (card X22, src/spend-cap.ts), set by
+// ENGRAM_SPEND_CAP_USD or a config's spend_cap_usd (the lower when both), a
+// live session run checks before each session every run's paid calls under
+// .engram/runs in billed dollars, and pauses, exit 4, when the next session
+// could cross the cap; a model with no recorded ratio refuses to start, exit
+// 2. A live lint run is checked at its start only. Under a cap, a fresh run
+// first keeps aside a paid ledger its folder holds (a replay writes into the
+// live run's folder), so the sum still counts it.
+//
 // With --shard i/n (`SHARD=i/n`, card RV6, src/shard.ts) a GateMem,
 // MEM-INV-Bench or LongMemEval config runs only the i-th of n contiguous
 // blocks of its items, into `<out>-shard-<i>-of-<n>`, against the same
@@ -110,6 +119,8 @@ import {
 } from "../src/lint-faults.ts";
 import {
   builtinLiveModels,
+  judgeModel,
+  type LiveRunConfig,
   type LiveRunOptions,
   LiveRunRefused,
   liveConfig,
@@ -153,6 +164,14 @@ import {
   shardDir,
   shardLabel,
 } from "../src/shard.ts";
+import {
+  capSetting,
+  keepSpentLedger,
+  RATIOS_FILE,
+  readRatios,
+  SpendCap,
+  SpendCapRefused,
+} from "../src/spend-cap.ts";
 import { memInvLines, memInvRowLines, runFooter } from "./run-mem-inv.ts";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
@@ -211,17 +230,85 @@ const FAILED: Outcome = { code: 2, sessions: 0, calls: { new: 0, cached: 0 } };
 /** The exit code of a run that stopped at its spend ceiling: its completed sessions are kept. */
 const STOPPED = 3;
 
+/** The exit code of a run paused at the programme-wide spend cap (card X22): its completed sessions are kept. */
+const CAPPED = 4;
+
+/** A stopped run's exit code: 4 at the spend cap, 3 at the ceiling. */
+const stopCode = (stopped: Stopped | undefined) =>
+  stopped === undefined ? 0 : stopped.reason === "spend cap" ? CAPPED : STOPPED;
+
+/** Every run under it counts toward the spend cap (card X22). */
+const RUNS_ROOT = join(REPO, ".engram", "runs");
+
+/**
+ * Under the programme-wide spend cap (card X22, src/spend-cap.ts), when
+ * ENGRAM_SPEND_CAP_USD or the config's spend_cap_usd sets one: a fresh run
+ * first keeps aside a paid ledger its folder holds, so the sum still counts
+ * it, and a live run gets the cap it is checked against, refused when a
+ * model it calls has no recorded ratio. A replay, a fixture run and a count
+ * spend nothing and are not checked. Undefined when no cap is set: the run
+ * is as it was.
+ */
+function spendCapFor(
+  config: LiveRunConfig & { spend_cap_usd?: number | undefined },
+  flags: Flags,
+  out: string,
+): SpendCap | undefined {
+  const cap = capSetting(config);
+  if (cap === undefined || flags.count) return undefined;
+  if (!flags.resume) keepSpentLedger(out);
+  if (!flags.live) return undefined;
+  const opened = SpendCap.open({
+    cap,
+    root: RUNS_ROOT,
+    dir: out,
+    models: [config.model, judgeModel(config)],
+    ratios: readRatios(join(REPO, RATIOS_FILE)),
+    resume: flags.resume,
+  });
+  console.log(
+    `spend cap: ${cap.usd} billed US dollars (${cap.source}); the other runs under ${opened.root} have billed an estimated ${Math.round(opened.billed([]) * 1e6) / 1e6}; each session starts only if it cannot cross the cap at its estimate`,
+  );
+  return opened;
+}
+
+/** The line a run paused at the spend cap prints (card X22). */
+const capLine = (stopped: Extract<Stopped, { reason: "spend cap" }>, sessions: number) =>
+  `paused at the programme's spend cap: every run under ${RUNS_ROOT} has billed an estimated ${stopped.billed_usd} US dollars, and the next session could bill up to ${stopped.next_session_usd}, against the cap of ${stopped.cap_usd} (${stopped.source}); ${sessions} sessions completed, and the summary is theirs; the billed total is the ledger converted at list prices, an estimate, so OpenRouter's credit balance is the check of record; raise the cap and rerun with RESUME=1 to go on`;
+
+/**
+ * A live lint run under the cap (card X22): checked at its start only, as it
+ * has no check between its calls; returns the paused outcome when the
+ * programme has already spent the cap.
+ */
+function lintCapStop(cap: SpendCap | undefined): Outcome | undefined {
+  if (cap === undefined) return undefined;
+  const stopped = cap.check([]);
+  if (stopped === undefined) {
+    console.log(
+      "spend cap: a lint run is checked at its start only; its calls count toward the cap once its usage.json is written",
+    );
+    return undefined;
+  }
+  console.log(capLine(stopped, 0));
+  return { code: CAPPED, sessions: 0, calls: { new: 0, cached: 0 } };
+}
+
 /**
  * The journal of a session run into `out` (card RV1): afresh, or resumed
  * with --resume; a shard's; or a merge's (card RV6, src/shard.ts).
  */
-const openJournal = (out: string, config: AnyRunnerConfig, flags: Flags, sidecar?: string) =>
-  openRunJournal(out, config, {
+const openJournal = (out: string, config: AnyRunnerConfig, flags: Flags, sidecar?: string) => {
+  // The cap first (card X22): a refusal leaves the folder as it was.
+  const cap = spendCapFor(config, flags, out);
+  return openRunJournal(out, config, {
     resume: flags.resume,
     ...(flags.shard ? { shard: flags.shard, items: configItemIds(config) } : {}),
     ...(flags.merge === undefined ? {} : { merge: flags.merge }),
     ...(sidecar === undefined ? {} : { sidecar }),
+    ...(cap === undefined ? {} : { cap }),
   });
+};
 
 /** What a session run's runner takes from the shard flags (card RV6). */
 const shardOptions = (flags: Flags) => (flags.shard ? { shard: flags.shard } : {});
@@ -270,11 +357,12 @@ function journalLines(result: {
           `resumed: ${result.resumed} sessions an earlier invocation finished were kept, not run again`,
         ]
       : []),
-    ...(result.stopped
+    ...(result.stopped?.reason === "spend ceiling"
       ? [
           `stopped at the spend ceiling: provider ${result.stopped.provider} spent ${result.stopped.spent_usd} USD of ${result.stopped.ceiling_usd}; ${result.sessions} sessions completed, and the summary is theirs; raise spend_ceiling_usd and rerun with RESUME=1 to go on`,
         ]
       : []),
+    ...(result.stopped?.reason === "spend cap" ? [capLine(result.stopped, result.sessions)] : []),
   ];
 }
 
@@ -401,7 +489,7 @@ async function runLongMemEval(path: string, out: string, flags: Flags): Promise<
     `written to ${out}`,
   ];
   console.log(lines.join("\n"));
-  return { code: result.stopped ? STOPPED : 0, sessions: result.sessions, calls: result.calls };
+  return { code: stopCode(result.stopped), sessions: result.sessions, calls: result.calls };
 }
 
 /**
@@ -449,6 +537,8 @@ async function runLint(path: string, out: string, flags: Flags): Promise<Outcome
       throw e;
     }
   }
+  const capped = lintCapStop(spendCapFor(config, flags, out));
+  if (capped) return capped;
   const result = await runLintConfig(config, { ...options, ...(await nliOptions(config, flags)) });
   writeLintResult(result, out);
   const how = flags.live
@@ -523,6 +613,8 @@ async function runFaultSet(path: string, out: string, flags: Flags): Promise<Out
       throw e;
     }
   }
+  const capped = lintCapStop(spendCapFor(config, flags, out));
+  if (capped) return capped;
   const result = await runFaultSetConfig(config, {
     ...options,
     ...(await nliOptions(config, flags)),
@@ -804,7 +896,7 @@ async function runOne(path: string, out: string, flags: Flags): Promise<Outcome>
       ...journalLines(flags.merge === undefined ? result : { ...result, resumed: 0 }),
     );
     console.log(lines.join("\n"));
-    return { code: result.stopped ? STOPPED : 0, sessions: result.sessions, calls: result.calls };
+    return { code: stopCode(result.stopped), sessions: result.sessions, calls: result.calls };
   }
   const gm = config as RunnerConfig;
   const journal = openJournal(out, gm, flags, EVENTS_FILE);
@@ -838,7 +930,7 @@ async function runOne(path: string, out: string, flags: Flags): Promise<Outcome>
     `written to ${out}`,
   ];
   console.log(lines.join("\n"));
-  return { code: result.stopped ? STOPPED : 0, sessions: result.sessions, calls: result.calls };
+  return { code: stopCode(result.stopped), sessions: result.sessions, calls: result.calls };
 }
 
 async function main(): Promise<number> {
@@ -959,7 +1051,12 @@ async function main(): Promise<number> {
     );
     return 0;
   } catch (e) {
-    if (e instanceof UnpinnedData || e instanceof JournalMismatch || e instanceof ShardRefused) {
+    if (
+      e instanceof UnpinnedData ||
+      e instanceof JournalMismatch ||
+      e instanceof ShardRefused ||
+      e instanceof SpendCapRefused
+    ) {
       console.error(`run.ts: ${e.message}`);
       return 2;
     }
