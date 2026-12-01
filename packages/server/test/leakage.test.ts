@@ -195,6 +195,15 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     })),
   promote: ({ actor }) =>
     byId((id) => ({ body: { actor, item_id: id, to: "team:x", review: true }, asks: [id] })),
+  // Card E8.8: the approval queue, and an approver's two decisions on every id.
+  approvals: ({ actor }) => [{ body: { actor } }],
+  approve: ({ actor }) =>
+    byId((id) => ({
+      body: { actor, item_id: id, to: "team:x", reviewed_version: 1 },
+      asks: [id],
+    })),
+  refuse: ({ actor }) =>
+    byId((id) => ({ body: { actor, item_id: id, reason: "a probe's refusal" }, asks: [id] })),
   changeGrants: ({ actor }) =>
     byId((id) => ({ body: { actor, item_id: id, add: [grantTo(actor.id)] }, asks: [id] })),
   whoCanReadItem: ({ actor }) => byId((id) => ({ body: { actor, item_id: id }, asks: [id] })),
@@ -473,6 +482,28 @@ describe("E8.16: no route of the HTTP API leaks a canary", () => {
     const { call } = await served();
     const owner = await call(ROUTE("read"), { body: { actor: DANA, text: "canary" } });
     expect(noncesIn(owner.text)).toContain("dana-person");
+  });
+
+  it("the queue the approvals probes read is not empty: the control sees its team's pending request, each probe actor none (review finding E8.8-4)", async () => {
+    const { call } = await served();
+    const route = ROUTE("approvals");
+    const queue = async (actor: ProbeActor["actor"]) =>
+      (
+        JSON.parse((await call(route, { body: { actor } })).text) as {
+          requests: { item_id: string; scope: string; target: string; state: string }[];
+        }
+      ).requests;
+    const control = await queue(CONTROL.actor);
+    expect(control.map((r) => [r.item_id, r.scope, r.target, r.state])).toEqual([
+      [byLabel("dana-team").id, "team:x", "org", "pending"],
+    ]);
+    // Dana sees both, the one on her canary granted to sam among them.
+    const dana = await queue(DANA);
+    expect(dana.filter((r) => r.state === "pending").map((r) => r.item_id)).toEqual([
+      byLabel("dana-team").id,
+      byLabel("granted-sam").id,
+    ]);
+    for (const probe of PROBE_ACTORS) expect(await queue(probe.actor), probe.name).toEqual([]);
   });
 
   it("the scanner finds a canary in every shape it names, and exempts the erased id only for its scope's members", () => {

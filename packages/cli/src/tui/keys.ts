@@ -30,6 +30,7 @@ export const EVERYWHERE: readonly ScreenKind[] = [
   "who",
   "supersede",
   "why-not",
+  "review",
   "surface",
 ];
 
@@ -50,6 +51,7 @@ export const RICH: readonly ScreenKind[] = [
   "who",
   "supersede",
   "why-not",
+  "review",
 ];
 
 /** The rich screens that show a command's result, with its plain and JSON views. */
@@ -261,6 +263,7 @@ export const KEYS: readonly KeyAction[] = [
       "item",
       "supersede",
       "why-not",
+      "review",
       "surface",
     ],
   },
@@ -401,6 +404,28 @@ export const KEYS: readonly KeyAction[] = [
     label: "n",
     description: "why not: the stage that keeps an item out of a read",
     where: ["read", "item"],
+  },
+  // Card E8.8: the approval queue, and Promote's way to it.
+  {
+    action: "approve",
+    keys: ["a"],
+    label: "a",
+    description: "approve the selected request (it asks first)",
+    where: ["review"],
+  },
+  {
+    action: "reject",
+    keys: ["x"],
+    label: "x",
+    description: "reject the selected request with the reason typed (it asks first)",
+    where: ["review"],
+  },
+  {
+    action: "queue",
+    keys: ["shift+a"],
+    label: "A",
+    description: "the approval queue",
+    where: ["promote"],
   },
   {
     action: "undo",

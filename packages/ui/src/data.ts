@@ -17,11 +17,14 @@ import {
 } from "@engram/view";
 import type {
   Actor,
+  ApprovalsResponse,
   EngramClient,
   ExplainResponse,
+  GateResponse,
   Grant,
   GrantResponse,
   MemoryEvent,
+  QueuedRequest,
   ReadResponse,
   WhoCanReadAnswer,
 } from "./api/index.ts";
@@ -144,4 +147,61 @@ export async function inspect(client: EngramClient, viewer: Actor): Promise<Insp
   const events = await fetchTimeline(client, viewer);
   const contents = new Map(read.items.map((i) => [i.id, contentText(i)]));
   return { viewer, read, lanes, events, contents };
+}
+
+// The approval queue (card E8.8): the requests Plane.approvals gives the
+// viewer (POST /approvals), and an approver's two decisions on one of them
+// (POST /approvals/approve and /approvals/refuse), each pinned to the version
+// the queue showed. The inspector is a person at a screen, so the viewer acts
+// with source `user`, as for a grant change; the plane decides each one, and
+// a deny is a response, not an error.
+
+/** The approval queue as the viewer may see it, in the order its requests opened. */
+export async function fetchApprovals(
+  client: EngramClient,
+  viewer: Actor,
+): Promise<ApprovalsResponse> {
+  const { data, error, response } = await client.POST("/api/v1/approvals", {
+    body: { actor: { ...viewer, source: "user" } },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/** Approves one request: the promotion into its target as a reviewer, of the version shown. */
+export async function approveRequest(
+  client: EngramClient,
+  viewer: Actor,
+  request: Pick<QueuedRequest, "item_id" | "target" | "version">,
+): Promise<GateResponse> {
+  const { data, error, response } = await client.POST("/api/v1/approvals/approve", {
+    body: {
+      actor: { ...viewer, source: "user" },
+      item_id: request.item_id,
+      to: request.target,
+      reviewed_version: request.version,
+    },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/** Refuses one request with the approver's reason, of the version shown. */
+export async function refuseRequest(
+  client: EngramClient,
+  viewer: Actor,
+  request: Pick<QueuedRequest, "item_id" | "target" | "version">,
+  reason: string,
+): Promise<GateResponse> {
+  const { data, error, response } = await client.POST("/api/v1/approvals/refuse", {
+    body: {
+      actor: { ...viewer, source: "user" },
+      item_id: request.item_id,
+      to: request.target,
+      reason,
+      reviewed_version: request.version,
+    },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
 }

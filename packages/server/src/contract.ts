@@ -161,6 +161,81 @@ export const GateResponse = z.strictObject({
   events: z.array(MemoryEvent),
 });
 
+// The approval queue (card E8.8 over card E2.19, ADR 0053): the projection
+// Plane.approvals gives one actor, and an approver's two decisions.
+const reviewedVersion = z.int().positive().optional().meta({
+  description:
+    "The item version the approver reviewed: a decision on any other version is refused (engram/approval/stale), so it never lands on content changed since it was reviewed.",
+});
+
+export const ApprovalsRequest = z.strictObject({ actor: Actor });
+
+export const QueuedRequest = z
+  .strictObject({
+    item_id: z.string(),
+    version: z
+      .int()
+      .positive()
+      .meta({ description: "The item version the request was opened on." }),
+    scope: z.string().meta({ description: "The item's scope when the request opened." }),
+    target: z.string().meta({ description: "Where the promotion would land." }),
+    opened_by: z
+      .string()
+      .meta({ description: "The event that opened it: a held write or a gate ask." }),
+    opened_at: Timestamp,
+    requester: z.string(),
+    route: z.string().nullable().meta({
+      description:
+        "The route's scope or level; null when none applies, and approval is ADR 0026's review.",
+    }),
+    approvers: z.array(z.string()),
+    expires_at: Timestamp.nullable(),
+    restore: z.boolean().meta({
+      description:
+        "A drift restore's request on a retired procedure (card D4), approved by presenting the replay again (Plane.revalidate), not by approve.",
+    }),
+    state: z.enum(["pending", "approved", "denied", "expired"]),
+    due: z.boolean().meta({
+      description:
+        "Pending and past expires_at at the server's clock: the next approval attempt records it expired.",
+    }),
+    closed_by: z.string().nullable(),
+    closed_at: Timestamp.nullable(),
+    closed_under: z.string().nullable(),
+    closer: z.string().nullable(),
+    may_decide: z.boolean().meta({
+      description:
+        "The actor may approve it now: pending, not due, the actor an approver its route names, and the promotion gate would allow the review.",
+    }),
+  })
+  .meta({
+    description:
+      "One request of the approval queue (card E2.19, ADR 0053), as Plane.approvals gives it to the actor: no item content, which the read filter withholds from a candidate.",
+  });
+
+export const ApprovalsResponse = z.strictObject({
+  requests: z.array(QueuedRequest),
+  policy: z.string().meta({ description: "The policy the queue is routed by: <id> v<version>." }),
+});
+
+export const ApproveRequest = z.strictObject({
+  actor: Actor,
+  item_id: z.string(),
+  to: z.string().meta({ description: "The request's target scope, as the queue names it." }),
+  reviewed_version: reviewedVersion,
+});
+
+export const RefuseRequest = z.strictObject({
+  actor: Actor,
+  item_id: z.string(),
+  reason: z.string().meta({ description: "The approver's own reason; the event records it." }),
+  to: z.string().optional().meta({
+    description:
+      "The request's target; else the item's own scope's request, else its only pending one (Plane.refuse).",
+  }),
+  reviewed_version: reviewedVersion,
+});
+
 export const GrantRequest = z.strictObject({
   actor: Actor,
   item_id: z.string(),
@@ -294,7 +369,13 @@ export const SupersedeResponse = z.strictObject({
   stopped: z.strictObject({ item_id: z.string(), event: MemoryEvent }).nullable(),
 });
 
-export const ViewerResponse = z.strictObject({ viewer: Actor.nullable() });
+export const ViewerResponse = z.strictObject({
+  viewer: Actor.nullable(),
+  credential: z.boolean().meta({
+    description:
+      "True when the viewer is the actor the request's credential names (ADR 0042): its source is the one the server stamps on every call the credential makes, whatever a body sends. False in process and under --insecure-loopback, where the viewer is the one `engram serve --as` named, or null (card E8.8).",
+  }),
+});
 
 export const HealthResponse = z.strictObject({
   status: z.literal("ok"),
@@ -344,6 +425,11 @@ export const COMPONENTS = {
   ReadCounts,
   PromoteRequest,
   GateResponse,
+  ApprovalsRequest,
+  QueuedRequest,
+  ApprovalsResponse,
+  ApproveRequest,
+  RefuseRequest,
   GrantRequest,
   GrantResponse,
   RetainRequest,

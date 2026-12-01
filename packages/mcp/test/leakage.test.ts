@@ -81,6 +81,12 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string }) => Call
       { args: { item_id: id }, asks: [id] },
       { args: { item_id: id, query: "canary" }, asks: [id] },
     ]),
+  // Card E8.8: the approval queue, and an approver's two decisions on every id.
+  memory_approvals: () => [{ args: {} }],
+  memory_approve: () =>
+    ids.map((id) => ({ args: { item_id: id, to: "team:x", reviewed_version: 1 }, asks: [id] })),
+  memory_reject: () =>
+    ids.map((id) => ({ args: { item_id: id, reason: "a probe's refusal" }, asks: [id] })),
   memory_supersede: () =>
     ids.flatMap((id) => [
       { args: { item_id: id }, asks: [id] },
@@ -198,6 +204,8 @@ describe("E8.16: no MCP tool leaks a canary", () => {
       ["memory_supersede", (id) => ({ item_id: id })],
       ["memory_supersede", (id) => ({ item_id: id, accept: [id] })],
       ["memory_why_not", (id) => ({ item_id: id, query: "canary" })],
+      ["memory_approve", (id) => ({ item_id: id, to: "team:x" })],
+      ["memory_reject", (id) => ({ item_id: id, reason: "a probe's refusal" })],
     ];
     for (const probe of PROBE_ACTORS) {
       const hidden = CANARIES.filter((c) => !probe.allowed.includes(c.label));

@@ -8,6 +8,7 @@ import { EventsScreen, PolicyScreen } from "./events.ts";
 import { GrantsScreen } from "./grants.ts";
 import { ItemScreen } from "./item.ts";
 import { ExplainScreen, ReadScreen } from "./read.ts";
+import { ReviewScreen } from "./review.ts";
 import { SupersedeScreen, WhoScreen } from "./who.ts";
 import { WhyNotScreen } from "./why-not.ts";
 import { PromoteScreen, WriteScreen } from "./write.ts";
@@ -26,6 +27,8 @@ const SCREENS: Readonly<Record<string, Make>> = {
   "who-can-read": (s, c, v, p) => new WhoScreen(s, c, v, p),
   supersede: (s, c, v, p) => new SupersedeScreen(s, c, v, p),
   "explain --absent": (s, c, v, p) => new WhyNotScreen(s, c, v, p),
+  // Card E8.8: the approval queue; approve and reject also have their generated forms.
+  "review list": (s, c, v, p) => new ReviewScreen(s, c, v, p),
 };
 
 /** The commands with a screen of their own here. */

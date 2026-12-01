@@ -311,6 +311,7 @@ function register(
         body,
         params: c.req.param() as Record<string, string>,
         now: options.now,
+        ...(principal === undefined ? {} : { credentialActor: principal.actor }),
       });
     try {
       const result = await (attestation === undefined ? call() : attested(attestation, call));
