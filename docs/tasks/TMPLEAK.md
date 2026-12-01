@@ -1,6 +1,6 @@
 # TMPLEAK Session runs leave no folders behind in the system temp folder
 
-Status: open.
+Status: done on branch a3-tmp-leak, awaiting review. Paths: `packages/runner/src/conditions.ts` (`sessionModelRuntime`), `packages/runner/src/replay-validate.ts`, `packages/pi-extension/test/harness.ts`, `packages/runner/test/temp-leak.test.ts`, `packages/pi-extension/test/temp-leak.test.ts`, `scripts/clean-temp.ts`, `scripts/test/clean-temp.test.ts`, `Makefile` (`clean-temp`), AGENTS.md, CLAUDE.md, `docs/tasks/backlog.md`.
 
 From card X23's finding of 2026-12-01 (`docs/log/2026-12-01-x23-finding-pi-agent-dir-leak.md`) and its backlog row "pi's agent folder left in the temporary folder". Lane: runner. Week: W9 (30 November to 6 December). Effort: S. Read AGENTS.md, `docs/conventions/testing.md` and card X23's finding before starting.
 
@@ -19,13 +19,13 @@ Steps:
 5. AGENTS.md and CLAUDE.md name `make clean-temp`, identically.
 6. A `change` entry; a `decision` per choice; supersede the backlog row.
 
-Files: packages/runner/src/conditions.ts, packages/runner/src/replay-validate.ts, packages/runner/test/temp-leak.test.ts (new), packages/pi-extension/test/harness.ts, packages/pi-extension/test/temp-leak.test.ts (new), the clean-temp script and its test (new), Makefile, AGENTS.md, CLAUDE.md, docs/tasks/backlog.md (the row "pi's agent folder left in the temporary folder"), docs/log/
+Files: packages/runner/src/conditions.ts, packages/runner/src/replay-validate.ts, packages/runner/test/temp-leak.test.ts (new), packages/pi-extension/test/harness.ts, packages/pi-extension/test/temp-leak.test.ts (new), scripts/clean-temp.ts (new), scripts/test/clean-temp.test.ts (new), Makefile, AGENTS.md, CLAUDE.md, docs/tasks/backlog.md (the row "pi's agent folder left in the temporary folder"), docs/log/
 
 Depends on: card X23 merged (#197).
 
 Decision: how pi is kept from writing after the cwd is removed (its own temporary folder removed after dispose, a path removed last, or no file stores at all); what `make clean-temp` counts as pi's empty stores.
 
-Acceptance: `ENGRAM_OFFLINE=1 make test-one T=packages/runner/test/temp-leak.test.ts`, `ENGRAM_OFFLINE=1 make test-one T=packages/pi-extension/test/temp-leak.test.ts` and the clean-temp test, then `make test-repro` rows `h4-request-identity` and one GateMem row, unchanged
+Acceptance: `ENGRAM_OFFLINE=1 make test-one T=packages/runner/test/temp-leak.test.ts`, `ENGRAM_OFFLINE=1 make test-one T=packages/pi-extension/test/temp-leak.test.ts` and `ENGRAM_OFFLINE=1 make test-one T=scripts/test/clean-temp.test.ts`, then `make test-repro` rows `h4-request-identity` and one GateMem row, unchanged
 
 Must not move: a cache key, a cassette, a registered config, a MANIFEST row. The cwd appears as `{cwd}` in every request, and the agent folder's path is kept as it is, so no request changes.
 
