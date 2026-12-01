@@ -1,0 +1,23 @@
+---
+date: 2026-12-01
+author: claude-agent
+type: measurement
+card: E9.13
+chapter: results
+pillar: research
+hypothesis: none
+evidence:
+  - research/results/MANIFEST.md
+  - research/results/h1-gate-mutation-audit.json
+  - research/results/h3-erasure-residue.json
+  - fixtures/mutants/I4-rebuild-skips-first.json
+supersedes: none
+---
+
+**What.** The MANIFEST rows this card's change can reach, rerun alone: the gate mutation audit and card X19's residue check.
+
+**Why.** The guard: no registered or unregistered row moves unless the card names it.
+
+**Result.** `gate_mutation_audit.py` with the rewritten rebuild mutant: 32 of 34 killed, the same two survivors, sha256 `842da604...0107`, as committed. `h3_erasure_residue.py` on card X19's own config: sha256 `45b037c2...8426`, as committed.
+
+**Consequence.** Both rows stay as committed; the remaining rows are left to the orchestrator's `make test-repro`.
