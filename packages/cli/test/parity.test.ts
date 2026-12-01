@@ -21,7 +21,7 @@
 // compared field by field.
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Actor, allEvents, type MemoryEvent, openSqlite } from "@engram/core";
+import { type Actor, allEvents, type MemoryEvent, openSqlite, shownReadReason } from "@engram/core";
 import { createEngramClient } from "@engram/sdk";
 import { createApp, type Listening, listen, openWorkspace } from "@engram/server";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -418,12 +418,15 @@ describe("E8.16: one operation, the same decision on every surface", () => {
         expect(reported(r.json).reason, `${op.name}: ${r.surface}`).toEqual(
           reported(cli.json).reason,
         );
-      // What each answer reports is what its log holds.
-      // (The owner's sweep and adoption before a read report in their own fields.)
+      // What each answer reports is what its log holds, a read's reason as
+      // its reader is shown it, with no count of the items out of its reach
+      // (card RD2). (The owner's sweep and adoption before a read report in
+      // their own fields.)
       const acted = cli.events.filter(
         (e) => e.actor === (op.http.body as { actor: Actor }).actor.id,
       );
-      for (const e of acted) expect(reported(cli.json).reason, op.name).toContain(e.reason);
+      for (const e of acted)
+        expect(reported(cli.json).reason, op.name).toContain(shownReadReason(e.reason));
     });
 
   it("a model's operations: MCP and the HTTP API log the same events, and MCP matches the pi extension's snapshot", async () => {

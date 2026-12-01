@@ -156,7 +156,8 @@ describe("over the in-memory transport", () => {
     const eve = await inMemory(ws, { id: "person:eve", level: "person", memberships: [] });
     const result = await eve.callTool({ name: "memory_explain", arguments: { read_id: readId } });
     expect(result.isError).toBe(true);
-    expect(textOf(result)).toContain("only its reader may explain it");
+    // As for an id no read holds (card RD2).
+    expect(textOf(result)).toContain(`explain: ${readId} names no read event`);
   });
 
   it("answers memory_simulate with a replay of this server's own calls under a candidate preset", async () => {

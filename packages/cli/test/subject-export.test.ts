@@ -78,24 +78,20 @@ describe("engram export --subject (card E9.16)", () => {
     expect(r.out).toContain("subject access export for person:dana at 2026-10-25T12:00:00.000Z");
     expect(r.out).toContain("derived items in other scopes: 1\n  1 more out of your reach");
     expect(r.out).toContain("not a certification");
-    // The scopes it read, and the note says what a retire reason can name.
+    // The scopes it read, and the note says a retire reason names a successor by the same rule.
     expect(r.out).toContain("  scopes read: person:dana, team:platform\n");
-    expect(r.out).toContain("a retire reason in the bundle may still name the id of a successor");
+    expect(r.out).toContain("counted otherwise, a retire reason naming a successor included");
     expect(r.out).toContain("not authenticated");
     expect(r.out).toContain("your own items in scopes not read: 0\n");
     // The report never names the ops version, nor any content.
     expect(r.out).not.toContain(ops);
     expect(r.out).not.toContain(OUT_OF_REACH);
-    // Pinned as it stands (finding E9.16, the successor in a retire reason):
-    // the bundle carries the retire event of dana's own source item, which
-    // visible.ts shows a member of the scope it left, and its reason names
-    // the successor's id. Only the id: the content stays out.
-    // Occurrences, not lines: the id is in the bundle exactly once.
-    expect(bundle.split(ops).length - 1).toBe(1);
-    const named = bundle.split("\n").filter((l) => l.includes(ops));
-    expect(named[0]).toContain(
-      `superseded by ${ops}, its promotion to a semantic item in team:ops`,
-    );
+    // Finding E9.16, closed by card RD2: the bundle carries the retire event
+    // of dana's own source item, which visible.ts shows a member of the
+    // scope it left, and its reason names no successor she may not ask for
+    // by id. The id is nowhere in the bundle.
+    expect(bundle).not.toContain(ops);
+    expect(bundle).toContain("superseded by its promotion to a semantic item in team:ops");
     // Into an empty workspace, and out again: the same content.
     const b = await workspace();
     const imported = await cli(["import", file, ...b.store, ...DANA]);

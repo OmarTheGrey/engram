@@ -2,7 +2,7 @@
 // included, which is off by default) is called as each probe actor of the
 // canary workspace (packages/server/test/leakage-kit.ts), and no tool result
 // carries a canary its actor may not see; a denied id and a never-held id
-// answer alike but for the pinned characterisation; and a tool with no probe
+// answer alike (card RD2 closed explain's difference); and a tool with no probe
 // and no listed exemption fails the suite. The tools reach the plane through
 // the generated client over the HTTP app in process, as `engram mcp` does.
 // Structure after ClickHouse/loom's cross-principal leakage suite (see the
@@ -197,7 +197,7 @@ describe("E8.16: no MCP tool leaks a canary", () => {
     controls.push({ surface: "mcp", found: noncesIn(read) });
   });
 
-  it("a denied id and a never-held id answer alike, for every probe actor and hidden id, but for the pinned characterisation", async () => {
+  it("a denied id and a never-held id answer alike, for every probe actor and hidden id", async () => {
     const { seeded } = await served();
     const differs: string[] = [];
     const pairs: [string, (id: string) => Record<string, unknown>][] = [
@@ -236,15 +236,9 @@ describe("E8.16: no MCP tool leaks a canary", () => {
       });
       if (left !== right) differs.push(`memory_explain ${probe.name}: ${left} | ${right}`);
     }
-    // Decision D5, as over HTTP: another actor's read is refused as made by
-    // another actor, an unknown read id as naming no read (pinned in
-    // packages/server/test/leakage.test.ts, EXPECTED_ORACLES).
-    expect(differs).toEqual(
-      PROBE_ACTORS.map(
-        (p) =>
-          `memory_explain ${p.name}: explain: read <asked> was made by another actor; only its reader may explain it | explain: <asked> names no read event`,
-      ),
-    );
+    // Decision D5, as over HTTP: another actor's read is refused, and since
+    // card RD2 word for word as an unknown read id is, so nothing differs.
+    expect(differs).toEqual([]);
   });
 
   it("writes its probe records when ENGRAM_LEAKAGE_OUT names a folder", () => {

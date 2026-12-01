@@ -43,6 +43,13 @@ Amendments made by cards E8.5 and E8.6, 2026-10-29 (branch `gb-pr4-inspector`, P
 
 Amendment made by card RV7, 2026-11-20 (branch `rv7`, core review finding RV-CORE-4). Status: accepted on 2026-11-20 under the lead's delegation (`docs/tasks/lead-decisions.md`, item 40); the lead may overturn it: `visibleEvents` shows an event to a member of its source or target scope only when the read matrix lets the member's level read that scope (`readableScope`), and to its maker as before. Membership alone no longer decides: a member the matrix stops from reading a scope sees none of its events, where the amendment of PR 3 above showed them with the item withheld. Review fix pass of PR #61 (finding RV7-R2): the maker's exemption now covers only events that name no scope (reads, bypasses, schema denies), since the CLI and the server build a role context under the person's own id, which saw every person-scope event it had made as a person. The route's description in `packages/server/src/routes.ts` says the same, and `make api` carried it into the generated client (RV7-R8).
 
+## Amendment (2026-12-01, card RD2)
+
+Drafted by card RD2 under the lead's delegation, for acceptance.
+
+- Decision 6: `ExplainDeniedError` is no longer 403. Another actor's read is answered 404 `not_found` with the message an unknown read id gets, so the two cannot be told apart (ADR 0009's amendment of 2026-12-01); the error code `explain_denied` is gone from `ErrorResponse`. The inspector shows the line that only a read's reader may explain it on a 404 as it did on a 403.
+- The counts (decision 7's note): the explain route returns `readerCounts`, the counts a reader is shown, with no `out_of_reach`, which `ReadCounts` now marks optional and only the log's own record carries. The inspector and the TUI print that items outside the reader's reach are not counted for the reader.
+
 ## Alternatives considered
 
 - `@hono/zod-openapi` or Fastify with a Zod type provider: a second schema layer pinned to its own Zod range; the table plus `z.toJSONSchema` is a few dozen lines over the contracts core already exports.
