@@ -21,7 +21,7 @@
  [ Edit and retry ]
  Promotions cannot be undone from here.
 
-   [ Promote ]   ctrl+s from any field
+   [ Promote ]   ctrl+s from any field; A the approval queue
 
 
 

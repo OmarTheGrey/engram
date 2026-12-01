@@ -7,6 +7,7 @@ import type {
   MemoryEvent,
   MemoryItem,
   PolicyRun,
+  QueuedRequest,
   SimReport,
   StepOutcome,
   WhoCanReadAnswer,
@@ -305,5 +306,42 @@ export function supersedeLines(plan: SupersedeAnswer, accept: readonly string[])
       "",
       `to apply: engram supersede ${plan.item_id} ${open.map((p) => `--accept ${p.item_id}`).join(" ")}`,
     );
+  return lines;
+}
+
+/**
+ * The approval queue as `engram review list` prints it (card E8.8): each
+ * request as Plane.approvals gave it, with its route and expiry, how it
+ * closed, and the command that decides it when the actor may.
+ */
+export function reviewLines(requests: readonly QueuedRequest[], actor: Actor): string[] {
+  const pending = requests.filter((r) => r.state === "pending").length;
+  const lines = [
+    `approval queue as ${actor.id}: ${plural(requests.length, "request")}, ${pending} pending`,
+  ];
+  for (const r of requests) {
+    lines.push(
+      `  ${r.state} ${r.item_id} v${r.version} into ${r.target} (from ${r.scope}), requested by ${r.requester} at ${r.opened_at}`,
+    );
+    const route =
+      r.route === null
+        ? "no route: any reviewer ADR 0026 admits"
+        : `routed to ${r.approvers.join(", ")} (route ${r.route})`;
+    lines.push(`    ${route}; ${r.expires_at === null ? "no expiry" : `expires ${r.expires_at}`}`);
+    if (r.restore)
+      lines.push(
+        "    a drift restore: approved by presenting the replay again (engram has no command for it yet)",
+      );
+    if (r.state !== "pending")
+      lines.push(
+        `    closed by event ${r.closed_by} at ${r.closed_at} by ${r.closer} (${r.closed_under})`,
+      );
+    else if (r.due) lines.push("    past its expiry: the next approval attempt records it expired");
+    else if (r.may_decide && !r.restore)
+      lines.push(
+        `    you may approve or reject it: engram review approve ${r.item_id} --to ${r.target} --reviewed-version ${r.version}`,
+      );
+    else lines.push("    you may not decide it");
+  }
   return lines;
 }

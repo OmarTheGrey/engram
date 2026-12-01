@@ -148,6 +148,17 @@ export const RunnerConfig = z.strictObject({
    */
   spend_ceiling_usd: z.number().positive().optional(),
   /**
+   * The programme-wide spend cap in billed US dollars (card X22,
+   * spend-cap.ts): before each session of a live run, every run's paid
+   * calls under `.engram/runs` are converted to billed dollars by their
+   * models' list-to-catalogue ratios, and the run pauses when the next
+   * session could cross the cap. ENGRAM_SPEND_CAP_USD sets it too, and the
+   * lower of the two holds. Unset, no cap. Never set in a registered config,
+   * and not part of the run's fingerprint, so raising it and resuming
+   * continues a paused run.
+   */
+  spend_cap_usd: z.number().positive().optional(),
+  /**
    * The answer judge, as GateMem scores its access, forgetting and utility
    * checkpoints (card B1's port, packages/bench gatemem/judge.ts): a model,
    * its temperature and output limit, and for a scripted judge its replies

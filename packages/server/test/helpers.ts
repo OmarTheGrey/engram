@@ -2,7 +2,7 @@
 // the medium preset, ids from a counter and a fixed clock; and the generated
 // client bound to the app in process (no socket).
 import { createFakeAdapter } from "@engram/adapters";
-import { loadPreset, migrate, openSqlite } from "@engram/core";
+import { loadPreset, migrate, openSqlite, type Policy } from "@engram/core";
 import { createEngramClient, type WriteRequest } from "@engram/sdk";
 import { createApp } from "../src/app.ts";
 import { type Store, type Workspace, workspaceOf } from "../src/workspace.ts";
@@ -15,7 +15,9 @@ export const id = (n: number) => `01930000-0000-7000-8000-${String(n).padStart(1
 export const dana = { id: "person:dana", level: "person" as const, memberships: ["person:dana"] };
 export const eve = { id: "person:eve", level: "person" as const, memberships: ["person:eve"] };
 
-export function testWorkspace(options: { store?: boolean; viewer?: boolean } = {}) {
+export function testWorkspace(
+  options: { store?: boolean; viewer?: boolean; policy?: Policy; now?: () => string } = {},
+) {
   const db = openSqlite(":memory:");
   migrate(db);
   const adapter = createFakeAdapter();
@@ -24,11 +26,15 @@ export function testWorkspace(options: { store?: boolean; viewer?: boolean } = {
     ? { name: "fake", root: "(memory)", adapter, owner: "dana", scope: "person:dana" }
     : null;
   const workspace: Workspace = workspaceOf(
-    { db, adapter, policy: loadPreset("medium"), newId: () => id(++n) },
+    { db, adapter, policy: options.policy ?? loadPreset("medium"), newId: () => id(++n) },
     { store, viewer: options.viewer ? dana : null },
   );
   const errors: unknown[] = [];
-  const app = createApp(workspace, { port: PORT, now: () => NOW, onError: (e) => errors.push(e) });
+  const app = createApp(workspace, {
+    port: PORT,
+    now: options.now ?? (() => NOW),
+    onError: (e) => errors.push(e),
+  });
   const requests: Request[] = [];
   const client = createEngramClient({
     baseUrl: BASE,
@@ -67,3 +73,49 @@ export function itemFor(n: number, over: WriteRequest["item"] = {}): WriteReques
     ...over,
   };
 }
+
+/**
+ * The approval queue's workspace (card E8.8): the medium preset with team
+ * writes held for review and routed to role:lead, expiring an hour after
+ * they open (card E2.19, ADR 0053).
+ */
+export function routedPolicy(): Policy {
+  const medium = loadPreset("medium");
+  return {
+    ...medium,
+    write: medium.write.map((r) => (r.scope === "team" ? { ...r, requires_review: true } : r)),
+    approval: { routes: [{ scope: "team", approvers: ["role:lead"], expires_after: 3600 }] },
+  };
+}
+
+/** The writer and owner of the held items. */
+export const omar = {
+  id: "person:omar",
+  level: "person" as const,
+  memberships: ["person:omar", "team:platform"],
+  source: "user" as const,
+};
+/** A lead the route names. */
+export const ada = {
+  id: "person:ada",
+  level: "person" as const,
+  memberships: ["person:ada", "team:platform", "role:lead"],
+  source: "user" as const,
+};
+/** A member ADR 0026 admits as a reviewer, whom no route names. */
+export const bob = {
+  id: "person:bob",
+  level: "person" as const,
+  memberships: ["person:bob", "team:platform"],
+  source: "user" as const,
+};
+
+/** A team item omar writes, held as a candidate under routedPolicy. */
+export const teamItem = (n: number, over: WriteRequest["item"] = {}): WriteRequest["item"] =>
+  itemFor(n, {
+    scope: "team:platform",
+    owner: omar.id,
+    content: `team fact ${n}`,
+    provenance: { kind: "user", ref: "test", hash: `sha256:${"0".repeat(64)}`, actor: omar.id },
+    ...over,
+  });

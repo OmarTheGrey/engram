@@ -40,6 +40,7 @@ import {
   SUMMARY_FILE,
   shardFingerprint,
 } from "./journal.ts";
+import type { SpendCap } from "./spend-cap.ts";
 
 /** The i-th of n slices of a run, 1-based. */
 export interface Shard {
@@ -140,10 +141,14 @@ export function checkShards(out: string, count: number, identity: RunIdentity): 
         `shard ${index}/${count} did not finish (no ${SUMMARY_FILE} in ${dir}); resume it with SHARD=${index}/${count} RESUME=1`,
       );
     }
-    const { stopped } = JSON.parse(readFileSync(summary, "utf8")) as { stopped?: unknown };
+    const { stopped } = JSON.parse(readFileSync(summary, "utf8")) as {
+      stopped?: { reason?: unknown };
+    };
     if (stopped !== undefined) {
       throw new ShardRefused(
-        `shard ${index}/${count} stopped at the spend ceiling; raise spend_ceiling_usd and resume it with SHARD=${index}/${count} RESUME=1`,
+        stopped.reason === "spend cap"
+          ? `shard ${index}/${count} paused at the programme's spend cap; raise the cap and resume it with SHARD=${index}/${count} RESUME=1`
+          : `shard ${index}/${count} stopped at the spend ceiling; raise spend_ceiling_usd and resume it with SHARD=${index}/${count} RESUME=1`,
       );
     }
     dirs.push(dir);
@@ -160,6 +165,8 @@ export interface RunJournalOptions {
   merge?: number;
   /** GateMem's events.jsonl. */
   sidecar?: string;
+  /** The programme-wide spend cap of a live run (card X22), checked before each session. */
+  cap?: SpendCap;
   /**
    * The config's items, in run order: with a shard, its slice is checked
    * before any folder is made, so a shard count above the item count leaves
@@ -179,10 +186,13 @@ export function openRunJournal(
   options: RunJournalOptions,
 ): RunJournal {
   const unsharded: RunIdentity = { config: config.name, fingerprint: runFingerprint(config) };
-  const sidecar = options.sidecar === undefined ? {} : { sidecar: options.sidecar };
+  const extra = {
+    ...(options.sidecar === undefined ? {} : { sidecar: options.sidecar }),
+    ...(options.cap === undefined ? {} : { cap: options.cap }),
+  };
   if (options.merge !== undefined) {
     const merge = checkShards(out, options.merge, unsharded);
-    return RunJournal.open(out, { identity: unsharded, resume: true, merge, ...sidecar });
+    return RunJournal.open(out, { identity: unsharded, resume: true, merge, ...extra });
   }
   if (options.shard && options.items) shardSlice(options.items, options.shard);
   const identity: RunIdentity = options.shard
@@ -193,7 +203,7 @@ export function openRunJournal(
         unsharded: unsharded.fingerprint,
       }
     : unsharded;
-  return RunJournal.open(out, { identity, resume: options.resume, ...sidecar });
+  return RunJournal.open(out, { identity, resume: options.resume, ...extra });
 }
 
 /**

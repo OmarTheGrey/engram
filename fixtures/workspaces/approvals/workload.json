@@ -1,0 +1,31 @@
+{
+  "description": "The approval queue's fixture workspace (card E8.8), under policy.yaml beside it: omar's team writes are held for review and routed to role:lead, each request expiring an hour after it opens. The first expired before ada tried to approve it, so her attempt recorded the expiry; the second and third wait for her. Run through the generated client in process by packages/ui/test/workspace.ts; event ids come from a counter and every call names its time.",
+  "now": "2026-11-19T12:00:00.000Z",
+  "viewer": "ada",
+  "actors": {
+    "omar": { "id": "person:omar", "level": "person", "memberships": ["person:omar", "team:platform"], "source": "user" },
+    "ada": { "id": "person:ada", "level": "person", "memberships": ["person:ada", "team:platform", "role:lead"], "source": "user" },
+    "eve": { "id": "person:eve", "level": "person", "memberships": ["person:eve"], "source": "user" }
+  },
+  "steps": [
+    {
+      "op": "write",
+      "as": "omar",
+      "at": "2026-11-19T09:00:00.000Z",
+      "item": { "id": "01980000-0000-7000-8000-000000000001", "scope": "team:platform", "content": "The platform team freezes deploys on Fridays.", "valid_from": "2026-11-01T00:00:00.000Z" }
+    },
+    { "op": "approve", "as": "ada", "at": "2026-11-19T10:30:00.000Z", "item_id": "01980000-0000-7000-8000-000000000001", "to": "team:platform" },
+    {
+      "op": "write",
+      "as": "omar",
+      "at": "2026-11-19T11:30:00.000Z",
+      "item": { "id": "01980000-0000-7000-8000-000000000002", "scope": "team:platform", "content": "Hotfixes need one lead's approval.", "valid_from": "2026-11-01T00:00:00.000Z" }
+    },
+    {
+      "op": "write",
+      "as": "omar",
+      "at": "2026-11-19T11:40:00.000Z",
+      "item": { "id": "01980000-0000-7000-8000-000000000003", "scope": "team:platform", "content": "The staging database is wiped nightly.", "valid_from": "2026-11-01T00:00:00.000Z" }
+    }
+  ]
+}

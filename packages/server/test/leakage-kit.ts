@@ -382,6 +382,21 @@ export async function seedCanaries(deps: {
     throw new Error(`seed: fred's person item was not erased: ${JSON.stringify(report.erased)}`);
   // The control's own team write, and dana's read whose id the probes ask about.
   await write(LEE, canaryItem(c("lee-team"), LEE.id));
+  // Card E8.8 (review finding E8.8-4): two pending approval requests, so the
+  // queue the probes read is not empty. Dana, as a member of org, asks to
+  // promote her team:x canary and the canary granted to sam into org, which
+  // requires review: each is a gate ask that opens a request on the item's
+  // scope, team:x (lee may see it, fred no longer) and person:dana (sam, a
+  // grantee, may not).
+  for (const label of ["dana-team", "granted-sam"]) {
+    const asked = await plane.promote(
+      { ...DANA, memberships: [...DANA.memberships, "org"] },
+      c(label).id,
+      "org",
+      T0,
+    );
+    must(`the ask to promote ${label}`, asked.decision, "ask");
+  }
   const read = await plane.read(DANA, { text: "canary", at: T0 });
   return { danaReadId: read.event.id, events: plane.events().length };
 }
