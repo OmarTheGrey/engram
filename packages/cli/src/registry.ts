@@ -1902,7 +1902,7 @@ export const REGISTRY: readonly CommandSpec[] = [
     usage: "erase",
     summary: "offboard a person: hand over their roles, erase their person scope; a signed receipt",
     listed: true,
-    // Home at 120x40 is full; the export screen reaches it (e), and the palette.
+    // Home at 120x40 is full; the export screen reaches it, and the palette.
     home: false,
     group: "data",
     positionals: [],
@@ -2445,7 +2445,7 @@ export const REGISTRY: readonly CommandSpec[] = [
     summary:
       "reread the log and the store for a signed erasure receipt: valid, invalid or unchecked",
     listed: true,
-    // Home at 120x40 is full; the log verify screen reaches it (r), and the palette.
+    // Home at 120x40 is full; the log verify screen reaches it, and the palette.
     home: false,
     group: "audit",
     positionals: [],

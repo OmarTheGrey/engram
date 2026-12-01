@@ -638,6 +638,14 @@ const EXEMPT: Record<string, { reason: string; holds?: string[] }> = {
     reason:
       "a record of processing from the policy and the projection's counts by level, class and status: no content, id, scope or actor by construction (card E9.16; packages/core/test/unit/audit/ropa.test.ts and packages/cli/test/subject-export.test.ts check its bytes)",
   },
+  erase: {
+    reason:
+      "an operator's offboarding on the machine holding the log and the store, as a user-sourced member of the person scope: the plane decides it, and it prints the deletion report's counts, ids and reason, never content; its receipt holds counts, hashes and key versions only (card E9.14; packages/core/test/unit/receipt.test.ts and packages/cli/test/erase.test.ts check its bytes)",
+  },
+  "verify-receipt": {
+    reason:
+      "it rereads the log and the store for a receipt and prints the checks' names, counts and the receipt's own hashes, never content or an id (card E9.14)",
+  },
   "audit verify": {
     reason:
       "it checks a report against the log and prints the report's own counts and the checks' names, no content (card E9.15)",

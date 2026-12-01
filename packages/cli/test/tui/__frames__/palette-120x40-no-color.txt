@@ -1,21 +1,21 @@
  engram  Home                                                           in process  log engram.db  person:dana (person)
 ┌─ Actions ────────────────────────────────────────────────────────────┐┌─ Selected ───────────────────────────────────┐
-│ 1 Memory                                                             ││ Read and explain                             │
-│ > [r] Read and exp┌─ Commands ───────────────────────────────────────────────────────────────────┐                   │
-│   [o] Read one ite│ > prom                                                                       │ explain every     │
-│   [w] Write a memo│                                                                              │                   │
-│   [C] Check a writ│ > Promote an item             engram promote <itemId>                        │                   │
-│   [p] Promote an i│   Harness memory              engram discover                                │he log; as its     │
-│   [S] Supersede   │   Export an audit report      engram audit export                            │xpired items. Asks │
-│   [g] Grants on an│   Check a write               engram check                                   │                   │
-│   [E] Explain a re│   Write a memory              engram write                                   │                   │
-│   [n] Who can read│   Grants on an item           engram grants <itemId>                         │r: a log it cannot │
-│   [u] Scopes you c│   Read one item               engram read --item <id>                        │t answer; 2 usage: │
-│ 2 Policy          │   Who can read                engram who-can-read                            │ a 501 naming a    │
-│   [t] Retention sw│   Retention sweep             engram retain                                  │                   │
-│   [l] Lint a scope│   Reject a request            engram review reject <itemId>                  │                   │
-│   [s] Simulate a p│   Read and explain            engram read [query]                            │                   │
-│   [y] Policy in fo│   Export a bundle             engram export                                  │                   │
+│ 1 Memory          ┌─ Commands ───────────────────────────────────────────────────────────────────┐                   │
+│ > [r] Read and exp│ > prom                                                                       │                   │
+│   [o] Read one ite│                                                                              │ explain every     │
+│   [w] Write a memo│ > Promote an item             engram promote <itemId>                        │                   │
+│   [C] Check a writ│   Harness memory              engram discover                                │                   │
+│   [p] Promote an i│   Export an audit report      engram audit export                            │he log; as its     │
+│   [S] Supersede   │   Check a write               engram check                                   │xpired items. Asks │
+│   [g] Grants on an│   Write a memory              engram write                                   │                   │
+│   [E] Explain a re│   Grants on an item           engram grants <itemId>                         │                   │
+│   [n] Who can read│   Read one item               engram read --item <id>                        │r: a log it cannot │
+│   [u] Scopes you c│   Who can read                engram who-can-read                            │t answer; 2 usage: │
+│ 2 Policy          │   Retention sweep             engram retain                                  │ a 501 naming a    │
+│   [t] Retention sw│   Reject a request            engram review reject <itemId>                  │                   │
+│   [l] Lint a scope│   Read and explain            engram read [query]                            │                   │
+│   [s] Simulate a p│   Export a bundle             engram export                                  │                   │
+│   [y] Policy in fo│   Erase a person              engram erase                                   │                   │
 │ 3 Audit           │   MCP server                  engram mcp                                     │d                  │
 │   [e] Events      │   Explain a read              engram explain <readId>                        │                   │
 │   [f] Verify the l│   Subject access export       engram export --subject <person>               │                   │
@@ -41,5 +41,5 @@ $ engram read --db engram.db --owner dana --root mem
 --- styles
 r0 c0-119 inverse
 r3 c1-19 inverse
-r4 c28-28 inverse
-r6 c21-98 inverse
+r3 c28-28 inverse
+r5 c21-98 inverse
