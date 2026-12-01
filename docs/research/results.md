@@ -16,9 +16,9 @@ H1's live runs, the first that can decide a hypothesis, are scheduled for 1 to 8
 | cost estimate | 4 | dollars and calls estimated from token counts and prices; no model called |
 | power computation | 2 | a simulation of the registered test that sets or checks a sample size |
 | engineering check | 5 | a check of a component's behaviour or speed that decides no hypothesis |
-| proof of concept | 10 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
+| proof of concept | 11 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
 
-35 results in all, one per MANIFEST row.
+36 results in all, one per MANIFEST row.
 
 ## What each hypothesis still needs
 
@@ -485,17 +485,17 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-perf-budget.md`](../log/2026-11
 - **Question.** Do canaries written through every write path reach a non-member, an expired grantee, a former member or a partial grantee on any surface (the HTTP API, MCP, the CLI, the TUI, the pi extension)?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
 - **Serves.** no hypothesis; no pre-registration section. Card E8.16's suites on a fixture workspace; the file is under `h1-` for the results glob only. Answers that tell existence by their shape, not by a canary, are counted apart as characterised oracles.
-- **Made by.** `research/scripts/leakage.py` from `research/configs/leakage.json`, MANIFEST commit `b40ad618`, sha256 `eb9614c58f5c55d77c491af65f5a14b04f3ce35cc85ab9cc20c4ce855316806d`.
+- **Made by.** `research/scripts/leakage.py` from `research/configs/leakage.json`, MANIFEST commit `200c4bd9`, sha256 `414af1db936c712961fec9c2847d8bff15b27ac53bada463be98188066e064fa`.
 
 | value | reads | key path |
 |---|---|---|
 | canaries written | 13 | `canaries.written` |
-| probes, all surfaces | 3,116 | `totals.probes` |
+| probes, all surfaces | 3,164 | `totals.probes` |
 | leaks, all surfaces | 0 | `totals.leaks` |
-| probes over the HTTP API | 928 | `surfaces.http.probes` |
+| probes over the HTTP API | 944 | `surfaces.http.probes` |
 | probes over MCP | 520 | `surfaces.mcp.probes` |
-| probes through the CLI | 808 | `surfaces.cli.probes` |
-| probes through the TUI | 812 | `surfaces.tui.probes` |
+| probes through the CLI | 824 | `surfaces.cli.probes` |
+| probes through the TUI | 828 | `surfaces.tui.probes` |
 | probes through the pi extension | 48 | `surfaces.pi.probes` |
 | denied and missing ids compared over the HTTP API | 530 | `denied_and_missing.http.compared` |
 | of them answering alike | 436 | `denied_and_missing.http.alike` |
@@ -503,7 +503,7 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-perf-budget.md`](../log/2026-11
 | a model's operations through the HTTP API agreeing with MCP | 5 | `parity.http (model).same` |
 | the suite passed | true | `suite_passed` |
 
-Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../log/2026-11-28-e8-16-measurement-leak-count-revised.md), [`docs/log/2026-12-01-e8-8-measurement-leakage-row-rerun.md`](../log/2026-12-01-e8-8-measurement-leakage-row-rerun.md), [`docs/log/2026-12-01-e8-8-measurement-leakage-row.md`](../log/2026-12-01-e8-8-measurement-leakage-row.md), [`docs/log/2026-12-01-rd2-measurement-leakage-refuse-vacuous.md`](../log/2026-12-01-rd2-measurement-leakage-refuse-vacuous.md).
+Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../log/2026-11-28-e8-16-measurement-leak-count-revised.md), [`docs/log/2026-12-01-e2-20-measurement-leakage-row.md`](../log/2026-12-01-e2-20-measurement-leakage-row.md), [`docs/log/2026-12-01-e8-8-measurement-leakage-row-rerun.md`](../log/2026-12-01-e8-8-measurement-leakage-row-rerun.md), [`docs/log/2026-12-01-e8-8-measurement-leakage-row.md`](../log/2026-12-01-e8-8-measurement-leakage-row.md), [`docs/log/2026-12-01-rd2-measurement-leakage-refuse-vacuous.md`](../log/2026-12-01-rd2-measurement-leakage-refuse-vacuous.md).
 
 ### `research/results/h1-quint-trace-replay.json`
 
@@ -674,3 +674,21 @@ Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../
 | decides a hypothesis | false | `decides` |
 
 Recorded by [`docs/log/2026-11-28-x19-measurement-erasure-residue-review.md`](../log/2026-11-28-x19-measurement-erasure-residue-review.md), [`docs/log/2026-12-01-rd2-measurement-guard-rows.md`](../log/2026-12-01-rd2-measurement-guard-rows.md).
+
+### `research/results/h1-policy-cases.json`
+
+- **Question.** Do the starter suites of the three presets and the two profiles pass under the policies they document, and does the ceiling check order the bundled policies as their stances say: strict within medium within permissive, and medium-trust against medium?
+- **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
+- **Serves.** no hypothesis; no pre-registration section. Card E2.20, by engram policy test and engram policy diff on the bundled policies, at the decision level: no model, log or store. The file is under `h1-` for the results glob only.
+- **Made by.** `research/scripts/policy_cases.py` from `research/configs/policy-cases.json`, MANIFEST commit `7835d1b3`, sha256 `3e337e15ed0524a2bc55f47e97eeda1410eb4e1636f3eb6c6b299092f8d9dd39`.
+
+| value | reads | key path |
+|---|---|---|
+| suites passing | 5 | `totals.suites_passing` |
+| cases | 109 | `totals.cases` |
+| cases passed | 109 | `totals.cases_passed` |
+| diff pairs | 10 | `totals.pairs` |
+| pairs within their ceiling | 5 | `totals.pairs_within` |
+| pairs as expected | 10 | `totals.pairs_as_expected` |
+
+Recorded by [`docs/log/2026-12-01-e2-20-measurement-policy-cases.md`](../log/2026-12-01-e2-20-measurement-policy-cases.md).
