@@ -60,7 +60,13 @@ STATUSES = {
     "engineering check": "a check of a component's behaviour or speed that decides no hypothesis",
     "proof of concept": "the system shown working on fixtures, scripted models or a model's own "
     "traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis",
+    "pilot": "a real model on a seeded subsample fixed before the run, reported as an estimate "
+    "with its registered interval and its sample size; decides no hypothesis (ADR 0054, "
+    "decision 4)",
 }
+# A pilot row (ADR 0054, decision 4) serves one hypothesis and has its own heading, apart
+# from the hypothesis groups: it estimates, it tests nothing.
+PILOT = "pilot"
 # The statuses that are a test of a hypothesis. None yet: no MANIFEST row decides H1 to H5.
 HYPOTHESIS_RESULTS: frozenset[str] = frozenset()
 HEADER = (
@@ -223,7 +229,7 @@ def build(root: Path, config: Mapping[str, Any]) -> str:
     problems += [f"{f}: section has no MANIFEST row" for f in named if f not in rows]
     problems += [f"{f}: more than one section" for f in set(named) if named.count(f) > 1]
 
-    rendered: dict[str, list[str]] = {g: [] for g in group_ids}
+    rendered: dict[str, list[str]] = {g: [] for g in [*group_ids, PILOT]}
     counts: dict[str, int] = dict.fromkeys(STATUSES, 0)
     for r in results:
         file = r["file"]
@@ -235,6 +241,9 @@ def build(root: Path, config: Mapping[str, Any]) -> str:
             continue
         if r["hypothesis"] not in group_ids:
             problems.append(f"{file}: hypothesis {r['hypothesis']!r} is not a group")
+            continue
+        if r["status"] == PILOT and r["hypothesis"] == "none":
+            problems.append(f"{file}: a pilot serves one of H1 to H5, not none")
             continue
         prereg = r.get("prereg")
         if prereg is not None and prereg not in headings:
@@ -277,7 +286,7 @@ def build(root: Path, config: Mapping[str, Any]) -> str:
             + ".",
             "",
         ]
-        rendered[r["hypothesis"]].extend(lines)
+        rendered[PILOT if r["status"] == PILOT else r["hypothesis"]].extend(lines)
     if problems:
         raise RegisterError(problems)
 
@@ -293,6 +302,10 @@ def build(root: Path, config: Mapping[str, Any]) -> str:
         if "needs" in g:
             out.append(f"- **{g['title']}.** {g['needs']}")
     out.append("")
+    out += ["## Pilots", "", f"Status `pilot`: {STATUSES[PILOT]}.", ""]
+    if not rendered[PILOT]:
+        out += ["No pilot row is committed yet.", ""]
+    out += rendered[PILOT]
     for g in groups:
         if rendered[g["id"]]:
             out += [f"## {g['title']}", "", *rendered[g["id"]]]

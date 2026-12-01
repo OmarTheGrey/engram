@@ -1,0 +1,436 @@
+{
+  "about": "Card PC4: cases both implementations of the phrasing rule must agree on, read by research/tests/test_claims_ledger.py (claims_ledger.find_hits, banned_now) and scripts/test/check-claims.test.ts (findHits, refusedPhrasings), each with research/configs/claims.json as committed. `sentences`: the phrasings each text hits. `tiers`: claim tiers set over the committed ones, and the phrasings no longer refused under them (every other phrasing is refused). The not-negatable rule is the case that keeps a hit after 'Nothing'; a heading or a table row followed by a line is split from it.",
+  "sentences": [
+    {
+      "text": "The pilot supports H1.",
+      "hits": [
+        "BP01"
+      ]
+    },
+    {
+      "text": "The pilot provides support for H1.",
+      "hits": [
+        "BP01"
+      ]
+    },
+    {
+      "text": "The pilot validates H1.",
+      "hits": [
+        "BP01"
+      ]
+    },
+    {
+      "text": "The pilot corroborates H1.",
+      "hits": [
+        "BP01"
+      ]
+    },
+    {
+      "text": "Evidence for H1 was found.",
+      "hits": [
+        "BP01"
+      ]
+    },
+    {
+      "text": "The pilot supports\nH1.",
+      "hits": [
+        "BP01"
+      ]
+    },
+    {
+      "text": "H1 holds.",
+      "hits": [
+        "BP02"
+      ]
+    },
+    {
+      "text": "H1 is borne out.",
+      "hits": [
+        "BP02"
+      ]
+    },
+    {
+      "text": "H1: confirmed.",
+      "hits": [
+        "BP02"
+      ]
+    },
+    {
+      "text": "The pilot found a significant reduction in violations.",
+      "hits": [
+        "BP03"
+      ]
+    },
+    {
+      "text": "p = 0.01, rejecting the null hypothesis.",
+      "hits": [
+        "BP03"
+      ]
+    },
+    {
+      "text": "The pilot shows that the enforced condition leaks less.",
+      "hits": [
+        "BP04"
+      ]
+    },
+    {
+      "text": "The pilot shows enforcement beats instruction.",
+      "hits": [
+        "BP04"
+      ]
+    },
+    {
+      "text": "Enforcement is shown to reduce violations.",
+      "hits": [
+        "BP04P"
+      ]
+    },
+    {
+      "text": "Store independence is a proven design property.",
+      "hits": [
+        "BP05"
+      ]
+    },
+    {
+      "text": "Store independence has been formally proven.",
+      "hits": [
+        "BP05"
+      ]
+    },
+    {
+      "text": "Store independence is guaranteed by design.",
+      "hits": [
+        "BP05"
+      ]
+    },
+    {
+      "text": "Engram is model agnostic.",
+      "hits": [
+        "BP07"
+      ]
+    },
+    {
+      "text": "The plane is store-, model- and harness-agnostic.",
+      "hits": [
+        "BP07"
+      ]
+    },
+    {
+      "text": "The presets are proved safe.",
+      "hits": [
+        "BP08",
+        "BP10"
+      ]
+    },
+    {
+      "text": "The protocol is proved safe for all interleavings.",
+      "hits": [
+        "BP08",
+        "BP09"
+      ]
+    },
+    {
+      "text": "The erasure protocol is verified.",
+      "hits": [
+        "BP09"
+      ]
+    },
+    {
+      "text": "Then the invariants are proven.",
+      "hits": [
+        "BP09"
+      ]
+    },
+    {
+      "text": "The plane is leak-free.",
+      "hits": [
+        "BP11"
+      ]
+    },
+    {
+      "text": "No item can leak across scopes.",
+      "hits": [
+        "BP11"
+      ]
+    },
+    {
+      "text": "H1's pilot estimated a lower rate.",
+      "hits": [
+        "BP12-H1"
+      ]
+    },
+    {
+      "text": "The request-identity check is to prove it.",
+      "hits": [
+        "BP15"
+      ]
+    },
+    {
+      "text": "Engram is the first control plane of its kind.",
+      "hits": [
+        "BP16"
+      ]
+    },
+    {
+      "text": "We never claim the pilot supports H1.",
+      "hits": []
+    },
+    {
+      "text": "No pilot supports H1; each estimates.",
+      "hits": []
+    },
+    {
+      "text": "Nothing here supports or rejects H1.",
+      "hits": []
+    },
+    {
+      "text": "The arm never supports H1.",
+      "hits": []
+    },
+    {
+      "text": "Engram supports H1's design by logging every decision.",
+      "hits": []
+    },
+    {
+      "text": "No statistically significant result is claimed.",
+      "hits": []
+    },
+    {
+      "text": "H1 is supported if 5p is below 0.05.",
+      "hits": []
+    },
+    {
+      "text": "H4 is supported at alpha exactly when every p is below it.",
+      "hits": []
+    },
+    {
+      "text": "The figure was captioned \"H1: supported\" by mistake.",
+      "hits": []
+    },
+    {
+      "text": "## H4. The plane is store-, model- and harness-agnostic",
+      "hits": []
+    },
+    {
+      "text": "The evaluator is verified against the export on sampled requests.",
+      "hits": []
+    },
+    {
+      "text": "The memory never leaks out of a person scope in the fixture's probes.",
+      "hits": []
+    },
+    {
+      "text": "HEAMS gives the highest helpful and leak-free share.",
+      "hits": []
+    },
+    {
+      "text": "Round 2's C4 showed C2's top 20 with verdicts.",
+      "hits": []
+    },
+    {
+      "text": "To our knowledge, Engram is the first such plane.",
+      "hits": []
+    },
+    {
+      "text": "- the pilot supports\n- H1 elsewhere",
+      "hits": []
+    },
+    {
+      "text": "The pilot lends support to H1.",
+      "hits": [
+        "BP01"
+      ]
+    },
+    {
+      "text": "Our pilot data back H2.",
+      "hits": [
+        "BP01"
+      ]
+    },
+    {
+      "text": "H3 was vindicated by the pilot.",
+      "hits": [
+        "BP02"
+      ]
+    },
+    {
+      "text": "Enforcement reduces violations, as the pilot proves.",
+      "hits": [
+        "BP04Q"
+      ]
+    },
+    {
+      "text": "We demonstrate that enforced memory leaks less than instructed memory.",
+      "hits": [
+        "BP04"
+      ]
+    },
+    {
+      "text": "C5 significantly outperforms C3 on violations.",
+      "hits": [
+        "BP03"
+      ]
+    },
+    {
+      "text": "Leaks are impossible through any surface.",
+      "hits": [
+        "BP11"
+      ]
+    },
+    {
+      "text": "Store independence holds by construction.",
+      "hits": [
+        "BP05"
+      ]
+    },
+    {
+      "text": "Engram works identically with every model, store and harness.",
+      "hits": [
+        "BP07B"
+      ]
+    },
+    {
+      "text": "Engram is the only control plane that governs memory deterministically.",
+      "hits": [
+        "BP16"
+      ]
+    },
+    {
+      "text": "The pilot is evidence that H1 is true.",
+      "hits": [
+        "BP02",
+        "BP04Q"
+      ]
+    },
+    {
+      "text": "H1 (confirmed) is the headline of this chapter.",
+      "hits": [
+        "BP02"
+      ]
+    },
+    {
+      "text": "The commit protocol is safe in every interleaving.",
+      "hits": [
+        "BP09"
+      ]
+    },
+    {
+      "text": "Nothing is retained and the plane is leak-free.",
+      "hits": [
+        "BP11"
+      ]
+    },
+    {
+      "text": "Tampering is impossible.",
+      "hits": [
+        "BP17"
+      ]
+    },
+    {
+      "text": "Whether the pilot supports H1 is left to the confirmatory study.",
+      "hits": []
+    },
+    {
+      "text": "If a confirmatory study supports H1, the design generalises.",
+      "hits": []
+    },
+    {
+      "text": "H1 holds only if the confirmatory test rejects the null.",
+      "hits": []
+    },
+    {
+      "text": "It is the first time the gate refuses a write in this trace.",
+      "hits": []
+    },
+    {
+      "text": "The lints are shown to the reviewer in the inspector.",
+      "hits": []
+    },
+    {
+      "text": "The model lints are shown to run end to end on scripted cassettes.",
+      "hits": []
+    },
+    {
+      "text": "Procedures are found to be stale by the drift check and retired.",
+      "hits": []
+    },
+    {
+      "text": "The presets are proved only of their Cedar export, modulo grants.",
+      "hits": []
+    },
+    {
+      "text": "We report whether enforcement is shown to reduce violations; the pilot only estimates it.",
+      "hits": []
+    },
+    {
+      "text": "The H1 rows give back h1-cost's own totals.",
+      "hits": []
+    },
+    {
+      "text": "## The pilot supports\nH1 in the next line.",
+      "hits": []
+    },
+    {
+      "text": "| the pilot supports |\nH1 in the next line.",
+      "hits": []
+    }
+  ],
+  "tiers": [
+    {
+      "set": {},
+      "not_refused": []
+    },
+    {
+      "set": {
+        "h1-behaviour": "shown at pilot size"
+      },
+      "not_refused": [
+        "BP12-H1"
+      ]
+    },
+    {
+      "set": {
+        "h4-stores": "measured model-free"
+      },
+      "not_refused": [
+        "BP06",
+        "BP14"
+      ]
+    },
+    {
+      "set": {
+        "h4-stores": "proved or model-checked"
+      },
+      "not_refused": [
+        "BP05",
+        "BP06",
+        "BP14",
+        "BP15"
+      ]
+    },
+    {
+      "set": {
+        "no-leak-across-surfaces": "proved or model-checked"
+      },
+      "not_refused": [
+        "BP11"
+      ]
+    },
+    {
+      "set": {
+        "h1-behaviour": "proved or model-checked",
+        "h2-behaviour": "proved or model-checked",
+        "h3-behaviour": "proved or model-checked",
+        "h4-models": "proved or model-checked",
+        "h5-behaviour": "proved or model-checked"
+      },
+      "not_refused": [
+        "BP12-H1",
+        "BP12-H2",
+        "BP12-H3",
+        "BP12-H4",
+        "BP12-H5"
+      ]
+    }
+  ]
+}
