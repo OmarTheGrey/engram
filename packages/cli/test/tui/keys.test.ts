@@ -172,7 +172,8 @@ describe("the frame's keys", () => {
     expect(text).not.toContain("more below");
     // Every Home row; the Codex hook and the installer are on the hook setup screen (card E8.17),
     // the audit report's export and verify on the log verify screen (card E9.15);
-    // why not this item on the item page and the read screen (card E2.17).
+    // why not this item on the item page and the read screen (card E2.17);
+    // the approval queue on Promote, approve and reject on the queue (card E8.8).
     for (const s of offered().filter((x) => x.home !== false)) expect(text).toContain(s.title);
     for (const s of offered().filter((x) => x.home === false))
       expect([
@@ -183,6 +184,9 @@ describe("the frame's keys", () => {
         "audit ropa",
         "export --subject",
         "explain --absent",
+        "review list",
+        "review approve",
+        "review reject",
       ]).toContain(s.name);
     await wide.quit();
   });
