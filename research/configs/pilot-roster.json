@@ -81,7 +81,9 @@
         "model id ascending"
       ],
       "fewer_than_keep": "every model that passes is kept; nothing is relaxed to fill the three",
-      "unseeded": "the lead's answer 4 of 2026-12-01: only when fewer than two free models pass with a seeded endpoint, free models whose endpoints pass every criterion but seed are admitted after the seeded ones, by the same order up to keep in all, each labelled unseeded and never pooled"
+      "per_maker": 1,
+      "per_maker_rule": "the lead's answer of 2026-12-01, \"One per maker\": of the models that pass, only the first of each maker in the order above is kept, the maker being the author part of the model id (before the slash); changed in the fix pass after the listing was read (docs/log/2026-12-01-pc2-decision-free-one-per-maker.md)",
+      "unseeded": "the lead's answer 4 of 2026-12-01: only when fewer than two makers have a free model that passes with a seeded endpoint, free models whose endpoints pass every criterion but seed are admitted after the seeded ones, one per maker not yet kept, by the same order up to keep in all, each labelled unseeded and never pooled"
     },
     "muse_spark": {
       "pattern": "^meta/muse-spark-(\\d+(?:\\.\\d+)*)$",
