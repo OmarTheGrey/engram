@@ -20,6 +20,7 @@ import {
   parse,
   READ,
   RETAIN,
+  REVIEW,
   SCOPES,
   SIMULATE,
   SUPERSEDE,
@@ -55,6 +56,8 @@ const PLANE: Readonly<Record<string, Preparing>> = {
   scopes: SCOPES,
   "who-can-read": WHO_CAN_READ,
   export: EXPORT,
+  // Card E8.8: list, approve and reject share one parse and one prepare.
+  review: REVIEW,
 };
 
 /** The id a check hands prepare in place of a fresh one: a valid UUIDv7 no run uses. */

@@ -1,19 +1,19 @@
  engram  Home                                                           in process  log engram.db  person:dana (person)
 ┌─ Actions ────────────────────────────────────────────────────────────┐┌─ Selected ───────────────────────────────────┐
 │ 1 Memory                                                             ││ Read and explain                             │
-│ > [r] Read and explain                engram read [query]            ││                                              │
-│   [o] Read one ite┌─ Commands ───────────────────────────────────────────────────────────────────┐ explain every     │
-│   [w] Write a memo│ > prom                                                                       │                   │
-│   [C] Check a writ│                                                                              │                   │
-│   [p] Promote an i│ > Promote an item             engram promote <itemId>                        │he log; as its     │
-│   [S] Supersede   │   Harness memory              engram discover                                │xpired items. Asks │
-│   [g] Grants on an│   Export an audit report      engram audit export                            │                   │
-│   [E] Explain a re│   Check a write               engram check                                   │                   │
-│   [n] Who can read│   Write a memory              engram write                                   │r: a log it cannot │
-│   [u] Scopes you c│   Grants on an item           engram grants <itemId>                         │t answer; 2 usage: │
-│ 2 Policy          │   Read one item               engram read --item <id>                        │ a 501 naming a    │
-│   [t] Retention sw│   Who can read                engram who-can-read                            │                   │
-│   [l] Lint a scope│   Retention sweep             engram retain                                  │                   │
+│ > [r] Read and exp┌─ Commands ───────────────────────────────────────────────────────────────────┐                   │
+│   [o] Read one ite│ > prom                                                                       │ explain every     │
+│   [w] Write a memo│                                                                              │                   │
+│   [C] Check a writ│ > Promote an item             engram promote <itemId>                        │                   │
+│   [p] Promote an i│   Harness memory              engram discover                                │he log; as its     │
+│   [S] Supersede   │   Export an audit report      engram audit export                            │xpired items. Asks │
+│   [g] Grants on an│   Check a write               engram check                                   │                   │
+│   [E] Explain a re│   Write a memory              engram write                                   │                   │
+│   [n] Who can read│   Grants on an item           engram grants <itemId>                         │r: a log it cannot │
+│   [u] Scopes you c│   Read one item               engram read --item <id>                        │t answer; 2 usage: │
+│ 2 Policy          │   Who can read                engram who-can-read                            │ a 501 naming a    │
+│   [t] Retention sw│   Retention sweep             engram retain                                  │                   │
+│   [l] Lint a scope│   Reject a request            engram review reject <itemId>                  │                   │
 │   [s] Simulate a p│   Read and explain            engram read [query]                            │                   │
 │   [y] Policy in fo│   Export a bundle             engram export                                  │                   │
 │ 3 Audit           │   MCP server                  engram mcp                                     │d                  │
@@ -24,22 +24,22 @@
 │   [x] Export a bun│   Install a hook              engram hook install <harness>                  │                   │
 │   [i] Import a bun│   Serve the API and inspector engram serve                                   │                   │
 │ 5 Surfaces        │   Import a bundle             engram import <bundle>                         │                   │
-│   [h] Serve the AP│   Record of processing        engram audit ropa                              │                   │
-│   [m] MCP server  │   Scopes you can see          engram scopes                                  │                   │
-│   [b] Claude Code │   Events                      engram events                                  │                   │
-│   [a] Create a key│   Verify an audit report      engram audit verify                            │                   │
-│   [A] List keys   │   Why not this item           engram explain --absent <id> [query]           │                   │
-│   [R] Revoke a key│   Simulate a policy           engram simulate                                │                   │
-│ 6 Machine         │                                                                              │                   │
-│   [d] Doctor      │ enter open   tab fill   esc close                                            │                   │
-│   [D] Harness memo└──────────────────────────────────────────────────────────────────────────────┘                   │
-└──────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────────┘
- · doctor not run this session: d   log engram.db   policy preset.medium v1
+│   [h] Serve the AP│   Approval queue              engram review                                  │                   │
+│   [m] MCP server  │   Record of processing        engram audit ropa                              │                   │
+│   [b] Claude Code │   Scopes you can see          engram scopes                                  │                   │
+│   [a] Create a key│   Approve a request           engram review approve <itemId>                 │                   │
+│   [A] List keys   │   Events                      engram events                                  │                   │
+│   [R] Revoke a key│   Verify an audit report      engram audit verify                            │                   │
+│ 6 Machine         │   Why not this item           engram explain --absent <id> [query]           │                   │
+│   [d] Doctor      │   Simulate a policy           engram simulate                                │                   │
+│   [D] Harness memo│                                                                              │                   │
+└───────────────────│ enter open   tab fill   esc close                                            │───────────────────┘
+ · doctor not run th└──────────────────────────────────────────────────────────────────────────────┘
  store files mem    owner dana    member of the actor's own scope    workspace not saved    decision export off
 $ engram read --db engram.db --owner dana --root mem
  ? help  enter open  1-6 group  letter action  ; commands  q quit
 --- styles
 r0 c0-119 inverse
-r3 c1-70 inverse
-r5 c28-28 inverse
-r7 c21-98 inverse
+r3 c1-19 inverse
+r4 c28-28 inverse
+r6 c21-98 inverse

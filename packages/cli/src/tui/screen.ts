@@ -34,7 +34,9 @@ export type ScreenKind =
   | "who"
   | "supersede"
   // Card E2.17: why not this item.
-  | "why-not";
+  | "why-not"
+  // Card E8.8: the approval queue.
+  | "review";
 
 /** The overlays, which take the keys while open. */
 export type OverlayKind = "help" | "palette" | "confirm";

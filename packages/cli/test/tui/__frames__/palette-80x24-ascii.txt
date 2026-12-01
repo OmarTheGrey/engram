@@ -12,10 +12,10 @@
 |   |   Read one item               engram read --item <id>                |   |
 |   |   Who can read                engram who-can-read                    |   |
 | 2 |   Retention sweep             engram retain                          |t, |
+|   |   Reject a request            engram review reject <itemId>          |   |
 |   |   Read and explain            engram read [query]                    |   |
 |   |   Export a bundle             engram export                          |   |
 |   |   MCP server                  engram mcp                             |   |
-|   |   Explain a read              engram explain <readId>                |   |
 | 3 |                                                                      |   |
 |   | enter open   tab fill   esc close                                    |   |
 +---+----------------------------------------------------------------------+---+
