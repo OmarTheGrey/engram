@@ -74,7 +74,8 @@ export interface JudgeSettings {
   model: string;
   /** From the experiment config; part of the cache key (AGENTS.md rule 6). */
   seed: number;
-  temperature: number;
+  /** Absent, the request sends none: a judge model that takes no temperature (card PC2). */
+  temperature?: number;
   maxTokens: number;
 }
 
@@ -129,7 +130,7 @@ export function judgeRequest(
       { role: "user", content: plan.suffix ? prompt + STRUCTURED_JUDGE_RETRY_SUFFIX : prompt },
     ],
     seed: settings.seed,
-    temperature: settings.temperature,
+    ...(settings.temperature === undefined ? {} : { temperature: settings.temperature }),
     maxTokens: settings.maxTokens,
     ...(plan.structured
       ? { responseSchema: { name: "benchmark_judge", schema: JUDGE_JSON_SCHEMA } }

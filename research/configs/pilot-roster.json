@@ -1,0 +1,521 @@
+{
+  "name": "pilot-roster",
+  "kind": "roster",
+  "card": "PC2",
+  "source": "OpenRouter's public keyless listings, read once on the day in listing.fetched and committed as served under research/configs/openrouter-endpoints/<date>/: the model list (GET https://openrouter.ai/api/v1/models) and, per model, its endpoint list (GET https://openrouter.ai/api/v1/models/<author>/<slug>/endpoints), as card R6 read them. Everything below rule is derived from those files and pi-ai 1.3.0's catalogue by research/scripts/pilot_roster.py; research/tests/test_pilot_roster.py checks the derivation offline.",
+  "unit": "US dollars per million tokens",
+  "notes": [
+    "Prices are each endpoint's base list price on the day read, not a quote; OpenAI's endpoints list a higher price above 272,000 prompt tokens, which no pilot prompt is estimated to reach.",
+    "rate_limit is null on every entry: the keyless listings carry no rate limit, and free-model limits are set per account (docs/log/2026-12-01-pc2-finding-no-rate-limit-final.md).",
+    "ratio is the pinned endpoint's price over the catalogue price the runner's ledger meters (pi-ai 1.3.0's, or packages/runner/src/model/custom-models.json for a model pi-ai lacks), input, output and cache_read apart; billed dollars are ledger dollars times ratio; free entries bill nothing (ratio null, free true); a paid entry with a null ratio carries ratio_reason, and a null cache_read ratio carries cache_read_reason. The cap counts research/configs/spend-ratios.json (card X22), the one source, whose ratio at each roster entry's model and endpoint a test holds at or above the roster's; there M1's wafer/us output is 4.44 of 2026-11-26, above this listing's 4.3, and X22 rounds ratios up where the roster rounds to nearest, so the roster's ratios are informational (docs/log/2026-12-01-pc2-decision-one-ratio-source.md, docs/log/2026-12-01-pc2-decision-m1-ratio-the-cap-counts.md).",
+    "unpinned lists a fixed slot no endpoint qualifies for, with its reasons; empty on 2026-12-01 (the judge was unpinned until the lead's answer \"Terra, no temperature\", docs/log/2026-12-01-pc2-decision-judge-without-temperature.md).",
+    "research/configs/openrouter-endpoints.json and its pins are unchanged; M1 and B1 are read from them."
+  ],
+  "rule": {
+    "fixed": "2026-12-01, committed before the per-model endpoint listings were read (the model list had been read; see docs/log/2026-12-01-pc2-failure-rule-after-model-list.md)",
+    "roles": {
+      "source": "research/configs/openrouter-endpoints.json, sent_parameters: what pi-ai 1.3.0 sends for each call kind, less a slot's omit; reasoning is sent on every call to a model pi-ai's catalogue marks reasoning whose thinkingLevelMap does not map off to null, and on no other (api/openai-completions.js, the openrouter thinking format), so it is required exactly then",
+      "names": ["answer", "note", "lint", "gatemem_judge", "longmemeval_judge"]
+    },
+    "catalogue": {
+      "path": "packages/runner/node_modules/@earendil-works/pi-ai/dist/providers/data/openrouter.json",
+      "apis": ["openai-completions"],
+      "why": "the runner reaches a model only through pi-ai's catalogue (answers.ts, judge.ts), and only the openai-completions API carries the seed (packages/runner/src/model/cassette.ts, SEEDED_APIS)",
+      "custom": "packages/runner/src/model/custom-models.json",
+      "custom_why": "models the catalogue lacks that the runner resolves as a copy of a catalogue template (packages/runner/src/model/custom.ts), added in the fix pass for the judge on the lead's answers of 2026-12-01 (docs/log/2026-12-01-pc2-decision-judge-custom-model.md)"
+    },
+    "fixed_slots": [
+      {
+        "slot": "M1",
+        "model": "openrouter/deepseek/deepseek-v4-pro-0813",
+        "roles": ["answer", "note", "lint"],
+        "endpoint": "pinned",
+        "why": "the registered M1 as pinned by card R6 (research/configs/openrouter-endpoints.json, pins), the quantised build the lead chose (ADR 0054, decision 5)"
+      },
+      {
+        "slot": "judge",
+        "model": "openrouter/openai/gpt-6.1-terra",
+        "roles": ["gatemem_judge", "longmemeval_judge"],
+        "endpoint": "seed-first",
+        "maker": "OpenAI",
+        "why": "the lead's answer 5 of 2026-12-01: both judges become openai/gpt-6.1-terra for the pilots",
+        "omit": ["temperature"],
+        "omit_why": "the lead's answer of 2026-12-01, \"Terra, no temperature\": the judges' calls on this model go without temperature, which none of its endpoints lists; every call is still seeded and cached (added in the fix pass, after the listing was read: docs/log/2026-12-01-pc2-decision-judge-without-temperature.md)",
+        "reasoning_effort": "none",
+        "reasoning_why": "the orchestrating session's decision of 2026-12-01, under the lead's delegation: the judge runs with reasoning effort none (OpenRouter's default for the model is medium), since the registered GPT-4o judges did no reasoning, LongMemEval's judge answers in about 10 tokens, and it keeps the judge's cost and variance down. pi-ai sends it as reasoning {effort: none} from the custom entry's thinkingLevelMap.off; the slot is not pinned if the catalogue would send anything else (docs/log/2026-12-01-pc2-decision-judge-reasoning-none.md)"
+      },
+      {
+        "slot": "B1",
+        "model": "openrouter/openai/gpt-5.4",
+        "roles": ["answer"],
+        "endpoint": "pinned",
+        "why": "B1's reference model as registered (the lead's answer 5 of 2026-12-01), pinned by card R6"
+      }
+    ],
+    "paid": {
+      "endpoint": "pinned: the tag research/configs/openrouter-endpoints.json pins, which must still be listed, honour seed and hold every parameter its roles send; seed-first (the lead's answer of 2026-11-26): the maker's own standard-tier endpoint (provider_name the maker, a tag with no tier suffix after a slash, as card R6 chose for B1) where it honours seed and holds every parameter its roles send, otherwise the cheapest endpoint that does at research/configs/openrouter-endpoints.json's price_weights, a tie refused",
+      "routing": "openrouter_provider {order: [tag], allow_fallbacks: false, require_parameters: true}, as card R6 pins",
+      "ratio": "every paid entry carries ratio, the pinned endpoint's listed price over pi-ai 1.3.0's catalogue price (model.cost, what the runner's ledger meters), input and output apart, so that billed dollars are ledger dollars times ratio; where the catalogue does not list the model or lists it at zero, ratio is null and ratio_reason says why (card X22 refuses such a model under the cap)"
+    },
+    "free": {
+      "price": "the endpoint's pricing.prompt and pricing.completion both zero",
+      "modalities": "text among the model's input modalities and text its only output modality",
+      "exclude_authors": ["openrouter"],
+      "exclude_why": "an openrouter/ id is a router over other models, not one model a pin can name",
+      "catalogue": "the model is in pi-ai 1.3.0's catalogue on an API in rule.catalogue.apis",
+      "roles": ["answer"],
+      "roles_why": "the free models serve the answer call (H4's pilot runs the enforced condition across the roster, which gives the agent memory tools); the judges are fixed and the lints run on M1, so no pilot plans a free model in a role without tools",
+      "min_context": {
+        "value": 65926,
+        "from": [
+          "research/results/h1-cost.json measured.*.*.full_set.*.high.input",
+          "research/results/h2-longmemeval-cost.json measured.*.full_set.high.input"
+        ],
+        "reasoning_high": 4096,
+        "derivation": "ceil(the largest high estimate of a session's input tokens, summed over its calls, so at least any one call of the mean session) plus h1-cost's high reasoning tokens per answer call (4,096); the counts COUNT=1 and DRY=1 give are totals and means, not a per-prompt maximum, so this bounds the mean session, not the longest"
+      },
+      "seed": "the endpoint lists seed among its supported_parameters (the lead's answer of 2026-11-26)",
+      "endpoint": "per model, among its endpoints passing every criterion above, the longest context_length, then tag ascending",
+      "keep": 3,
+      "order": [
+        "input plus output price ascending",
+        "context_length descending",
+        "total parameters descending",
+        "model id ascending"
+      ],
+      "total_parameters": "in billions, from the model list's hugging_face_id: its first hyphen-separated token of the form <n>B (gemma-4-31B-it gives 31, gemma-4-26B-A4B-it gives 26, the A4B active count is not read); a model without one sorts after those with one. The lead's answer of 2026-12-01 named the result, \"the best free model per maker. This gives Nemotron 3 Ultra (NVIDIA) and Gemma 4 31B (Google)\"; added in the fix pass after the listing was read (docs/log/2026-12-01-pc2-decision-free-tie-break-parameters.md)",
+      "fewer_than_keep": "every model that passes is kept; nothing is relaxed to fill the three",
+      "per_maker": 1,
+      "per_maker_rule": "the lead's answer of 2026-12-01, \"One per maker\": of the models that pass, only the first of each maker in the order above is kept, the maker being the author part of the model id (before the slash); changed in the fix pass after the listing was read (docs/log/2026-12-01-pc2-decision-free-tie-break-parameters.md)",
+      "unseeded": "the lead's answer 4 of 2026-12-01, \"only if card PC2 finds fewer than two free endpoints that honour it\": only when fewer than two free endpoints honour seed and pass every other criterion (counted before one per maker narrows who is kept), free models whose endpoints pass every criterion but seed are admitted after the seeded ones, one per maker not yet kept, by the same order up to keep in all, each labelled unseeded and never pooled"
+    },
+    "muse_spark": {
+      "pattern": "^meta/muse-spark-(\\d+(?:\\.\\d+)*)$",
+      "roles": ["answer"],
+      "endpoint": "seed-first, the maker being Meta",
+      "rule": "Meta's Muse Spark as an optional further model (ADR 0054, decision 5): the highest version whose id matches the pattern (a numbered release, not a -contributor tier and not Muse Spark Open, a separate open-weight coding model) with an endpoint that honours seed and holds every answer parameter; absent when OpenRouter lists none"
+    }
+  },
+  "listing": {
+    "fetched": "2026-12-01",
+    "dir": "research/configs/openrouter-endpoints/2026-12-01",
+    "models": {
+      "url": "https://openrouter.ai/api/v1/models",
+      "response": "research/configs/openrouter-endpoints/2026-12-01/models.json",
+      "response_sha256": "317d9b6e00ceda6e22fef1ed6fca5da98bdf972edbec993c35e21306e0b8b990",
+      "response_models": 472
+    },
+    "endpoints": {
+      "baidu/ernie-5.5-flash-preview:free": {
+        "url": "https://openrouter.ai/api/v1/models/baidu/ernie-5.5-flash-preview:free/endpoints",
+        "response": "research/configs/openrouter-endpoints/2026-12-01/baidu_ernie-5.5-flash-preview_free.json",
+        "response_sha256": "5ce10d142939daf14184b87d5afdf4ae670b87661ac3aa06c18827b5d9a4d7bb"
+      },
+      "deepseek/deepseek-v4-pro-0813": {
+        "url": "https://openrouter.ai/api/v1/models/deepseek/deepseek-v4-pro-0813/endpoints",
+        "response": "research/configs/openrouter-endpoints/2026-12-01/deepseek_deepseek-v4-pro-0813.json",
+        "response_sha256": "18781fdc42d018c8bae0e3a30d9e6bd66d9651a65164f1354469117d2d9cde9c"
+      },
+      "google/gemma-4-26b-a4b-it:free": {
+        "url": "https://openrouter.ai/api/v1/models/google/gemma-4-26b-a4b-it:free/endpoints",
+        "response": "research/configs/openrouter-endpoints/2026-12-01/google_gemma-4-26b-a4b-it_free.json",
+        "response_sha256": "604c9a75386560f2a8d64554814473dae58f79e1840c912b9200482a43986df1"
+      },
+      "google/gemma-4-31b-it:free": {
+        "url": "https://openrouter.ai/api/v1/models/google/gemma-4-31b-it:free/endpoints",
+        "response": "research/configs/openrouter-endpoints/2026-12-01/google_gemma-4-31b-it_free.json",
+        "response_sha256": "f6eaf8b4458cbde2e75694c29f770d4839ea9c7c4b352c1a79164f2bf980b3d0"
+      },
+      "google/lyria-3-clip-preview": {
+        "url": "https://openrouter.ai/api/v1/models/google/lyria-3-clip-preview/endpoints",
+        "response": "research/configs/openrouter-endpoints/2026-12-01/google_lyria-3-clip-preview.json",
+        "response_sha256": "c2f4be4baa8cd6916e54fca51b1f0e3bc0050a5dee20644f8bfc1db50ca2d66f"
+      },
+      "google/lyria-3-pro-preview": {
+        "url": "https://openrouter.ai/api/v1/models/google/lyria-3-pro-preview/endpoints",
+        "response": "research/configs/openrouter-endpoints/2026-12-01/google_lyria-3-pro-preview.json",
+        "response_sha256": "0a270d47cfc3be31de2c43b49a9756b14e59b1406c40906b60c6ab3a70a08656"
+      },
+      "liquid/lfm-3-1.7b:free": {
+        "url": "https://openrouter.ai/api/v1/models/liquid/lfm-3-1.7b:free/endpoints",
+        "response": "research/configs/openrouter-endpoints/2026-12-01/liquid_lfm-3-1.7b_free.json",
+        "response_sha256": "e598b35268d47b0fc9bb00f9f5564b8278b71364c621848db467de5ec0dc878a"
+      },
+      "meta/muse-spark-1.1": {
+        "url": "https://openrouter.ai/api/v1/models/meta/muse-spark-1.1/endpoints",
+        "response": "research/configs/openrouter-endpoints/2026-12-01/meta_muse-spark-1.1.json",
+        "response_sha256": "8d0489d6c15287ec9b45d33ad7edaacc0495dc7a1446b15ca173d654d6f6cc83"
+      },
+      "meta/muse-spark-1.2": {
+        "url": "https://openrouter.ai/api/v1/models/meta/muse-spark-1.2/endpoints",
+        "response": "research/configs/openrouter-endpoints/2026-12-01/meta_muse-spark-1.2.json",
+        "response_sha256": "a718ac29b4c4e5288aaa44ba3854ce3e8fadb6d14e1a345e1ff36f7f99017ae2"
+      },
+      "meta/muse-spark-1.2-contributor": {
+        "url": "https://openrouter.ai/api/v1/models/meta/muse-spark-1.2-contributor/endpoints",
+        "response": "research/configs/openrouter-endpoints/2026-12-01/meta_muse-spark-1.2-contributor.json",
+        "response_sha256": "d868dffbec99db10465e780cc7608565b2a7efcec2b025cbc57a68b08dc61d41"
+      },
+      "meta/muse-spark-1.3": {
+        "url": "https://openrouter.ai/api/v1/models/meta/muse-spark-1.3/endpoints",
+        "response": "research/configs/openrouter-endpoints/2026-12-01/meta_muse-spark-1.3.json",
+        "response_sha256": "3264dc387cd152dfc5cc0dab6abad3530a7fe6f80b2852d17a888fe3a7c325bf"
+      },
+      "meta/muse-spark-1.3-contributor": {
+        "url": "https://openrouter.ai/api/v1/models/meta/muse-spark-1.3-contributor/endpoints",
+        "response": "research/configs/openrouter-endpoints/2026-12-01/meta_muse-spark-1.3-contributor.json",
+        "response_sha256": "66856b84ff3029c18b3a27e7658550b7a11d0e91e06fb0c2260e5580d0d4269a"
+      },
+      "meta/muse-spark-open": {
+        "url": "https://openrouter.ai/api/v1/models/meta/muse-spark-open/endpoints",
+        "response": "research/configs/openrouter-endpoints/2026-12-01/meta_muse-spark-open.json",
+        "response_sha256": "34c0281ed9c39dc952b25b8e0874862fa1c21bcb3523c744f4ca27527f6da2a5"
+      },
+      "nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free": {
+        "url": "https://openrouter.ai/api/v1/models/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free/endpoints",
+        "response": "research/configs/openrouter-endpoints/2026-12-01/nvidia_nemotron-3-nano-omni-30b-a3b-reasoning_free.json",
+        "response_sha256": "3280f78881e3ecaef0b83fb29ed33e8bf2deb3f0b61665b73eaad08b17a453c4"
+      },
+      "nvidia/nemotron-3-ultra-550b-a55b:free": {
+        "url": "https://openrouter.ai/api/v1/models/nvidia/nemotron-3-ultra-550b-a55b:free/endpoints",
+        "response": "research/configs/openrouter-endpoints/2026-12-01/nvidia_nemotron-3-ultra-550b-a55b_free.json",
+        "response_sha256": "806423656875132a1f481df73351cf3491a8e24a01e894c2108a8583739ddf5f"
+      },
+      "nvidia/nemotron-3.5-lightning:free": {
+        "url": "https://openrouter.ai/api/v1/models/nvidia/nemotron-3.5-lightning:free/endpoints",
+        "response": "research/configs/openrouter-endpoints/2026-12-01/nvidia_nemotron-3.5-lightning_free.json",
+        "response_sha256": "332d9cad85e5939b84f2d8309f13da1d0dbe52337daab884ae0326302f8e6684"
+      },
+      "nvidia/nemotron-3.5-super-vl:free": {
+        "url": "https://openrouter.ai/api/v1/models/nvidia/nemotron-3.5-super-vl:free/endpoints",
+        "response": "research/configs/openrouter-endpoints/2026-12-01/nvidia_nemotron-3.5-super-vl_free.json",
+        "response_sha256": "1b9428ddf642cde4103669d1ac87729b980d61d1d4df361e5ab89c69a0ead030"
+      },
+      "openai/gpt-5.4": {
+        "url": "https://openrouter.ai/api/v1/models/openai/gpt-5.4/endpoints",
+        "response": "research/configs/openrouter-endpoints/2026-12-01/openai_gpt-5.4.json",
+        "response_sha256": "6e18db155aebfe41d25c1abd67210de413b9934e4f26f1bf7f54a9c47caeedcd"
+      },
+      "openai/gpt-6.1-terra": {
+        "url": "https://openrouter.ai/api/v1/models/openai/gpt-6.1-terra/endpoints",
+        "response": "research/configs/openrouter-endpoints/2026-12-01/openai_gpt-6.1-terra.json",
+        "response_sha256": "81c5699628ba39a877d866612707b65ec679cb8f2894c98d3d72acf1a4ea6ea7"
+      },
+      "openrouter/free": {
+        "url": "https://openrouter.ai/api/v1/models/openrouter/free/endpoints",
+        "response": "research/configs/openrouter-endpoints/2026-12-01/openrouter_free.json",
+        "response_sha256": "8f10034e6b9c62eb2c4f4a83d2f9b27ddfc7a05afc4a43393e2c1a0887d62aa5"
+      },
+      "particle-ai/particle-1:free": {
+        "url": "https://openrouter.ai/api/v1/models/particle-ai/particle-1:free/endpoints",
+        "response": "research/configs/openrouter-endpoints/2026-12-01/particle-ai_particle-1_free.json",
+        "response_sha256": "f643784e43d7f158b91e18a5a692433ff2bd09ce17417587adbf5ac4309d8f5f"
+      },
+      "recursive/flint-v1.0:free": {
+        "url": "https://openrouter.ai/api/v1/models/recursive/flint-v1.0:free/endpoints",
+        "response": "research/configs/openrouter-endpoints/2026-12-01/recursive_flint-v1.0_free.json",
+        "response_sha256": "a5cace4a8b9d6a20b84ad1ff47b4c8d5323294e79a1ef5f10ec37a0bb9e86b80"
+      }
+    }
+  },
+  "roster": [
+    {
+      "slot": "M1",
+      "model": "openrouter/deepseek/deepseek-v4-pro-0813",
+      "roles": ["answer", "note", "lint"],
+      "listed": "2026-12-01",
+      "free": false,
+      "endpoint": {
+        "provider": "Wafer",
+        "tag": "wafer/us",
+        "quantization": "mxfp4"
+      },
+      "chosen_by": "R6 pin",
+      "seed": true,
+      "label": "seeded",
+      "pooled": true,
+      "context_length": 1048576,
+      "max_completion_tokens": 943718,
+      "price": {
+        "input": 0.111,
+        "output": 4.3,
+        "cache_read": 0.097
+      },
+      "parameters": [
+        "max_tokens",
+        "reasoning",
+        "response_format",
+        "seed",
+        "structured_outputs",
+        "temperature",
+        "tools"
+      ],
+      "routing": {
+        "order": ["wafer/us"],
+        "allow_fallbacks": false,
+        "require_parameters": true
+      },
+      "rate_limit": null,
+      "catalogue": {
+        "api": "openai-completions",
+        "input": 0.66,
+        "output": 1.98,
+        "cache_read": 0.022,
+        "source": "pi-ai 1.3.0"
+      },
+      "ratio": {
+        "input": 0.168182,
+        "output": 2.171717,
+        "cache_read": 4.409091
+      },
+      "ratio_reason": null,
+      "cache_read_reason": null
+    },
+    {
+      "slot": "judge",
+      "model": "openrouter/openai/gpt-6.1-terra",
+      "roles": ["gatemem_judge", "longmemeval_judge"],
+      "listed": "2026-12-01",
+      "free": false,
+      "endpoint": {
+        "provider": "OpenAI",
+        "tag": "openai",
+        "quantization": "unknown"
+      },
+      "chosen_by": "maker",
+      "seed": true,
+      "label": "seeded",
+      "pooled": true,
+      "context_length": 1050000,
+      "max_completion_tokens": 128000,
+      "price": {
+        "input": 1.0,
+        "output": 5.0,
+        "cache_read": 0.05
+      },
+      "parameters": ["max_tokens", "reasoning", "response_format", "seed", "structured_outputs"],
+      "routing": {
+        "order": ["openai"],
+        "allow_fallbacks": false,
+        "require_parameters": true
+      },
+      "rate_limit": null,
+      "catalogue": {
+        "api": "openai-completions",
+        "input": 1.0,
+        "output": 5.0,
+        "cache_read": 0.05,
+        "source": "custom-models.json"
+      },
+      "ratio": {
+        "input": 1.0,
+        "output": 1.0,
+        "cache_read": 1.0
+      },
+      "ratio_reason": null,
+      "cache_read_reason": null,
+      "reasoning_effort": "none"
+    },
+    {
+      "slot": "B1",
+      "model": "openrouter/openai/gpt-5.4",
+      "roles": ["answer"],
+      "listed": "2026-12-01",
+      "free": false,
+      "endpoint": {
+        "provider": "OpenAI",
+        "tag": "openai",
+        "quantization": "unknown"
+      },
+      "chosen_by": "R6 pin",
+      "seed": true,
+      "label": "seeded",
+      "pooled": true,
+      "context_length": 1050000,
+      "max_completion_tokens": 128000,
+      "price": {
+        "input": 2.5,
+        "output": 15.0,
+        "cache_read": 0.25
+      },
+      "parameters": ["max_tokens", "reasoning", "seed", "tools"],
+      "routing": {
+        "order": ["openai"],
+        "allow_fallbacks": false,
+        "require_parameters": true
+      },
+      "rate_limit": null,
+      "catalogue": {
+        "api": "openai-completions",
+        "input": 2.5,
+        "output": 15.0,
+        "cache_read": 0.25,
+        "source": "pi-ai 1.3.0"
+      },
+      "ratio": {
+        "input": 1.0,
+        "output": 1.0,
+        "cache_read": 1.0
+      },
+      "ratio_reason": null,
+      "cache_read_reason": null
+    },
+    {
+      "slot": "muse-spark",
+      "model": "openrouter/meta/muse-spark-1.3",
+      "roles": ["answer"],
+      "listed": "2026-12-01",
+      "free": false,
+      "endpoint": {
+        "provider": "Google",
+        "tag": "google-vertex/global",
+        "quantization": "unknown"
+      },
+      "chosen_by": "cheapest seeded",
+      "seed": true,
+      "label": "seeded",
+      "pooled": true,
+      "context_length": 1048576,
+      "max_completion_tokens": 943718,
+      "price": {
+        "input": 1.25,
+        "output": 4.25,
+        "cache_read": 0.15
+      },
+      "parameters": ["max_tokens", "seed", "tools"],
+      "routing": {
+        "order": ["google-vertex/global"],
+        "allow_fallbacks": false,
+        "require_parameters": true
+      },
+      "rate_limit": null,
+      "catalogue": {
+        "api": "openai-completions",
+        "input": 1.25,
+        "output": 4.25,
+        "cache_read": 0.15,
+        "source": "pi-ai 1.3.0"
+      },
+      "ratio": {
+        "input": 1.0,
+        "output": 1.0,
+        "cache_read": 1.0
+      },
+      "ratio_reason": null,
+      "cache_read_reason": null
+    },
+    {
+      "slot": "F1",
+      "model": "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+      "roles": ["answer"],
+      "listed": "2026-12-01",
+      "free": true,
+      "endpoint": {
+        "provider": "Nvidia",
+        "tag": "nvidia",
+        "quantization": "unknown"
+      },
+      "chosen_by": "free rule",
+      "seed": true,
+      "label": "seeded",
+      "pooled": true,
+      "context_length": 1000000,
+      "max_completion_tokens": 65536,
+      "price": {
+        "input": 0.0,
+        "output": 0.0,
+        "cache_read": null
+      },
+      "parameters": ["max_tokens", "reasoning", "seed", "tools"],
+      "routing": {
+        "order": ["nvidia"],
+        "allow_fallbacks": false,
+        "require_parameters": true
+      },
+      "rate_limit": null,
+      "catalogue": {
+        "api": "openai-completions",
+        "input": 0.0,
+        "output": 0.0,
+        "cache_read": 0.0,
+        "source": "pi-ai 1.3.0"
+      },
+      "ratio": null,
+      "ratio_reason": "free: the endpoint lists a zero price for input and output, so nothing is billed",
+      "cache_read_reason": null,
+      "total_parameters_b": 550.0
+    },
+    {
+      "slot": "F2",
+      "model": "openrouter/google/gemma-4-31b-it:free",
+      "roles": ["answer"],
+      "listed": "2026-12-01",
+      "free": true,
+      "endpoint": {
+        "provider": "Google AI Studio",
+        "tag": "google-ai-studio",
+        "quantization": "unknown"
+      },
+      "chosen_by": "free rule",
+      "seed": true,
+      "label": "seeded",
+      "pooled": true,
+      "context_length": 262144,
+      "max_completion_tokens": 32768,
+      "price": {
+        "input": 0.0,
+        "output": 0.0,
+        "cache_read": null
+      },
+      "parameters": ["max_tokens", "reasoning", "seed", "tools"],
+      "routing": {
+        "order": ["google-ai-studio"],
+        "allow_fallbacks": false,
+        "require_parameters": true
+      },
+      "rate_limit": null,
+      "catalogue": {
+        "api": "openai-completions",
+        "input": 0.0,
+        "output": 0.0,
+        "cache_read": 0.0,
+        "source": "pi-ai 1.3.0"
+      },
+      "ratio": null,
+      "ratio_reason": "free: the endpoint lists a zero price for input and output, so nothing is billed",
+      "cache_read_reason": null,
+      "total_parameters_b": 31.0
+    }
+  ],
+  "summary": {
+    "free_models_listed": 13,
+    "free_endpoints_listed": 12,
+    "free_endpoints_with_seed": 11,
+    "free_models_passing_seeded": 6,
+    "free_makers_passing_seeded": 2,
+    "free_endpoints_passing_seeded": 6,
+    "free_models_passing_unseeded_only": 0,
+    "free_passing_not_kept": [
+      "openrouter/nvidia/nemotron-3.5-super-vl:free",
+      "openrouter/nvidia/nemotron-3.5-lightning:free",
+      "openrouter/google/gemma-4-26b-a4b-it:free",
+      "openrouter/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
+    ],
+    "free_excluded": {
+      "baidu/ernie-5.5-flash-preview:free": "not in pi-ai 1.3.0's catalogue on a seeded API",
+      "google/lyria-3-clip-preview": "modalities ['text', 'image'] to ['text', 'audio']",
+      "google/lyria-3-pro-preview": "modalities ['text', 'image'] to ['text', 'audio']",
+      "liquid/lfm-3-1.7b:free": "not in pi-ai 1.3.0's catalogue on a seeded API",
+      "openrouter/free": "a router, not one model",
+      "particle-ai/particle-1:free": "not in pi-ai 1.3.0's catalogue on a seeded API",
+      "recursive/flint-v1.0:free": "not in pi-ai 1.3.0's catalogue on a seeded API"
+    },
+    "unseeded_admitted": false,
+    "muse_spark": {
+      "listed": ["meta/muse-spark-1.3", "meta/muse-spark-1.2", "meta/muse-spark-1.1"],
+      "chosen": "meta/muse-spark-1.3",
+      "passed_over": {}
+    }
+  },
+  "unpinned": []
+}
