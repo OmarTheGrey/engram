@@ -759,6 +759,18 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(C.ApprovalsResponse.parse(after.data).requests[0]?.state).toBe("denied");
   });
 
+  it("refuse: a pin to a version other than the item's is refused as stale, and nothing is retired (review finding E8.8-2)", async () => {
+    const { client, workspace, item } = await heldWorkspace();
+    const { data } = await client.POST("/api/v1/approvals/refuse", {
+      body: { actor: ada, item_id: item, reason: "not ours to keep", reviewed_version: 2 },
+    });
+    expect(C.GateResponse.parse(data).event).toMatchObject({
+      decision: "deny",
+      policy_id: "engram/approval/stale",
+    });
+    expect(workspace.plane.events().filter((e) => e.decision === "allow")).toHaveLength(1);
+  });
+
   it("refuse: an empty reason is 400 with no event", async () => {
     const { client, workspace, item } = await heldWorkspace();
     const logged = workspace.plane.events().length;

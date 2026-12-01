@@ -142,6 +142,19 @@ describe("engram review", () => {
     expect(own.code).toBe(1);
   });
 
+  it("reject: a pin to another version is refused as stale, exit 1, nothing retired (review finding E8.8-2)", async () => {
+    const { db, ws, as, write } = await setup();
+    await write(OTHER);
+    const stale = await cli([
+      ...["review", "reject", OTHER, "--note", "not ours", "--reviewed-version", "2"],
+      ...ws,
+      ...as("ada", "role:lead"),
+    ]);
+    expect(stale.code).toBe(1);
+    expect(stale.out).toContain("policy engram/approval/stale");
+    expect(logEvents(db).filter((e) => e.op === "retire" && e.decision === "allow")).toEqual([]);
+  });
+
   it("refuses bad usage with exit 2 before anything runs", async () => {
     const { ws, as } = await setup();
     const cases = [

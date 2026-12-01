@@ -63,6 +63,57 @@ describe("the approval queue's workspace", () => {
   });
 });
 
+describe("the pin to the version the queue showed (review finding E8.8-1)", () => {
+  it("an approval or a refusal of a request whose item was rewritten since is refused as stale", async () => {
+    const { client, viewer, workload, workspace } = await approvalsWorkspace();
+    const [, first, second] = (await fetchApprovals(client, viewer)).requests;
+    const omar = workload.actors.omar as Actor;
+    // omar rewrites both after ada listed them: version 2 of each, a new request each.
+    for (const itemId of [FIRST, SECOND]) {
+      const { data } = await client.POST("/api/v1/items", {
+        body: {
+          actor: omar,
+          item: {
+            id: itemId,
+            class: "semantic",
+            scope: "team:platform",
+            owner: omar.id,
+            content: `Rewritten ${itemId.slice(-1)}.`,
+            provenance: {
+              kind: "user",
+              ref: "test",
+              hash: `sha256:${"0".repeat(64)}`,
+              actor: omar.id,
+            },
+            confidence: 0.9,
+            valid_from: "2026-11-01T00:00:00.000Z",
+            valid_to: null,
+            ttl: null,
+            grants: [],
+            version: 2,
+            lineage: [],
+            status: "candidate",
+            store_ref: null,
+            schema_version: 1,
+          },
+        },
+      });
+      expect(data?.item?.version).toBe(2);
+    }
+    const before = workspace.plane.events().length;
+    const approved = await approveRequest(client, viewer, first as never);
+    const refused = await refuseRequest(client, viewer, second as never, "not ours to keep");
+    for (const r of [approved, refused])
+      expect(r.event).toMatchObject({ decision: "deny", policy_id: "engram/approval/stale" });
+    expect(
+      workspace.plane
+        .events()
+        .slice(before)
+        .map((e) => e.decision),
+    ).toEqual(["deny", "deny"]);
+  });
+});
+
 describe("the inspector's credential", () => {
   it("is taken from #key= and the address keeps what followed it, or #/", () => {
     expect(keyFromHash("#key=ek_abc")).toEqual({ key: "ek_abc", rest: "#/" });
