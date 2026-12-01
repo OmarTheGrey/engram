@@ -12,10 +12,10 @@ evidence:
 supersedes: none
 ---
 
-**What.** While the default spend root was being added, one spawned test run wrote a ledger into the real `<home>/.engram/spend`: a pinned M1 live run of B3, with no provider key, recorded one failed call at 0 billed dollars. I found it with `make spend` and removed that file and the folder it had made; nothing else under the home was touched.
+**What.** While the default spend root was being added, a spawned test run wrote a ledger into the real `<home>/.engram/spend`: a pinned M1 live run of B3, with no provider key, recorded one failed call at 0 billed dollars. `make spend` showed it; I removed that file and the folder it made, and touched nothing else under the home.
 
-**Why.** The file appeared five seconds after the new `run.ts` was saved and before the test file was changed. The old test "a cap without a spend root refuses" then started a capped live run whose environment did not set HOME, so the new default root was the real one and the run went on to a session. I did not run that test then; another process ran this worktree's tests while the edit was half made.
+**Why.** It appeared five seconds after the new `run.ts` was saved, before the tests were changed: the old test "a cap without a spend root refuses" started a capped live run with no HOME override, so the default root was the real one. Another process ran this worktree's tests mid-edit; I had not run them then.
 
 **Result.** Every spawned run now gets a temporary HOME and USERPROFILE.
 
-**Consequence.** Change a default that writes outside the repository and the tests that reach it in one edit.
+**Consequence.** A default that writes outside the repository changes in one edit with the tests that reach it.
