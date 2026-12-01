@@ -349,7 +349,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Evidence.**
   - `research/results/h1-pilot-design.json` (MANIFEST row, status cost estimate; shown on scripted models). Card PC3: the pilots' sizes and costs read the session shapes the scripted cassettes measured (through the cost rows) and the roster's prices; the drawn item ids are a seeded rule, not a measurement.
 - **Claimed in.** `docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md`, `docs/tasks/PC3.md`.
-- **Limits.** H5's pilot is conditional on card H5P and does not fit its share at the high estimate; a real model may read and write more per session than the estimate's high bound.
+- **Limits.** H5's pilot is funded from H1's share (the lead's answer of 2026-12-01) but stays conditional on card H5P and its harness card; a real model may read and write more per session than the estimate's high bound.
 
 ### `h1-pipeline`: H1's pipeline runs end to end: GateMem and MEM-INV-Bench sessions under conditions C2 to C5, judged, and written into H1's table.
 

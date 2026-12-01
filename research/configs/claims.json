@@ -721,7 +721,7 @@
         "docs/tasks/PC3.md"
       ],
       "wording": "Estimated with no live call: the drawn items are committed, and the cost is an estimate from scripted session shapes and the roster's prices, not a bill; the runner's cap, not this estimate, bounds the spend.",
-      "limits": "H5's pilot is conditional on card H5P and does not fit its share at the high estimate; a real model may read and write more per session than the estimate's high bound."
+      "limits": "H5's pilot is funded from H1's share (the lead's answer of 2026-12-01) but stays conditional on card H5P and its harness card; a real model may read and write more per session than the estimate's high bound."
     },
     {
       "id": "power",

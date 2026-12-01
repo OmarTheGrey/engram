@@ -1000,7 +1000,7 @@
       "status": "cost estimate",
       "prereg": "## Models",
       "question": "How large can each of the five pilots of ADR 0054 be under the 250-dollar ceiling, which items does each draw, and how wide an interval can each size give?",
-      "note": "Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is conditional on card H5P and is not affordable at its share (`docs/log/2026-12-01-pc3-measurement-pilot-design.md`).",
+      "note": "Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is funded from H1's share by the lead's answer of 2026-12-01 and stays conditional on card H5P (`docs/log/2026-12-01-pc3-measurement-pilot-design-h5-funded.md`).",
       "headline": [
         {
           "label": "all pilots, dollars, high",
@@ -1030,14 +1030,8 @@
           "label": "H4 GateMem items per model",
           "path": ["pilots", "H4", "items"]
         },
-        {
-          "label": "H5 planned",
-          "path": ["pilots", "H5", "planned"]
-        },
-        {
-          "label": "H5 minimum, dollars, high",
-          "path": ["pilots", "H5", "minimum_cost_high"]
-        }
+        { "label": "H5 airline test tasks", "path": ["pilots", "H5", "items"] },
+        { "label": "H5 dollars, high", "path": ["pilots", "H5", "cost", "high"] }
       ]
     },
     {
