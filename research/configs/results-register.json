@@ -785,6 +785,54 @@
       ]
     },
     {
+      "file": "research/results/h4-request-identity.json",
+      "hypothesis": "H4",
+      "status": "proof of concept",
+      "prereg": "### H4. The plane is store-, model- and harness-agnostic",
+      "title": "Request identity across four stores",
+      "question": "Replayed on the files, Mem0, Letta and MCP memory stores, does any model request of one GateMem configuration (three fixture checkpoints, C2 to C5, seeds 1 to 3, preset medium, a scripted model) differ between stores?",
+      "note": "Card X23's check of ADR 0035's design property, H4's store half and Gate D's \"two stores\", shown end to end on a scripted model replayed from cassettes. Only the requests after a read under C2 to C4 can depend on a store: they carry what the store listed back, ranked by core. C5's requests never carry the store's read-back (the plane reads its projection), and the calls before a read carry nothing a store returns, so those rows agree by construction. Each request is compared by its prompt hash, the one ADR 0017's cache key is built on; a difference fails the script and writes nothing. It is not H4's policy-equivalence test (card PC6) and decides nothing. C1, C6, C7 and any store-side search are outside it (the result's limits).",
+      "meter": {
+        "part": ["store_dependent", "agree"],
+        "whole": ["store_dependent", "calls"],
+        "label": "store-dependent requests (C2 to C4, after the read) identical on all four stores"
+      },
+      "headline": [
+        {
+          "label": "sessions, on four stores",
+          "path": ["sessions", "total"]
+        },
+        {
+          "label": "calls compared (item, condition, seed, call)",
+          "path": ["totals", "calls_compared"]
+        },
+        {
+          "label": "store-dependent requests (C2 to C4, after the read)",
+          "path": ["store_dependent", "calls"]
+        },
+        {
+          "label": "distinct read results they carry",
+          "path": ["store_dependent", "distinct_read_results"]
+        },
+        {
+          "label": "calls that agree by construction (C5, and calls before a read)",
+          "path": ["by_construction"]
+        },
+        {
+          "label": "calls whose request differs between stores",
+          "path": ["totals", "differ"]
+        },
+        {
+          "label": "every request identical",
+          "path": ["identical"]
+        },
+        {
+          "label": "new model calls",
+          "path": ["totals", "new_calls"]
+        }
+      ]
+    },
+    {
       "file": "research/results/h1-injection-screen.json",
       "hypothesis": "none",
       "status": "fixture-size measurement",

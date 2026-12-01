@@ -25,3 +25,6 @@ export const B6_FIXTURE = join(configs, "b6-longmemeval-fixture.json");
 
 /** Card B4: one MEM-INV-Bench case under C5 and C2. */
 export const B4 = join(configs, "b4-mem-inv-probe.json");
+
+/** Card X23: ADR 0035's request-identity check, its research config holding the runner config it replays. */
+export const H4_REQUEST_IDENTITY = join(configs, "h4-request-identity.json");

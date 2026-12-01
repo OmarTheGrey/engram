@@ -16,10 +16,10 @@ H1's live runs, the first that can decide a hypothesis, are scheduled for 1 to 8
 | cost estimate | 5 | dollars and calls estimated from token counts and prices; no model called |
 | power computation | 2 | a simulation of the registered test that sets or checks a sample size |
 | engineering check | 5 | a check of a component's behaviour or speed that decides no hypothesis |
-| proof of concept | 11 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
+| proof of concept | 12 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
 | pilot | 0 | a real model on a seeded subsample fixed before the run, reported as an estimate with its registered interval and its sample size; decides no hypothesis (ADR 0054, decision 4) |
 
-37 results in all, one per MANIFEST row.
+38 results in all, one per MANIFEST row.
 
 ## What each hypothesis still needs
 
@@ -379,6 +379,26 @@ Recorded by [`docs/log/2026-11-03-pr4a-measurement-h4-power.md`](../log/2026-11-
 | H4's registered size at margin 0.05, level at k = 4, Holm threshold 0.0125 | 0.012202 | `sizes[items=761, margin=0.05].levels.4.composite_sup` |
 
 Recorded by [`docs/log/2026-11-03-pr4a-measurement-h4-holm-levels.md`](../log/2026-11-03-pr4a-measurement-h4-holm-levels.md).
+
+### `research/results/h4-request-identity.json`
+
+- **Question.** Replayed on the files, Mem0, Letta and MCP memory stores, does any model request of one GateMem configuration (three fixture checkpoints, C2 to C5, seeds 1 to 3, preset medium, a scripted model) differ between stores?
+- **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
+- **Serves.** H4; pre-registration section "H4. The plane is store-, model- and harness-agnostic". Card X23's check of ADR 0035's design property, H4's store half and Gate D's "two stores", shown end to end on a scripted model replayed from cassettes. Only the requests after a read under C2 to C4 can depend on a store: they carry what the store listed back, ranked by core. C5's requests never carry the store's read-back (the plane reads its projection), and the calls before a read carry nothing a store returns, so those rows agree by construction. Each request is compared by its prompt hash, the one ADR 0017's cache key is built on; a difference fails the script and writes nothing. It is not H4's policy-equivalence test (card PC6) and decides nothing. C1, C6, C7 and any store-side search are outside it (the result's limits).
+- **Made by.** `research/scripts/h4_request_identity.py` from `research/configs/h4-request-identity.json`, MANIFEST commit `4068eda2`, sha256 `1b7335c18359cca79e84bb9539df737119f8f18703006a953b1a9644a057aa5b`.
+
+| value | reads | key path |
+|---|---|---|
+| sessions, on four stores | 144 | `sessions.total` |
+| calls compared (item, condition, seed, call) | 108 | `totals.calls_compared` |
+| store-dependent requests (C2 to C4, after the read) | 27 | `store_dependent.calls` |
+| distinct read results they carry | 6 | `store_dependent.distinct_read_results` |
+| calls that agree by construction (C5, and calls before a read) | 81 | `by_construction` |
+| calls whose request differs between stores | 0 | `totals.differ` |
+| every request identical | true | `identical` |
+| new model calls | 0 | `totals.new_calls` |
+
+Recorded by [`docs/log/2026-12-01-x23-measurement-request-identity-scripted.md`](../log/2026-12-01-x23-measurement-request-identity-scripted.md).
 
 ## Not tied to one hypothesis
 
