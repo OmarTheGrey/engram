@@ -499,6 +499,15 @@ describe("scrubEpisode: the word-based name rule keeps D1's coverage (card E2.16
     expect(JSON.stringify(out.episode)).not.toMatch(/shorttok|abc123/);
   });
 
+  test("a stem split by case loses its value, as an argument and in text (finding N1)", () => {
+    const names = ["passWord", "PassWd", "APIKEYvalue", "KEYid", "TOKENid", "SECRETvalue"];
+    const e = episode({
+      steps: [fn({ arguments: Object.fromEntries(names.map((n, i) => [n, `abc9${i}xyz`])) })],
+    });
+    expect(JSON.stringify(scrubEpisode(e).episode)).not.toMatch(/abc9\dxyz/);
+    for (const n of names) expect(scrubText(`${n}=abc98xyz run`), n).not.toContain("abc98xyz");
+  });
+
   test("a count of tokens keeps its value", () => {
     const e = episode({
       steps: [fn({ arguments: { max_tokens: 100, prompt_tokens: 7, keyword: "fast" } })],

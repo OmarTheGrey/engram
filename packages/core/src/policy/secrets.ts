@@ -679,29 +679,25 @@ const GITLEAKS: GuardRule[] = GITLEAKS_RULES.map((r) => {
  * the order it applies them; its output for every existing test and fixture
  * is unchanged by the move into this table (card E2.9).
  */
-// The name rule (card E2.16, as its review left it, finding E2.16-1). Before
-// the card, a name holding KEY, TOKEN, SECRET, PASSWORD, PASSWD, PWD, AUTH or
-// CREDENTIAL anywhere, in any case, was a secret's (SECRET_NAME below, kept as
-// the candidates), so `max_tokens=100`, `keyword=x`, `MONKEY=y` and
-// `AUTHOR=z` lost their values in a bypass reason, and the recorder's scrub
-// (distill/scrub.ts, through isSecretName) took them as secret argument names.
-// Now a candidate is a secret's unless every stem it holds sits in a word that
-// is a known over-match: the rule drops named over-matches, never a secret
-// name the substring rule took, since a missed secret costs more than a kept
-// count. A name is cut into words at `_`, `-`, `.`, a digit, a change from
-// lower to upper case and the end of an upper-case run before a capitalised
-// word of two lower-case letters or more (`APIKey`, not `KEYs`). In each word,
-// - `authorization` is always a secret's;
-// - the words of NOT_SECRET (`keyword`, `monkey`, `hotkey`, `author`,
-//   `authent...`, `tokeniz...`) are taken out;
-// - `tokens` is taken out when the name says it is a count: the rest of its
-//   own word (`MAXTOKENS`) or another word of the name is one of COUNT_WORDS
-//   (`max_tokens`, `prompt_tokens`, `tokens_used`);
-// and the word is a secret's if a stem (STEMS) is left in it. Over-matches
-// that stay, on purpose: `token_count`, `keystore`, `PWD` (a shell's working
-// directory) and `primary_key` still lose their values. A name in mixed case
-// within one word (`tOKEN`) is cut where its case changes, and can lose its
-// stem: no tool writes names so.
+// The name rule (card E2.16, as its review and verification left it,
+// findings E2.16-1 and N1). Before the card, a name holding KEY, TOKEN,
+// SECRET, PASSWORD, PASSWD, PWD, AUTH or CREDENTIAL anywhere, in any case,
+// was a secret's (SECRET_NAME below, kept as the candidates), so
+// `max_tokens=100`, `keyword=x`, `MONKEY=y` and `AUTHOR=z` lost their values
+// in a bypass reason, and the recorder's scrub (distill/scrub.ts, through
+// isSecretName) took them as secret argument names. Now the stems are looked
+// for as before, in the whole name lower-cased, so a stem split by case
+// (`passWord`, `KEYid`, `tOKEN`) is found; an occurrence is passed over only
+// when it lies inside a known non-secret word (NOT_SECRET: `keyword`,
+// `monkey`, `hotkey`, `author`, `authent...`, `tokeniz...`) or is a `tokens`
+// the name says is a count: the letters right before it (`MAXTOKENS`) or
+// another word of the name (`max_tokens`, `prompt_tokens`, `tokens_used`)
+// is one of COUNT_WORDS. `authorization` is always a secret's. So the rule
+// drops these named over-matches and nothing else the substring rule took,
+// since a missed secret costs more than a kept count. Over-matches that
+// stay, on purpose: `token_count`, `keystore`, `PWD` (a shell's working
+// directory) and `primary_key` still lose their values. A name's words
+// (nameWords) serve only to find its count words.
 
 /** What the rule before card E2.16 looked for, lower-cased. */
 const STEMS = [
@@ -758,27 +754,23 @@ export function nameWords(name: string): string[] {
     .filter((w) => w !== "");
 }
 
-/** Whether one word of `words` makes the name a secret's. */
-function secretWord(word: string, words: readonly string[]): boolean {
-  if (word.includes("authorization")) return true;
-  let rest = word;
-  if (rest.endsWith("tokens")) {
-    const stem = rest.slice(0, -"tokens".length);
-    const counted = COUNT_WORDS.has(stem) || words.some((w) => w !== word && COUNT_WORDS.has(w));
-    if (counted) rest = stem;
-  }
-  for (const over of NOT_SECRET) rest = rest.replaceAll(over, " ");
-  return STEMS.some((s) => rest.includes(s));
-}
-
 /**
- * Whether a name says it holds a secret, by its words (card E2.16): the
- * redactor's first entry asks it of every name SECRET_NAME finds, and so does
- * plane/bypass.ts's isSecretName.
+ * Whether a name says it holds a secret (card E2.16): a stem in the name,
+ * lower-cased, outside every known non-secret word and every counted
+ * `tokens`. The redactor's first entry asks it of every name SECRET_NAME
+ * finds, and so does plane/bypass.ts's isSecretName.
  */
 export function isSecretWordName(name: string): boolean {
+  let rest = name.toLowerCase();
+  if (rest.includes("authorization")) return true;
   const words = nameWords(name);
-  return words.some((w) => secretWord(w, words));
+  const countWord = words.some((w) => COUNT_WORDS.has(w));
+  // A counted `tokens`: the letters right before it, or another word, a count.
+  rest = rest.replace(/([a-z]*)tokens/g, (match, before: string) =>
+    countWord || COUNT_WORDS.has(before) ? `${before}      ` : match,
+  );
+  for (const over of NOT_SECRET) rest = rest.replaceAll(over, " ".repeat(over.length));
+  return STEMS.some((stem) => rest.includes(stem));
 }
 
 /**

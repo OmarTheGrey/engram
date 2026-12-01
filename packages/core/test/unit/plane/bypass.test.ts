@@ -305,6 +305,44 @@ describe("redactSecrets and isSecretName: the table on its own (card D1)", () =>
     expect(missed).toEqual([]);
   });
 
+  // Verification of the fix pass (finding N1): a stem split by a case change
+  // (`passWord`, `KEYid`) is a secret's, as it was before card E2.16.
+  test("a stem split by case is still a secret's, in the bypass reason and as a name", () => {
+    const split = ["passWord", "PassWd", "APIKEYvalue", "KEYid", "TOKENid", "SECRETvalue"];
+    expect(split.filter((n) => !isSecretName(n))).toEqual([]);
+    for (const name of split)
+      expect(bypassAttempt(`${name}=abc12345 mem0 list`), name).toBe(
+        `${name}=<redacted> mem0 list`,
+      );
+  });
+
+  test("every case form of every stem the substring rule took is still taken (finding N1)", () => {
+    const before = new RegExp(`^${SECRET_NAME}$`, "i");
+    /** Every way of writing `word` with each letter in either case. */
+    const caseForms = (word: string): string[] =>
+      [...word].reduce<string[]>(
+        (forms, ch) => forms.flatMap((f) => [f + ch.toLowerCase(), f + ch.toUpperCase()]),
+        [""],
+      );
+    const stems = ["key", "token", "secret", "password", "passwd", "pwd", "auth", "credential"];
+    const heads = ["", "db_", "API", "my", "x2"];
+    const tails = ["", "value", "Id", "ID", "_file", "s"];
+    const missed: string[] = [];
+    let swept = 0;
+    for (const stem of stems)
+      for (const form of caseForms(stem))
+        for (const head of heads)
+          for (const tail of tails) {
+            const name = `${head}${form}${tail}`;
+            if (!before.test(name)) continue;
+            swept++;
+            if (!isSecretName(name) || !bypassAttempt(`${name}=v1 x`).includes("<redacted>"))
+              missed.push(name);
+          }
+    expect(swept).toBeGreaterThan(40_000);
+    expect(missed).toEqual([]);
+  });
+
   test("longTokens false leaves out only the rule for a run of 32 or more key characters", () => {
     const long = "mcp__a_very_long_server_name__and_a_long_tool_name";
     expect(redactSecrets(long)).toBe("<redacted>");
