@@ -182,6 +182,21 @@ export function judgeModel(config: LiveRunConfig): string | undefined {
 }
 
 /**
+ * The models a live run of `config` calls, each with the routing it is
+ * called with, for the spend cap (card X22): the answer model with
+ * `openrouter_provider.answer`, the judge with `openrouter_provider.judge`,
+ * so each is billed at its own pinned endpoint.
+ */
+export function spendModels(
+  config: LiveRunConfig,
+): { model: string | undefined; routing: OpenRouterRouting | undefined }[] {
+  return [
+    { model: config.model, routing: config.openrouter_provider?.answer },
+    { model: judgeModel(config), routing: config.openrouter_provider?.judge },
+  ];
+}
+
+/**
  * Refuses `model` when the config's answer pin names another model it was
  * chosen for (`openrouter_provider.answer_model`, card R6); absent, any model.
  */
