@@ -29,8 +29,8 @@ The experiment runner: every (item, condition, store, seed) of a config is one f
 | `src/induce.ts` | the `distill` benchmark's induction (card D2): recorded sessions in, Agent Workflow Memory's adapted prompt through the cached call, SKILL.md candidates out; the rule-based control on fixtures only (`research/configs/d2-induce-fixture.json`) |
 | `src/replay-validate.ts` | the replay validation of card D3: each held-out task run without and with a candidate over seeds 1 to 3, scored by the task's own check; the outcomes go to `Plane.promote`, which derives the admission record (`research/configs/d3-validate-fixture.json`) |
 | `src/session-fixtures.ts` | card D1's fifty synthetic fixture sessions from one seed, written into `fixtures/sessions/d1/` by `make fixtures` |
-| `src/stores.ts` | the stores a config may name: `fake`, `mem0` (in process, `infer: false`) and `letta`, each fresh and empty per session |
-| `src/research/` with `scripts/` | the TypeScript halves of research results: `h1-sessions.ts` (the H1 table's input), `check-runs.ts` (the pre-tag checks), `gatemem-reach.ts`, `mem-inv-admission.ts` and others |
+| `src/stores.ts` | the stores a config may name: `fake`, `mem0` (in process, `infer: false`), `letta`, `files` and `mcp-memory`, each fresh and empty per session; no registered config names `files` or `mcp-memory`, which card X23's request-identity check added |
+| `src/research/` with `scripts/` | the TypeScript halves of research results: `h1-sessions.ts` (the H1 table's input), `check-runs.ts` (the pre-tag checks), `gatemem-reach.ts`, `mem-inv-admission.ts`, `request-identity.ts` (ADR 0035's request-identity check, card X23: `research/results/h4-request-identity.json`) and others |
 
 ## Use
 
@@ -57,4 +57,4 @@ Every test runs on scripted models or committed cassettes; pi-ai's faux provider
 ## What is next
 
 - **Before the `prereg-v1` tag** (pre-tag condition 7 of the pre-registration): check the programme-wide spend cap in billed dollars before each session. Condition 3's refused answer call is built (card X20).
-- **Then:** H1's live runs from 1 December, during which nothing merges that changes code a registered config runs; condition C6 for H3; the files store in the runner for ADR 0035's request-identity check; drift retirement of admitted procedures (card D4); and Pi Durable behind its flag (card RN2).
+- **Then:** the pilots of ADR 0054, during which nothing merges that changes code a pilot config runs; condition C6 for H3; drift retirement of admitted procedures (card D4); and Pi Durable behind its flag (card RN2). ADR 0035's request-identity check is built (card X23): the files and MCP memory stores are in the runner, and `research/results/h4-request-identity.json` compares every request of one GateMem configuration across files, Mem0, Letta and the MCP memory file.

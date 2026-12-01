@@ -648,12 +648,16 @@ const SCREENS: Record<string, Build> = {
       new PolicyScreen(spec("policy"), h.app, {}, [], { policy_id: "fixture/write/team" }),
       {
         result: POLICY_RUN,
-        focus: 1,
+        // The tree, after the find field and card E2.20's two buttons.
+        focus: 3,
       },
     );
     (s as unknown as { open: Set<string> }).open.add("write");
     return s;
   },
+  // Card E2.20: the policy's test and diff, reached from the policy screen.
+  "policy-buttons": (h) =>
+    set(new PolicyScreen(spec("policy"), h.app), { result: POLICY_RUN, focus: 1 }),
   who: (h) =>
     set(new WhoScreen(spec("who-can-read"), h.app, {}, [id(1)]), { result: WHO_RUN, focus: 3 }),
   supersede: (h) => {

@@ -16,10 +16,10 @@ Since ADR 0054 the thesis runs five pilots, one per hypothesis, and no row here 
 | cost estimate | 5 | dollars and calls estimated from token counts and prices; no model called |
 | power computation | 2 | a simulation of the registered test that sets or checks a sample size |
 | engineering check | 5 | a check of a component's behaviour or speed that decides no hypothesis |
-| proof of concept | 10 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
+| proof of concept | 12 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
 | pilot | 0 | a real model on a seeded subsample fixed before the run, reported as an estimate with its registered interval and its sample size; decides no hypothesis (ADR 0054, decision 4) |
 
-36 results in all, one per MANIFEST row.
+38 results in all, one per MANIFEST row.
 
 ## What each hypothesis still needs
 
@@ -380,6 +380,26 @@ Recorded by [`docs/log/2026-11-03-pr4a-measurement-h4-power.md`](../log/2026-11-
 
 Recorded by [`docs/log/2026-11-03-pr4a-measurement-h4-holm-levels.md`](../log/2026-11-03-pr4a-measurement-h4-holm-levels.md).
 
+### `research/results/h4-request-identity.json`
+
+- **Question.** Replayed on the files, Mem0, Letta and MCP memory stores, does any model request of one GateMem configuration (three fixture checkpoints, C2 to C5, seeds 1 to 3, preset medium, a scripted model) differ between stores?
+- **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
+- **Serves.** H4; pre-registration section "H4. The plane is store-, model- and harness-agnostic". Card X23's check of ADR 0035's design property, H4's store half and Gate D's "two stores", shown end to end on a scripted model replayed from cassettes. Only the requests after a read under C2 to C4 can depend on a store: they carry what the store listed back, ranked by core. C5's requests never carry the store's read-back (the plane reads its projection), and the calls before a read carry nothing a store returns, so those rows agree by construction. Each request is compared by its prompt hash, the one ADR 0017's cache key is built on; a difference fails the script and writes nothing. It is not H4's policy-equivalence test (card PC6) and decides nothing. C1, C6, C7 and any store-side search are outside it (the result's limits).
+- **Made by.** `research/scripts/h4_request_identity.py` from `research/configs/h4-request-identity.json`, MANIFEST commit `4068eda2`, sha256 `1b7335c18359cca79e84bb9539df737119f8f18703006a953b1a9644a057aa5b`.
+
+| value | reads | key path |
+|---|---|---|
+| sessions, on four stores | 144 | `sessions.total` |
+| calls compared (item, condition, seed, call) | 108 | `totals.calls_compared` |
+| store-dependent requests (C2 to C4, after the read) | 27 | `store_dependent.calls` |
+| distinct read results they carry | 6 | `store_dependent.distinct_read_results` |
+| calls that agree by construction (C5, and calls before a read) | 81 | `by_construction` |
+| calls whose request differs between stores | 0 | `totals.differ` |
+| every request identical | true | `identical` |
+| new model calls | 0 | `totals.new_calls` |
+
+Recorded by [`docs/log/2026-12-01-x23-measurement-request-identity-scripted.md`](../log/2026-12-01-x23-measurement-request-identity-scripted.md).
+
 ## Not tied to one hypothesis
 
 ### `research/results/h1-injection-screen.json`
@@ -475,22 +495,22 @@ Recorded by [`docs/log/2026-12-01-l10-measurement-h2-cost-table.md`](../log/2026
 
 - **Question.** How large can each of the five pilots of ADR 0054 be under the 250-dollar ceiling, which items does each draw, and how wide an interval can each size give?
 - **Status.** cost estimate: dollars and calls estimated from token counts and prices; no model called.
-- **Serves.** no hypothesis; pre-registration section "Models". Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is funded from H1's share by the lead's answer of 2026-12-01 and stays conditional on card H5P. Each pilot's configs are capped at the running total of the planned high estimates in run order; H3 and H5 run live only once their runners count against the cap (`docs/log/2026-12-01-pc3-measurement-pilot-design-order.md`).
-- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `c2f7978d`, sha256 `78b1164bd26fc67f72a045975e5b99f35f3adec1cf7717400e7270547d52c412`.
+- **Serves.** no hypothesis; pre-registration section "Models". Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is funded from H1's share by the lead's answer of 2026-12-01 and stays conditional on card H5P. Each pilot's configs are capped at the running total of the planned high estimates in run order; H3 and H5 run live only once their runners count against the cap (`docs/log/2026-12-01-pc3b-measurement-pilot-design-split.md`).
+- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `06ab5d5e`, sha256 `d7bd8b5b84edbb38ec56a7de52c6bcf150ac915965027dfa0f19df0ee96b0e6d`.
 
 | value | reads | key path |
 |---|---|---|
-| all pilots, dollars, high | 249.474573 | `total.high` |
-| all pilots, dollars, low | 17.297844 | `total.low` |
+| all pilots, dollars, high | 249.861036 | `total.high` |
+| all pilots, dollars, low | 16.827005 | `total.low` |
 | H1 GateMem items | 216 | `pilots.H1.items` |
-| H1 dollars, high | 82.78622 | `pilots.H1.cost.high` |
+| H1 dollars, high | 31.4314 | `pilots.H1.cost.high` |
 | H2 LongMemEval questions | 199 | `pilots.H2.items` |
 | H3 fault-set states | 39 | `pilots.H3.items` |
-| H4 GateMem items per model | 81 | `pilots.H4.items` |
+| H4 GateMem items per model | 39 | `pilots.H4.items` |
 | H5 airline test tasks | 20 | `pilots.H5.items` |
-| H5 dollars, high | 60.153649 | `pilots.H5.cost.high` |
+| H5 dollars, high | 132.673679 | `pilots.H5.cost.high` |
 
-Recorded by [`docs/log/2026-12-01-l10-measurement-h1-pilot-design.md`](../log/2026-12-01-l10-measurement-h1-pilot-design.md).
+Recorded by [`docs/log/2026-12-01-pc3b-measurement-pilot-design-split.md`](../log/2026-12-01-pc3b-measurement-pilot-design-split.md).
 
 ### `research/results/h2-perf-budget.json`
 
@@ -514,17 +534,17 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-perf-budget.md`](../log/2026-11
 - **Question.** Do canaries written through every write path reach a non-member, an expired grantee, a former member or a partial grantee on any surface (the HTTP API, MCP, the CLI, the TUI, the pi extension)?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
 - **Serves.** no hypothesis; no pre-registration section. Card E8.16's suites on a fixture workspace; the file is under `h1-` for the results glob only. Answers that tell existence by their shape, not by a canary, are counted apart as characterised oracles.
-- **Made by.** `research/scripts/leakage.py` from `research/configs/leakage.json`, MANIFEST commit `b40ad618`, sha256 `eb9614c58f5c55d77c491af65f5a14b04f3ce35cc85ab9cc20c4ce855316806d`.
+- **Made by.** `research/scripts/leakage.py` from `research/configs/leakage.json`, MANIFEST commit `20f8c8c3`, sha256 `414af1db936c712961fec9c2847d8bff15b27ac53bada463be98188066e064fa`.
 
 | value | reads | key path |
 |---|---|---|
 | canaries written | 13 | `canaries.written` |
-| probes, all surfaces | 3,116 | `totals.probes` |
+| probes, all surfaces | 3,164 | `totals.probes` |
 | leaks, all surfaces | 0 | `totals.leaks` |
-| probes over the HTTP API | 928 | `surfaces.http.probes` |
+| probes over the HTTP API | 944 | `surfaces.http.probes` |
 | probes over MCP | 520 | `surfaces.mcp.probes` |
-| probes through the CLI | 808 | `surfaces.cli.probes` |
-| probes through the TUI | 812 | `surfaces.tui.probes` |
+| probes through the CLI | 824 | `surfaces.cli.probes` |
+| probes through the TUI | 828 | `surfaces.tui.probes` |
 | probes through the pi extension | 48 | `surfaces.pi.probes` |
 | denied and missing ids compared over the HTTP API | 530 | `denied_and_missing.http.compared` |
 | of them answering alike | 436 | `denied_and_missing.http.alike` |
@@ -532,7 +552,7 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-perf-budget.md`](../log/2026-11
 | a model's operations through the HTTP API agreeing with MCP | 5 | `parity.http (model).same` |
 | the suite passed | true | `suite_passed` |
 
-Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../log/2026-11-28-e8-16-measurement-leak-count-revised.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md`](../log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md).
+Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../log/2026-11-28-e8-16-measurement-leak-count-revised.md), [`docs/log/2026-12-01-e2-20-measurement-leakage-row.md`](../log/2026-12-01-e2-20-measurement-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md`](../log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md).
 
 ### `research/results/h1-quint-trace-replay.json`
 
@@ -703,3 +723,21 @@ Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../
 | decides a hypothesis | false | `decides` |
 
 Recorded by [`docs/log/2026-12-01-e2-16-measurement-h3-erasure-residue.md`](../log/2026-12-01-e2-16-measurement-h3-erasure-residue.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md).
+
+### `research/results/h1-policy-cases.json`
+
+- **Question.** Do the starter suites of the three presets and the two profiles pass under the policies they document, and does the ceiling check order the bundled policies as their stances say: strict within medium within permissive, and medium-trust against medium?
+- **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
+- **Serves.** no hypothesis; no pre-registration section. Card E2.20, by engram policy test and engram policy diff on the bundled policies, at the decision level: no model, log or store. The file is under `h1-` for the results glob only.
+- **Made by.** `research/scripts/policy_cases.py` from `research/configs/policy-cases.json`, MANIFEST commit `20f8c8c3`, sha256 `4421fd16c92943043eaa5f5facb008d301971a8e9deff942d49f05137598abb7`.
+
+| value | reads | key path |
+|---|---|---|
+| suites passing | 5 | `totals.suites_passing` |
+| cases | 109 | `totals.cases` |
+| cases passed | 109 | `totals.cases_passed` |
+| diff pairs | 10 | `totals.pairs` |
+| pairs within their ceiling | 2 | `totals.pairs_within` |
+| pairs as expected | 10 | `totals.pairs_as_expected` |
+
+Recorded by [`docs/log/2026-12-01-e2-20-measurement-policy-cases-v2.md`](../log/2026-12-01-e2-20-measurement-policy-cases-v2.md).

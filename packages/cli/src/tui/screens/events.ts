@@ -418,6 +418,12 @@ function treeRows(value: unknown, open: ReadonlySet<string>, path = "", depth = 
   return out;
 }
 
+/** The buttons of the policy screen that open another command's form (card E2.20): id, command, label. */
+const POLICY_ACTIONS = [
+  ["button:policy-test", "policy test", "Test cases"],
+  ["button:policy-diff", "policy diff", "Diff against a ceiling"],
+] as const;
+
 export class PolicyScreen extends RichScreen {
   readonly kind = "policy" as const;
   private readonly open = new Set<string>();
@@ -441,6 +447,8 @@ export class PolicyScreen extends RichScreen {
   stops(): Stop[] {
     return [
       { kind: "field", id: "find" },
+      // Card E2.20: the policy's test and diff, reached from here, since Home is full.
+      ...POLICY_ACTIONS.map(([id, , label]): Stop => ({ kind: "button", id, label })),
       { kind: "list", id: "tree" },
     ];
   }
@@ -518,6 +526,11 @@ export class PolicyScreen extends RichScreen {
       case "toggle":
       case "choose-next":
       case "choose-prev":
+        if (stop?.kind === "button" && (name === "accept" || name === "toggle")) {
+          const opens = POLICY_ACTIONS.find(([id]) => id === stop.id)?.[1];
+          if (opens !== undefined) ctx.openCommand(command(opens) as CommandSpec);
+          return true;
+        }
         if (stop?.kind !== "list") {
           if (name === "accept") this.focusOn("tree");
           return name === "accept";
@@ -557,6 +570,10 @@ export class PolicyScreen extends RichScreen {
       out.push(cut(` opened from a decision: policy id ${oneLine(this.from.policy_id)}`, width));
     out.push(
       cut(` ${on === "find" ? ">" : " "}Find [ ${find.render(24, on === "find")} ]`, width),
+      cut(
+        ` ${POLICY_ACTIONS.map(([id, , label]) => this.button(ctx, id, label)).join("  ")}   a suite of cases, or a candidate against a ceiling`,
+        width,
+      ),
       "",
     );
     const rows = this.rows();

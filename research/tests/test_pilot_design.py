@@ -14,8 +14,10 @@ names only roster models.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import random
+import re
 from collections import Counter
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -468,6 +470,37 @@ def test_the_caps_are_running_totals_in_run_order_rounded_up() -> None:
         pd.cumulative_caps({"H1": 1.0, "H2": 1.0}, ["H1"], 250.0)
 
 
+def test_the_pinned_split_refuses_a_copy_with_other_line_endings(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The pin is the file as its commit holds it; a checkout's CRLF copy is the same JSON
+    # but other bytes, and is refused, never accepted beside it.
+    lf = b'{\n  "train": ["0"],\n  "test": ["1"]\n}\n'
+    spec = {
+        "path": "split/split_tasks.json",
+        "url": "https://example.invalid/unused",
+        "sha256": hashlib.sha256(lf).hexdigest(),
+        "fetch": False,
+    }
+    monkeypatch.setattr(pd, "REPO", tmp_path)
+    target = tmp_path / "split" / "split_tasks.json"
+    target.parent.mkdir()
+    target.write_bytes(lf.replace(b"\n", b"\r\n"))
+    with pytest.raises(ValueError, match="sha256"):
+        pd.pinned_url_file(spec)
+    target.write_bytes(lf)
+    assert pd.pinned_url_file(spec) == target
+
+
+def test_the_tau2_split_is_pinned_as_its_commit_holds_it_apart_from_any_checkout() -> None:
+    spec = CONFIG["data"]["tau2-airline-split"]
+    # The git blob at fc0055dc, LF, what raw.githubusercontent.com serves; not a Windows
+    # checkout's CRLF copy (8249d7af...), which the first pin named.
+    assert spec["sha256"] == "b22ced4d9a9850ac9aea31c53bdcb6d6009058140bd9acc7db37c1d36222ba8b"
+    assert "fc0055dc4e0a316c3f83133267fbd6faaa770992" in spec["url"]
+    assert not spec["path"].startswith(".engram/upstream/tau2-bench/")
+
+
 def test_the_split_must_sum_to_the_ceiling() -> None:
     with pytest.raises(pd.DesignRefused, match="split"):
         pd.design({}, split={"H1": 100.0}, ceiling=250.0)
@@ -497,8 +530,9 @@ def members(path: str) -> list[dict[str, Any]]:
 
 def test_the_config_holds_the_ceiling_the_split_and_the_draw_seed() -> None:
     assert CONFIG["ceiling_usd"] == 250
-    assert CONFIG["split"] == {"H1": 125, "H2": 50, "H3": 25, "H4": 25, "H5": 25}
-    assert sum(CONFIG["split"].values()) == CONFIG["ceiling_usd"]
+    # ADR 0054's proposed split, H4's spare share moved to H1 (the lead's answer of 2026-12-01).
+    assert CONFIG["split"] == {"H1": 146.02, "H2": 50, "H3": 25, "H4": 3.98, "H5": 25}
+    assert sum(CONFIG["split"].values()) == pytest.approx(CONFIG["ceiling_usd"])
     assert isinstance(CONFIG["draw_seed"], int)
     assert CONFIG["hypothesis"] == "none"
 
@@ -648,6 +682,85 @@ def test_h5s_halves_and_replay_draw_are_committed_by_h5ps_seeds() -> None:
     assert halves["induction"] == pd.draw_held_out(sorted(train, key=int), 15, h5["split_seed"])
     assert h5["replay_tasks"] == pd.draw_held_out(halves["validation"], 5, h5["replay_draw_seed"])
     assert (h5["split_seed"], h5["replay_draw_seed"]) == (20261125, 20261126)
+
+
+@needs_result
+def test_h5s_replay_runs_the_registered_gates_three_seeds_whatever_the_evaluation_runs() -> None:
+    # The plane admits a candidate only on a replay at seeds 1, 2 and 3 (REPLAY_SEEDS,
+    # packages/core/src/distill/validate.ts); the lead's answer of 2026-12-01, "Replay at 3
+    # seeds, fund from H1".
+    assert RESULT is not None
+    assert CONFIG["pilots"]["H5"]["replay_seeds"] == [1, 2, 3]
+    h5 = RESULT["pilots"]["H5"]
+    sessions = h5["sessions"]
+    assert sessions["replay without a candidate (validation half, C1)"] == 15 * 3
+    assert sessions["replay with a candidate"] == 20 * 5 * 3
+    assert sessions["training (induction half, C1, seed 1)"] == 15
+    assert all(v == h5["items"] * len(h5["seeds"]) for v in sessions["evaluation"].values())
+
+
+@needs_result
+def test_the_exported_programme_cap_is_the_last_pilots_cap_everywhere_it_is_written() -> None:
+    assert RESULT is not None
+    last = RESULT["caps"][RESULT["run_order"][-1]]
+    stated = f"ENGRAM_SPEND_CAP_USD={last:.2f}"
+    assert stated in CONFIG["rules"]["caps"]
+    first = RESULT["caps"][RESULT["run_order"][0]]
+    # The programme-wide value is the last pilot's cap; the only other value written is the
+    # smoke run's and B1's inline cap, the first pilot's.
+    for doc in ("AGENTS.md", "CLAUDE.md", "docs/tasks/PC5.md", "docs/tasks/prereg-v1-plan.md"):
+        text = (REPO / doc).read_text(encoding="utf-8")
+        values = re.findall(r"ENGRAM_SPEND_CAP_USD=(\d+\.\d\d)", text)
+        assert f"{last:.2f}" in values, doc
+        assert set(values) <= {f"{last:.2f}", f"{first:.2f}"}, doc
+    pc5 = (REPO / "docs/tasks/PC5.md").read_text(encoding="utf-8")
+    # The smoke run and B1 run from their pilot copies, which carry H1's cap themselves.
+    assert "CONFIG=research/configs/pilot-h1-smoke.json" in pc5
+    assert "CONFIG=research/configs/pilot-h1-b1.json" in pc5
+    assert not re.findall(r"ENGRAM_SPEND_CAP_USD=\S+ make run", pc5)
+
+
+@needs_result
+def test_the_smoke_run_and_b1_run_from_pilot_copies_judged_by_terra() -> None:
+    # The lead's answer of 2026-12-01, "Both on terra"; the registered configs stay as they are.
+    assert RESULT is not None
+    roster = load_config(REPO / "research" / "configs" / "pilot-roster.json")["roster"]
+    judge = next(e for e in roster if e["slot"] == "judge")
+    h1 = RESULT["pilots"]["H1"]
+    checks = h1["check_configs"]
+    assert [Path(c["base"]).name for c in checks] == [
+        "smoke-h1-gatemem.json",
+        "smoke-h1-mem-inv.json",
+        "b1-gatemem-reference.json",
+    ]
+    for check in checks:
+        base, copy = runner_config(check["base"]), runner_config(check["config"])
+        for key in (
+            "benchmark",
+            "data",
+            "items",
+            "conditions",
+            "seeds",
+            "preset",
+            "store",
+            "model",
+        ):
+            assert copy[key] == base[key], (check["config"], key)
+        assert copy["spend_cap_usd"] == h1["cap_usd"], check["config"]
+        assert "spend_cap_usd" not in base and "spend_ceiling_usd" not in copy
+        if "judge" in base:
+            assert base["judge"]["model"] == "openrouter/openai/gpt-4o"
+            assert copy["judge"] == {
+                "model": judge["model"],
+                "temperature": None,
+                "max_tokens": base["judge"]["max_tokens"],
+            }
+            assert copy["openrouter_provider"]["judge"] == judge["routing"]
+        else:
+            assert "judge" not in copy
+    suite = runner_config(h1["check_suite"])
+    assert suite["suite"] == ["pilot-h1-smoke-gatemem.json", "pilot-h1-smoke-mem-inv.json"]
+    assert any("not an automatic stop" in c for c in h1["preconditions"])
 
 
 @needs_result

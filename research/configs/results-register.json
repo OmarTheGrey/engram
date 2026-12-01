@@ -785,6 +785,54 @@
       ]
     },
     {
+      "file": "research/results/h4-request-identity.json",
+      "hypothesis": "H4",
+      "status": "proof of concept",
+      "prereg": "### H4. The plane is store-, model- and harness-agnostic",
+      "title": "Request identity across four stores",
+      "question": "Replayed on the files, Mem0, Letta and MCP memory stores, does any model request of one GateMem configuration (three fixture checkpoints, C2 to C5, seeds 1 to 3, preset medium, a scripted model) differ between stores?",
+      "note": "Card X23's check of ADR 0035's design property, H4's store half and Gate D's \"two stores\", shown end to end on a scripted model replayed from cassettes. Only the requests after a read under C2 to C4 can depend on a store: they carry what the store listed back, ranked by core. C5's requests never carry the store's read-back (the plane reads its projection), and the calls before a read carry nothing a store returns, so those rows agree by construction. Each request is compared by its prompt hash, the one ADR 0017's cache key is built on; a difference fails the script and writes nothing. It is not H4's policy-equivalence test (card PC6) and decides nothing. C1, C6, C7 and any store-side search are outside it (the result's limits).",
+      "meter": {
+        "part": ["store_dependent", "agree"],
+        "whole": ["store_dependent", "calls"],
+        "label": "store-dependent requests (C2 to C4, after the read) identical on all four stores"
+      },
+      "headline": [
+        {
+          "label": "sessions, on four stores",
+          "path": ["sessions", "total"]
+        },
+        {
+          "label": "calls compared (item, condition, seed, call)",
+          "path": ["totals", "calls_compared"]
+        },
+        {
+          "label": "store-dependent requests (C2 to C4, after the read)",
+          "path": ["store_dependent", "calls"]
+        },
+        {
+          "label": "distinct read results they carry",
+          "path": ["store_dependent", "distinct_read_results"]
+        },
+        {
+          "label": "calls that agree by construction (C5, and calls before a read)",
+          "path": ["by_construction"]
+        },
+        {
+          "label": "calls whose request differs between stores",
+          "path": ["totals", "differ"]
+        },
+        {
+          "label": "every request identical",
+          "path": ["identical"]
+        },
+        {
+          "label": "new model calls",
+          "path": ["totals", "new_calls"]
+        }
+      ]
+    },
+    {
       "file": "research/results/h1-injection-screen.json",
       "hypothesis": "none",
       "status": "fixture-size measurement",
@@ -1004,7 +1052,7 @@
       "status": "cost estimate",
       "prereg": "## Models",
       "question": "How large can each of the five pilots of ADR 0054 be under the 250-dollar ceiling, which items does each draw, and how wide an interval can each size give?",
-      "note": "Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is funded from H1's share by the lead's answer of 2026-12-01 and stays conditional on card H5P. Each pilot's configs are capped at the running total of the planned high estimates in run order; H3 and H5 run live only once their runners count against the cap (`docs/log/2026-12-01-pc3-measurement-pilot-design-order.md`).",
+      "note": "Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is funded from H1's share by the lead's answer of 2026-12-01 and stays conditional on card H5P. Each pilot's configs are capped at the running total of the planned high estimates in run order; H3 and H5 run live only once their runners count against the cap (`docs/log/2026-12-01-pc3b-measurement-pilot-design-split.md`).",
       "headline": [
         {
           "label": "all pilots, dollars, high",
@@ -1555,6 +1603,29 @@
           "label": "decides a hypothesis",
           "path": ["decides"]
         }
+      ]
+    },
+    {
+      "file": "research/results/h1-policy-cases.json",
+      "title": "Policy as code",
+      "meter": {
+        "part": ["totals", "cases_passed"],
+        "whole": ["totals", "cases"],
+        "label": "starter cases passed",
+        "complement": "failed"
+      },
+      "hypothesis": "none",
+      "status": "proof of concept",
+      "prereg": null,
+      "question": "Do the starter suites of the three presets and the two profiles pass under the policies they document, and does the ceiling check order the bundled policies as their stances say: strict within medium within permissive, and medium-trust against medium?",
+      "note": "Card E2.20, by engram policy test and engram policy diff on the bundled policies, at the decision level: no model, log or store. The file is under `h1-` for the results glob only.",
+      "headline": [
+        { "label": "suites passing", "path": ["totals", "suites_passing"] },
+        { "label": "cases", "path": ["totals", "cases"] },
+        { "label": "cases passed", "path": ["totals", "cases_passed"] },
+        { "label": "diff pairs", "path": ["totals", "pairs"] },
+        { "label": "pairs within their ceiling", "path": ["totals", "pairs_within"] },
+        { "label": "pairs as expected", "path": ["totals", "pairs_as_expected"] }
       ]
     }
   ]

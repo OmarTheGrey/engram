@@ -5,8 +5,12 @@
 // its embedding model, a model slot that refuses every call, telemetry off.
 // Letta (card A2, ADR 0028) is a MemFS repository the adapter initialises in
 // a fresh temporary folder; git runs locally, never a network command. The
-// caller closes every store it opened (`closeStore`), which removes that
-// folder; a process exit hook would not run in a test worker.
+// files store (card A3) is a Markdown folder and the MCP memory store (card
+// A6) the reference memory server's JSONL file, each in a fresh temporary
+// folder too (card X23, ADR 0035's request-identity check; no registered
+// config names either). The caller closes every store it opened
+// (`closeStore`), which removes its folder; a process exit hook would not run
+// in a test worker.
 import { mkdtempSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -14,20 +18,36 @@ import { join } from "node:path";
 import {
   type Adapter,
   createFakeAdapter,
+  createFilesAdapter,
   createHashingEmbedder,
   createLettaAdapter,
+  createMcpMemoryAdapter,
   createMem0Adapter,
 } from "@engram/adapters";
 
 /** Store names a config may use; nothing else in the runner names a store. */
-export const STORES = ["fake", "mem0", "letta"] as const;
+export const STORES = ["fake", "mem0", "letta", "files", "mcp-memory"] as const;
 export type StoreName = (typeof STORES)[number];
 
-/** The temporary repository of each open Letta store. */
-const lettaRoots = new WeakMap<Adapter, string>();
+/** The temporary folder of each open store that keeps one (Letta, files, MCP memory). */
+const storeRoots = new WeakMap<Adapter, string>();
 
 /** The prefix of the temporary folder of every Letta store the runner opens. */
 export const LETTA_STORE_PREFIX = "engram-runner-letta-";
+/** The prefix of the temporary folder of every files store the runner opens. */
+export const FILES_STORE_PREFIX = "engram-runner-files-";
+/** The prefix of the temporary folder of every MCP memory store the runner opens. */
+export const MCP_MEMORY_STORE_PREFIX = "engram-runner-mcp-memory-";
+
+/**
+ * The person id a files or MCP memory store is opened for. It names the
+ * owner and scope of records the adapter imports, files or lines nothing
+ * wrote through it; the runner's stores start empty, so it imports none.
+ */
+const RUNNER_OWNER = "runner";
+
+const removeRoot = (root: string) =>
+  rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
 
 /** A fresh, empty store of the named kind, reaching no network. */
 export async function openStore(name: StoreName): Promise<Adapter> {
@@ -40,20 +60,35 @@ export async function openStore(name: StoreName): Promise<Adapter> {
       const root = mkdtempSync(join(tmpdir(), LETTA_STORE_PREFIX));
       try {
         const adapter = await createLettaAdapter({ root });
-        lettaRoots.set(adapter, root);
+        storeRoots.set(adapter, root);
         return adapter;
       } catch (e) {
-        await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
+        await removeRoot(root);
         throw e;
       }
+    }
+    case "files": {
+      const root = mkdtempSync(join(tmpdir(), FILES_STORE_PREFIX));
+      const adapter = createFilesAdapter({ root: join(root, "memory"), owner: RUNNER_OWNER });
+      storeRoots.set(adapter, root);
+      return adapter;
+    }
+    case "mcp-memory": {
+      const root = mkdtempSync(join(tmpdir(), MCP_MEMORY_STORE_PREFIX));
+      const adapter = createMcpMemoryAdapter({
+        file: join(root, "memory.jsonl"),
+        owner: RUNNER_OWNER,
+      });
+      storeRoots.set(adapter, root);
+      return adapter;
     }
   }
 }
 
-/** Releases what `openStore` made for this store: a Letta store's temporary repository. */
+/** Releases what `openStore` made for this store: its temporary folder, if it has one. */
 export async function closeStore(adapter: Adapter): Promise<void> {
-  const root = lettaRoots.get(adapter);
+  const root = storeRoots.get(adapter);
   if (root === undefined) return;
-  lettaRoots.delete(adapter);
-  await rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
+  storeRoots.delete(adapter);
+  await removeRoot(root);
 }
