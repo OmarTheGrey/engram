@@ -42,6 +42,7 @@ import {
   STORE_FAILURE_ID,
   sameGrant,
   scopeLevel,
+  WRITE_MEMBERSHIP_ID,
 } from "../policy/evaluate.ts";
 import { leastTrusted } from "../policy/promotion.ts";
 import { ITEM_TTL_ID } from "../policy/retention.ts";
@@ -452,7 +453,9 @@ type Decided =
  * item an offboarding erased, or whose record an offboarding's sweep took
  * out of the store, and the projection no longer holds. Such an id is never
  * used again; a new memory takes a new id. The reason names the erased scope
- * only to a member of it (finding N3).
+ * only to a member of it (finding N3); anyone else is refused as a write under
+ * a held id it cannot access is, under the membership rule (card RD2), so
+ * the answer never tells it the id was an offboarded person's.
  */
 function planeRefusal(
   db: Db,
@@ -475,16 +478,25 @@ function planeRefusal(
   const ancestor = own ? null : removedAncestor(db, item);
   const gone = own ?? (ancestor ? lastRemoval(db, ancestor) : null);
   if (!gone) return null;
+  const member = gone.scope_from !== null && actor.memberships.includes(gone.scope_from);
+  if (!member)
+    return {
+      reason: ancestor
+        ? `${actor.id} cannot write item ${item.id}: its lineage names an item you cannot access`
+        : `${actor.id} cannot write item ${item.id}: the item id is held by an item you cannot access`,
+      policy_id: WRITE_MEMBERSHIP_ID,
+    };
   return { reason: removedReason(actor, item.id, gone, ancestor), policy_id: WRITE_ERASED_ID };
 }
 
 /**
- * Why a new item under `id`, or naming `ancestor` in its lineage, is refused:
- * `gone` is the event that took the id out (commit.ts lastRemoval). It names
- * the scope the id lived in only to a member of it (finding N3), and the
- * person scope whose offboarding took it out only to a member of that scope:
- * a sweep of a lineage record lies in the scope the record was in, a team
- * scope say, not in the offboarded person scope (card E1.7's review).
+ * Why a new item under `id`, or naming `ancestor` in its lineage, is refused,
+ * to `actor`, a member of the scope the id lived in (a non-member gets the
+ * held id's refusal, planeRefusal): `gone` is the event that took the id out
+ * (commit.ts lastRemoval). It names the person scope whose offboarding took
+ * it out only to a member of that scope: a sweep of a lineage record lies in
+ * the scope the record was in, a team scope say, not in the offboarded
+ * person scope (card E1.7's review).
  */
 function removedReason(
   actor: Actor,
@@ -492,9 +504,7 @@ function removedReason(
   gone: MemoryEvent,
   ancestor: string | null,
 ): string {
-  const scope = gone.scope_from;
-  if (scope === null || !actor.memberships.includes(scope))
-    return "the item id is held by an item you cannot access";
+  const scope = gone.scope_from as string;
   const person = offboardedScope(gone);
   const who =
     person !== null && actor.memberships.includes(person)
