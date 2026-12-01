@@ -16,6 +16,6 @@ supersedes: none
 
 **Why.** The answer of 2026-11-28 (all thirty cards before the tag, a freeze until `MERGE=4`) was written for the full-size run, which no longer happens.
 
-**Result.** Cards X22 (merged) and L10 land first, as answer 6 names them.
+**Result.** Cards X22 and L10 land first, as answer 6 names them; both merged on 2026-12-01 (#184, #193).
 
 **Consequence.** Each pilot card checks, before its live run, that nothing its configs run changed since its last dependency merged.

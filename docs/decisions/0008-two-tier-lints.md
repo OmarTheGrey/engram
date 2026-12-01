@@ -43,7 +43,7 @@ Unblocks L1, L3, L4, X10. Changing this decision needs a new ADR that supersedes
 Amendment of 2026-11-21, recording answers given on 2026-11-20 under the lead's delegation (`docs/tasks/lead-decisions.md`), carried by the answers card; the lead may overturn any:
 
 - Item 43: the bound behind the roadmap's risk "model-based lint variance above bound" is a standard deviation across seeds of at most 0.05 on precision and on recall, per lint, on card L3's pilot.
-- Item 44: a later update of the same attribute counts as a contradiction. The contradiction prompt (`LINT_PROMPTS.contradiction`) is to be changed to say so, and its cassettes recorded again. Not done yet: the change also moves the prompt characters that `research/results/h3-lint-floor.json` and `research/results/h2-cost-table.json` record, so it is its own PR with those results regenerated (backlog).
+- Item 44: a later update of the same attribute counts as a contradiction. The contradiction prompt (`LINT_PROMPTS.contradiction`) is to be changed to say so, and its cassettes recorded again. Done by card L10 (2026-12-01): the prompt says so, the grounded prompt of card L9 follows it, a fault fixture for the case (`fixtures/faults/model/contradiction-update.flag.json`) was added, the lint fixture cassettes were recorded again from their scripted models, and `research/results/h3-lint-floor.json`, `research/results/h2-cost-table.json` and `research/results/h3-l9-grounding.json` were regenerated in the same PR (`docs/log/2026-12-01-l10-*`).
 - Item 47: H3's live model-lint run covers all 500 questions, as registered (95,217 calls).
 - Card L3's proposed amendment above stays proposed; item 44 changes one of its requests once built.
 

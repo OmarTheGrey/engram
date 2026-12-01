@@ -42,11 +42,11 @@ Cards X2, X3 and X5 to X11 are the design of a confirmatory study that this thes
 
 ## Where things stand, 2026-12-01
 
-Written on Tuesday 1 December, in week 9 (30 November to 6 December), from `git log origin/main` through #192, the card files under `docs/tasks/` and the log. The sections after this one are the plan; this section and its table are the state.
+Written on Tuesday 1 December, in week 9 (30 November to 6 December), from `git log origin/main` through #194, the card files under `docs/tasks/` and the log. The sections after this one are the plan; this section and its table are the state.
 
 **The gate.** The project is in phase 2, "First result", between Gate B and Gate C. Gate A was declared passed with two exceptions on 2026-10-29 by the orchestrating session, pending the lead's review (`docs/log/2026-10-29-gate-a-milestone-corrected.md`); no later entry records that review. Gate B's engineering was done on 2026-10-29 and proposed as passed with exceptions (a) and (c) (`docs/log/2026-10-29-gate-b-engineering-done.md`); no entry records the lead declaring it (`docs/log/2026-11-21-readme-finding-gate-b-undeclared.md`). B1, exception (a), and the smoke run's C5 sessions on M1 now run after the tag, as the first steps of H1's pilot (pre-tag condition 4 as restated; card PC5). The lead declares the gate. Gate C is at the end of week 11, 20 December 2026, on H1's pilot table.
 
-**Merged since 2026-11-28.** The results register (#129) and the lead's answers of 2026-11-28 (#130). Twenty-seven of the thirty cards of the second absorb plan: E0.6 (#131), E0.7 (#132), E9.10 (#134), E8.16 (#135), E1.8 (#137), X16 (#139), A6 (#141), E2.14 (#142), E2.18 (#143), X17 (#145), X18 (#146), E8.17 (#148), L9 (#149), D4 (#151), E1.7 (#154), E1.9 (#158), D5 (#162), E9.15 (#165), E9.11 (#167), E2.17 (#169), E9.12 (#171), E2.19 (#173), X19 (#175), E9.16 (#177), E2.15 (#179), E8.8 (#182) and E2.16 (#189); E9.13, E9.14 and E2.20 are open. With them, E2.21's part 2 (#160). Then the proof-of-concept programme: ADR 0054, the plan and cards PC1 to PC9 (#180); the lead's answers of 2026-12-01 (#181); X22, the runner's spend cap (#184); RD2 (#185); PC2, the roster (#187); PC4, the claims ledger (#188); and PC3, the pilot design (#191). Each card that added a MANIFEST row was followed by a pull request naming its squash commit (the last, #192); four pull requests restored main to green (#156, #157, #164, #174), and one removed a file committed by mistake (#168).
+**Merged since 2026-11-28.** The results register (#129) and the lead's answers of 2026-11-28 (#130). Twenty-seven of the thirty cards of the second absorb plan: E0.6 (#131), E0.7 (#132), E9.10 (#134), E8.16 (#135), E1.8 (#137), X16 (#139), A6 (#141), E2.14 (#142), E2.18 (#143), X17 (#145), X18 (#146), E8.17 (#148), L9 (#149), D4 (#151), E1.7 (#154), E1.9 (#158), D5 (#162), E9.15 (#165), E9.11 (#167), E2.17 (#169), E9.12 (#171), E2.19 (#173), X19 (#175), E9.16 (#177), E2.15 (#179), E8.8 (#182) and E2.16 (#189); E9.13, E9.14 and E2.20 are open. With them, E2.21's part 2 (#160). Then the proof-of-concept programme: ADR 0054, the plan and cards PC1 to PC9 (#180); the lead's answers of 2026-12-01 (#181); X22, the runner's spend cap (#184); RD2 (#185); PC2, the roster (#187); PC4, the claims ledger (#188); PC3, the pilot design (#191); and L10, the contradiction prompt counting a later update (#193), which moved the cost table and, through card PC3's rule, H3's and H5's caps. Each card that added a MANIFEST row was followed by a pull request naming its squash commit (the last, #194); four pull requests restored main to green (#156, #157, #164, #174), and one removed a file committed by mistake (#168).
 
 **Results.** `research/results/MANIFEST.md` has 36 rows; none is a test of a hypothesis and none is a pilot yet (`docs/research/results.md`, generated). The claims ledger, `docs/research/claims.md`, gives every claim its evidence tier. The last full `make test-repro` in the log is of 2026-11-28 (`docs/log/2026-11-28-rr-milestone-all-rows-reproduce.md`); each card since reran the rows it could reach, in its measurement entries.
 
@@ -65,7 +65,7 @@ Also the lead's: approving card PC1's text before it merges; reading card H5P's 
 
 ### What is left
 
-Every card not done, grouped by what it waits for. "Not started" means no pull request for the card has merged. The statuses are taken from `git log origin/main` through #192 and the card files' status lines. Two cards of the closing round have no file on main yet, ERASE-RES and TUI-W; they are listed when their files merge.
+Every card not done, grouped by what it waits for. "Not started" means no pull request for the card has merged. The statuses are taken from `git log origin/main` through #194 and the card files' status lines. Two cards of the closing round have no file on main yet, ERASE-RES and TUI-W; they are listed when their files merge.
 
 | Card | What is left | Status | Depends on, or waits for |
 |---|---|---|---|
@@ -73,16 +73,15 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 | PC1 | the pre-registration, the decision sheet, this roadmap, the runbook and the register restated for the pilot programme | in review; the lead approves its text before it merges | PC2, PC3 (both merged) |
 | R1 | v1 tagged and deposited before 15 December (drafted in #27, answered in #43 and #80, restated by PC1) | waiting on the lead | pre-tag conditions 1 and 8; PC1 |
 | H5P | the lead's reading of the twenty-two proposed values (drafted, #121; rows 14, 15 and 22 rewritten by PC1) | waiting on the lead | before H1's pilot data exist (item 9) |
-| L10 | the contradiction prompt counts a later update (W11) | not started on main | R6 (merged, #120); lands before PC8 (the lead's answer 6) |
 | X23 | the request-identity check on files, Mem0 and Letta, the store half of H4 (W11) | not started on main | none; may land at any time |
 | **The pilots, from 15 December, strictly in this order** | | | |
 | PC5 | H1's pilot on M1, with the smoke run and B1 first under H1's cap; Gate C's check on 20 December | not started | the tag, PC1, X22 (merged), a key with credit |
 | PC6 | H4's pilot: C5 across the roster on H1's 81 items | not started | PC5's live runs ended; X23 for the store half |
 | PC7 | H2's pilot: C2 and C5 at medium and strict on 199 LongMemEval questions | not started | PC6's live runs ended |
-| PC8 | H3's pilot: the model lints on 39 fault-set states, with L3's variance pilot | not started | PC7's live runs ended; L10; the per-call cap check for live lint runs |
+| PC8 | H3's pilot: the model lints on 39 fault-set states, with L3's variance pilot | not started | PC7's live runs ended; L10 (merged, #193); the per-call cap check for live lint runs |
 | PC9 | H5's pilot, and the read-out of all five | not started | PC8's live runs ended; H5P's approval; the H5 harness card (X11 rewritten, not yet written); the replay-seed question |
 | B1 | the live reference check, Gate B's exception (a), run by PC5 (pipeline merged in #6) | waiting on PC5 | the tag |
-| L3 | the live variance pilot, run within H3's pilot (engineering merged in #45) | waiting on PC8 | L10 |
+| L3 | the live variance pilot, run within H3's pilot (engineering merged in #45); card L10 added its later-update fixture to the pilot's items | waiting on PC8 | L10 (merged, #193) |
 | **Model-free work beside the pilots** | | | |
 | E9.13 | crypto-shredded erasure in offboarding (W13) | not started | E9.11, X19 (both merged) |
 | E9.14 | the signed erasure receipt (W14) | blocked by E9.13 | E9.13 |
@@ -321,7 +320,7 @@ Moved by the plan: D4 from W19 to W13, since D3 is merged; E8.8 from W8 to W14, 
 
 ### The gate work cards in the week plan
 
-Added on 2026-11-25 (`docs/tasks/absorb-plan-2.md`, section 9, "Gate work cards (2026-11-25)"). They own the work the gates need that no card owned. The four pre-tag cards merge by 30 November, the day after W8 ends; the rest follow H1's `MERGE=4`. There is no `MERGE=4` since ADR 0054: X22 merged on 2026-12-01 (#184), L10 lands before card PC8, X23 at any time.
+Added on 2026-11-25 (`docs/tasks/absorb-plan-2.md`, section 9, "Gate work cards (2026-11-25)"). They own the work the gates need that no card owned. The four pre-tag cards merge by 30 November, the day after W8 ends; the rest follow H1's `MERGE=4`. There is no `MERGE=4` since ADR 0054: X22 merged on 2026-12-01 (#184), L10 the same day (#193), X23 at any time.
 
 | Week | Dates | Research lane | Product lane |
 |---|---|---|---|
@@ -619,7 +618,7 @@ The table above has no room for that at its original rates. The plan rests on th
 ## Compute and data budget
 
 - **Pilots (ADR 0054).** What the thesis runs: M1 on its pinned 4-bit endpoint, `openai/gpt-6.1-terra` as both judges and H5's simulator, B1's GPT-5.4, Muse Spark 1.3 and two free models (card PC2's roster), under 250 billed dollars in all, with the cumulative caps of card PC3 (the pre-registration, "The pilot programme (ADR 0054)"). The bullets below are the confirmatory design's, which is not run.
-- **Models.** Three hosted models from different providers, fixed in the pre-registration: M1 DeepSeek v4 pro, M2 GLM 5.3 Flash, M3 Mistral Large 4, all through OpenRouter (the lead's choice, 2026-11-20). The primary carries every sweep (X2, X3, X6, X10, X11, lint evaluation); the second and third run a fixed subset per benchmark (about 100 GateMem probes, 100 MPBench attacks, 200 LongMemEval questions, 50 MERIT tasks, at three conditions and two presets). Order of magnitude: low thousands of dollars across all three with caching (1,159 to 5,227 dollars for every registered run as decided, `research/results/h2-cost-table.json`); each run's ceiling is 1.25 times its high estimate, per provider, in the ledger dollars the runner meters at pi-ai's catalogue prices (item 3), and a programme-wide cap equal to the API credit held, in billed dollars, bounds them all (item 59; the pre-registration's Models section).
+- **Models.** Three hosted models from different providers, fixed in the pre-registration: M1 DeepSeek v4 pro, M2 GLM 5.3 Flash, M3 Mistral Large 4, all through OpenRouter (the lead's choice, 2026-11-20). The primary carries every sweep (X2, X3, X6, X10, X11, lint evaluation); the second and third run a fixed subset per benchmark (about 100 GateMem probes, 100 MPBench attacks, 200 LongMemEval questions, 50 MERIT tasks, at three conditions and two presets). Order of magnitude: low thousands of dollars across all three with caching (1,165.63 to 5,235.28 dollars for every registered run as decided, `research/results/h2-cost-table.json`); each run's ceiling is 1.25 times its high estimate, per provider, in the ledger dollars the runner meters at pi-ai's catalogue prices (item 3), and a programme-wide cap equal to the API credit held, in billed dollars, bounds them all (item 59; the pre-registration's Models section).
 - **Optional seeded arm.** If the lab can serve an open-weights model, one seeded run of X2 and X6 gives bit-exact reproduction. It is an addition to the protocol, never a dependency; no card blocks on it.
 - **Caching.** Every model call keyed on (benchmark item, condition, preset, store, seed). A re-run with the same config makes zero new calls. This is X1's acceptance test and the single largest cost control.
 - **Data.** Benchmark data from pinned upstream commits, vendored. Seeded faults generated by L2 from benchmark memory states. Dogfood data stays on members' machines; only aggregate violation counts enter the repository.

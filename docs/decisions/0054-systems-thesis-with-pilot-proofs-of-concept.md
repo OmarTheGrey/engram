@@ -10,6 +10,8 @@ The pre-registration (v1, drafted and untagged) plans five confirmatory tests, H
 
 Most of the project needs no model at all. The plane never calls a model (AGENTS.md rule 4), so its correctness, its reach on each benchmark's own data, its robustness, its cost and its speed are measured or checked model-free, and the results register already holds 35 such rows (`docs/research/results.md`). What no model-free method can show is how a model behaves: whether a model told the rules breaks them more than enforcement does (H1), what enforcement costs in usefulness (H2), how precise model lints are on real output (H3), whether the result holds across models (H4), and whether validated procedures raise task success (H5).
 
+Amendment of 2026-12-01 (card PC1, after card L10 merged): card L10's longer contradiction prompt raised H3's lint estimate in the cost table (`docs/log/2026-12-01-l10-finding-cost-figures-for-pc1.md`), so the whole programme's figure above now reads 1,165.63 to 5,235.28 dollars at list prices for 348,845 to 660,299 calls (`research/results/h2-cost-table.json`, `decided.totals.openrouter-prices.d-lead.dollars` and `.calls`); the text above is kept as accepted.
+
 ## Decision
 
 1. **The thesis is a systems thesis with pilot-size proofs of concept** (the lead's answer). H1 to H5 are not run as confirmatory tests; each is answered at pilot size as a proof of concept, a small pilot on a real model for each of the five (the lead's answer).

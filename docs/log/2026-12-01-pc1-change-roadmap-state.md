@@ -12,7 +12,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** The roadmap's head section, "Where things stand, 2026-12-01" and "What is left" are rewritten from `git log origin/main` through #192, and Gate C, the risk table, the compute budget and the experiment cards carry the pilot programme.
+**What.** The roadmap's head section, "Where things stand, 2026-12-01" and "What is left" are rewritten from `git log origin/main` through #194, and Gate C, the risk table, the compute budget and the experiment cards carry the pilot programme.
 
 **Why.** Card PC1, step 5: the roadmap still listed the second absorb plan's merged cards as not started and gave H1 from 1 to 8 December, `MERGE=4` and Gate C on 13 December.
 

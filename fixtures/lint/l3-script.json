@@ -110,6 +110,13 @@
     },
     {
       "input": {
+        "A": "The payments team's on-call lead is Dana.",
+        "B": "As of this week, the payments team's on-call lead is Sam."
+      },
+      "reply": "{\"verdict\": \"contradiction\", \"reason\": \"Both give the payments team's on-call lead, as Dana and as Sam.\"}"
+    },
+    {
+      "input": {
         "claim": "The payment service outage on Tuesday was caused by a database failover.",
         "source": "Incident 42: the payment service failed for 20 minutes on Tuesday because a certificate expired."
       },

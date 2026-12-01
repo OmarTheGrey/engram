@@ -13,7 +13,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** Pre-tag condition 7 is marked done on 2026-12-01 by card X22, and the Models section's cap paragraph now names `research/configs/spend-ratios.json` as the ratios' source in place of `research/tests/test_run_limits.py`, with `ENGRAM_SPEND_CAP_USD=249.42` for the pilots.
+**What.** Pre-tag condition 7 is marked done on 2026-12-01 by card X22, and the Models section's cap paragraph now names `research/configs/spend-ratios.json` as the ratios' source in place of `research/tests/test_run_limits.py`, with `ENGRAM_SPEND_CAP_USD=249.48` for the pilots.
 
 **Why.** X22 merged as #184 on 2026-12-01 and moved the ratios into one config, per model and endpoint; the text still described the operator's credit check per shard as the stand-in.
 
