@@ -620,6 +620,14 @@ def pack(
 # The command line.
 
 
+def _shown(path: Path) -> str:
+    """A path as the repository names it, so nothing printed carries the operator's home."""
+    try:
+        return path.resolve().relative_to(REPO.resolve()).as_posix()
+    except ValueError:
+        return path.name
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0] if __doc__ else None)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -640,7 +648,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         if args.command == "fetch":
             outcome = fetch(args.record)
             how = "already present, left as it is" if outcome.status == "present" else "unpacked"
-            print(f"{outcome.files} cassette files {how} in {outcome.target}")
+            print(f"{outcome.files} cassette files {how} in {_shown(outcome.target)}")
         elif args.command == "check":
             record = load_record(args.record)
             differences = folder_differences(REPO / record["target"], record["files"])
@@ -660,8 +668,8 @@ def main(argv: Sequence[str] | None = None) -> int:
                 license=args.license,
             )
             print(f"pre-upload check passed: {len(record['files'])} cassette files")
-            print(f"archive {archive} sha256 {record['archive']['sha256']}")
-            print(f"record {archive.parent / (record['run'] + '.json')}")
+            print(f"archive {_shown(archive)} sha256 {record['archive']['sha256']}")
+            print(f"record {_shown(archive.parent / (record['run'] + '.json'))}")
     except DepositRefused as e:
         print(f"fetch_cassettes: {e}", file=sys.stderr)
         return 1
