@@ -374,3 +374,10 @@ Existence oracles card RD2 did not close, each with why.
 | The erasure mode per log | the mode is a plane's: a new handle on a log whose `data_keys` holds a row, opened with another policy and no key provider, writes person-scope content in plaintext and does not refuse a write into a shredded scope; the opener could refuse such a log unless shred and its provider are given | `docs/log/2026-12-01-e9-13-finding-mode-per-plane.md`; ADR 0051's amendment, item 3 |
 | An operator key provider on the surfaces | no surface (the CLI, serve, mcp, the pi package) supplies a key provider, so a shred policy fails closed at `createPlane`; a provider from a key file or a passphrase, and a rotate command over `rewrapDataKeys` | `docs/log/2026-12-01-e9-13-finding-surfaces.md` |
 | Model-lint evidence about person-scope sources | a model lint of a team scope may quote a person-scope source's content in evidence that is not sealed | `docs/log/2026-12-01-e9-13-finding-model-lint-evidence.md` |
+
+## Follow-ups of card E9.14 (the signed erasure receipt, 2026-12-01)
+
+| item | what is left | where it is recorded |
+|---|---|---|
+| Offboarding on the served surfaces | offboarding has no HTTP route, so MCP, the pi extension and the inspector cannot erase or issue a receipt; a route through `make api`, an authenticated operator, and the server's signing key | `docs/log/2026-12-01-e9-14-finding-no-route.md` |
+| A receipt for an earlier offboarding | `erasureReceipt` takes any offboarding's begin and report seqs, but no command issues one after the fact; such a receipt has no wrapped-key digests, so its bytes check answers unchecked | `docs/log/2026-12-01-e9-14-finding-later-receipt.md` |

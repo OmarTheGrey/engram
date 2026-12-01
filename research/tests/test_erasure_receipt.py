@@ -49,7 +49,9 @@ def test_matched_detected_and_unchecked_are_counted() -> None:
                 case("as issued", "valid", None, [], ("valid", None, [])),
                 case("edited", "invalid", "signature", [], ("invalid", "signature", [])),
                 case("forged", "invalid", "record", [], ("invalid", "head", [])),
-                case("no key", "unchecked", None, ["signature"], ("unchecked", None, ["signature"])),
+                case(
+                    "no key", "unchecked", None, ["signature"], ("unchecked", None, ["signature"])
+                ),
             ]
         ),
         ["edited", "forged"],
