@@ -16,6 +16,6 @@ supersedes: none
 
 **Why.** It times regular expressions on adversarial input (`scripts/admission.ts`), which this card does not touch; its cost scales with the machine's load.
 
-**Result.** Every other test in the file passes; the timeout is load, not this change.
+**Result.** Every other test in the file passes; in the later run of the whole @engram/core project (3,939 passed) it passed too, so the timeout was load, not this change.
 
 **Consequence.** The orchestrator's serial `make test` decides it; if it fails there too, the test needs its own timeout.
