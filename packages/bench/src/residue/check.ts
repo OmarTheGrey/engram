@@ -38,9 +38,20 @@
 // the log and store tiers cannot see (bytes.ts). Nothing here reads a clock
 // or draws randomness: ids are sequential, times fixed, the canaries drawn
 // from the seed.
+//
+// Under shred (card E9.13, `erasure: "shred"`; ADR 0051) the same run is made
+// with Twin's profile set to `erasure.mode: shred`, a key provider seeded
+// from the run's seed (keys.ts), and the files store behind its sealing
+// wrapper (the other stores are not sealed, as the offboarding report says).
+// The outcome then also says, per byte tier of the log, how many persons'
+// wrapped data keys, as they stood before the offboarding, the bytes still
+// hold: a copy that opens with the operator key until the operator rotates
+// it (decision 9). Without `erasure` the run, and its outcome's bytes, are
+// card X19's.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { sealFilesAdapter } from "@engram/adapters";
 import {
   type Actor,
   type Adapter,
@@ -69,6 +80,7 @@ import {
 import { cached, fileCache, scriptedModelCall } from "@engram/model";
 import { type BackendHandle, openBackend } from "./backend.ts";
 import { drawCanaries } from "./canaries.ts";
+import { seededKeyProvider } from "./keys.ts";
 import { openStore, type StoreHandle } from "./stores.ts";
 
 /** The policy every write and erasure is judged under: Twin's profile (ADR 0021). */
@@ -86,6 +98,25 @@ export const AT = "2026-11-28T12:00:00.000Z";
 export const LATER = "2026-11-29T12:00:00.000Z";
 export const SUMMARY_MODEL = "scripted/x19-summary";
 export const SHARED_REF_FIXTURE_ID = "x19/fixture/shared-ref";
+
+/**
+ * Under shred, each wrapped key is searched for as this many disjoint parts,
+ * and a person counts when any part is found (verification of card E9.13,
+ * V-4): a WAL page header (24 bytes every 8 kB on Postgres) can split a
+ * wrapped key's 120 hex characters at most once, so one part always lies
+ * whole on a page, and whether a page boundary falls inside the key, which
+ * depends on how much WAL came before it, no longer changes the count.
+ */
+export const WRAPPED_PARTS = 2;
+
+/** A wrapped key's needles: its WRAPPED_PARTS disjoint parts, each under the person's key. */
+export function keyNeedles(key: string, text: string): ResidueNeedle[] {
+  const size = Math.ceil(text.length / WRAPPED_PARTS);
+  return Array.from({ length: WRAPPED_PARTS }, (_, k) => ({
+    key,
+    text: text.slice(k * size, (k + 1) * size),
+  }));
+}
 
 /** What each slot's fact is put through before the offboarding. */
 export const SLOT_ROLES = [
@@ -128,6 +159,8 @@ export interface CheckOptions {
   record?: boolean;
   /** The first this many persons only (tests); default PERSONS. The canaries drawn are the same. */
   persons?: number;
+  /** How offboarding erases (card E9.13): absent is card X19's redaction; `shred` seals and shreds. */
+  erasure?: "shred";
   /**
    * An empty folder the log and the store are made in, which the caller
    * removes once the process has exited; default a temporary folder removed
@@ -399,6 +432,18 @@ export interface CheckOutcome {
   byte_tiers: Record<ByteTier, boolean>;
   /** The summary calls: replayed from cassettes (hits) or recorded. */
   summary_calls: { hits: number; recorded: number };
+  /** Under shred only (card E9.13): how offboarding erased. */
+  erasure?: "shred";
+  /**
+   * Under shred only: the data keys shredded (their versions, summed over the
+   * persons), and per byte tier of the log the persons whose wrapped data
+   * key, as it stood before the offboarding, the bytes still hold.
+   */
+  keys?: {
+    shredded: number;
+    wrapped_in_bytes: Partial<Record<"db-file" | "db-wal", number>>;
+    persons: number;
+  };
 }
 
 const RANK: Outcome[] = [
@@ -418,7 +463,9 @@ export async function runResidueCheck(options: CheckOptions): Promise<CheckOutco
   let backend: BackendHandle | undefined;
   let store: StoreHandle | undefined;
   try {
-    backend = await openBackend(options.backend, join(work, "log"));
+    backend = await openBackend(options.backend, join(work, "log"), {
+      pinCheckpoints: options.erasure === "shred",
+    });
     store = await openStore(options.store, join(work, "store"), options.seed);
     return await check(options, backend.db, backend, store);
   } finally {
@@ -439,17 +486,28 @@ async function check(
   const persons = options.persons ?? PERSONS;
   if (!Number.isInteger(persons) || persons < NOT_FOUND.person || persons > PERSONS)
     throw new Error(`x19: persons must be an integer from ${NOT_FOUND.person} to ${PERSONS}`);
-  const policy = parsePolicy(readFileSync(TWIN, "utf8"), "twin.yaml");
+  const twin = parsePolicy(readFileSync(TWIN, "utf8"), "twin.yaml");
+  const shred = options.erasure === "shred";
+  const policy = shred ? { ...twin, erasure: { mode: "shred" as const } } : twin;
   const refs = new Map<string, StoreRef>();
   const refOf = (p: number, slot: number) => refs.get(`${p}/${slot}`);
-  const raw = store.adapter;
+  // Under shred the files store is sealed by its wrapper (card E9.13); the
+  // scans below read the store through it, as the plane does.
+  const raw =
+    shred && options.store === "files" ? sealFilesAdapter(store.adapter, db) : store.adapter;
   let offboarding = false;
   const adapter = movedRecord(
     refusingDelete(raw, () => refOf(LEFT_IN_STORE.person, LEFT_IN_STORE.slot)),
     () => (offboarding ? refOf(NOT_FOUND.person, NOT_FOUND.slot) : undefined),
   );
   const newId = sequentialIds();
-  const deps = { db, adapter, policy, newId };
+  const deps = {
+    db,
+    adapter,
+    policy,
+    newId,
+    ...(shred ? { keyProvider: seededKeyProvider(options.seed) } : {}),
+  };
   const plane = createPlane(deps);
   const summaryCalls = { hits: 0, recorded: 0 };
   const allow = (what: string, e: { decision: string; reason: string }) => {
@@ -603,6 +661,20 @@ async function check(
   }
   for (const row of rows) row.before?.sort((a, b) => TIERS.indexOf(a) - TIERS.indexOf(b));
 
+  // Under shred: each person's wrapped data key as the table holds it before
+  // the offboarding, to look for in the log's bytes after it.
+  const wrapped: ResidueNeedle[] = shred
+    ? Array.from({ length: persons }, (_, i) => {
+        const row = db
+          .prepare("SELECT wrapped FROM data_keys WHERE scope = ? ORDER BY version")
+          .get(personScope(i + 1));
+        if (!row || row.wrapped === null)
+          throw new Error(`x19: ${personScope(i + 1)} has no live data key`);
+        return keyNeedles(personScope(i + 1), String(row.wrapped));
+      }).flat()
+    : [];
+  let shreddedKeys = 0;
+
   offboarding = true;
   const reports: CheckOutcome["reports"] = {
     erased_items: 0,
@@ -629,6 +701,7 @@ async function check(
     reports.store_failures += report.erased.store_failures.length;
     reports.events_redacted += report.erased.events_redacted;
     reports.explanation_rows += report.erased.explanation_rows;
+    shreddedKeys += report.shredded?.versions.length ?? 0;
   }
 
   // After: the log and store tiers, through core, against the store as it is.
@@ -666,9 +739,12 @@ async function check(
   ];
   const byteTiers = {} as Record<ByteTier, boolean>;
   const allNeedles = Array.from({ length: persons }, (_, i) => needles(i + 1)).flat();
+  const wrappedIn: Partial<Record<"db-file" | "db-wal", number>> = {};
   for (const { tier, bytes } of sources) {
     const chunks = await bytes();
     byteTiers[tier] = chunks.length > 0;
+    if (shred && (tier === "db-file" || tier === "db-wal"))
+      wrappedIn[tier] = new Set(chunks.flatMap((c) => scanBytes(c, wrapped))).size;
     const found = new Set(chunks.flatMap((c) => scanBytes(c, allNeedles)));
     for (const key of [...found].sort()) {
       const { row, part } = split(key);
@@ -690,5 +766,11 @@ async function check(
     searched: Object.fromEntries(Object.entries(searched).sort(([a], [b]) => (a < b ? -1 : 1))),
     byte_tiers: byteTiers,
     summary_calls: summaryCalls,
+    ...(shred
+      ? {
+          erasure: "shred" as const,
+          keys: { shredded: shreddedKeys, wrapped_in_bytes: wrappedIn, persons },
+        }
+      : {}),
   };
 }

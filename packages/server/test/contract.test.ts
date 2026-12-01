@@ -577,7 +577,10 @@ describe("the routes, through the generated client, on the fake store", () => {
 
   // Card E2.14: the request body's candidate never meets the loader, so the
   // plane holds it to the loader's refusal of the options nothing builds yet.
-  it("simulate: a candidate setting an option nothing builds yet is 400, naming its card", async () => {
+  // Card E9.13 built erasure.mode, the last of them: a shred candidate is
+  // simulated as any other, and the refusal stays tested in core with a table
+  // of its own (test/unit/crypto/seal-review.test.ts).
+  it("simulate: a candidate setting erasure.mode shred, built by card E9.13, is simulated", async () => {
     const { client, workspace } = testWorkspace();
     const workload = { id: "w", actors: { dana: { ...dana, source: "user" as const } }, steps: [] };
     const { error, response } = await client.POST("/api/v1/simulate", {
@@ -586,10 +589,8 @@ describe("the routes, through the generated client, on the fake store", () => {
         policy: { ...workspace.policy, id: "candidate", erasure: { mode: "shred" } },
       },
     });
-    expect(response.status).toBe(400);
-    const body = C.ErrorResponse.parse(error).error;
-    expect(body.code).toBe("invalid_call");
-    expect(body.message).toContain("erasure.mode is not built yet: card E9.13");
+    expect(error).toBeUndefined();
+    expect(response.status).toBe(200);
     expect(workspace.plane.events(), "nothing is logged").toEqual([]);
   });
 
@@ -653,10 +654,11 @@ describe("the routes, through the generated client, on the fake store", () => {
     });
     expect(response.status).toBe(400);
     expect(C.ErrorResponse.parse(error).error.message).toContain("a second write rule for team");
-    const unbuilt = await client.POST("/api/v1/policy/diff", {
+    // erasure.mode is built (card E9.13): the diff takes it.
+    const shred = await client.POST("/api/v1/policy/diff", {
       body: { candidate: { ...medium, erasure: { mode: "shred" } } as never },
     });
-    expect(unbuilt.response.status).toBe(400);
+    expect(shred.response.status).toBe(200);
   });
 
   it("policyDiff: a candidate against the workspace's policy, the ceiling by default", async () => {

@@ -14,13 +14,13 @@ The novelty sentence of `docs/research/positioning.md` is a claim of its own, `n
 |---|---|---|---|
 | proved or model-checked | 2 | a solver over all requests in a stated domain, or a model checker to a stated bound, each naming what it is a proof of | Proved of what the proof is of, over its stated domain, or model-checked on the model to its stated bound, with the object and the domain or bound named in the same sentence; never said of code the proof was not run on. |
 | measured model-free | 26 | a script, a property test or a trace replay over a benchmark's own data, a fixture or the real plane, no model | Measured with no model, on the data, fixture or plane named, with the row or test that produced the number. A claim of never or always holds only for what the tests, traces or data reached. |
-| shown on scripted models | 11 | the pipeline end to end, from cassettes | Shown end to end on scripted models, replayed from cassettes: the pipeline runs and records what it should. It says nothing about how a real model behaves. |
+| shown on scripted models | 12 | the pipeline end to end, from cassettes | Shown end to end on scripted models, replayed from cassettes: the pipeline runs and records what it should. It says nothing about how a real model behaves. |
 | shown at pilot size | 0 | a real model, a seeded subsample | Estimated at pilot size: the model, the sample size and the interval the pre-registration names, and that the pilot decides nothing; never worded as a test of a hypothesis. |
 | not shown | 12 | stated as a limit | Not shown: stated as a design, an open question or a limit, never as a finding. |
 
 Above every tier, a confirmatory test: a registered test at registered size that decides a hypothesis. Under ADR 0054 (decisions 1 and 4) none is run and a pilot decides nothing, so no claim reaches it, and a phrasing that implies one is always refused.
 
-51 claims in all.
+52 claims in all.
 
 ## How a row's status bounds a claim
 
@@ -444,6 +444,16 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
   - `research/results/h3-erasure-residue.json` (MANIFEST row, status engineering check; shown on scripted models). Part of what each store holds is written from cassettes (fixtures/cassettes/x19-erasure-residue), so the strict tier is scripted, though the scan itself calls no model.
 - **Claimed in.** `README.md`, `docs/research/results.md`.
 - **Limits.** A literal byte match; recovery of an erased fact by a model composing fragments is not measured.
+
+### `erasure-residue-shred`: Under erasure.mode shred, what an offboarding leaves of a person's facts in each store and in the log's bytes, and whether the bytes still hold the shredded data keys in their wrapped form, is counted.
+
+- **Tier.** shown on scripted models
+- **About.** the system; no hypothesis.
+- **Say it as.** Shown with copies written from cassettes: canary residue per tier, backend and store after a shredding offboarding, by a verbatim byte search, beside the wrapped keys found in the log's bytes.
+- **Evidence.**
+  - `research/results/h3-erasure-residue-shred.json` (MANIFEST row, status proof of concept; shown on scripted models). Card E9.13: card X19's run under erasure.mode shred; the summaries are replayed from the same cassettes (fixtures/cassettes/x19-erasure-residue), so the strict tier is scripted, though the scan and the seal call no model.
+- **Claimed in.** `docs/research/results.md`, `docs/decisions/0051-crypto-shredded-erasure.md`.
+- **Limits.** A literal byte match on one seeded run per backend and store; only the files store is sealed; the operator key is never rotated in the run, so a wrapped key found in the bytes still opens with it; recovery by a model composing fragments is not measured.
 
 ### `h4-stores`: The requests a model receives do not depend on the store: under C5 the plane reads only its projection, and under C2 to C4 core ranks what each store lists, which the four adapters return identically on the reads measured.
 

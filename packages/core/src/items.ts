@@ -8,14 +8,15 @@
 // version; the write gate (card E2.3) requires its version not to decrease.
 // Nothing here writes; every change is an event.
 import type { StoreRef } from "./adapter.ts";
+import { parseItem } from "./crypto/sealed.ts";
 import type { Db, Row } from "./db/db.ts";
 import type { MemoryItem } from "./schema.ts";
 
-const parse = (row: Row | undefined) =>
-  row ? (JSON.parse(String(row.body)) as MemoryItem) : undefined;
+/** A projected row parsed and opened (crypto/sealed.ts, card E9.13). */
+const parse = (db: Db, row: Row | undefined) => (row ? parseItem(db, row.body) : undefined);
 
 export function itemById(db: Db, id: string): MemoryItem | undefined {
-  return parse(db.prepare("SELECT body FROM items WHERE id = ?").get(id));
+  return parse(db, db.prepare("SELECT body FROM items WHERE id = ?").get(id));
 }
 
 /**
@@ -37,7 +38,7 @@ export function itemByStoreRef(db: Db, ref: StoreRef): MemoryItem | undefined {
        ORDER BY status = 'retired', seq DESC NULLS LAST`,
     )
     .all(ref.adapter, ref.key)
-    .map((row) => parse(row) as MemoryItem);
+    .map((row) => parse(db, row) as MemoryItem);
   const active = holders.filter((h) => h.status !== "retired");
   const superseded = new Set<string>();
   for (const holder of active) {
@@ -55,7 +56,7 @@ export function itemsByStoreRef(db: Db, ref: StoreRef): MemoryItem[] {
       "SELECT body FROM items WHERE store_adapter = ? AND store_key = ? ORDER BY seq DESC NULLS LAST",
     )
     .all(ref.adapter, ref.key)
-    .flatMap((r) => parse(r) ?? []);
+    .flatMap((r) => parse(db, r) ?? []);
 }
 
 export interface LineageWalk {

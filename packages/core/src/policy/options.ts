@@ -6,7 +6,9 @@
 // exportCedar) refuses it through `notBuiltOptions`, so no path runs or
 // exports an option the plane would silently ignore. Pure: no I/O.
 //
-// Built since: procedures.safety_scan (card D5, lint/procedural.ts).
+// Built since: procedures.safety_scan (card D5, lint/procedural.ts), and
+// erasure.mode (card E9.13, crypto/sealed.ts), the last row. The table and
+// the check stay, empty, for the next option a schema card adds unbuilt.
 import type { Policy } from "../schema.ts";
 
 /**
@@ -15,9 +17,7 @@ import type { Policy } from "../schema.ts";
  * empty container (`procedures: {}`) holds every option absent. Each card
  * deletes its own row when it lands, with a loader test.
  */
-export const NOT_BUILT_YET: readonly { path: readonly string[]; card: string }[] = [
-  { path: ["erasure", "mode"], card: "E9.13" },
-];
+export const NOT_BUILT_YET: readonly { path: readonly string[]; card: string }[] = [];
 
 /** One option a policy sets that nothing builds yet. */
 export interface NotBuiltOption {
@@ -26,10 +26,17 @@ export interface NotBuiltOption {
   message: string;
 }
 
-/** The options `policy` sets that nothing builds yet, in NOT_BUILT_YET's order; empty when none. */
-export function notBuiltOptions(policy: Policy): NotBuiltOption[] {
+/**
+ * The options `policy` sets that nothing builds yet, in the table's order;
+ * empty when none. `table` is NOT_BUILT_YET; a test passes its own, since the
+ * shared table is empty (card E9.13's review, E9.13-9).
+ */
+export function notBuiltOptions(
+  policy: Policy,
+  table: readonly { path: readonly string[]; card: string }[] = NOT_BUILT_YET,
+): NotBuiltOption[] {
   const out: NotBuiltOption[] = [];
-  for (const { path, card } of NOT_BUILT_YET) {
+  for (const { path, card } of table) {
     const value = path.reduce<unknown>(
       (node, seg) =>
         node !== null && typeof node === "object"

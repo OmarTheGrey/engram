@@ -3,11 +3,13 @@
 // record that moved. The full run (20 persons, both backends, four stores) is
 // research/scripts/h3_erasure_residue.py's, through `make test-repro`.
 import { fileURLToPath } from "node:url";
+import { scanBytes } from "@engram/core";
 import { describe, expect, test } from "vitest";
 import { drawCanaries } from "../../src/residue/canaries.ts";
 import {
   type CanaryRow,
   type CheckOutcome,
+  keyNeedles,
   runResidueCheck,
   type StoreName,
 } from "../../src/residue/check.ts";
@@ -108,4 +110,69 @@ describe("the check's bytes", () => {
     });
     expect(JSON.stringify(again)).toBe(JSON.stringify(await run("mcp-memory")));
   }, 120_000);
+});
+
+// Card E9.13: the same check under erasure.mode shred (ADR 0051), on its
+// first two persons, on SQLite and the files store, which its wrapper seals.
+describe("the check under shred, on SQLite and files", () => {
+  let shredded: Promise<CheckOutcome> | undefined;
+  const runShred = () => {
+    shredded ??= runResidueCheck({
+      backend: "sqlite",
+      store: "files",
+      seed: SEED,
+      cassettes: CASSETTES,
+      persons: 2,
+      erasure: "shred",
+    });
+    return shredded;
+  };
+
+  test("before the offboarding, the log holds a person's canary in plaintext only where it left the person scope", async () => {
+    const o = await runShred();
+    expect(o.erasure).toBe("shred");
+    for (const c of exposed(o))
+      expect(c.before, `${c.person}/${c.slot}`).toEqual(
+        // Slot 3 is promoted into the team and slot 4 shared into it, both in
+        // plaintext, as everything outside a person scope is; the rest is
+        // sealed in the log and opened only through the store's wrapper.
+        c.slot === 3 || c.slot === 4
+          ? ["projection", "events", "store-records"]
+          : ["store-records"],
+      );
+  }, 120_000);
+
+  test("after it, no exposed canary's text is residue anywhere, the two left records included, and both keys are shredded", async () => {
+    const o = await runShred();
+    expect(o.reports).toMatchObject({ left_in_store: 1, not_found_in_store: 1, store_failures: 0 });
+    for (const c of exposed(o))
+      for (const [tier, outcome] of Object.entries(c.text))
+        expect(outcome, `${c.person}/${c.slot} in ${tier}`).not.toBe("residue");
+    expect(o.keys?.shredded).toBe(2);
+    expect(o.keys?.persons).toBe(2);
+    // secure_delete and the truncated WAL (review finding E9.13-3).
+    expect(o.keys?.wrapped_in_bytes).toEqual({ "db-file": 0, "db-wal": 0 });
+  }, 120_000);
+
+  test("the redaction's outcome carries no shred fields", async () => {
+    const o = await run("files");
+    expect("erasure" in o).toBe(false);
+    expect("keys" in o).toBe(false);
+  }, 120_000);
+});
+
+// Verification V-4: a wrapped key split by a WAL page header is still found.
+describe("the wrapped-key search", () => {
+  test("finds a key a 24-byte page header splits once, which a whole-key search misses", () => {
+    const hex = "0123456789abcdef".repeat(8).slice(0, 120);
+    for (const at of [1, 30, 59, 60, 61, 90, 119]) {
+      const bytes = new TextEncoder().encode(
+        `${hex.slice(0, at)}${"\u0000".repeat(24)}${hex.slice(at)}`,
+      );
+      expect(new Set(scanBytes(bytes, keyNeedles("person:p01", hex))).size, `split at ${at}`).toBe(
+        1,
+      );
+      expect(scanBytes(bytes, [{ key: "person:p01", text: hex }])).toEqual([]);
+    }
+  });
 });

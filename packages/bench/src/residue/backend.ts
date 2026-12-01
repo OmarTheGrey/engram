@@ -48,9 +48,25 @@ function freePort(): Promise<number> {
   });
 }
 
+export interface BackendOptions {
+  /**
+   * Postgres only: no checkpoint but the ones the check asks for. With the
+   * server's defaults a time-based checkpoint (every five minutes) can fire
+   * during a run on a loaded machine and recycle a WAL segment, so whether an
+   * old segment still holds a byte depends on the clock; under shred the
+   * counts sit near those edges (one run found 20 wrapped keys in the WAL, the
+   * next 19). It also sets wal_level minimal, so the background writer logs
+   * no running-transactions record on its timer (verification V-4). Card
+   * E9.13 turns it on for the shred runs only, so card X19's row under
+   * redaction runs exactly as it did.
+   */
+  pinCheckpoints?: boolean;
+}
+
 export async function openBackend(
   name: "sqlite" | "postgres",
   dir: string,
+  options: BackendOptions = {},
 ): Promise<BackendHandle> {
   mkdirSync(dir, { recursive: true });
   if (name === "sqlite") {
@@ -77,7 +93,27 @@ export async function openBackend(
     // No autovacuum: it runs on its own timer, so whether it has pruned a
     // page when the files are read would differ from run to run, and the
     // bytes must not (the result's limits say what this leaves out).
-    postgresFlags: ["-c", "autovacuum=off"],
+    postgresFlags: [
+      "-c",
+      "autovacuum=off",
+      ...(options.pinCheckpoints
+        ? [
+            "-c",
+            "checkpoint_timeout=86400",
+            "-c",
+            "max_wal_size=16GB",
+            "-c",
+            "bgwriter_lru_maxpages=0",
+            // No running-transactions records on the background writer's
+            // timer, which shift later records against the WAL's page
+            // headers (verification V-4); minimal needs no WAL senders.
+            "-c",
+            "wal_level=minimal",
+            "-c",
+            "max_wal_senders=0",
+          ]
+        : []),
+    ],
     onLog: () => {},
     onError: (e) => output.push(String(e)),
   });

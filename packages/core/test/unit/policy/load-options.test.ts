@@ -8,12 +8,14 @@
 // consuming card removes its own row of NOT_BUILT below, as it lifts the
 // refusal in policy/load.ts. Card E2.21 (part 2) removed grants.expiry_cap's
 // row: the option loads, runs and stays refused by the Cedar export, which
-// cannot state a rule judged grant by grant (the describe at the end).
+// cannot state a rule judged grant by grant (the describe near the end).
+// Card E9.13 removed erasure.mode's, the last: the table is empty, and the
+// describe at the end holds the option to what the loader, Plane.simulate
+// and the Cedar export now do with it.
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { parse as parseYaml } from "yaml";
-import { InvalidCallError } from "../../../src/plane.ts";
 import { CedarExportError, exportCedar } from "../../../src/policy/cedar.ts";
 import {
   EXTRA_PRESETS,
@@ -73,13 +75,6 @@ function problemsOf(text: string): PolicyProblem[] {
   throw new Error("expected the policy to be rejected");
 }
 
-/** The 1-based line of the first line of `text` that starts with `prefix` after `after`. */
-function lineOf(text: string, prefix: string, after = "lints:"): number {
-  const lines = text.split("\n");
-  const from = lines.findIndex((l) => l.startsWith(after));
-  return lines.findIndex((l, i) => i > from && l.startsWith(prefix)) + 1;
-}
-
 describe("absent, every option parses as today", () => {
   test("a policy without the options has none of their keys", () => {
     const policy = parsePolicy(VALID, "test.yaml");
@@ -137,37 +132,13 @@ describe("absent, every option parses as today", () => {
   });
 });
 
-// Each option: a document setting it to a value the schema admits, the key
-// the refusal points at, and the card that builds it. Every value the
-// option's schema admits is listed, so "off" is refused too: absent is the
-// only value accepted (the card's step 2).
-// Card L9 built lints.model.evidence: its loader test is in
-// test/unit/lint/evidence.test.ts. Card E2.19 built approval: its loader
-// test is in test/unit/plane/approvals.test.ts.
-const NOT_BUILT: [option: string, card: string, key: string, texts: string[]][] = [
-  // consent: built by card E9.12; its loader tests are in test/unit/policy/consent.test.ts.
-  [
-    "erasure.mode",
-    "E9.13",
-    "  mode:",
-    ["redact", "shred"].map((v) => withBlocks(`erasure:\n  mode: ${v}\n`)),
-  ],
-];
-
-describe.each(NOT_BUILT)("%s, until card %s builds it", (option, card, key, texts) => {
-  test.each(texts.map((t, i) => [i, t] as const))(
-    "value %i passes the schema and is refused at its key",
-    (_i, text) => {
-      const parsed = Policy.safeParse(parseYaml(text));
-      expect(parsed.error).toBeUndefined();
-      const [p, ...rest] = problemsOf(text);
-      expect(rest).toEqual([]);
-      expect(p?.path).toEqual(option.split("."));
-      expect(p?.line).toBe(lineOf(text, key));
-      expect(p?.message).toContain(`card ${card}`);
-      expect(p?.message).toContain(`${option} is not built yet`);
-    },
-  );
+// Each option the loader refused until its card built it: card L9 built
+// lints.model.evidence (test/unit/lint/evidence.test.ts), card E2.19 approval
+// (test/unit/plane/approvals.test.ts), card E9.12 consent
+// (test/unit/policy/consent.test.ts), card E2.21 grants.expiry_cap and card
+// E9.13 erasure.mode (both below). None is left.
+test("no option is refused as not built: the shared table is empty", () => {
+  expect(NOT_BUILT_YET).toEqual([]);
 });
 
 describe("the options' schemas", () => {
@@ -224,17 +195,11 @@ describe("the options' schemas", () => {
 
 // The review of 2026-11-28: a policy object that never met the loader (the
 // HTTP simulate route's candidate, a policy built in code handed to
-// exportCedar) is held to the same refusal, through notBuiltOptions.
+// exportCedar) is held to the same refusal, through notBuiltOptions. With
+// the table empty, nothing is refused that way; the check stays for the next
+// option a schema card adds unbuilt.
 describe("readers of an already-parsed policy refuse what the loader refuses", () => {
   const medium = loadPreset("medium");
-  /** One policy per option, each setting it, typed as the schema admits it. */
-  const SETTING: [option: string, policy: Policy][] = [
-    ["erasure.mode", { ...medium, erasure: { mode: "redact" } }],
-  ];
-
-  test("the shared table lists exactly the options the loader refuses", () => {
-    expect(NOT_BUILT_YET.map((r) => r.path.join("."))).toEqual(SETTING.map(([o]) => o));
-  });
 
   test("a registered preset and an empty container set nothing", () => {
     for (const name of PRESETS) expect(notBuiltOptions(loadPreset(name))).toEqual([]);
@@ -247,29 +212,6 @@ describe("readers of an already-parsed policy refuse what the loader refuses", (
     };
     expect(notBuiltOptions(empty)).toEqual([]);
   });
-
-  test.each(SETTING)("%s: notBuiltOptions names it and its card", (option, policy) => {
-    const [o, ...rest] = notBuiltOptions(policy);
-    expect(rest).toEqual([]);
-    expect(o?.path).toEqual(option.split("."));
-    expect(o?.message).toContain(`${option} is not built yet`);
-  });
-
-  test.each(SETTING)("%s: exportCedar refuses it", (option, policy) => {
-    expect(() => exportCedar(policy)).toThrow(CedarExportError);
-    expect(() => exportCedar(policy)).toThrow(`${option} is not built yet`);
-  });
-
-  test.each(SETTING)(
-    "%s: Plane.simulate refuses it as a candidate, logging nothing",
-    async (option, policy) => {
-      const { plane } = fresh(medium);
-      const workload = { id: "w", actors: {}, steps: [] };
-      await expect(plane.simulate(workload, policy)).rejects.toThrow(InvalidCallError);
-      await expect(plane.simulate(workload, policy)).rejects.toThrow(`${option} is not built yet`);
-      expect(plane.events()).toEqual([]);
-    },
-  );
 
   test("Plane.simulate and exportCedar still take a policy that sets none of them", async () => {
     const { plane } = fresh(medium);
@@ -326,6 +268,54 @@ describe("grants.expiry_cap, built by card E2.21", () => {
     const report = await plane.simulate(
       { id: "w", actors: {}, steps: [] },
       { ...medium, grants: { expiry_cap: "on" } },
+    );
+    expect(report.changed).toEqual([]);
+  });
+});
+
+// Card E9.13: erasure.mode is built (ADR 0051). The loader takes redact and
+// shred; absent and redact are today's redaction, and the Cedar export of
+// either is the same text as without the block; shred is exported with a
+// header line saying what it changes outside the exported gate. No
+// registered preset or profile sets it.
+describe("erasure.mode, built by card E9.13", () => {
+  const medium = loadPreset("medium");
+
+  test.each(["redact", "shred"] as const)("the loader takes mode: %s", (mode) => {
+    const text = withBlocks(`erasure:\n  mode: ${mode}\n`);
+    expect(parsePolicy(text, "policy").erasure).toEqual({ mode });
+  });
+
+  test("notBuiltOptions does not name it", () => {
+    for (const mode of ["redact", "shred"] as const)
+      expect(notBuiltOptions({ ...medium, erasure: { mode } })).toEqual([]);
+  });
+
+  test("no registered preset, bundled preset or profile sets it", () => {
+    for (const name of [...PRESETS, ...EXTRA_PRESETS])
+      expect(loadPreset(name as PresetName).erasure).toBeUndefined();
+    for (const name of ["twin", "knowledge"]) {
+      const url = new URL(`../../../../pi-package/profiles/${name}.yaml`, import.meta.url);
+      expect(parsePolicy(readFileSync(url, "utf8"), `${name}.yaml`).erasure).toBeUndefined();
+    }
+  });
+
+  test("the Cedar export of redact is the export without it; shred adds one header line", () => {
+    expect(exportCedar({ ...medium, erasure: { mode: "redact" } })).toEqual(exportCedar(medium));
+    const shred = exportCedar({ ...medium, erasure: { mode: "shred" } });
+    expect(shred.rules).toEqual(exportCedar(medium).rules);
+    const extra = shred.policies
+      .split("\n")
+      .filter((l) => !exportCedar(medium).policies.split("\n").includes(l));
+    expect(extra).toHaveLength(1);
+    expect(extra[0]).toContain("Not exported: erasure.mode shred");
+  });
+
+  test("Plane.simulate takes it as a candidate", async () => {
+    const { plane } = fresh(medium);
+    const report = await plane.simulate(
+      { id: "w", actors: {}, steps: [] },
+      { ...medium, erasure: { mode: "shred" } },
     );
     expect(report.changed).toEqual([]);
   });

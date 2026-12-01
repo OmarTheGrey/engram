@@ -161,6 +161,7 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/adopt/erased",
   "engram/adopt/narrowed",
   "engram/adopt/rekeyed",
+  "engram/adopt/sealed",
   "engram/adopt/retract",
   "engram/adopt/withdrawn",
   "engram/approval/expired",
@@ -179,6 +180,8 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/drift/status",
   "engram/drift/thresholds",
   "engram/drift/validation-source",
+  // Card E9.13: a write into a person scope whose data key was shredded.
+  "engram/erasure/shredded",
   "engram/grant/change",
   "engram/grant/conflict",
   "engram/grant/expired",
