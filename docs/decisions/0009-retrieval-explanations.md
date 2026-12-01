@@ -71,6 +71,13 @@ Made by card RV7 (branch `rv7`, core review finding RV-CORE-4). Status: accepted
 
 - The amendment above showed a lint event to every member of the scope it lints. A member whose level the read matrix stops from reading that scope (a role context that is a member of a person scope, under the twin profile) then saw the scope's write events and a duplicate lint's reason, whose strict content hash can confirm a guess at short content, while Plane.read returned it nothing. Now an event is shown to a member of a scope it names only when the read matrix lets the member's level read that scope (`eventVisibleTo` in packages/core/src/visible.ts calls `readableScope`); the event's maker sees it besides only when it names no scope (review finding RV7-R2 of PR #61: a role context under the person's own id is the same maker). So a lint finding reaches exactly the members who may read the linted scope, and the evidence rule above applies among them. Tests: `packages/core/test/property/visible-events.test.ts` (the oracle's member cases now follow the read matrix; the review's twin repro on the real Plane) and `packages/core/test/unit/visible.test.ts`.
 
+## Amendment (2026-12-01, card RD2)
+
+Drafted by card RD2 under the lead's delegation, for acceptance.
+
+- Decision D5 holds, and its refusal is now indistinguishable from an unknown id: `explain(actor, readId)` refuses another actor's read with `ExplainDeniedError`, which is an `UnknownReadError` with that error's name and message (`explain: <id> names no read event of yours (only its reader may explain it)`), so every surface answers another actor's read as an id no read holds (404 `not_found` over HTTP; finding `docs/log/2026-11-28-e8-16-finding-explain-403-404.md`).
+- A read event's reason keeps the count of the projected items outside the reader's reach, for the operator's audit; the reader is shown it with that clause replaced by `items outside the reader's reach are not counted for the reader` (`shownReadReason`), in the event `Plane.read` and `Plane.readById` return, in its timeline (`visibleEvents`) and in its explain counts (`readerCounts`; finding `docs/log/2026-11-28-e8-16-finding-read-reason-counts.md`). A read's other counts, `filtered` among them, are unchanged; the count of grant-reached items the filter removes stays D5's accepted disclosure for a text read (ADR 0047).
+
 ## Alternatives considered
 
 No alternatives were recorded beyond the recommendation.
