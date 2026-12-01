@@ -1180,15 +1180,15 @@ def compute(config: Mapping[str, Any], *, with_sensitivities: bool = True) -> di
         if name == "H4":
             entry["m1_column"] = pilots[name]["from_parent_why"]
         out_pilots[name] = entry
-    order = list(config["run_order"])
+    run_order = list(config["run_order"])
     caps = cumulative_caps(
         {n: float(p["cost"]["high"]) for n, p in made["pilots"].items()},
-        order,
+        run_order,
         float(config["ceiling_usd"]),
     )
     for name in out_pilots:
         out_pilots[name]["cap_usd"] = caps[name]
-        out_pilots[name]["run_position"] = order.index(name) + 1
+        out_pilots[name]["run_position"] = run_order.index(name) + 1
     ceiling_factor = float(b.inputs["h2-cost-table"]["ceiling_factor"])
     sens = sensitivities(config, made) if with_sensitivities else {}
     sens["cost_table_ceiling_factor"] = {
@@ -1244,7 +1244,7 @@ def compute(config: Mapping[str, Any], *, with_sensitivities: bool = True) -> di
         "moves": made["moves"],
         "draw_seed": config["draw_seed"],
         "numpy": np.__version__,
-        "run_order": order,
+        "run_order": run_order,
         "caps": caps,
         "sensitivities": sens,
         "seed_options": config["seed_options"],
