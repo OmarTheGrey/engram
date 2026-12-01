@@ -12,10 +12,10 @@ evidence:
 supersedes: none
 ---
 
-**What.** A request is compared by its prompt hash: core's `requestHash` over the ModelRequest that `transcriptRequest` builds from the transcript pi-ai hands the provider. That is the hash ADR 0017's cache key is built on, without the store the key also names.
+**What.** A request is compared by its prompt hash: core's `requestHash` over the ModelRequest `transcriptRequest` builds from the transcript pi-ai hands the provider, the hash ADR 0017's cache key is built on, without the store the key names.
 
-**Why.** The card offered two choices: the full request pi-ai sends, or the prompt hash. The raw transcript carries message timestamps and the session's temporary working directory. Those differ between any two sessions, on one store as on two, so it could never pass. The prompt hash keeps everything that reaches the model: the system prompt, the tool declarations, every message, the seed and the stream options. It removes only those fields.
+**Why.** The card offered the full request pi-ai sends or the prompt hash. The raw transcript carries message timestamps and the session's temporary working directory, which differ between any two sessions, on one store or two, so it could never pass. The prompt hash keeps what reaches the model (system prompt, tool declarations, every message, seed, stream options) and drops only those.
 
-**Result.** Each hash is read from the cassette entry a call hits. The check first verifies that the entry's own request hashes to the key the call looked up, so a hash is the call's request, not a stale file.
+**Result.** Each hash is read from the cassette entry a call hits, after checking that the entry's request hashes to the key the call looked up, so a hash is the call's own request.
 
-**Consequence.** What the provider adds on the wire (headers, its own serialisation) is not compared. The result's limits say so.
+**Consequence.** What the provider adds on the wire is not compared; the result's limits say so.

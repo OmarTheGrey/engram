@@ -225,3 +225,37 @@ def test_proof_of_concept_is_a_status_that_decides_no_hypothesis() -> None:
     assert "proof of concept" in STATUSES
     assert "decides no hypothesis" in STATUSES["proof of concept"]
     assert "proof of concept" not in HYPOTHESIS_RESULTS
+
+
+def test_pilot_is_a_status_that_decides_no_hypothesis() -> None:
+    # ADR 0054, decision 4: a pilot reports an estimate, its interval and its size; it
+    # decides nothing. Card PC4 adds the status before card PC5's row needs it.
+    assert "pilot" in STATUSES
+    assert "pilot" not in HYPOTHESIS_RESULTS
+    assert "decides no hypothesis" in STATUSES["pilot"]
+    assert "ADR 0054" in STATUSES["pilot"]
+
+
+def test_a_pilot_row_has_its_own_heading(tmp_path: Path) -> None:
+    text = build(_repo(tmp_path), _config(status="pilot"))
+    assert "| pilot | 1 |" in text
+    assert "**No hypothesis has a result yet.**" in text
+    pilots = text.index("## Pilots")
+    assert text.index("### `research/results/x.json`") > pilots
+    assert "## H1. A" not in text
+    assert "No pilot row is committed yet." not in text
+
+
+def test_without_a_pilot_row_the_heading_says_so(tmp_path: Path) -> None:
+    text = build(_repo(tmp_path), _config())
+    assert "## Pilots" in text
+    assert "No pilot row is committed yet." in text
+    assert "| pilot | 0 |" in text
+    assert text.index("## Pilots") < text.index("## H1. A")
+
+
+def test_a_pilot_serves_a_hypothesis(tmp_path: Path) -> None:
+    config = _config(status="pilot", hypothesis="none")
+    config["groups"].append({"id": "none", "title": "Not tied to one hypothesis"})
+    with pytest.raises(RegisterError, match="a pilot serves one of H1 to H5"):
+        build(_repo(tmp_path), config)

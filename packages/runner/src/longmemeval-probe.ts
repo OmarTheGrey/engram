@@ -135,7 +135,7 @@ export const readLongMemEvalConfig = (path: string): LongMemEvalRunnerConfig =>
 /** The judge a LongMemEval config runs: its own, the paper's for an experiment, else none. */
 export function longMemEvalJudge(
   config: Pick<LongMemEvalRunnerConfig, "judge" | "kind">,
-): { model: string; temperature: number; max_tokens: number; script?: string } | undefined {
+): { model: string; temperature: number | null; max_tokens: number; script?: string } | undefined {
   if (config.judge) return config.judge;
   if (config.kind !== "experiment") return undefined;
   const p = longMemEval.PAPER_JUDGE;
@@ -501,7 +501,7 @@ export async function runLongMemEvalConfig(
                 settings: {
                   model: judge.model,
                   seed,
-                  temperature: judge.temperature,
+                  ...(judge.temperature === null ? {} : { temperature: judge.temperature }),
                   maxTokens: judge.max_tokens,
                 },
               }

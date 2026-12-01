@@ -45,6 +45,7 @@ import { fileCache, recordingRefusal } from "@engram/model";
 import type { LiveModels } from "./answers.ts";
 import { configJudge } from "./config.ts";
 import { longMemEvalJudge } from "./longmemeval-probe.ts";
+import { withCustomModels } from "./model/custom.ts";
 import {
   OPENROUTER,
   type OpenRouterProvider,
@@ -165,11 +166,15 @@ export function replayConfig<C extends LiveRunConfig>(config: C, request: LiveRu
   return { ...config, model: request.model, cassettes };
 }
 
-/** pi-ai's built-in providers, reading their keys from the environment as pi-ai does. */
+/**
+ * pi-ai's built-in providers, reading their keys from the environment as
+ * pi-ai does, and the models its catalogue lacks that a pilot calls
+ * (`model/custom-models.json`, card PC2); a catalogue model resolves as before.
+ */
 export function builtinLiveModels(): LiveModels {
   const models = createModels();
   for (const provider of builtinProviders()) models.setProvider(provider);
-  return models;
+  return withCustomModels(models);
 }
 
 /** The judge model a live run of `config` calls, if any: its own, or its benchmark's paper judge for an experiment. */

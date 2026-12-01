@@ -8,7 +8,7 @@ SHELL := bash
 PNPM ?= pnpm
 UV ?= uv
 
-.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens bench run spend h1-table h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli fixtures fault-workspace gitleaks-rules thesis results-register results-page engram dogfood-report verify-spec verify-policy perf-budget redteam
+.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens bench run spend h1-table h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli fixtures fault-workspace gitleaks-rules thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget redteam
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -35,13 +35,14 @@ lint: ## biome, tsc, ruff, mypy; CI runs the same
 	$(UV) run ruff format --check research packages/bench/scripts
 	$(UV) run mypy
 
-lint-docs: ## log entries, em dashes, CLAUDE.md equals AGENTS.md, the absorbed register against NOTICE; PR=<dir> checks a PR instead
+lint-docs: ## log entries, em dashes, CLAUDE.md equals AGENTS.md, the absorbed register against NOTICE, the claims ledger's refused phrasings (card PC4); PR=<dir> checks a PR instead
 ifdef PR
 	@node scripts/check-pr.ts $(PR)
 else
 	node scripts/check-prose.ts
 	node scripts/check-log.ts
 	node scripts/check-absorbed.ts
+	node scripts/check-claims.ts
 endif
 
 test-e2e: ui ## layer 6: engram doctor and a CLI smoke on SQLite and embedded Postgres, the MCP handshakes and the hook, the inspector in Chromium on a fixture workspace, and engram tui under a pseudoconsole; no Docker
@@ -210,6 +211,9 @@ results-register: ## docs/research/results.md, the results register, from resear
 
 results-page: ## card X17: docs/research/results.html, one self-contained page (inline CSS and SVG, light and dark) from the results register's config, research/configs/results-page.json, the MANIFEST and the results files: per hypothesis its result or what it still needs, the proofs of concept apart, every row with its sha256, command and cost; CHECK=1 fails if the committed page is stale
 	$(UV) run python research/scripts/results_page.py --config research/configs/results-page.json --out docs/research/results.html $(if $(filter 1,$(CHECK)),--check)
+
+claims-ledger: ## card PC4: docs/research/claims.md, the claims ledger, from research/configs/claims.json, the MANIFEST and the register's statuses: every claim with its evidence tier (ADR 0054, decision 3), its evidence and the strongest wording the tier allows; CHECK=1 fails if the committed ledger is stale
+	$(UV) run python research/scripts/claims_ledger.py --config research/configs/claims.json --out docs/research/claims.md $(if $(filter 1,$(CHECK)),--check)
 
 fault-workspace: ## a SQLite log and policy from one fault fixture, to lint with the CLI: make fault-workspace FAULT=orphan.flag
 	@[ -n "$(FAULT)" ] || { echo "fault-workspace: give FAULT=<name> from fixtures/faults"; exit 2; }

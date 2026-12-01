@@ -12,10 +12,10 @@ evidence:
 supersedes: none
 ---
 
-**What.** The failing test plants a store that returns each item's text with a trailing newline. A store whose list order alone differs is pinned as passing.
+**What.** The failing test plants a store that returns each item's text with a trailing newline; a store whose list order alone differs is pinned as passing.
 
-**Why.** The card asked for a planted adapter whose read order differs to fail the check. It cannot: C2 to C4 rank what the store lists with core's pipeline, which scores each item on its own and breaks ties by item id. List order never reaches the model. A planted store that changes what it reads back, as a store re-serialising its records might, is the defect the check exists to catch.
+**Why.** The card asked that a planted adapter whose read order differs fail the check. It cannot: C2 to C4 rank what the store lists with core's pipeline, which scores each item alone and breaks ties by item id, so list order never reaches the model. A store that changes what it reads back, as one re-serialising its records might, is the defect the check exists for.
 
-**Result.** With the newline store, the check fails and names (ckpt_01, C2, seed 1, call 3), the first request after the read. C2, C3 and C4 differ at call 3; C5 agrees throughout, because it reads the plane's projection, not the store. The reversed-order store gives `identical: true`.
+**Result.** The newline store fails the check, naming (ckpt_01, C2, seed 1, call 3), the first request after the read; C2, C3 and C4 differ at call 3, and C5 agrees throughout since it reads the plane's projection. The reversed store gives `identical: true`.
 
-**Consequence.** The test also pins store order as a non-difference. A ranking change that read the order would fail it.
+**Consequence.** A ranking change that read store order would fail the test.
