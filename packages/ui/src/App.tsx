@@ -60,7 +60,7 @@ import {
 } from "@engram/view";
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import type { Actor, EngramClient, Grant, MemoryEvent } from "./api/index.ts";
-import type { KeyHolder } from "./credential.ts";
+import { type KeyHolder, takeKey } from "./credential.ts";
 import {
   ApiError,
   changeGrants,
@@ -106,6 +106,8 @@ export function App({ client, credential }: { client: EngramClient; credential?:
 
   useEffect(() => {
     const follow = () => {
+      // A key pasted into the address of the open page (review finding E8.8-5): taken, and gone from it.
+      if (credential !== undefined && takeKey(credential, window)) setKeyTry((n) => n + 1);
       setRoute(parseRoute(window.location.hash));
       setHash(window.location.hash);
     };
@@ -276,7 +278,8 @@ function KeyForm({ onKey }: { onKey: (key: string) => void }) {
     >
       <p>
         This server needs a credential (ADR 0042): an API key or a token for the actor you view as.
-        The page keeps it in memory only, until it is closed or reloaded.
+        The page keeps it in memory only, until it is closed or reloaded. Type it here rather than
+        in the address: a browser keeps every address it opened in its history.
       </p>
       <label>
         Key

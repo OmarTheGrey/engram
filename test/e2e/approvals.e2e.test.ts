@@ -172,13 +172,15 @@ describe.skipIf(skip !== undefined)("the inspector's approval queue", () => {
       await other.getByTestId("key-apply").click();
       await expect.poll(() => other.getByTestId("viewer-current").textContent()).toContain("ada");
       await other.close();
-      // Given in the address of a fresh page, the key is taken and the address loses it.
+      // Given as the whole fragment of a fresh page's address, the key is taken and the address loses it.
       const fresh = await browser.newPage();
       fresh.on("pageerror", (e) => failures.push(String(e)));
-      await fresh.goto(`${authed.url}/#key=${encodeURIComponent(key)}&/queue`);
+      await fresh.goto(`${authed.url}/#key=${encodeURIComponent(key)}`);
+      await expect.poll(() => fresh.getByTestId("viewer-current").textContent()).toContain("ada");
+      expect(fresh.url()).toMatch(/\/#\/$/);
+      await fresh.getByTestId("nav-queue").click();
       await row(fresh, FIRST).waitFor();
       expect(fresh.url()).not.toContain("key=");
-      expect(fresh.url()).toContain("#/queue");
       expect(await fresh.getByTestId("viewer-current").textContent()).toContain("person:ada");
       // Evaluated in the page, whose globals the test's own types do not name.
       const stored = await fresh.evaluate(
@@ -187,6 +189,15 @@ describe.skipIf(skip !== undefined)("the inspector's approval queue", () => {
       expect(stored).toEqual({ local: 0, session: 0, cookie: "" });
       expect(await fresh.content()).not.toContain(key);
       await fresh.close();
+      // Pasted into the address of a page already open (a hash change, no reload): taken too.
+      const open = await browser.newPage();
+      open.on("pageerror", (e) => failures.push(String(e)));
+      await open.goto(`${authed.url}/`);
+      await open.getByTestId("key-form").waitFor();
+      await open.evaluate(`location.hash = ${JSON.stringify(`#key=${key}`)}`);
+      await expect.poll(() => open.getByTestId("viewer-current").textContent()).toContain("ada");
+      expect(open.url()).not.toContain("key=");
+      await open.close();
     } finally {
       await authed?.close();
       rmSync(dir, { recursive: true, force: true });

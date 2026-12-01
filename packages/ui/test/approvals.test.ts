@@ -7,7 +7,7 @@
 // sent as a bearer credential on every call.
 import { describe, expect, it } from "vitest";
 import type { Actor } from "../src/api/index.ts";
-import { keyFromHash, withKey } from "../src/credential.ts";
+import { keyFromHash, takeKey, withKey } from "../src/credential.ts";
 import { approveRequest, fetchApprovals, refuseRequest } from "../src/data.ts";
 import { approvalsWorkspace } from "./workspace.ts";
 
@@ -115,12 +115,33 @@ describe("the pin to the version the queue showed (review finding E8.8-1)", () =
 });
 
 describe("the inspector's credential", () => {
-  it("is taken from #key= and the address keeps what followed it, or #/", () => {
-    expect(keyFromHash("#key=ek_abc")).toEqual({ key: "ek_abc", rest: "#/" });
-    expect(keyFromHash("#key=ek_abc&/queue")).toEqual({ key: "ek_abc", rest: "#/queue" });
-    expect(keyFromHash("#key=")).toEqual({ key: undefined, rest: "#/" });
-    expect(keyFromHash("#/queue")).toEqual({ key: undefined, rest: "#/queue" });
-    expect(keyFromHash("")).toEqual({ key: undefined, rest: "" });
+  it("is taken only from a whole #key= fragment (review finding E8.8-5)", () => {
+    expect(keyFromHash("#key=ek_abc")).toBe("ek_abc");
+    expect(keyFromHash("#key=ek%5Fabc")).toBe("ek_abc");
+    expect(keyFromHash("#key=")).toBeUndefined();
+    expect(keyFromHash("#/queue&key=ek_abc")).toBeUndefined();
+    expect(keyFromHash("#/queue")).toBeUndefined();
+    expect(keyFromHash("")).toBeUndefined();
+  });
+
+  it("leaves the address before anything reads it: replaced with #/, the key in memory", () => {
+    const replaced: string[] = [];
+    const address = (hash: string) => ({
+      location: { hash, pathname: "/", search: "" },
+      history: {
+        replaceState: (_s: unknown, _t: string, url?: string | URL | null) => {
+          replaced.push(String(url));
+        },
+      },
+    });
+    const holder: { key: string | undefined } = { key: undefined };
+    expect(takeKey(holder, address("#/queue"))).toBe(false);
+    expect([holder.key, replaced]).toEqual([undefined, []]);
+    expect(takeKey(holder, address("#key=ek_abc"))).toBe(true);
+    expect([holder.key, replaced]).toEqual(["ek_abc", ["/#/"]]);
+    // A malformed key leaves the address too, and changes nothing held.
+    expect(takeKey(holder, address("#key=%E0"))).toBe(true);
+    expect([holder.key, replaced]).toEqual(["ek_abc", ["/#/", "/#/"]]);
   });
 
   it("is sent as a bearer credential when held, and nothing is sent without one", async () => {
