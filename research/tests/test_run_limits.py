@@ -86,7 +86,10 @@ def list_price(model: str) -> tuple[float, float]:
 
 
 def expected_ratio(listed: float, catalogue: float) -> float | None:
-    """The ratio rule of spend-ratios.json: list over catalogue; 0 for a free model; none when the catalogue is free and the list is not."""
+    """The ratio rule of spend-ratios.json: list over catalogue.
+
+    0 for a free model; none when the catalogue is free and the list is not.
+    """
     if listed == 0:
         return 0.0
     if catalogue == 0:
@@ -200,9 +203,7 @@ def test_each_ratio_is_the_list_price_over_the_catalogue_price(model: str) -> No
     assert RATIOS[model] == pytest.approx(expected, abs=5e-5)
 
 
-def test_the_ratio_rule_bills_a_free_model_at_0_and_refuses_a_free_catalogue_under_a_list_price() -> (
-    None
-):
+def test_the_ratio_rule_bills_a_free_model_at_0_and_no_ratio_for_a_free_catalogue() -> None:
     assert expected_ratio(0.0, 0.0) == 0.0
     assert expected_ratio(0.0, 0.5) == 0.0
     assert expected_ratio(1.0, 0.0) is None
