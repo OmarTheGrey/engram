@@ -78,8 +78,10 @@
       "order": [
         "input plus output price ascending",
         "context_length descending",
+        "total parameters descending",
         "model id ascending"
       ],
+      "total_parameters": "in billions, from the model list's hugging_face_id: its first hyphen-separated token of the form <n>B (gemma-4-31B-it gives 31, gemma-4-26B-A4B-it gives 26, the A4B active count is not read); a model without one sorts after those with one. The lead's answer of 2026-12-01 named the result, \"the best free model per maker. This gives Nemotron 3 Ultra (NVIDIA) and Gemma 4 31B (Google)\"; added in the fix pass after the listing was read (docs/log/2026-12-01-pc2-decision-free-tie-break-parameters.md)",
       "fewer_than_keep": "every model that passes is kept; nothing is relaxed to fill the three",
       "per_maker": 1,
       "per_maker_rule": "the lead's answer of 2026-12-01, \"One per maker\": of the models that pass, only the first of each maker in the order above is kept, the maker being the author part of the model id (before the slash); changed in the fix pass after the listing was read (docs/log/2026-12-01-pc2-decision-free-one-per-maker.md)",
