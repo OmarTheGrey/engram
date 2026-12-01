@@ -6,7 +6,7 @@
   "unit": "US dollars per million tokens",
   "notes": [
     "Prices are each endpoint's base list price on the day read, not a quote; OpenAI's endpoints list a higher price above 272,000 prompt tokens, which no pilot prompt is estimated to reach.",
-    "rate_limit is null on every entry: the keyless listings carry no rate limit, and free-model limits are set per account (docs/log/2026-12-01-pc2-finding-no-rate-limit-in-listing.md).",
+    "rate_limit is null on every entry: the keyless listings carry no rate limit, and free-model limits are set per account (docs/log/2026-12-01-pc2-finding-no-rate-limit-final.md).",
     "ratio is the pinned endpoint's price over the catalogue price the runner's ledger meters (pi-ai 1.3.0's, or packages/runner/src/model/custom-models.json for a model pi-ai lacks), input, output and cache_read apart; billed dollars are ledger dollars times ratio; free entries bill nothing (ratio null, free true); a paid entry with a null ratio carries ratio_reason, and a null cache_read ratio carries cache_read_reason (docs/log/2026-12-01-pc2-decision-ratio-format-for-x22.md, docs/log/2026-12-01-pc2-decision-m1-pilot-ratio.md).",
     "unpinned lists a fixed slot no endpoint qualifies for, with its reasons; empty on 2026-12-01 (the judge was unpinned until the lead's answer \"Terra, no temperature\", docs/log/2026-12-01-pc2-decision-judge-without-temperature.md).",
     "research/configs/openrouter-endpoints.json and its pins are unchanged; M1 and B1 are read from them."
@@ -86,7 +86,7 @@
       "total_parameters": "in billions, from the model list's hugging_face_id: its first hyphen-separated token of the form <n>B (gemma-4-31B-it gives 31, gemma-4-26B-A4B-it gives 26, the A4B active count is not read); a model without one sorts after those with one. The lead's answer of 2026-12-01 named the result, \"the best free model per maker. This gives Nemotron 3 Ultra (NVIDIA) and Gemma 4 31B (Google)\"; added in the fix pass after the listing was read (docs/log/2026-12-01-pc2-decision-free-tie-break-parameters.md)",
       "fewer_than_keep": "every model that passes is kept; nothing is relaxed to fill the three",
       "per_maker": 1,
-      "per_maker_rule": "the lead's answer of 2026-12-01, \"One per maker\": of the models that pass, only the first of each maker in the order above is kept, the maker being the author part of the model id (before the slash); changed in the fix pass after the listing was read (docs/log/2026-12-01-pc2-decision-free-one-per-maker.md)",
+      "per_maker_rule": "the lead's answer of 2026-12-01, \"One per maker\": of the models that pass, only the first of each maker in the order above is kept, the maker being the author part of the model id (before the slash); changed in the fix pass after the listing was read (docs/log/2026-12-01-pc2-decision-free-tie-break-parameters.md)",
       "unseeded": "the lead's answer 4 of 2026-12-01, \"only if card PC2 finds fewer than two free endpoints that honour it\": only when fewer than two free endpoints honour seed and pass every other criterion (counted before one per maker narrows who is kept), free models whose endpoints pass every criterion but seed are admitted after the seeded ones, one per maker not yet kept, by the same order up to keep in all, each labelled unseeded and never pooled"
     },
     "muse_spark": {

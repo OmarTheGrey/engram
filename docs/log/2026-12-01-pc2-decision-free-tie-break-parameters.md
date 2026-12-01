@@ -14,10 +14,10 @@ evidence:
 supersedes: docs/log/2026-12-01-pc2-decision-free-one-per-maker.md
 ---
 
-**What.** In the free order, a context tie now goes to the model with more total parameters, then id. The lead's answer of 2026-12-01 named the result: "the best free model per maker. This gives Nemotron 3 Ultra (NVIDIA) and Gemma 4 31B (Google)".
+**What.** The free rule keeps the first passing model of each maker (the id's author), in an order that breaks a context tie by total parameters, then id. The lead chose the option "the best free model per maker. This gives Nemotron 3 Ultra (NVIDIA) and Gemma 4 31B (Google)".
 
-**Why.** Both Gemma 4 models list 262,144 tokens, and the id tie-break kept 26B A4B, not the 31B the answer names. The listing has no parameter field, so the count is read from `hugging_face_id`: its first hyphenated token `<n>B` (31B gives 31; 26B-A4B gives 26, the active A4B unread); a model without one sorts after. Committed before regenerating (44c0b2f2), after the listing was read.
+**Why.** All three free models had been NVIDIA's. Both Gemma 4 models list 262,144 tokens, so the id tie-break gave 26B A4B, not the 31B the option names. The listing has no parameter field: the count is the first `<n>B` token of `hugging_face_id` (31B gives 31; 26B-A4B gives 26). Both rules came after the listing was read; each was committed before regenerating (7558e701, 44c0b2f2).
 
-**Result.** F1 Nemotron 3 Ultra (550B), F2 Gemma 4 31B. A test pins the tie; dropping the parameter key fails it.
+**Result.** F1 Nemotron 3 Ultra (550B), F2 Gemma 4 31B. Tests pin both rules.
 
 **Consequence.** The roster is M1, judge, B1, Muse Spark, F1, F2.
