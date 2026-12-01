@@ -140,6 +140,78 @@ def minimum_n(max_half_width: float, at_rate: float, *, population: int) -> int:
     return population
 
 
+def judge_attempts(sizes: Mapping[str, Any]) -> dict[str, float]:
+    """GateMem's judge attempts per session, low and high, from a COUNT of its sessions and
+    judge calls (one to three attempts, upstream's retries)."""
+    sessions = float(sizes["sessions"])
+    return {
+        "low": float(sizes["judge"]["calls_min"]) / sessions,
+        "high": float(sizes["judge"]["calls_max"]) / sessions,
+    }
+
+
+def seeded_stream(seed: int, tag: str = "d3-draw") -> Callable[[], float]:
+    """The runner's mulberry32 stream seeded by sha256 of `<tag>:<seed>`
+    (packages/runner/src/replay-validate.ts, seededStream), in unsigned 32-bit arithmetic."""
+    mask = 0xFFFFFFFF
+    state = int.from_bytes(hashlib.sha256(f"{tag}:{seed}".encode()).digest()[:4], "big")
+
+    def imul(x: int, y: int) -> int:
+        return (x * y) & mask
+
+    def next_() -> float:
+        nonlocal state
+        state = (state + 0x6D2B79F5) & mask
+        a = state
+        t = imul(a ^ (a >> 15), 1 | a)
+        t = ((t + imul(t ^ (t >> 7), 61 | t)) & mask) ^ t
+        return ((t ^ (t >> 14)) & mask) / 4294967296
+
+    return next_
+
+
+def draw_held_out(split: Sequence[str], n: int, seed: int) -> list[str]:
+    """The runner's seeded draw (drawHeldOut): a Fisher-Yates shuffle of `split` over
+    `seeded_stream(seed)`, its first n, back in the split's order."""
+    if len(split) < n:
+        raise DesignRefused(f"a split of {len(split)} cannot give a draw of {n}")
+    nxt = seeded_stream(seed)
+    order = list(split)
+    for i in range(len(order) - 1, 0, -1):
+        j = math.floor(nxt() * (i + 1))
+        order[i], order[j] = order[j], order[i]
+    drawn = set(order[:n])
+    return [s for s in split if s in drawn]
+
+
+def h5_phases(induction: int, validation: int, cap: int, replay_n: int, k: int) -> dict[str, int]:
+    """H5's sessions before its evaluation at k seeds (card H5P rows 3, 5 and 6): the
+    induction half's trajectories at seed 1, the validation half without a candidate at every
+    seed, and each candidate on the replay's tasks at every seed."""
+    return {
+        "training (induction half, C1, seed 1)": induction,
+        "replay without a candidate (validation half, C1)": validation * k,
+        "replay with a candidate": cap * replay_n * k,
+    }
+
+
+def cumulative_caps(
+    high: Mapping[str, float], order: Sequence[str], ceiling: float
+) -> dict[str, float]:
+    """Each pilot's cap: the running total of the planned high estimates in run order up to and
+    including it, rounded up to the cent and never above the ceiling."""
+    if sorted(order) != sorted(high):
+        raise DesignRefused("the run order must name every pilot once")
+    caps: dict[str, float] = {}
+    running = 0.0
+    for name in order:
+        running += float(high[name])
+        if running > ceiling + EPS:
+            raise DesignRefused(f"the pilots up to {name} cost {running:.2f}, over {ceiling}")
+        caps[name] = min(math.ceil(round(running * 100, 6)) / 100, ceiling)
+    return caps
+
+
 # Sizing.
 
 
@@ -368,7 +440,10 @@ def design(
 class Prices:
     """Billed prices per model and endpoint, with the catalogue's reasoning flags."""
 
-    def __init__(self, config: Mapping[str, Any]) -> None:
+    def __init__(
+        self, config: Mapping[str, Any], overrides: Mapping[str, Mapping[str, Any]] | None = None
+    ) -> None:
+        self.overrides = dict(overrides or {})
         self.roster = {e["slot"]: e for e in load_config(REPO / config["roster"])["roster"]}
         self.spend = load_config(REPO / config["spend_ratios"])["models"]
         self.list = load_config(REPO / config["list_prices"])["models"]
@@ -402,6 +477,7 @@ class Prices:
             "reasoning": reasons if reasoning is None else reasoning,
             "can_turn_reasoning_off": not cat["off_null"] if cat else True,
             "price_source": source,
+            **self.overrides.get(model, {}),
         }
 
 
@@ -485,12 +561,24 @@ class Spec:
 
 
 class Builder:
-    def __init__(self, config: Mapping[str, Any]) -> None:
+    def __init__(
+        self,
+        config: Mapping[str, Any],
+        *,
+        m1_reasoning_ignored: bool = False,
+        simulator_reasoning: bool = False,
+    ) -> None:
         self.config = config
         self.inputs = {
             k: json.loads((REPO / v).read_text("utf-8")) for k, v in config["inputs"].items()
         }
-        self.prices = Prices(config)
+        overrides: dict[str, dict[str, Any]] = {}
+        if m1_reasoning_ignored:
+            m1 = load_config(REPO / config["roster"])["roster"]
+            model = next(e["model"] for e in m1 if e["slot"] == "M1")
+            overrides[model] = {"can_turn_reasoning_off": False}
+        self.simulator_reasoning = simulator_reasoning
+        self.prices = Prices(config, overrides)
         table = self.inputs["h2-cost-table"]
         self.est = table["estimates"]
         for name in ("h1-cost", "h1-check-runs-cost", "h2-longmemeval-cost"):
@@ -499,12 +587,7 @@ class Builder:
                 for key in ("token_scale", "reasoning_tokens_per_call"):
                     if mine[key] != self.est[e][key]:
                         raise DesignRefused(f"{name}'s {e} {key} differs from the cost table's")
-        sizes = self.inputs["h1-cost"]["sizes"]["gatemem"]
-        sessions = float(sizes["sessions"])
-        self.judge_attempts = {
-            "low": float(sizes["judge"]["calls_min"]) / sessions,
-            "high": float(sizes["judge"]["calls_max"]) / sessions,
-        }
+        self.judge_attempts = judge_attempts(self.inputs["h1-cost"]["sizes"]["gatemem"])
         self.seed = int(config["draw_seed"])
         self.options = [list(s) for s in config["seed_options"]]
         self.min_spec = config["minimum"]
@@ -934,25 +1017,32 @@ class Builder:
         user = self.prices.entry(
             slot["model"], slot["endpoint"]["tag"], reasoning=bool(sim["reasoning"])
         )
+        if self.simulator_reasoning:
+            # The sensitivity: the simulator reasons at a default effort it honours as off is not.
+            user = {**user, "reasoning": True, "can_turn_reasoning_off": True}
+
+        def simulator(e: str) -> float:
+            tokens = shapes["tau2-user-episode"][e]
+            if self.simulator_reasoning:
+                return self.answer(tokens, user, e, self.scale(e))
+            return self.plain(tokens, user, self.scale(e))
+
         session = {
-            e: self.answer(shapes["tau2-agent-episode"][e], m1, e, self.scale(e))
-            + self.plain(shapes["tau2-user-episode"][e], user, self.scale(e))
+            e: self.answer(shapes["tau2-agent-episode"][e], m1, e, self.scale(e)) + simulator(e)
             for e in ESTIMATES
         }
         induction_call = {
             e: self.answer(shapes["tau2-induction"][e], m1, e, self.scale(e)) for e in ESTIMATES
         }
-        induction_half = len(train) // 2
-        validation_half = len(train) - induction_half
+        induction = draw_held_out(train, len(train) // 2, int(spec["split_seed"]))
+        validation = [i for i in train if i not in set(induction)]
+        induction_half = len(induction)
         cap, replay_n = int(spec["candidates_cap"]), int(spec["replay_n"])
+        replay = draw_held_out(validation, replay_n, int(spec["replay_draw_seed"]))
         conds = list(spec["conditions"])
 
         def phases(k: int) -> dict[str, int]:
-            return {
-                "training (induction half, C1, seed 1)": induction_half,
-                "replay without a candidate (validation half, C1)": validation_half * k,
-                "replay with a candidate": cap * replay_n * k,
-            }
+            return h5_phases(induction_half, len(validation), cap, replay_n, k)
 
         def fixed_cost(k: int, e: str) -> float:
             return sum(phases(k).values()) * session[e] + induction_half * induction_call[e]
@@ -999,21 +1089,55 @@ class Builder:
             "split_sha256": self.config["data"]["tau2-airline-split"]["sha256"],
             "population": {"test": len(test), "train": len(train)},
             "session_cost": session,
+            "split_seed": spec["split_seed"],
+            "replay_draw_seed": spec["replay_draw_seed"],
+            "halves_rule": spec["halves"],
+            "train_halves": {"induction": induction, "validation": validation},
+            "replay_tasks": replay,
         }
         return Spec(plan, parts, details)
 
 
-def compute(config: Mapping[str, Any]) -> dict[str, Any]:
-    b = Builder(config)
-    pilots = config["pilots"]
+def build_specs(b: Builder, pilots: Mapping[str, Any]) -> dict[str, Spec]:
     h1, h1_order = b.h1(pilots["H1"])
-    specs = {
+    return {
         "H1": h1,
         "H2": b.h2(pilots["H2"]),
         "H3": b.h3(pilots["H3"]),
         "H4": b.h4(pilots["H4"], h1_order),
         "H5": b.h5(pilots["H5"]),
     }
+
+
+def sensitivities(config: Mapping[str, Any], made: Mapping[str, Any]) -> dict[str, Any]:
+    """The planned sizes priced under the overruns the review named, without resizing."""
+    out: dict[str, Any] = {}
+    cases = {
+        "m1_reasoning_ignored": (
+            {"m1_reasoning_ignored": True},
+            "M1 ignores reasoning off: 256 (low) and 4,096 (high) reasoning tokens a call "
+            "in place of 0 and 1,024, on every M1 call (H1, H2, H3, H5's agent, the smoke run)",
+        ),
+        "simulator_reasoning": (
+            {"simulator_reasoning": True},
+            "H5's simulator is not sent effort none and reasons: 1,024 tokens a call at the high",
+        ),
+    }
+    for name, (kwargs, why) in cases.items():
+        specs = build_specs(Builder(config, **kwargs), config["pilots"])
+        by = {
+            p: _round_cost(specs[p].parts(d["items"], d["seeds"]))["high"]
+            for p, d in made["pilots"].items()
+            if d["planned"]
+        }
+        out[name] = {"why": why, "by_pilot_high": by, "total_high": sum(by.values())}
+    return out
+
+
+def compute(config: Mapping[str, Any], *, with_sensitivities: bool = True) -> dict[str, Any]:
+    b = Builder(config)
+    pilots = config["pilots"]
+    specs = build_specs(b, pilots)
     made = design(
         {n: s.plan for n, s in specs.items()},
         split={k: float(v) for k, v in config["split"].items()},
@@ -1026,6 +1150,8 @@ def compute(config: Mapping[str, Any]) -> dict[str, Any]:
             **d,
             "card": pilots[name]["card"],
             "question": pilots[name]["question"],
+            "capped_by_runner": bool(pilots[name]["capped_by_runner"]),
+            "preconditions": list(pilots[name]["preconditions"]),
         }
         if d["planned"]:
             parts = spec.parts(d["items"], d["seeds"])
@@ -1051,7 +1177,26 @@ def compute(config: Mapping[str, Any]) -> dict[str, Any]:
             entry["intervals_at_minimum"] = b.intervals(
                 {"tau2 airline task success per condition": spec.plan.min_units}
             )
+        if name == "H4":
+            entry["m1_column"] = pilots[name]["from_parent_why"]
         out_pilots[name] = entry
+    order = list(config["run_order"])
+    caps = cumulative_caps(
+        {n: float(p["cost"]["high"]) for n, p in made["pilots"].items()},
+        order,
+        float(config["ceiling_usd"]),
+    )
+    for name in out_pilots:
+        out_pilots[name]["cap_usd"] = caps[name]
+        out_pilots[name]["run_position"] = order.index(name) + 1
+    ceiling_factor = float(b.inputs["h2-cost-table"]["ceiling_factor"])
+    sens = sensitivities(config, made) if with_sensitivities else {}
+    sens["cost_table_ceiling_factor"] = {
+        "why": "the cost table's ceiling, its high times ceiling_factor, as the registered "
+        "runs' ceilings take it; the pilots are sized on the high itself",
+        "factor": ceiling_factor,
+        "total_high": made["total"]["high"] * ceiling_factor,
+    }
     # For the lead: the same rules with every conditional pilot funded like the others,
     # reported only while one is not funded.
     alternative: dict[str, Any] | None = None
@@ -1098,6 +1243,10 @@ def compute(config: Mapping[str, Any]) -> dict[str, Any]:
         "shares": made["shares"],
         "moves": made["moves"],
         "draw_seed": config["draw_seed"],
+        "numpy": np.__version__,
+        "run_order": order,
+        "caps": caps,
+        "sensitivities": sens,
         "seed_options": config["seed_options"],
         "minimum": config["minimum"],
         "rules": config["rules"],
@@ -1145,10 +1294,9 @@ def runner_configs(
                     c[field_] = r[field_]
             answer = roster[r["answer"]]
             c["model"] = "prereg/M1" if r["answer"] == "M1" else f"roster/{r['answer']}"
-            source = Path(r["cassettes_of"]).stem if "cassettes_of" in r else stem
-            c["cassettes"] = f"../../.engram/runs/{source}/cassettes"
+            c["cassettes"] = f"../../.engram/runs/{stem}/cassettes"
             if c["benchmark"] != "fault-set":
-                c["spend_cap_usd"] = config["ceiling_usd"]
+                c["spend_cap_usd"] = pilot["cap_usd"]
             provider: dict[str, Any] = {
                 "answer": answer["routing"],
                 "answer_model": answer["model"],

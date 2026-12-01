@@ -14,11 +14,14 @@
     "at_rate": 0.5,
     "why": "A pilot is worth running when its widest registered interval, the Wilson interval at a rate of one half with the item as its unit, is no wider than 15 points either side; the minimum is the smallest item count that gives it, or the whole population where the population is smaller (docs/log/2026-12-01-pc3-decision-minimum-sizes.md)"
   },
+  "run_order": ["H1", "H4", "H2", "H3", "H5"],
+  "run_order_source": "ADR 0054, decision 8: H1's pilot first, then H4, H2, H3 and H5",
   "assumed_rates": [0.02, 0.05, 0.1, 0.2, 0.5],
   "assumed_rates_source": "the violation rates research/configs/h4-power.json simulates (0.02 to 0.2), and one half, the widest an interval on a proportion can be",
   "rules": {
     "size": "Each pilot is the longest prefix of its seeded order whose high estimate fits its share, at three seeds when that prefix holds at least the minimum, else at one seed; a pilot that cannot reach its minimum at one seed is refused, never shrunk below it (docs/log/2026-12-01-pc3-decision-seeds-before-items.md)",
     "rebalance": "Before sizing, a pilot whose share is below its minimum's high cost at one seed takes the difference from the other pilots, largest surplus over its own minimum first (ties in the split's order), and no donor goes below its own minimum; a conditional pilot neither gives nor receives unless the lead has funded it (`funded`), and then takes part like the others; the design is refused when the minimums do not fit the ceiling. A pilot's share left over after sizing is not moved: it stays unspent (docs/log/2026-12-01-pc3-decision-rebalancing-rule.md)",
+    "caps": "Each pilot's runner configs carry spend_cap_usd equal to the running total, in run_order, of the planned pilots' high estimates up to and including that pilot, rounded up to the cent, so an overrun in one pilot pauses it at its own cap and cannot spend a later pilot's share; the last cap is at most the ceiling. The high estimate is the cost table's estimate, not a bound: sensitivities gives the total under the overruns the review named (docs/log/2026-12-01-pc3-decision-cumulative-caps.md)",
     "draw": "Per benchmark, the items of each stratum in a seeded permutation (numpy default_rng([draw_seed, stream, stratum index]), strata and ids sorted first), interleaved into one order by giving each stratum one seat, largest first, then seats by the Sainte-Lague quotient (size over twice the seats plus one), ties by stratum name; every draw is a prefix of that order, so a smaller draw is a subset of a larger one and a draw of n keeps each stratum within one item of its share"
   },
   "inputs": {
@@ -74,6 +77,11 @@
         "research/configs/smoke-h1-mem-inv.json",
         "research/configs/b1-gatemem-reference.json"
       ],
+      "capped_by_runner": true,
+      "preconditions": [
+        "the smoke run and B1, whose registered configs carry no cap, run with ENGRAM_SPEND_CAP_USD set to H1's cap, so they count against it",
+        "wafer/us honours reasoning off for M1 (pi-ai sends effort none), checked on the smoke run's ledger before H1's sessions: the high allows 1,024 reasoning tokens a call; if it is ignored, sensitivities.m1_reasoning_ignored gives the total, and the cumulative cap pauses H1 at its own cap"
+      ],
       "checks_why": "ADR 0054, decision 6: the smoke run and B1 come out of H1's share; each is priced as its registered config names its models (the answer model at its pinned endpoint, GateMem's registered judge), from the token counts research/results/h1-check-runs-cost.json records",
       "runner_configs": [
         {
@@ -98,6 +106,8 @@
     "H2": {
       "card": "PC7",
       "question": "LongMemEval accuracy under ungoverned memory (C2) and enforcement (C5) at presets medium and strict, on M1",
+      "capped_by_runner": true,
+      "preconditions": ["M1's reasoning off honoured at wafer/us, as for H1"],
       "answer": "M1",
       "judge": "judge",
       "longmemeval": {
@@ -157,6 +167,12 @@
     "H3": {
       "card": "PC8",
       "question": "What the model lints add to the deterministic floor per fault class on card L2's fault set, with and without quote grounding, on M1",
+      "capped_by_runner": false,
+      "preconditions": [
+        "runs live only once a lint run records every call into the spend root and checks the cap between calls, and the fault-set config takes spend_cap_usd and evidence (card PC8; backlog row \"The spend cap for live lint runs\"); until then the runner refuses it under a cap and, without one, does not count its spend",
+        "L3's variance pilot (research/configs/l3-pilot.json) runs under the same lint path and the same precondition",
+        "M1's reasoning off honoured at wafer/us: the high is mostly the reasoning allowance"
+      ],
       "lint": "M1",
       "checks": [{ "config": "research/configs/l3-pilot.json", "row": "l3-pilot/model-lints" }],
       "checks_why": "card PC8's step 1: card L3's variance pilot as designed, 51 calls over its three seeds, priced as the cost table prices it",
@@ -186,26 +202,16 @@
       "condition": "C5",
       "models": ["M1", "muse-spark", "F1", "F2"],
       "from_parent": ["M1"],
-      "from_parent_why": "M1's C5 sessions on these items and seeds are H1's, so they replay from card PC5's cassettes with no new call",
+      "from_parent_why": "M1's column is not run again: card PC6 reads H1's C5 rows (pilot-h1-gatemem's results) for H4's items at H4's seeds, which are H1's; a live or replayed run of its own would record into its own folder and pay again (review finding PC3-B2)",
+      "capped_by_runner": true,
+      "preconditions": [
+        "each member config runs live on its own model (MODEL= names the member's model; the suite is for COUNT=1, since a live run refuses a member pinned for another model)"
+      ],
       "judge": "judge",
       "runner_configs": [
         {
           "path": "research/configs/pilot-h4.json",
-          "suite": [
-            "pilot-h4-m1.json",
-            "pilot-h4-muse-spark.json",
-            "pilot-h4-f1.json",
-            "pilot-h4-f2.json"
-          ]
-        },
-        {
-          "path": "research/configs/pilot-h4-m1.json",
-          "base": "research/configs/h1-gatemem.json",
-          "draw": "gatemem",
-          "conditions": ["C5"],
-          "answer": "M1",
-          "judge": "judge",
-          "cassettes_of": "research/configs/pilot-h1-gatemem.json"
+          "suite": ["pilot-h4-muse-spark.json", "pilot-h4-f1.json", "pilot-h4-f2.json"]
         },
         {
           "path": "research/configs/pilot-h4-muse-spark.json",
@@ -243,6 +249,12 @@
         "the lead's approval of card H5P's proposed values, which this sizing takes as drafted, the simulator excepted",
         "the H5 harness card H5P names (card X11 rewritten), which no runner config can be counted without"
       ],
+      "capped_by_runner": false,
+      "preconditions": [
+        "runs live only once the harness card's tau2 path records every agent, simulator and induction call into the spend root and checks the cap; make bench's cassette proxy does neither today",
+        "the simulator is sent reasoning effort none: tau2 reaches it through its own process, not pi-ai's custom entry, so the harness card must send it; at OpenRouter's default effort sensitivities.simulator_reasoning gives the total",
+        "tau2 ends a task at max_steps 200 (H5P row 18); the high assumes 20 agent and 20 simulator calls a task, so a long task bills more, and the cumulative cap pauses H5 at its cap"
+      ],
       "domain": "airline",
       "stream": 5,
       "conditions": ["C1", "C2", "C5"],
@@ -252,7 +264,9 @@
         "reasoning": false,
         "why": "the lead's answer of 2026-12-01, \"update the simulator from 4.1 to 6 terra\": the roster's judge slot, openai/gpt-6.1-terra at its pinned endpoint, with no temperature and reasoning effort none, in place of H5P row 14's gpt-4.1 (docs/log/2026-12-01-pc3-decision-lead-simulator-terra.md)"
       },
-      "induction_half": "the first half of the airline train split, H5P row 1 (15 of 30)",
+      "split_seed": 20261125,
+      "replay_draw_seed": 20261126,
+      "halves": "H5P row 1: the airline train list, in the split file's order, split into an induction half and a validation half of 15 each by the runner's seeded draw (drawHeldOut in packages/runner/src/replay-validate.ts, a Fisher-Yates shuffle over mulberry32) at split_seed; the replay's 5 tasks are the same draw over the validation half at replay_draw_seed, the same for every candidate, since every candidate is induced from the induction half",
       "candidates_cap": 20,
       "replay_n": 5,
       "proposed_from": "card H5P, except its simulator (row 14), which the lead replaced: rows 1 (the train halves), 3 (training trajectories under C1 at seed 1), 4 (one induction call per trajectory at most), 5 (at most 20 procedures), 6 (the replay's without-arm is the validation half under C1 at every seed), the replay's 5-task draw, and card PC9's airline only",

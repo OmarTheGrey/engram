@@ -351,6 +351,123 @@ def test_a_funded_conditional_pilot_takes_part_in_the_rebalancing() -> None:
     assert design["total"]["high"] <= 150.0
 
 
+def test_the_runners_seeded_draw_is_ported_exactly() -> None:
+    # Vectors from drawHeldOut in packages/runner/src/replay-validate.ts, run under node on
+    # 2026-12-01: the airline train list's halves at split_seed 20261125 and the replay's draw
+    # at 20261126, and a small case.
+    train = [
+        "0",
+        "1",
+        "3",
+        "4",
+        "5",
+        "7",
+        "9",
+        "10",
+        "11",
+        "12",
+        "14",
+        "15",
+        "17",
+        "20",
+        "21",
+        "23",
+        "27",
+        "28",
+        "33",
+        "34",
+        "36",
+        "38",
+        "39",
+        "40",
+        "41",
+        "42",
+        "43",
+        "46",
+        "47",
+        "49",
+    ]
+    induction = pd.draw_held_out(train, 15, 20261125)
+    assert induction == [
+        "0",
+        "1",
+        "3",
+        "4",
+        "5",
+        "17",
+        "20",
+        "21",
+        "23",
+        "28",
+        "36",
+        "39",
+        "40",
+        "41",
+        "46",
+    ]
+    validation = [i for i in train if i not in induction]
+    assert pd.draw_held_out(validation, 5, 20261126) == ["15", "27", "33", "43", "47"]
+    assert pd.draw_held_out(list("abcdefg"), 3, 1) == ["a", "c", "e"]
+    with pytest.raises(pd.DesignRefused):
+        pd.draw_held_out(["a"], 2, 1)
+
+
+def test_h5s_phases_scale_with_the_seeds_where_h5p_says() -> None:
+    one = pd.h5_phases(15, 15, 20, 5, 1)
+    three = pd.h5_phases(15, 15, 20, 5, 3)
+    assert one == {
+        "training (induction half, C1, seed 1)": 15,
+        "replay without a candidate (validation half, C1)": 15,
+        "replay with a candidate": 100,
+    }
+    assert three["training (induction half, C1, seed 1)"] == 15
+    assert three["replay without a candidate (validation half, C1)"] == 45
+    assert three["replay with a candidate"] == 300
+
+
+def test_the_judge_attempts_are_one_low_and_the_most_high() -> None:
+    sizes = {"sessions": 10, "judge": {"calls_min": 10, "calls_max": 30}}
+    assert pd.judge_attempts(sizes) == {"low": 1.0, "high": 3.0}
+
+
+def test_a_child_plan_is_cut_to_its_parents_draw_and_seeds() -> None:
+    parent = pd.PilotPlan(
+        units_high=flat(6, 1.0),
+        units_low=flat(6, 0.1),
+        analysis=[1] * 6,
+        fixed_high={3: 0.0, 1: 0.0},
+        fixed_low={3: 0.0, 1: 0.0},
+        seed_options=[[1, 2, 3], [1]],
+        min_units=1,
+        ids=["a", "u1", "b", "c", "u2", "d"],
+    )
+    child = pd.PilotPlan(
+        units_high=flat(4, 2.0),
+        units_low=flat(4, 0.2),
+        analysis=[1] * 4,
+        fixed_high={3: 0.0, 1: 0.0},
+        fixed_low={3: 0.0, 1: 0.0},
+        seed_options=[[1, 2, 3], [1]],
+        min_units=1,
+        ids=["a", "b", "c", "d"],
+        parent="P",
+    )
+    cut = pd.restrict(child, parent, pd.Sizing(seeds=[1], items=4, high=4.0))
+    assert list(cut.ids) == ["a", "b", "c"]
+    assert [list(s) for s in cut.seed_options] == [[1]]
+
+
+def test_the_caps_are_running_totals_in_run_order_rounded_up() -> None:
+    caps = pd.cumulative_caps(
+        {"H1": 83.080001, "H4": 24.75, "H2": 49.96, "H3": 0.0}, ["H1", "H4", "H2", "H3"], 250.0
+    )
+    assert caps == {"H1": 83.09, "H4": 107.84, "H2": 157.8, "H3": 157.8}
+    with pytest.raises(pd.DesignRefused):
+        pd.cumulative_caps({"H1": 200.0, "H2": 60.0}, ["H1", "H2"], 250.0)
+    with pytest.raises(pd.DesignRefused):
+        pd.cumulative_caps({"H1": 1.0, "H2": 1.0}, ["H1"], 250.0)
+
+
 def test_the_split_must_sum_to_the_ceiling() -> None:
     with pytest.raises(pd.DesignRefused, match="split"):
         pd.design({}, split={"H1": 100.0}, ceiling=250.0)
@@ -405,7 +522,7 @@ def test_every_pilot_config_names_exactly_the_items_the_design_drew() -> None:
             assert config[key] == pilot["drawn"][run["draw"]], run["config"]
             assert config["seeds"] == pilot["seeds"] == run["seeds"], run["config"]
             checked += 1
-    assert checked == 9
+    assert checked == 8
 
 
 @needs_result
@@ -473,6 +590,67 @@ def test_the_committed_design_is_what_the_script_computes() -> None:
 
 
 @needs_result
+def test_the_committed_configs_are_what_the_generator_writes_from_the_committed_design() -> None:
+    # Needs no pinned data: the config, the committed result, the roster and the bases.
+    assert RESULT is not None
+    generated = pd.runner_configs(CONFIG, RESULT)
+    assert generated == {path: runner_config(path) for path in generated}
+    committed = sorted(
+        f"research/configs/{p.name}" for p in (REPO / "research" / "configs").glob("pilot-h*.json")
+    )
+    assert sorted(generated) == committed
+
+
+@needs_result
+def test_each_pilot_is_capped_at_the_running_total_in_run_order() -> None:
+    assert RESULT is not None
+    order = CONFIG["run_order"]
+    assert order == RESULT["run_order"] == ["H1", "H4", "H2", "H3", "H5"]
+    running = 0.0
+    previous = 0.0
+    for name in order:
+        pilot = RESULT["pilots"][name]
+        running += pilot["cost"]["high"]
+        assert running <= pilot["cap_usd"] < running + 0.01 + 1e-9, name
+        assert pilot["cap_usd"] >= previous
+        previous = pilot["cap_usd"]
+    assert previous <= CONFIG["ceiling_usd"]
+
+
+@needs_result
+def test_a_pilot_whose_runner_does_not_count_the_cap_says_so() -> None:
+    assert RESULT is not None
+    for name, pilot in RESULT["pilots"].items():
+        assert pilot["preconditions"], name
+        if not pilot["capped_by_runner"]:
+            assert any("spend root" in c for c in pilot["preconditions"]), name
+    assert {n for n, p in RESULT["pilots"].items() if not p["capped_by_runner"]} == {"H3", "H5"}
+
+
+@needs_result
+def test_h4s_suite_does_not_run_m1_again() -> None:
+    assert RESULT is not None
+    h4 = RESULT["pilots"]["H4"]
+    suite = runner_config(h4["runner_suite"])
+    models = {runner_config(f"research/configs/{m}")["model"] for m in suite["suite"]}
+    assert "prereg/M1" not in models
+    assert "M1" in h4["m1_column"] and "H1" in h4["m1_column"]
+
+
+@needs_result
+def test_h5s_halves_and_replay_draw_are_committed_by_h5ps_seeds() -> None:
+    assert RESULT is not None
+    h5 = RESULT["pilots"]["H5"]
+    halves = h5["train_halves"]
+    train = halves["induction"] + halves["validation"]
+    assert len(halves["induction"]) == len(halves["validation"]) == 15
+    assert len(set(train)) == 30
+    assert halves["induction"] == pd.draw_held_out(sorted(train, key=int), 15, h5["split_seed"])
+    assert h5["replay_tasks"] == pd.draw_held_out(halves["validation"], 5, h5["replay_draw_seed"])
+    assert (h5["split_seed"], h5["replay_draw_seed"]) == (20261125, 20261126)
+
+
+@needs_result
 def test_h4s_items_are_a_subset_of_h1s() -> None:
     assert RESULT is not None
     h1 = set(RESULT["pilots"]["H1"]["drawn"]["gatemem"])
@@ -497,7 +675,7 @@ def test_every_session_config_carries_the_programmes_cap_and_the_roster_judge() 
                     # The lint schema has no cap field; a live lint run waits on card PC8.
                     assert "spend_cap_usd" not in config
                     continue
-                assert config["spend_cap_usd"] == CONFIG["ceiling_usd"], run["config"]
+                assert config["spend_cap_usd"] == pilot["cap_usd"], run["config"]
                 if config["benchmark"] in ("gatemem", "longmemeval"):
                     assert config["judge"]["model"] == judge["model"]
                     assert config["judge"]["temperature"] is None

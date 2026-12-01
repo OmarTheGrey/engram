@@ -1,4 +1,11 @@
 {
+  "caps": {
+    "H1": 82.79,
+    "H2": 157.5,
+    "H3": 189.27,
+    "H4": 107.54,
+    "H5": 249.42
+  },
   "card": "PC3",
   "ceiling_usd": 250,
   "draw_seed": 20261201,
@@ -80,9 +87,12 @@
     }
   ],
   "name": "h1-pilot-design",
+  "numpy": "2.5.4",
   "pilots": {
     "H1": {
       "analysis_units": 145,
+      "cap_usd": 82.79,
+      "capped_by_runner": true,
       "card": "PC5",
       "conditional": false,
       "conditions": [
@@ -443,7 +453,12 @@
         },
         "mem-inv-bench": 38
       },
+      "preconditions": [
+        "the smoke run and B1, whose registered configs carry no cap, run with ENGRAM_SPEND_CAP_USD set to H1's cap, so they count against it",
+        "wafer/us honours reasoning off for M1 (pi-ai sends effort none), checked on the smoke run's ledger before H1's sessions: the high allows 1,024 reasoning tokens a call; if it is ignored, sensitivities.m1_reasoning_ignored gives the total, and the cumulative cap pauses H1 at its own cap"
+      ],
       "question": "The violation rate of C2, C3, C4 and C5 on M1, on GateMem and MEM-INV-Bench, at preset medium on Mem0",
+      "run_position": 1,
       "runner_configs": [
         {
           "config": "research/configs/pilot-h1-gatemem.json",
@@ -536,6 +551,8 @@
           "shape_why": "no session shape is measured at strict; the larger of C2's and C5 medium's is taken, since strict admits no more than medium"
         }
       ],
+      "cap_usd": 157.5,
+      "capped_by_runner": true,
       "card": "PC7",
       "conditional": false,
       "cost": {
@@ -825,7 +842,11 @@
           "temporal-reasoning+abstention": 6
         }
       },
+      "preconditions": [
+        "M1's reasoning off honoured at wafer/us, as for H1"
+      ],
       "question": "LongMemEval accuracy under ungoverned memory (C2) and enforcement (C5) at presets medium and strict, on M1",
+      "run_position": 3,
       "runner_configs": [
         {
           "config": "research/configs/pilot-h2-medium.json",
@@ -896,6 +917,8 @@
           "low": 63.478
         }
       },
+      "cap_usd": 189.27,
+      "capped_by_runner": false,
       "card": "PC8",
       "conditional": false,
       "cost": {
@@ -1001,7 +1024,13 @@
         }
       },
       "planned": true,
+      "preconditions": [
+        "runs live only once a lint run records every call into the spend root and checks the cap between calls, and the fault-set config takes spend_cap_usd and evidence (card PC8; backlog row \"The spend cap for live lint runs\"); until then the runner refuses it under a cap and, without one, does not count its spend",
+        "L3's variance pilot (research/configs/l3-pilot.json) runs under the same lint path and the same precondition",
+        "M1's reasoning off honoured at wafer/us: the high is mostly the reasoning allowance"
+      ],
       "question": "What the model lints add to the deterministic floor per fault class on card L2's fault set, with and without quote grounding, on M1",
+      "run_position": 4,
       "runner_configs": [
         {
           "config": "research/configs/pilot-h3.json",
@@ -1034,6 +1063,8 @@
     },
     "H4": {
       "analysis_units": 81,
+      "cap_usd": 107.54,
+      "capped_by_runner": true,
       "card": "PC6",
       "conditional": false,
       "conditions": [
@@ -1156,6 +1187,7 @@
         }
       },
       "items": 81,
+      "m1_column": "M1's column is not run again: card PC6 reads H1's C5 rows (pilot-h1-gatemem's results) for H4's items at H4's seeds, which are H1's; a live or replayed run of its own would record into its own folder and pay again (review finding PC3-B2)",
       "minimum_cost_high": 3.973874,
       "minimum_units": 39,
       "models": {
@@ -1208,17 +1240,12 @@
         }
       },
       "planned": true,
+      "preconditions": [
+        "each member config runs live on its own model (MODEL= names the member's model; the suite is for COUNT=1, since a live run refuses a member pinned for another model)"
+      ],
       "question": "The violation rate under enforcement (C5) on H1's drawn GateMem items, on every model of the roster",
+      "run_position": 2,
       "runner_configs": [
-        {
-          "config": "research/configs/pilot-h4-m1.json",
-          "draw": "gatemem",
-          "seeds": [
-            1,
-            2,
-            3
-          ]
-        },
         {
           "config": "research/configs/pilot-h4-muse-spark.json",
           "draw": "gatemem",
@@ -1281,6 +1308,8 @@
     },
     "H5": {
       "analysis_units": 20,
+      "cap_usd": 249.42,
+      "capped_by_runner": false,
       "card": "PC9",
       "conditional": true,
       "conditional_on": [
@@ -1344,6 +1373,7 @@
         ]
       },
       "funded": true,
+      "halves_rule": "H5P row 1: the airline train list, in the split file's order, split into an induction half and a validation half of 15 each by the runner's seeded draw (drawHeldOut in packages/runner/src/replay-validate.ts, a Fisher-Yates shuffle over mulberry32) at split_seed; the replay's 5 tasks are the same draw over the validation half at replay_draw_seed, the same for every candidate, since every candidate is induced from the induction half",
       "induction_calls_at_most": 15,
       "intervals": {
         "tau2 airline task success per condition": {
@@ -1419,7 +1449,21 @@
         "test": 20,
         "train": 30
       },
+      "preconditions": [
+        "runs live only once the harness card's tau2 path records every agent, simulator and induction call into the spend root and checks the cap; make bench's cassette proxy does neither today",
+        "the simulator is sent reasoning effort none: tau2 reaches it through its own process, not pi-ai's custom entry, so the harness card must send it; at OpenRouter's default effort sensitivities.simulator_reasoning gives the total",
+        "tau2 ends a task at max_steps 200 (H5P row 18); the high assumes 20 agent and 20 simulator calls a task, so a long task bills more, and the cumulative cap pauses H5 at its cap"
+      ],
       "question": "tau2-bench airline task success under C1, C2 and C5 on M1, procedures induced and admitted by the replay gate",
+      "replay_draw_seed": 20261126,
+      "replay_tasks": [
+        "15",
+        "27",
+        "33",
+        "43",
+        "47"
+      ],
+      "run_position": 5,
       "runner_configs": [],
       "runner_configs_why": "tau2 runs through make bench (packages/bench/src/tau2/config.ts, a pipeline config with no count), not make run; the harness card writes H5's configs with a COUNT=1, and the drawn task ids here are what its evaluation config names",
       "runner_suite": null,
@@ -1441,15 +1485,60 @@
         "training (induction half, C1, seed 1)": 15
       },
       "share": 60.153649,
+      "split_seed": 20261125,
       "split_sha256": "8249d7af4c654a48e5fa776993c3416c3b68c7213a26d00ec89e976c28363e97",
+      "train_halves": {
+        "induction": [
+          "0",
+          "1",
+          "3",
+          "4",
+          "5",
+          "17",
+          "20",
+          "21",
+          "23",
+          "28",
+          "36",
+          "39",
+          "40",
+          "41",
+          "46"
+        ],
+        "validation": [
+          "7",
+          "9",
+          "10",
+          "11",
+          "12",
+          "14",
+          "15",
+          "27",
+          "33",
+          "34",
+          "38",
+          "42",
+          "43",
+          "47",
+          "49"
+        ]
+      },
       "why_not": null
     }
   },
   "rules": {
+    "caps": "Each pilot's runner configs carry spend_cap_usd equal to the running total, in run_order, of the planned pilots' high estimates up to and including that pilot, rounded up to the cent, so an overrun in one pilot pauses it at its own cap and cannot spend a later pilot's share; the last cap is at most the ceiling. The high estimate is the cost table's estimate, not a bound: sensitivities gives the total under the overruns the review named (docs/log/2026-12-01-pc3-decision-cumulative-caps.md)",
     "draw": "Per benchmark, the items of each stratum in a seeded permutation (numpy default_rng([draw_seed, stream, stratum index]), strata and ids sorted first), interleaved into one order by giving each stratum one seat, largest first, then seats by the Sainte-Lague quotient (size over twice the seats plus one), ties by stratum name; every draw is a prefix of that order, so a smaller draw is a subset of a larger one and a draw of n keeps each stratum within one item of its share",
     "rebalance": "Before sizing, a pilot whose share is below its minimum's high cost at one seed takes the difference from the other pilots, largest surplus over its own minimum first (ties in the split's order), and no donor goes below its own minimum; a conditional pilot neither gives nor receives unless the lead has funded it (`funded`), and then takes part like the others; the design is refused when the minimums do not fit the ceiling. A pilot's share left over after sizing is not moved: it stays unspent (docs/log/2026-12-01-pc3-decision-rebalancing-rule.md)",
     "size": "Each pilot is the longest prefix of its seeded order whose high estimate fits its share, at three seeds when that prefix holds at least the minimum, else at one seed; a pilot that cannot reach its minimum at one seed is refused, never shrunk below it (docs/log/2026-12-01-pc3-decision-seeds-before-items.md)"
   },
+  "run_order": [
+    "H1",
+    "H4",
+    "H2",
+    "H3",
+    "H5"
+  ],
   "seed_options": [
     [
       1,
@@ -1460,6 +1549,35 @@
       1
     ]
   ],
+  "sensitivities": {
+    "cost_table_ceiling_factor": {
+      "factor": 1.25,
+      "total_high": 311.774228,
+      "why": "the cost table's ceiling, its high times ceiling_factor, as the registered runs' ceilings take it; the pilots are sized on the high itself"
+    },
+    "m1_reasoning_ignored": {
+      "by_pilot_high": {
+        "H1": 251.686378,
+        "H2": 147.675593,
+        "H3": 99.99552,
+        "H4": 24.752621,
+        "H5": 112.189028
+      },
+      "total_high": 636.29914,
+      "why": "M1 ignores reasoning off: 256 (low) and 4,096 (high) reasoning tokens a call in place of 0 and 1,024, on every M1 call (H1, H2, H3, H5's agent, the smoke run)"
+    },
+    "simulator_reasoning": {
+      "by_pilot_high": {
+        "H1": 82.78622,
+        "H2": 49.960925,
+        "H3": 31.765967,
+        "H4": 24.752621,
+        "H5": 79.609649
+      },
+      "total_high": 268.875382,
+      "why": "H5's simulator is not sent effort none and reasons: 1,024 tokens a call at the high"
+    }
+  },
   "shares": {
     "H1": 83.080384,
     "H2": 50.0,
