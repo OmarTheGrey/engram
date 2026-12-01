@@ -1,6 +1,6 @@
 # DEPOSIT Live cassettes are deposited on Zenodo and fetched back by sha256
 
-Status: open. Not started. Must merge before card PC5's pull request.
+Status: done on branch a3-deposit, awaiting review. Must merge before card PC5's pull request. Paths: research/scripts/fetch_cassettes.py, research/tests/test_fetch_cassettes.py, docs/conventions/deposit.md, Makefile (fetch-cassettes), AGENTS.md and CLAUDE.md, docs/log/2026-12-01-deposit-*.md; research/configs/deposits/ receives its first record from card PC5. The two questions for the lead (the Zenodo account holder, the deposit's licence) stay open as named blanks in the procedure.
 
 From card ADRC's finding F5 (`docs/decisions/consistency.md`; `docs/log/2026-12-01-adrc-finding-cassette-deposit.md`). Lane: research. Week: W10 (7 to 13 December), before the first pilot on 15 December 2026. Effort: M. Read AGENTS.md, `docs/conventions/testing.md`, ADR 0036 (decision 1 and its Consequences), ADR 0054 decision 10, ADR 0017 and cards PC5 to PC9 before starting.
 
