@@ -85,6 +85,10 @@ const ADDED = [
   "audit ropa",
   // Card E2.17.
   "explain --absent",
+  // Card E8.8.
+  "review list",
+  "review approve",
+  "review reject",
 ];
 
 describe("HELP from the registry", () => {
@@ -117,9 +121,10 @@ describe("HELP from the registry", () => {
     expect(i).toBe(before.length - 1);
     // What is left is exactly the added commands' list lines and sections, each section with its blank line.
     const specs = ADDED.map((n) => command(n) as CommandSpec);
+    // An entry HELP's list names on another's line (review approve and reject, on review's) adds neither.
     const expected = [
-      ...specs.map(helpLine),
-      ...specs.flatMap((s) => ["", ...s.helpSection]),
+      ...specs.filter((s) => s.listed).map(helpLine),
+      ...specs.filter((s) => s.helpSection.length > 0).flatMap((s) => ["", ...s.helpSection]),
     ].sort();
     expect(added.sort()).toEqual(expected);
   });
@@ -219,6 +224,9 @@ describe("the registry's entries", () => {
       ["supersede", { accept: [] }, {}, "none"],
       ["supersede", { accept: ["x"] }, {}, "state"],
       ["grants", {}, {}, "state"],
+      ["review list", ROOT, SERVER, "none"],
+      ["review approve", {}, {}, "state"],
+      ["review reject", {}, {}, "retire"],
       ["explain", ROOT, SERVER, "none"],
       ["explain --absent", ROOT, SERVER, "none"],
       ["events", ROOT, SERVER, "none"],

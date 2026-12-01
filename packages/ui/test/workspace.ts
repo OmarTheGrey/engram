@@ -16,13 +16,24 @@ import { type Actor, createEngramClient, type ReadResponse } from "../src/api/in
 // What the layer 6 test needs from core and the server, which the repository
 // root does not depend on.
 export { readCounts } from "@engram/core";
-export { builtUi, type Listening, listen, UI_DIST } from "@engram/server";
+export {
+  builtUi,
+  // Card E8.8: a server with credentials for the inspector's key.
+  createKey,
+  type Listening,
+  listen,
+  openCredentials,
+  UI_DIST,
+} from "@engram/server";
 
 export const FIXTURE_DIR = fileURLToPath(
   new URL("../../../fixtures/workspaces/inspector/", import.meta.url),
 );
 export const TWIN_DIR = fileURLToPath(
   new URL("../../../fixtures/workspaces/twin/", import.meta.url),
+);
+export const APPROVALS_DIR = fileURLToPath(
+  new URL("../../../fixtures/workspaces/approvals/", import.meta.url),
 );
 export const TWIN_PROFILE = fileURLToPath(
   new URL("../../pi-package/profiles/twin.yaml", import.meta.url),
@@ -32,7 +43,9 @@ export const BASE = `http://127.0.0.1:${PORT}`;
 
 type Step =
   | { op: "write"; as: string; at: string; item: Record<string, unknown> }
-  | { op: "read"; as: string; at: string; text?: string };
+  | { op: "read"; as: string; at: string; text?: string }
+  // Card E8.8: an approval attempted through POST /approvals/approve.
+  | { op: "approve"; as: string; at: string; item_id: string; to: string };
 
 export interface Workload {
   now: string;
@@ -83,6 +96,10 @@ export const inspectorWorkspace = () => fixtureWorkspace(FIXTURE_DIR, `${FIXTURE
 export const provenanceWorkspace = () =>
   fixtureWorkspace(FIXTURE_DIR, `${FIXTURE_DIR}policy.yaml`, "provenance.json");
 
+/** The approval queue's fixture workspace (card E8.8), under its own routed policy. */
+export const approvalsWorkspace = () =>
+  fixtureWorkspace(APPROVALS_DIR, `${APPROVALS_DIR}policy.yaml`);
+
 /** The twin screens' fixture workspace (card E9.4), under the twin profile. */
 export const twinWorkspace = () => fixtureWorkspace(TWIN_DIR, TWIN_PROFILE);
 
@@ -119,6 +136,12 @@ export async function fixtureWorkspace(dir: string, policyFile: string, file = "
       });
       if (data === undefined) throw new Error(`fixture write failed: ${JSON.stringify(error)}`);
       decisions.push(`${step.item.id} ${data.event.decision}`);
+    } else if (step.op === "approve") {
+      const { data, error } = await client.POST("/api/v1/approvals/approve", {
+        body: { actor, item_id: step.item_id, to: step.to },
+      });
+      if (data === undefined) throw new Error(`fixture approval failed: ${JSON.stringify(error)}`);
+      decisions.push(`${step.item_id} ${data.event.decision} ${data.event.policy_id}`);
     } else {
       const { data, error } = await client.POST("/api/v1/read", {
         body: { actor, ...(step.text ? { text: step.text } : {}) },

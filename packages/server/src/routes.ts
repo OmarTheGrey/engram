@@ -43,6 +43,12 @@ export interface RouteContext<Req> {
    * only the time its validity windows are judged at.
    */
   now: () => string;
+  /**
+   * The actor the request's credential names, on a server with credentials
+   * (ADR 0042); undefined in process and under --insecure-loopback. Only
+   * GET /viewer reads it (card E8.8): the inspector acts as its key's actor.
+   */
+  credentialActor?: Actor;
 }
 
 export interface Route<Req = unknown> {
@@ -226,6 +232,50 @@ export const ROUTES: readonly Route[] = [
     handler: ({ workspace, body, now }) =>
       workspace.plane.promote(body.actor, body.item_id, body.to, now(), {
         review: body.review === true,
+      }),
+  }),
+  route<z.infer<typeof C.ApprovalsRequest>>({
+    id: "approvals",
+    method: "post",
+    path: "/approvals",
+    summary:
+      "The approval queue at the server's clock as the actor may see it (card E8.8 over Plane.approvals, ADR 0053): every request on an item whose scope the read matrix lets the actor read as a member, in the order they opened, with its route, expiry and state, and whether the actor may decide it now. Decides nothing; appends no event.",
+    request: C.ApprovalsRequest,
+    response: C.ApprovalsResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) => ({
+      requests: await workspace.plane.approvals(body.actor, now()),
+      policy: policyLabel(workspace),
+    }),
+  }),
+  route<z.infer<typeof C.ApproveRequest>>({
+    id: "approve",
+    method: "post",
+    path: "/approvals/approve",
+    summary:
+      "Approve a request (card E8.8): the promotion of the item into the request's target as a reviewer, pinned to the version reviewed when given (Plane.promote with review); 200 with the decision. The promotion gate and the policy's route decide.",
+    request: C.ApproveRequest,
+    response: C.GateResponse,
+    errors: [400, 503],
+    handler: ({ workspace, body, now }) =>
+      workspace.plane.promote(body.actor, body.item_id, body.to, now(), {
+        review: true,
+        ...(body.reviewed_version === undefined ? {} : { reviewedVersion: body.reviewed_version }),
+      }),
+  }),
+  route<z.infer<typeof C.RefuseRequest>>({
+    id: "refuse",
+    method: "post",
+    path: "/approvals/refuse",
+    summary:
+      "Refuse a request with a reason (card E8.8 over Plane.refuse): a held candidate refused in its own scope is retired under engram/approval/refused, a widening is one deny; 200 with the decision, one event either way. An empty reason is 400 with no event.",
+    request: C.RefuseRequest,
+    response: C.GateResponse,
+    errors: [400, 503],
+    handler: ({ workspace, body, now }) =>
+      workspace.plane.refuse(body.actor, body.item_id, body.reason, now(), {
+        ...(body.to === undefined ? {} : { target: body.to }),
+        ...(body.reviewed_version === undefined ? {} : { reviewedVersion: body.reviewed_version }),
       }),
   }),
   route<z.infer<typeof C.GrantRequest>>({
@@ -421,10 +471,14 @@ export const ROUTES: readonly Route[] = [
     id: "viewer",
     method: "get",
     path: "/viewer",
-    summary: "The viewer `engram serve --as` named, or null.",
+    summary:
+      "The viewer the inspector acts as: on a server with credentials the actor the request's credential names, with `credential` true (card E8.8; `engram mcp --server` checks its source), else the one `engram serve --as` named, or null.",
     response: C.ViewerResponse,
     errors: [],
-    handler: async ({ workspace }) => ({ viewer: workspace.viewer }),
+    handler: async ({ workspace, credentialActor }) => ({
+      viewer: credentialActor ?? workspace.viewer,
+      credential: credentialActor !== undefined,
+    }),
   }),
   route({
     id: "health",

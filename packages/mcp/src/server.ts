@@ -41,12 +41,23 @@
 // refused, as for an unknown id, otherwise. It appends no event, so
 // memory_simulate records nothing for it.
 //
+// memory_approvals, memory_approve and memory_reject (card E8.8) are off by
+// default too: a server launched with `review` lists them last. The first
+// is the approval queue Plane.approvals gives the launch actor (POST
+// /approvals); the other two carry an approval or a refusal (POST
+// /approvals/approve and /approvals/refuse) as the launch actor with source
+// model, so the plane decides them: ADR 0026's reviewer rule admits only a
+// user-sourced reviewer, and an agent's attempt is one deny event, the
+// record of it. memory_approvals appends no event, and none of the three is
+// a step memory_simulate replays.
+//
 // The low-level Server is used, not McpServer, because the tools' input
 // schemas are the shared TypeBox (JSON Schema) definitions, which McpServer
 // would want restated in Zod.
 import { createHash } from "node:crypto";
 import {
   type Actor,
+  APPROVAL_REFUSED_ID,
   type Explanation,
   loadPreset,
   type MemoryEvent,
@@ -86,6 +97,8 @@ export interface McpOptions {
   supersede?: boolean;
   /** List memory_why_not (card E2.17); off by default, so the four tools are C7's. */
   whyNot?: boolean;
+  /** List the approval tools (card E8.8); off by default, so the four tools are C7's. */
+  review?: boolean;
 }
 
 /** The default bound on one session's recorded calls. */
@@ -119,15 +132,51 @@ export const MEMORY_WHY_NOT = {
   }),
 } as const;
 
+/** Card E8.8's tools, listed only when the server is launched with `review`. */
+export const MEMORY_APPROVALS = {
+  name: "memory_approvals",
+  label: "Memory approvals",
+  description:
+    "The approval queue as you may see it: each request to admit a held memory into a scope, with its item id and version, its target, the approvers its route names, when it expires, its state, and whether you may decide it. Nothing is written.",
+  parameters: Type.Object({}),
+} as const;
+export const MEMORY_APPROVE = {
+  name: "memory_approve",
+  label: "Memory approve",
+  description:
+    "Approve one request of the approval queue: the promotion of the item into the request's target as a reviewer, pinned to the version reviewed when given. The plane decides; only a reviewer the policy admits is allowed, and every attempt is recorded.",
+  parameters: Type.Object({
+    item_id: Type.String(),
+    to: Type.String(),
+    reviewed_version: Type.Optional(Type.Integer({ minimum: 1 })),
+  }),
+} as const;
+export const MEMORY_REJECT = {
+  name: "memory_reject",
+  label: "Memory reject",
+  description:
+    "Refuse one request of the approval queue with a reason: a held memory refused in its own scope is retired, a widening is denied. The plane decides; only a reviewer the policy admits is allowed, and every attempt is recorded.",
+  parameters: Type.Object({
+    item_id: Type.String(),
+    reason: Type.String({ minLength: 1 }),
+    to: Type.Optional(Type.String()),
+    reviewed_version: Type.Optional(Type.Integer({ minimum: 1 })),
+  }),
+} as const;
+
 /** The optional tools a server lists: `true` for every one of them (the leak and parity suites). */
-export type OptionalTools = boolean | { supersede?: boolean; whyNot?: boolean };
+export type OptionalTools = boolean | { supersede?: boolean; whyNot?: boolean; review?: boolean };
 
 const toolsOf = (optional: OptionalTools) => {
-  const on = typeof optional === "boolean" ? { supersede: optional, whyNot: optional } : optional;
+  const on =
+    typeof optional === "boolean"
+      ? { supersede: optional, whyNot: optional, review: optional }
+      : optional;
   return [
     ...TOOLS,
     ...(on.supersede === true ? [MEMORY_SUPERSEDE] : []),
     ...(on.whyNot === true ? [MEMORY_WHY_NOT] : []),
+    ...(on.review === true ? [MEMORY_APPROVALS, MEMORY_APPROVE, MEMORY_REJECT] : []),
   ];
 };
 
@@ -169,7 +218,11 @@ export function createMcpServer(options: McpOptions): Server {
   /** The Plane calls this server made, in order: memory_simulate's workload (card E8.9). */
   const steps: WorkloadStep[] = [];
   const maxSteps = options.maxSteps ?? MAX_SESSION_STEPS;
-  const optional = { supersede: options.supersede === true, whyNot: options.whyNot === true };
+  const optional = {
+    supersede: options.supersede === true,
+    whyNot: options.whyNot === true,
+    review: options.review === true,
+  };
   const tools = toolsOf(optional);
   let overflowed = false;
   const record = (step: WorkloadStep) => {
@@ -290,6 +343,48 @@ export function createMcpServer(options: McpOptions): Server {
         });
         if (answer.data === undefined) return text(failure(answer).message, true);
         return text(JSON.stringify(answer.data, null, 2), !answer.data.answered);
+      }
+      case "memory_approvals": {
+        const answer = await client.POST("/api/v1/approvals", { body: { actor: agent } });
+        if (answer.data === undefined) return text(failure(answer).message, true);
+        return text(JSON.stringify(answer.data, null, 2));
+      }
+      case "memory_approve":
+      case "memory_reject": {
+        const pin =
+          args.reviewed_version === undefined
+            ? {}
+            : { reviewed_version: Number(args.reviewed_version) };
+        const answer =
+          tool.name === "memory_approve"
+            ? await client.POST("/api/v1/approvals/approve", {
+                body: { actor: agent, item_id: String(args.item_id), to: String(args.to), ...pin },
+              })
+            : await client.POST("/api/v1/approvals/refuse", {
+                body: {
+                  actor: agent,
+                  item_id: String(args.item_id),
+                  reason: String(args.reason),
+                  ...(args.to === undefined ? {} : { to: String(args.to) }),
+                  ...pin,
+                },
+              });
+        if (answer.data === undefined) return text(failure(answer).message, true);
+        const { decision, event } = answer.data as unknown as {
+          decision: MemoryEvent["decision"];
+          event: MemoryEvent;
+        };
+        // A refusal is recorded under its own rule, a retire allowed or a widening denied alike.
+        const done =
+          tool.name === "memory_approve"
+            ? decision === "allow"
+            : event.policy_id === APPROVAL_REFUSED_ID;
+        return text(
+          done
+            ? `engram: ${event.op} ${event.decision}: ${event.reason} (${event.policy_id})`
+            : refusal(event),
+          !done,
+        );
       }
       case "memory_supersede": {
         const accept = (args.accept as string[] | undefined) ?? [];

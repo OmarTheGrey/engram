@@ -476,6 +476,10 @@ export class PromoteScreen extends RichScreen {
       case "submit":
         await this.promote(ctx);
         return true;
+      // Card E8.8: the approval queue, where a held write or an ask waits for its approvers.
+      case "queue":
+        ctx.openCommand(command("review list") as CommandSpec);
+        return true;
       case "up":
       case "down":
         this.focus = Math.max(0, this.focus + (name === "up" ? -1 : 1));
@@ -653,7 +657,10 @@ export class PromoteScreen extends RichScreen {
         out.push(" Promotions cannot be undone from here.");
       }
     }
-    out.push("", `   ${this.button(ctx, "submit", "Promote")}   ctrl+s from any field`);
+    out.push(
+      "",
+      `   ${this.button(ctx, "submit", "Promote")}   ctrl+s from any field; A the approval queue`,
+    );
     return out;
   }
 }
