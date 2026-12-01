@@ -427,59 +427,21 @@
     },
     {
       "slot": "F2",
-      "model": "openrouter/nvidia/nemotron-3.5-lightning:free",
+      "model": "openrouter/google/gemma-4-26b-a4b-it:free",
       "roles": ["answer"],
       "listed": "2026-12-01",
       "free": true,
       "endpoint": {
-        "provider": "Nvidia",
-        "tag": "nvidia/nvfp4",
-        "quantization": "nvfp4"
-      },
-      "chosen_by": "free rule",
-      "seed": true,
-      "label": "seeded",
-      "pooled": true,
-      "context_length": 1000000,
-      "max_completion_tokens": 65536,
-      "price": {
-        "input": 0.0,
-        "output": 0.0,
-        "cache_read": null
-      },
-      "parameters": ["max_tokens", "reasoning", "seed", "tools"],
-      "routing": {
-        "order": ["nvidia/nvfp4"],
-        "allow_fallbacks": false,
-        "require_parameters": true
-      },
-      "rate_limit": null,
-      "catalogue": {
-        "api": "openai-completions",
-        "input": 0.0,
-        "output": 0.0,
-        "source": "pi-ai 1.3.0"
-      },
-      "ratio": null,
-      "ratio_reason": "free: the endpoint lists a zero price for input and output, so nothing is billed"
-    },
-    {
-      "slot": "F3",
-      "model": "openrouter/nvidia/nemotron-3.5-super-vl:free",
-      "roles": ["answer"],
-      "listed": "2026-12-01",
-      "free": true,
-      "endpoint": {
-        "provider": "Nvidia",
-        "tag": "nvidia",
+        "provider": "Google AI Studio",
+        "tag": "google-ai-studio",
         "quantization": "unknown"
       },
       "chosen_by": "free rule",
       "seed": true,
       "label": "seeded",
       "pooled": true,
-      "context_length": 1000000,
-      "max_completion_tokens": 131072,
+      "context_length": 262144,
+      "max_completion_tokens": 32768,
       "price": {
         "input": 0.0,
         "output": 0.0,
@@ -487,7 +449,7 @@
       },
       "parameters": ["max_tokens", "reasoning", "seed", "tools"],
       "routing": {
-        "order": ["nvidia"],
+        "order": ["google-ai-studio"],
         "allow_fallbacks": false,
         "require_parameters": true
       },
@@ -507,9 +469,11 @@
     "free_endpoints_listed": 12,
     "free_endpoints_with_seed": 11,
     "free_models_passing_seeded": 6,
+    "free_makers_passing_seeded": 2,
     "free_models_passing_unseeded_only": 0,
     "free_passing_not_kept": [
-      "openrouter/google/gemma-4-26b-a4b-it:free",
+      "openrouter/nvidia/nemotron-3.5-lightning:free",
+      "openrouter/nvidia/nemotron-3.5-super-vl:free",
       "openrouter/google/gemma-4-31b-it:free",
       "openrouter/nvidia/nemotron-3-nano-omni-30b-a3b-reasoning:free"
     ],

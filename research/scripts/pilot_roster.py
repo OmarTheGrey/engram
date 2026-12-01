@@ -51,6 +51,11 @@ def response_name(model_id: str) -> str:
     return model_id.replace("/", "_").replace(":", "_") + ".json"
 
 
+def maker(model: str) -> str:
+    """A model's maker: the author part of its id, `openrouter/` removed."""
+    return model.removeprefix("openrouter/").split("/", 1)[0]
+
+
 def per_million(value: Any) -> float | None:
     if value is None:
         return None
@@ -471,9 +476,25 @@ def select_free(
 
     seeded_pass = sorted((e for s, e in passing if s), key=order)
     unseeded_pass = sorted((e for s, e in passing if not s), key=order)
-    kept = seeded_pass[: spec["keep"]]
-    if len(seeded_pass) < 2:
-        kept += unseeded_pass[: spec["keep"] - len(kept)]
+    per_maker = spec.get("per_maker")
+
+    def first_per_maker(entries: list[dict[str, Any]], taken: set[str]) -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        for e in entries:
+            m = maker(e["model"])
+            if (
+                per_maker is not None
+                and sum(maker(k["model"]) == m for k in out) + (m in taken) >= per_maker
+            ):
+                continue
+            out.append(e)
+        return out
+
+    seeded_eligible = first_per_maker(seeded_pass, set())
+    kept = seeded_eligible[: spec["keep"]]
+    if len(seeded_eligible) < 2:
+        taken = {maker(e["model"]) for e in kept}
+        kept += first_per_maker(unseeded_pass, taken)[: spec["keep"] - len(kept)]
     for i, e in enumerate(kept, start=1):
         e["slot"] = f"F{i}"
     summary = {
@@ -481,10 +502,11 @@ def select_free(
         "free_endpoints_listed": endpoints_listed,
         "free_endpoints_with_seed": endpoints_seeded,
         "free_models_passing_seeded": len(seeded_pass),
+        "free_makers_passing_seeded": len({maker(e["model"]) for e in seeded_pass}),
         "free_models_passing_unseeded_only": len(unseeded_pass),
         "free_passing_not_kept": [e["model"] for e in seeded_pass + unseeded_pass if e not in kept],
         "free_excluded": excluded,
-        "unseeded_admitted": len(seeded_pass) < 2 and bool(unseeded_pass),
+        "unseeded_admitted": any(not e["seed"] for e in kept),
     }
     return {"roster": kept, "summary": summary}
 
@@ -537,7 +559,7 @@ def check_entry(entry: dict[str, Any], summary: dict[str, Any]) -> None:
         if entry.get("label") != "seeded" or entry.get("pooled") is not True:
             raise ValueError(f"{entry.get('model')}: a seeded entry has label seeded and is pooled")
     else:
-        allowed = entry.get("free") is True and summary["free_models_passing_seeded"] < 2
+        allowed = entry.get("free") is True and summary["free_makers_passing_seeded"] < 2
         if not allowed:
             raise ValueError(
                 f"{entry.get('model')}: its endpoint does not honour seed (the lead's answer of "

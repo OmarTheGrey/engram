@@ -56,8 +56,8 @@ def entry(**changes: Any) -> dict[str, Any]:
     return base
 
 
-SEEDED_ENOUGH = {"free_models_passing_seeded": 2}
-SEEDED_SHORT = {"free_models_passing_seeded": 1}
+SEEDED_ENOUGH = {"free_makers_passing_seeded": 2}
+SEEDED_SHORT = {"free_makers_passing_seeded": 1}
 
 
 # -- the snapshot ----------------------------------------------------------
@@ -220,6 +220,8 @@ def test_muse_spark_is_on_the_roster_exactly_when_it_is_listed_with_a_seeded_end
 def test_at_most_keep_free_models_in_the_rule_order() -> None:
     free = [e for e in CONFIG["roster"] if e["free"]]
     assert len(free) <= CONFIG["rule"]["free"]["keep"]
+    makers = [pr.maker(e["model"]) for e in free]
+    assert len(set(makers)) == len(makers), "one free model per maker (the lead's answer)"
     keys = [
         (e["price"]["input"] + e["price"]["output"], -e["context_length"], e["model"])
         for e in free
@@ -297,39 +299,63 @@ def synthetic(
 
 def test_the_free_rule_keeps_three_by_context_then_id() -> None:
     models, endpoints, catalogue = synthetic(
-        ["a/m1:free", "a/m2:free", "a/m3:free", "a/m4:free"], []
+        ["a/m1:free", "b/m2:free", "c/m3:free", "d/m4:free"], []
     )
     out = pr.select_free(CONFIG["rule"], models, endpoints, catalogue, R6, "2026-12-01")
     assert [e["model"] for e in out["roster"]] == [
         "openrouter/a/m1:free",
-        "openrouter/a/m3:free",
-        "openrouter/a/m2:free",
+        "openrouter/c/m3:free",
+        "openrouter/b/m2:free",
     ]
     assert out["summary"]["free_models_passing_seeded"] == 4
     assert all(e["label"] == "seeded" and e["pooled"] for e in out["roster"])
 
 
-def test_the_free_rule_admits_unseeded_only_below_two_seeded_and_labels_them() -> None:
-    models, endpoints, catalogue = synthetic(["a/s:free"], ["a/u1:free", "a/u2:free", "a/u3:free"])
+def test_the_free_rule_keeps_one_model_per_maker() -> None:
+    # a/m1 (1M) and a/m3 (1M) share a maker: only a/m1, first by id, is kept.
+    models, endpoints, catalogue = synthetic(
+        ["a/m1:free", "b/m2:free", "a/m3:free", "c/m4:free"], []
+    )
+    out = pr.select_free(CONFIG["rule"], models, endpoints, catalogue, R6, "2026-12-01")
+    assert [e["model"] for e in out["roster"]] == [
+        "openrouter/a/m1:free",
+        "openrouter/b/m2:free",
+        "openrouter/c/m4:free",
+    ]
+    assert "openrouter/a/m3:free" in out["summary"]["free_passing_not_kept"]
+    assert out["summary"]["free_makers_passing_seeded"] == 3
+
+
+def test_the_free_rule_admits_unseeded_only_below_two_seeded_makers_and_labels_them() -> None:
+    models, endpoints, catalogue = synthetic(["a/s:free"], ["b/u1:free", "c/u2:free", "d/u3:free"])
     out = pr.select_free(CONFIG["rule"], models, endpoints, catalogue, R6, "2026-12-01")
     roster = out["roster"]
     assert [e["seed"] for e in roster] == [True, False, False]
     assert [e["label"] for e in roster] == ["seeded", "unseeded", "unseeded"]
     assert [e["pooled"] for e in roster] == [True, False, False]
+    assert out["summary"]["unseeded_admitted"] is True
     for e in roster:
         pr.check_entry(e, out["summary"])
-    models, endpoints, catalogue = synthetic(["a/s1:free", "a/s2:free"], ["a/u1:free"])
+    # Two seeded models of one maker are one maker: unseeded ones of other makers come in.
+    models, endpoints, catalogue = synthetic(["a/s1:free", "a/s2:free"], ["b/u1:free"])
+    out = pr.select_free(CONFIG["rule"], models, endpoints, catalogue, R6, "2026-12-01")
+    assert [(e["model"], e["seed"]) for e in out["roster"]] == [
+        ("openrouter/a/s1:free", True),
+        ("openrouter/b/u1:free", False),
+    ]
+    models, endpoints, catalogue = synthetic(["a/s1:free", "b/s2:free"], ["c/u1:free"])
     out = pr.select_free(CONFIG["rule"], models, endpoints, catalogue, R6, "2026-12-01")
     assert [e["seed"] for e in out["roster"]] == [True, True]
+    assert out["summary"]["unseeded_admitted"] is False
 
 
 def test_a_free_model_outside_pi_ais_catalogue_or_without_tools_is_excluded() -> None:
-    models, endpoints, catalogue = synthetic(["a/in:free", "a/out:free", "a/notools:free"], [])
-    del catalogue["a/out:free"]
-    ep = endpoints["a/notools:free"]["data"]["endpoints"][0]
+    models, endpoints, catalogue = synthetic(["a/in:free", "b/out:free", "c/notools:free"], [])
+    del catalogue["b/out:free"]
+    ep = endpoints["c/notools:free"]["data"]["endpoints"][0]
     ep["supported_parameters"] = [p for p in ep["supported_parameters"] if p != "tools"]
     out = pr.select_free(CONFIG["rule"], models, endpoints, catalogue, R6, "2026-12-01")
     assert [e["model"] for e in out["roster"]] == ["openrouter/a/in:free"]
     excluded = out["summary"]["free_excluded"]
-    assert "catalogue" in excluded["a/out:free"]
-    assert "tools" in excluded["a/notools:free"]
+    assert "catalogue" in excluded["b/out:free"]
+    assert "tools" in excluded["c/notools:free"]
