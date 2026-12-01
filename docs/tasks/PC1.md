@@ -1,6 +1,6 @@
 # PC1 The pre-registration restated: a systems thesis with pilots, and the new dates
 
-Status: done on branch a3-pc1, awaiting review; the text needs the lead's approval before it merges. Paths: docs/research/preregistration.md, docs/research/prereg-v1-decisions.md, docs/roadmap.md, docs/tasks/prereg-v1-plan.md, docs/tasks/H5P.md (rows 14, 15 and 22, for the simulator the lead set), research/configs/results-register.json, docs/research/results.md, docs/research/results.html, docs/log/2026-12-01-pc1-*. AGENTS.md and CLAUDE.md unchanged: no command changed.
+Status: done on branch a3-pc1, awaiting review; the text needs the lead's approval before it merges. Paths: docs/research/preregistration.md, docs/research/prereg-v1-decisions.md, docs/roadmap.md, docs/tasks/prereg-v1-plan.md, docs/tasks/H5P.md (rows 14, 15 and 22, for the simulator the lead set), research/configs/results-register.json, docs/research/results.md, docs/research/results.html, docs/log/2026-12-01-pc1-*; after card L10 merged, README.md (one total) and ADR 0054 (a dated amendment line). AGENTS.md and CLAUDE.md unchanged: no command changed.
 
 From `docs/tasks/poc-plan.md` and ADR 0054. Lane: research. Week: W9 to W10, merged before 15 December 2026. Effort: M. Read AGENTS.md, ADR 0054, ADR 0023, `docs/research/preregistration.md` and `docs/roadmap.md` ("Where things stand, 2026-11-28") before starting.
 
