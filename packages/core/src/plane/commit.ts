@@ -57,9 +57,11 @@
 // them. Every version recovery writes is one above the item's current one.
 // A report closes its own begin mark and every mark that was open when that
 // mark was appended, so a rerun after a stopped offboarding reopens the scope.
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
+import { InvalidCallError } from "../actor.ts";
 import type { StoreRef } from "../adapter.ts";
 import { parseEvent } from "../crypto/sealed.ts";
+import { type DigestKey, type DigestKeyring, MIN_DIGEST_KEY_BYTES } from "../crypto/digest-key.ts";
 import type { Db } from "../db/db.ts";
 import { appendEvent, applyEvent, erases, eventsByItem } from "../events.ts";
 import { itemById } from "../items.ts";
@@ -126,9 +128,53 @@ export const comparable = (item: MemoryItem, derived: readonly (keyof MemoryItem
   return canonical(out);
 };
 
-/** The hash an adoption's events record: of the store's item as listed, compared as above. */
-export const itemHash = (item: MemoryItem, derived: readonly (keyof MemoryItem)[]) =>
-  `sha256:${createHash("sha256").update(comparable(item, derived)).digest("hex")}`;
+/**
+ * The hash an adoption's events record: of the store's item as listed,
+ * compared as above. Under a digest key (crypto/digest-key.ts, card E2.16) it
+ * is an HMAC-SHA256 under that key, `hmac-sha256:<key id>:<hex>`, so a reader
+ * of the log cannot confirm a guessed record, a short secret in a denied one
+ * say, by hashing guesses (ADR 0039, decision 4). Without a key it is the
+ * plain sha256, as before the card. A key shorter than 16 bytes is refused.
+ */
+export const itemHash = (
+  item: MemoryItem,
+  derived: readonly (keyof MemoryItem)[],
+  key?: DigestKey,
+) => {
+  if (key === undefined)
+    return `sha256:${createHash("sha256").update(comparable(item, derived)).digest("hex")}`;
+  if (!(key.key instanceof Uint8Array) || key.key.length < MIN_DIGEST_KEY_BYTES)
+    throw new InvalidCallError(
+      `a digest key must hold at least ${MIN_DIGEST_KEY_BYTES} bytes; key ${key.id} holds ${key.key?.length ?? 0}`,
+    );
+  const mac = createHmac("sha256", key.key).update(comparable(item, derived)).digest("hex");
+  return `hmac-sha256:${key.id}:${mac}`;
+};
+
+/**
+ * The notes an adoption of `item` writes and matches (card E2.16): it records
+ * under the keyring's current key (the plain sha256 with none), and an
+ * earlier event about the same bytes matches under the current key, any
+ * earlier key, or the plain sha256 of the time before a key, so adding or
+ * rotating the log's key gates nothing again.
+ */
+export function adoptionNotes(
+  item: MemoryItem,
+  derived: readonly (keyof MemoryItem)[],
+  ring: DigestKeyring | undefined,
+): { record: string; matches: (reason: string) => boolean } {
+  const record = hashNote(itemHash(item, derived, ring?.current));
+  const all = [
+    record,
+    ...(ring === undefined
+      ? []
+      : [
+          ...ring.earlier.map((k) => hashNote(itemHash(item, derived, k))),
+          hashNote(itemHash(item, derived)),
+        ]),
+  ];
+  return { record, matches: (reason) => all.some((n) => reason.endsWith(n)) };
+}
 
 /** The suffix of every adoption event's reason, naming the store item's hash. */
 export const hashNote = (hash: string) => `; store item ${hash}`;
@@ -329,7 +375,7 @@ const sameAsWritten = (deps: PlaneDeps, event: MemoryEvent, wrote: MemoryItem) =
       adopted.grants.every((g) => wrote.grants.some((h) => sameGrant(g, h)))
     );
   }
-  return event.reason.endsWith(hashNote(itemHash(wrote, derived)));
+  return adoptionNotes(wrote, derived, deps.digest).matches(event.reason);
 };
 
 /**

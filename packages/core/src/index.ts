@@ -4,6 +4,7 @@ export * from "./audit/dsse.ts";
 export * from "./audit/report.ts";
 export * from "./audit/ropa.ts";
 export * from "./content-hash.ts";
+export * from "./crypto/digest-key.ts";
 export * from "./crypto/keys.ts";
 export * from "./crypto/sealed.ts";
 export * from "./db/db.ts";

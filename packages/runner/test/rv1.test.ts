@@ -286,7 +286,7 @@ describe("the spend ceiling (RV-EXP-4)", () => {
       liveOptions(config, fauxLive({ cost: 0.01 }).models, {}),
     );
     expect(capped.rows).toHaveLength(1);
-    expect(capped.stopped?.provider).toBe("faux-live");
+    expect(capped.stopped).toMatchObject({ reason: "spend ceiling", provider: "faux-live" });
     const { spend_ceiling_usd: _c, ...open } = config;
     const free = await runConfig(open, liveOptions(open, fauxLive({ cost: 0.01 }).models, {}));
     expect(free.rows).toHaveLength(2);

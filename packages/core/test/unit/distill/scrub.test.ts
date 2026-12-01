@@ -473,3 +473,47 @@ describe("scrubEpisode: stated limits, kept (E2.9's content guard is the coverin
     expect(scrubText(text)).toContain(S);
   });
 });
+
+// Card E2.16 review (finding E2.16-1): the name rule reads words, and it must
+// still take every argument name the rule before it took as a secret's.
+describe("scrubEpisode: the word-based name rule keeps D1's coverage (card E2.16)", () => {
+  test("every secret-named argument the review listed loses its value", () => {
+    const e = episode({
+      steps: [
+        fn({
+          arguments: {
+            tokens: ["shorttok1"],
+            keys: ["shorttok2"],
+            authorization: "abc12345",
+            api_tokens: "abc12346",
+            oauth: "abc12347",
+            sshkey: "abc12348",
+            refreshTokens: ["abc12349"],
+            encryptionkey: "abc12350",
+            headers: { Authorization: "abc12351" },
+          },
+        }),
+      ],
+    });
+    const out = scrubEpisode(e);
+    expect(JSON.stringify(out.episode)).not.toMatch(/shorttok|abc123/);
+  });
+
+  test("a stem split by case loses its value, as an argument and in text (finding N1)", () => {
+    const names = ["passWord", "PassWd", "APIKEYvalue", "KEYid", "TOKENid", "SECRETvalue"];
+    const e = episode({
+      steps: [fn({ arguments: Object.fromEntries(names.map((n, i) => [n, `abc9${i}xyz`])) })],
+    });
+    expect(JSON.stringify(scrubEpisode(e).episode)).not.toMatch(/abc9\dxyz/);
+    for (const n of names) expect(scrubText(`${n}=abc98xyz run`), n).not.toContain("abc98xyz");
+  });
+
+  test("a count of tokens keeps its value", () => {
+    const e = episode({
+      steps: [fn({ arguments: { max_tokens: 100, prompt_tokens: 7, keyword: "fast" } })],
+    });
+    expect(scrubEpisode(e).episode.steps[0]).toMatchObject({
+      arguments: { max_tokens: 100, prompt_tokens: 7, keyword: "fast" },
+    });
+  });
+});

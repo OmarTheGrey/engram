@@ -461,7 +461,7 @@ export const SUBJECT_ACCESS_NOTES = [
   "evidence for a controller answering GDPR Articles 15 and 20, not a certification that the request was answered in full",
   "the subject is the actor the caller names (on the CLI, --as as this machine asserts it, not authenticated), and the scopes read are the memberships the caller names",
   "the bundle holds the subject's person scope and the subject's own items in the other scopes read, of every status, each with the decisions on it the subject may see",
-  "items outside the bundle (derived from it, owned in scopes not read, granted to the subject) are named only where the subject may ask for them by id, and counted otherwise; a retire reason in the bundle may still name the id of a successor in a scope the subject cannot read (finding E9.16)",
+  "items outside the bundle (derived from it, owned in scopes not read, granted to the subject) are named only where the subject may ask for them by id, and counted otherwise, a retire reason naming a successor included (card RD2)",
   "items other people wrote about the subject in scopes the subject does not own are not found: the plane does not know whom an item is about",
 ] as const;
 

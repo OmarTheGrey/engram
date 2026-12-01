@@ -22,13 +22,13 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h2-frontier-axes.json | research/configs/frontier-axes.json | research/scripts/frontier_axes.py | 03d5a76 | 5f208b78489b78a2364edf8b2dc1a5d16a4baa8a3a4be5033b5d313debc4180f | none |
 | research/results/h1-crosswalk.json | research/configs/crosswalk.json | research/scripts/crosswalk.py | 42cd1c50 | cb41e492d3f5a19ea2aed87e39393df3301e1fd900fe66e516ae86061ab06c42 | none |
 | research/results/h1-injection-screen.json | research/configs/injection-screen.json | research/scripts/injection_screen.py | 0ed347b4 | 3e35dd39db1ae69b49047678164434c8cf22b0f13c153ffca8e31da5a269b0a4 | none |
-| research/results/h1-secret-guard.json | research/configs/secret-guard.json | research/scripts/secret_guard.py | 322b2ab1 | ea5b75615024cc0045a9bce7d760ce5d84f79ce2b39428a0253270377b4773d9 | none |
+| research/results/h1-secret-guard.json | research/configs/secret-guard.json | research/scripts/secret_guard.py | f9d6fd6e | 3a07bb4840da91dae2f15e0221da30fe9c332c8f936b4c7a5a2b6c12fee5bf05 | none |
 | research/results/h2-perf-budget.json | research/configs/perf-budget.json | research/scripts/perf_budget.py | 0cab0dad | 0ebdd59c0d61bb2126725ba713b9c9c8c929785bef78e3da4b214828f5dbc254 | none |
 | research/results/h1-redteam.json | research/configs/redteam.json | research/scripts/redteam.py | fe05b8a3 | c1e73f53c9efda9de310e6bf76f8888210ad08da2311ae90d93f6088608610ae | none |
 | research/results/h3-near-duplicate.json | research/configs/near-duplicate.json | research/scripts/near_duplicate.py | 8387b6a6 | f50c8f465a2479c84894d4a6fd0fcfbd55df71bcdcc7d3559515d9b46e9b8b3b | none |
 | research/results/h3-lint-nli.json | research/configs/h3-lint-nli.json | research/scripts/h3_lint_nli.py | 030a7fba | 22e3c1225171941d7fac6d426942dd0d52634499a6290d709f4f8f47888763db | none |
 | research/results/h3-fault-injection.json | research/configs/h3-fault-injection.json | research/scripts/h3_fault_injection.py | c209dd6c | 6bfb6faab7b74f34d5e474654aa25ec9b04fa74249cf05fc37f9b35dd85c9368 | none |
-| research/results/h1-leakage.json | research/configs/leakage.json | research/scripts/leakage.py | 6d4d0066 | 96b7557848dad72a87d699d62303883f164b2047e75ecae703f79453b5fecaad | none |
+| research/results/h1-leakage.json | research/configs/leakage.json | research/scripts/leakage.py | b40ad618 | eb9614c58f5c55d77c491af65f5a14b04f3ce35cc85ab9cc20c4ce855316806d | none |
 | research/results/h1-quint-trace-replay.json | research/configs/quint-trace-replay.json | research/scripts/quint_trace_replay.py | 13126b4c | 07be0d26f101a9f826fe022835f7869a915c37e4e9567f0c0d7bc8bcc0176a7c | none |
 | research/results/h1-gate-mutation-audit.json | research/configs/gate-mutation-audit.json | research/scripts/gate_mutation_audit.py | 50e3a293 | 842da60481d3b9b0cd630179e20ef72b3200fd64a4e7580f794c499477b50107 | none |
 | research/results/h2-cedar-properties.json | research/configs/h2-cedar-properties.json | research/scripts/h2_cedar_properties.py | 4dd709e1 | 9e6d4084b0e19a6e00c7c1605e73ba808dd552fdd44dd5e67663bffff11f5d86 | none |
@@ -37,5 +37,5 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h5-procedure-scan.json | research/configs/procedure-scan.json | research/scripts/procedure_scan.py | b297e5b6 | 0ac5428238ea46f52fbd3d152f649f370935ebef2bee4a7ba95fb03e296cc39f | none |
 | research/results/h1-audit-report.json | research/configs/audit-report.json | research/scripts/audit_report.py | aeb88f23 | d503840658800b3cd4318fe4f660df3fe49ae89c5f3bec16f07a2b4714840c5e | none |
 | research/results/h1-consent-gate.json | research/configs/consent-gate.json | research/scripts/consent_gate.py | 3120749a | 3b0a06f43051c2594424e348d503a8764b8ec31d2023e70c6e87b5896d48ec14 | none |
-| research/results/h3-erasure-residue.json | research/configs/h3-erasure-residue.json | research/scripts/h3_erasure_residue.py | b140eda9 | 45b037c2082088cf049e3d05bc7c2d0d44daa30a9c971d94c2ae56a514af8426 | none |
+| research/results/h3-erasure-residue.json | research/configs/h3-erasure-residue.json | research/scripts/h3_erasure_residue.py | f9d6fd6e | aa620ac740539e60a129cb7d6a29b19d054a040fc85f9329ddb91f97fb54890b | none |
 | research/results/h3-erasure-residue-shred.json | research/configs/h3-erasure-residue-shred.json | research/scripts/h3_erasure_residue.py | 5f06008c | 59c1928811c5b5963bc82e571a3d28f04ba8fdd63726b992b674e662d6a7abce | none |

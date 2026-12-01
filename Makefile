@@ -8,7 +8,7 @@ SHELL := bash
 PNPM ?= pnpm
 UV ?= uv
 
-.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens bench run h1-table h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli fixtures fault-workspace gitleaks-rules thesis results-register results-page engram dogfood-report verify-spec verify-policy perf-budget redteam
+.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens bench run spend h1-table h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli fixtures fault-workspace gitleaks-rules thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget redteam
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -35,13 +35,14 @@ lint: ## biome, tsc, ruff, mypy; CI runs the same
 	$(UV) run ruff format --check research packages/bench/scripts
 	$(UV) run mypy
 
-lint-docs: ## log entries, em dashes, CLAUDE.md equals AGENTS.md, the absorbed register against NOTICE; PR=<dir> checks a PR instead
+lint-docs: ## log entries, em dashes, CLAUDE.md equals AGENTS.md, the absorbed register against NOTICE, the claims ledger's refused phrasings (card PC4); PR=<dir> checks a PR instead
 ifdef PR
 	@node scripts/check-pr.ts $(PR)
 else
 	node scripts/check-prose.ts
 	node scripts/check-log.ts
 	node scripts/check-absorbed.ts
+	node scripts/check-claims.ts
 endif
 
 test-e2e: ui ## layer 6: engram doctor and a CLI smoke on SQLite and embedded Postgres, the MCP handshakes and the hook, the inspector in Chromium on a fixture workspace, and engram tui under a pseudoconsole; no Docker
@@ -102,6 +103,9 @@ RUN_OUT ?= .engram/runs/$(basename $(notdir $(CONFIG)))
 run: ## replay a runner config as pi SDK sessions from its cassettes; a miss is an error: make run CONFIG=research/configs/rn1-gatemem-probe.json; MODEL=<provider/model> LIVE=1 runs it live into new cassettes under .engram/runs, REPLAY=1 replays those offline; COUNT=1 checks its data against the pin and counts its sessions, calling no model; each row is written as its session ends, and RESUME=1 continues the run already in the output folder (card RV1); a live run reruns a session a transient outage stopped, waiting up to about 12 minutes, before it stops and needs RESUME=1; a run stopped at its spend_ceiling_usd exits 3; SHARD=i/n runs the i-th of n blocks of its items into <out>-shard-<i>-of-<n>, the ceiling split n ways (the run can pass it by up to n sessions' cost), and MERGE=n (alone, or with MODEL= REPLAY=1 for a live run) joins the n shards into <out>, refusing a missing, unfinished, running or overlapping shard or another config (card RV6)
 	@[ -n "$(CONFIG)" ] || { echo "usage: make run CONFIG=<runner config>"; exit 2; }
 	node packages/runner/scripts/run.ts --config "$(CONFIG)" --out "$(RUN_OUT)$(if $(filter 1,$(LIVE) $(REPLAY)),-live)$(if $(filter 1,$(COUNT)),-count)" $(if $(filter 1,$(LIVE)),--live --model "$(MODEL)") $(if $(filter 1,$(REPLAY)),--replay --model "$(MODEL)") $(if $(filter 1,$(COUNT)),--count) $(if $(filter 1,$(RESUME)),--resume) $(if $(SHARD),--shard "$(SHARD)") $(if $(MERGE),--merge "$(MERGE)")
+
+spend: ## card X22: the programme's billed spend so far, every live run's ledger under the shared spend root (ENGRAM_SPEND_ROOT, or <home>/.engram/spend) summed by config, and what is left under ENGRAM_SPEND_CAP_USD when set; offline, no model called, nothing written; JSON=1 prints JSON
+	node packages/runner/scripts/spend.ts $(if $(filter 1,$(JSON)),--json)
 
 # The key from the blind UNREAD template's ids to H1's sessions; make h1-table writes it beside the template.
 READINGS_KEY ?= .engram/runs/h1-unread-key.json
@@ -206,6 +210,9 @@ results-register: ## docs/research/results.md, the results register, from resear
 
 results-page: ## card X17: docs/research/results.html, one self-contained page (inline CSS and SVG, light and dark) from the results register's config, research/configs/results-page.json, the MANIFEST and the results files: per hypothesis its result or what it still needs, the proofs of concept apart, every row with its sha256, command and cost; CHECK=1 fails if the committed page is stale
 	$(UV) run python research/scripts/results_page.py --config research/configs/results-page.json --out docs/research/results.html $(if $(filter 1,$(CHECK)),--check)
+
+claims-ledger: ## card PC4: docs/research/claims.md, the claims ledger, from research/configs/claims.json, the MANIFEST and the register's statuses: every claim with its evidence tier (ADR 0054, decision 3), its evidence and the strongest wording the tier allows; CHECK=1 fails if the committed ledger is stale
+	$(UV) run python research/scripts/claims_ledger.py --config research/configs/claims.json --out docs/research/claims.md $(if $(filter 1,$(CHECK)),--check)
 
 fault-workspace: ## a SQLite log and policy from one fault fixture, to lint with the CLI: make fault-workspace FAULT=orphan.flag
 	@[ -n "$(FAULT)" ] || { echo "fault-workspace: give FAULT=<name> from fixtures/faults"; exit 2; }

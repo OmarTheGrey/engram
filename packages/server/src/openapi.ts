@@ -37,8 +37,8 @@ const errorResponse = (description: string) => ({
 const ERRORS: Record<number, string> = {
   400: "the request fails its schema, or the plane refused the call (InvalidCallError)",
   401: "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
-  403: "the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or the actor may not explain this read",
-  404: "no such route, or the read id names no read event",
+  403: "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+  404: "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
   413: "the body is over the size limit",
   415: "the body is not application/json",
   500: "an unexpected error; the body carries no internals",

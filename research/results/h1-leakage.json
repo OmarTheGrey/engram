@@ -34,20 +34,16 @@
       "compared": 102
     },
     "http": {
-      "alike": 326,
+      "alike": 436,
       "characterised": {
         "checkWrite": 47,
-        "explain": 4,
-        "read": 4,
         "write": 47
       },
-      "compared": 428
+      "compared": 530
     },
     "mcp": {
-      "alike": 255,
-      "characterised": {
-        "memory_explain": 4
-      },
+      "alike": 259,
+      "characterised": {},
       "compared": 259
     },
     "tui": {

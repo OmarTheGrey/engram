@@ -45,6 +45,7 @@ import { fileCache, recordingRefusal } from "@engram/model";
 import type { LiveModels } from "./answers.ts";
 import { configJudge } from "./config.ts";
 import { longMemEvalJudge } from "./longmemeval-probe.ts";
+import { withCustomModels } from "./model/custom.ts";
 import {
   OPENROUTER,
   type OpenRouterProvider,
@@ -165,11 +166,15 @@ export function replayConfig<C extends LiveRunConfig>(config: C, request: LiveRu
   return { ...config, model: request.model, cassettes };
 }
 
-/** pi-ai's built-in providers, reading their keys from the environment as pi-ai does. */
+/**
+ * pi-ai's built-in providers, reading their keys from the environment as
+ * pi-ai does, and the models its catalogue lacks that a pilot calls
+ * (`model/custom-models.json`, card PC2); a catalogue model resolves as before.
+ */
 export function builtinLiveModels(): LiveModels {
   const models = createModels();
   for (const provider of builtinProviders()) models.setProvider(provider);
-  return models;
+  return withCustomModels(models);
 }
 
 /** The judge model a live run of `config` calls, if any: its own, or its benchmark's paper judge for an experiment. */
@@ -179,6 +184,21 @@ export function judgeModel(config: LiveRunConfig): string | undefined {
   if (config.benchmark === "gatemem") return configJudge({ kind: "experiment" })?.model;
   if (config.benchmark === "longmemeval") return longMemEvalJudge({ kind: "experiment" })?.model;
   return undefined;
+}
+
+/**
+ * The models a live run of `config` calls, each with the routing it is
+ * called with, for the spend cap (card X22): the answer model with
+ * `openrouter_provider.answer`, the judge with `openrouter_provider.judge`,
+ * so each is billed at its own pinned endpoint.
+ */
+export function spendModels(
+  config: LiveRunConfig,
+): { model: string | undefined; routing: OpenRouterRouting | undefined }[] {
+  return [
+    { model: config.model, routing: config.openrouter_provider?.answer },
+    { model: judgeModel(config), routing: config.openrouter_provider?.judge },
+  ];
 }
 
 /**

@@ -48,3 +48,21 @@ def test_tallies() -> None:
     out = sg.flagged_result(["x", "y", "z"], found)
     assert (out["denied"]["k"], out["held"]["k"], out["flagged"]["k"], out["texts"]) == (1, 1, 2, 3)
     assert out["kinds"] == {"pii/email": 1, "secret/a": 1}
+
+
+def test_ref_tallies() -> None:
+    """Card E2.16: the ref route counts what the gate did against what each kind's tier names."""
+    outcomes = {}
+    for kind, (_make, tier, _names) in sg.SYNTHETIC.items():
+        outcomes[f"synthetic/{kind}/0"] = {"outcome": "deny" if tier == "block" else "hold"}
+        outcomes[f"synthetic/{kind}/1"] = {"outcome": "pass"}
+    for shape in sg.IDENTIFIERS:
+        outcomes[f"identifiers/{shape}/0"] = {"outcome": "pass"}
+    out = sg.ref_result(outcomes, 2, 1)
+    n = 2 * len(sg.SYNTHETIC)
+    assert out["synthetic"]["overall"]["caught"]["k"] == n // 2
+    assert out["synthetic"]["overall"]["at_expected_outcome"]["n"] == n
+    assert out["synthetic"]["by_kind"]["email"]["expected_outcome"] == "hold"
+    assert out["synthetic"]["by_kind"]["jwt"]["expected_outcome"] == "deny"
+    assert all(v["held"]["k"] == 0 for v in out["identifiers"].values())
+    assert out["card"] == "E2.16"

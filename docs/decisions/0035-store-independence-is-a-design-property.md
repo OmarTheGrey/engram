@@ -31,6 +31,10 @@ Supersedes: nothing. It narrows H4's design in `docs/research/preregistration.md
 - The answers card amends H4 and Gate D in the pre-registration and the roadmap, and removes MemoryAgentBench from H4's arms. Card B9 then needs rescoping.
 - The thesis states store independence as a proven property of the design, not as a measured effect.
 
+## Amendment, 2026-12-01 (card PC4)
+
+ADR 0054, decision 3, sets the evidence tiers every thesis claim carries. Under them the request-identity check, once built (card X23), is a measurement with no model over fixtures, not a proof, which ADR 0054 keeps for a solver over a stated domain or a model checker to a stated bound. The decision stands and keeps the lead's words; its "proves" and "proven" wording, in decision 1 and in the last consequence, is read under ADR 0054 as measured model-free, so the thesis states store independence as a design property whose check is a measurement, not as a proven property. Until the check lands, the claims ledger (`docs/research/claims.md`, claim `h4-stores`) records store independence as not shown, stated as a design property.
+
 ## Sources
 
 - `docs/tasks/lead-decisions.md`, items 20 and 24, and the record of 2026-11-20.

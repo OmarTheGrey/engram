@@ -6,7 +6,16 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { cp, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createFakeAdapter, createLettaAdapter, createMcpMemoryAdapter } from "@engram/adapters";
-import type { Adapter, MemoryItem } from "@engram/core";
+import {
+  type Adapter,
+  adoptStoreItems,
+  allEvents,
+  loadPreset,
+  type MemoryItem,
+  migrate,
+  openSqlite,
+  readDigestKeyring,
+} from "@engram/core";
 import { describe, expect, it } from "vitest";
 import {
   BENCH_FIXTURES,
@@ -106,6 +115,76 @@ describe("engram doctor on this checkout", () => {
     expect(out).toMatch(/^ok\s+log\s+sqlite .*engram\.db: opens; up to date/m);
   });
 
+  // Card E2.16 review (finding E2.16-2): the log's digest key, never the key itself.
+  it("digest key: a log with plain notes from before the key, then keyed by a surface's open, the plain notes counted and not gated again", async () => {
+    const dir = await tempDir();
+    const db = join(dir, "engram.db");
+    // A log adopted without a key, as before card E2.16: two plain notes.
+    const raw = openSqlite(db);
+    migrate(raw);
+    const store = createFakeAdapter();
+    for (const n of [1, 2])
+      await store.write({
+        id: testId(900 + n),
+        class: "semantic",
+        scope: "person:dana",
+        owner: "person:dana",
+        content: `pin ${4800 + n}`,
+        provenance: {
+          kind: "user",
+          ref: "doc/1",
+          hash: `sha256:${"0".repeat(64)}`,
+          actor: "person:dana",
+        },
+        confidence: 0.9,
+        valid_from: NOW,
+        valid_to: null,
+        ttl: null,
+        grants: [],
+        version: 1,
+        lineage: [],
+        status: "active",
+        store_ref: null,
+        schema_version: 1,
+      } as MemoryItem);
+    const eve = { id: "person:eve", level: "person" as const, memberships: ["person:eve"] };
+    let k = 0;
+    const deps = {
+      db: raw,
+      adapter: store,
+      policy: loadPreset("medium"),
+      newId: () => testId(++k),
+    };
+    expect((await adoptStoreItems(deps, eve, "person:dana", NOW)).denied).toBe(2);
+    raw.close();
+    const before = await cli(["doctor", "--db", db]);
+    expect(before.out).toMatch(
+      /^ok\s+digest key\s+no key yet; the next open by a surface makes one; 2 adoption notes from before the key still a plain sha256, confirmable for good/m,
+    );
+    // A surface opens the log: the key is made, and the old notes still match.
+    expect((await cli(readArgs(db))).code).toBe(0);
+    const after = await cli(["doctor", "--db", db]);
+    const keyed = /^ok\s+digest key\s+keyed: key ([0-9a-f]{8}), held in the log unwrapped; /m.exec(
+      after.out,
+    );
+    expect(keyed, after.out).not.toBeNull();
+    expect(after.out).toMatch(/2 adoption notes from before the key still a plain sha256/);
+    const again = openSqlite(db);
+    try {
+      const ring = readDigestKeyring(again);
+      expect(ring?.current.id).toBe(keyed?.[1]);
+      expect(after.out).not.toContain(Buffer.from(ring?.current.key ?? []).toString("hex"));
+      const count = allEvents(again).length;
+      expect(
+        (await adoptStoreItems({ ...deps, db: again, digest: ring }, eve, "person:dana", NOW))
+          .denied,
+      ).toBe(0);
+      expect(allEvents(again)).toHaveLength(count);
+    } finally {
+      again.close();
+    }
+  });
+
   it("looks for the default log under the home folder and does not create it", async () => {
     const home = await tempDir();
     const { out } = await cli(["doctor"], { home });
@@ -118,6 +197,7 @@ describe("engram doctor on this checkout", () => {
     const report = JSON.parse(out) as { checks: { name: string }[]; failed: number };
     expect(report.checks.map((c) => c.name)).toEqual([
       "log",
+      "digest key",
       "policy",
       "store",
       "adapter files",
@@ -171,6 +251,20 @@ describe.skipIf(!("url" in pg))("engram doctor on Postgres (embedded)", () => {
     expect(out).toMatch(/^ok\s+log\s+postgres \S+: opens; up to date/m);
     expect(out).not.toContain(PG_PASSWORD);
     expect(out).not.toContain(PG_PASSWORD_ENCODED);
+  });
+
+  it("two surfaces' opens of one Postgres log share its one digest key (card E2.16)", async () => {
+    const url = freshDatabase(admin, "doctordigest");
+    const root = await tempDir();
+    const write = (content: string) =>
+      cli(["write", "--root", root, "--owner", "dana", "--content", content, "--db", url]);
+    expect((await write("one")).code).toBe(0);
+    const first = /keyed: key ([0-9a-f]{8})/.exec((await cli(["doctor", "--db", url])).out);
+    expect(first).not.toBeNull();
+    expect((await write("two")).code).toBe(0);
+    const { out } = await cli(["doctor", "--db", url]);
+    expect(out).toContain(`keyed: key ${first?.[1]}, held in the log unwrapped; `);
+    expect(out).not.toMatch(/\(\d+ keys\)/);
   });
 });
 

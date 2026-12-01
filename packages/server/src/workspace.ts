@@ -34,18 +34,25 @@ import {
   type Adapter,
   createPlane,
   type Db,
+  type DigestKeyReport,
+  type DigestKeyring,
+  digestKeyReport,
+  type KeyProvider,
   keepChain,
+  keepDigestKey,
   loadPreset,
   MIGRATIONS,
   migrate,
   openPostgres,
   openSqlite,
+  type Param,
   type Plane,
   type PlaneDeps,
   type Policy,
   PRESETS,
   type PresetName,
   parsePolicy,
+  type Row,
 } from "@engram/core";
 import { attestingDb } from "./attest.ts";
 
@@ -313,6 +320,57 @@ export function openDb(target: DbTarget): Db {
  */
 export function keepLogChain(db: Db): void {
   keepChain(db, { salt: () => randomBytes(32) });
+}
+
+/**
+ * The log's digest keyring (card E2.16, its review's finding E2.16-2), made on
+ * a log that has none with a key from node:crypto: the HMAC key adoption
+ * notes are written under. One key per log, kept in the log, so every surface
+ * and host over it agrees. `openWorkspace().open()` does it for every
+ * surface; research runs open their logs elsewhere and keep no key. With ADR
+ * 0051's key provider the key is held wrapped; no surface configures one yet.
+ */
+export function keepLogDigestKey(db: Db, provider?: KeyProvider): DigestKeyring {
+  return keepDigestKey(db, {
+    newKey: () => randomBytes(32),
+    ...(provider === undefined ? {} : { provider }),
+  });
+}
+
+/**
+ * What doctor says of a log's digest key, by SELECT queries only (a SQLite
+ * file opened read-only): undefined when there is no Engram log to ask.
+ * Never the key.
+ */
+export function inspectDigestKey(target: DbTarget): DigestKeyReport | undefined {
+  const state = inspectLog(target);
+  if (state.state !== "engram") return undefined;
+  if (target.backend === "sqlite") {
+    const raw = new DatabaseSync(target.path, { readOnly: true });
+    try {
+      return digestKeyReport({
+        dialect: "sqlite",
+        prepare: (sql) => {
+          const s = raw.prepare(sql);
+          return {
+            run: () => {
+              throw new Error("inspectDigestKey reads only");
+            },
+            get: (...p: Param[]) => s.get(...p) as Row | undefined,
+            all: (...p: Param[]) => s.all(...p) as Row[],
+          };
+        },
+      } as Pick<Db, "dialect" | "prepare">);
+    } finally {
+      raw.close();
+    }
+  }
+  const db = openDb(target);
+  try {
+    return digestKeyReport(db);
+  } finally {
+    db.close();
+  }
 }
 
 /** Whether an open database holds an event log: the migrations table exists. */
@@ -698,12 +756,19 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
       log = { ...opened, db: attestingDb(opened.db) };
       // The handle the plane uses keeps the chain (E1.6-1).
       keepLogChain(log.db);
+      // And the log's digest key, made here on a log that has none (E2.16-2).
+      digest = keepLogDigestKey(log.db);
     }
     return log;
   };
+  let digest: DigestKeyring | undefined;
   const deps: PlaneDeps = {
     get db() {
       return open().db;
+    },
+    get digest() {
+      open();
+      return digest;
     },
     adapter: store?.adapter ?? NO_STORE,
     policy,

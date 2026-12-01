@@ -813,9 +813,11 @@ forEachBackend((backend) => {
         lineage: [id(1)],
       });
       // Refused at the decision, before any store write: the pi extension's
-      // tool_call check gives the same refusal (decision D12).
+      // tool_call check gives the same refusal (decision D12). Lee is no
+      // member of person:dana, so the refusal is the membership rule's and
+      // names no erasure (card RD2).
       expect((await env.plane.checkWrite(lee, derived, LATER)).policy_id).toBe(
-        "engram/write/erased",
+        "engram/write/membership",
       );
       const writes: string[] = [];
       const counted = createPlane({
@@ -828,7 +830,9 @@ forEachBackend((backend) => {
         }),
       });
       const w = await counted.write(lee, derived, LATER);
-      expect(w.event).toMatchObject({ decision: "deny", policy_id: "engram/write/erased" });
+      expect(w.event).toMatchObject({ decision: "deny", policy_id: "engram/write/membership" });
+      expect(w.event.reason).toMatch(/its lineage names an item you cannot access/);
+      expect(w.event.reason).not.toMatch(/erase|offboard/);
       expect(writes).toEqual([]);
       expect(await env.store.list("team:x")).toEqual([]);
     });
@@ -1051,13 +1055,75 @@ forEachBackend((backend) => {
         item(52, { scope: "team:x", owner: lee.id, content: "Copied.", lineage: [id(9)] }),
         LATER,
       );
-      expect(w.event).toMatchObject({ decision: "deny", policy_id: "engram/write/erased" });
+      // Lee is no member of person:dana: the membership rule, no sweep named (card RD2).
+      expect(w.event).toMatchObject({ decision: "deny", policy_id: "engram/write/membership" });
       await env.store.write(
         item(53, { scope: "role:release", owner: lee.id, content: "Copied.", lineage: [id(9)] }),
       );
       const report = await adoptStoreItems(env.depsMine, lee, "role:release", LATER);
       expect(report.denials.map((d) => d.policy_id)).toEqual(["engram/adopt/erased"]);
       expect(await env.store.list("role:release")).toEqual([]);
+    });
+  });
+});
+
+// Card E2.16 review (finding E2.16-3): with a digest key, a stale writer finds
+// the adoption that denied its own bytes by the keyed note, and withdraws it.
+forEachBackend((backend) => {
+  describe("a stale writer's recovery under a digest key (card E2.16)", () => {
+    test("an adoption that denied the writer's bytes and retracted the item is withdrawn", async () => {
+      const env = setup(backend);
+      const key = {
+        current: {
+          id: "0000000d",
+          key: new TextEncoder().encode("a digest key of thirty-two bytes"),
+        },
+        earlier: [],
+      };
+      const mine = createPlane({ ...env.depsMine, digest: key });
+      // The other handle decides under a policy that forbids semantic items
+      // in role scopes, so its adoption denies the writer's bytes for a reason
+      // other than their source, and retracts the plane's version.
+      const strict = {
+        ...env.depsTheirs.policy,
+        write: env.depsTheirs.policy.write.map((r) =>
+          r.scope === "role"
+            ? { ...r, forbidden_classes: [...r.forbidden_classes, "semantic" as const] }
+            : r,
+        ),
+      };
+      const role = await seedRole(env);
+      const before = env.a.pause("write", "before");
+      const stale = mine.write(
+        dana,
+        {
+          ...role,
+          version: 2,
+          content: "The release train leaves at 4.",
+          store_ref: null,
+        } as MemoryItem,
+        AT,
+      );
+      await before.arrived;
+      const after = env.a.pause("write", "after");
+      before.release();
+      await after.arrived;
+      const adopted = await adoptStoreItems(
+        { ...env.depsTheirs, policy: strict, digest: key },
+        dana,
+        "role:release",
+        AT,
+      );
+      expect(adopted).toMatchObject({ denied: 1, retired: 1 });
+      expect(
+        eventsByItem(env.mine, role.id).some((e) => /store item hmac-sha256:/.test(e.reason)),
+      ).toBe(true);
+      after.release();
+      await stale;
+      expect(
+        eventsByItem(env.mine, role.id).filter((e) => e.policy_id === "engram/adopt/withdrawn"),
+      ).toHaveLength(1);
+      expect(itemById(env.mine, role.id)?.content).toBe("The release train leaves at 3.");
     });
   });
 });

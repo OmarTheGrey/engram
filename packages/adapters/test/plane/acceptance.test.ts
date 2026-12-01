@@ -122,9 +122,12 @@ describe("acceptance (card E2.2): a cross-scope read is denied on every store", 
       const result = await plane.read(platform, { at: AT });
       expect(result.items.map((i) => i.id)).toEqual([id(1)]);
       // Decision D5: the reader-facing count leaves out what the reader cannot
-      // reach; the read event, the audit record, counts it.
+      // reach; the read event, the audit record, counts it, and the reader is
+      // shown that event without the count (card RD2).
       expect(result.filtered).toBe(0);
-      expect(result.event.reason).toMatch(/1 projected item outside the reader's reach/);
+      const logged = plane.events().find((e) => e.id === result.event.id);
+      expect(logged?.reason).toMatch(/1 projected item outside the reader's reach/);
+      expect(result.event.reason).not.toMatch(/projected item/);
       expect(await plane.explain(platform, result.event.id)).toEqual(result.explanations);
       logs[name] = plane.events();
     }, 30_000);

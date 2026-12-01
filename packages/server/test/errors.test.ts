@@ -67,7 +67,7 @@ describe("error statuses", () => {
     expect(spec.components.schemas.PromoteRequest.additionalProperties).toBe(false);
   });
 
-  it("403 when another actor asks to explain a read", async () => {
+  it("404 when another actor asks to explain a read, as for an id no read holds (card RD2)", async () => {
     const { client } = testWorkspace();
     const read = await client.POST("/api/v1/read", { body: { actor: dana } });
     const readId = read.data?.event.id ?? "";
@@ -75,8 +75,9 @@ describe("error statuses", () => {
       params: { path: { readId } },
       body: { actor: eve },
     });
-    expect(response.status).toBe(403);
-    expect(error?.error.message).toContain("only its reader may explain it");
+    expect(response.status).toBe(404);
+    expect(error?.error.code).toBe("not_found");
+    expect(error?.error.message).toBe(`explain: ${readId} names no read event`);
   });
 
   it("404 for a read id that names no read, and for an unknown route", async () => {

@@ -18,6 +18,7 @@ import type { Actor } from "./actor.ts";
 import type { Adapter } from "./adapter.ts";
 import type { KeyProvider } from "./crypto/keys.ts";
 import { prepareSealing } from "./crypto/sealed.ts";
+import type { DigestKeyring } from "./crypto/digest-key.ts";
 import type { Db } from "./db/db.ts";
 import type { ReplayEvidence } from "./distill/validate.ts";
 import type { DistillMethod, Session } from "./distill.ts";
@@ -142,11 +143,14 @@ export { PROMOTE_CONFLICT_ID } from "./plane/promote.ts";
 export { inWriteQueue, NestedWriteQueueError } from "./plane/queue.ts";
 export {
   formatReadReason,
+  OUT_OF_REACH_WITHHELD,
   parseReadReason,
   ReadCounts,
   readByIdTarget,
   readCounts,
+  readerCounts,
   readValidAt,
+  shownReadReason,
 } from "./plane/read-reason.ts";
 export { enforceBudget, retentionUsage } from "./plane/retention.ts";
 export {
@@ -506,7 +510,8 @@ export interface Plane {
   recordBypass(actor: Actor, bypass: Bypass, at: string): Promise<MemoryEvent>;
   /**
    * The explanations recorded for a read, for the actor who made it only;
-   * another actor is refused with ExplainDeniedError (decision D5).
+   * another actor is refused with ExplainDeniedError (decision D5), which
+   * answers as an unknown read id does, UnknownReadError (card RD2).
    */
   explain(actor: Actor, readId: ReadId): Promise<Explanation[]>;
   /**
@@ -616,6 +621,16 @@ export interface PlaneDeps {
    * shred sealed. Unset, nothing is sealed or opened: today's behaviour.
    */
   keyProvider?: KeyProvider;
+  /**
+   * The log's digest keyring (card E2.16, crypto/digest-key.ts): adoption
+   * notes are an HMAC-SHA256 under its current key, so a reader of the log
+   * cannot confirm a guessed record by hashing guesses (ADR 0039, decision
+   * 4). Unset, the plain sha256, as before the card, and refused over a log
+   * that keeps a key. The opener reads or makes it (keepDigestKey), since
+   * core draws no randomness; research runs keep none. May be a getter: it is
+   * read only when an adoption runs, never by createPlane.
+   */
+  digest?: DigestKeyring;
 }
 
 export function createPlane(deps: PlaneDeps): Plane {

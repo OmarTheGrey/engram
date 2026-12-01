@@ -141,3 +141,15 @@ def test_skips_the_template(tmp_path: Path) -> None:
 def test_paragraph_joins_the_four_sections_in_order() -> None:
     body = "\n**What.** A.\n\n**Why.** B\nb.\n\n**Result.** C.\n\n**Consequence.** D.\n"
     assert paragraph(body) == "A. B b. C. D."
+
+
+def test_the_repository_log_consolidates(tmp_path: Path) -> None:
+    # Card PC4 (review PC4-7): make thesis failed on main from #129 to #183 on nine
+    # measurement entries, unnoticed, so the drafts the claims check reads went stale.
+    # Every entry of the real log must validate, and the drafts must build from it twice
+    # byte for byte. Whether the committed drafts are current is make thesis's, not this.
+    first = consolidate(REPO, tmp_path / "a")
+    second = consolidate(REPO, tmp_path / "b")
+    assert [p.name for p in first] == [p.name for p in second]
+    for a, b in zip(first, second, strict=True):
+        assert a.read_bytes() == b.read_bytes()
