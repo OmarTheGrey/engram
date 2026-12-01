@@ -169,11 +169,16 @@ describe("the case runner", () => {
     expect(() => runCaseSuite(loadPreset("medium"), broken as never)).toThrow(/no actor "x"/);
   });
 
-  test("a policy setting an option nothing builds is refused, as simulate refuses it", () => {
-    const unbuilt = { ...loadPreset("medium"), erasure: { mode: "shred" } } as Policy;
-    expect(() => runCaseSuite(unbuilt, parseCaseSuite(SMALL, "s.yaml"))).toThrow(
-      /erasure\.mode is not built yet/,
-    );
+  // erasure.mode was the last option nothing built; card E9.13 built it, so
+  // no option is refused that way any more (policy/options.ts keeps the check,
+  // tested with a table of its own in test/unit/crypto/seal-review.test.ts).
+  // Shred changes what is stored, not the gate's decision, so a suite runs
+  // under it as under the same policy without it.
+  test("a policy setting erasure.mode, built by card E9.13, decides as the same policy without it", () => {
+    const medium = loadPreset("medium");
+    const shred = { ...medium, erasure: { mode: "shred" } } as Policy;
+    const suite = parseCaseSuite(SMALL, "s.yaml");
+    expect(runCaseSuite(shred, suite).results).toEqual(runCaseSuite(medium, suite).results);
   });
 });
 
@@ -815,8 +820,9 @@ describe("the ceiling", () => {
       /candidate preset\.medium: write\.\d+\.scope: a second write rule for team/,
     );
     expect(() => policyDiff(medium, medium, twice)).toThrow(/ceiling preset\.medium/);
-    const unbuilt = { ...medium, erasure: { mode: "shred" } } as Policy;
-    expect(() => policyDiff(medium, unbuilt)).toThrow(/erasure\.mode is not built yet/);
+    // erasure.mode is built (card E9.13): the diff takes it.
+    const shred = { ...medium, erasure: { mode: "shred" } } as Policy;
+    expect(() => policyDiff(medium, shred)).not.toThrow();
     const gap: Policy = {
       ...medium,
       read: { ...medium.read, matrix: medium.read.matrix.slice(1) },
