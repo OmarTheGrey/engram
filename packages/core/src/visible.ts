@@ -248,8 +248,28 @@ const SUPERSEDED = /^superseded by (\S+), (its promotion to .*)$/s;
 function supersededReason(viewer: Actor, event: MemoryEvent, view: EventView): string | null {
   if (event.op !== "retire" || !event.policy_id.endsWith("/promotion/superseded")) return null;
   const m = SUPERSEDED.exec(event.reason);
-  if (m === null || idShownTo(viewer, m[1] as string, view)) return null;
+  if (m === null || successorShown(viewer, event, m[1] as string, view)) return null;
   return `superseded by ${m[2]}`;
+}
+
+/**
+ * Whether `viewer` is shown the id of a promotion's new version, on the
+ * promotion event and on the retire of its source alike (review RD2-4): to
+ * the promotion's maker; to a viewer who may read the target scope, where the
+ * new version lives or, once erased, lived (ADR 0010 keeps an erased scope's
+ * ids for its members); and to a viewer who may ask for it by id (idShownTo,
+ * ADR 0047). Anyone else, a member of the source scope who may not read the
+ * target, is not.
+ */
+function successorShown(
+  viewer: Actor,
+  event: MemoryEvent,
+  successor: string,
+  view: EventView,
+): boolean {
+  if (event.actor === viewer.id) return true;
+  if (event.scope_to !== null && readableScope(view.policy, viewer, event.scope_to)) return true;
+  return idShownTo(viewer, successor, view);
 }
 
 /** What a viewer who is neither maker nor owner is told of a reason under a rule that quotes grants. */
@@ -284,17 +304,16 @@ export function disclosedEvent<E extends MemoryEvent | Omit<MemoryEvent, "item">
 }
 
 /**
- * Whether `event` is a promotion whose new version `viewer` may not ask for
- * by id (idShownTo, ADR 0047): a member of the source scope is shown the
- * promotion, which left a scope it reads, with `item_id` null, as the retire
- * of its source names no successor to it (card RD2). The source's id stays
- * in the reason. A promotion in place keeps its id, which the viewer read.
+ * Whether `event` is a promotion whose new version `viewer` is not shown
+ * (successorShown): a member of the source scope is shown the promotion,
+ * which left a scope it reads, with `item_id` null, as the retire of its
+ * source names no successor to it (card RD2). The source's id stays in the
+ * reason. A promotion in place keeps its id, which the viewer read.
  */
 function withheldSuccessor(viewer: Actor, event: MemoryEvent, view: EventView): boolean {
   if (event.op !== "promote" || event.item_id === null || event.decision !== "allow") return false;
   if (event.scope_from === event.scope_to) return false;
-  if (view.current(event.item_id) === undefined) return false;
-  return !idShownTo(viewer, event.item_id, view);
+  return !successorShown(viewer, event, event.item_id, view);
 }
 
 /** Whether `viewer` may see `event` at all under `policy` (see the module comment). */

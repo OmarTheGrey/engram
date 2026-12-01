@@ -15,7 +15,7 @@ import { UnknownReadError } from "../../src/actor.ts";
 import { itemById } from "../../src/items.ts";
 import { type Actor, offboard, readCounts, readerCounts } from "../../src/plane.ts";
 import type { MemoryEvent } from "../../src/schema.ts";
-import { visibleEvents } from "../../src/visible.ts";
+import { disclosedEvent, visibleEvents } from "../../src/visible.ts";
 import { fresh, id, item, testPolicy } from "../unit/plane/helpers.ts";
 
 const AT = "2026-11-30T10:00:00Z";
@@ -216,5 +216,56 @@ describe("RD2 review RD2-2: an import-sourced writer is told nothing of the held
     expect(JSON.stringify(c1).replaceAll(id(2), "<asked>")).toBe(
       JSON.stringify(c2).replaceAll(id(1), "<asked>"),
     );
+  });
+});
+
+describe("RD2 review RD2-4: the promotion event and the retire reason follow one rule for the successor", () => {
+  const SUCC = id(77);
+  const base = {
+    seq: 1,
+    ts: AT,
+    actor: "person:kim",
+    scope_from: "person:omar",
+    scope_to: "team:ops",
+    decision: "allow" as const,
+    schema_version: 1 as const,
+  };
+  const promoteEvent = {
+    ...base,
+    id: id(70),
+    op: "promote" as const,
+    item_id: SUCC,
+    reason: "p",
+    policy_id: "test/promotion/review",
+  } as MemoryEvent;
+  const retireEvent = {
+    ...base,
+    id: id(71),
+    op: "retire" as const,
+    item_id: id(5),
+    reason: `superseded by ${SUCC}, its promotion to a semantic item in team:ops`,
+    policy_id: "test/promotion/superseded",
+  } as MemoryEvent;
+  // The successor is no longer projected (erased or swept since).
+  const view = { policy: testPolicy(), at: LATER, current: () => undefined };
+  const shows = (viewer: Actor) => ({
+    item_id: disclosedEvent(viewer, promoteEvent, view).item_id,
+    reason: disclosedEvent(viewer, retireEvent, view).reason,
+  });
+
+  test("the promoter is shown the successor on both events, even when it may not read the target", () => {
+    const kimElsewhere = person("kim", ["person:omar"]);
+    expect(shows(kimElsewhere)).toEqual({ item_id: SUCC, reason: retireEvent.reason });
+  });
+
+  test("a successor no longer projected is withheld from a source member on both events, and shown to a target member", () => {
+    expect(shows(person("omar"))).toEqual({
+      item_id: null,
+      reason: "superseded by its promotion to a semantic item in team:ops",
+    });
+    expect(shows(person("lin", ["person:omar", "team:ops"]))).toEqual({
+      item_id: SUCC,
+      reason: retireEvent.reason,
+    });
   });
 });
