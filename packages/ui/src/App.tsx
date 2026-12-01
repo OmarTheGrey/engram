@@ -113,7 +113,7 @@ export function App({ client, credential }: { client: EngramClient; credential?:
     };
     window.addEventListener("hashchange", follow);
     return () => window.removeEventListener("hashchange", follow);
-  }, []);
+  }, [credential]);
 
   useEffect(() => {
     let live = true;
