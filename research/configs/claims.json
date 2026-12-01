@@ -392,6 +392,21 @@
       "paths": ["research/results/h1-audit-report.json"],
       "tier": "measured model-free"
     },
+    "row-policy-cases": {
+      "kind": "row",
+      "paths": ["research/results/h1-policy-cases.json"],
+      "tier": "measured model-free"
+    },
+    "ceiling-property": {
+      "kind": "test",
+      "paths": [
+        "packages/core/test/property/ceiling.test.ts",
+        "packages/core/test/property/cases-plane.test.ts",
+        "packages/core/test/unit/policy/cases.test.ts"
+      ],
+      "tier": "measured model-free",
+      "note": "Samples generated policies and requests, one dimension of the ceiling at a time, against the plane's own deciders; not exhaustive"
+    },
     "row-consent-gate": {
       "kind": "row",
       "paths": ["research/results/h1-consent-gate.json"],
@@ -967,6 +982,17 @@
       "sources": ["README.md", "docs/research/positioning.md"],
       "wording": "Quoted with its hedge, to our knowledge, and as the conjunction of its five conditions, each a claim of its own here; it is no stronger than the weakest, and two (`h4-stores`, `governance-tax-measured`) are not shown.",
       "limits": "Priority rests on the literature read in the positioning, which no tier measures."
+    },
+    {
+      "id": "policy-as-code",
+      "claim": "The starter suites of the three presets and the two profiles pass under the policies they document, the case runner decides a write as Plane.checkWrite does, and engram policy diff flags each generated candidate the plane's deciders decide more openly than its ceiling.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["row-policy-cases", "ceiling-property"],
+      "sources": ["docs/research/results.md"],
+      "wording": "Measured with no model: 109 of 109 starter cases pass on the bundled policies (h1-policy-cases), and on the generated policies and requests the property tests draw, the runner agrees with Plane.checkWrite and the ceiling flags every candidate a decider judges more openly.",
+      "limits": "The suites are the card's own, about twenty cases each. The property samples generated policies and requests one dimension at a time over eight deciders; a dimension it does not name is not covered. The ceiling may flag an equivalent rewrite."
     }
   ],
   "phrasings": [

@@ -89,6 +89,9 @@ const ADDED = [
   "review list",
   "review approve",
   "review reject",
+  // Card E2.20.
+  "policy test",
+  "policy diff",
 ];
 
 describe("HELP from the registry", () => {
@@ -234,6 +237,8 @@ describe("the registry's entries", () => {
       ["lint", {}, {}, "audit"],
       ["simulate", {}, {}, "none"],
       ["policy", {}, SERVER, "none"],
+      ["policy test", ROOT, SERVER, "none"],
+      ["policy diff", ROOT, SERVER, "none"],
       ["export", {}, {}, "none"],
       ["export", { out: "bundle.jsonl" }, {}, "file"],
       ["import", {}, {}, "state"],

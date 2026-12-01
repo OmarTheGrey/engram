@@ -302,6 +302,30 @@ describe("E8.15d parity: this part's commands", () => {
     await h.quit();
   });
 
+  it("reaches the policy's test and diff from the policy screen (card E2.20)", async () => {
+    const cwd = await tempDir();
+    const h = await startHarness({ cwd, home: cwd, given: {} });
+    h.app.openCommand(command("policy") as CommandSpec);
+    await h.frame();
+    expect(h.screen()).toBe("policy");
+    const screen = h.app.top() as unknown as {
+      focusOn(id: string): boolean;
+      action(name: string, ctx: typeof h.app): Promise<boolean>;
+    };
+    for (const [id, name, title] of [
+      ["button:policy-test", "policy test", "Test a policy"],
+      ["button:policy-diff", "policy diff", "Diff a policy against a ceiling"],
+    ] as const) {
+      expect(screen.focusOn(id), id).toBe(true);
+      await screen.action("accept", h.app);
+      expect(h.screen(), id).toBe("form");
+      expect(h.app.top().spec?.(h.app)?.name, id).toBe(name);
+      expect(h.app.top().title(h.app), id).toBe(title);
+      h.app.pop();
+    }
+    await h.quit();
+  });
+
   it("gives every flag a control whose value becomes exactly that flag", async () => {
     const cwd = await tempDir();
     const h = await startHarness({ cwd, home: cwd, given: {} });
