@@ -18,6 +18,6 @@ supersedes: docs/log/2026-11-28-l9-measurement-grounding-after-review.md
 
 **Why.** Its two runs read every fixture of `fixtures/faults/model`, which gained the later-update pair, and its grounded prompt follows the plain one (decision entry of the same day).
 
-**Result.** Still a proof of concept on fixtures with a scripted model, not a hypothesis result. Each run sends 54 calls (was 51), 0 new in either replay. The new pair is flagged and its quotes found at every seed: plain findings 17 (was 14), 1 against a pass label as before; grounded findings 14 (was 11), 0 against one; ungrounded 3 and 2 of them labelled flag, as before.
+**Result.** A proof of concept on fixtures with a scripted model, not a hypothesis result. 54 calls per run (was 51), 0 new. The new pair is flagged, quotes found, at every seed: plain findings 17 (was 14), 1 against a pass label; grounded 14 (was 11), 0 against one; ungrounded 3, 2 labelled flag, as before. Contradiction, pooled: plain precision and recall 0.833333 to 0.888889; grounded recall 0.833333 to 0.888889, precision 1.0. Seed 2 recall 0.5 to 0.666667 in both; seed 3 plain precision 0.666667 to 0.75.
 
-**Consequence.** The register and the results page are regenerated.
+**Consequence.** Register and page regenerated.

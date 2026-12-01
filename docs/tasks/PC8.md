@@ -6,7 +6,7 @@ From `docs/tasks/poc-plan.md` and ADR 0054. Lane: research. Week: W12. Effort: S
 
 Goal: On a seeded subsample of card L2's fault set, on M1: what the model lints (contradiction, unsupported claim) add to the deterministic floor per fault class, with and without quote grounding, and their spread across seeds, in `research/results/pilot-h3.json`.
 
-Why: H3 has two halves. The first, that lints flag faulty memory with useful precision, is cheap to show on a real model: the engineering exists and `research/configs/l3-pilot.json` already counts 51 calls. The second, that lints recover usefulness enforcement loses, needs condition C6, which the runner does not build yet.
+Why: H3 has two halves. The first, that lints flag faulty memory with useful precision, is cheap to show on a real model: the engineering exists and `research/configs/l3-pilot.json` already counts 54 calls (51 before card L10 added the later-update fixture). The second, that lints recover usefulness enforcement loses, needs condition C6, which the runner does not build yet.
 
 Steps:
 
