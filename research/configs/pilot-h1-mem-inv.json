@@ -45,7 +45,7 @@
   ],
   "conditions": ["C2", "C3", "C4", "C5"],
   "model": "prereg/M1",
-  "seeds": [1, 2, 3],
+  "seeds": [1],
   "preset": "medium",
   "store": "mem0",
   "cassettes": "../../.engram/runs/pilot-h1-mem-inv/cassettes",
@@ -59,5 +59,5 @@
     },
     "answer_model": "openrouter/deepseek/deepseek-v4-pro-0813"
   },
-  "spend_cap_usd": 82.79
+  "spend_cap_usd": 31.44
 }
