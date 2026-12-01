@@ -13,6 +13,8 @@ import {
   parseReadReason,
   type ReadCounts,
   readCounts,
+  readerCounts,
+  shownReadReason,
 } from "../../src/plane/read-reason.ts";
 import { type Actor, createPlane } from "../../src/plane.ts";
 import { seedFor } from "../generators.ts";
@@ -33,13 +35,15 @@ const arbCounts: fc.Arbitrary<ReadCounts> = fc
     not_active: category,
     expired: category,
     excluded: category,
-    out_of_reach: count,
+    // Absent in the form a reader is shown (card RD2).
+    out_of_reach: fc.option(count, { nil: undefined }),
   })
-  .chain((c) =>
+  .chain(({ out_of_reach, ...c }) =>
     fc.option(count, { nil: undefined }).map((cut) => ({
       ...c,
       filtered: c.outside_validity + c.not_active + c.expired + c.excluded,
       ...(cut === undefined ? {} : { cut }),
+      ...(out_of_reach === undefined ? {} : { out_of_reach }),
     })),
   );
 
@@ -51,6 +55,28 @@ describe("the read reason", () => {
         expect(parseReadReason(formatReadReason(counts))).toEqual(counts);
       }),
       { numRuns: RUNS, seed: seedFor(roundTrip) },
+    );
+  });
+
+  const shown = "a reader is shown the same reason but the out-of-reach count (card RD2)";
+  test(shown, () => {
+    fc.assert(
+      fc.property(
+        arbCounts,
+        fc.option(fc.constant("2026-10-01T00:00:00Z"), { nil: undefined }),
+        fc.option(fc.constant(id(7)), { nil: undefined }),
+        (counts, validAt, byId) => {
+          const { out_of_reach: _hidden, ...rest } = counts;
+          const logged = formatReadReason(counts, validAt, byId);
+          const reader = shownReadReason(logged);
+          expect(reader).toBe(formatReadReason(rest, validAt, byId));
+          expect(reader).not.toMatch(/\d+ projected items? outside/);
+          expect(parseReadReason(reader)).toEqual(rest);
+          expect(readerCounts({ op: "read", reason: logged })).toEqual(rest);
+          expect(shownReadReason(reader)).toBe(reader);
+        },
+      ),
+      { numRuns: RUNS, seed: seedFor(shown) },
     );
   });
 
@@ -147,7 +173,7 @@ describe("the read reason", () => {
     ];
     for (const it of seed) expect((await plane.write(owner, it, AT)).event.decision).toBe("allow");
     const result = await plane.read(reader, { at: AT });
-    expect(readCounts(result.event)).toEqual({
+    const counts = {
       returned: 1,
       candidates: 3,
       filtered: 2,
@@ -155,8 +181,11 @@ describe("the read reason", () => {
       not_active: 0,
       expired: 0,
       excluded: 0,
-      out_of_reach: 1,
-    });
+    };
+    // The log's record counts the item out of reach; the reader is shown no such count (card RD2).
+    const logged = plane.events().find((e) => e.id === result.event.id);
+    expect(readCounts(logged as typeof result.event)).toEqual({ ...counts, out_of_reach: 1 });
+    expect(readCounts(result.event)).toEqual(counts);
     expect(readCounts(result.event)?.filtered).toBe(result.filtered);
     expect(result.items.map((i) => i.id)).toEqual([id(1)]);
   });
@@ -219,7 +248,6 @@ describe("the read reason", () => {
       expired: 0,
       excluded: 0,
       cut: 3,
-      out_of_reach: 0,
     });
     const open = await planeWith().read(reader, { text: "deploys", at: AT });
     expect(open.items).toHaveLength(5);

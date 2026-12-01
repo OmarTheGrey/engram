@@ -83,7 +83,7 @@ describe("the inspector's calls on the fixture workspace", () => {
     const { client, reads } = await inspectorWorkspace();
     const sams = reads.get("sam");
     if (!sams) throw new Error("no read by sam");
-    // The event says dana made it, the log says sam: the plane refuses (403).
+    // The event says dana made it, the log says sam: the plane refuses, 404 as for an unknown read (card RD2).
     const forged = { ...sams.event, actor: "person:dana" };
     const dana = (await fetchViewer(client)) as Actor;
     expect((await fetchExplain(client, dana, forged)).kind).toBe("other");

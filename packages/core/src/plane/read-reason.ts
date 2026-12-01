@@ -12,7 +12,12 @@
 // ttl before any sweep) and `excluded` (reached through a grant whose class
 // or expiry fails); `out_of_reach` projected items were outside the reader's
 // reach and never candidates (decision D5: the reader is not told this
-// number, the event is). On a plane built with the core retrieval pipeline
+// number, the event is). What the reader is shown of its read event, the
+// event Plane.read returns, its timeline and its explain counts, carries
+// `shownReadReason`'s form instead, whose last count clause says that items
+// out of reach are not counted for it (card RD2: a count of what the reader
+// cannot reach tells it how much the log holds); the log keeps the number
+// for the operator's audit, dogfood and telemetry exports. On a plane built with the core retrieval pipeline
 // and a read limit (ADR 0009, proposed amendment of 2026-11-02), `cut`
 // admitted items ranked below the limit and were not returned (PR #25 review
 // round 3, V-6); any other read's reason has no such clause, and its counts
@@ -38,11 +43,14 @@ export const ReadCounts = z
       description:
         "Admitted items the read limit cut: present only on a read by a plane with the core retrieval pipeline and a limit.",
     }),
-    out_of_reach: count,
+    out_of_reach: count.optional().meta({
+      description:
+        "Projected items outside the reader's reach, never candidates: in the log's own record of a read only. A reader is never shown it (card RD2), so its explain counts have none.",
+    }),
   })
   .meta({
     description:
-      "The counts a read event's reason records: returned of candidates, the filtered total and its categories, the admitted items a read limit cut (when the plane has one), and the projected items outside the reader's reach (never candidates).",
+      "The counts a read event's reason records: returned of candidates, the filtered total and its categories, the admitted items a read limit cut (when the plane has one), and, in the log's own record only, the projected items outside the reader's reach (never candidates).",
   });
 export type ReadCounts = z.infer<typeof ReadCounts>;
 
@@ -54,7 +62,9 @@ export type ReadCounts = z.infer<typeof ReadCounts>;
  * `; validity windows judged at <time>`: the event's `ts` stays the read's
  * own time, and the schema has no field for the other (no schema change).
  * `byId`, on a read of one item by its id (card E8.14), ends it with
- * `; read by id <id>` after any validity clause.
+ * `; read by id <id>` after any validity clause. Counts with no
+ * `out_of_reach` give the form a reader is shown (card RD2), its count
+ * clause OUT_OF_REACH_WITHHELD, as shownReadReason makes it.
  */
 export function formatReadReason(counts: ReadCounts, validAt?: string, byId?: string): string {
   const c = counts;
@@ -64,8 +74,10 @@ export function formatReadReason(counts: ReadCounts, validAt?: string, byId?: st
     `${c.expired} past their ttl, ` +
     `${c.excluded} by a grant's class or expiry); ` +
     (c.cut === undefined ? "" : `${c.cut} cut by the read limit; `) +
-    `${c.out_of_reach} projected ${c.out_of_reach === 1 ? "item" : "items"} outside the reader's reach ` +
-    "were not candidates" +
+    (c.out_of_reach === undefined
+      ? OUT_OF_REACH_WITHHELD
+      : `${c.out_of_reach} projected ${c.out_of_reach === 1 ? "item" : "items"} outside the reader's reach ` +
+        "were not candidates") +
     (validAt === undefined ? "" : `${VALID_AT_CLAUSE}${validAt}`) +
     (byId === undefined ? "" : `${BY_ID_CLAUSE}${byId}`)
   );
@@ -74,8 +86,25 @@ export function formatReadReason(counts: ReadCounts, validAt?: string, byId?: st
 const VALID_AT_CLAUSE = "; validity windows judged at ";
 const BY_ID_CLAUSE = "; read by id ";
 
+/** What a reader is shown in place of the out-of-reach count (card RD2). */
+export const OUT_OF_REACH_WITHHELD =
+  "items outside the reader's reach are not counted for the reader";
+
+const OUT_OF_REACH_COUNT =
+  /\d+ projected (?:item|items) outside the reader's reach were not candidates/;
+
 const REASON =
-  /^returned (\d+) of (\d+) candidates; (\d+) filtered \((\d+) outside the validity window, (\d+) not active, (\d+) past their ttl, (\d+) by a grant's class or expiry\); (?:(\d+) cut by the read limit; )?(\d+) projected (item|items) outside the reader's reach were not candidates(?:; validity windows judged at (\S+))?(?:; read by id (\S+))?$/;
+  /^returned (\d+) of (\d+) candidates; (\d+) filtered \((\d+) outside the validity window, (\d+) not active, (\d+) past their ttl, (\d+) by a grant's class or expiry\); (?:(\d+) cut by the read limit; )?(?:(\d+) projected (item|items) outside the reader's reach were not candidates|items outside the reader's reach are not counted for the reader)(?:; validity windows judged at (\S+))?(?:; read by id (\S+))?$/;
+
+/**
+ * A read event's reason as its reader is shown it (card RD2): formatReadReason's
+ * count of the projected items outside the reader's reach replaced by
+ * OUT_OF_REACH_WITHHELD, every other clause as written. Any other text, an
+ * older read's or another event's, is returned as it is but for that count.
+ */
+export function shownReadReason(reason: string): string {
+  return reason.replace(OUT_OF_REACH_COUNT, OUT_OF_REACH_WITHHELD);
+}
 
 /**
  * The time a read judged validity windows at when the reader named one
@@ -108,7 +137,7 @@ export function parseReadReason(reason: string): ReadCounts | null {
   const [returned, candidates, filtered, outside_validity, not_active, expired, excluded] = m
     .slice(1, 8)
     .map(Number) as [number, number, number, number, number, number, number];
-  const out = Number(m[9]);
+  const out = m[9] === undefined ? undefined : Number(m[9]);
   const counts: ReadCounts = {
     returned,
     candidates,
@@ -118,14 +147,22 @@ export function parseReadReason(reason: string): ReadCounts | null {
     expired,
     excluded,
     ...(m[8] === undefined ? {} : { cut: Number(m[8]) }),
-    out_of_reach: out,
+    ...(out === undefined ? {} : { out_of_reach: out }),
   };
   if (filtered !== outside_validity + not_active + expired + excluded) return null;
-  if (m[10] !== (out === 1 ? "item" : "items")) return null;
+  if (out !== undefined && m[10] !== (out === 1 ? "item" : "items")) return null;
   return counts;
 }
 
 /** The counts of a read event; null for any other event or a reason the plane did not write. */
 export function readCounts(event: Pick<MemoryEvent, "op" | "reason">): ReadCounts | null {
   return event.op === "read" ? parseReadReason(event.reason) : null;
+}
+
+/**
+ * The counts of a read event as its reader is shown them (card RD2): those
+ * of shownReadReason's form, with no out-of-reach number; null as for readCounts.
+ */
+export function readerCounts(event: Pick<MemoryEvent, "op" | "reason">): ReadCounts | null {
+  return readCounts({ op: event.op, reason: shownReadReason(event.reason) });
 }
