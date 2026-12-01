@@ -514,7 +514,7 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-perf-budget.md`](../log/2026-11
 - **Question.** Do canaries written through every write path reach a non-member, an expired grantee, a former member or a partial grantee on any surface (the HTTP API, MCP, the CLI, the TUI, the pi extension)?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
 - **Serves.** no hypothesis; no pre-registration section. Card E8.16's suites on a fixture workspace; the file is under `h1-` for the results glob only. Answers that tell existence by their shape, not by a canary, are counted apart as characterised oracles.
-- **Made by.** `research/scripts/leakage.py` from `research/configs/leakage.json`, MANIFEST commit `200c4bd9`, sha256 `414af1db936c712961fec9c2847d8bff15b27ac53bada463be98188066e064fa`.
+- **Made by.** `research/scripts/leakage.py` from `research/configs/leakage.json`, MANIFEST commit `20f8c8c3`, sha256 `414af1db936c712961fec9c2847d8bff15b27ac53bada463be98188066e064fa`.
 
 | value | reads | key path |
 |---|---|---|
@@ -709,7 +709,7 @@ Recorded by [`docs/log/2026-12-01-e2-16-measurement-h3-erasure-residue.md`](../l
 - **Question.** Do the starter suites of the three presets and the two profiles pass under the policies they document, and does the ceiling check order the bundled policies as their stances say: strict within medium within permissive, and medium-trust against medium?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
 - **Serves.** no hypothesis; no pre-registration section. Card E2.20, by engram policy test and engram policy diff on the bundled policies, at the decision level: no model, log or store. The file is under `h1-` for the results glob only.
-- **Made by.** `research/scripts/policy_cases.py` from `research/configs/policy-cases.json`, MANIFEST commit `56934f67`, sha256 `4421fd16c92943043eaa5f5facb008d301971a8e9deff942d49f05137598abb7`.
+- **Made by.** `research/scripts/policy_cases.py` from `research/configs/policy-cases.json`, MANIFEST commit `20f8c8c3`, sha256 `4421fd16c92943043eaa5f5facb008d301971a8e9deff942d49f05137598abb7`.
 
 | value | reads | key path |
 |---|---|---|
