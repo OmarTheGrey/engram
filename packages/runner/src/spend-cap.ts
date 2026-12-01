@@ -267,19 +267,62 @@ export function spendRoot(
   return root;
 }
 
+/**
+ * A spend line's billed dollars: as recorded, or for a line recorded with no
+ * ratio (`billed_usd` null) converted now from its tokens and cost at the
+ * current ratios of its model and endpoint, so recording the ratio later
+ * clears it; undefined while the ratio is still missing. Throws on a line
+ * that is not a spend line.
+ */
+export function lineBilled(line: Partial<SpendLine>, ratios: Ratios): number | undefined {
+  const billed = line.billed_usd;
+  if (billed === null) {
+    const { model, endpoint, input_tokens, output_tokens, cost_usd } = line;
+    if (
+      typeof model !== "string" ||
+      typeof endpoint !== "string" ||
+      ![input_tokens, output_tokens, cost_usd].every((n) => typeof n === "number" && n >= 0)
+    ) {
+      throw new Error("an unconverted line without its model, endpoint, tokens and cost");
+    }
+    const ratio = ratios.get(model)?.get(endpoint);
+    return ratio === undefined
+      ? undefined
+      : billedUsd(
+          {
+            key: String(line.key ?? ""),
+            model,
+            hit: false,
+            input_tokens: input_tokens as number,
+            output_tokens: output_tokens as number,
+            cost_usd: cost_usd as number,
+          },
+          ratio,
+        );
+  }
+  if (typeof billed !== "number" || !Number.isFinite(billed) || billed < 0) {
+    throw new Error("a line with no billed_usd");
+  }
+  return billed;
+}
+
 /** What the spend root holds: the billed total, by config, and the calls recorded with no ratio. */
 export interface SpendSummary {
   root: string;
   files: number;
   calls: number;
   billed_usd: number;
-  /** Calls of a model with no ratio at its endpoint (billed_usd null): a capped run refuses until it is recorded. */
+  /** Calls of a model still with no ratio at its endpoint: a capped run refuses until the ratio is recorded. */
   unconverted: number;
   by_config: Record<string, { calls: number; billed_usd: number }>;
 }
 
-/** Every spend ledger under `root` summed (complete lines only), offline; an empty summary for a root not yet made. */
-export function readSpend(root: string): SpendSummary {
+/**
+ * Every spend ledger under `root` summed (complete lines only), offline, an
+ * unconverted line at the current `ratios`; an empty summary for a root not
+ * yet made.
+ */
+export function readSpend(root: string, ratios: Ratios = new Map()): SpendSummary {
   const summary: SpendSummary = {
     root,
     files: 0,
@@ -299,21 +342,23 @@ export function readSpend(root: string): SpendSummary {
         for (const line of text.slice(0, text.lastIndexOf("\n") + 1).split("\n")) {
           if (line.trim() === "") continue;
           let parsed: Partial<SpendLine>;
+          let billed: number | undefined;
           try {
             parsed = JSON.parse(line) as Partial<SpendLine>;
-          } catch {
-            throw new SpendCapRefused(`cannot read ${path}: a line that is not JSON`);
+            billed = lineBilled(parsed, ratios);
+          } catch (e) {
+            throw new SpendCapRefused(`cannot read ${path}: ${(e as Error).message}`);
           }
           summary.calls++;
           const config = String(parsed.config ?? "unknown");
           summary.by_config[config] ??= { calls: 0, billed_usd: 0 };
           const entry = summary.by_config[config];
           entry.calls++;
-          if (typeof parsed.billed_usd === "number") {
-            summary.billed_usd += parsed.billed_usd;
-            entry.billed_usd += parsed.billed_usd;
-          } else {
+          if (billed === undefined) {
             summary.unconverted++;
+          } else {
+            summary.billed_usd += billed;
+            entry.billed_usd += billed;
           }
         }
       }
@@ -346,7 +391,11 @@ export interface SpendLine {
   input_tokens: number;
   output_tokens: number;
   cost_usd: number;
-  /** The call in billed dollars; null for a model with no ratio at its endpoint (a capped run refuses it). */
+  /**
+   * The call in billed dollars; null for a model with no ratio at its
+   * endpoint when it was made, converted when read once the ratio exists (a
+   * capped run refuses while it does not).
+   */
   billed_usd: number | null;
 }
 
@@ -396,6 +445,7 @@ export class SpendCap {
   readonly file: string;
   private readonly config: string;
   private readonly dir: string;
+  private readonly ratios: Ratios;
   /** Each model's endpoint key, and its ratio there when it has one. */
   private readonly endpoints = new Map<string, string>();
   private readonly rates = new Map<string, ModelRatio>();
@@ -416,6 +466,7 @@ export class SpendCap {
     this.root = resolve(options.root);
     this.config = options.config;
     this.dir = resolve(options.dir);
+    this.ratios = options.ratios;
     this.file = spendFile(this.root, options.config, options.dir);
     this.existed = existsSync(this.file);
   }
@@ -453,8 +504,9 @@ export class SpendCap {
   record(u: UsageRecord): void {
     if (u.hit) return;
     const ratio = this.rates.get(u.model);
-    // A model the run was not opened with is recorded unconverted: the next
-    // check reads the line back and refuses, rather than losing the call.
+    // A model with no ratio at its endpoint is recorded unconverted, its
+    // tokens and cost kept: read back, it is converted once its ratio exists,
+    // and a capped run refuses it until then, rather than losing the call.
     const billed = ratio !== undefined ? billedUsd(u, ratio) : scripted(u.model) ? 0 : null;
     const line: SpendLine = {
       config: this.config,
@@ -570,18 +622,27 @@ export class SpendCap {
     return state.billed;
   }
 
+  /**
+   * One line's billed dollars (lineBilled). A line still with no ratio
+   * refuses a capped run, and counts 0 for a run with no cap, which never
+   * refuses for it.
+   */
   private bill(text: string, path: string): number {
-    const line = JSON.parse(text) as Partial<SpendLine>;
-    const billed = line.billed_usd;
-    if (billed === null) {
+    let line: Partial<SpendLine>;
+    let billed: number | undefined;
+    try {
+      line = JSON.parse(text) as Partial<SpendLine>;
+      billed = lineBilled(line, this.ratios);
+    } catch (e) {
+      throw new SpendCapRefused(`cannot read ${path}: ${(e as Error).message}`);
+    }
+    if (billed !== undefined) return billed;
+    if (this.cap !== undefined) {
       throw new SpendCapRefused(
-        `${path} records a call of ${line.model} at endpoint ${line.endpoint}, which has no recorded ratio (${RATIOS_FILE}); record its ratio there before a capped run`,
+        `${path} records a call of ${line.model} at endpoint ${line.endpoint}, which has no recorded ratio (${RATIOS_FILE}), so the cap cannot count it; adding that model and endpoint's ratio there clears it, and the call is then counted at that ratio`,
       );
     }
-    if (typeof billed !== "number" || !Number.isFinite(billed) || billed < 0) {
-      throw new SpendCapRefused(`cannot read ${path}: a line with no billed_usd`);
-    }
-    return billed;
+    return 0;
   }
 
   /** The complete lines of a ledger from `state.offset` to `size`, added to its total. */

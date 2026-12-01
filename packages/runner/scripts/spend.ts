@@ -7,15 +7,26 @@
 // balance is the check of record.
 //
 //   node packages/runner/scripts/spend.ts [--json]
+import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
-import { capSetting, readSpend, SpendCapRefused, spendRoot } from "../src/spend-cap.ts";
+import {
+  capSetting,
+  RATIOS_FILE,
+  readRatios,
+  readSpend,
+  SpendCapRefused,
+  spendRoot,
+} from "../src/spend-cap.ts";
+
+const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 
 const money = (x: number) => (Math.round(x * 1e6) / 1e6).toString();
 
 function main(): number {
   const { values } = parseArgs({ options: { json: { type: "boolean", default: false } } });
   try {
-    const summary = readSpend(spendRoot(process.env));
+    const summary = readSpend(spendRoot(process.env), readRatios(join(REPO, RATIOS_FILE)));
     const cap = capSetting({}, process.env);
     if (values.json) {
       console.log(JSON.stringify({ ...summary, ...(cap ? { cap } : {}) }, null, 2));
@@ -29,7 +40,7 @@ function main(): number {
         .map(([config, e]) => `  ${config}: ${e.calls} calls, ${money(e.billed_usd)}`),
       ...(summary.unconverted > 0
         ? [
-            `unconverted: ${summary.unconverted} calls of a model with no ratio at its endpoint; a capped run refuses until research/configs/spend-ratios.json records it`,
+            `unconverted: ${summary.unconverted} calls of a model still with no ratio at its endpoint, not in the total; a capped run refuses until research/configs/spend-ratios.json records it, and recording it converts them`,
           ]
         : []),
       ...(cap

@@ -84,6 +84,9 @@ const RATIOS: Ratios = new Map([
   ],
 ]);
 const CALL = 0.025;
+/** The fake ratios with `openrouter/x/y` recorded at `*`, at the faux model's ratios. */
+const XY = "openrouter/x/y";
+const RATIOS_WITH_XY: Ratios = new Map([...RATIOS, [XY, new Map([[ANY, FAUX]])]]);
 const SESSION = 2 * CALL;
 
 const b3 = readRunnerConfig(B3);
@@ -271,12 +274,16 @@ describe("starting under a cap", () => {
     spent(root, "a", 1.25);
     spent(root, "a", 0.5);
     spent(root, "other-host/b", 2);
-    spent(root, "c", null, { model: "openrouter/x/y" });
+    spent(root, "c", null, { model: XY, endpoint: ANY });
     appendFileSync(join(root, "a.jsonl"), '{"billed_usd":');
     const summary = readSpend(root);
     expect(summary).toMatchObject({ files: 3, calls: 4, unconverted: 1 });
     expect(summary.billed_usd).toBeCloseTo(3.75, 12);
     expect(summary.by_config.a).toEqual({ calls: 2, billed_usd: 1.75 });
+    // With the ratio recorded since, the same line is converted when read.
+    const later = readSpend(root, RATIOS_WITH_XY);
+    expect(later.unconverted).toBe(0);
+    expect(later.billed_usd).toBeCloseTo(3.75 + CALL, 12);
   });
 
   test("the cap is read from the environment or the config's spend_cap_usd, the lower when both; unset, there is none", () => {
@@ -356,13 +363,29 @@ describe("the sum over the shared spend root", () => {
     );
   });
 
-  test("without a cap a model with no ratio runs and is recorded unconverted, and a capped run then refuses", () => {
+  test("a call recorded with no ratio blocks no run without a cap, refuses a capped one naming its model and endpoint, and is counted once its ratio is recorded", () => {
     const root = fresh();
-    const uncapped = open(root, join(fresh(), "run"), undefined, [{ model: "openrouter/x/y" }]);
+    const uncapped = open(root, join(fresh(), "run"), undefined, [{ model: XY }]);
     expect(uncapped.check([])).toBeUndefined();
-    uncapped.record(paid("openrouter/x/y", 10, 5, 0.01));
+    uncapped.record(paid(XY, 10, 5, 0.01));
     uncapped.close();
-    expect(() => open(root, join(fresh(), "other"), 100)).toThrow(/x\/y at endpoint \*/);
+    // A later run with no cap reads it and goes on, counting it at 0.
+    const next = open(root, join(fresh(), "again"), undefined);
+    expect(next.billed()).toBe(0);
+    expect(next.check([])).toBeUndefined();
+    // A capped run refuses, saying what clears it.
+    expect(() => open(root, join(fresh(), "other"), 100)).toThrow(
+      /a call of openrouter\/x\/y at endpoint \*, which has no recorded ratio .* adding that model and endpoint's ratio there clears it/,
+    );
+    // Once the ratio is recorded, the same line is converted from its tokens and cost.
+    const cleared = open(
+      root,
+      join(fresh(), "cleared"),
+      100,
+      [{ model: FAUX_MODEL }],
+      RATIOS_WITH_XY,
+    );
+    expect(cleared.billed()).toBeCloseTo(CALL, 12);
   });
 
   test("shards running at once see each other's spend before each session: the overshoot is at most one session a shard", () => {
