@@ -103,6 +103,12 @@ export class ReviewScreen extends RichScreen {
       this.problem = "no request is selected: the queue you may see is empty";
       return;
     }
+    // A drift restore is approved by presenting the replay again, not here (review finding E8.8-7).
+    if (which === "approve" && r.restore) {
+      this.problem =
+        "a drift restore is approved by presenting the replay again, not from the queue; x refuses it";
+      return;
+    }
     const refusal = (this.extras.get("refusal")?.value ?? "").trim();
     if (which === "reject" && refusal === "") {
       this.problem = "type the refusal's reason first; the event records it";

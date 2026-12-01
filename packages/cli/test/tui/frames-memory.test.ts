@@ -473,7 +473,7 @@ const QUEUE_RUN = ran(
   "approval queue as person:dana: 3 requests, 1 pending\n",
 );
 const REJECT_RUN = ran(
-  ["review", "reject", id(10), "--reason", "not ours", "--to", "team:lantern"],
+  ["review", "reject", id(10), "--note", "not ours", "--to", "team:lantern"],
   "/api/v1/approvals/refuse",
   {
     decision: "allow",

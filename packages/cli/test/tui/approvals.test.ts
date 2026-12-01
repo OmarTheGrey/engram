@@ -12,6 +12,9 @@ import { loadPreset } from "@engram/core";
 import { describe, expect, it } from "vitest";
 import { command } from "../../src/registry.ts";
 import { type Io, run } from "../../src/run.ts";
+import type { RunResult } from "../../src/tui/runner.ts";
+import type { Screen } from "../../src/tui/screen.ts";
+import { ReviewScreen } from "../../src/tui/screens/review.ts";
 import { HOME, NOW, REPO, tempDir, testId } from "../helpers.ts";
 import { startHarness } from "./harness.ts";
 
@@ -159,6 +162,62 @@ describe("the approval queue screen", () => {
       codes.push(await run([...argv], plain));
     }
     expect(codes).toEqual([0, 0, 0, 0, 0]);
+  });
+
+  it("does not offer approve on a drift restore's request: a runs nothing (review finding E8.8-7)", async () => {
+    const h = await startHarness({ columns: 120, rows: 40, given: { owner: "dana" } });
+    const restore = {
+      item_id: HELD,
+      version: 1,
+      scope: "team:platform",
+      target: "team:platform",
+      opened_by: OTHER,
+      opened_at: NOW,
+      requester: "person:dana",
+      route: null,
+      approvers: [],
+      expires_at: null,
+      restore: true,
+      state: "pending",
+      due: false,
+      closed_by: null,
+      closed_at: null,
+      closed_under: null,
+      closer: null,
+      may_decide: true,
+    };
+    const listed: RunResult = {
+      argv: ["review", "list", "--owner", "dana"],
+      code: 0,
+      out: "",
+      err: "",
+      other: "",
+      calls: [
+        {
+          method: "POST",
+          path: "/api/v1/approvals",
+          status: 200,
+          body: { requests: [restore], policy: "fixture v1" },
+          request: {
+            actor: {
+              id: "person:dana",
+              level: "person",
+              memberships: ["person:dana"],
+              source: "user",
+            },
+          },
+        },
+      ],
+    };
+    const screen = Object.assign(new ReviewScreen(command("review list") as never, h.app), {
+      result: listed,
+    });
+    (h.app as unknown as { stack: Screen[] }).stack.push(screen);
+    await h.press("a");
+    expect(h.overlay()).toBeUndefined();
+    expect(await h.text()).toContain("a drift restore is approved by presenting the replay again");
+    await h.quit();
+    expect(h.ran()).toEqual([]);
   });
 
   it("is in the palette, and leaves Home's rows as they are", async () => {
