@@ -39,13 +39,6 @@ ADR 0054, decision 3, sets the evidence tiers every thesis claim carries. Under 
 
 The request-identity check is built: `research/results/h4-request-identity.json` replays three GateMem fixture checkpoints under C2 to C5, seeds 1 to 3, preset medium, on files, Mem0, Letta and card A6's MCP memory store, and every model request hashes the same on all four. The requests a store could change are those after a read under C2 to C4, which carry what the store lists back; C5's requests never carry the store's read-back, since the plane reads its projection. Each session is driven end to end by a scripted model replayed from cassettes, so under ADR 0054's tiers the check shows store independence on scripted models: the claims ledger's `h4-stores` is shown on scripted models, on the configuration that row names, and it is neither a proof nor a measurement with no model.
 
-## Sources
-
-- `docs/tasks/lead-decisions.md`, items 20 and 24, and the record of 2026-11-20.
-- ADR 0031, decision 2; ADR 0009; ADR 0013.
-- The design review's findings RV-DES-1 and RV-DES-7.
-- `docs/research/preregistration.md`, H4.
-
 ## Amendment (2026-12-01, card ADRC): the check's tier, between the amendments of cards PC4 and X23
 
 The amendment of card PC4 reads the check, once built, as "a measurement with no model over fixtures". The amendment of card X23, merged after it (#197 after #188), says the check shows store independence on scripted models and "is neither a proof nor a measurement with no model", since a scripted model replayed from cassettes drives each session. Card X23's amendment holds, as the claims ledger records it (`docs/research/claims.md`, claim `h4-stores`, shown on scripted models). The rest of card PC4's amendment stands: store independence is stated as a design property, not as a proven property. Recorded by card ADRC (`docs/decisions/consistency.md`, pair X10); nothing new is decided.
@@ -53,3 +46,10 @@ The amendment of card PC4 reads the check, once built, as "a measurement with no
 ## Amendment (2026-12-01, card ADRC): the harness claim, against ADR 0001
 
 ADR 0001, decision 8, says "harness-agnostic is demonstrated by the MCP path into Claude Code and Codex", and its consequences say the MCP path is "measured as its own condition (governed tools without read filtering)". This ADR (H4 tests policy equivalence on GateMem only; items 20 and 24 under the lead's delegation of 2026-11-20) and ADR 0022's amendment for item 25 ("the harness claim is stated as untested ... no hypothesis runs C7") hold: the harness claim is stated as untested, C7 stays defined and is run by no hypothesis, and Claude Code and Codex stay supported through MCP and the hooks, with the interception limits ADR 0022 states. Recorded by card ADRC (`docs/decisions/consistency.md`, pair S3); nothing is decided beyond items 20, 24 and 25, which the lead may overturn.
+
+## Sources
+
+- `docs/tasks/lead-decisions.md`, items 20 and 24, and the record of 2026-11-20.
+- ADR 0031, decision 2; ADR 0009; ADR 0013.
+- The design review's findings RV-DES-1 and RV-DES-7.
+- `docs/research/preregistration.md`, H4.

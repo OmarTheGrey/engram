@@ -4,7 +4,7 @@ Status: open. Not started.
 
 From card ADRC's question 2 and the lead's answer of 2026-12-01, "Kit refuses non-model keys" (`docs/tasks/lead-decisions.md`, "The lead's answers, 2026-12-01"). Lane: product. Week: W10 (7 to 13 December) or later; no pilot config runs the kit, so it is not tied to a pilot. Effort: S. Read AGENTS.md, `docs/conventions/testing.md`, ADRs 0042 and 0047 with their amendments of 2026-12-01, and `modelSourced` in `packages/cli/src/mcp.ts` before starting.
 
-Goal: A kit built on `@engram/kit` makes no call through a credential whose source is not `model`: on a server that answers for a credential, it reads `GET /api/v1/viewer` once and refuses, with an error naming the credential's source and actor, when the source is not `model` or the actor is not the kit's; on a server under the loopback waiver it proceeds as today.
+Goal: A kit built on `@engram/kit` makes no call through a credential whose source is not `model`: on a server that answers for a credential, it reads `GET /api/v1/viewer` once and refuses, with an error naming the credential's source and actor, when the source is not `model` (the lead's answer) or the actor is not the kit's (card ADRC's design, mirroring `modelSourced`); on a server under the loopback waiver it proceeds as today.
 
 Why: ADR 0047, decision 6, says framework writes carry source `model`; ADR 0042, decision 4, has a credentialed server use the credential's source, so a kit given a user-sourced key wrote as `user` (`docs/decisions/consistency.md`, pair R3, finding F2; `packages/server/src/auth.ts`). The lead chose the kit's refusal over letting a kit act with its credential's source. `engram mcp --server` already refuses the same way (card E8.8).
 

@@ -24,7 +24,7 @@ Files: research/scripts/fetch_cassettes.py (new), research/tests/test_fetch_cass
 
 Depends on: Nothing unmerged. Cards PC5 to PC9 depend on it for their deposit step.
 
-Decision: the archive's form (tar.gz or zip) and whether the script reads it with the standard library alone; one record per run (ADR 0036) or one per pilot; whether a sandbox Zenodo record is used for the procedure's first trial; who holds the Zenodo account (the lead's, as for the pre-registration's deposit under ADR 0023); the deposit's licence (ADR 0020 decides the code's, Apache-2.0, leaves the thesis text's open, and names none for data).
+Decision: the archive's form (tar.gz or zip) and whether the script reads it with the standard library alone; one record per run (ADR 0036) or one per pilot; whether a sandbox Zenodo record is used for the procedure's first trial. Questions for the lead, not the card's to decide, since a deposit is public and permanent (as the pre-registration's deposit was the lead's, ADR 0023): who holds the Zenodo account; the deposit's licence (ADR 0020 decides the code's, Apache-2.0, leaves the thesis text's open, and names none for data). The card asks both before step 4's procedure is final.
 
 Acceptance: `uv run pytest research/tests/test_fetch_cassettes.py`, `make lint`, `make lint-docs`, and step 6's replay with zero new calls.
 

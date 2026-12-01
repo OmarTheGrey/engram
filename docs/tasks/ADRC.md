@@ -18,7 +18,7 @@ Steps:
 4. Write `docs/decisions/consistency.md`: the matrix, each verdict with its sources, the amendments made, the open questions.
 5. Log entries: a `decision` per amendment; a `finding` per code mismatch, each with a row in `docs/tasks/backlog.md` naming the card that should fix it; a `milestone` for the audit.
 
-Files: docs/tasks/ADRC.md (new), docs/decisions/consistency.md (new), docs/decisions/README.md (index rows and prose only), docs/decisions/00NN-*.md (dated amendment sections only), docs/tasks/backlog.md (rows only), docs/log/2026-12-01-adrc-*.md (new).
+Files: docs/tasks/ADRC.md (new), docs/decisions/consistency.md (new), docs/decisions/README.md (index rows and prose only), docs/decisions/00NN-*.md (dated amendment sections only), docs/tasks/backlog.md (rows only), docs/log/2026-12-01-adrc-*.md (new). Widened on 2026-12-01 by the lead's answers to the card's four questions (`docs/tasks/lead-decisions.md`, "The lead's answers, 2026-12-01") and the orchestrating session's requests of that day: acceptance lines in the ADRs of question 1 and in ADR 0051 (the orchestrating session's acceptance); docs/tasks/lead-decisions.md (one table); docs/research/preregistration.md (the H2 and H5 pilot paragraphs and one Versions row); docs/tasks/PC5.md, PC7.md and PC9.md; docs/roadmap.md (rows of the table of what is left and the task-card table); docs/tasks/KITSRC.md, E9.9b.md and DEPOSIT.md (new); packages/kit/README.md (one statement); research/thesis/drafts/ (rebuilt by make thesis).
 
 Depends on: Nothing unmerged. It reads main after #202.
 
@@ -28,6 +28,6 @@ Acceptance: `make lint-docs`, `ENGRAM_OFFLINE=1 pnpm exec vitest run --project s
 
 Risks: An amendment that reads as a new decision rather than a record of one already made. Each amendment cites the answer, delegated item or merged card that decided the matter, and anything without one goes to the lead.
 
-Must not move: no code, no registered config, no preset, no fixture, no cassette, no MANIFEST row, no registered section of the pre-registration. A contradiction with code becomes a finding and a backlog row, never a code change in this card.
+Must not move: no code, no registered config, no preset, no fixture, no cassette, no MANIFEST row, no registered section of the pre-registration. Widened on 2026-12-01 by the lead's answers to the card's four questions (`docs/tasks/lead-decisions.md`, "The lead's answers, 2026-12-01") and the orchestrating session's requests of that day: the registered H2 and H5 pilot paragraphs gain the audit precondition the lead answered, with a Versions row; nothing else registered moves. A contradiction with code becomes a finding and a backlog row, never a code change in this card.
 
-Out of scope: fixing the code mismatches found (each has its backlog row); rewriting `docs/architecture.md` (its stale lines are listed in a backlog row); accepting amendments that await the lead.
+Out of scope: fixing the code mismatches found (each has its backlog row); rewriting `docs/architecture.md` (its stale lines are listed in a backlog row); accepting amendments that await the lead, until the lead's answer "Accept them all" of 2026-12-01 brought the twenty-five into scope; building the three cards its findings became (KITSRC, E9.9b, DEPOSIT).
