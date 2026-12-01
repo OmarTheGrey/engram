@@ -2,9 +2,11 @@
 
 Status: planned, proof-of-concept programme (2026-11-29). H5's half waits on the lead's reading of card H5P's proposed values.
 
+Note of card PC1 (2026-12-01): Gate D is restated for the pilots by the lead's answer of 2026-12-01, "Restate for pilots" (`docs/tasks/lead-decisions.md`): at the end of week 16, 24 January 2027, each of the five pilot tables exists or a not-shown reason is recorded for it, the claims ledger is current, and both product profiles, Knowledge and Twin, are in daily use with zero recorded violations. This card's read-out checks the first two.
+
 From `docs/tasks/poc-plan.md` and ADR 0054. Lane: research, with the product lane for the README. Week: W12 to W13. Effort: M. Read AGENTS.md, cards H5P, D2, D3, D4, X11 and B11, and `make bench BENCH=tau2` before starting.
 
-Goal: H5's question at pilot size, then one read-out of the whole programme: task success on the drawn tau2-bench airline tasks under no procedural memory (C1), procedures admitted without governance (C2) and procedures admitted by the replay gate (C5), on M1, in `research/results/pilot-h5.json`; and the results register, results page, claims ledger, README and briefing all saying what the five pilots showed and at what strength.
+Goal: H5's question at pilot size, then one read-out of the whole programme: task success on the drawn tau2-bench airline tasks under no procedural memory (C1), procedures admitted without governance (C2) and procedures admitted by the replay gate (C5), on M1, in `research/results/h5-pilot.json`; and the results register, results page, claims ledger, README and briefing all saying what the five pilots showed and at what strength.
 
 Why: H5 is the only question about Distill, and tau2-bench is already wired through the cassette proxy at fixture size (card B11). The read-out is what turns five small tables into the thesis's evidence chapter without overstating any of them.
 
@@ -16,7 +18,7 @@ Steps:
 4. The read-out: `make results-register` and `make results-page` with the `pilot` rows under their own heading; `make claims-ledger`; README.md's status section; the supervisor briefing; a `milestone` entry naming the total billed spend against the 250-dollar ceiling from the ledgers; the pilots' live cassettes deposited (ADR 0036).
 5. The thesis drafts (`make thesis`): the evaluation chapter's structure follows the tiers, and the limitations chapter states that no confirmatory test was run.
 
-Files: research/configs/pilot-h5.json, research/scripts/pilot_h5.py, research/tests/test_pilot_h5.py, research/results/pilot-h5.json, research/results/MANIFEST.md, research/configs/results-register.json, research/configs/claims.json, README.md, docs/research/, research/thesis/drafts/, docs/log/
+Files: research/configs/pilot-h5.json, research/scripts/pilot_h5.py, research/tests/test_pilot_h5.py, research/results/h5-pilot.json, research/results/MANIFEST.md, research/configs/results-register.json, research/configs/claims.json, README.md, docs/research/, research/thesis/drafts/, docs/log/
 
 Depends on: PC8 (H3's live runs ended: the pilots run strictly in order H1, H4, H2, H3, H5, since card PC3's caps are cumulative in that order), and so PC5 to PC8; H5P's approval for H5's half; the H5 harness card that card H5P names as not yet written, whose tau2 path records every call into the spend root and checks H5's cap, 249.87, before any live call.
 

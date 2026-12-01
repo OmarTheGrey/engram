@@ -65,7 +65,7 @@ Nothing is deleted. Cards X2 and X3 (H1 at full size), X5 to X9 (the frontier at
 
 ## 6. Open for the lead
 
-Answered on 2026-12-01: the lead accepted every recommendation below (`docs/tasks/lead-decisions.md`, "The lead's answers, 2026-12-01"). Card PC1 writes them into the pre-registration and the roadmap.
+Answered on 2026-12-01: the lead accepted every recommendation below except 5, whose judges became `openai/gpt-6.1-terra` (`docs/tasks/lead-decisions.md`, "The lead's answers, 2026-12-01"). Card PC1 writes them into the pre-registration and the roadmap.
 
 1. Gate C's new criterion and date, and what becomes of its go-or-pivot clause now that a pilot decides nothing. Recommended: "H1's pilot table exists on M1 with intervals", at the end of week 11, 20 December 2026, with no pivot attached.
 2. Whether `prereg-v1` is still tagged and deposited on Zenodo once PC1 has rewritten it. Recommended: yes, before 15 December, so the pilot design is dated before its first call.
