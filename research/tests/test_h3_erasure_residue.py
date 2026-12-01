@@ -116,3 +116,39 @@ def test_make_fixtures_records_the_cassettes_at_the_configs_seed() -> None:
     assert f"--seed {config['seed']}" in line
     assert f"--cassettes {config['cassettes']}" in line
     assert "--record" in line
+
+
+SHRED = REPO / "research" / "configs" / "h3-erasure-residue-shred.json"
+
+
+def test_the_shred_config_is_the_same_run_under_shred_as_a_proof_of_concept() -> None:
+    redact, shred = load_config(CONFIG), load_config(SHRED)
+    assert shred["erasure"] == "shred" and "erasure" not in redact
+    assert shred["status"] == "proof of concept" and shred["hypothesis"] == "none"
+    for key in ("seed", "backends", "stores", "cassettes", "proposal"):
+        assert shred[key] == redact[key], key
+
+
+def test_the_mode_of_each_outcome_must_be_the_configs() -> None:
+    o = {**outcome([row("plain", {})]), "seed": load_config(SHRED)["seed"]}
+    with pytest.raises(ValueError, match="erasure mode"):
+        h3_erasure_residue.compute(load_config(SHRED), {"sqlite/files": o})
+    shredded = {
+        **o,
+        "erasure": "shred",
+        "keys": {"shredded": 20, "persons": 20, "wrapped_in_bytes": {"db-wal": 0, "db-file": 3}},
+    }
+    with pytest.raises(ValueError, match="erasure mode"):
+        h3_erasure_residue.compute(load_config(CONFIG), {"sqlite/files": shredded})
+    r = h3_erasure_residue.compute(load_config(SHRED), {"sqlite/files": shredded})
+    assert r["erasure"] == "shred"
+    assert r["runs"]["sqlite/files"]["keys"] == {
+        "persons": 20,
+        "shredded": 20,
+        "wrapped_key_in_bytes": {
+            "db-file": {"persons": 3, "of": 20},
+            "db-wal": {"persons": 0, "of": 20},
+        },
+    }
+    plain = h3_erasure_residue.compute(load_config(CONFIG), {"sqlite/files": o})
+    assert "erasure" not in plain and "keys" not in plain["runs"]["sqlite/files"]
