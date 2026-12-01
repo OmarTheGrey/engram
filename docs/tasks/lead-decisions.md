@@ -444,3 +444,16 @@ The lead asked on 2026-11-29 how far the whole project can be driven before a li
 | When the first live run happens | 15 December 2026, scaled down, on the quantised DeepSeek build, so the price is much lower; the dates of 1 to 8 December no longer hold | the lead's statement of 2026-11-29 |
 
 Open for the lead (`docs/tasks/poc-plan.md`, section 6), six questions: Gate C's new criterion and date; whether `prereg-v1` is still tagged and deposited; whether the label audit stays a condition; whether a pilot may use a free endpoint that does not honour `seed`; whether the paid judges, B1's model and H5's user simulator stay as registered inside the ceiling; how the answer of 2026-11-28 (all thirty cards before the tag, and the freeze) applies now.
+
+## The lead's answers, 2026-12-01
+
+On 2026-12-01 the lead answered the six questions left open by ADR 0054 (`docs/tasks/poc-plan.md`, section 6) with "i accept your recommendations", with one change to question 5: "make the judge gpt 6 terra not gpt 4o". OpenRouter lists no model named exactly that; asked the same day, the lead chose `openai/gpt-6.1-terra`, pinned by exact id, for both judges. Every other answer below is the recommendation as written there.
+
+| question | answer |
+|---|---|
+| 1. Gate C's criterion and date | "H1's pilot table exists on M1 with intervals", at the end of week 11, 20 December 2026, with no go-or-pivot clause, since a pilot decides nothing |
+| 2. The `prereg-v1` tag | Tagged and deposited on Zenodo once card PC1 has rewritten the text, before 15 December, so the pilot design is dated before its first call |
+| 3. The label audit | Kept for GateMem and MEM-INV-Bench, since the pilots score on the same labels |
+| 4. Free endpoints that do not honour `seed` | Allowed, labelled as unseeded and never pooled, only if card PC2 finds fewer than two free endpoints that honour it |
+| 5. The paid judges (GPT-4o), B1's GPT-5.4 and H5's user simulator | Both judges, GateMem's (`openai/gpt-4o`) and LongMemEval's (`openai/gpt-4o-2024-08-06`), become `openai/gpt-6.1-terra` for the pilots, which honours `seed` and lists at 1 and 5 dollars per million input and output tokens (OpenRouter's keyless listing, read 2026-12-01). B1's GPT-5.4 and H5's user simulator stay as registered. All inside the 250-dollar ceiling |
+| 6. The answer of 2026-11-28 | The five open cards of the second absorb plan merge when ready, not tied to the tag; no code a pilot config runs changes between the merge of the last card that pilot depends on and its run, so cards X22 and L10 land first |
