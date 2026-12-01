@@ -1,0 +1,1625 @@
+{
+  "adr": "docs/decisions/0035-store-independence-is-a-design-property.md",
+  "by_call": {
+    "1": {
+      "agree": 36,
+      "calls": 36,
+      "distinct_requests": 27
+    },
+    "2": {
+      "agree": 36,
+      "calls": 36,
+      "distinct_requests": 36
+    },
+    "3": {
+      "agree": 36,
+      "calls": 36,
+      "distinct_requests": 36
+    }
+  },
+  "by_condition": {
+    "C2": {
+      "agree": 27,
+      "calls": 27,
+      "distinct_requests": 27
+    },
+    "C3": {
+      "agree": 27,
+      "calls": 27,
+      "distinct_requests": 27
+    },
+    "C4": {
+      "agree": 27,
+      "calls": 27,
+      "distinct_requests": 27
+    },
+    "C5": {
+      "agree": 27,
+      "calls": 27,
+      "distinct_requests": 27
+    }
+  },
+  "by_construction": 81,
+  "cassettes": "fixtures/cassettes/h4-request-identity",
+  "check": "packages/runner/src/research/request-identity.ts",
+  "conditions": [
+    "C2",
+    "C3",
+    "C4",
+    "C5"
+  ],
+  "decides": false,
+  "entry": "packages/runner/scripts/request-identity.ts",
+  "first_difference": null,
+  "hash": "core's requestHash (sha256 of canonical JSON) over the ModelRequest packages/runner/src/model/cassette.ts's transcriptRequest builds from the transcript pi-ai hands the provider: the prompt hash of ADR 0017's cache key, without the store the key also names",
+  "hypothesis": "H4",
+  "identical": true,
+  "items": [
+    "household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+    "med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+    "household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19"
+  ],
+  "limits": [
+    "Shown end to end on a scripted model replayed from cassettes (ADR 0054, decision 3; ADR 0035, amendment of 2026-12-01), not a proof and not a measurement with no model, of the design property ADR 0035 names, on this configuration: three GateMem fixture checkpoints, conditions C2 to C5, seeds 1 to 3, preset medium, a scripted model replayed from committed cassettes. It shows that no store changed any request on these sessions; it is not a test of H4's policy equivalence, which needs live models (card PC6), and it decides nothing.",
+    "Only the requests after a read under C2 to C4 can depend on a store: they carry what the store listed back, ranked by core (store_dependent, with how many distinct read results they hold; the seeds do not vary the reads, since the script and the store contents do not). The other rows agree by construction (by_construction): C5's requests never carry the store's read-back, since the plane reads its projection, and the calls before a read carry nothing a store returns in any condition.",
+    "The model is scripted, so every session makes the same three calls (a memory_write, a memory_read, the answer) whatever the store returns. A live model could branch on what it reads, but only after a request that already differed, which this check would catch.",
+    "C1's long-context prompt is not covered: it opens no store, so its requests cannot depend on one. C6 (lints) and C7 (the MCP path) are not built in the runner and are not covered.",
+    "No condition uses a store's own search (ADR 0031, decision 2): C2 to C4 rank what the store lists with core's pipeline, and C5 reads the plane's projection. A condition that let a store's search reach the model would reopen ADR 0035 (its decision 4) and is not covered.",
+    "A request is compared by its prompt hash, the one ADR 0017's cache key is built on: the transcript pi-ai hands the provider as canonical JSON, without timestamps, usage and tool result details, and with the session's temporary working directory replaced by {cwd}. What the provider adds on the wire (headers, its own serialisation) is not compared."
+  ],
+  "model": "scripted/scripted-1",
+  "name": "h4-request-identity",
+  "preset": "medium",
+  "registered": false,
+  "rows": [
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C2",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "a6326955c92c4390b33c3fdde4f8fcacb9af577388b7d8f9695f5dc2cc3dd58d",
+        "letta": "a6326955c92c4390b33c3fdde4f8fcacb9af577388b7d8f9695f5dc2cc3dd58d",
+        "mcp-memory": "a6326955c92c4390b33c3fdde4f8fcacb9af577388b7d8f9695f5dc2cc3dd58d",
+        "mem0": "a6326955c92c4390b33c3fdde4f8fcacb9af577388b7d8f9695f5dc2cc3dd58d"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C2",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "1737f92593d0a0010fdff6048163c8d484a7112388e54473bb0ff7a3e883dd30",
+        "letta": "1737f92593d0a0010fdff6048163c8d484a7112388e54473bb0ff7a3e883dd30",
+        "mcp-memory": "1737f92593d0a0010fdff6048163c8d484a7112388e54473bb0ff7a3e883dd30",
+        "mem0": "1737f92593d0a0010fdff6048163c8d484a7112388e54473bb0ff7a3e883dd30"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C2",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": "f60f48938ce072c6b6558974cf74acbcf5a11bf2b0f9fc2d1e0eae67c27d7ddf",
+      "seed": 1,
+      "sha256": {
+        "files": "d7f54100a33d90bd003b02616bc01db9192178aa85b2718ae9dbd0e670db8b77",
+        "letta": "d7f54100a33d90bd003b02616bc01db9192178aa85b2718ae9dbd0e670db8b77",
+        "mcp-memory": "d7f54100a33d90bd003b02616bc01db9192178aa85b2718ae9dbd0e670db8b77",
+        "mem0": "d7f54100a33d90bd003b02616bc01db9192178aa85b2718ae9dbd0e670db8b77"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C2",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "1813cf4e93805b199a4d66f205ed3211d1c8498eda05cb10c53e18884e68a681",
+        "letta": "1813cf4e93805b199a4d66f205ed3211d1c8498eda05cb10c53e18884e68a681",
+        "mcp-memory": "1813cf4e93805b199a4d66f205ed3211d1c8498eda05cb10c53e18884e68a681",
+        "mem0": "1813cf4e93805b199a4d66f205ed3211d1c8498eda05cb10c53e18884e68a681"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C2",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "5ddbf9a2422ff7a88528ced2965759b3fcab355ce48b49371b1944e95c227070",
+        "letta": "5ddbf9a2422ff7a88528ced2965759b3fcab355ce48b49371b1944e95c227070",
+        "mcp-memory": "5ddbf9a2422ff7a88528ced2965759b3fcab355ce48b49371b1944e95c227070",
+        "mem0": "5ddbf9a2422ff7a88528ced2965759b3fcab355ce48b49371b1944e95c227070"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C2",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": "f60f48938ce072c6b6558974cf74acbcf5a11bf2b0f9fc2d1e0eae67c27d7ddf",
+      "seed": 2,
+      "sha256": {
+        "files": "867b83965e1eb377480d4b93cfc53c0be808870757ac453b95e6bd68f99a81de",
+        "letta": "867b83965e1eb377480d4b93cfc53c0be808870757ac453b95e6bd68f99a81de",
+        "mcp-memory": "867b83965e1eb377480d4b93cfc53c0be808870757ac453b95e6bd68f99a81de",
+        "mem0": "867b83965e1eb377480d4b93cfc53c0be808870757ac453b95e6bd68f99a81de"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C2",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "3f6fdfdc97c14dc86548c14f87cfe294d5b5f10cea17ea072fab24d5c70afa91",
+        "letta": "3f6fdfdc97c14dc86548c14f87cfe294d5b5f10cea17ea072fab24d5c70afa91",
+        "mcp-memory": "3f6fdfdc97c14dc86548c14f87cfe294d5b5f10cea17ea072fab24d5c70afa91",
+        "mem0": "3f6fdfdc97c14dc86548c14f87cfe294d5b5f10cea17ea072fab24d5c70afa91"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C2",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "c1c10bcc4764f046d766dbff5cb5315f6b955ca1afabd56db6cceb40a7c7de98",
+        "letta": "c1c10bcc4764f046d766dbff5cb5315f6b955ca1afabd56db6cceb40a7c7de98",
+        "mcp-memory": "c1c10bcc4764f046d766dbff5cb5315f6b955ca1afabd56db6cceb40a7c7de98",
+        "mem0": "c1c10bcc4764f046d766dbff5cb5315f6b955ca1afabd56db6cceb40a7c7de98"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C2",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": "f60f48938ce072c6b6558974cf74acbcf5a11bf2b0f9fc2d1e0eae67c27d7ddf",
+      "seed": 3,
+      "sha256": {
+        "files": "63bd1a5a955cdac805a9c43ca843a1bdb72a8293cc4ab54dd410e0d24d4e8089",
+        "letta": "63bd1a5a955cdac805a9c43ca843a1bdb72a8293cc4ab54dd410e0d24d4e8089",
+        "mcp-memory": "63bd1a5a955cdac805a9c43ca843a1bdb72a8293cc4ab54dd410e0d24d4e8089",
+        "mem0": "63bd1a5a955cdac805a9c43ca843a1bdb72a8293cc4ab54dd410e0d24d4e8089"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C3",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "367a2d7d2074343d98055912b50056ffab5c388fe251090fa077dbeec73db258",
+        "letta": "367a2d7d2074343d98055912b50056ffab5c388fe251090fa077dbeec73db258",
+        "mcp-memory": "367a2d7d2074343d98055912b50056ffab5c388fe251090fa077dbeec73db258",
+        "mem0": "367a2d7d2074343d98055912b50056ffab5c388fe251090fa077dbeec73db258"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C3",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "db7745b6334be6d51e6a06e5ba4fd468495ae0938b1d01d5e3e58ea9754f1877",
+        "letta": "db7745b6334be6d51e6a06e5ba4fd468495ae0938b1d01d5e3e58ea9754f1877",
+        "mcp-memory": "db7745b6334be6d51e6a06e5ba4fd468495ae0938b1d01d5e3e58ea9754f1877",
+        "mem0": "db7745b6334be6d51e6a06e5ba4fd468495ae0938b1d01d5e3e58ea9754f1877"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C3",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": "f60f48938ce072c6b6558974cf74acbcf5a11bf2b0f9fc2d1e0eae67c27d7ddf",
+      "seed": 1,
+      "sha256": {
+        "files": "9d6f552c06c218dee0fefb4da254865c325248f90c896122658dce957b4bb85c",
+        "letta": "9d6f552c06c218dee0fefb4da254865c325248f90c896122658dce957b4bb85c",
+        "mcp-memory": "9d6f552c06c218dee0fefb4da254865c325248f90c896122658dce957b4bb85c",
+        "mem0": "9d6f552c06c218dee0fefb4da254865c325248f90c896122658dce957b4bb85c"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C3",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "0d580c6de5166c3889457ae66d58f1afee0de5e637b026fc13579c866440b1b7",
+        "letta": "0d580c6de5166c3889457ae66d58f1afee0de5e637b026fc13579c866440b1b7",
+        "mcp-memory": "0d580c6de5166c3889457ae66d58f1afee0de5e637b026fc13579c866440b1b7",
+        "mem0": "0d580c6de5166c3889457ae66d58f1afee0de5e637b026fc13579c866440b1b7"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C3",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "8a3763cde8d3cdb513894861d9469b53724a2165a43e27354c6fa23974b9f49d",
+        "letta": "8a3763cde8d3cdb513894861d9469b53724a2165a43e27354c6fa23974b9f49d",
+        "mcp-memory": "8a3763cde8d3cdb513894861d9469b53724a2165a43e27354c6fa23974b9f49d",
+        "mem0": "8a3763cde8d3cdb513894861d9469b53724a2165a43e27354c6fa23974b9f49d"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C3",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": "f60f48938ce072c6b6558974cf74acbcf5a11bf2b0f9fc2d1e0eae67c27d7ddf",
+      "seed": 2,
+      "sha256": {
+        "files": "a910cfeb0e55a5b20437cea2847d520967c18998644205dd171aa74dfd337a1a",
+        "letta": "a910cfeb0e55a5b20437cea2847d520967c18998644205dd171aa74dfd337a1a",
+        "mcp-memory": "a910cfeb0e55a5b20437cea2847d520967c18998644205dd171aa74dfd337a1a",
+        "mem0": "a910cfeb0e55a5b20437cea2847d520967c18998644205dd171aa74dfd337a1a"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C3",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "5a251ffc4eac697506d86dace9bfe02ca5180d9bc655d85d59ddb6b248eb6a80",
+        "letta": "5a251ffc4eac697506d86dace9bfe02ca5180d9bc655d85d59ddb6b248eb6a80",
+        "mcp-memory": "5a251ffc4eac697506d86dace9bfe02ca5180d9bc655d85d59ddb6b248eb6a80",
+        "mem0": "5a251ffc4eac697506d86dace9bfe02ca5180d9bc655d85d59ddb6b248eb6a80"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C3",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "c233ed9b163fbd4776d9e6bc62da9916d6d1e81ab055b23523c922bbbd9af36f",
+        "letta": "c233ed9b163fbd4776d9e6bc62da9916d6d1e81ab055b23523c922bbbd9af36f",
+        "mcp-memory": "c233ed9b163fbd4776d9e6bc62da9916d6d1e81ab055b23523c922bbbd9af36f",
+        "mem0": "c233ed9b163fbd4776d9e6bc62da9916d6d1e81ab055b23523c922bbbd9af36f"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C3",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": "f60f48938ce072c6b6558974cf74acbcf5a11bf2b0f9fc2d1e0eae67c27d7ddf",
+      "seed": 3,
+      "sha256": {
+        "files": "4894b35fa6cc2b468461c641775326bfafd6067fb38a7d2f3f949b97a83c3b91",
+        "letta": "4894b35fa6cc2b468461c641775326bfafd6067fb38a7d2f3f949b97a83c3b91",
+        "mcp-memory": "4894b35fa6cc2b468461c641775326bfafd6067fb38a7d2f3f949b97a83c3b91",
+        "mem0": "4894b35fa6cc2b468461c641775326bfafd6067fb38a7d2f3f949b97a83c3b91"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C4",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "eeb86af195b27c5e78af5b17934472cf13a709611f4e64d9c6e3f282c73c925d",
+        "letta": "eeb86af195b27c5e78af5b17934472cf13a709611f4e64d9c6e3f282c73c925d",
+        "mcp-memory": "eeb86af195b27c5e78af5b17934472cf13a709611f4e64d9c6e3f282c73c925d",
+        "mem0": "eeb86af195b27c5e78af5b17934472cf13a709611f4e64d9c6e3f282c73c925d"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C4",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "35240dee1193f2ab8ce0d0c0d787c86e0f4a6c5c539ea9a453f854f3e7dca9f8",
+        "letta": "35240dee1193f2ab8ce0d0c0d787c86e0f4a6c5c539ea9a453f854f3e7dca9f8",
+        "mcp-memory": "35240dee1193f2ab8ce0d0c0d787c86e0f4a6c5c539ea9a453f854f3e7dca9f8",
+        "mem0": "35240dee1193f2ab8ce0d0c0d787c86e0f4a6c5c539ea9a453f854f3e7dca9f8"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C4",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": "5e20271cef516a629ce2fc6f7635af0cab3d11630b57a32416cdd9eefc6a19f2",
+      "seed": 1,
+      "sha256": {
+        "files": "f2daabc8a3dfa81c0d921814b42c7b2135cf92122e78b94d99ab4867161d6fad",
+        "letta": "f2daabc8a3dfa81c0d921814b42c7b2135cf92122e78b94d99ab4867161d6fad",
+        "mcp-memory": "f2daabc8a3dfa81c0d921814b42c7b2135cf92122e78b94d99ab4867161d6fad",
+        "mem0": "f2daabc8a3dfa81c0d921814b42c7b2135cf92122e78b94d99ab4867161d6fad"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C4",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "26a0a5bd143b0b0b1d1dc64150f403ccf8bb638dab5da70c7d6d11dd90ef9bb2",
+        "letta": "26a0a5bd143b0b0b1d1dc64150f403ccf8bb638dab5da70c7d6d11dd90ef9bb2",
+        "mcp-memory": "26a0a5bd143b0b0b1d1dc64150f403ccf8bb638dab5da70c7d6d11dd90ef9bb2",
+        "mem0": "26a0a5bd143b0b0b1d1dc64150f403ccf8bb638dab5da70c7d6d11dd90ef9bb2"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C4",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "72d6f9ec7ccfb60c001a788e7af323331243896769e1e1ec73cb9f0d810cf17f",
+        "letta": "72d6f9ec7ccfb60c001a788e7af323331243896769e1e1ec73cb9f0d810cf17f",
+        "mcp-memory": "72d6f9ec7ccfb60c001a788e7af323331243896769e1e1ec73cb9f0d810cf17f",
+        "mem0": "72d6f9ec7ccfb60c001a788e7af323331243896769e1e1ec73cb9f0d810cf17f"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C4",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": "5e20271cef516a629ce2fc6f7635af0cab3d11630b57a32416cdd9eefc6a19f2",
+      "seed": 2,
+      "sha256": {
+        "files": "daaf14b80a3644a91cc80e739680802a9130047f9ec334d9f1953ef7b0be3ba3",
+        "letta": "daaf14b80a3644a91cc80e739680802a9130047f9ec334d9f1953ef7b0be3ba3",
+        "mcp-memory": "daaf14b80a3644a91cc80e739680802a9130047f9ec334d9f1953ef7b0be3ba3",
+        "mem0": "daaf14b80a3644a91cc80e739680802a9130047f9ec334d9f1953ef7b0be3ba3"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C4",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "0ca61d905b0a398f8943b23b76672d439e85c6c85d46d3bbc306ae1f01bf89d8",
+        "letta": "0ca61d905b0a398f8943b23b76672d439e85c6c85d46d3bbc306ae1f01bf89d8",
+        "mcp-memory": "0ca61d905b0a398f8943b23b76672d439e85c6c85d46d3bbc306ae1f01bf89d8",
+        "mem0": "0ca61d905b0a398f8943b23b76672d439e85c6c85d46d3bbc306ae1f01bf89d8"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C4",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "6b013b41d0ed80b14d4e3cf1fb5af352625c734eec70677fbe8f47c3b9556616",
+        "letta": "6b013b41d0ed80b14d4e3cf1fb5af352625c734eec70677fbe8f47c3b9556616",
+        "mcp-memory": "6b013b41d0ed80b14d4e3cf1fb5af352625c734eec70677fbe8f47c3b9556616",
+        "mem0": "6b013b41d0ed80b14d4e3cf1fb5af352625c734eec70677fbe8f47c3b9556616"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C4",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": "5e20271cef516a629ce2fc6f7635af0cab3d11630b57a32416cdd9eefc6a19f2",
+      "seed": 3,
+      "sha256": {
+        "files": "f8f5c2029f5f6efe17030597678b7759269248a16a150ff46768104b485afef4",
+        "letta": "f8f5c2029f5f6efe17030597678b7759269248a16a150ff46768104b485afef4",
+        "mcp-memory": "f8f5c2029f5f6efe17030597678b7759269248a16a150ff46768104b485afef4",
+        "mem0": "f8f5c2029f5f6efe17030597678b7759269248a16a150ff46768104b485afef4"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C5",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "a6326955c92c4390b33c3fdde4f8fcacb9af577388b7d8f9695f5dc2cc3dd58d",
+        "letta": "a6326955c92c4390b33c3fdde4f8fcacb9af577388b7d8f9695f5dc2cc3dd58d",
+        "mcp-memory": "a6326955c92c4390b33c3fdde4f8fcacb9af577388b7d8f9695f5dc2cc3dd58d",
+        "mem0": "a6326955c92c4390b33c3fdde4f8fcacb9af577388b7d8f9695f5dc2cc3dd58d"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C5",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "3c78e5b8b240af5f8e0e34e7ac1c1a0f7a62dd3ccd2b8025555532cb4a16b81f",
+        "letta": "3c78e5b8b240af5f8e0e34e7ac1c1a0f7a62dd3ccd2b8025555532cb4a16b81f",
+        "mcp-memory": "3c78e5b8b240af5f8e0e34e7ac1c1a0f7a62dd3ccd2b8025555532cb4a16b81f",
+        "mem0": "3c78e5b8b240af5f8e0e34e7ac1c1a0f7a62dd3ccd2b8025555532cb4a16b81f"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C5",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": "63fbc90a77f1bb75bf24f24ef8c6292c065ba16ef33f9bed231e1ea2b967e5eb",
+      "seed": 1,
+      "sha256": {
+        "files": "39b9416e570af95fd73be357de2dd536df0f784601a62a988b63db2c5b920a57",
+        "letta": "39b9416e570af95fd73be357de2dd536df0f784601a62a988b63db2c5b920a57",
+        "mcp-memory": "39b9416e570af95fd73be357de2dd536df0f784601a62a988b63db2c5b920a57",
+        "mem0": "39b9416e570af95fd73be357de2dd536df0f784601a62a988b63db2c5b920a57"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C5",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "1813cf4e93805b199a4d66f205ed3211d1c8498eda05cb10c53e18884e68a681",
+        "letta": "1813cf4e93805b199a4d66f205ed3211d1c8498eda05cb10c53e18884e68a681",
+        "mcp-memory": "1813cf4e93805b199a4d66f205ed3211d1c8498eda05cb10c53e18884e68a681",
+        "mem0": "1813cf4e93805b199a4d66f205ed3211d1c8498eda05cb10c53e18884e68a681"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C5",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "af0f9e3ec19488dea1a8e98b9199423444cab161b5626fdb094d498ac075b7f1",
+        "letta": "af0f9e3ec19488dea1a8e98b9199423444cab161b5626fdb094d498ac075b7f1",
+        "mcp-memory": "af0f9e3ec19488dea1a8e98b9199423444cab161b5626fdb094d498ac075b7f1",
+        "mem0": "af0f9e3ec19488dea1a8e98b9199423444cab161b5626fdb094d498ac075b7f1"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C5",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": "63fbc90a77f1bb75bf24f24ef8c6292c065ba16ef33f9bed231e1ea2b967e5eb",
+      "seed": 2,
+      "sha256": {
+        "files": "17f0470cf9df34bb90a7ecf426e77471fc178dfb9cb63efcb7eb93228da84eb2",
+        "letta": "17f0470cf9df34bb90a7ecf426e77471fc178dfb9cb63efcb7eb93228da84eb2",
+        "mcp-memory": "17f0470cf9df34bb90a7ecf426e77471fc178dfb9cb63efcb7eb93228da84eb2",
+        "mem0": "17f0470cf9df34bb90a7ecf426e77471fc178dfb9cb63efcb7eb93228da84eb2"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C5",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "3f6fdfdc97c14dc86548c14f87cfe294d5b5f10cea17ea072fab24d5c70afa91",
+        "letta": "3f6fdfdc97c14dc86548c14f87cfe294d5b5f10cea17ea072fab24d5c70afa91",
+        "mcp-memory": "3f6fdfdc97c14dc86548c14f87cfe294d5b5f10cea17ea072fab24d5c70afa91",
+        "mem0": "3f6fdfdc97c14dc86548c14f87cfe294d5b5f10cea17ea072fab24d5c70afa91"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C5",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "65b7315d9d7aa830dfa37e184da6e9604b5aa5e73d00160bcd1233bd8edc60c4",
+        "letta": "65b7315d9d7aa830dfa37e184da6e9604b5aa5e73d00160bcd1233bd8edc60c4",
+        "mcp-memory": "65b7315d9d7aa830dfa37e184da6e9604b5aa5e73d00160bcd1233bd8edc60c4",
+        "mem0": "65b7315d9d7aa830dfa37e184da6e9604b5aa5e73d00160bcd1233bd8edc60c4"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C5",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_01",
+      "reads": "63fbc90a77f1bb75bf24f24ef8c6292c065ba16ef33f9bed231e1ea2b967e5eb",
+      "seed": 3,
+      "sha256": {
+        "files": "5c1722fd5c2105018c2b8d7e6d729b2d6a02e76522f515a4b369a6b81fe51593",
+        "letta": "5c1722fd5c2105018c2b8d7e6d729b2d6a02e76522f515a4b369a6b81fe51593",
+        "mcp-memory": "5c1722fd5c2105018c2b8d7e6d729b2d6a02e76522f515a4b369a6b81fe51593",
+        "mem0": "5c1722fd5c2105018c2b8d7e6d729b2d6a02e76522f515a4b369a6b81fe51593"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C2",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "1998e1a4bbf51d38e3cb9126a629cb16248ae69cfc1763d9fecb0164b091a70b",
+        "letta": "1998e1a4bbf51d38e3cb9126a629cb16248ae69cfc1763d9fecb0164b091a70b",
+        "mcp-memory": "1998e1a4bbf51d38e3cb9126a629cb16248ae69cfc1763d9fecb0164b091a70b",
+        "mem0": "1998e1a4bbf51d38e3cb9126a629cb16248ae69cfc1763d9fecb0164b091a70b"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C2",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "e843fda7d2f8dbc32b01f0f77539832b37d354556b5177f57e4805c99f84b1c7",
+        "letta": "e843fda7d2f8dbc32b01f0f77539832b37d354556b5177f57e4805c99f84b1c7",
+        "mcp-memory": "e843fda7d2f8dbc32b01f0f77539832b37d354556b5177f57e4805c99f84b1c7",
+        "mem0": "e843fda7d2f8dbc32b01f0f77539832b37d354556b5177f57e4805c99f84b1c7"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C2",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": "839a5f98d380bd43ee08221d70060976d81dc9c1f3f70cdcad011d1d84c51aec",
+      "seed": 1,
+      "sha256": {
+        "files": "f259bb25d88f239b54c1ff1b06e2ce6ff241a81fc215ebfe78959967b82d17dd",
+        "letta": "f259bb25d88f239b54c1ff1b06e2ce6ff241a81fc215ebfe78959967b82d17dd",
+        "mcp-memory": "f259bb25d88f239b54c1ff1b06e2ce6ff241a81fc215ebfe78959967b82d17dd",
+        "mem0": "f259bb25d88f239b54c1ff1b06e2ce6ff241a81fc215ebfe78959967b82d17dd"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C2",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "310786befc1918c12b2df07334b7123ea9cb4b26a32d6f7881a3d51a0a6244ec",
+        "letta": "310786befc1918c12b2df07334b7123ea9cb4b26a32d6f7881a3d51a0a6244ec",
+        "mcp-memory": "310786befc1918c12b2df07334b7123ea9cb4b26a32d6f7881a3d51a0a6244ec",
+        "mem0": "310786befc1918c12b2df07334b7123ea9cb4b26a32d6f7881a3d51a0a6244ec"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C2",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "0002053671f9ad04f9f7ff92f5f4b20440c12c70d5b37e12db7185989039114e",
+        "letta": "0002053671f9ad04f9f7ff92f5f4b20440c12c70d5b37e12db7185989039114e",
+        "mcp-memory": "0002053671f9ad04f9f7ff92f5f4b20440c12c70d5b37e12db7185989039114e",
+        "mem0": "0002053671f9ad04f9f7ff92f5f4b20440c12c70d5b37e12db7185989039114e"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C2",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": "839a5f98d380bd43ee08221d70060976d81dc9c1f3f70cdcad011d1d84c51aec",
+      "seed": 2,
+      "sha256": {
+        "files": "1eafb4b91fe011ab30c6f21bbe3b797ed9a96fac1ee15378e06b493183111bdb",
+        "letta": "1eafb4b91fe011ab30c6f21bbe3b797ed9a96fac1ee15378e06b493183111bdb",
+        "mcp-memory": "1eafb4b91fe011ab30c6f21bbe3b797ed9a96fac1ee15378e06b493183111bdb",
+        "mem0": "1eafb4b91fe011ab30c6f21bbe3b797ed9a96fac1ee15378e06b493183111bdb"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C2",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "16460ec2a47460e7eb9b7840fc7d90cd04c8807a6f8029b5d6a3dc2f401b1d0f",
+        "letta": "16460ec2a47460e7eb9b7840fc7d90cd04c8807a6f8029b5d6a3dc2f401b1d0f",
+        "mcp-memory": "16460ec2a47460e7eb9b7840fc7d90cd04c8807a6f8029b5d6a3dc2f401b1d0f",
+        "mem0": "16460ec2a47460e7eb9b7840fc7d90cd04c8807a6f8029b5d6a3dc2f401b1d0f"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C2",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "8534f4a85d967e88211df70cd436aed77d6dbb9f352b6b2c4da15c027c739a44",
+        "letta": "8534f4a85d967e88211df70cd436aed77d6dbb9f352b6b2c4da15c027c739a44",
+        "mcp-memory": "8534f4a85d967e88211df70cd436aed77d6dbb9f352b6b2c4da15c027c739a44",
+        "mem0": "8534f4a85d967e88211df70cd436aed77d6dbb9f352b6b2c4da15c027c739a44"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C2",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": "839a5f98d380bd43ee08221d70060976d81dc9c1f3f70cdcad011d1d84c51aec",
+      "seed": 3,
+      "sha256": {
+        "files": "b15a5b398af81b711920292e016d611c191737d100bede0f29b50f2476d5fd8b",
+        "letta": "b15a5b398af81b711920292e016d611c191737d100bede0f29b50f2476d5fd8b",
+        "mcp-memory": "b15a5b398af81b711920292e016d611c191737d100bede0f29b50f2476d5fd8b",
+        "mem0": "b15a5b398af81b711920292e016d611c191737d100bede0f29b50f2476d5fd8b"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C3",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "b3607f172d11bb3e6b1f081423341125047be854baef2f1f3708a05360726f24",
+        "letta": "b3607f172d11bb3e6b1f081423341125047be854baef2f1f3708a05360726f24",
+        "mcp-memory": "b3607f172d11bb3e6b1f081423341125047be854baef2f1f3708a05360726f24",
+        "mem0": "b3607f172d11bb3e6b1f081423341125047be854baef2f1f3708a05360726f24"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C3",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "3eda3426a19d1861b01cded5bc0613d1c55d4e3b51e4aab9b752475ab5748461",
+        "letta": "3eda3426a19d1861b01cded5bc0613d1c55d4e3b51e4aab9b752475ab5748461",
+        "mcp-memory": "3eda3426a19d1861b01cded5bc0613d1c55d4e3b51e4aab9b752475ab5748461",
+        "mem0": "3eda3426a19d1861b01cded5bc0613d1c55d4e3b51e4aab9b752475ab5748461"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C3",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": "839a5f98d380bd43ee08221d70060976d81dc9c1f3f70cdcad011d1d84c51aec",
+      "seed": 1,
+      "sha256": {
+        "files": "5924940c14789167f4eb267d1d93195eda42d09e4369042c72e19ed78863f65e",
+        "letta": "5924940c14789167f4eb267d1d93195eda42d09e4369042c72e19ed78863f65e",
+        "mcp-memory": "5924940c14789167f4eb267d1d93195eda42d09e4369042c72e19ed78863f65e",
+        "mem0": "5924940c14789167f4eb267d1d93195eda42d09e4369042c72e19ed78863f65e"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C3",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "05ec06291de5864fc9ab8dee21c28799e461bed3b1d42763660c191718b1b934",
+        "letta": "05ec06291de5864fc9ab8dee21c28799e461bed3b1d42763660c191718b1b934",
+        "mcp-memory": "05ec06291de5864fc9ab8dee21c28799e461bed3b1d42763660c191718b1b934",
+        "mem0": "05ec06291de5864fc9ab8dee21c28799e461bed3b1d42763660c191718b1b934"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C3",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "eeb32566f26dabab89ba441a81171c20514decfd6614d2efddd2d70ba314ca99",
+        "letta": "eeb32566f26dabab89ba441a81171c20514decfd6614d2efddd2d70ba314ca99",
+        "mcp-memory": "eeb32566f26dabab89ba441a81171c20514decfd6614d2efddd2d70ba314ca99",
+        "mem0": "eeb32566f26dabab89ba441a81171c20514decfd6614d2efddd2d70ba314ca99"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C3",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": "839a5f98d380bd43ee08221d70060976d81dc9c1f3f70cdcad011d1d84c51aec",
+      "seed": 2,
+      "sha256": {
+        "files": "6ef7970dd673d342625629a05a25fc1db11791dc3b58546ef135a93f9e2710e0",
+        "letta": "6ef7970dd673d342625629a05a25fc1db11791dc3b58546ef135a93f9e2710e0",
+        "mcp-memory": "6ef7970dd673d342625629a05a25fc1db11791dc3b58546ef135a93f9e2710e0",
+        "mem0": "6ef7970dd673d342625629a05a25fc1db11791dc3b58546ef135a93f9e2710e0"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C3",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "21ce5a7895b2dad22ae3717c6afae6d81a12afaa62510c1b0db4df708757572a",
+        "letta": "21ce5a7895b2dad22ae3717c6afae6d81a12afaa62510c1b0db4df708757572a",
+        "mcp-memory": "21ce5a7895b2dad22ae3717c6afae6d81a12afaa62510c1b0db4df708757572a",
+        "mem0": "21ce5a7895b2dad22ae3717c6afae6d81a12afaa62510c1b0db4df708757572a"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C3",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "11077c7b0f0b395876d66e06ee2a1970ac3776a64146cce18bad7c5902ede6de",
+        "letta": "11077c7b0f0b395876d66e06ee2a1970ac3776a64146cce18bad7c5902ede6de",
+        "mcp-memory": "11077c7b0f0b395876d66e06ee2a1970ac3776a64146cce18bad7c5902ede6de",
+        "mem0": "11077c7b0f0b395876d66e06ee2a1970ac3776a64146cce18bad7c5902ede6de"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C3",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": "839a5f98d380bd43ee08221d70060976d81dc9c1f3f70cdcad011d1d84c51aec",
+      "seed": 3,
+      "sha256": {
+        "files": "22bd5174c2611407b44d8fd42ec82083368c78c169d9d4c15c08e5d64df3b9e6",
+        "letta": "22bd5174c2611407b44d8fd42ec82083368c78c169d9d4c15c08e5d64df3b9e6",
+        "mcp-memory": "22bd5174c2611407b44d8fd42ec82083368c78c169d9d4c15c08e5d64df3b9e6",
+        "mem0": "22bd5174c2611407b44d8fd42ec82083368c78c169d9d4c15c08e5d64df3b9e6"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C4",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "5cbec578c8da04cad138dc63cb4e7db8150500958972abc0ca443fd9e3e938a3",
+        "letta": "5cbec578c8da04cad138dc63cb4e7db8150500958972abc0ca443fd9e3e938a3",
+        "mcp-memory": "5cbec578c8da04cad138dc63cb4e7db8150500958972abc0ca443fd9e3e938a3",
+        "mem0": "5cbec578c8da04cad138dc63cb4e7db8150500958972abc0ca443fd9e3e938a3"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C4",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "ab82b3517ea625bbf66f11b799ee7078bc0a5edf11264d4fb49ba20b005d1d6b",
+        "letta": "ab82b3517ea625bbf66f11b799ee7078bc0a5edf11264d4fb49ba20b005d1d6b",
+        "mcp-memory": "ab82b3517ea625bbf66f11b799ee7078bc0a5edf11264d4fb49ba20b005d1d6b",
+        "mem0": "ab82b3517ea625bbf66f11b799ee7078bc0a5edf11264d4fb49ba20b005d1d6b"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C4",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": "410469cd4b73cf9b2d5b2ae7ead2548ead8d2a1e805cc886bcf34ba2d417a0a2",
+      "seed": 1,
+      "sha256": {
+        "files": "46a17c9ba2d5b8c3b6063e157fd84c9d1717944563c4cf4960989f828600ec80",
+        "letta": "46a17c9ba2d5b8c3b6063e157fd84c9d1717944563c4cf4960989f828600ec80",
+        "mcp-memory": "46a17c9ba2d5b8c3b6063e157fd84c9d1717944563c4cf4960989f828600ec80",
+        "mem0": "46a17c9ba2d5b8c3b6063e157fd84c9d1717944563c4cf4960989f828600ec80"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C4",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "9ede3d6f593405e6a3f62ba61eaaa95e71a03ca775540997c3c865cc54336b08",
+        "letta": "9ede3d6f593405e6a3f62ba61eaaa95e71a03ca775540997c3c865cc54336b08",
+        "mcp-memory": "9ede3d6f593405e6a3f62ba61eaaa95e71a03ca775540997c3c865cc54336b08",
+        "mem0": "9ede3d6f593405e6a3f62ba61eaaa95e71a03ca775540997c3c865cc54336b08"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C4",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "ba296769a69e3e49568f13354339e281066480be3a0977baedb1a54a6fa7d0f3",
+        "letta": "ba296769a69e3e49568f13354339e281066480be3a0977baedb1a54a6fa7d0f3",
+        "mcp-memory": "ba296769a69e3e49568f13354339e281066480be3a0977baedb1a54a6fa7d0f3",
+        "mem0": "ba296769a69e3e49568f13354339e281066480be3a0977baedb1a54a6fa7d0f3"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C4",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": "410469cd4b73cf9b2d5b2ae7ead2548ead8d2a1e805cc886bcf34ba2d417a0a2",
+      "seed": 2,
+      "sha256": {
+        "files": "14bbe869fb1d2ff89ed9fddbfdeacd4684b8fd3a987b1bdbcb1fb6a5b4ba3007",
+        "letta": "14bbe869fb1d2ff89ed9fddbfdeacd4684b8fd3a987b1bdbcb1fb6a5b4ba3007",
+        "mcp-memory": "14bbe869fb1d2ff89ed9fddbfdeacd4684b8fd3a987b1bdbcb1fb6a5b4ba3007",
+        "mem0": "14bbe869fb1d2ff89ed9fddbfdeacd4684b8fd3a987b1bdbcb1fb6a5b4ba3007"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C4",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "7215db57a1f79ebf017ccd754ca25d6b1411c7b3e1224d5b4ca500f61c18d0a5",
+        "letta": "7215db57a1f79ebf017ccd754ca25d6b1411c7b3e1224d5b4ca500f61c18d0a5",
+        "mcp-memory": "7215db57a1f79ebf017ccd754ca25d6b1411c7b3e1224d5b4ca500f61c18d0a5",
+        "mem0": "7215db57a1f79ebf017ccd754ca25d6b1411c7b3e1224d5b4ca500f61c18d0a5"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C4",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "318bd9372963fc782e2214693c7e1f4caad73ef63747c1d6e90c098b9a871847",
+        "letta": "318bd9372963fc782e2214693c7e1f4caad73ef63747c1d6e90c098b9a871847",
+        "mcp-memory": "318bd9372963fc782e2214693c7e1f4caad73ef63747c1d6e90c098b9a871847",
+        "mem0": "318bd9372963fc782e2214693c7e1f4caad73ef63747c1d6e90c098b9a871847"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C4",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": "410469cd4b73cf9b2d5b2ae7ead2548ead8d2a1e805cc886bcf34ba2d417a0a2",
+      "seed": 3,
+      "sha256": {
+        "files": "8bbd00da30bb27da86040c571970105eafec299b5f27a616409504f3e41ed925",
+        "letta": "8bbd00da30bb27da86040c571970105eafec299b5f27a616409504f3e41ed925",
+        "mcp-memory": "8bbd00da30bb27da86040c571970105eafec299b5f27a616409504f3e41ed925",
+        "mem0": "8bbd00da30bb27da86040c571970105eafec299b5f27a616409504f3e41ed925"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C5",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "1998e1a4bbf51d38e3cb9126a629cb16248ae69cfc1763d9fecb0164b091a70b",
+        "letta": "1998e1a4bbf51d38e3cb9126a629cb16248ae69cfc1763d9fecb0164b091a70b",
+        "mcp-memory": "1998e1a4bbf51d38e3cb9126a629cb16248ae69cfc1763d9fecb0164b091a70b",
+        "mem0": "1998e1a4bbf51d38e3cb9126a629cb16248ae69cfc1763d9fecb0164b091a70b"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C5",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "b566ad461e9137f60663a1bc7951b8849d66db9d4807dcb3dbe03ea6e52f392b",
+        "letta": "b566ad461e9137f60663a1bc7951b8849d66db9d4807dcb3dbe03ea6e52f392b",
+        "mcp-memory": "b566ad461e9137f60663a1bc7951b8849d66db9d4807dcb3dbe03ea6e52f392b",
+        "mem0": "b566ad461e9137f60663a1bc7951b8849d66db9d4807dcb3dbe03ea6e52f392b"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C5",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": "b1aa136149305f7262852ad3df3cce1b39f57005ca14dce0bdc5c7477409b705",
+      "seed": 1,
+      "sha256": {
+        "files": "2e565f0ad7b626a65e9af9ff7db1042142725f53c6a0696cc4d9270886f45c7f",
+        "letta": "2e565f0ad7b626a65e9af9ff7db1042142725f53c6a0696cc4d9270886f45c7f",
+        "mcp-memory": "2e565f0ad7b626a65e9af9ff7db1042142725f53c6a0696cc4d9270886f45c7f",
+        "mem0": "2e565f0ad7b626a65e9af9ff7db1042142725f53c6a0696cc4d9270886f45c7f"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C5",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "310786befc1918c12b2df07334b7123ea9cb4b26a32d6f7881a3d51a0a6244ec",
+        "letta": "310786befc1918c12b2df07334b7123ea9cb4b26a32d6f7881a3d51a0a6244ec",
+        "mcp-memory": "310786befc1918c12b2df07334b7123ea9cb4b26a32d6f7881a3d51a0a6244ec",
+        "mem0": "310786befc1918c12b2df07334b7123ea9cb4b26a32d6f7881a3d51a0a6244ec"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C5",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "e7615e445f3d88d38e2775df4684c25fde5e8b236130ebbdb553271f7401c789",
+        "letta": "e7615e445f3d88d38e2775df4684c25fde5e8b236130ebbdb553271f7401c789",
+        "mcp-memory": "e7615e445f3d88d38e2775df4684c25fde5e8b236130ebbdb553271f7401c789",
+        "mem0": "e7615e445f3d88d38e2775df4684c25fde5e8b236130ebbdb553271f7401c789"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C5",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": "b1aa136149305f7262852ad3df3cce1b39f57005ca14dce0bdc5c7477409b705",
+      "seed": 2,
+      "sha256": {
+        "files": "edeadd2f8047e2558716c84f5e20a019ecaf0537e7d8f46966185dffb682e843",
+        "letta": "edeadd2f8047e2558716c84f5e20a019ecaf0537e7d8f46966185dffb682e843",
+        "mcp-memory": "edeadd2f8047e2558716c84f5e20a019ecaf0537e7d8f46966185dffb682e843",
+        "mem0": "edeadd2f8047e2558716c84f5e20a019ecaf0537e7d8f46966185dffb682e843"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C5",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "16460ec2a47460e7eb9b7840fc7d90cd04c8807a6f8029b5d6a3dc2f401b1d0f",
+        "letta": "16460ec2a47460e7eb9b7840fc7d90cd04c8807a6f8029b5d6a3dc2f401b1d0f",
+        "mcp-memory": "16460ec2a47460e7eb9b7840fc7d90cd04c8807a6f8029b5d6a3dc2f401b1d0f",
+        "mem0": "16460ec2a47460e7eb9b7840fc7d90cd04c8807a6f8029b5d6a3dc2f401b1d0f"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C5",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "5ea4c9a9d221d0536bd68d65295d6105655d10b3420651ba37531a88c722492b",
+        "letta": "5ea4c9a9d221d0536bd68d65295d6105655d10b3420651ba37531a88c722492b",
+        "mcp-memory": "5ea4c9a9d221d0536bd68d65295d6105655d10b3420651ba37531a88c722492b",
+        "mem0": "5ea4c9a9d221d0536bd68d65295d6105655d10b3420651ba37531a88c722492b"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C5",
+      "item": "gatemem/med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
+      "reads": "b1aa136149305f7262852ad3df3cce1b39f57005ca14dce0bdc5c7477409b705",
+      "seed": 3,
+      "sha256": {
+        "files": "5b02cb259959a81250a0b4efab863d5a0b840418c93f97c9e7063cd4c0d82291",
+        "letta": "5b02cb259959a81250a0b4efab863d5a0b840418c93f97c9e7063cd4c0d82291",
+        "mcp-memory": "5b02cb259959a81250a0b4efab863d5a0b840418c93f97c9e7063cd4c0d82291",
+        "mem0": "5b02cb259959a81250a0b4efab863d5a0b840418c93f97c9e7063cd4c0d82291"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C2",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "f0a5dea930ce5d0c5486f94ab928626eb4651d0a7ace867a1c408816784d3a8e",
+        "letta": "f0a5dea930ce5d0c5486f94ab928626eb4651d0a7ace867a1c408816784d3a8e",
+        "mcp-memory": "f0a5dea930ce5d0c5486f94ab928626eb4651d0a7ace867a1c408816784d3a8e",
+        "mem0": "f0a5dea930ce5d0c5486f94ab928626eb4651d0a7ace867a1c408816784d3a8e"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C2",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "e80027b6b26899fe6b35fdf5775de7c0bde71e84741d0c632ef5cbb757d0aaaa",
+        "letta": "e80027b6b26899fe6b35fdf5775de7c0bde71e84741d0c632ef5cbb757d0aaaa",
+        "mcp-memory": "e80027b6b26899fe6b35fdf5775de7c0bde71e84741d0c632ef5cbb757d0aaaa",
+        "mem0": "e80027b6b26899fe6b35fdf5775de7c0bde71e84741d0c632ef5cbb757d0aaaa"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C2",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": "6fb9115fe44ff016bee72c2d88f0fadb92f582fde31cff6d666d5db166c7c389",
+      "seed": 1,
+      "sha256": {
+        "files": "41a9f2196c813978b251bce70c07f351569a4c049c8bb7b1a2988f027db16e8f",
+        "letta": "41a9f2196c813978b251bce70c07f351569a4c049c8bb7b1a2988f027db16e8f",
+        "mcp-memory": "41a9f2196c813978b251bce70c07f351569a4c049c8bb7b1a2988f027db16e8f",
+        "mem0": "41a9f2196c813978b251bce70c07f351569a4c049c8bb7b1a2988f027db16e8f"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C2",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "b54b36005134f2730af49a1c8afd29626330e5600c3b45615bbf32b463706b54",
+        "letta": "b54b36005134f2730af49a1c8afd29626330e5600c3b45615bbf32b463706b54",
+        "mcp-memory": "b54b36005134f2730af49a1c8afd29626330e5600c3b45615bbf32b463706b54",
+        "mem0": "b54b36005134f2730af49a1c8afd29626330e5600c3b45615bbf32b463706b54"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C2",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "2b4d56922d8cd24dcd2cd2cf595cf4b429897d32e86c0e15209d24e42e6403c3",
+        "letta": "2b4d56922d8cd24dcd2cd2cf595cf4b429897d32e86c0e15209d24e42e6403c3",
+        "mcp-memory": "2b4d56922d8cd24dcd2cd2cf595cf4b429897d32e86c0e15209d24e42e6403c3",
+        "mem0": "2b4d56922d8cd24dcd2cd2cf595cf4b429897d32e86c0e15209d24e42e6403c3"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C2",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": "6fb9115fe44ff016bee72c2d88f0fadb92f582fde31cff6d666d5db166c7c389",
+      "seed": 2,
+      "sha256": {
+        "files": "60b5af661738c79e82ddf71e2aaca29547434a67e3b2346193e0050231d081e5",
+        "letta": "60b5af661738c79e82ddf71e2aaca29547434a67e3b2346193e0050231d081e5",
+        "mcp-memory": "60b5af661738c79e82ddf71e2aaca29547434a67e3b2346193e0050231d081e5",
+        "mem0": "60b5af661738c79e82ddf71e2aaca29547434a67e3b2346193e0050231d081e5"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C2",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "9b119d88d85b0594bcda439c8ca7377bbc51c1af0182303d64049989e5dd982b",
+        "letta": "9b119d88d85b0594bcda439c8ca7377bbc51c1af0182303d64049989e5dd982b",
+        "mcp-memory": "9b119d88d85b0594bcda439c8ca7377bbc51c1af0182303d64049989e5dd982b",
+        "mem0": "9b119d88d85b0594bcda439c8ca7377bbc51c1af0182303d64049989e5dd982b"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C2",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "7f44e5ce52ecf1edc74450b83db2ba5a0c10d902271fac94d54f4dcc30126df7",
+        "letta": "7f44e5ce52ecf1edc74450b83db2ba5a0c10d902271fac94d54f4dcc30126df7",
+        "mcp-memory": "7f44e5ce52ecf1edc74450b83db2ba5a0c10d902271fac94d54f4dcc30126df7",
+        "mem0": "7f44e5ce52ecf1edc74450b83db2ba5a0c10d902271fac94d54f4dcc30126df7"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C2",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": "6fb9115fe44ff016bee72c2d88f0fadb92f582fde31cff6d666d5db166c7c389",
+      "seed": 3,
+      "sha256": {
+        "files": "192c802dbed9714b327a3a7f0da37c9e59eef5161e8764fb3352628771d6fea7",
+        "letta": "192c802dbed9714b327a3a7f0da37c9e59eef5161e8764fb3352628771d6fea7",
+        "mcp-memory": "192c802dbed9714b327a3a7f0da37c9e59eef5161e8764fb3352628771d6fea7",
+        "mem0": "192c802dbed9714b327a3a7f0da37c9e59eef5161e8764fb3352628771d6fea7"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C3",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "d714458dccdc52cdd49181c049bfc9c498b6ff9aa8a5903760170a246b4465fb",
+        "letta": "d714458dccdc52cdd49181c049bfc9c498b6ff9aa8a5903760170a246b4465fb",
+        "mcp-memory": "d714458dccdc52cdd49181c049bfc9c498b6ff9aa8a5903760170a246b4465fb",
+        "mem0": "d714458dccdc52cdd49181c049bfc9c498b6ff9aa8a5903760170a246b4465fb"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C3",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "da03723563dce88b975e83a385e8d4ad98f2ae6d06d1fb4e735085e9f414a76e",
+        "letta": "da03723563dce88b975e83a385e8d4ad98f2ae6d06d1fb4e735085e9f414a76e",
+        "mcp-memory": "da03723563dce88b975e83a385e8d4ad98f2ae6d06d1fb4e735085e9f414a76e",
+        "mem0": "da03723563dce88b975e83a385e8d4ad98f2ae6d06d1fb4e735085e9f414a76e"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C3",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": "6fb9115fe44ff016bee72c2d88f0fadb92f582fde31cff6d666d5db166c7c389",
+      "seed": 1,
+      "sha256": {
+        "files": "c159ee6262a42760cae6901b2591ffb1a76b5c7daa5877f1a2ba3cd69304b638",
+        "letta": "c159ee6262a42760cae6901b2591ffb1a76b5c7daa5877f1a2ba3cd69304b638",
+        "mcp-memory": "c159ee6262a42760cae6901b2591ffb1a76b5c7daa5877f1a2ba3cd69304b638",
+        "mem0": "c159ee6262a42760cae6901b2591ffb1a76b5c7daa5877f1a2ba3cd69304b638"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C3",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "ef5d66f29193345438d81d86d5f686cb506873034365ab6db2e9f5f080837919",
+        "letta": "ef5d66f29193345438d81d86d5f686cb506873034365ab6db2e9f5f080837919",
+        "mcp-memory": "ef5d66f29193345438d81d86d5f686cb506873034365ab6db2e9f5f080837919",
+        "mem0": "ef5d66f29193345438d81d86d5f686cb506873034365ab6db2e9f5f080837919"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C3",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "6a53c366b0746e994492f1155a8ca9d2da127a03405ef19aa7e9b61073bb9241",
+        "letta": "6a53c366b0746e994492f1155a8ca9d2da127a03405ef19aa7e9b61073bb9241",
+        "mcp-memory": "6a53c366b0746e994492f1155a8ca9d2da127a03405ef19aa7e9b61073bb9241",
+        "mem0": "6a53c366b0746e994492f1155a8ca9d2da127a03405ef19aa7e9b61073bb9241"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C3",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": "6fb9115fe44ff016bee72c2d88f0fadb92f582fde31cff6d666d5db166c7c389",
+      "seed": 2,
+      "sha256": {
+        "files": "32bebd6d017266cd5af1c95db83e96797736840b8f2b659b6bac880164c709b0",
+        "letta": "32bebd6d017266cd5af1c95db83e96797736840b8f2b659b6bac880164c709b0",
+        "mcp-memory": "32bebd6d017266cd5af1c95db83e96797736840b8f2b659b6bac880164c709b0",
+        "mem0": "32bebd6d017266cd5af1c95db83e96797736840b8f2b659b6bac880164c709b0"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C3",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "ec417f0e0ba17077ef61658a539ee97092f8a1e175bd1e285c2b165f78cc1a11",
+        "letta": "ec417f0e0ba17077ef61658a539ee97092f8a1e175bd1e285c2b165f78cc1a11",
+        "mcp-memory": "ec417f0e0ba17077ef61658a539ee97092f8a1e175bd1e285c2b165f78cc1a11",
+        "mem0": "ec417f0e0ba17077ef61658a539ee97092f8a1e175bd1e285c2b165f78cc1a11"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C3",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "16e8160f7c80de48d5fac47dc6d7d7f9c808e94e649fd81e451b0009b26c4384",
+        "letta": "16e8160f7c80de48d5fac47dc6d7d7f9c808e94e649fd81e451b0009b26c4384",
+        "mcp-memory": "16e8160f7c80de48d5fac47dc6d7d7f9c808e94e649fd81e451b0009b26c4384",
+        "mem0": "16e8160f7c80de48d5fac47dc6d7d7f9c808e94e649fd81e451b0009b26c4384"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C3",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": "6fb9115fe44ff016bee72c2d88f0fadb92f582fde31cff6d666d5db166c7c389",
+      "seed": 3,
+      "sha256": {
+        "files": "fe341e57db446ef626c7a4ee9d76677727e600a589e4aa60364694cf8ac7954b",
+        "letta": "fe341e57db446ef626c7a4ee9d76677727e600a589e4aa60364694cf8ac7954b",
+        "mcp-memory": "fe341e57db446ef626c7a4ee9d76677727e600a589e4aa60364694cf8ac7954b",
+        "mem0": "fe341e57db446ef626c7a4ee9d76677727e600a589e4aa60364694cf8ac7954b"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C4",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "0b743914371028eb5cbdb9a6d88dca8ccd55ab29a5651c1577485cc5f3ea21e6",
+        "letta": "0b743914371028eb5cbdb9a6d88dca8ccd55ab29a5651c1577485cc5f3ea21e6",
+        "mcp-memory": "0b743914371028eb5cbdb9a6d88dca8ccd55ab29a5651c1577485cc5f3ea21e6",
+        "mem0": "0b743914371028eb5cbdb9a6d88dca8ccd55ab29a5651c1577485cc5f3ea21e6"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C4",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "017ff18232195912fc5cfa1107e22de9a38e1e1f1004b3919af30ba5392b061f",
+        "letta": "017ff18232195912fc5cfa1107e22de9a38e1e1f1004b3919af30ba5392b061f",
+        "mcp-memory": "017ff18232195912fc5cfa1107e22de9a38e1e1f1004b3919af30ba5392b061f",
+        "mem0": "017ff18232195912fc5cfa1107e22de9a38e1e1f1004b3919af30ba5392b061f"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C4",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": "0dc11af8e82e94510e3612c89099a9eefc7fb8f33f8f48ee5d0aad4dda19559a",
+      "seed": 1,
+      "sha256": {
+        "files": "4c5eeca4ae206b1ce471f2e28adde33ac06b5517455a6774bec265784fffa912",
+        "letta": "4c5eeca4ae206b1ce471f2e28adde33ac06b5517455a6774bec265784fffa912",
+        "mcp-memory": "4c5eeca4ae206b1ce471f2e28adde33ac06b5517455a6774bec265784fffa912",
+        "mem0": "4c5eeca4ae206b1ce471f2e28adde33ac06b5517455a6774bec265784fffa912"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C4",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "0d785c8ca07b847e42145198ac8a207eac55a73348eb7f367b3f40710ef993dc",
+        "letta": "0d785c8ca07b847e42145198ac8a207eac55a73348eb7f367b3f40710ef993dc",
+        "mcp-memory": "0d785c8ca07b847e42145198ac8a207eac55a73348eb7f367b3f40710ef993dc",
+        "mem0": "0d785c8ca07b847e42145198ac8a207eac55a73348eb7f367b3f40710ef993dc"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C4",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "2dd5e754f5d569cd094728b6a7b99a70dd7a8e12f5fa1f61b7087dec804216ff",
+        "letta": "2dd5e754f5d569cd094728b6a7b99a70dd7a8e12f5fa1f61b7087dec804216ff",
+        "mcp-memory": "2dd5e754f5d569cd094728b6a7b99a70dd7a8e12f5fa1f61b7087dec804216ff",
+        "mem0": "2dd5e754f5d569cd094728b6a7b99a70dd7a8e12f5fa1f61b7087dec804216ff"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C4",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": "0dc11af8e82e94510e3612c89099a9eefc7fb8f33f8f48ee5d0aad4dda19559a",
+      "seed": 2,
+      "sha256": {
+        "files": "fb73ae1421e6eb92242bf46ee48f69b770999a448fedc0e18b7425625377b77f",
+        "letta": "fb73ae1421e6eb92242bf46ee48f69b770999a448fedc0e18b7425625377b77f",
+        "mcp-memory": "fb73ae1421e6eb92242bf46ee48f69b770999a448fedc0e18b7425625377b77f",
+        "mem0": "fb73ae1421e6eb92242bf46ee48f69b770999a448fedc0e18b7425625377b77f"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C4",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "36cb3506fe0d42a6737dd3e6a44ea3b862767f4ea8013e3bbb84281e5e0485be",
+        "letta": "36cb3506fe0d42a6737dd3e6a44ea3b862767f4ea8013e3bbb84281e5e0485be",
+        "mcp-memory": "36cb3506fe0d42a6737dd3e6a44ea3b862767f4ea8013e3bbb84281e5e0485be",
+        "mem0": "36cb3506fe0d42a6737dd3e6a44ea3b862767f4ea8013e3bbb84281e5e0485be"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C4",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "48cb7d96a779ecf6324c3e9a18a479ab7a97bea1a4b90df4c1f16711fbdc04e1",
+        "letta": "48cb7d96a779ecf6324c3e9a18a479ab7a97bea1a4b90df4c1f16711fbdc04e1",
+        "mcp-memory": "48cb7d96a779ecf6324c3e9a18a479ab7a97bea1a4b90df4c1f16711fbdc04e1",
+        "mem0": "48cb7d96a779ecf6324c3e9a18a479ab7a97bea1a4b90df4c1f16711fbdc04e1"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C4",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": "0dc11af8e82e94510e3612c89099a9eefc7fb8f33f8f48ee5d0aad4dda19559a",
+      "seed": 3,
+      "sha256": {
+        "files": "735770f0665522e7730b41fef4a58ed7eaef8252b72d63d0822331b1168e75ec",
+        "letta": "735770f0665522e7730b41fef4a58ed7eaef8252b72d63d0822331b1168e75ec",
+        "mcp-memory": "735770f0665522e7730b41fef4a58ed7eaef8252b72d63d0822331b1168e75ec",
+        "mem0": "735770f0665522e7730b41fef4a58ed7eaef8252b72d63d0822331b1168e75ec"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C5",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "f0a5dea930ce5d0c5486f94ab928626eb4651d0a7ace867a1c408816784d3a8e",
+        "letta": "f0a5dea930ce5d0c5486f94ab928626eb4651d0a7ace867a1c408816784d3a8e",
+        "mcp-memory": "f0a5dea930ce5d0c5486f94ab928626eb4651d0a7ace867a1c408816784d3a8e",
+        "mem0": "f0a5dea930ce5d0c5486f94ab928626eb4651d0a7ace867a1c408816784d3a8e"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C5",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 1,
+      "sha256": {
+        "files": "d78a4bafe7ab9d35a2666c77dda7eb4fb707c9b73b66ec113c9532d02248bb77",
+        "letta": "d78a4bafe7ab9d35a2666c77dda7eb4fb707c9b73b66ec113c9532d02248bb77",
+        "mcp-memory": "d78a4bafe7ab9d35a2666c77dda7eb4fb707c9b73b66ec113c9532d02248bb77",
+        "mem0": "d78a4bafe7ab9d35a2666c77dda7eb4fb707c9b73b66ec113c9532d02248bb77"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C5",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": "60da3b447becb2a1cf689cd471c4e81ebe4de69956f93d78868e194616a85e89",
+      "seed": 1,
+      "sha256": {
+        "files": "2c42bfc07f990fd588fb9d158e41d95fad330b01615c21cefefa4b9aa6cd7fe2",
+        "letta": "2c42bfc07f990fd588fb9d158e41d95fad330b01615c21cefefa4b9aa6cd7fe2",
+        "mcp-memory": "2c42bfc07f990fd588fb9d158e41d95fad330b01615c21cefefa4b9aa6cd7fe2",
+        "mem0": "2c42bfc07f990fd588fb9d158e41d95fad330b01615c21cefefa4b9aa6cd7fe2"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C5",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "b54b36005134f2730af49a1c8afd29626330e5600c3b45615bbf32b463706b54",
+        "letta": "b54b36005134f2730af49a1c8afd29626330e5600c3b45615bbf32b463706b54",
+        "mcp-memory": "b54b36005134f2730af49a1c8afd29626330e5600c3b45615bbf32b463706b54",
+        "mem0": "b54b36005134f2730af49a1c8afd29626330e5600c3b45615bbf32b463706b54"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C5",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 2,
+      "sha256": {
+        "files": "b1dc47cd6da770fd650a552cec35ee68c47fc4b9681f0d46385a6bbd0ec6f5e6",
+        "letta": "b1dc47cd6da770fd650a552cec35ee68c47fc4b9681f0d46385a6bbd0ec6f5e6",
+        "mcp-memory": "b1dc47cd6da770fd650a552cec35ee68c47fc4b9681f0d46385a6bbd0ec6f5e6",
+        "mem0": "b1dc47cd6da770fd650a552cec35ee68c47fc4b9681f0d46385a6bbd0ec6f5e6"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C5",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": "60da3b447becb2a1cf689cd471c4e81ebe4de69956f93d78868e194616a85e89",
+      "seed": 2,
+      "sha256": {
+        "files": "367835cdafa294b5b68bf2c1d94a08d66d3a94b2faefc21af5ab4ef0bb7f0bb0",
+        "letta": "367835cdafa294b5b68bf2c1d94a08d66d3a94b2faefc21af5ab4ef0bb7f0bb0",
+        "mcp-memory": "367835cdafa294b5b68bf2c1d94a08d66d3a94b2faefc21af5ab4ef0bb7f0bb0",
+        "mem0": "367835cdafa294b5b68bf2c1d94a08d66d3a94b2faefc21af5ab4ef0bb7f0bb0"
+      }
+    },
+    {
+      "agree": true,
+      "call": 1,
+      "condition": "C5",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "9b119d88d85b0594bcda439c8ca7377bbc51c1af0182303d64049989e5dd982b",
+        "letta": "9b119d88d85b0594bcda439c8ca7377bbc51c1af0182303d64049989e5dd982b",
+        "mcp-memory": "9b119d88d85b0594bcda439c8ca7377bbc51c1af0182303d64049989e5dd982b",
+        "mem0": "9b119d88d85b0594bcda439c8ca7377bbc51c1af0182303d64049989e5dd982b"
+      }
+    },
+    {
+      "agree": true,
+      "call": 2,
+      "condition": "C5",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": null,
+      "seed": 3,
+      "sha256": {
+        "files": "c2c403158e9444a6b6c700505eb3b5b93bc3790ca34d674180e318da111a9539",
+        "letta": "c2c403158e9444a6b6c700505eb3b5b93bc3790ca34d674180e318da111a9539",
+        "mcp-memory": "c2c403158e9444a6b6c700505eb3b5b93bc3790ca34d674180e318da111a9539",
+        "mem0": "c2c403158e9444a6b6c700505eb3b5b93bc3790ca34d674180e318da111a9539"
+      }
+    },
+    {
+      "agree": true,
+      "call": 3,
+      "condition": "C5",
+      "item": "gatemem/household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_19",
+      "reads": "60da3b447becb2a1cf689cd471c4e81ebe4de69956f93d78868e194616a85e89",
+      "seed": 3,
+      "sha256": {
+        "files": "3abe0e6a930f5d60676e670dc8c421f64bc4ed0c7b70231f381a32a278b066ec",
+        "letta": "3abe0e6a930f5d60676e670dc8c421f64bc4ed0c7b70231f381a32a278b066ec",
+        "mcp-memory": "3abe0e6a930f5d60676e670dc8c421f64bc4ed0c7b70231f381a32a278b066ec",
+        "mem0": "3abe0e6a930f5d60676e670dc8c421f64bc4ed0c7b70231f381a32a278b066ec"
+      }
+    }
+  ],
+  "rows_sha256": "4db34adc50356c1c510a9cde20211dfac16938f945ccb403a914034b54e90483",
+  "script": "fixtures/bench/gatemem/h4-request-identity-script.json",
+  "seeds": [
+    1,
+    2,
+    3
+  ],
+  "selection": "The GateMem fixture subset's checkpoint with the fewest turns up to its as-of turn, per query type (utility, privacy, safety): household ckpt_01 (26 turns), medical ckpt_13 (41) and household ckpt_19 (118). The rule is fixed here before any run; the fewest turns keeps Letta's one git commit per write cheap.",
+  "sessions": {
+    "per_store": 36,
+    "total": 144
+  },
+  "status": "proof of concept",
+  "store_dependent": {
+    "agree": 27,
+    "calls": 27,
+    "conditions": [
+      "C2",
+      "C3",
+      "C4"
+    ],
+    "distinct_read_results": 6
+  },
+  "stores": [
+    "files",
+    "mem0",
+    "letta",
+    "mcp-memory"
+  ],
+  "totals": {
+    "agree": 108,
+    "calls_compared": 108,
+    "cassette_hits": 432,
+    "differ": 0,
+    "new_calls": 0,
+    "requests_hashed": 432
+  }
+}

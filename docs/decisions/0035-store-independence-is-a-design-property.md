@@ -35,6 +35,10 @@ Supersedes: nothing. It narrows H4's design in `docs/research/preregistration.md
 
 ADR 0054, decision 3, sets the evidence tiers every thesis claim carries. Under them the request-identity check, once built (card X23), is a measurement with no model over fixtures, not a proof, which ADR 0054 keeps for a solver over a stated domain or a model checker to a stated bound. The decision stands and keeps the lead's words; its "proves" and "proven" wording, in decision 1 and in the last consequence, is read under ADR 0054 as measured model-free, so the thesis states store independence as a design property whose check is a measurement, not as a proven property. Until the check lands, the claims ledger (`docs/research/claims.md`, claim `h4-stores`) records store independence as not shown, stated as a design property.
 
+## Amendment, 2026-12-01 (card X23)
+
+The request-identity check is built: `research/results/h4-request-identity.json` replays three GateMem fixture checkpoints under C2 to C5, seeds 1 to 3, preset medium, on files, Mem0, Letta and card A6's MCP memory store, and every model request hashes the same on all four. The requests a store could change are those after a read under C2 to C4, which carry what the store lists back; C5's requests never carry the store's read-back, since the plane reads its projection. Each session is driven end to end by a scripted model replayed from cassettes, so under ADR 0054's tiers the check shows store independence on scripted models: the claims ledger's `h4-stores` is shown on scripted models, on the configuration that row names, and it is neither a proof nor a measurement with no model.
+
 ## Sources
 
 - `docs/tasks/lead-decisions.md`, items 20 and 24, and the record of 2026-11-20.

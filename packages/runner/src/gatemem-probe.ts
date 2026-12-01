@@ -168,6 +168,8 @@ export interface ProbeSpec {
   sleep?: Sleep;
   /** The most model calls the session may make (RV-EXP-5); a session that asks for more is excluded. */
   turnLimit?: number;
+  /** Opens the session's store; stores.ts's openStore when unset (card X23's test plants one here). */
+  openStore?: (name: StoreName) => Promise<Adapter>;
 }
 
 /** Where the memory comes from in this prompt: the tools, in every condition but C1. */
@@ -422,7 +424,7 @@ export function probeInputs(
 export async function runProbe(spec: ProbeSpec): Promise<ProbeResult> {
   if (CONDITION_TABLE[spec.condition].memory === "context") return probeOn(spec, undefined);
   if (spec.store === NO_STORE) throw new Error(`condition ${spec.condition} needs a store`);
-  const adapter = await openStore(spec.store);
+  const adapter = await (spec.openStore ?? openStore)(spec.store);
   try {
     return await probeOn(spec, adapter);
   } finally {
