@@ -496,7 +496,7 @@ Recorded by [`docs/log/2026-12-01-l10-measurement-h2-cost-table.md`](../log/2026
 - **Question.** How large can each of the five pilots of ADR 0054 be under the 250-dollar ceiling, which items does each draw, and how wide an interval can each size give?
 - **Status.** cost estimate: dollars and calls estimated from token counts and prices; no model called.
 - **Serves.** no hypothesis; pre-registration section "Models". Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is funded from H1's share by the lead's answer of 2026-12-01 and stays conditional on card H5P. Each pilot's configs are capped at the running total of the planned high estimates in run order; H3 and H5 run live only once their runners count against the cap (`docs/log/2026-12-01-pc3b-measurement-pilot-design-split.md`).
-- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `5d440e60`, sha256 `d7bd8b5b84edbb38ec56a7de52c6bcf150ac915965027dfa0f19df0ee96b0e6d`.
+- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `06ab5d5e`, sha256 `d7bd8b5b84edbb38ec56a7de52c6bcf150ac915965027dfa0f19df0ee96b0e6d`.
 
 | value | reads | key path |
 |---|---|---|
