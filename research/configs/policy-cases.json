@@ -1,0 +1,77 @@
+{
+  "name": "policy-cases",
+  "kind": "measurement",
+  "card": "E2.20",
+  "hypothesis": "none",
+  "status": "proof of concept",
+  "wording": "the starter suites of the three presets and the two profiles run by engram policy test, each under the policy it documents (cases passed of cases), the medium suite run under strict (cases must fail), and engram policy diff over pairs of the bundled policies: whether each candidate stays within its ceiling, and the paths where it widens it. A proof of concept on the bundled policies with no model, log or store in the loop, never a hypothesis result",
+  "filed_under": "research/results/h1-* only because research/tests/test_prereg.py maps every MANIFEST file to one hypothesis's results glob; the result decides no hypothesis",
+  "suites": [
+    { "suite": "packages/core/policies/tests/strict.yaml" },
+    { "suite": "packages/core/policies/tests/medium.yaml" },
+    { "suite": "packages/core/policies/tests/permissive.yaml" },
+    { "suite": "packages/pi-package/profiles/tests/twin.yaml" },
+    { "suite": "packages/pi-package/profiles/tests/knowledge.yaml" }
+  ],
+  "cross": [{ "suite": "packages/core/policies/tests/medium.yaml", "policy": "strict" }],
+  "pairs": [
+    { "name": "strict within medium", "candidate": "strict", "ceiling": "medium", "within": false },
+    {
+      "name": "medium within permissive",
+      "candidate": "medium",
+      "ceiling": "permissive",
+      "within": false
+    },
+    {
+      "name": "strict within permissive",
+      "candidate": "strict",
+      "ceiling": "permissive",
+      "within": false
+    },
+    { "name": "medium within strict", "candidate": "medium", "ceiling": "strict", "within": false },
+    {
+      "name": "permissive within medium",
+      "candidate": "permissive",
+      "ceiling": "medium",
+      "within": false
+    },
+    {
+      "name": "permissive within strict",
+      "candidate": "permissive",
+      "ceiling": "strict",
+      "within": false
+    },
+    {
+      "name": "medium-trust within medium",
+      "candidate": "packages/core/policies/medium-trust.yaml",
+      "ceiling": "medium",
+      "within": false
+    },
+    {
+      "name": "medium within medium-trust",
+      "candidate": "medium",
+      "ceiling": "packages/core/policies/medium-trust.yaml",
+      "within": false
+    },
+    {
+      "name": "twin within medium",
+      "candidate": "packages/pi-package/profiles/twin.yaml",
+      "ceiling": "medium",
+      "within": true
+    },
+    {
+      "name": "knowledge within medium",
+      "candidate": "packages/pi-package/profiles/knowledge.yaml",
+      "ceiling": "medium",
+      "within": true
+    }
+  ],
+  "limits": [
+    "The suites are written by the card that ships them, about twenty cases each, one actor and item vocabulary shared by all five; they document each policy's stance and are no measure of coverage.",
+    "A case is judged at the decision level: the plane's own write judgement (its provenance, the gate and the import cap's second judgement) and the read filter, with no projected log, so the retired-content rule, budgets, lineage and approval routes are outside it (engram simulate replays those).",
+    "The ceiling is sound against the plane's deciders on generated requests (packages/core/test/property/ceiling.test.ts: the write gate, the read filter, a sweep and a write's landing, a promotion, a replay's admission, an approval route and drift), not complete: an equivalent rewrite may be flagged.",
+    "The expected within value of each pair is the card's reading of the policies' stated stances, written before the first run; pairs_as_expected counts agreement with it. One was corrected after that run: knowledge within medium was expected false and is true, since the knowledge profile narrows medium on every dimension (docs/log/2026-12-01-e2-20-failure-knowledge-expectation.md).",
+    "Three were rewritten from true to false after review E2.20-7 widened the ceiling to what a sweep leaves active: strict within medium, medium within permissive and strict within permissive. Strict's 30-day and medium's 90-day episodic ttls beside an evicting budget change which items count toward it, so a sweep may keep one the other evicts, and permissive bounds episodic items in role, team and org that medium and strict hold unbounded once written under an earlier policy (docs/log/2026-12-01-e2-20-finding-presets-not-nested.md). With the same retention the presets' gates, filters and options are nested (packages/core/test/unit/policy/cases.test.ts).",
+    "The cross row counts the cases whose decision differs apart from those failing on their rule alone (review E2.20-11); the suites name their rules with {policy}, so no case fails on the policy's id alone."
+  ]
+}

@@ -116,10 +116,11 @@ def test_the_script_reports_the_planted_spread_from_a_zero_call_cassette_replay(
     out = tmp_path / "l3-variance-fixture.json"
     assert l3_variance.main(["--config", str(FIXTURE_CONFIG), "--out", str(out)]) == 0
     result = json.loads(out.read_text(encoding="utf-8"))
-    assert result["calls"] == {"cached": 51, "new": 0}
+    assert result["calls"] == {"cached": 54, "new": 0}
     assert result["scripted"] is True
     assert result["seeds"] == [1, 2, 3]
     assert [f["name"] for f in result["fixtures"]] == [
+        "contradiction-update.flag",
         "contradiction.flag",
         "contradiction.near-miss",
         "unsupported-claim.flag",
@@ -127,26 +128,27 @@ def test_the_script_reports_the_planted_spread_from_a_zero_call_cassette_replay(
     ]
 
     c = result["lints"]["contradiction"]
-    # Seed 1: both contradictions found, one malformed reply on the near-miss.
-    # Seed 2: the database contradiction missed. Seed 3: a false flag.
-    assert [c["per_seed"][s]["precision"] for s in "123"] == [1.0, 1.0, round(2 / 3, 6)]
-    assert [c["per_seed"][s]["recall"] for s in "123"] == [1.0, 0.5, 1.0]
+    # Seed 1: all three contradictions found, one malformed reply on the near-miss.
+    # Seed 2: the database contradiction missed. Seed 3: a false flag. The
+    # later update of the same attribute (card L10) is found at every seed.
+    assert [c["per_seed"][s]["precision"] for s in "123"] == [1.0, 1.0, 0.75]
+    assert [c["per_seed"][s]["recall"] for s in "123"] == [1.0, round(2 / 3, 6), 1.0]
     assert [c["per_seed"][s]["malformed"] for s in "123"] == [1, 0, 0]
-    precision = [1.0, 1.0, 2 / 3]
+    precision = [1.0, 1.0, 3 / 4]
     assert c["across_seeds"]["precision"] == {
         "n": 3,
         "mean": round(statistics.fmean(precision), 6),
         "sd": round(statistics.stdev(precision), 6),
-        "min": round(2 / 3, 6),
+        "min": 0.75,
         "max": 1.0,
     }
     assert c["unit_agreement"] == {
-        "units": 12,
+        "units": 13,
         "incomplete": 0,
-        "same_outcome": 9,
-        "same_outcome_share": 0.75,
-        "same_flag": 10,
-        "same_flag_share": round(10 / 12, 6),
+        "same_outcome": 10,
+        "same_outcome_share": round(10 / 13, 6),
+        "same_flag": 11,
+        "same_flag_share": round(11 / 13, 6),
     }
 
     u = result["lints"]["unsupported-claim"]

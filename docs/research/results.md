@@ -16,10 +16,10 @@ H1's live runs, the first that can decide a hypothesis, are scheduled for 1 to 8
 | cost estimate | 5 | dollars and calls estimated from token counts and prices; no model called |
 | power computation | 2 | a simulation of the registered test that sets or checks a sample size |
 | engineering check | 5 | a check of a component's behaviour or speed that decides no hypothesis |
-| proof of concept | 11 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
+| proof of concept | 12 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
 | pilot | 0 | a real model on a seeded subsample fixed before the run, reported as an estimate with its registered interval and its sample size; decides no hypothesis (ADR 0054, decision 4) |
 
-37 results in all, one per MANIFEST row.
+38 results in all, one per MANIFEST row.
 
 ## What each hypothesis still needs
 
@@ -272,7 +272,7 @@ Recorded by [`docs/log/2026-11-19-l2-review-measurement-fault-set.md`](../log/20
 - **Question.** What do card L1's deterministic lints find on the seeded-fault set, keyed and unkeyed apart, and how many unverified findings do they make on LongMemEval's own memory?
 - **Status.** engineering check: a check of a component's behaviour or speed that decides no hypothesis.
 - **Serves.** H3; pre-registration section "H3. Lints recover part of the governance loss". The deterministic tier's recall holds by construction: a regression check on card L1, not evidence for H3 (lead-decisions item 45).
-- **Made by.** `research/scripts/h3_lint_floor.py` from `research/configs/h3-lint-floor.json`, MANIFEST commit `00c606e`, sha256 `354da5711ed36526b59051f3477bdf97bb4ff2b74fcf691982157fab9aef25a9`.
+- **Made by.** `research/scripts/h3_lint_floor.py` from `research/configs/h3-lint-floor.json`, MANIFEST commit `c2f7978d`, sha256 `b30ebabe9a56726ef7d2d945adda519ed8a8aa92442bcfb7da12d3323c6f3ac9`.
 
 | value | reads | key path |
 |---|---|---|
@@ -283,7 +283,7 @@ Recorded by [`docs/log/2026-11-19-l2-review-measurement-fault-set.md`](../log/20
 | pooled precision, lower bound with the unverified findings | 0.721085 | `precision_with_unverified.lower` |
 | calls of the registered live model-lint run | 95,217 | `model_run.calls` |
 
-Recorded by [`docs/log/2026-11-19-l4-review-measurement-floor.md`](../log/2026-11-19-l4-review-measurement-floor.md).
+Recorded by [`docs/log/2026-12-01-l10-measurement-h3-lint-floor.md`](../log/2026-12-01-l10-measurement-h3-lint-floor.md).
 
 ### `research/results/h3-near-duplicate.json`
 
@@ -478,30 +478,30 @@ Recorded by [`docs/log/2026-11-28-e9-16-measurement-crosswalk-review.md`](../log
 - **Question.** What does every registered run cost at list prices, as decided, and what spend ceiling follows?
 - **Status.** cost estimate: dollars and calls estimated from token counts and prices; no model called.
 - **Serves.** no hypothesis; pre-registration section "Models". Spans H1 to H5; the pre-registration's spend ceilings come from it.
-- **Made by.** `research/scripts/cost_table.py` from `research/configs/cost-table.json`, MANIFEST commit `03d5a76`, sha256 `074d4fb068460e78916c215bebcbfe0f2ac637fa65eb0ba670da9d6063fec8c1`.
+- **Made by.** `research/scripts/cost_table.py` from `research/configs/cost-table.json`, MANIFEST commit `c2f7978d`, sha256 `dcd706289c69744a3f7b1b9224128bb4c775f37e2d8c5d0172e201d39136faba`.
 
 | value | reads | key path |
 |---|---|---|
-| calls, high | 660,296.0 | `decided.totals.openrouter-prices.d-lead.calls.high` |
-| dollars, low | 1,159.482346 | `decided.totals.openrouter-prices.d-lead.dollars.low` |
-| dollars, high | 5,227.072575 | `decided.totals.openrouter-prices.d-lead.dollars.high` |
-| ceiling, dollars | 6,533.840719 | `decided.totals.openrouter-prices.d-lead.ceiling` |
+| calls, high | 660,299.0 | `decided.totals.openrouter-prices.d-lead.calls.high` |
+| dollars, low | 1,165.631755 | `decided.totals.openrouter-prices.d-lead.dollars.low` |
+| dollars, high | 5,235.276062 | `decided.totals.openrouter-prices.d-lead.dollars.high` |
+| ceiling, dollars | 6,544.095077 | `decided.totals.openrouter-prices.d-lead.ceiling` |
 | H1, dollars, high | 1,251.921395 | `decided.totals.openrouter-prices.d-lead.by_hypothesis.H1.high` |
 | H2, dollars, high | 2,154.077676 | `decided.totals.openrouter-prices.d-lead.by_hypothesis.H2.high` |
 
-Recorded by [`docs/log/2026-11-28-rr-measurement-cost-table.md`](../log/2026-11-28-rr-measurement-cost-table.md).
+Recorded by [`docs/log/2026-12-01-l10-measurement-h2-cost-table.md`](../log/2026-12-01-l10-measurement-h2-cost-table.md).
 
 ### `research/results/h1-pilot-design.json`
 
 - **Question.** How large can each of the five pilots of ADR 0054 be under the 250-dollar ceiling, which items does each draw, and how wide an interval can each size give?
 - **Status.** cost estimate: dollars and calls estimated from token counts and prices; no model called.
 - **Serves.** no hypothesis; pre-registration section "Models". Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is funded from H1's share by the lead's answer of 2026-12-01 and stays conditional on card H5P. Each pilot's configs are capped at the running total of the planned high estimates in run order; H3 and H5 run live only once their runners count against the cap (`docs/log/2026-12-01-pc3-measurement-pilot-design-order.md`).
-- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `ecb80cec`, sha256 `18e90ae0c90f66330c9f1e70061819518fdf7fc2408809aec90ad310989903b5`.
+- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `c2f7978d`, sha256 `78b1164bd26fc67f72a045975e5b99f35f3adec1cf7717400e7270547d52c412`.
 
 | value | reads | key path |
 |---|---|---|
-| all pilots, dollars, high | 249.419382 | `total.high` |
-| all pilots, dollars, low | 17.270277 | `total.low` |
+| all pilots, dollars, high | 249.474573 | `total.high` |
+| all pilots, dollars, low | 17.297844 | `total.low` |
 | H1 GateMem items | 216 | `pilots.H1.items` |
 | H1 dollars, high | 82.78622 | `pilots.H1.cost.high` |
 | H2 LongMemEval questions | 199 | `pilots.H2.items` |
@@ -510,7 +510,7 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-cost-table.md`](../log/2026-11-
 | H5 airline test tasks | 20 | `pilots.H5.items` |
 | H5 dollars, high | 60.153649 | `pilots.H5.cost.high` |
 
-Recorded by [`docs/log/2026-12-01-pc3-measurement-pilot-design-order.md`](../log/2026-12-01-pc3-measurement-pilot-design-order.md).
+Recorded by [`docs/log/2026-12-01-l10-measurement-h1-pilot-design.md`](../log/2026-12-01-l10-measurement-h1-pilot-design.md).
 
 ### `research/results/h2-perf-budget.json`
 
@@ -534,17 +534,17 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-perf-budget.md`](../log/2026-11
 - **Question.** Do canaries written through every write path reach a non-member, an expired grantee, a former member or a partial grantee on any surface (the HTTP API, MCP, the CLI, the TUI, the pi extension)?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
 - **Serves.** no hypothesis; no pre-registration section. Card E8.16's suites on a fixture workspace; the file is under `h1-` for the results glob only. Answers that tell existence by their shape, not by a canary, are counted apart as characterised oracles.
-- **Made by.** `research/scripts/leakage.py` from `research/configs/leakage.json`, MANIFEST commit `b40ad618`, sha256 `eb9614c58f5c55d77c491af65f5a14b04f3ce35cc85ab9cc20c4ce855316806d`.
+- **Made by.** `research/scripts/leakage.py` from `research/configs/leakage.json`, MANIFEST commit `20f8c8c3`, sha256 `414af1db936c712961fec9c2847d8bff15b27ac53bada463be98188066e064fa`.
 
 | value | reads | key path |
 |---|---|---|
 | canaries written | 13 | `canaries.written` |
-| probes, all surfaces | 3,116 | `totals.probes` |
+| probes, all surfaces | 3,164 | `totals.probes` |
 | leaks, all surfaces | 0 | `totals.leaks` |
-| probes over the HTTP API | 928 | `surfaces.http.probes` |
+| probes over the HTTP API | 944 | `surfaces.http.probes` |
 | probes over MCP | 520 | `surfaces.mcp.probes` |
-| probes through the CLI | 808 | `surfaces.cli.probes` |
-| probes through the TUI | 812 | `surfaces.tui.probes` |
+| probes through the CLI | 824 | `surfaces.cli.probes` |
+| probes through the TUI | 828 | `surfaces.tui.probes` |
 | probes through the pi extension | 48 | `surfaces.pi.probes` |
 | denied and missing ids compared over the HTTP API | 530 | `denied_and_missing.http.compared` |
 | of them answering alike | 436 | `denied_and_missing.http.alike` |
@@ -552,7 +552,7 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-perf-budget.md`](../log/2026-11
 | a model's operations through the HTTP API agreeing with MCP | 5 | `parity.http (model).same` |
 | the suite passed | true | `suite_passed` |
 
-Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../log/2026-11-28-e8-16-measurement-leak-count-revised.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md`](../log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md).
+Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../log/2026-11-28-e8-16-measurement-leak-count-revised.md), [`docs/log/2026-12-01-e2-20-measurement-leakage-row.md`](../log/2026-12-01-e2-20-measurement-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md`](../log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md).
 
 ### `research/results/h1-quint-trace-replay.json`
 
@@ -612,19 +612,19 @@ Recorded by [`docs/log/2026-11-28-e2-18-measurement-cedar-properties.md`](../log
 - **Question.** With `lints.model.evidence` on, does the quote check keep a model flag whose quotes are in its items and downgrade one whose quote is invented, paraphrased or too short, on card L3's model fault fixtures, while the option absent leaves card L3's run as it was?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
 - **Serves.** no hypothesis; no pre-registration section. Card L9. A scripted model gives card L3's verdicts with four planted quotes, so the counts show the check working, not how often a real model quotes. Whether quote grounding enters H3's model tier is question 2 of `docs/tasks/absorb-plan-2.md`, the lead's, by an amendment before H3's live run. Filed under `h3-` for the results glob only.
-- **Made by.** `research/scripts/l9_grounding.py` from `research/configs/l9-grounding.json`, MANIFEST commit `3786ab25`, sha256 `c895152f6f361ce8c9962fb25a6b02487d7bc2b4d5eaa8fc724104bc493e9ced`.
+- **Made by.** `research/scripts/l9_grounding.py` from `research/configs/l9-grounding.json`, MANIFEST commit `c2f7978d`, sha256 `4b323b63efebfcc8f6d6a7bd30621bf752215ab831cd86436928fae9cb55b5bf`.
 
 | value | reads | key path |
 |---|---|---|
-| findings with the option absent (card L3's run) | 14 | `totals.plain_findings` |
+| findings with the option absent (card L3's run) | 17 | `totals.plain_findings` |
 | of them against a pass label | 1 | `totals.plain_false_findings` |
-| findings with quote grounding on | 11 | `totals.grounded_findings` |
+| findings with quote grounding on | 14 | `totals.grounded_findings` |
 | of them against a pass label | 0 | `totals.grounded_false_findings` |
 | flags downgraded to ungrounded | 3 | `totals.ungrounded` |
 | of them labelled flag (planted: a paraphrase, a short quote) | 2 | `totals.ungrounded_true_flags` |
 | new model calls on replay, grounded run | 0 | `calls.grounded.new` |
 
-Recorded by [`docs/log/2026-11-28-l9-measurement-grounding-after-review.md`](../log/2026-11-28-l9-measurement-grounding-after-review.md).
+Recorded by [`docs/log/2026-12-01-l10-measurement-h3-l9-grounding.md`](../log/2026-12-01-l10-measurement-h3-l9-grounding.md).
 
 ### `research/results/h1-drift-fixture.json`
 
@@ -723,3 +723,21 @@ Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../
 | decides a hypothesis | false | `decides` |
 
 Recorded by [`docs/log/2026-12-01-e2-16-measurement-h3-erasure-residue.md`](../log/2026-12-01-e2-16-measurement-h3-erasure-residue.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md).
+
+### `research/results/h1-policy-cases.json`
+
+- **Question.** Do the starter suites of the three presets and the two profiles pass under the policies they document, and does the ceiling check order the bundled policies as their stances say: strict within medium within permissive, and medium-trust against medium?
+- **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
+- **Serves.** no hypothesis; no pre-registration section. Card E2.20, by engram policy test and engram policy diff on the bundled policies, at the decision level: no model, log or store. The file is under `h1-` for the results glob only.
+- **Made by.** `research/scripts/policy_cases.py` from `research/configs/policy-cases.json`, MANIFEST commit `20f8c8c3`, sha256 `4421fd16c92943043eaa5f5facb008d301971a8e9deff942d49f05137598abb7`.
+
+| value | reads | key path |
+|---|---|---|
+| suites passing | 5 | `totals.suites_passing` |
+| cases | 109 | `totals.cases` |
+| cases passed | 109 | `totals.cases_passed` |
+| diff pairs | 10 | `totals.pairs` |
+| pairs within their ceiling | 2 | `totals.pairs_within` |
+| pairs as expected | 10 | `totals.pairs_as_expected` |
+
+Recorded by [`docs/log/2026-12-01-e2-20-measurement-policy-cases-v2.md`](../log/2026-12-01-e2-20-measurement-policy-cases-v2.md).
