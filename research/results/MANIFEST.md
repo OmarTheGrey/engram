@@ -38,5 +38,5 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h1-audit-report.json | research/configs/audit-report.json | research/scripts/audit_report.py | aeb88f23 | d503840658800b3cd4318fe4f660df3fe49ae89c5f3bec16f07a2b4714840c5e | none |
 | research/results/h1-consent-gate.json | research/configs/consent-gate.json | research/scripts/consent_gate.py | 3120749a | 3b0a06f43051c2594424e348d503a8764b8ec31d2023e70c6e87b5896d48ec14 | none |
 | research/results/h3-erasure-residue.json | research/configs/h3-erasure-residue.json | research/scripts/h3_erasure_residue.py | f9d6fd6e | aa620ac740539e60a129cb7d6a29b19d054a040fc85f9329ddb91f97fb54890b | none |
-| research/results/h1-pilot-design.json | research/configs/pilot-design.json | research/scripts/pilot_design.py | 8ec4acb4 | bcb8ed91a6d851ff6ac7d1683f3204d866f5125c3e5c4d544822fed1c54e38ff | none |
+| research/results/h1-pilot-design.json | research/configs/pilot-design.json | research/scripts/pilot_design.py | d2cfa8d8 | 650c07b8f1f7b7f136b771f52d3c4044ae23040c0f26e0db8fa1f067978155e5 | none |
 | research/results/h1-policy-cases.json | research/configs/policy-cases.json | research/scripts/policy_cases.py | 20f8c8c3 | 4421fd16c92943043eaa5f5facb008d301971a8e9deff942d49f05137598abb7 | none |
