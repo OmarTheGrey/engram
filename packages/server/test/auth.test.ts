@@ -453,9 +453,10 @@ describe("the inspector's credential (card E8.8)", () => {
     const s = await server();
     const dana = await s.call("/api/v1/viewer", { token: s.keys.dana });
     expect(dana.status).toBe(200);
-    expect(((await dana.json()) as { viewer: unknown }).viewer).toEqual(DANA);
+    // credential: true says the viewer is the key's actor, its source the one every call is stamped with.
+    expect(await dana.json()).toEqual({ viewer: DANA, credential: true });
     const agent = await s.call("/api/v1/viewer", { token: s.keys.agent });
-    expect(((await agent.json()) as { viewer: unknown }).viewer).toEqual(AGENT);
+    expect(await agent.json()).toEqual({ viewer: AGENT, credential: true });
     expect((await s.call("/api/v1/viewer")).status).toBe(401);
   });
 

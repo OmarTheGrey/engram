@@ -369,7 +369,13 @@ export const SupersedeResponse = z.strictObject({
   stopped: z.strictObject({ item_id: z.string(), event: MemoryEvent }).nullable(),
 });
 
-export const ViewerResponse = z.strictObject({ viewer: Actor.nullable() });
+export const ViewerResponse = z.strictObject({
+  viewer: Actor.nullable(),
+  credential: z.boolean().meta({
+    description:
+      "True when the viewer is the actor the request's credential names (ADR 0042): its source is the one the server stamps on every call the credential makes, whatever a body sends. False in process and under --insecure-loopback, where the viewer is the one `engram serve --as` named, or null (card E8.8).",
+  }),
+});
 
 export const HealthResponse = z.strictObject({
   status: z.literal("ok"),

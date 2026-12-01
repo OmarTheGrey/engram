@@ -398,7 +398,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** The viewer the inspector acts as: on a server with credentials the actor the request's credential names (card E8.8), else the one `engram serve --as` named, or null. */
+        /** The viewer the inspector acts as: on a server with credentials the actor the request's credential names, with `credential` true (card E8.8; `engram mcp --server` checks its source), else the one `engram serve --as` named, or null. */
         get: operations["viewer"];
         put?: never;
         post?: never;
@@ -1315,6 +1315,8 @@ export interface components {
         };
         ViewerResponse: {
             viewer: components["schemas"]["Actor"] | null;
+            /** @description True when the viewer is the actor the request's credential names (ADR 0042): its source is the one the server stamps on every call the credential makes, whatever a body sends. False in process and under --insecure-loopback, where the viewer is the one `engram serve --as` named, or null (card E8.8). */
+            credential: boolean;
         };
         HealthResponse: {
             /** @constant */

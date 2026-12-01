@@ -472,11 +472,12 @@ export const ROUTES: readonly Route[] = [
     method: "get",
     path: "/viewer",
     summary:
-      "The viewer the inspector acts as: on a server with credentials the actor the request's credential names (card E8.8), else the one `engram serve --as` named, or null.",
+      "The viewer the inspector acts as: on a server with credentials the actor the request's credential names, with `credential` true (card E8.8; `engram mcp --server` checks its source), else the one `engram serve --as` named, or null.",
     response: C.ViewerResponse,
     errors: [],
     handler: async ({ workspace, credentialActor }) => ({
       viewer: credentialActor ?? workspace.viewer,
+      credential: credentialActor !== undefined,
     }),
   }),
   route({
