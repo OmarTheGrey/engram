@@ -183,6 +183,22 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
       },
     },
   ],
+  // Card E2.20: neither reads the log or the store; a suite whose actor is the
+  // reader, and a diff of a preset against the workspace's policy.
+  policyTest: ({ actor }) => [
+    {
+      body: {
+        suite: {
+          suite: "probe",
+          at: NOW,
+          actors: { a: { id: actor.id, level: actor.level, memberships: actor.memberships } },
+          items: { x: { scope: actor.memberships[0] as string, content: "probe" } },
+          cases: [{ name: "probe", read: { as: "a", item: "x" }, expect: { decision: "allow" } }],
+        },
+      },
+    },
+  ],
+  policyDiff: () => [{ body: { candidate: loadPreset("permissive") } }],
   supersede: ({ actor }) =>
     byId((id) => ({ body: { actor, item_id: id, accept: [] }, asks: [id] })),
   bypass: ({ actor }) => [

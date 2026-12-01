@@ -21,7 +21,9 @@ import {
   itemById,
   type MemoryItem,
   planSupersession,
+  policyDiff,
   readCounts,
+  runCaseSuite,
   servedImport,
   syncBeforeRead,
   visibleEvents,
@@ -382,6 +384,33 @@ export const ROUTES: readonly Route[] = [
     response: C.PolicyResponse,
     errors: [],
     handler: async ({ workspace }) => ({ policy: workspace.policy, label: policyLabel(workspace) }),
+  }),
+  // Card E2.20: policy as code, at the decision level. Neither reads the log
+  // or the store: the cases run on the write gate and the read filter alone,
+  // and the diff compares two policy documents.
+  route<z.infer<typeof C.PolicyTestRequest>>({
+    id: "policyTest",
+    method: "post",
+    path: "/policy/test",
+    summary:
+      "Run a suite of policy cases (actor, item, time, expected decision and rule) against the workspace's policy or a candidate, each failure explained; no log or store is read (card E2.20).",
+    request: C.PolicyTestRequest,
+    response: C.CaseReport,
+    errors: [400],
+    handler: async ({ workspace, body }) =>
+      runCaseSuite(body.policy ?? workspace.policy, body.suite),
+  }),
+  route<z.infer<typeof C.PolicyDiffRequest>>({
+    id: "policyDiff",
+    method: "post",
+    path: "/policy/diff",
+    summary:
+      "The structural diff of a candidate policy against the workspace's, and where it widens a ceiling (the workspace's policy unless one is given); within is false on any widening (card E2.20).",
+    request: C.PolicyDiffRequest,
+    response: C.PolicyDiff,
+    errors: [],
+    handler: async ({ workspace, body }) =>
+      policyDiff(workspace.policy, body.candidate, body.ceiling ?? workspace.policy),
   }),
   route<z.infer<typeof C.LintRequest>>({
     id: "lint",
