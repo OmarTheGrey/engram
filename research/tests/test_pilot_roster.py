@@ -65,9 +65,7 @@ SEEDED_SHORT = {"free_models_passing_seeded": 1}
 
 def test_every_listing_file_matches_its_hash_and_every_file_is_named() -> None:
     listing = CONFIG["listing"]
-    named = [listing["models"]["response"]] + [
-        e["response"] for e in listing["endpoints"].values()
-    ]
+    named = [listing["models"]["response"]] + [e["response"] for e in listing["endpoints"].values()]
     for path in named:
         assert path.startswith(listing["dir"] + "/")
     assert sha256_file(REPO / listing["models"]["response"]) == listing["models"]["response_sha256"]
@@ -130,7 +128,9 @@ def test_an_endpoint_that_does_not_honour_seed_is_refused() -> None:
 
 
 def test_an_unseeded_free_entry_needs_fewer_than_two_seeded_and_its_label() -> None:
-    ok = entry(free=True, seed=False, label="unseeded", pooled=False, ratio=None, ratio_reason="free")
+    ok = entry(
+        free=True, seed=False, label="unseeded", pooled=False, ratio=None, ratio_reason="free"
+    )
     pr.check_entry(ok, SEEDED_SHORT)
     with pytest.raises(ValueError, match="unseeded"):
         pr.check_entry({**ok, "label": "seeded"}, SEEDED_SHORT)
@@ -206,7 +206,11 @@ def test_muse_spark_is_on_the_roster_exactly_when_it_is_listed_with_a_seeded_end
 def test_at_most_keep_free_models_in_the_rule_order() -> None:
     free = [e for e in CONFIG["roster"] if e["free"]]
     assert len(free) <= CONFIG["rule"]["free"]["keep"]
-    keys = [(e["price"]["input"] + e["price"]["output"], -e["context_length"], e["model"]) for e in free if e["seed"]]
+    keys = [
+        (e["price"]["input"] + e["price"]["output"], -e["context_length"], e["model"])
+        for e in free
+        if e["seed"]
+    ]
     assert keys == sorted(keys)
     for e in free:
         assert e["price"]["input"] == 0 and e["price"]["output"] == 0
@@ -230,7 +234,9 @@ def test_each_paid_ratio_is_the_endpoint_price_over_pi_ais_catalogue() -> None:
 # -- the free rule on a synthetic listing ----------------------------------
 
 
-def synthetic(seeded: list[str], unseeded: list[str]) -> tuple[list[Any], dict[str, Any], dict[str, Any]]:
+def synthetic(
+    seeded: list[str], unseeded: list[str]
+) -> tuple[list[Any], dict[str, Any], dict[str, Any]]:
     """A model list, endpoint lists and a catalogue of free models, each 1M or 262k context."""
     models: list[Any] = []
     endpoints: dict[str, Any] = {}
@@ -275,7 +281,9 @@ def synthetic(seeded: list[str], unseeded: list[str]) -> tuple[list[Any], dict[s
 
 
 def test_the_free_rule_keeps_three_by_context_then_id() -> None:
-    models, endpoints, catalogue = synthetic(["a/m1:free", "a/m2:free", "a/m3:free", "a/m4:free"], [])
+    models, endpoints, catalogue = synthetic(
+        ["a/m1:free", "a/m2:free", "a/m3:free", "a/m4:free"], []
+    )
     out = pr.select_free(CONFIG["rule"], models, endpoints, catalogue, R6, "2026-12-01")
     assert [e["model"] for e in out["roster"]] == [
         "openrouter/a/m1:free",
