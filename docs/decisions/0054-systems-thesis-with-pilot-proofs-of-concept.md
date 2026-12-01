@@ -50,3 +50,14 @@ Amendment of 2026-12-01 (card PC1): the lead answered the questions this ADR lef
 - `docs/research/preregistration.md`, `docs/research/results.md`, `research/results/h2-cost-table.json`, `research/results/h4-power.json`
 - `docs/decisions/0016-statistics.md`, `docs/decisions/0017-cached-metered-seeded-model-calls.md`, `docs/decisions/0023-preregistration-in-repo.md`, `docs/decisions/0036-cassettes-beyond-the-repository.md`
 - `docs/tasks/poc-plan.md`
+
+## Amendment (2026-12-01, card ADRC): earlier records that describe the confirmatory design
+
+Decision 1 (the lead's answer) runs no confirmatory test, and the four records below were written for the full-size programme. Where one of them and this ADR differ on what the pilots do, this ADR and the pre-registration's pilot paragraphs hold; the earlier text stands as the design of the confirmatory study the thesis does not execute (decision 2).
+
+1. ADR 0008, items 47 and 58. "H3's live model-lint run covers all 500 questions", and the rule that a standard deviation above 0.05 in card L3's pilot makes the deterministic tier H3's primary test, describe the confirmatory H3. H3's pilot (card PC8) lints a seeded draw of card L2's fault set at seed 1 and, by decision 4, has no primary test.
+2. ADR 0015, item 7. "Two live checks run before the tag" no longer holds: the tag comes before the first live call (the lead's answer 2 of 2026-12-01) and the first live run is on 15 December 2026 (decision 8), so the smoke run and B1 run after the tag as the first steps of H1's pilot, judged by `openai/gpt-6.1-terra` (the lead's answer of 2026-12-01, "Both on terra"; the pre-registration's pre-tag condition 4).
+3. ADR 0016. "Three hosted models from three providers through pi-ai, three seeds each", and item 3's per-run ceiling of 1.25 times a run's high estimate, are the confirmatory design's. The pilots use decision 5's models, the seeds each pilot paragraph of the pre-registration names, and decision 6's cumulative caps, enforced by card X22, in place of per-run ceilings.
+4. ADR 0017. Item 13 ("LongMemEval's judge is ... `openrouter/openai/gpt-4o-2024-08-06`; this ADR holds without an exception") is the confirmatory design's; the pilots' judges are `openai/gpt-6.1-terra` (the lead's answer 5 of 2026-12-01). The review cards' row RV6, each model pinned "to its maker's own OpenRouter endpoint where OpenRouter lists one", is narrowed for every run by the lead's answer of 2026-11-26, "Seed first": the maker's own endpoint only if it honours `seed`, otherwise the cheapest endpoint that does, as the pre-registration's Models section states. This ADR's "It keeps ADR 0017" means its cache key, its metering and its seeding.
+
+Recorded by card ADRC (`docs/decisions/consistency.md`, pairs N6, X3, X6 and X8); each item is decided by the answer it cites, and nothing new is decided.

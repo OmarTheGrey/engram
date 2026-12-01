@@ -1,0 +1,406 @@
+# Consistency of the decision records
+
+Card ADRC, 2026-12-01, on main after #202, brought up to date with #203 (card E9.13) when main was merged. The lead's instruction of 2026-11-28 allowed new ADRs as needed, "none contradicting another" (`docs/tasks/lead-decisions.md`, "The lead's answers, 2026-11-28"). This file checks that the 54 ADRs, with every amendment they carry, agree with each other and with the code after the second absorb plan, ADR 0054 and the merges of 2026-12-01.
+
+## How it was read
+
+Every ADR file 0001 to 0054 was read in full, amendments included, in six subject clusters, with `docs/architecture.md`, AGENTS.md, `docs/tasks/lead-decisions.md`, `docs/research/preregistration.md` and `docs/tasks/poc-plan.md` where they bear on a decision. Every contradiction below, and every code finding, was then checked again against the passages and the code it cites. No test was run: each code check is by reading, with the file named.
+
+Verdicts:
+
+- **agree**: the two say compatible things.
+- **refine**: one narrows, extends or supersedes part of the other, and the later one says so, or the narrowing is plain and harmless. "stated" means the later record names the earlier one; "plain" means it does not, and nothing is lost by that.
+- **contradict**: read literally, both cannot hold, and neither said which wins. A later record that overrides an earlier sentence without naming it is a contradiction (an unstated supersession).
+
+What needs the lead: a resolution that would change what a decision the lead made means, where no answer of the lead and no item decided under the lead's delegation already settled it. Where an answer or a delegated item had settled the matter and only the pointer was missing, card ADRC wrote a dated amendment in the later record that names the earlier one and says which holds, citing what settled it; no accepted decision's text was edited. Each such amendment ends "Recorded by card ADRC" and has one `decision` entry under `docs/log/2026-12-01-adrc-decision-*.md`.
+
+## Summary
+
+| | count |
+|---|---|
+| pairs checked | 134 |
+| agree | 56 |
+| refine | 57 (stated 49, plain 8) |
+| contradict | 21 |
+| contradictions resolved by an amendment | 20, by 17 amendments in 12 ADR files |
+| contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
+| code findings, each with a backlog row | 17 |
+| questions for the lead | 4, all answered on 2026-12-01 (section "Questions for the lead") |
+
+## The matrix
+
+### G. Grants and consent
+
+| pair | ADRs | subject | verdict | sources |
+|---|---|---|---|---|
+| G1 | 0006, 0021 | a person scope is read only by membership and the matrix, or a live grant | agree | 0006 decision; 0021 decision |
+| G2 | 0006, 0026 | grants never authorise a write | agree | 0006 D4; 0026 P5-15 |
+| G3 | 0006, 0034 | only the owner moves an item or changes its grants | refine, stated | 0006 amendment of card RV7; 0034 decision 6 |
+| G4 | 0021, 0034 | the operation behind a consent grant | refine, stated | 0034 Supersedes line |
+| G5 | 0026, 0034 | does a promotion's new version keep its grants | **contradict** | 0026 amendment of card E2.5, "keeps ... grants"; 0034 decision 6 and item 35, a non-owner's promotion carries none. Resolved: AM1 |
+| G6 | 0021, 0004 | `external` content carries no grants | refine, stated by 0004 | 0004 schema version 1 amendment; 0021 D4 |
+| G7 | 0030, 0034 | the one-year cap against GateMem's open-ended grants | refine, stated by 0034 | 0034 amendment of card E2.21 (cap kept out of the presets) |
+| G8 | 0034, 0040 | the owner acting as user is exempt | agree | 0034 decision 6; 0040 decision 3 |
+| G9 | 0034, 0042 | the HTTP actor is self-asserted "until authentication exists" | refine, plain (the condition is met) | 0034 decision 8; 0042 decision 4 |
+| G10 | 0034, 0047 | what a by-id read shows of grants | agree | `disclosedItem` in `packages/core/src/plane/read.ts` |
+| G11 | 0034, 0049 | a guard-held item with live grants needs an independent reviewer | agree | 0049 decision 5 (E99-2) |
+| G12 | 0034, 0053 | a grant change bumps the version, so it closes an open request | agree | 0053 decision 3; `packages/core/src/plane/approvals.ts` |
+| G13 | 0021, 0052 | consent is the person's, in the person's own profile | agree | 0052 decision 1 |
+| G14 | 0040, 0052 | the owner exemption reaches the downgrade rule only | agree | 0040 decision 3; 0052 decision 3 |
+| G15 | 0049, 0039 and 0004 | can a screen-held item carry grants | **contradict** | 0049 decision 5, "carries no grants"; 0039 decision 5 (the screen reads `tool` and `document`); 0004 D4 (only model, compaction and external carry none). Resolved: AM16; code finding F1 |
+| G16 | 0010, 0034 | a handover keeps grants; erasure deletes them | agree | 0010 amendment of card E9.7; 0034 Offboarding and adoption |
+
+### R. Reads and what a read reveals
+
+| pair | ADRs | subject | verdict | sources |
+|---|---|---|---|---|
+| R1 | 0009, 0047 | a by-id read reveals no more than a read | refine, stated | 0047 Supersedes line; 0009 amendment pointer |
+| R2 | 0009, 0027 | another actor's explain answers as an unknown id (404) | agree | both amendments of card RD2, 2026-12-01, name each other (both accepted 2026-12-01 (question 1)) |
+| R3 | 0047, 0042 | the source of a framework kit's writes on a credentialed server | **contradict** | 0047 decision 6, "sets its source to `model`, whatever it said"; 0042 decision 4, "a source sent in the request is ignored. The actor the plane sees carries the mapping's `source`". Both are the lead's own answers of 2026-11-25. Resolved by the lead's answer of 2026-12-01, "Kit refuses non-model keys": amendments to ADRs 0047 and 0042; code finding F2, card KITSRC |
+| R4 | 0047, 0034 | lineage ids shown only where the by-id rule would let the actor ask | refine, plain | card RD1's rule is in `docs/log/2026-11-25-rd1-decision-lineage-dropped-by-id-rule.md` and `packages/core/src/visible.ts`, in no ADR text |
+| R5 | 0005, 0026 | a promotion retires the superseded source | refine, stated by 0026 | 0026 cites 0005 D1 |
+| R6 | 0005, 0025 | ttl never touches `valid_to` | agree | 0025 decision |
+| R7 | 0005, 0027 | the access clock is the server's and never before the log's head | agree | both amendments of card RV5; item 19 |
+
+### E. Erasure and offboarding
+
+| pair | ADRs | subject | verdict | sources |
+|---|---|---|---|---|
+| E1 | 0010, 0021 | offboarding, deferred by 0021, built by card E9.7 | refine, stated | 0021 amendment of cards E9.2 and E9.7 points to 0010 |
+| E2 | 0010, 0051 | shredding adds to redaction, replaces nothing | refine, stated by 0051 | 0051 Supersedes line |
+| E3 | 0038, 0051 | erasure by key destruction, "a separate later decision" | refine, stated by 0051 | 0038 decision 9; 0051 builds on 0038 |
+| E4 | 0021, 0051 | role scopes hold no data key | agree | 0051 decision 1 |
+| E5 | 0010, 0007 | which rule names a refused write under an erased id | **contradict** | 0010 sub-bullet of card RD2, `engram/write/erased` "only to a member"; 0007 amendment of card RD2, "Unchanged: the refusals decided again under the lock at the commit ... keep `engram/write/erased`". Resolved: AM5 |
+| E6 | 0039, 0051 | the digest key is wrapped under 0051's provider | refine, stated by 0039 | 0039 amendment of 2026-12-01 |
+| E7 | 0043, 0051 | a span that left the machine cannot be erased | agree | 0043 Consequences |
+| E8 | 0010, 0038 | "the one rewrite of the append-only log" against migrations that rewrote bodies | **contradict** (literal) | 0010 amendment of card E9.7; 0038 decision 6; 0025 schema version 1 amendment. Resolved: AM7 |
+| E9 | 0010, 0040 | eviction and erasure under trust floors | agree | 0040 decision 2 |
+
+### L. The log and its chain
+
+| pair | ADRs | subject | verdict | sources |
+|---|---|---|---|---|
+| L1 | 0003, 0024 | the Db contract and the Postgres swap | refine, stated both ways | 0003 card E1.1 amendment; 0024 Supersedes line |
+| L2 | 0003, 0038 | a chain beside the append-only log | refine, stated both ways | 0003 amendment of 2026-11-21; 0038 Supersedes line |
+| L3 | 0003, 0053 | the approval queue is a projection | agree | 0053 decision 1 |
+| L4 | 0003, 0051 | `data_keys` is a side table, not a projection | agree | 0051 decision 1 |
+| L5 | 0024, 0007 | are writers on one SQLite file serialised | **contradict** | 0024 last paragraph, "on one SQLite file it still is not, and ADR 0007 keeps saying so"; 0007 amendment of card E2.6 (lock across handles). Resolved: AM6; card E2.6's amendment accepted 2026-12-01 (question 1) |
+| L6 | 0038, 0042 | chain version 2 digests attestations | refine, stated by 0038 | 0038 amendment of card E1.9 (accepted 2026-12-01 (question 1)) |
+| L7 | 0024, 0038 | the chain on both backends | agree | 0038 decision 1 |
+| L8 | 0024, 0051 | one migration list for both backends | agree | 0051 Supersedes line |
+
+### T. Retention
+
+| pair | ADRs | subject | verdict | sources |
+|---|---|---|---|---|
+| T1 | 0010, 0025 | the mechanism of "retention never deletes" | refine, stated both ways | 0010 card E2.4 amendment; 0025 Supersedes line |
+| T2 | 0025, 0040 | the eviction order under a trust floor | refine, stated both ways | 0040 Supersedes line; 0025 item 51 note |
+| T3 | 0010, 0053 | a refused request retires its candidate | agree | 0053 decision 5 |
+| T4 | 0010, 0050 | a drift-retired procedure is kept | agree | 0050 decision 2 |
+| T5 | 0018, 0025 | the merging form for retired content | agree | 0018 P5-12 |
+| T6 | 0025, 0032 | the simulator's utility proxy | agree | 0032 cites 0025 |
+
+### P. Provenance and trust
+
+| pair | ADRs | subject | verdict | sources |
+|---|---|---|---|---|
+| P1 | 0004, 0026 | model content cannot leave the person scope | refine, stated by 0026 | 0026 "narrows ADR 0004" |
+| P2 | 0004, 0040 | the floor for an unattested write | refine, stated both ways | 0040 Supersedes line; 0004 item 51 |
+| P3 | 0040, 0042 | the floor's HTTP limit closed by verified actors | refine, stated by 0042 | 0042 Supersedes line ("completes ADR 0040's floor") |
+| P4 | 0026, 0040 | one trust order, `external` last | agree | `TRUST_ORDER` in `packages/core/src/policy/promotion.ts` |
+| P5 | 0029, 0004 | each MEM-INV-Bench channel maps to a kind | agree | 0029 amendments |
+| P6 | 0004, 0047 | the kit's source follows D4 | agree | 0047 decision 6 cites D4 |
+
+### W. The write gate and content guards
+
+| pair | ADRs | subject | verdict | sources |
+|---|---|---|---|---|
+| W1 | 0007, 0039 | a stage that looks at content | refine, stated both ways | 0039 Supersedes line; 0007 item 50 |
+| W2 | 0007, 0040 | floors in the gate's order | refine, stated | 0007 item 51 |
+| W3 | 0039, 0053 | a held write opens a request | agree | 0053 decision 2 |
+| W4 | 0007, 0047 | an id out of reach answers as unknown | agree | 0007 amendment of card RD2; 0047 decision 1 |
+| W5 | 0039, 0049 | who releases a guard's hold | refine, stated by 0049 | 0049 decision 5 |
+
+### M. Promotion and review
+
+| pair | ADRs | subject | verdict | sources |
+|---|---|---|---|---|
+| M1 | 0011, 0026 | the promotion mechanism | refine, stated | 0026 Supersedes line |
+| M2 | 0026, 0049 | the owner as reviewer in a person scope | refine, stated both ways | 0049 Supersedes line; 0026 pointer |
+| M3 | 0026, 0046 | the validation record as a Plane argument | refine, stated by 0046 | 0046 Supersedes line |
+| M4 | 0049, 0053 | the `owner` route | refine, stated by 0053 | 0053 decision 7 |
+| M5 | 0042, 0049 | an agent's key never accepts | agree | 0049 decision 3; 0042 decision 4 |
+| M6 | 0049 and 0026, 0053 | the owner's own release of a procedure's hold | **contradict** (unstated widening) | 0049 decision 2, "A procedural candidate is not either"; 0026 pointer, "for one place only"; 0053 decision 7, "card D5's own release of a procedure". Resolved: AM4 |
+| M7 | 0040, 0049 | floors still apply after acceptance | agree | 0049 decision 4 |
+| M8 | 0042, 0046 | no surface exposes `replay` | agree | 0046 decision 7; no route, command or tool carries it |
+
+### Q. Approvals
+
+| pair | ADRs | subject | verdict | sources |
+|---|---|---|---|---|
+| Q1 | 0026, 0053 | the queue holds gate asks and held writes | refine, stated by 0053 | 0053 Supersedes line |
+| Q2 | 0002, 0053 | the approval block is an additive optional policy field | agree | 0002 D2 |
+| Q3 | 0052, 0053 | does a refusal record the policy's version | **contradict** | 0052 decision 1, "records which policy and version decided"; 0053 decision 11, "Events record no policy version". Resolved: AM2 |
+
+### I. Identity and attestation
+
+| pair | ADRs | subject | verdict | sources |
+|---|---|---|---|---|
+| I1 | 0027, 0042 | loopback only and a self-asserted actor, until authentication | refine, stated by 0042 | 0042 Supersedes line |
+| I2 | 0022, 0042 | MCP identity at launch, "authenticate nothing" | refine, stated through 0027 decision 4, which 0042 amends | 0022 decision; 0042 decision 4 keeps MCP at `model` |
+| I3 | 0006, 0026 | "the caller cannot" set its source | refine, stated by 0026 | 0026 P5-2 names 0006 |
+| I4 | 0022, 0027, 0042 | every MCP call is source `model` | agree | 0042 decision 4 |
+| I5 | 0002, 0042 | attestations in a side table, no schema change | agree | 0042 decision 8 |
+
+### O. Policy options and presets
+
+| pair | ADRs | subject | verdict | sources |
+|---|---|---|---|---|
+| O1 | 0002, 0039 | an optional policy field, off by default | agree | 0002 D2; 0039 decision 1 |
+| O2 | 0002, 0040 | the same for trust options | agree | 0040 decision 5 |
+| O3 | 0002, 0051 | `erasure.mode` refused until built | agree | 0002 card E2.14 amendment; 0051 decision 10; built by card E9.13, which emptied `NOT_BUILT_YET` |
+| O4 | 0034, 0040 | new options off in every registered preset | agree | 0034 amendment of card E2.21; 0040 decision 5 |
+| O5 | 0008, 0018 | `near-duplicate-tier` is its own lint id, off in every preset | refine, plain | 0008 D2; 0018 card L5 note |
+| O6 | 0050, 0053 | `procedures.drift` and the approval block off unless set | agree | 0050 decision 5; 0053 decision 9 |
+
+### C. The Cedar export
+
+| pair | ADRs | subject | verdict | sources |
+|---|---|---|---|---|
+| C1 | 0006, 0041 | Cedar for analysis, the evaluator the authority | refine, stated both ways | 0041 Supersedes line; 0006 pointer |
+| C2 | 0034, 0041 | `grants.expiry_cap: on` refused at export | refine, stated by 0034 | 0034 amendment of card E2.21 |
+| C3 | 0041, 0052 | "the Cedar export exports faithfully or refuses" | **contradict** (misattribution) | 0052 Context cites 0041 for a rule 0041's text does not state. Resolved: AM3 |
+| C4 | 0041, 0053 | "ADR 0041's list of what is not" | **contradict** (misattribution) | 0053 decision 8; 0041 decision 5 holds no such list. Resolved: AM3 |
+| C5 | 0041, 0051 | `shred` at export | refine, stated by 0051 | 0051 decision 10 (refused until built); its amendment of 2026-12-01, item 7 (card E9.13: exported with a header line naming it as not exported) |
+| C6 | 0039, 0041 | content guards refused at export | **contradict** (unstated) | neither ADR says it; `refuseUntranslatable` in `packages/core/src/policy/cedar.ts`. Resolved: AM3 |
+| C7 | 0040, 0041 | trust options refused at export | **contradict** (unstated) | as C6. Resolved: AM3 |
+
+### N. Lints
+
+| pair | ADRs | subject | verdict | sources |
+|---|---|---|---|---|
+| N1 | 0008, 0048 | a third, NLI tier | refine, stated by 0048 | 0048 Supersedes line |
+| N2 | 0008, 0039 | `injection-signature` is a lint id 0008's list does not name | refine, plain | `LINT_IDS` in `packages/core/src/lint.ts` |
+| N3 | 0008, 0017 | model lints are seeded and cached | agree | 0008 card L3 amendment |
+| N4 | 0017, 0048 | the NLI score's cache key carries no seed | refine, plain (the scorer draws nothing) | 0048 decision 4 |
+| N5 | 0018, 0026 | the strict form for duplicates and promotion | agree | 0018 card L1 amendment |
+| N6 | 0008, 0054 | H3's live run over all 500 questions, and the 0.05 fallback | **contradict** | 0008 items 47 and 58; 0054 decision 1. Resolved: AM9 |
+
+### D. Distill and drift
+
+| pair | ADRs | subject | verdict | sources |
+|---|---|---|---|---|
+| D1 | 0011, 0050 | a changed environment hash re-validates, not retires | refine, stated both ways | 0050 Supersedes line; 0011 pointer |
+| D2 | 0011, 0050 | the hash, not a list of assumptions | refine, stated by 0050 | 0050 decision 4 names the literature amendment |
+| D3 | 0012, 0045 | the induction prompt adapted, not verbatim | refine, stated both ways | 0045 Supersedes line; 0012 Status line |
+| D4 | 0011, 0046 | k of n read as passing held-out tasks | refine, plain | 0046 decision 1; item 63 |
+| D5 | 0017, 0045 | the induction call carries the seed | agree | 0045 point 15 |
+| D6 | 0046, 0050 | the same replay rule and binding on re-validation | agree | 0050 decision 6 |
+| D7 | 0026, 0050 | the smoothed score "lands with drift detection" | **contradict** | 0026 rejected alternative; 0050 decision 3. Resolved: AM8 |
+| D8 | 0046, 0054 | replay at three seeds in the pilot | agree | the lead's answer of 2026-12-01, "Replay at 3 seeds" |
+
+### S. Surfaces, MCP and harnesses, tooling
+
+| pair | ADRs | subject | verdict | sources |
+|---|---|---|---|---|
+| S1 | 0001, 0033, 0044 | where pi packages may be imported | refine, stated by 0033 and 0044 | AGENTS.md "What not to do"; `biome.json` |
+| S2 | 0014, 0022 | the hook calls core's checks | agree | 0014 card E8.4 amendment |
+| S3 | 0001, 0022 and 0035 | harness-agnostic "demonstrated by the MCP path" and "measured as its own condition" | **contradict** | 0001 decision 8 and Consequences; 0022 item 25; 0035 decision 2. Resolved: AM14 |
+| S4 | 0013, 0028 | Letta through MemFS, not its client | refine, stated both ways | 0028 Supersedes line; 0013 pointer |
+| S5 | 0001, 0022 | "Codex through MCP only" against the Codex hook | **contradict** | 0001 Mapping; 0022 amendment of card E8.17 (accepted 2026-12-01 (question 1)). Resolved: AM15 |
+| S6 | 0019, 0024 | embedded Postgres, no Docker | refine, stated | 0019 card E0.4 amendment |
+| S7 | 0013, 0019 | "real stores run the same suite in CI service containers" | **contradict** | 0013 decision; 0019 card E0.4 amendment (no Docker). Resolved: AM17 |
+| S8 | 0019, 0027 | TypeScript 5.9.3 for `openapi-typescript` | refine, stated by 0027 | 0027 decision 2 |
+| S9 | 0020, 0037 | the licence extended to copied code | refine, stated by 0037 | 0037 Supersedes line |
+| S10 | 0027, 0047 | two routes added to the table | refine, stated by 0047 | 0047 Supersedes line |
+| S11 | 0037, 0044 | pi-tui's licence and its two-week pin | agree | 0044 decision |
+| S12 | 0019, 0044 | Node 24 | agree | 0044 decision |
+| S13 | 0017 and 0036, 0043 | the first egress beyond model calls and the deposit | refine, stated by 0043 | 0043 Supersedes line |
+| S14 | 0013, 0035 | no registered condition uses a store's search | agree | 0035 decision 1 |
+| S15 | 0014, 0028 | a `git` command inside the MemFS repository | refine, plain (0014's later amendments block it) | 0028 Consequences; 0014 cards RV3 and RV7 amendments |
+| S16 | 0022, 0047 | framework and MCP writes are source `model` in process | agree | 0047 decision 6 |
+
+### X. Experiments and statistics
+
+| pair | ADRs | subject | verdict | sources |
+|---|---|---|---|---|
+| X1 | 0015, 0029 | MEM-INV-Bench replaces MPBench | refine, stated | 0015 Gate B amendment |
+| X2 | 0015, 0031 | the same content in every condition | agree | 0015 D13; 0031 decision 1 |
+| X3 | 0015, 0054 | "two live checks run before the tag" | **contradict** | 0015 item 7; 0054 decision 8 and the amendment for answer 2. Resolved: AM10 |
+| X4 | 0015, 0054 | C7 and MemoryAgentBench stay defined, run by no hypothesis | agree | 0015 items 24 and 25; 0054 decision 9 |
+| X5 | 0016, 0054 | Holm applies to the confirmatory design only | refine, stated both ways | 0054 Supersedes line; 0016 amendment of 2026-11-29 |
+| X6 | 0016, 0054 | three models, three providers, three seeds, per-run ceilings | **contradict** | 0016 decision and item 3; 0054 decisions 5 and 6. Resolved: AM11 |
+| X7 | 0017, 0036 | cassettes deposited and the proxy | refine, stated both ways | 0036 Supersedes line; 0017 pointer |
+| X8 | 0017, 0054 | LongMemEval's judge, and the maker's-endpoint rule | **contradict** | 0017 item 13 and row RV6; 0054 amendment for answer 5; the lead's answer of 2026-11-26, "Seed first". Resolved: AM12 |
+| X9 | 0017, 0054 | the programme cap at the credit held, and 250 dollars | refine, plain (the lower cap holds) | 0017 item 59 amendment; 0054 decision 6 |
+| X10 | 0035, 0035 | the check's tier: card PC4's amendment against card X23's | **contradict** | both amendments of 2026-12-01. Resolved: AM13 |
+| X11 | 0030, 0031 | C4's verdict comes from `evaluateRead` | agree | 0031 decision 4 |
+| X12 | 0031, 0035 | no store search, so identical requests | refine, stated by 0035 | 0035 decision 1 |
+| X13 | 0016, 0054 | pilots report the registered intervals | agree | 0054 decision 4 |
+| X14 | 0048, 0054 | arm P3 is in no pilot | agree | `research/configs/pilot-design.json` |
+
+### V. Pre-registration and pilots
+
+| pair | ADRs | subject | verdict | sources |
+|---|---|---|---|---|
+| V1 | 0023, 0054 | the run dates void; the tag before 15 December | refine, stated both ways | 0023 amendments of 2026-11-29 and 2026-12-01 |
+| V2 | 0023, 0036 | Zenodo for the deposit | agree | 0036 cites 0023 |
+| V3 | 0036, 0054 | pilot cassettes deposited "as ADR 0036 has it" | refine, stated by 0054 | 0054 decision 10; the mechanism is not built (finding F5) |
+| V4 | 0015, 0054 | a label audit per benchmark before any run | agree in text | 0015 decision; the pre-registration's audit paragraph; the pilot design names no LongMemEval or tau2 audit (finding F17, question 3) |
+
+## Amendments made
+
+Each is a dated section "Amendment (2026-12-01, card ADRC)" at the end of the later record, with one `decision` entry. AL1 and AL2 were made on the lead's answers of the same day, each headed "Amendment (2026-12-01, the lead's answer to card ADRC)".
+
+| id | in | names | which holds | settled by | entry |
+|---|---|---|---|---|---|
+| AM1 | 0034 | 0026's card E2.5 sentence "keeps ... grants" | 0034: a non-owner's promotion carries no grants | item 35 (the lead's answer); card RV7, item 39 | `2026-12-01-adrc-decision-promotion-grants.md` |
+| AM2 | 0053 | 0052 decision 1, "policy and version" | 0053 decision 11: id and index, no version | the code merged with card E9.12; 0053 decision 11 | `2026-12-01-adrc-decision-consent-version.md` |
+| AM3 | 0041 | 0052 and 0053's citations of 0041; 0039 and 0040 silent on the export | the refusals as the cards built them | cards E2.12, E2.14, E2.19, E2.21, E9.12, E9.13; card E2.18 for the analysis | `2026-12-01-adrc-decision-cedar-refusals.md` |
+| AM4 | 0053 | 0049 decision 2; 0026's "one place only" | 0049 decision 2 holds; card D5's release of a procedure's hold is a second place for the owner | card D5's decision entry of 2026-11-28 | `2026-12-01-adrc-decision-procedure-release.md` |
+| AM5 | 0010 | 0007's card RD2 amendment, "Unchanged" clause | 0007's: the commit's refusals keep `engram/write/erased` | card RD2 (both texts accepted 2026-12-01 (question 1)) | `2026-12-01-adrc-decision-erased-at-commit.md` |
+| AM6 | 0007 | 0024's "on one SQLite file it still is not" | card E2.6's lock | card E2.6 (accepted 2026-12-01 (question 1)) | `2026-12-01-adrc-decision-sqlite-lock.md` |
+| AM7 | 0038 | 0010's "the one rewrite of the append-only log" | both, read as: the one run-time rewrite | 0038 decision 6; 0025's schema version 1 amendment | `2026-12-01-adrc-decision-one-rewrite.md` |
+| AM8 | 0050 | 0026's "lands with drift detection" | 0050 decision 3: later work | 0050, accepted under the delegation, 2026-11-28 | `2026-12-01-adrc-decision-smoothed-score.md` |
+| AM9 | 0054, item 1 | 0008 items 47 and 58 | 0054: confirmatory design only | 0054 decision 1 (the lead's answer) | `2026-12-01-adrc-decision-h3-confirmatory.md` |
+| AM10 | 0054, item 2 | 0015 item 7 | 0054: the two live checks run after the tag | the lead's answers 2 and 5 of 2026-12-01; pre-tag condition 4 | `2026-12-01-adrc-decision-live-checks-after-tag.md` |
+| AM11 | 0054, item 3 | 0016's models, seeds and item 3 | 0054 for the pilots | 0054 decisions 1, 5 and 6 (the lead's answers) | `2026-12-01-adrc-decision-models-seeds-caps.md` |
+| AM12 | 0054, item 4 | 0017 item 13 and row RV6 | terra for the pilots; "Seed first" for every run | the lead's answers of 2026-11-26 and 2026-12-01 | `2026-12-01-adrc-decision-judge-and-endpoint.md` |
+| AM13 | 0035 | card PC4's amendment | card X23's: shown on scripted models | card X23, merged after PC4; `docs/research/claims.md` | `2026-12-01-adrc-decision-store-check-tier.md` |
+| AM14 | 0035 | 0001 decision 8 and Consequences | 0035 and 0022 item 25: the harness claim untested | items 20, 24 and 25 under the delegation | `2026-12-01-adrc-decision-harness-claim.md` |
+| AM15 | 0022 | 0001 Mapping, "Codex through MCP only" | card E8.17's hook | card E8.17 (accepted 2026-12-01 (question 1)) | `2026-12-01-adrc-decision-codex-hook.md` |
+| AM16 | 0049 | 0049 decision 5's premise; 0039 decision 5; 0004 D4 | 0004 and 0039; decision 5's live-grant rule reaches screen holds by its own reason | 0049 decision 5's stated reason | `2026-12-01-adrc-decision-screen-hold-grants.md` |
+| AM17 | 0019 | 0013's "CI service containers" | 0019 card E0.4: no Docker | the lead's instruction of 2026-10-29 | `2026-12-01-adrc-decision-no-service-containers.md` |
+| AL1 | 0047 and 0042 | each other (pair R3) | both: the kit refuses a credential that is not `model` | the lead's answer of 2026-12-01, "Kit refuses non-model keys" | `2026-12-01-adrc-decision-lead-kit-refuses.md` |
+| AL2 | 0005 | its own decision, "latest valid version" (finding F3) | what a read returns: every admitted version whose window is open | the lead's answer of 2026-12-01, "Amend the wording now" | `2026-12-01-adrc-decision-lead-amends-reads.md` |
+
+## The index
+
+Each row's status was compared with its file's `Status:` line. All 54 agree on the first word, which `scripts/test/tasks-and-decisions.test.ts` checks. Card ADRC corrected, in `docs/decisions/README.md` only:
+
+- four row titles that differed from their file's title: 0011, 0033, 0036 and 0044 (the file's title is kept);
+- the 0022 row, which now says what its Status line says (the amendment of card E8.17 proposed), and the 0011 row, which now names ADR 0050's partial supersession as the 0012 row names ADR 0045's;
+- the prose: ADR 0018's card L1 amendment was accepted on 2026-11-20 (item 37), not still awaiting the lead; ADR 0034's cap and first-write rule were built on 2026-11-28 (card E2.21), not "not yet built"; ADRs 0049 to 0054 are named.
+
+The rows of ADRs whose amendments awaited acceptance (question 1) kept their status, since the accepted decision was unchanged; the lead accepted those amendments on 2026-12-01 ("Accept them all"), each now carries a dated acceptance line, and only the 0022 row, whose Status line named its proposed amendment, changed with them.
+
+## Code against each ADR
+
+The decisive line of each ADR, read on main after #202. "holds" means the code does what the ADR decides; a mismatch is a finding below.
+
+| ADR | decisive code | |
+|---|---|---|
+| 0001 | four tools, the gate in `tool_call` (`packages/pi-extension/src/extension.ts`); core imports no pi package | holds; Pi Durable and the RPC live view are not built (F14) |
+| 0002 | `SCHEMA_VERSION = 1` (`packages/core/src/schema.ts`); `NOT_BUILT_YET` is empty since card E9.13 (`packages/core/src/policy/options.ts`) | holds |
+| 0003 | append-only `events`, `BEGIN IMMEDIATE` (`packages/core/src/db/sqlite.ts`); per-user default log (`packages/server/src/workspace.ts`) | holds |
+| 0004 | the source overwrites the kind (`packages/core/src/plane/write.ts`) | holds, with behaviour no ADR records (F10) |
+| 0005 | `compareTimestamps` (`packages/core/src/time.ts`); the access clock (`packages/core/src/plane/read.ts`) | holds, except "latest valid version" (F3) |
+| 0006 | `readableScope` and the move rule (`packages/core/src/policy/evaluate.ts`) | holds |
+| 0007 | gate order, source isolation, confidence floor (`packages/core/src/policy/evaluate.ts`) | holds |
+| 0008 | `LINT_IDS`, `LIFECYCLE_TRIGGERS` (`packages/core/src/lint.ts`); fixed requests (`packages/core/src/lint/model.ts`) | holds, except the grounded prompt (F11) |
+| 0009 | the explanation on every read; `ExplainDeniedError` as an unknown id (`packages/core/src/actor.ts`) | holds |
+| 0010 | `offboard` and `ERASURE_ID` (`packages/core/src/plane/offboard.ts`); retention calls no delete | holds; "reinstated by event" is not built (backlog row C30) |
+| 0011 | replay k of n in the presets; admission in `packages/core/src/policy/promotion.ts` | holds, except human rejection (F12) |
+| 0012 | AWM over pi sessions (`packages/core/src/distill/induce.ts`) | holds |
+| 0013 | four capability flags on every adapter | holds; item 41's any-term search is not built (existing backlog row) |
+| 0014 | store commands blocked in core (`packages/core/src/no-bypass.ts`) | holds, except MCP store tools (F4) |
+| 0015 | the condition table; judges | holds, except the judges' form (F6) and the pilot audits (F17) |
+| 0016 | BCa with 10,000 resamples (`research/analysis/bootstrap.py`) | holds |
+| 0017 | the cache key; `SEEDED_APIS` (`packages/runner/src/model/cassette.ts`) | holds |
+| 0018 | `strictContentHash`, earliest kept (`packages/core/src/lint/det.ts`); MinHash constants (`packages/core/src/lint/near-duplicate.ts`) | holds |
+| 0019 | TypeScript 7, Node 24, biome, vitest; `scripts/test/no-docker.test.ts` | holds |
+| 0020 | `LICENSE` and the root `package.json`: Apache-2.0 | holds |
+| 0021 | grant shape (`packages/core/src/policy/evaluate.ts`); offboarding (`packages/core/src/plane/offboard.ts`) | holds, except the interview template (F13) |
+| 0022 | MCP tools at source `model` (`packages/mcp/src/server.ts`); the hook | holds; more tools than four behind flags (stale wording); the hook over `--server` (F15) |
+| 0023 | tag `prereg-v0` exists; `prereg-v1` is due before 15 December | holds |
+| 0024 | `pg_advisory_xact_lock`, `READ COMMITTED` (`packages/core/src/db/postgres.ts`) | holds |
+| 0025 | `mayRetireByTtl` (`packages/core/src/policy/retention.ts`); budget refusal (`packages/core/src/plane/retention.ts`) | holds |
+| 0026 | `reviewerProblem`, `CONFIRMING_KINDS` (`packages/core/src/policy/promotion.ts`) | holds |
+| 0027 | the route table (`packages/server/src/routes.ts`); OpenAPI generated | holds |
+| 0028 | `native_history: true`, `native_search: false` (`packages/adapters/src/letta/index.ts`) | holds |
+| 0029 | the B4 harness and its config | holds |
+| 0030 | `OPEN_END` grants, stripped fields (`packages/bench/src/gatemem/plane.ts`) | holds |
+| 0031 | `CONDITION_TABLE` (`packages/runner/src/config.ts`); `READ_LIMIT = 20` (`packages/runner/src/conditions.ts`) | holds |
+| 0032 | `Workload` (`packages/core/src/simulate.ts`); `memory_simulate`; the `/simulate` route | holds |
+| 0033 | `packages/model` depends on core and pi-ai only | holds |
+| 0034 | `grantDefect`, the check order (`packages/core/src/policy/grants.ts`); the cap (`packages/core/src/policy/evaluate.ts`) | holds |
+| 0035 | `research/scripts/h4_request_identity.py` | holds |
+| 0036 | the proxy (`packages/model/src/proxy.ts`) | holds, except the deposit (F5) |
+| 0037 | `docs/absorbed.md`, `NOTICE`, `scripts/check-absorbed.ts` | holds |
+| 0038 | `CHAIN_VERSION = 2`, prefix 0x02 (`packages/core/src/log/chain.ts`); verdicts (`packages/core/src/log/verify.ts`) | holds, except the export's head hash (F7) |
+| 0039 | guards off by default (`packages/core/src/policy/secrets.ts`) | holds, except decisions 3 and 6 as worded (F9) |
+| 0040 | floor and shield (`packages/core/src/policy/trust.ts`) | holds |
+| 0041 | `exportCedar` (`packages/core/src/policy/cedar.ts`); the engine a development dependency only | holds |
+| 0042 | `bindActor` ignores the sent source (`packages/server/src/auth.ts`); the waiver (`packages/server/src/listen.ts`) | holds |
+| 0043 | `ENGRAM_OTLP_URL`, `ENGRAM_EXPORT_JSONL` only (`packages/server/src/export.ts`) | holds |
+| 0044 | pi-tui imported only under `packages/cli/src/tui` | holds |
+| 0045 | `AWM_SETTINGS` and the adapted instruction (`packages/core/src/distill/induce.ts`) | holds |
+| 0046 | `REPLAY_THRESHOLD`, `REPLAY_SEEDS` (`packages/core/src/distill/validate.ts`) | holds |
+| 0047 | the by-id filter (`packages/core/src/plane/read.ts`); `listScopes`; the kit's `source: "model"` | holds in process; on a credentialed server see F2 |
+| 0048 | the NLI revision and runtime (`packages/model/src/nli.ts`) | holds |
+| 0049 | `ownCandidate`, the non-user refusal, the guard-hold check (`packages/core/src/policy/promotion.ts`) | holds for guard holds; screen holds see F1 |
+| 0050 | `revalidationDue`, `judgeDrift` (`packages/core/src/distill/drift.ts`) | holds |
+| 0051 | migration 7 `data_keys`; `shredDataKeys` (`packages/core/src/crypto/keys.ts`); sealing by card E9.13 (`packages/core/src/crypto/seal.ts`) | holds |
+| 0052 | `words()` with NFKC (`packages/core/src/policy/consent.ts`) | holds; the version wording is AM2 |
+| 0053 | `approvalQueue` (`packages/core/src/plane/approvals.ts`) | holds, except the sweep surface (F8) |
+| 0054 | the pilot configs, `spend_cap_usd` (`packages/runner/src/spend-cap.ts`) | holds |
+
+## Code findings
+
+Each has a `finding` entry under `docs/log/2026-12-01-adrc-finding-*.md` and a row in `docs/tasks/backlog.md`, section "Follow-ups from card ADRC (2026-12-01)", naming the card that should fix it. Card ADRC changed no code.
+
+| id | ADR | what differs | fix by |
+|---|---|---|---|
+| F1 | 0049 decision 5 | the owner accepts a screen-held `tool` or `document` item that carries a live grant, with no independent reviewer (`packages/core/src/policy/promotion.ts`: the live-grant check reads guard holds only) | card E9.9b (`docs/tasks/E9.9b.md`) |
+| F2 | 0047 decision 6, 0042 decision 4 | a kit given a user-sourced key writes as `user`: the server replaces the kit's `model` with the credential's source (`packages/server/src/auth.ts`); `packages/kit/README.md` says the kit forces `model` "either way"; the kit has no check like the MCP server's `modelSourced` | card KITSRC (`docs/tasks/KITSRC.md`) |
+| F3 | 0005 decision | "Reads default to the latest valid version": the read path keeps every version whose window is open, so a superseded version whose `valid_to` was never closed is returned beside its successor (`packages/core/src/plane/read.ts` filters by window, not lineage) | answered ("Amend the wording now"): ADR 0005 amended on 2026-12-01; a supersession filter at read after the pilots, a follow-up of card L6 |
+| F4 | 0014 decision | "MCP tools that reach a store are wrapped": only the reference memory server's three delete tools are denied (`packages/core/src/no-bypass.ts`, "A partial layer, not the fix") | a follow-up of card A6 |
+| F5 | 0036 decision and Consequences; 0054 decision 10 | the Zenodo fetch script and the deposit procedure do not exist, and no card owns them, though cards PC5 to PC9 deposit "as ADR 0036 has it" | card DEPOSIT (`docs/tasks/DEPOSIT.md`), before card PC5 |
+| F6 | 0015 decision | judges "called over subprocess with JSON on stdin and stdout": GateMem's and LongMemEval's judges are in-process ports (`packages/runner/src/judge.ts`, `packages/bench/src/longmemeval/judge.ts`); only MERIT and tau2 run as external processes | an ADR 0015 amendment by the bench lane |
+| F7 | 0038 Consequences | "Backups and exports record the head hash they were taken at": the bundle header has none (`docs/bundle.md`, `packages/core/src/plane/export.ts`) | a follow-up of the export card (bundle version 2) |
+| F8 | 0053 Consequences | "Card E8.8 builds the surfaces on ... `Plane.expireRequests`": no route, command, tool or screen calls it; card E8.8 decided not to (`docs/log/2026-12-01-e8-8-decision-no-sweep-surface.md`) | a follow-up of card E8.8 |
+| F9 | 0039 decisions 3 and 6 | under `block` only a block-tier match denies and a review-tier match holds; there is no run-time time bound, and a field beyond the scan limit is denied under `block` (`packages/core/src/policy/secrets.ts`) | an ADR 0039 amendment by a follow-up of card E2.9 |
+| F10 | 0004 D4 | card E2.15 caps every import-sourced write at `import`, keeps a closed item's provenance, and refuses a grant on content that held an untrusted kind (`engram/grant/held-untrusted`, `packages/core/src/plane/write.ts`); no ADR or `docs/architecture.md` records any of the three | an ADR 0004 amendment by a follow-up of card E2.15 |
+| F11 | 0008, card L3 amendment | with `lints.model.evidence` on, the request is a grounded prompt of 512 tokens and a quote schema, with an outcome `ungrounded` (`packages/core/src/lint/model.ts`), against "Requests are fixed" | an ADR 0008 amendment with card L9's follow-up; question 2 of the second absorb plan stays with the lead |
+| F12 | 0011 decision | "A human can reject, which narrows the trigger": not built, and no card owns it; `docs/architecture.md` says a rejection retires | a Distill lane card |
+| F13 | 0021 decision | "Twin bootstrapping from an interview is a prompt template in the pi package": `packages/pi-package/prompts/` holds only `engram.md` | the Twin lane, or an ADR 0021 amendment |
+| F14 | 0001 decisions 6 and 7 | Pi Durable "adopted ... behind `ENGRAM_RUNNER=durable`" and the inspector's live session view over pi's RPC mode are not built (card RN2 not started) | card RN2, or an ADR 0001 amendment |
+| F15 | 0022 decision | "records every block as source `model`": over `--server`, the hook sends the bypass event with `ENGRAM_TOKEN`, whose source the server stamps, and has no `modelSourced` check (`packages/cli/src/hook.ts`; by reading) | a follow-up of card E8.17 |
+| F16 | 0035 amendments | `docs/tasks/poc-plan.md` calls card X23's check "model-free", and the pre-registration's H4 says "proven by a request-identity check" and "a proven property of the design", against 0035 and the claims ledger (shown on scripted models) | a follow-up of card PC4, before the tag |
+| F17 | 0015 decision | the pilot design (`research/results/h1-pilot-design.json`, cards PC7 and PC9) names no LongMemEval or tau2 label audit before H2's or H5's pilot, though 0015 and the pre-registration require one per benchmark before any run | answered ("Audit both before their pilots"): cards PC7 (step 5) and PC9 (step 6), before each pilot's first session |
+
+Not findings of this card, already on the backlog: 0010 and 0025's reinstatement by event (row C30); 0013 item 41's any-term search; 0046's replay surface (decision 7 holds, none exists).
+
+## Stale wording
+
+Sentences an earlier record still carries that a later record or a merged card overtook. Each later record states the change, or the sentence is conditional ("until", "yet") and its condition is now met, so none is a contradiction; card ADRC added no pointer for them. One backlog row ("Stale wording in the ADRs and the architecture") holds them for a documentation sweep.
+
+- 0021's title and decision, "offboarding deferred", "stays on the kill list" (built by card E9.7; the same file's amendment says so).
+- 0004, "cannot be promoted beyond person scope without a gate pass" (0026: cannot leave it); 0004 D4, "Callers that have not set `source` yet" (every harness sets one).
+- 0006, "the caller cannot" (0026 P5-2, 0040, 0042); 0006 and 0026, "Changing this decision needs a new ADR that supersedes this one", where 0041 and 0049 amended them with "Supersedes: nothing".
+- 0011, "Until card D3 supplies replay records" and the smoothed rate as "a later schema change (D4)"; 0026, "The validation record is not a Plane argument ... until card D3" (0046); 0026's trust order without `external`.
+- 0008's lists of lint ids and threshold keys (three ids and two keys added since).
+- 0013, 0019: the docker-compose services "come with the card that adds authentication" (card E8.12 added none); `docker-compose.yml`'s own comment.
+- 0015, "The audit runs from 23 to 28 November"; 0017, "a card before 1 December ... while any shard runs" (card X22 landed; no shards); 0029 and 0015, the poisoning arm "registered when the pre-registration leaves the backlog" (it is registered); 0030, "no measurement yet" of the mapping's reach (`research/scripts/h1_gatemem_reach.py`) and "the Letta store joins when PR 2 merges"; 0031, "H2 and H5 have C1 on GateMem" and the GPT-4o judge; 0035's title and decision, "proven".
+- 0022's four tools (`memory_supersede`, `memory_why_not` and the approval tools were added behind flags); 0022's launch identity for `--http` with credentials (0042).
+- 0024, `openDb` "in the CLI's setup" (now `packages/server/src/workspace.ts`); 0025, "no surface yet lets a person run a user-sourced sweep" (`engram retain`).
+- 0027, decision 4's loopback rule and "card E8.12, after Gate D" (0042); 0040, "Until then the limit is stated"; 0042, "The inspector sends no credential" (card E8.8 gave it one); 0049, "neither surface exposes promotion at all" (the MCP approval tools exist and the plane refuses them as `model`).
+- 0008, "Card L3's proposed amendment above stays proposed" (accepted on 2026-12-01 with the rest of question 1).
+- 0038, "with a backfill checkpoint" (the code writes a genesis when a handle first keeps the chain); 0045, "Until the lead accepts this ADR ... lists 0045 among the ADRs left for the owner" (accepted; the list is empty); 0051, "nothing calls them yet" (the digest key uses the provider type); 0053, card E8.8 builds the sweep surface (F8).
+- `docs/architecture.md`: line 9 (`prereg-v1` "tagged and deposited"), 56 ("calling context"), 66 ("duplicate (hash, MinHash)"), 68 (lifecycle triggers listed as lints), 88 (provenance, erased ids, external), 93 (the cap "not built yet"), 101 (0009's amendment "proposed"), 110 (smoothed rate, environment hash retires, rejection retires, reinstatement), 112 (cards E8.8 and E2.19 "build the surface"), 191 ("loopback Host and Origin only"), 211 ("The inspector sends no credential yet"), 213 (Cedar "noted as v2 in ADR 0006"); line numbers as of the merge of #203.
+- AGENTS.md: "one adapter per store: files, mem0, letta" (the MCP memory store, card A6); "the Claude Code hook" (the Codex hook too); `engram tui --line` "answers exit 2 until card E8.15e" (line mode is built); `engram import`, "a candidate is read only after a reviewer promotes it" (0049's owner acceptance).
+- Code comments that still call accepted ADRs proposed (0045, 0046, 0050) or the open questions of ADR 0010 that item 38(a) answered (`packages/core/src/plane/offboard.ts`, `specs/README.md`), and `packages/core/src/lint.ts`, "they retire an active procedure" (0050: re-validation).
+- `docs/tasks/backlog.md`, the row "ADRs for the lead": "the rule itself is not yet built" (built by card E2.21).
+
+## Questions for the lead
+
+All four were answered by the lead on 2026-12-01 and are recorded in `docs/tasks/lead-decisions.md` ("The lead's answers, 2026-12-01", the table for card ADRC), each with a decision entry: 1, "Accept them all" (every listed amendment carries a dated acceptance line; `docs/log/2026-12-01-adrc-decision-lead-accepts-amendments.md`); 2, "Kit refuses non-model keys" (ADRs 0047 and 0042 amended, card KITSRC; `docs/log/2026-12-01-adrc-decision-lead-kit-refuses.md`); 3, "Audit both before their pilots" (the pre-registration's H2 and H5 pilot paragraphs, cards PC7 and PC9, the roadmap; `docs/log/2026-12-01-adrc-decision-lead-audits-before-pilots.md`); 4, "Amend the wording now" (ADR 0005 amended; `docs/log/2026-12-01-adrc-decision-lead-amends-reads.md`). The questions as they were asked follow.
+
+1. **The amendments that still await the lead's acceptance.** Each is marked "proposed, for the lead's acceptance" or "for acceptance" in its file, and the code already does what each says. Accept them as written, or name the ones to reopen. ADR 0004: card RV4 (2026-11-20). ADR 0007: card E2.6 (2026-11-19), card RV4 (2026-11-20), card RD2 (2026-12-01). ADR 0008: card L3 (2026-11-19). ADR 0009: card RD2 (2026-12-01). ADR 0010: card E2.6 (2026-11-19, with its sub-bullet of card RD2), card RV4 (2026-11-20), card E1.7 (2026-11-28). ADR 0013: card RV3 (2026-11-19), card RV4 (2026-11-20), card A5 (2026-11-21), the lock-wait fix (2026-11-22). ADR 0014: cards RV3 (2026-11-19), RV5 and RV7 (2026-11-20). ADR 0018: card L5's note (2026-11-21). ADR 0021: card RV4 (2026-11-20), and cards E9.2 and E9.7 (2026-11-06), whose acceptance no record states. ADR 0022: card RV5 (2026-11-20), card E8.17 (2026-11-28). ADR 0025: card RV5 (2026-11-20). ADR 0027: card RD2 (2026-12-01). ADR 0028: card RV3 (2026-11-19). ADR 0038: card E1.9 (2026-11-28). Recommended: accept all, since each describes merged, tested behaviour and none changes a registered condition; AM5, AM6 and AM15 then hold without condition. Answered: "Accept them all"; AM5, AM6 and AM15 now rest on accepted text. Amendments with no status to ADRs decided under the delegation (ADR 0035's of cards PC4 and X23, ADR 0039's of card E2.16, and ADR 0051's of card E9.13, merged with #203 "for acceptance under the lead's delegation") are the orchestrating session's to accept; ADR 0051's was accepted by it on 2026-12-01 (`docs/log/2026-12-01-adrc-decision-accept-0051-amendment.md`).
+2. **The source of a framework kit's writes on a credentialed server (pair R3, finding F2).** ADR 0047 decision 6 says framework writes carry source `model` "whatever it said"; ADR 0042 decision 4 says the credential's source is used. Both are the lead's answers of 2026-11-25. Recommended: ADR 0047 holds in intent, and the kit refuses a credential whose source is not `model`, as `engram mcp --server` already does (`modelSourced`, card E8.8), so ADR 0042's rule and ADR 0047's meet without changing either; the alternative is an ADR 0047 amendment that lets a kit act with its credential's source. Answered: "Kit refuses non-model keys".
+3. **Label audits before the H2 and H5 pilots (pair V4, finding F17).** ADR 0015 requires a 50-item label audit per benchmark before any run, and the lead's answer 3 of 2026-12-01 kept the audit for GateMem and MEM-INV-Bench without naming LongMemEval (H2) or tau2-bench (H5). Recommended: either the audit runs on the pilot's drawn items before each pilot, or ADR 0054 records that the H2 and H5 pilots run unaudited and their rows say so. Answered: "Audit both before their pilots", with the GateMem audit's seeded draw and reject quorum; not needed before the tag.
+4. **"Reads default to the latest valid version" (finding F3).** ADR 0005 (the lead's) says a read returns the latest valid version; the code returns every version whose window is open, and card L6 closes an older version only when a person accepts the close. Filtering by lineage at read would change what the registered conditions read. Recommended: an ADR 0005 amendment that reads "latest valid" as "every version whose window is open, the window closed by an accepted supersession (card L6)", and no code change before the pilots; the alternative is a supersession filter at read, after the pilots. Answered: "Amend the wording now"; the filter is a backlog row for after the pilots.
+
+For the lead's next list (review note N3): AM14 narrows what ADR 0001 decision 8, one of the two ADRs the lead decided directly, means, and it rests on items 20, 24 and 25, decided under the delegation; the lead may wish to confirm it, so that a decision of the lead's own is not narrowed by delegated items alone.
+
+Not asked again here: the L9 grounded prompt's ADR (finding F11) is question 2 of the second absorb plan, already with the lead (`docs/tasks/lead-decisions.md`).

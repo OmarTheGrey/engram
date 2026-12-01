@@ -50,3 +50,7 @@ Supersedes: nothing. It amends ADR 0027 (decision 4, loopback only until authent
 - `docs/tasks/lead-decisions.md`, item 54; `docs/tasks/absorb-plan.md`, pull request 28; `docs/tasks/E8.12.md`.
 - RFC 6750 (bearer tokens), RFC 7519 (JWT), RFC 8707 (resource indicators), RFC 9068 (JWT access tokens), RFC 9728 (OAuth 2.0 protected resource metadata); the MCP specification, authorization, 2025-06-18.
 - TencentDB-Agent-Memory at `083c64b11a6748b49278c15f3f0dc77dfd5a99fa`, `MemoryCore/src/metadata/utils/user-key.ts` and `crypto.ts` (MIT).
+
+## Amendment (2026-12-01, the lead's answer to card ADRC): a framework kit's credential
+
+Decision 4 stands: on an authenticated call the credential's source is used. ADR 0047, decision 6, fixes a framework kit's source at `model`; the two met only when the kit's key was model-sourced (`docs/decisions/consistency.md`, pair R3). By the lead's answer of 2026-12-01, "Kit refuses non-model keys", a kit refuses a credential whose source is not `model`, as the MCP surface already does (decision 4, its last sentence, and `modelSourced`, card E8.8), so no framework write reaches the plane with a person's source. ADR 0047's amendment of the same date states the rule; card KITSRC builds it (`docs/tasks/KITSRC.md`).
