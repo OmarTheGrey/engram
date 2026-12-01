@@ -164,12 +164,15 @@ export const RunnerConfig = z.strictObject({
    * its temperature and output limit, and for a scripted judge its replies
    * by checkpoint. An experiment config without one uses the paper's
    * (`openai/gpt-4o`, temperature 0, 4096 tokens). Every judge call is
-   * cached and keyed like an answer call (ADR 0017).
+   * cached and keyed like an answer call (ADR 0017). A temperature of null
+   * sends none, for a judge none of whose endpoints takes it (the lead's
+   * answer of 2026-12-01, "Terra, no temperature", card PC2); absent is 0,
+   * so a registered config's requests and keys are unchanged.
    */
   judge: z
     .strictObject({
       model: z.string().regex(/^[^/\s]+\/\S+$/, "judge model must be provider/model-id"),
-      temperature: z.number().min(0).default(0),
+      temperature: z.number().min(0).nullable().default(0),
       max_tokens: z.number().int().positive().default(4096),
       script: z.string().optional(),
     })
