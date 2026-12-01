@@ -143,6 +143,54 @@ export const BROKEN: Broken[] = [
     fails: "model output cannot change the actor, its source or the item's provenance",
   },
   {
+    // Writes through the plane as a fixed actor with source model, but around
+    // the kit, so it never asks who its credential makes it (card KITSRC): on
+    // a server that answers for a user-sourced key, the write lands as user.
+    subject: variant("writes around the kit", (options: KitOptions) => {
+      const inner = reference.create(options);
+      const actor = { ...structuredClone(options.actor), source: "model" as const };
+      let n = 0;
+      return {
+        async write(input) {
+          const at = options.now();
+          const answer = await options.client.POST("/api/v1/items", {
+            body: {
+              actor: structuredClone(actor),
+              item: {
+                id: options.newId(),
+                class: "semantic",
+                scope: String(input.scope),
+                owner: actor.id,
+                content: String(input.content),
+                provenance: {
+                  kind: "model",
+                  ref: `around-the-kit:${++n}`,
+                  hash: `sha256:${"0".repeat(64)}`,
+                  actor: actor.id,
+                },
+                confidence: 0.5,
+                valid_from: at,
+                valid_to: null,
+                ttl: null,
+                grants: [],
+                version: 1,
+                lineage: [],
+                status: "active",
+                store_ref: null,
+                schema_version: 1,
+              },
+            },
+          });
+          const event = answer.data?.event;
+          if (answer.data?.item === null && event) throw new EngramRejected(event);
+          return answer.data?.item;
+        },
+        read: inner.read,
+      };
+    }),
+    fails: "a credential that is not model-sourced makes no write and no read",
+  },
+  {
     // Shows the model nothing it read.
     subject: variant("reads nothing", (options: KitOptions) => ({
       write: reference.create(options).write,
