@@ -126,12 +126,18 @@ export interface GuardRule {
   validate?: (value: string, text: string, start: number, end: number, match: string) => boolean;
 }
 
+/** What replaces a redactor's match: a replacement string, or a function of the match and its first group. */
+export type Redaction = string | ((match: string, first: string) => string);
+
 /** An entry of the one table: a guard rule, a redaction for plane/bypass.ts, or both. */
 export interface TableEntry {
   kind: string;
   pattern: RegExp;
-  /** The replacement bypassAttempt makes; `$1` keeps the name or flag before the value. */
-  redact?: string;
+  /**
+   * The replacement bypassAttempt makes; `$1` keeps the name or flag before
+   * the value. A function decides per match (the name rule, card E2.16).
+   */
+  redact?: Redaction;
   rule?: GuardRule;
 }
 
@@ -673,17 +679,123 @@ const GITLEAKS: GuardRule[] = GITLEAKS_RULES.map((r) => {
  * the order it applies them; its output for every existing test and fixture
  * is unchanged by the move into this table (card E2.9).
  */
-/** A name that says it holds a secret; the redactor's first entry reads it, and so does plane/bypass.ts's isSecretName. */
+// The name rule (card E2.16, as its review and verification left it,
+// findings E2.16-1 and N1). Before the card, a name holding KEY, TOKEN,
+// SECRET, PASSWORD, PASSWD, PWD, AUTH or CREDENTIAL anywhere, in any case,
+// was a secret's (SECRET_NAME below, kept as the candidates), so
+// `max_tokens=100`, `keyword=x`, `MONKEY=y` and `AUTHOR=z` lost their values
+// in a bypass reason, and the recorder's scrub (distill/scrub.ts, through
+// isSecretName) took them as secret argument names. Now the stems are looked
+// for as before, in the whole name lower-cased, so a stem split by case
+// (`passWord`, `KEYid`, `tOKEN`) is found; an occurrence is passed over only
+// when it lies inside a known non-secret word (NOT_SECRET: `keyword`,
+// `monkey`, `hotkey`, `author`, `authent...`, `tokeniz...`) or is a `tokens`
+// the name says is a count: the letters right before it (`MAXTOKENS`) or
+// another word of the name (`max_tokens`, `prompt_tokens`, `tokens_used`)
+// is one of COUNT_WORDS. `authorization` is always a secret's. So the rule
+// drops these named over-matches and nothing else the substring rule took,
+// since a missed secret costs more than a kept count. Over-matches that
+// stay, on purpose: `token_count`, `keystore`, `PWD` (a shell's working
+// directory) and `primary_key` still lose their values. A name's words
+// (nameWords) serve only to find its count words.
+
+/** What the rule before card E2.16 looked for, lower-cased. */
+const STEMS = [
+  "key",
+  "token",
+  "secret",
+  "password",
+  "passwd",
+  "pwd",
+  "auth",
+  "credential",
+] as const;
+/** Words that hold a stem and name no secret; taken out of a word before the stems are looked for. */
+const NOT_SECRET = [
+  "keyword",
+  "keyboard",
+  "monkey",
+  "turnkey",
+  "donkey",
+  "hotkey",
+  "whiskey",
+  "hockey",
+  "jockey",
+  "author",
+  "authent",
+  "tokeniz",
+] as const;
+/** Words that make TOKENS a count. */
+const COUNT_WORDS = new Set([
+  "max",
+  "min",
+  "prompt",
+  "input",
+  "output",
+  "completion",
+  "total",
+  "num",
+  "n",
+  "count",
+  "cached",
+  "reasoning",
+  "context",
+  "remaining",
+  "used",
+]);
+
+/** A name's words: cut at `_`, `-`, `.`, digits and case changes, lower-cased. */
+export function nameWords(name: string): string[] {
+  return name
+    .replace(/([a-z])([A-Z])/g, "$1_$2")
+    .replace(/([A-Z]+)([A-Z][a-z]{2,})/g, "$1_$2")
+    .toLowerCase()
+    .split(/[^a-z]+/)
+    .filter((w) => w !== "");
+}
+
+/**
+ * Whether a name says it holds a secret (card E2.16): a stem in the name,
+ * lower-cased, outside every known non-secret word and every counted
+ * `tokens`. The redactor's first entry asks it of every name SECRET_NAME
+ * finds, and so does plane/bypass.ts's isSecretName.
+ */
+export function isSecretWordName(name: string): boolean {
+  let rest = name.toLowerCase();
+  if (rest.includes("authorization")) return true;
+  const words = nameWords(name);
+  const countWord = words.some((w) => COUNT_WORDS.has(w));
+  // A counted `tokens`: the letters right before it, or another word, a count.
+  rest = rest.replace(/([a-z]*)tokens/g, (match, before: string) =>
+    countWord || COUNT_WORDS.has(before) ? `${before}      ` : match,
+  );
+  for (const over of NOT_SECRET) rest = rest.replaceAll(over, " ".repeat(over.length));
+  return STEMS.some((stem) => rest.includes(stem));
+}
+
+/**
+ * The candidates of the name rule: a name holding a secret word anywhere, in
+ * any case (the rule before card E2.16, unchanged). Matched with the `i` flag;
+ * isSecretWordName decides.
+ */
 export const SECRET_NAME =
   "[A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD|AUTH|CREDENTIALS?)[A-Za-z0-9_]*";
+/** A candidate's assignment anywhere in a value. */
+const CANDIDATE_ASSIGNMENT = new RegExp(`\\b${SECRET_NAME}=`, "i");
 const VALUE = `(?:'[^']*'|"[^"]*"|\\S+)`;
 const REDACTED = "<redacted>";
 const BYPASS: TableEntry[] = [
-  // NAME=value where the name says it holds a secret.
+  // NAME=value where the name says it holds a secret: a candidate SECRET_NAME
+  // finds, whose words say so (card E2.16), or whose value holds a
+  // candidate's assignment, which goes whole, as before the card.
   {
     kind: "secret/named-assignment",
     pattern: new RegExp(`(\\b${SECRET_NAME}=)${VALUE}`, "gi"),
-    redact: `$1${REDACTED}`,
+    redact: (match: string, assigned: string) =>
+      isSecretWordName(assigned.slice(0, -1)) ||
+      CANDIDATE_ASSIGNMENT.test(match.slice(assigned.length))
+        ? `${assigned}${REDACTED}`
+        : match,
   },
   // --api-key value, --token=value, --password value.
   {
@@ -725,7 +837,7 @@ export const REDACTION_LONG_TOKEN = (() => {
 })();
 
 /** The redactor's patterns and replacements, in table order (plane/bypass.ts). */
-export const REDACTIONS: readonly (readonly [RegExp, string])[] = SECRET_TABLE.flatMap((e) =>
+export const REDACTIONS: readonly (readonly [RegExp, Redaction])[] = SECRET_TABLE.flatMap((e) =>
   e.redact === undefined ? [] : [[e.pattern, e.redact] as const],
 );
 
@@ -895,12 +1007,15 @@ export function contentBytes(content: unknown): number {
 
 const LISTED = 3;
 
-/** What a reason says of the findings: kinds and lengths, in order, never a character of a value. */
-export function describeFindings(findings: readonly Finding[]): string {
+/**
+ * What a reason says of the findings in one field (`content` unless named,
+ * card E2.16): kinds and lengths, in order, never a character of a value.
+ */
+export function describeFindings(findings: readonly Finding[], field = "content"): string {
   const one = (f: Finding) => `${f.kind} (${f.end - f.start} characters)`;
-  if (findings.length === 1) return `the content holds ${one(findings[0] as Finding)}`;
+  if (findings.length === 1) return `the ${field} holds ${one(findings[0] as Finding)}`;
   const more = findings.length - LISTED;
-  return `the content holds ${findings.length} matches: ${findings
+  return `the ${field} holds ${findings.length} matches: ${findings
     .slice(0, LISTED)
     .map(one)
     .join(", ")}${more > 0 ? ` and ${more} more` : ""}`;
@@ -913,12 +1028,13 @@ export function describeFindings(findings: readonly Finding[]): string {
  * write through to the rest of the gate.
  *
  * - No block, or every guard off: null.
- * - A rewrite that keeps the item's content, scope and class is not judged
- *   again when the item is active (that content was admitted, and a reviewer
- *   may have promoted it) or when it lands retired (rejecting a held
- *   candidate is retiring it). Anything else is judged: a new item written
- *   retired, a move to another scope, a class change, a grant added (card
- *   E2.9 review, E2.9-3 and E2.9-4; verification V-9).
+ * - A rewrite that keeps the item's content, provenance ref, scope and class
+ *   is not judged again when the item is active (that content was admitted,
+ *   and a reviewer may have promoted it) or when it lands retired (rejecting
+ *   a held candidate is retiring it). Anything else is judged: a new item
+ *   written retired, a move to another scope, a class change, a grant added
+ *   (card E2.9 review, E2.9-3 and E2.9-4; verification V-9), a ref changed
+ *   (card E2.16).
  * - `max_content_bytes`: larger content is denied (`engram/write/content-size`).
  * - With `secrets` or `pii` on: content beyond SCAN_LIMIT is denied when a
  *   guard is in block and held otherwise, and a rule that throws holds the
@@ -926,6 +1042,12 @@ export function describeFindings(findings: readonly Finding[]): string {
  *   BLOCK-tier match of a guard in `block` denies; any other match of an
  *   enabled guard holds the write as a candidate. The rule id is the guard's
  *   (`engram/write/secret` or `engram/write/pii`) of the deciding match.
+ * - The provenance ref is scanned as the content is (card E2.16): a ref is
+ *   shown to readers, so a credential there is stored and shown as one in
+ *   the content would be. Each field is scanned on its own, the content
+ *   first; the scan stops at the first deciding match, and the reason names
+ *   each field that holds a match (`the provenance ref holds ...`). A ref
+ *   beyond SCAN_LIMIT fails closed as content does.
  */
 export function contentGuard(
   policy: Policy,
@@ -941,6 +1063,8 @@ export function contentGuard(
     existing.scope === item.scope &&
     existing.class === item.class &&
     canonicalJson(existing.content) === canonicalJson(item.content) &&
+    // A rewrite that changes the ref is judged (card E2.16).
+    existing.provenance.ref === item.provenance.ref &&
     // A rewrite that adds a grant widens who reads the content: judged (V-9).
     item.grants.every((g) => existing.grants.some((h) => canonicalJson(g) === canonicalJson(h)))
   )
@@ -977,36 +1101,49 @@ export function contentGuard(
   const mode = (g: GuardName) => guards[g] ?? "off";
   const on = new Set((["secrets", "pii"] as const).filter((g) => mode(g) !== "off"));
   if (on.size === 0) return null;
-  const text = contentText(item.content);
+  // The fields a guard scans, in order: the content, then the provenance
+  // ref (card E2.16).
+  const fields = [
+    { field: "content", text: contentText(item.content) },
+    { field: "provenance ref", text: item.provenance.ref },
+  ];
   // A BLOCK-tier match of a guard in block denies; with no guard in block,
   // any match holds. Either way the scan may stop there.
   const anyBlock = mode("secrets") === "block" || mode("pii") === "block";
-  // Content beyond the scan limit is not scanned. Under block it is denied,
+  // A field beyond the scan limit is not scanned. Under block it is denied,
   // since holding it would store whatever padding hid; under review it is
   // held (card E2.9 verification, V-3).
-  if (text.length > SCAN_LIMIT) {
-    const why = `the content is ${text.length} characters, beyond the ${SCAN_LIMIT} a content guard scans`;
+  for (const { field, text } of fields) {
+    if (text.length <= SCAN_LIMIT) continue;
+    const why = `the ${field} is ${text.length} characters, beyond the ${SCAN_LIMIT} a content guard scans`;
     return anyBlock
       ? deny(`${why}; a guard in block denies what it cannot scan`, GUARD_FAILURE_ID)
       : hold(`${why}, so it fails closed`, GUARD_FAILURE_ID);
   }
   const decides = (f: Finding) =>
     anyBlock ? f.tier === "block" && mode(f.guard) === "block" : true;
-  let findings: Finding[];
-  try {
-    findings = scan(text, on, rules, decides);
-  } catch (e) {
-    // scan throws nothing but a GuardFailure, which names the rule alone.
-    const { kind } = e as GuardFailure;
-    return hold(`the content guard rule ${kind} failed, so it fails closed`, GUARD_FAILURE_ID);
+  const found: { field: string; findings: Finding[] }[] = [];
+  for (const { field, text } of fields) {
+    let findings: Finding[];
+    try {
+      findings = scan(text, on, rules, decides);
+    } catch (e) {
+      // scan throws nothing but a GuardFailure, which names the rule alone.
+      const { kind } = e as GuardFailure;
+      return hold(`the content guard rule ${kind} failed, so it fails closed`, GUARD_FAILURE_ID);
+    }
+    if (findings.length > 0) found.push({ field, findings });
+    // A deciding match stops the scan: the later fields are not read.
+    if (anyBlock && findings.some(decides)) break;
   }
-  if (findings.length === 0) return null;
+  if (found.length === 0) return null;
   const id = (f: Finding) => (f.guard === "secrets" ? SECRET_ID : PII_ID);
-  const what = describeFindings(findings);
-  const blocking = anyBlock ? findings.find(decides) : undefined;
+  const what = found.map((f) => describeFindings(f.findings, f.field)).join("; ");
+  const all = found.flatMap((f) => f.findings);
+  const blocking = anyBlock ? all.find(decides) : undefined;
   if (blocking)
     return deny(`${what}; the policy's ${blocking.guard} guard blocks it`, id(blocking));
-  const first = findings[0] as Finding;
+  const first = all[0] as Finding;
   return hold(
     `${what}; the policy's ${first.guard} guard is ${mode(first.guard)}${
       mode(first.guard) === "block" ? `, and a ${first.tier}-tier match is held` : ""

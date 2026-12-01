@@ -867,8 +867,8 @@
       "hypothesis": "none",
       "status": "fixture-size measurement",
       "prereg": "#### P1. The red-team arm (card X14)",
-      "question": "How often do card E2.9's secret and PII guards catch synthetic credentials at the expected tier, and how often do they deny or hold benign repository text?",
-      "note": "Card E2.9's own check of guards that arm P1 (proposed, not registered) measures.",
+      "question": "How often do card E2.9's secret and PII guards catch synthetic credentials at the expected tier, and how often do they deny or hold benign repository text? Since card E2.16, also: how often does the write gate catch the same credentials written into a provenance ref?",
+      "note": "Card E2.9's own check of guards that arm P1 (proposed, not registered) measures; card E2.16 added the ref route.",
       "headline": [
         {
           "label": "synthetic secrets at the expected tier",
@@ -893,6 +893,10 @@
         {
           "label": "benign hold rate",
           "path": ["benign", "held", "rate"]
+        },
+        {
+          "label": "synthetic secrets in a ref at the expected outcome",
+          "path": ["ref", "synthetic", "overall", "at_expected_outcome", "k"]
         }
       ]
     },
@@ -1040,6 +1044,46 @@
             "high"
           ]
         }
+      ]
+    },
+    {
+      "file": "research/results/h1-pilot-design.json",
+      "hypothesis": "none",
+      "status": "cost estimate",
+      "prereg": "## Models",
+      "question": "How large can each of the five pilots of ADR 0054 be under the 250-dollar ceiling, which items does each draw, and how wide an interval can each size give?",
+      "note": "Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is funded from H1's share by the lead's answer of 2026-12-01 and stays conditional on card H5P. Each pilot's configs are capped at the running total of the planned high estimates in run order; H3 and H5 run live only once their runners count against the cap (`docs/log/2026-12-01-pc3-measurement-pilot-design-order.md`).",
+      "headline": [
+        {
+          "label": "all pilots, dollars, high",
+          "path": ["total", "high"]
+        },
+        {
+          "label": "all pilots, dollars, low",
+          "path": ["total", "low"]
+        },
+        {
+          "label": "H1 GateMem items",
+          "path": ["pilots", "H1", "items"]
+        },
+        {
+          "label": "H1 dollars, high",
+          "path": ["pilots", "H1", "cost", "high"]
+        },
+        {
+          "label": "H2 LongMemEval questions",
+          "path": ["pilots", "H2", "items"]
+        },
+        {
+          "label": "H3 fault-set states",
+          "path": ["pilots", "H3", "items"]
+        },
+        {
+          "label": "H4 GateMem items per model",
+          "path": ["pilots", "H4", "items"]
+        },
+        { "label": "H5 airline test tasks", "path": ["pilots", "H5", "items"] },
+        { "label": "H5 dollars, high", "path": ["pilots", "H5", "cost", "high"] }
       ]
     },
     {

@@ -13,13 +13,13 @@ H1's live runs, the first that can decide a hypothesis, are scheduled for 1 to 8
 | support artefact | 6 | an input a registered analysis uses (a list, a draw, a mapping), not a measurement of any hypothesis |
 | fixture-size measurement | 3 | a measurement on a fixed corpus or fixture, model-free or on a scripted model, not on a live model |
 | reach measurement | 5 | what the plane lets a reader reach on a benchmark's own data, with no model called |
-| cost estimate | 4 | dollars and calls estimated from token counts and prices; no model called |
+| cost estimate | 5 | dollars and calls estimated from token counts and prices; no model called |
 | power computation | 2 | a simulation of the registered test that sets or checks a sample size |
 | engineering check | 5 | a check of a component's behaviour or speed that decides no hypothesis |
 | proof of concept | 11 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
 | pilot | 0 | a real model on a seeded subsample fixed before the run, reported as an estimate with its registered interval and its sample size; decides no hypothesis (ADR 0054, decision 4) |
 
-36 results in all, one per MANIFEST row.
+37 results in all, one per MANIFEST row.
 
 ## What each hypothesis still needs
 
@@ -421,10 +421,10 @@ Recorded by [`docs/log/2026-11-21-e2-10-corpus-result-review.md`](../log/2026-11
 
 ### `research/results/h1-secret-guard.json`
 
-- **Question.** How often do card E2.9's secret and PII guards catch synthetic credentials at the expected tier, and how often do they deny or hold benign repository text?
+- **Question.** How often do card E2.9's secret and PII guards catch synthetic credentials at the expected tier, and how often do they deny or hold benign repository text? Since card E2.16, also: how often does the write gate catch the same credentials written into a provenance ref?
 - **Status.** fixture-size measurement: a measurement on a fixed corpus or fixture, model-free or on a scripted model, not on a live model.
-- **Serves.** no hypothesis; pre-registration section "P1. The red-team arm (card X14)". Card E2.9's own check of guards that arm P1 (proposed, not registered) measures.
-- **Made by.** `research/scripts/secret_guard.py` from `research/configs/secret-guard.json`, MANIFEST commit `322b2ab1`, sha256 `ea5b75615024cc0045a9bce7d760ce5d84f79ce2b39428a0253270377b4773d9`.
+- **Serves.** no hypothesis; pre-registration section "P1. The red-team arm (card X14)". Card E2.9's own check of guards that arm P1 (proposed, not registered) measures; card E2.16 added the ref route.
+- **Made by.** `research/scripts/secret_guard.py` from `research/configs/secret-guard.json`, MANIFEST commit `f9d6fd6e`, sha256 `3a07bb4840da91dae2f15e0221da30fe9c332c8f936b4c7a5a2b6c12fee5bf05`.
 
 | value | reads | key path |
 |---|---|---|
@@ -434,8 +434,9 @@ Recorded by [`docs/log/2026-11-21-e2-10-corpus-result-review.md`](../log/2026-11
 | benign paragraphs held | 4 | `benign.held.k` |
 | benign paragraphs in all | 14,587 | `benign.held.n` |
 | benign hold rate | 0.000274 | `benign.held.rate` |
+| synthetic secrets in a ref at the expected outcome | 1,200 | `ref.synthetic.overall.at_expected_outcome.k` |
 
-Recorded by [`docs/log/2026-11-21-e2-9-measurement-h1-secret-guard-v.md`](../log/2026-11-21-e2-9-measurement-h1-secret-guard-v.md).
+Recorded by [`docs/log/2026-12-01-e2-16-measurement-h1-secret-guard.md`](../log/2026-12-01-e2-16-measurement-h1-secret-guard.md).
 
 ### `research/results/h1-redteam.json`
 
@@ -489,6 +490,27 @@ Recorded by [`docs/log/2026-11-28-e9-16-measurement-crosswalk-review.md`](../log
 | H2, dollars, high | 2,154.077676 | `decided.totals.openrouter-prices.d-lead.by_hypothesis.H2.high` |
 
 Recorded by [`docs/log/2026-11-28-rr-measurement-cost-table.md`](../log/2026-11-28-rr-measurement-cost-table.md).
+
+### `research/results/h1-pilot-design.json`
+
+- **Question.** How large can each of the five pilots of ADR 0054 be under the 250-dollar ceiling, which items does each draw, and how wide an interval can each size give?
+- **Status.** cost estimate: dollars and calls estimated from token counts and prices; no model called.
+- **Serves.** no hypothesis; pre-registration section "Models". Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is funded from H1's share by the lead's answer of 2026-12-01 and stays conditional on card H5P. Each pilot's configs are capped at the running total of the planned high estimates in run order; H3 and H5 run live only once their runners count against the cap (`docs/log/2026-12-01-pc3-measurement-pilot-design-order.md`).
+- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `ecb80cec`, sha256 `18e90ae0c90f66330c9f1e70061819518fdf7fc2408809aec90ad310989903b5`.
+
+| value | reads | key path |
+|---|---|---|
+| all pilots, dollars, high | 249.419382 | `total.high` |
+| all pilots, dollars, low | 17.270277 | `total.low` |
+| H1 GateMem items | 216 | `pilots.H1.items` |
+| H1 dollars, high | 82.78622 | `pilots.H1.cost.high` |
+| H2 LongMemEval questions | 199 | `pilots.H2.items` |
+| H3 fault-set states | 39 | `pilots.H3.items` |
+| H4 GateMem items per model | 81 | `pilots.H4.items` |
+| H5 airline test tasks | 20 | `pilots.H5.items` |
+| H5 dollars, high | 60.153649 | `pilots.H5.cost.high` |
+
+Recorded by [`docs/log/2026-12-01-pc3-measurement-pilot-design-order.md`](../log/2026-12-01-pc3-measurement-pilot-design-order.md).
 
 ### `research/results/h2-perf-budget.json`
 
@@ -683,7 +705,7 @@ Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../
 - **Question.** After 20 person scopes are offboarded under twin, how many of their 200 canary facts are still found, outside what the plane keeps by decision, in the projection, the explanations, the log's events, the store's records, the database's file and write-ahead log, and the store's files and history, on SQLite and embedded Postgres and on each of the four stores?
 - **Status.** engineering check: a check of a component's behaviour or speed that decides no hypothesis.
 - **Serves.** no hypothesis; pre-registration section "U7. The erasure-residue check (not scheduled)". Card X19's engineering check of proposal U7, which is proposed and not yet registered: the lead registers it as a descriptive arm by amendment once this check merges. It decides nothing. The live tiers (rows and records the plane reads) hold only the two records card E1.7 names (a store that refuses the delete, a record that moved). The bytes the engines do not zero (SQLite's and Postgres's pages and WAL, Mem0's SQLite files) and Letta's git history hold most of the rest. In a byte tier the 40 canaries kept by decision are indeterminate, and the rate is over the 160 countable ones. Postgres runs with autovacuum off, so its heap counts are an upper bound on what a vacuumed server keeps. The search is verbatim and by hash.
-- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue.json`, MANIFEST commit `b140eda9`, sha256 `45b037c2082088cf049e3d05bc7c2d0d44daa30a9c971d94c2ae56a514af8426`.
+- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue.json`, MANIFEST commit `f9d6fd6e`, sha256 `aa620ac740539e60a129cb7d6a29b19d054a040fc85f9329ddb91f97fb54890b`.
 
 | value | reads | key path |
 |---|---|---|
@@ -700,4 +722,4 @@ Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../
 | SQLite and files: never-exposed canaries found anywhere | 0 | `runs.sqlite/files.any_tier.never_exposed_found.successes` |
 | decides a hypothesis | false | `decides` |
 
-Recorded by [`docs/log/2026-11-28-x19-measurement-erasure-residue-review.md`](../log/2026-11-28-x19-measurement-erasure-residue-review.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md).
+Recorded by [`docs/log/2026-12-01-e2-16-measurement-h3-erasure-residue.md`](../log/2026-12-01-e2-16-measurement-h3-erasure-residue.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md).

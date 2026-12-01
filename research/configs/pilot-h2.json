@@ -1,0 +1,5 @@
+{
+  "name": "pilot-h2",
+  "kind": "pipeline",
+  "suite": ["pilot-h2-medium.json", "pilot-h2-strict.json"]
+}

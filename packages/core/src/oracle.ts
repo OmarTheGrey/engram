@@ -86,6 +86,16 @@
 // it, and `floorProblem` does not judge a close (`isClose`), which keeps the
 // provenance of the version it closes. `grantChangeProblem` already forbade
 // a grant on an item that held untrusted content; the plane now refuses one.
+//
+// The content guards (card E2.16, ADR 0039; a `decision` log entry records
+// the change) add `guardOutcome`, at the end of the file: under a policy's
+// content_guards, a write whose content or provenance ref holds a form the
+// oracle knows (an AWS access key id for the secrets guard, a Luhn-valid card
+// number for the pii guard) is denied by a guard in block and held by one in
+// review, content above max_content_bytes is denied, and a rewrite of an
+// active version that keeps scope, class, content and ref and adds no grant
+// is not judged again. `writeForbidden` reads its deny when the landing is
+// named; invariant 2's guard test reads its hold.
 import type { Actor } from "./actor.ts";
 import { strictContentHash } from "./content-hash.ts";
 import type { Grant, MemoryEvent, MemoryItem, Policy } from "./schema.ts";
@@ -209,7 +219,8 @@ export const effectiveKind = (
  * carry one grant twice (card E9.4, review finding M1 of PR #44): two grants
  * are one when every field matches, the expiry as an instant. With `landing`
  * (the write's time, and the version of its id before it, none for a new
- * item), the grant cap is judged too (`expiryCapProblem`, card E2.21).
+ * item), the grant cap is judged too (`expiryCapProblem`, card E2.21), and
+ * so is the content-guard stage's deny (`guardOutcome`, card E2.16).
  */
 export function writeForbidden(
   policy: Policy,
@@ -237,6 +248,9 @@ export function writeForbidden(
   if (untrusted && level(item.scope) !== "person") return true;
   if (landing && expiryCapProblem(policy, landing.before, item, landing.at) !== undefined)
     return true;
+  // The content guards (card E2.16): read only with the landing named, since
+  // whether a rewrite is judged again depends on the version before it.
+  if (landing && guardOutcome(policy, item, landing.before) === "deny") return true;
   const rule = policy.write.find((r) => r.scope === level(item.scope));
   if (!rule) return false;
   // An import source's cap lowers the kind recorded, never what the rule
@@ -1210,4 +1224,95 @@ export function expiryCapProblem(
     if (pastCap(g.expires, at)) return "adds a grant expiring more than 365 days after the event";
   }
   return undefined;
+}
+
+// Card E2.16 (ADR 0039): the content-guard stage, read apart from
+// policy/secrets.ts. The oracle does not re-derive the plane's rule table; it
+// knows two forms, each BLOCK-tier there, and reads them with its own
+// patterns and its own Luhn check: an AWS access key id (the secrets guard)
+// and a 16-digit card number starting 4 (the pii guard). What it finds is a
+// floor the plane must meet: the plane may hold or deny more, never less.
+// A form counts only with ASCII token edges, and a card only with no digit
+// one separator away on either side, where the plane's card pattern would
+// run on and read a longer number. The scan limit is not read: no generated
+// content reaches it, and the plane fails closed beyond it.
+
+/** No ASCII letter, digit or underscore before. */
+const NO_TOKEN_BEFORE = "(?<![A-Za-z0-9_])";
+/** No ASCII letter, digit or underscore after. */
+const NO_TOKEN_AFTER = "(?![A-Za-z0-9_])";
+const AWS_KEY_ID = new RegExp(`${NO_TOKEN_BEFORE}A(?:KIA|SIA)[0-9A-Z]{16}${NO_TOKEN_AFTER}`, "g");
+const VISA_LIKE = new RegExp(
+  String.raw`${NO_TOKEN_BEFORE}(?<![0-9][-\s])4[0-9]{15}${NO_TOKEN_AFTER}(?![-\s][0-9])`,
+  "g",
+);
+
+/** The Luhn check, digit by digit from the right, every second one doubled. */
+function luhnHolds(digits: string): boolean {
+  let sum = 0;
+  for (let i = 0; i < digits.length; i++) {
+    let d = Number(digits[digits.length - 1 - i]);
+    if (i % 2 === 1) d = d * 2 > 9 ? d * 2 - 9 : d * 2;
+    sum += d;
+  }
+  return sum % 10 === 0;
+}
+
+const holdsAwsKeyId = (text: string) =>
+  [...text.matchAll(AWS_KEY_ID)].some((m) => !m[0].endsWith("EXAMPLE"));
+const holdsCard = (text: string) => [...text.matchAll(VISA_LIKE)].some((m) => luhnHolds(m[0]));
+
+/** JSON with every object's keys in order, so equal content compares equal. */
+const orderedJson = (v: unknown): string =>
+  JSON.stringify(v, (_k, x) =>
+    x && typeof x === "object" && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+      : x,
+  );
+
+/**
+ * What the content-guard stage must do with the write of `item` over
+ * `before` (the version of its id before it, none for a new item): "deny",
+ * "hold" (it may land, but never active), or undefined when the oracle reads
+ * nothing it must do. No `content_guards` block: undefined. A rewrite of an
+ * active version (or one landing retired) that keeps the scope, the class,
+ * the content, the provenance ref and adds no grant is not judged again.
+ * Otherwise content above `max_content_bytes` (UTF-8, structured content as
+ * JSON with ordered keys) is denied; and a known form in the content (its
+ * strings, keys and numbers, one per line) or the ref, of a guard in
+ * `block`, is denied, and of a guard in `review`, held.
+ */
+export function guardOutcome(
+  policy: Policy,
+  item: MemoryItem,
+  before?: MemoryItem,
+): "deny" | "hold" | undefined {
+  const guards = policy.content_guards;
+  if (!guards) return undefined;
+  if (
+    before !== undefined &&
+    (before.status === "active" || item.status === "retired") &&
+    before.scope === item.scope &&
+    before.class === item.class &&
+    orderedJson(before.content) === orderedJson(item.content) &&
+    before.provenance.ref === item.provenance.ref &&
+    item.grants.every((g) => before.grants.some((h) => grantsAlike(g, h)))
+  )
+    return undefined;
+  const max = guards.max_content_bytes;
+  if (max !== undefined) {
+    const text = typeof item.content === "string" ? item.content : orderedJson(item.content);
+    if (new TextEncoder().encode(text).length > max) return "deny";
+  }
+  const texts = [leaves(item.content).join("\n"), item.provenance.ref];
+  let held = false;
+  for (const [mode, holds] of [
+    [guards.secrets ?? "off", holdsAwsKeyId],
+    [guards.pii ?? "off", holdsCard],
+  ] as const) {
+    if (mode === "off" || !texts.some(holds)) continue;
+    if (mode === "block") return "deny";
+    held = true;
+  }
+  return held ? "hold" : undefined;
 }

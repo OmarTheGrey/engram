@@ -14,13 +14,13 @@ The novelty sentence of `docs/research/positioning.md` is a claim of its own, `n
 |---|---|---|---|
 | proved or model-checked | 2 | a solver over all requests in a stated domain, or a model checker to a stated bound, each naming what it is a proof of | Proved of what the proof is of, over its stated domain, or model-checked on the model to its stated bound, with the object and the domain or bound named in the same sentence; never said of code the proof was not run on. |
 | measured model-free | 25 | a script, a property test or a trace replay over a benchmark's own data, a fixture or the real plane, no model | Measured with no model, on the data, fixture or plane named, with the row or test that produced the number. A claim of never or always holds only for what the tests, traces or data reached. |
-| shown on scripted models | 10 | the pipeline end to end, from cassettes | Shown end to end on scripted models, replayed from cassettes: the pipeline runs and records what it should. It says nothing about how a real model behaves. |
+| shown on scripted models | 11 | the pipeline end to end, from cassettes | Shown end to end on scripted models, replayed from cassettes: the pipeline runs and records what it should. It says nothing about how a real model behaves. |
 | shown at pilot size | 0 | a real model, a seeded subsample | Estimated at pilot size: the model, the sample size and the interval the pre-registration names, and that the pilot decides nothing; never worded as a test of a hypothesis. |
 | not shown | 12 | stated as a limit | Not shown: stated as a design, an open question or a limit, never as a finding. |
 
 Above every tier, a confirmatory test: a registered test at registered size that decides a hypothesis. Under ADR 0054 (decisions 1 and 4) none is run and a pilot decides nothing, so no claim reaches it, and a phrasing that implies one is always refused.
 
-49 claims in all.
+50 claims in all.
 
 ## How a row's status bounds a claim
 
@@ -340,6 +340,16 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
   - `research/results/h2-longmemeval-cost.json` (MANIFEST row, status cost estimate; shown on scripted models). Session shapes (calls, read turns, output tokens) come from the committed scripted cassettes.
 - **Claimed in.** `README.md`, `docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md`.
 - **Limits.** The full-size programme is the design of a confirmatory study this thesis does not run (ADR 0054).
+
+### `pilot-design`: Each pilot's seeded subsample and size are fixed by a script before any live call, and the planned pilots together are estimated to cost under the 250-dollar ceiling.
+
+- **Tier.** shown on scripted models
+- **About.** the system; no hypothesis.
+- **Say it as.** Estimated with no live call: the drawn items are committed, and the cost is an estimate from scripted session shapes and the roster's prices, not a bill. The runner's cumulative caps bound the session pilots (H1, H4, H2), each paused at the running total of the planned estimates in run order; H3 and H5 run live only once their runners count every call against the cap.
+- **Evidence.**
+  - `research/results/h1-pilot-design.json` (MANIFEST row, status cost estimate; shown on scripted models). Card PC3: the pilots' sizes and costs read the session shapes the scripted cassettes measured (through the cost rows) and the roster's prices; the drawn item ids are a seeded rule, not a measurement.
+- **Claimed in.** `docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md`, `docs/tasks/PC3.md`.
+- **Limits.** The high estimate is not a bound: it assumes M1 honours reasoning off at wafer/us and H5's simulator is sent effort none, and the row gives the total without each (sensitivities). H3 needs card PC8's per-call cap check and H5 the harness card before either runs live; H5 is funded from H1's share (the lead's answer of 2026-12-01) and stays conditional on card H5P.
 
 ### `h1-pipeline`: H1's pipeline runs end to end: GateMem and MEM-INV-Bench sessions under conditions C2 to C5, judged, and written into H1's table.
 
