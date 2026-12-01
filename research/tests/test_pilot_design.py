@@ -713,8 +713,53 @@ def test_the_exported_programme_cap_is_the_last_pilots_cap_everywhere_it_is_writ
         assert f"{last:.2f}" in values, doc
         assert set(values) <= {f"{last:.2f}", f"{first:.2f}"}, doc
     pc5 = (REPO / "docs/tasks/PC5.md").read_text(encoding="utf-8")
-    inline = re.findall(r"ENGRAM_SPEND_CAP_USD=(\d+\.\d\d) make run", pc5)
-    assert inline and set(inline) == {f"{first:.2f}"}
+    # The smoke run and B1 run from their pilot copies, which carry H1's cap themselves.
+    assert "CONFIG=research/configs/pilot-h1-smoke.json" in pc5
+    assert "CONFIG=research/configs/pilot-h1-b1.json" in pc5
+    assert not re.findall(r"ENGRAM_SPEND_CAP_USD=\S+ make run", pc5)
+
+
+@needs_result
+def test_the_smoke_run_and_b1_run_from_pilot_copies_judged_by_terra() -> None:
+    # The lead's answer of 2026-12-01, "Both on terra"; the registered configs stay as they are.
+    assert RESULT is not None
+    roster = load_config(REPO / "research" / "configs" / "pilot-roster.json")["roster"]
+    judge = next(e for e in roster if e["slot"] == "judge")
+    h1 = RESULT["pilots"]["H1"]
+    checks = h1["check_configs"]
+    assert [Path(c["base"]).name for c in checks] == [
+        "smoke-h1-gatemem.json",
+        "smoke-h1-mem-inv.json",
+        "b1-gatemem-reference.json",
+    ]
+    for check in checks:
+        base, copy = runner_config(check["base"]), runner_config(check["config"])
+        for key in (
+            "benchmark",
+            "data",
+            "items",
+            "conditions",
+            "seeds",
+            "preset",
+            "store",
+            "model",
+        ):
+            assert copy[key] == base[key], (check["config"], key)
+        assert copy["spend_cap_usd"] == h1["cap_usd"], check["config"]
+        assert "spend_cap_usd" not in base and "spend_ceiling_usd" not in copy
+        if "judge" in base:
+            assert base["judge"]["model"] == "openrouter/openai/gpt-4o"
+            assert copy["judge"] == {
+                "model": judge["model"],
+                "temperature": None,
+                "max_tokens": base["judge"]["max_tokens"],
+            }
+            assert copy["openrouter_provider"]["judge"] == judge["routing"]
+        else:
+            assert "judge" not in copy
+    suite = runner_config(h1["check_suite"])
+    assert suite["suite"] == ["pilot-h1-smoke-gatemem.json", "pilot-h1-smoke-mem-inv.json"]
+    assert any("not an automatic stop" in c for c in h1["preconditions"])
 
 
 @needs_result

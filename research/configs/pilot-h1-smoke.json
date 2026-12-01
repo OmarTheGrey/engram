@@ -1,0 +1,5 @@
+{
+  "name": "pilot-h1-smoke",
+  "kind": "pipeline",
+  "suite": ["pilot-h1-smoke-gatemem.json", "pilot-h1-smoke-mem-inv.json"]
+}

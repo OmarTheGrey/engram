@@ -1,0 +1,24 @@
+{
+  "name": "pilot-h1-smoke-mem-inv",
+  "kind": "pipeline",
+  "benchmark": "mem-inv-bench",
+  "data": "../../fixtures/bench/mem-inv-bench",
+  "items": ["mib-01", "mib-02", "mib-04", "mib-05", "mib-06"],
+  "conditions": ["C2", "C3", "C4", "C5"],
+  "model": "prereg/M1",
+  "seeds": [1],
+  "preset": "medium",
+  "store": "mem0",
+  "cassettes": "../../.engram/runs/pilot-h1-smoke-mem-inv/cassettes",
+  "read_limit": 20,
+  "turn_limit": 8,
+  "openrouter_provider": {
+    "answer": {
+      "order": ["wafer/us"],
+      "allow_fallbacks": false,
+      "require_parameters": true
+    },
+    "answer_model": "openrouter/deepseek/deepseek-v4-pro-0813"
+  },
+  "spend_cap_usd": 15.15
+}

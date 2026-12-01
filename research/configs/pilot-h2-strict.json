@@ -179,7 +179,11 @@
     "e982271f",
     "d24813b1",
     "gpt4_4ef30696",
-    "73d42213"
+    "73d42213",
+    "c960da58",
+    "184da446",
+    "gpt4_8279ba02",
+    "3fdac837"
   ],
   "conditions": ["C5"],
   "model": "prereg/M1",
@@ -207,5 +211,5 @@
       "require_parameters": true
     }
   },
-  "spend_cap_usd": 64.36
+  "spend_cap_usd": 64.32
 }

@@ -631,22 +631,20 @@ class Builder:
         measured = self.inputs["h1-cost"]["measured"]["judge"]
         return self.judge_attempts[e] * self.plain(measured, judge, self.scale(e))
 
-    def check_run(self, path: str) -> dict[str, float]:
-        """A registered check run priced as its config names its models."""
-        run = next(r for r in self.inputs["h1-check-runs-cost"]["runs"] if r["config"] == path)
-        cfg = load_config(REPO / path)
-        route = cfg.get("openrouter_provider", {})
-        model = (
-            route.get("answer_model", cfg["model"])
-            if cfg["model"].startswith("prereg/")
-            else cfg["model"]
-        )
-        answer = self.prices.entry(model, route["answer"]["order"][0])
+    def check_run(self, check: Mapping[str, Any]) -> dict[str, float]:
+        """A check run's pilot copy priced at the roster's models: its registered config's token
+        counts (research/results/h1-check-runs-cost.json), its answer model's slot and, where it
+        has a judge, the roster's judge slot."""
+        base = str(check["base"])
+        run = next(r for r in self.inputs["h1-check-runs-cost"]["runs"] if r["config"] == base)
+        answer = self.prices.slot(str(check["answer"]))
         out = {e: self.answer(run["tokens"][e], answer, e, 1.0) for e in ESTIMATES}
-        if float(run["judge_tokens"]["high"]["calls"]) > 0:
-            judge = self.prices.entry(
-                cfg["judge"]["model"], route["judge"]["order"][0], reasoning=False
-            )
+        has_judge = float(run["judge_tokens"]["high"]["calls"]) > 0
+        if has_judge != ("judge" in check):
+            raise DesignRefused(f"{base}: the check's judge does not match its registered run")
+        if has_judge:
+            slot = self.prices.roster[str(check["judge"])]
+            judge = self.prices.entry(slot["model"], slot["endpoint"]["tag"], reasoning=False)
             for e in ESTIMATES:
                 out[e] += self.plain(run["judge_tokens"][e], judge, 1.0)
         return out
@@ -702,7 +700,7 @@ class Builder:
             }
             return sessions + notes * self.answer(note_tokens, m1, e, 1.0)
 
-        checks = {Path(p).stem: self.check_run(p) for p in spec["checks"]}
+        checks = {Path(c["config"]).stem: self.check_run(c) for c in spec["checks"]}
         fixed = {
             e: {
                 len(o): mem_inv(len(o), e) + sum(c[e] for c in checks.values())
@@ -1173,6 +1171,11 @@ def compute(config: Mapping[str, Any], *, with_sensitivities: bool = True) -> di
             ]
             suites = [r["path"] for r in pilots[name]["runner_configs"] if "suite" in r]
             entry["runner_suite"] = suites[0] if suites else None
+            if name == "H1":
+                entry["check_configs"] = [
+                    {"config": c["config"], "base": c["base"]} for c in pilots[name]["checks"]
+                ]
+                entry["check_suite"] = pilots[name]["checks_suite"]["path"]
         if name == "H5":
             order = b._h5_order
             entry |= b._h5_meta
@@ -1316,6 +1319,43 @@ def runner_configs(
                 provider["judge"] = judge["routing"]
             c["openrouter_provider"] = provider
             out[r["path"]] = c
+        if name == "H1":
+            out.update(check_configs(spec, pilot, roster))
+    return out
+
+
+def check_configs(
+    spec: Mapping[str, Any], pilot: Mapping[str, Any], roster: Mapping[str, Any]
+) -> dict[str, dict[str, Any]]:
+    """The smoke run's and B1's pilot copies: each registered config as it is (its items, seeds,
+    conditions, store and model), named for the pilot, capped at H1's cap, its answer routing the
+    roster's and its judge the roster's judge slot (the lead's answer of 2026-12-01)."""
+    out: dict[str, dict[str, Any]] = {}
+    for check in spec["checks"]:
+        base = dict(load_config(REPO / check["base"]))
+        base.pop("spend_ceiling_usd", None)
+        stem = Path(check["config"]).stem
+        c: dict[str, Any] = {**base, "name": stem}
+        c["cassettes"] = f"../../.engram/runs/{stem}/cassettes"
+        c["spend_cap_usd"] = pilot["cap_usd"]
+        answer = roster[check["answer"]]
+        provider: dict[str, Any] = {"answer": answer["routing"], "answer_model": answer["model"]}
+        if "judge" in check:
+            judge = roster[check["judge"]]
+            c["judge"] = {
+                "model": judge["model"],
+                "temperature": None,
+                "max_tokens": base["judge"]["max_tokens"],
+            }
+            provider["judge"] = judge["routing"]
+        c["openrouter_provider"] = provider
+        out[check["config"]] = c
+    suite = spec["checks_suite"]
+    out[suite["path"]] = {
+        "name": Path(suite["path"]).stem,
+        "kind": "pipeline",
+        "suite": list(suite["suite"]),
+    }
     return out
 
 
