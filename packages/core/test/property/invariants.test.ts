@@ -511,7 +511,9 @@ const arbGuardCase: fc.Arbitrary<GuardCase> = fc
       {
         arbitrary: fc.record({
           status: fc.constantFrom<MemoryItem["status"]>("active", "candidate"),
-          same: fc.boolean(),
+          // The same content and ref, other content (and ref), or the same
+          // content under another ref (card E2.16 review, E2.16-4).
+          kept: fc.constantFrom("same", "other content", "other ref"),
         }),
         weight: 1,
       },
@@ -544,12 +546,14 @@ const arbGuardCase: fc.Arbitrary<GuardCase> = fc
             ...item,
             version: 1,
             status: prior.status,
-            content: prior.same
-              ? item.content
-              : typeof item.content === "string"
-                ? "an earlier version"
-                : { ...item.content, body: "an earlier version" },
-            provenance: prior.same ? item.provenance : { ...item.provenance, ref: "doc/0" },
+            content:
+              prior.kept !== "other content"
+                ? item.content
+                : typeof item.content === "string"
+                  ? "an earlier version"
+                  : { ...item.content, body: "an earlier version" },
+            provenance:
+              prior.kept === "same" ? item.provenance : { ...item.provenance, ref: "doc/0" },
           } as MemoryItem);
     return {
       policy: { ...admitting(policy, item.scope, [kind]), content_guards },
@@ -956,7 +960,15 @@ describe("invariants", () => {
   const I2G =
     "invariant 2 with the content guards on: no write lands that the guards deny, and none they hold lands active";
   test(I2G, async () => {
-    const seen = { denied: 0, held: 0, refOnly: 0, bytes: 0, quiet: 0, landed: 0 };
+    const seen = {
+      denied: 0,
+      held: 0,
+      refOnly: 0,
+      bytes: 0,
+      quiet: 0,
+      refRewrite: 0,
+      landed: 0,
+    };
     await fc.assert(
       fc.asyncProperty(arbGuardCase, arbTimestamp, async (c, at) => {
         const { policy, item, actor, before: prior, planted } = c;
@@ -996,6 +1008,16 @@ describe("invariants", () => {
         if (outcome === "deny" && planted === "none" && max !== undefined) seen.bytes++;
         if (before?.status === "active" && planted !== "none" && outcome === undefined)
           seen.quiet++;
+        // The same content over an active version, under another ref: judged.
+        const sameContent =
+          before !== undefined && JSON.stringify(before.content) === JSON.stringify(item.content);
+        if (
+          before?.status === "active" &&
+          sameContent &&
+          before.provenance.ref !== item.provenance.ref &&
+          outcome !== undefined
+        )
+          seen.refRewrite++;
       }),
       { numRuns: RUNS, seed: seedFor(I2G) },
     );
@@ -1005,8 +1027,9 @@ describe("invariants", () => {
         seen.refOnly > RUNS / 50 &&
         seen.bytes > RUNS / 50 &&
         seen.quiet > RUNS / 100 &&
+        seen.refRewrite > RUNS / 100 &&
         seen.landed > RUNS / 50,
-      `invariant 2 with the guards on needs writes the guards deny, writes they hold, a form found only in the ref, content over max_content_bytes, a rewrite of an active version the stage does not judge again, and writes that land; it saw ${JSON.stringify(seen)}`,
+      `invariant 2 with the guards on needs writes the guards deny, writes they hold, a form found only in the ref, content over max_content_bytes, a rewrite of an active version the stage does not judge again, one with the same content under another ref that it does judge, and writes that land; it saw ${JSON.stringify(seen)}`,
     ).toBe(true);
   }, 240_000);
 
