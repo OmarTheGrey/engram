@@ -702,7 +702,7 @@ export const OPTIONS = {
     review: flag({
       type: "boolean",
       label: "Offer the approval tools",
-      help: "also list memory_approvals, memory_approve and memory_reject: the approval queue (off by default)",
+      help: "also list memory_approvals, memory_approve and memory_reject: the approval queue; in process only, never with --server (off by default)",
       control: "toggle",
       card: "E8.8",
     }),
@@ -1366,7 +1366,8 @@ export const REGISTRY: readonly CommandSpec[] = [
       "                              event records your note as its reason",
       "  with the store and actor options above, as a user-sourced actor; --reviewed-version",
       "  pins the version you reviewed. exit 1 on deny, or a refusal not recorded. engram mcp",
-      "  --review lists memory_approvals, memory_approve and memory_reject, made as source model",
+      "  --review lists memory_approvals, memory_approve and memory_reject, made as source model;",
+      "  in process only: with --server a credentialed server would take the token's source",
     ],
     listedIn: [],
     exitCodes: [{ code: 0, when: "listed" }, PLANE_EXITS.error, PLANE_EXITS.usage],

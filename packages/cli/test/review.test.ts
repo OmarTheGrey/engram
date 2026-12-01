@@ -165,3 +165,24 @@ describe("engram review", () => {
     for (const args of cases) expect((await cli(args)).code, args.slice(0, 3).join(" ")).toBe(2);
   });
 });
+
+describe("engram mcp --review (review finding E8.8-3)", () => {
+  it("is refused with --server or ENGRAM_SERVER_URL, where a credentialed server would take the token's source for the agent's", async () => {
+    const flag = await cli([
+      "mcp",
+      "--as",
+      "person:ada",
+      "--review",
+      "--server",
+      "http://127.0.0.1:1",
+    ]);
+    expect(flag.code).toBe(2);
+    expect(flag.err).toContain("--review");
+    expect(flag.err).toContain("in process");
+    const env = await cli(["mcp", "--as", "person:ada", "--review"], {
+      env: { ENGRAM_SERVER_URL: "http://127.0.0.1:1" },
+    });
+    expect(env.code).toBe(2);
+    expect(env.err).toContain("--review");
+  });
+});
