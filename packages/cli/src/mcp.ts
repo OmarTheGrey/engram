@@ -12,16 +12,49 @@
 // the waiver --insecure-loopback, under which the launch actor is used as
 // before. stdio keeps --as and takes no credential flag.
 //
-// Card E8.8: --review lists the approval tools, in process only (review
-// finding E8.8-3): with --server the token's source would replace model.
+// Card E8.8: --review lists the approval tools. Over --server (or
+// ENGRAM_SERVER_URL) the MCP server starts only when the credential it sends
+// is model-sourced (modelSourced, review finding E8.8-3 and its follow-up), so
+// every call keeps source model over HTTP too, and an agent's approval is the
+// plane's deny there as in process.
 import type { Actor } from "@engram/core";
 import { createMcpServer, serveHttp, serveStdio } from "@engram/mcp";
+import type { EngramClient } from "@engram/sdk";
 import { parse } from "./commands.ts";
 import { connect, serverOf } from "./connect.ts";
 import { AUTH_OPTIONS, OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
 import { serveAuth } from "./serve.ts";
 import { buildActor, checkTime, UsageError } from "./setup.ts";
+
+const MODEL_KEY =
+  "create a model-sourced key with engram key create --keys <file> --as <principal> --source model --expires <iso>, give it to engram serve's key file, and set ENGRAM_TOKEN to it";
+
+/**
+ * Over --server, the credential the MCP server will send must be
+ * model-sourced (card E8.8, the orchestrator's decision on finding
+ * 2026-12-01-e8-8-finding-mcp-source-over-server): a server with credentials
+ * stamps every call with its credential's source (ADR 0042), so a person's
+ * user key would turn the agent's writes into user content and its approvals
+ * into a reviewer's. GET /viewer names the credential's actor; anything but
+ * source model is refused before a tool is served. A server under the
+ * waiver (`credential` false) believes the sent source, which is model.
+ */
+async function modelSourced(client: EngramClient, server: string): Promise<void> {
+  const { data, response } = await client.GET("/api/v1/viewer");
+  if (response.status === 401)
+    throw new UsageError(
+      `the server at ${server} needs a credential and ENGRAM_TOKEN gives none it accepts; every MCP call must be made with source model, so ${MODEL_KEY}`,
+    );
+  if (data === undefined)
+    throw new Error(`the server at ${server} answered ${response.status} to GET /api/v1/viewer`);
+  if (!data.credential) return;
+  const source = data.viewer?.source ?? "none";
+  if (source !== "model")
+    throw new UsageError(
+      `ENGRAM_TOKEN is a credential of source ${source}, and the server at ${server} stamps every call with it (ADR 0042), so the agent would act as ${data.viewer?.id ?? "its actor"} with source ${source}; every MCP call must be made with source model: ${MODEL_KEY}`,
+    );
+}
 
 export async function mcpCommand(args: string[], io: Io): Promise<number> {
   const { values } = parse(args, OPTIONS.mcp, false);
@@ -37,13 +70,6 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
   if (port === undefined && authGiven.length > 0)
     throw new UsageError(
       `${authGiven.map((f) => `--${f}`).join(", ")} apply to --http; over stdio the harness launches the server, and --as names its actor`,
-    );
-  // Review finding E8.8-3: the approval tools rest on the agent's source being model, which
-  // holds in process; a credentialed server replaces a sent source with its token's (ADR 0042),
-  // so over --server an agent holding a person's user key would approve as that person.
-  if (values.review === true && serverOf(io, values) !== undefined)
-    throw new UsageError(
-      "--review runs only in process: over --server (or ENGRAM_SERVER_URL) a credentialed server acts with the token's source, not the agent's model source, so an agent could approve or reject as the token's person",
     );
   const auth = port === undefined ? undefined : serveAuth(values, "127.0.0.1", io);
   const authenticated = auth !== undefined && auth.insecureLoopback !== true;
@@ -72,6 +98,8 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
     (ws) => ws.open(),
   );
   try {
+    const named = serverOf(io, values);
+    if (named !== undefined) await modelSourced(conn.client, named);
     const makeServer = (held?: Actor) => {
       const who = held ?? actor;
       if (who === undefined) throw new Error("an authenticated MCP session has no credential");

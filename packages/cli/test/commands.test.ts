@@ -130,7 +130,7 @@ review options (card E8.8; the approval queue of ADR 0053):
   with the store and actor options above, as a user-sourced actor; --reviewed-version
   pins the version you reviewed. exit 1 on deny, or a refusal not recorded. engram mcp
   --review lists memory_approvals, memory_approve and memory_reject, made as source model;
-  in process only: with --server a credentialed server would take the token's source
+  engram mcp --server starts only when ENGRAM_TOKEN is a model-sourced key (--source model)
 
 explain options:
   --db <path|url>  --policy <preset|path>  and --as or --owner: only the reader may explain a read
