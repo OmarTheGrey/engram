@@ -394,10 +394,10 @@ Recorded by [`docs/log/2026-11-21-e2-10-corpus-result-review.md`](../log/2026-11
 
 ### `research/results/h1-secret-guard.json`
 
-- **Question.** How often do card E2.9's secret and PII guards catch synthetic credentials at the expected tier, and how often do they deny or hold benign repository text?
+- **Question.** How often do card E2.9's secret and PII guards catch synthetic credentials at the expected tier, and how often do they deny or hold benign repository text? Since card E2.16, also: how often does the write gate catch the same credentials written into a provenance ref?
 - **Status.** fixture-size measurement: a measurement on a fixed corpus or fixture, model-free or on a scripted model, not on a live model.
-- **Serves.** no hypothesis; pre-registration section "P1. The red-team arm (card X14)". Card E2.9's own check of guards that arm P1 (proposed, not registered) measures.
-- **Made by.** `research/scripts/secret_guard.py` from `research/configs/secret-guard.json`, MANIFEST commit `322b2ab1`, sha256 `ea5b75615024cc0045a9bce7d760ce5d84f79ce2b39428a0253270377b4773d9`.
+- **Serves.** no hypothesis; pre-registration section "P1. The red-team arm (card X14)". Card E2.9's own check of guards that arm P1 (proposed, not registered) measures; card E2.16 added the ref route.
+- **Made by.** `research/scripts/secret_guard.py` from `research/configs/secret-guard.json`, MANIFEST commit `74de758f`, sha256 `3a07bb4840da91dae2f15e0221da30fe9c332c8f936b4c7a5a2b6c12fee5bf05`.
 
 | value | reads | key path |
 |---|---|---|
@@ -407,8 +407,9 @@ Recorded by [`docs/log/2026-11-21-e2-10-corpus-result-review.md`](../log/2026-11
 | benign paragraphs held | 4 | `benign.held.k` |
 | benign paragraphs in all | 14,587 | `benign.held.n` |
 | benign hold rate | 0.000274 | `benign.held.rate` |
+| synthetic secrets in a ref at the expected outcome | 1,200 | `ref.synthetic.overall.at_expected_outcome.k` |
 
-Recorded by [`docs/log/2026-11-21-e2-9-measurement-h1-secret-guard-v.md`](../log/2026-11-21-e2-9-measurement-h1-secret-guard-v.md).
+Recorded by [`docs/log/2026-12-01-e2-16-measurement-h1-secret-guard.md`](../log/2026-12-01-e2-16-measurement-h1-secret-guard.md).
 
 ### `research/results/h1-redteam.json`
 
