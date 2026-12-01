@@ -38,4 +38,4 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h1-audit-report.json | research/configs/audit-report.json | research/scripts/audit_report.py | aeb88f23 | d503840658800b3cd4318fe4f660df3fe49ae89c5f3bec16f07a2b4714840c5e | none |
 | research/results/h1-consent-gate.json | research/configs/consent-gate.json | research/scripts/consent_gate.py | 3120749a | 3b0a06f43051c2594424e348d503a8764b8ec31d2023e70c6e87b5896d48ec14 | none |
 | research/results/h3-erasure-residue.json | research/configs/h3-erasure-residue.json | research/scripts/h3_erasure_residue.py | f9d6fd6e | aa620ac740539e60a129cb7d6a29b19d054a040fc85f9329ddb91f97fb54890b | none |
-| research/results/h3-erasure-residue-shred.json | research/configs/h3-erasure-residue-shred.json | research/scripts/h3_erasure_residue.py | 5f06008c | 59c1928811c5b5963bc82e571a3d28f04ba8fdd63726b992b674e662d6a7abce | none |
+| research/results/h3-erasure-residue-shred.json | research/configs/h3-erasure-residue-shred.json | research/scripts/h3_erasure_residue.py | d956c011 | 347c01ade7db6305f203ba5dc1964170193cb9f73be99be99d4216a91d1eb46c | none |

@@ -11,7 +11,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** On Postgres the shredded data keys' wrapped bytes stay in the heap and WAL (20 of 20 persons), as does the fact's provenance hash (150 to 160 of 160).
+**What.** On Postgres the shredded data keys' wrapped bytes stay in the heap and WAL (20 of 20 persons in the heap, 18 to 20 in the WAL), as does the fact's provenance hash (153 to 160 of 160).
 
 **Why.** Postgres neither zeroes dead tuples nor recycles WAL at once; sealing hides the text, not the wrapped key.
 
