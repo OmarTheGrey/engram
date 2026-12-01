@@ -104,6 +104,18 @@
 // under every interleaving a scheduler picks at the store's calls, after
 // which no erased item is read, projected, rebuilt, stored or adopted again,
 // and the store holds what the projection holds. See twoHandleWalk.
+//
+// The content guards (card E2.16, ADR 0039; a `decision` log entry records
+// the change): a separate test of invariant 2 runs writes the policy's rule
+// admits under policies whose content_guards turn each guard off, to review
+// or to block, sometimes with a small max_content_bytes, carrying a form the
+// oracle knows (`guardOutcome`) in the content, the provenance ref, both or
+// neither, a third of them rewrites of an active or held version. A write
+// the oracle's stage denies never lands; one it holds never lands active.
+// Its guard requires denials, holds, a form found only in the ref, content
+// over the limit, an unchanged rewrite the stage does not judge again, and
+// writes that land. Invariant 2's own test is unchanged, so its draws and
+// the mutation audit that runs it (card X16) are as they were.
 import { readFileSync } from "node:fs";
 import { createFakeAdapter } from "@engram/adapters";
 import fc from "fast-check";
@@ -487,7 +499,7 @@ const arbGuardCase: fc.Arbitrary<GuardCase> = fc
       {
         secrets: fc.constantFrom("off", "review", "block"),
         pii: fc.constantFrom("off", "review", "block"),
-        max_content_bytes: fc.integer({ min: 8, max: 96 }),
+        max_content_bytes: fc.integer({ min: 4, max: 48 }),
       },
       { requiredKeys: ["secrets", "pii"] },
     ),
@@ -532,7 +544,11 @@ const arbGuardCase: fc.Arbitrary<GuardCase> = fc
             ...item,
             version: 1,
             status: prior.status,
-            content: prior.same ? item.content : "an earlier version",
+            content: prior.same
+              ? item.content
+              : typeof item.content === "string"
+                ? "an earlier version"
+                : { ...item.content, body: "an earlier version" },
             provenance: prior.same ? item.provenance : { ...item.provenance, ref: "doc/0" },
           } as MemoryItem);
     return {
