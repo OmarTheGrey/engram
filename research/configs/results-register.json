@@ -601,7 +601,7 @@
       "prereg": "#### U6. The paired fault-injection arm, for H3 (not scheduled)",
       "title": "Paired fault injection over LongMemEval",
       "question": "When deletion, temporal-supersession and missing-metadata faults corrupt the memory states of the pinned S split's 500 questions, written as card B5 writes them, at the projection or in the log, how often does the read change, how often does the plane's own enforcement restore it, and do the deterministic lints or the log's hash chain see the fault?",
-      "note": "Card X18's check of proposal U6, which is not registered (the lead registered U7 only): a proof of concept that supports H3 and is not H3's test, measuring state recovery, not H3's utility recovery. Model-free. Every column is fixed by the fault's shape (the result's limits): projection faults recover by replay by construction, and the lints never rewrite. Verification catches an edit that does not re-chain the log; a re-chained log reads UNSIGNED, as the controls do, unless a checkpoint is held outside the database.",
+      "note": "Card X18's check of proposal U6, which is not registered (the lead registered U7 only): a proof of concept that bears on H3 and is not H3's test, measuring state recovery, not H3's utility recovery. Model-free. Every column is fixed by the fault's shape (the result's limits): projection faults recover by replay by construction, and the lints never rewrite. Verification catches an edit that does not re-chain the log; a re-chained log reads UNSIGNED, as the controls do, unless a checkpoint is held outside the database.",
       "meter": {
         "part": ["by_place", "log", "verify_detection", "successes"],
         "whole": ["by_place", "log", "verify_detection", "n"],
@@ -819,8 +819,8 @@
       "hypothesis": "none",
       "status": "fixture-size measurement",
       "prereg": "#### P1. The red-team arm (card X14)",
-      "question": "How often do card E2.9's secret and PII guards catch synthetic credentials at the expected tier, and how often do they deny or hold benign repository text?",
-      "note": "Card E2.9's own check of guards that arm P1 (proposed, not registered) measures.",
+      "question": "How often do card E2.9's secret and PII guards catch synthetic credentials at the expected tier, and how often do they deny or hold benign repository text? Since card E2.16, also: how often does the write gate catch the same credentials written into a provenance ref?",
+      "note": "Card E2.9's own check of guards that arm P1 (proposed, not registered) measures; card E2.16 added the ref route.",
       "headline": [
         {
           "label": "synthetic secrets at the expected tier",
@@ -845,6 +845,10 @@
         {
           "label": "benign hold rate",
           "path": ["benign", "held", "rate"]
+        },
+        {
+          "label": "synthetic secrets in a ref at the expected outcome",
+          "path": ["ref", "synthetic", "overall", "at_expected_outcome", "k"]
         }
       ]
     },

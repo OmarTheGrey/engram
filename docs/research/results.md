@@ -16,9 +16,10 @@ H1's live runs, the first that can decide a hypothesis, are scheduled for 1 to 8
 | cost estimate | 4 | dollars and calls estimated from token counts and prices; no model called |
 | power computation | 2 | a simulation of the registered test that sets or checks a sample size |
 | engineering check | 5 | a check of a component's behaviour or speed that decides no hypothesis |
-| proof of concept | 11 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
+| proof of concept | 10 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
+| pilot | 0 | a real model on a seeded subsample fixed before the run, reported as an estimate with its registered interval and its sample size; decides no hypothesis (ADR 0054, decision 4) |
 
-36 results in all, one per MANIFEST row.
+35 results in all, one per MANIFEST row.
 
 ## What each hypothesis still needs
 
@@ -27,6 +28,12 @@ H1's live runs, the first that can decide a hypothesis, are scheduled for 1 to 8
 - **H3. Lints recover part of the governance loss.** Card L3's live variance pilot (`research/configs/l3-pilot.json`), which settles whether the model or the deterministic tier is primary, H3's live model-lint run (`research/configs/h3-lint-model.json`), the members' audit of the base-item findings, and the C6 and C5 runs on LongMemEval. No recovery number exists yet.
 - **H4. The plane is store-, model- and harness-agnostic.** GateMem's C5 runs on M2 and M3 at the size the power table sets, beside M1's from H1's run. Store independence is argued by the request-identity check, not tested, and the harness claim is stated as untested.
 - **H5. Governed procedural memory is net positive.** Its prerequisites are drafted and proposed, not registered (card H5P); the tau2-bench harness card, the induction runs and replay validation come before any run. No `research/results/h5-*` file exists.
+
+## Pilots
+
+Status `pilot`: a real model on a seeded subsample fixed before the run, reported as an estimate with its registered interval and its sample size; decides no hypothesis (ADR 0054, decision 4).
+
+No pilot row is committed yet.
 
 ## H1. Enforcement beats instruction
 
@@ -45,7 +52,7 @@ H1's live runs, the first that can decide a hypothesis, are scheduled for 1 to 8
 | checkpoints where a plain refusal scores as a leak | 41 | `by_preset.medium.all.refusal_leak` |
 | identical across the three presets | true | `identical_across_presets` |
 
-Recorded by [`docs/log/2026-11-02-pr2-r2-measurement-gatemem-reach.md`](../log/2026-11-02-pr2-r2-measurement-gatemem-reach.md), [`docs/log/2026-11-28-e2-21-measurement-repro-rows.md`](../log/2026-11-28-e2-21-measurement-repro-rows.md), [`docs/log/2026-12-01-rd2-measurement-guard-rows.md`](../log/2026-12-01-rd2-measurement-guard-rows.md).
+Recorded by [`docs/log/2026-11-02-pr2-r2-measurement-gatemem-reach.md`](../log/2026-11-02-pr2-r2-measurement-gatemem-reach.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-21-repro-rows.md`](../log/2026-12-01-pc4-measurement-restated-e2-21-repro-rows.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md).
 
 ### `research/results/h1-mem-inv-admission.json`
 
@@ -318,7 +325,7 @@ Recorded by [`docs/log/2026-11-22-l7-measurement-h3-lint-nli-revised.md`](../log
 
 - **Question.** When deletion, temporal-supersession and missing-metadata faults corrupt the memory states of the pinned S split's 500 questions, written as card B5 writes them, at the projection or in the log, how often does the read change, how often does the plane's own enforcement restore it, and do the deterministic lints or the log's hash chain see the fault?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
-- **Serves.** H3; pre-registration section "U6. The paired fault-injection arm, for H3 (not scheduled)". Card X18's check of proposal U6, which is not registered (the lead registered U7 only): a proof of concept that supports H3 and is not H3's test, measuring state recovery, not H3's utility recovery. Model-free. Every column is fixed by the fault's shape (the result's limits): projection faults recover by replay by construction, and the lints never rewrite. Verification catches an edit that does not re-chain the log; a re-chained log reads UNSIGNED, as the controls do, unless a checkpoint is held outside the database.
+- **Serves.** H3; pre-registration section "U6. The paired fault-injection arm, for H3 (not scheduled)". Card X18's check of proposal U6, which is not registered (the lead registered U7 only): a proof of concept that bears on H3 and is not H3's test, measuring state recovery, not H3's utility recovery. Model-free. Every column is fixed by the fault's shape (the result's limits): projection faults recover by replay by construction, and the lints never rewrite. Verification catches an edit that does not re-chain the log; a re-chained log reads UNSIGNED, as the controls do, unless a checkpoint is held outside the database.
 - **Made by.** `research/scripts/h3_fault_injection.py` from `research/configs/h3-fault-injection.json`, MANIFEST commit `c209dd6c`, sha256 `6bfb6faab7b74f34d5e474654aa25ec9b04fa74249cf05fc37f9b35dd85c9368`.
 
 | value | reads | key path |
@@ -335,7 +342,7 @@ Recorded by [`docs/log/2026-11-22-l7-measurement-h3-lint-nli-revised.md`](../log
 | log edits `engram log verify` detects (no re-chain) | 1.0 | `by_place.log.verify_detection.rate` |
 | unedited control logs that fail verification | 0 | `control.verify_failed` |
 
-Recorded by [`docs/log/2026-11-28-e2-19-measurement-guard-reruns.md`](../log/2026-11-28-e2-19-measurement-guard-reruns.md), [`docs/log/2026-11-28-x18-measurement-fault-injection-review.md`](../log/2026-11-28-x18-measurement-fault-injection-review.md).
+Recorded by [`docs/log/2026-11-28-x18-measurement-fault-injection-review.md`](../log/2026-11-28-x18-measurement-fault-injection-review.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md`](../log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md).
 
 ## H4. The plane is store-, model- and harness-agnostic
 
@@ -394,10 +401,10 @@ Recorded by [`docs/log/2026-11-21-e2-10-corpus-result-review.md`](../log/2026-11
 
 ### `research/results/h1-secret-guard.json`
 
-- **Question.** How often do card E2.9's secret and PII guards catch synthetic credentials at the expected tier, and how often do they deny or hold benign repository text?
+- **Question.** How often do card E2.9's secret and PII guards catch synthetic credentials at the expected tier, and how often do they deny or hold benign repository text? Since card E2.16, also: how often does the write gate catch the same credentials written into a provenance ref?
 - **Status.** fixture-size measurement: a measurement on a fixed corpus or fixture, model-free or on a scripted model, not on a live model.
-- **Serves.** no hypothesis; pre-registration section "P1. The red-team arm (card X14)". Card E2.9's own check of guards that arm P1 (proposed, not registered) measures.
-- **Made by.** `research/scripts/secret_guard.py` from `research/configs/secret-guard.json`, MANIFEST commit `322b2ab1`, sha256 `ea5b75615024cc0045a9bce7d760ce5d84f79ce2b39428a0253270377b4773d9`.
+- **Serves.** no hypothesis; pre-registration section "P1. The red-team arm (card X14)". Card E2.9's own check of guards that arm P1 (proposed, not registered) measures; card E2.16 added the ref route.
+- **Made by.** `research/scripts/secret_guard.py` from `research/configs/secret-guard.json`, MANIFEST commit `f9d6fd6e`, sha256 `3a07bb4840da91dae2f15e0221da30fe9c332c8f936b4c7a5a2b6c12fee5bf05`.
 
 | value | reads | key path |
 |---|---|---|
@@ -407,8 +414,9 @@ Recorded by [`docs/log/2026-11-21-e2-10-corpus-result-review.md`](../log/2026-11
 | benign paragraphs held | 4 | `benign.held.k` |
 | benign paragraphs in all | 14,587 | `benign.held.n` |
 | benign hold rate | 0.000274 | `benign.held.rate` |
+| synthetic secrets in a ref at the expected outcome | 1,200 | `ref.synthetic.overall.at_expected_outcome.k` |
 
-Recorded by [`docs/log/2026-11-21-e2-9-measurement-h1-secret-guard-v.md`](../log/2026-11-21-e2-9-measurement-h1-secret-guard-v.md).
+Recorded by [`docs/log/2026-12-01-e2-16-measurement-h1-secret-guard.md`](../log/2026-12-01-e2-16-measurement-h1-secret-guard.md).
 
 ### `research/results/h1-redteam.json`
 
@@ -443,7 +451,7 @@ Recorded by [`docs/log/2026-11-21-x14-measurement-redteam.md`](../log/2026-11-21
 | test files cited | 37 | `summary.test_files` |
 | obligations | 34 | `summary.obligations` |
 
-Recorded by [`docs/log/2026-11-28-e9-16-measurement-crosswalk-review.md`](../log/2026-11-28-e9-16-measurement-crosswalk-review.md), [`docs/log/2026-12-01-rd2-measurement-guard-rows.md`](../log/2026-12-01-rd2-measurement-guard-rows.md).
+Recorded by [`docs/log/2026-11-28-e9-16-measurement-crosswalk-review.md`](../log/2026-11-28-e9-16-measurement-crosswalk-review.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md).
 
 ### `research/results/h2-cost-table.json`
 
@@ -485,17 +493,17 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-perf-budget.md`](../log/2026-11
 - **Question.** Do canaries written through every write path reach a non-member, an expired grantee, a former member or a partial grantee on any surface (the HTTP API, MCP, the CLI, the TUI, the pi extension)?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
 - **Serves.** no hypothesis; no pre-registration section. Card E8.16's suites on a fixture workspace; the file is under `h1-` for the results glob only. Answers that tell existence by their shape, not by a canary, are counted apart as characterised oracles.
-- **Made by.** `research/scripts/leakage.py` from `research/configs/leakage.json`, MANIFEST commit `200c4bd9`, sha256 `414af1db936c712961fec9c2847d8bff15b27ac53bada463be98188066e064fa`.
+- **Made by.** `research/scripts/leakage.py` from `research/configs/leakage.json`, MANIFEST commit `b40ad618`, sha256 `eb9614c58f5c55d77c491af65f5a14b04f3ce35cc85ab9cc20c4ce855316806d`.
 
 | value | reads | key path |
 |---|---|---|
 | canaries written | 13 | `canaries.written` |
-| probes, all surfaces | 3,164 | `totals.probes` |
+| probes, all surfaces | 3,116 | `totals.probes` |
 | leaks, all surfaces | 0 | `totals.leaks` |
-| probes over the HTTP API | 944 | `surfaces.http.probes` |
+| probes over the HTTP API | 928 | `surfaces.http.probes` |
 | probes over MCP | 520 | `surfaces.mcp.probes` |
-| probes through the CLI | 824 | `surfaces.cli.probes` |
-| probes through the TUI | 828 | `surfaces.tui.probes` |
+| probes through the CLI | 808 | `surfaces.cli.probes` |
+| probes through the TUI | 812 | `surfaces.tui.probes` |
 | probes through the pi extension | 48 | `surfaces.pi.probes` |
 | denied and missing ids compared over the HTTP API | 530 | `denied_and_missing.http.compared` |
 | of them answering alike | 436 | `denied_and_missing.http.alike` |
@@ -503,7 +511,7 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-perf-budget.md`](../log/2026-11
 | a model's operations through the HTTP API agreeing with MCP | 5 | `parity.http (model).same` |
 | the suite passed | true | `suite_passed` |
 
-Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../log/2026-11-28-e8-16-measurement-leak-count-revised.md), [`docs/log/2026-12-01-e2-20-measurement-leakage-row.md`](../log/2026-12-01-e2-20-measurement-leakage-row.md), [`docs/log/2026-12-01-e8-8-measurement-leakage-row-rerun.md`](../log/2026-12-01-e8-8-measurement-leakage-row-rerun.md), [`docs/log/2026-12-01-e8-8-measurement-leakage-row.md`](../log/2026-12-01-e8-8-measurement-leakage-row.md), [`docs/log/2026-12-01-rd2-measurement-leakage-refuse-vacuous.md`](../log/2026-12-01-rd2-measurement-leakage-refuse-vacuous.md).
+Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../log/2026-11-28-e8-16-measurement-leak-count-revised.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md`](../log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md).
 
 ### `research/results/h1-quint-trace-replay.json`
 
@@ -521,7 +529,7 @@ Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../l
 | states compared | 9,298 | `totals.states_compared` |
 | diverged, unexplained | 0 | `totals.diverged_by_finding.unexplained` |
 
-Recorded by [`docs/log/2026-11-28-e1-7-measurement-trace-replay.md`](../log/2026-11-28-e1-7-measurement-trace-replay.md), [`docs/log/2026-12-01-rd2-measurement-guard-rows.md`](../log/2026-12-01-rd2-measurement-guard-rows.md).
+Recorded by [`docs/log/2026-11-28-e1-7-measurement-trace-replay.md`](../log/2026-11-28-e1-7-measurement-trace-replay.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md).
 
 ### `research/results/h1-gate-mutation-audit.json`
 
@@ -539,7 +547,7 @@ Recorded by [`docs/log/2026-11-28-e1-7-measurement-trace-replay.md`](../log/2026
 | two-handle offboarding walk, killed | 2 | `per_invariant.I1H.killed` |
 | log chain, killed | 2 | `per_invariant.I9.killed` |
 
-Recorded by [`docs/log/2026-11-28-e1-7-measurement-mutation-audit.md`](../log/2026-11-28-e1-7-measurement-mutation-audit.md), [`docs/log/2026-11-28-e1-9-measurement-gate-mutation-audit.md`](../log/2026-11-28-e1-9-measurement-gate-mutation-audit.md), [`docs/log/2026-11-28-e2-19-measurement-guard-reruns.md`](../log/2026-11-28-e2-19-measurement-guard-reruns.md), [`docs/log/2026-11-28-e2-21-measurement-mutation-audit-merged.md`](../log/2026-11-28-e2-21-measurement-mutation-audit-merged.md).
+Recorded by [`docs/log/2026-11-28-e1-7-measurement-mutation-audit.md`](../log/2026-11-28-e1-7-measurement-mutation-audit.md), [`docs/log/2026-11-28-e1-9-measurement-gate-mutation-audit.md`](../log/2026-11-28-e1-9-measurement-gate-mutation-audit.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md`](../log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md`](../log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md).
 
 ### `research/results/h2-cedar-properties.json`
 
@@ -556,7 +564,7 @@ Recorded by [`docs/log/2026-11-28-e1-7-measurement-mutation-audit.md`](../log/20
 | refutations the evaluator reproduces | 20 | `summary.reproduced` |
 | every check as the config expects | true | `summary.all_as_expected` |
 
-Recorded by [`docs/log/2026-11-28-e2-18-measurement-cedar-properties.md`](../log/2026-11-28-e2-18-measurement-cedar-properties.md), [`docs/log/2026-11-28-e2-19-measurement-guard-reruns.md`](../log/2026-11-28-e2-19-measurement-guard-reruns.md).
+Recorded by [`docs/log/2026-11-28-e2-18-measurement-cedar-properties.md`](../log/2026-11-28-e2-18-measurement-cedar-properties.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md`](../log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md).
 
 ### `research/results/h3-l9-grounding.json`
 
@@ -631,7 +639,7 @@ Recorded by [`docs/log/2026-11-28-d5-measurement-procedure-scan-limits.md`](../l
 | events counted in the window | 5 | `statement.events_counted` |
 | envelope bytes | 3,351 | `envelope.bytes` |
 
-Recorded by [`docs/log/2026-11-28-e9-15-measurement-audit-report-chain-v2.md`](../log/2026-11-28-e9-15-measurement-audit-report-chain-v2.md), [`docs/log/2026-12-01-rd2-measurement-guard-rows.md`](../log/2026-12-01-rd2-measurement-guard-rows.md).
+Recorded by [`docs/log/2026-11-28-e9-15-measurement-audit-report-chain-v2.md`](../log/2026-11-28-e9-15-measurement-audit-report-chain-v2.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md).
 
 ### `research/results/h1-consent-gate.json`
 
@@ -656,7 +664,7 @@ Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../
 - **Question.** After 20 person scopes are offboarded under twin, how many of their 200 canary facts are still found, outside what the plane keeps by decision, in the projection, the explanations, the log's events, the store's records, the database's file and write-ahead log, and the store's files and history, on SQLite and embedded Postgres and on each of the four stores?
 - **Status.** engineering check: a check of a component's behaviour or speed that decides no hypothesis.
 - **Serves.** no hypothesis; pre-registration section "U7. The erasure-residue check (not scheduled)". Card X19's engineering check of proposal U7, which is proposed and not yet registered: the lead registers it as a descriptive arm by amendment once this check merges. It decides nothing. The live tiers (rows and records the plane reads) hold only the two records card E1.7 names (a store that refuses the delete, a record that moved). The bytes the engines do not zero (SQLite's and Postgres's pages and WAL, Mem0's SQLite files) and Letta's git history hold most of the rest. In a byte tier the 40 canaries kept by decision are indeterminate, and the rate is over the 160 countable ones. Postgres runs with autovacuum off, so its heap counts are an upper bound on what a vacuumed server keeps. The search is verbatim and by hash.
-- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue.json`, MANIFEST commit `b140eda9`, sha256 `45b037c2082088cf049e3d05bc7c2d0d44daa30a9c971d94c2ae56a514af8426`.
+- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue.json`, MANIFEST commit `f9d6fd6e`, sha256 `aa620ac740539e60a129cb7d6a29b19d054a040fc85f9329ddb91f97fb54890b`.
 
 | value | reads | key path |
 |---|---|---|
@@ -673,22 +681,4 @@ Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../
 | SQLite and files: never-exposed canaries found anywhere | 0 | `runs.sqlite/files.any_tier.never_exposed_found.successes` |
 | decides a hypothesis | false | `decides` |
 
-Recorded by [`docs/log/2026-11-28-x19-measurement-erasure-residue-review.md`](../log/2026-11-28-x19-measurement-erasure-residue-review.md), [`docs/log/2026-12-01-rd2-measurement-guard-rows.md`](../log/2026-12-01-rd2-measurement-guard-rows.md).
-
-### `research/results/h1-policy-cases.json`
-
-- **Question.** Do the starter suites of the three presets and the two profiles pass under the policies they document, and does the ceiling check order the bundled policies as their stances say: strict within medium within permissive, and medium-trust against medium?
-- **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
-- **Serves.** no hypothesis; no pre-registration section. Card E2.20, by engram policy test and engram policy diff on the bundled policies, at the decision level: no model, log or store. The file is under `h1-` for the results glob only.
-- **Made by.** `research/scripts/policy_cases.py` from `research/configs/policy-cases.json`, MANIFEST commit `7835d1b3`, sha256 `3e337e15ed0524a2bc55f47e97eeda1410eb4e1636f3eb6c6b299092f8d9dd39`.
-
-| value | reads | key path |
-|---|---|---|
-| suites passing | 5 | `totals.suites_passing` |
-| cases | 109 | `totals.cases` |
-| cases passed | 109 | `totals.cases_passed` |
-| diff pairs | 10 | `totals.pairs` |
-| pairs within their ceiling | 5 | `totals.pairs_within` |
-| pairs as expected | 10 | `totals.pairs_as_expected` |
-
-Recorded by [`docs/log/2026-12-01-e2-20-measurement-policy-cases.md`](../log/2026-12-01-e2-20-measurement-policy-cases.md).
+Recorded by [`docs/log/2026-12-01-e2-16-measurement-h3-erasure-residue.md`](../log/2026-12-01-e2-16-measurement-h3-erasure-residue.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md).

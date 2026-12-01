@@ -32,6 +32,14 @@ interface Sent {
   body: unknown;
 }
 
+/**
+ * Output with each adoption note's keyed hash masked (card E2.16): the two
+ * sides run over two logs, each with its own random digest key, so the notes
+ * differ by design; everything else is compared byte for byte.
+ */
+const unkeyed = (text: string | undefined) =>
+  text?.replace(/hmac-sha256:[0-9a-f]{8}:[0-9a-f]{64}/g, "hmac-sha256:<key>:<mac>");
+
 /** A transport that records each request's method, path and JSON body. */
 function recorder(into: Sent[]) {
   return (fetch: Fetch): Fetch =>
@@ -369,9 +377,9 @@ async function check(c: Case, server: boolean) {
           r.calls.map((x) => ({ method: x.method, path: x.path, body: x.request })),
         );
         expect(code, `${r.argv.join(" ")}: the exit code`).toBe(r.code);
-        expect(out.out, `${r.argv.join(" ")}: stdout`).toBe(r.out);
-        expect(out.err, `${r.argv.join(" ")}: stderr`).toBe(r.err);
-      } else expect(out.out, `${r.argv.join(" ")} --json`).toBe(r.other);
+        expect(unkeyed(out.out), `${r.argv.join(" ")}: stdout`).toBe(unkeyed(r.out));
+        expect(unkeyed(out.err), `${r.argv.join(" ")}: stderr`).toBe(unkeyed(r.err));
+      } else expect(unkeyed(out.out), `${r.argv.join(" ")} --json`).toBe(unkeyed(r.other));
     }
     await plain.srv?.close();
   }
