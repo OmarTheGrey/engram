@@ -558,8 +558,8 @@ Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../l
 
 - **Question.** Does the code follow the Quint model of the commit and erasure protocol, step by step, on the model's own traces?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
-- **Serves.** no hypothesis; no pre-registration section. Card E1.8: 200 traces of `specs/replay.qnt` (good under the code's schedule, seed 1) replayed on real Plane handles; a divergence counts only when one of the card's findings explains it. Rerun by card E1.7 after it closed the two erasure gaps and findings E18-F1, E18-F2 and E18-F4 in the code, with the traces regenerated from the changed model. Filed under `h1-` for the results glob only.
-- **Made by.** `research/scripts/quint_trace_replay.py` from `research/configs/quint-trace-replay.json`, MANIFEST commit `13126b4c`, sha256 `07be0d26f101a9f826fe022835f7869a915c37e4e9567f0c0d7bc8bcc0176a7c`.
+- **Serves.** no hypothesis; no pre-registration section. Card E1.8: 200 traces of `specs/replay.qnt` (good under the code's schedule, seed 1) replayed on real Plane handles; a divergence counts only when one of the card's findings explains it. Rerun by card E1.7 after it closed the two erasure gaps and findings E18-F1, E18-F2 and E18-F4 in the code, with the traces regenerated from the changed model; rerun by card ERASE-RES after it closed E18-F7 (adoption deletes a record an erasure found nowhere), the traces unchanged and both of its scenarios replayed to their end. Filed under `h1-` for the results glob only.
+- **Made by.** `research/scripts/quint_trace_replay.py` from `research/configs/quint-trace-replay.json`, MANIFEST commit `b0658c42`, sha256 `e57b83a42c85aa2ea1bb4824b480f41cf112e403c5a2ab55cdb14f219fe9be61`.
 
 | value | reads | key path |
 |---|---|---|
@@ -570,7 +570,7 @@ Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../l
 | states compared | 9,298 | `totals.states_compared` |
 | diverged, unexplained | 0 | `totals.diverged_by_finding.unexplained` |
 
-Recorded by [`docs/log/2026-11-28-e1-7-measurement-trace-replay.md`](../log/2026-11-28-e1-7-measurement-trace-replay.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md).
+Recorded by [`docs/log/2026-12-01-erase-res-measurement-trace-replay.md`](../log/2026-12-01-erase-res-measurement-trace-replay.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md).
 
 ### `research/results/h1-gate-mutation-audit.json`
 
