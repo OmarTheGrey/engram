@@ -2,8 +2,8 @@
 // replayed under C2 to C5 on every store, and the sha256 of every model
 // request is compared per (item, condition, seed, call). A planted store
 // whose reads return what a real store wrote differently makes the check
-// fail, naming the first call that differs; a planted store that only lists
-// in another order does not, since core ranks ties by item id; and the real
+// fail, naming the first call that differs; a planted store that lists tied
+// items in another order does not, since core breaks ties by item id; and the real
 // stores (files, Mem0, Letta and the MCP memory file) agree on the committed
 // cassettes.
 import { mkdtempSync, readdirSync } from "node:fs";
@@ -11,7 +11,7 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Adapter, createFakeAdapter } from "@engram/adapters";
-import type { MemoryItem } from "@engram/core";
+import { type MemoryItem, queryTerms, rankForRead, termShareOf } from "@engram/core";
 import { memoryCache } from "@engram/model";
 import { afterAll, describe, expect, test } from "vitest";
 import {
@@ -69,28 +69,48 @@ function newlineStore(inner: Adapter): Adapter {
   };
 }
 
-/** A store that lists in reverse order and is otherwise the fake store. */
-function reversedStore(inner: Adapter): Adapter {
+/** One instant for every item a tied store returns, so items equal in relevance and confidence tie. */
+const TIED_AT = "2020-01-01T00:00:00.000Z";
+
+/**
+ * A store that reads every item back at one valid_from, so recency no
+ * longer separates items and core's ranking reaches its tie-break by item
+ * id; `reverse` also lists in reverse order. What it last listed is kept,
+ * so the test can show the ties are there.
+ */
+function tiedStore(inner: Adapter, reverse: boolean, seen: MemoryItem[][]): Adapter {
+  const back = (i: MemoryItem): MemoryItem => ({ ...i, valid_from: TIED_AT }) as MemoryItem;
   return {
     ...inner,
     name: inner.name,
     capabilities: inner.capabilities,
     write: (item) => inner.write(item),
-    read: (ref) => inner.read(ref),
+    read: async (ref) => {
+      const i = await inner.read(ref);
+      return i && back(i);
+    },
     delete: (ref) => inner.delete(ref),
-    list: async (scope) => [...(await inner.list(scope))].reverse(),
+    list: async (scope) => {
+      const items = (await inner.list(scope)).map(back);
+      seen.push(items);
+      return reverse ? [...items].reverse() : items;
+    },
   };
 }
 
-/** One item, seed 1, the fake store against a planted one under the name `mem0`. */
-const planted = (plant: (inner: Adapter) => Adapter) =>
+/** One item, seed 1: store `fake` (or `reference`) against a planted one under the name `mem0`. */
+const planted = (plant: (inner: Adapter) => Adapter, reference?: (inner: Adapter) => Adapter) =>
   requestIdentity(
     { ...config.run, items: [SMALLEST], seeds: [1], store: ["fake", "mem0"] },
     {
       cache: memoryCache(),
       offline: false,
       openStore: async (name: StoreName) =>
-        name === "mem0" ? plant(createFakeAdapter()) : openStore(name),
+        name === "mem0"
+          ? plant(createFakeAdapter())
+          : reference
+            ? reference(createFakeAdapter())
+            : openStore(name),
     },
   );
 
@@ -170,10 +190,26 @@ describe("acceptance (card X23): the request-identity check", () => {
     expect(report.rows.filter((r) => r.condition === "C5").every((r) => r.agree)).toBe(true);
   }, 120_000);
 
-  test("a planted store that only lists in another order passes: core ranks ties by item id", async () => {
-    const report = await planted(reversedStore);
+  test("a store that lists tied items in another order passes: core breaks ties by item id", async () => {
+    // Both stores read every item back at one valid_from, so items equal in
+    // relevance and confidence tie; only the planted one lists in reverse.
+    const seen: MemoryItem[][] = [];
+    const report = await planted(
+      (inner) => tiedStore(inner, true, seen),
+      (inner) => tiedStore(inner, false, []),
+    );
     expect(report.identical).toBe(true);
     expect(report.rows).toHaveLength(4 * 3);
+    // The read's candidates hold ties, so the order the store lists them in
+    // reaches the ranking's tie-break: without it the requests would differ.
+    const query = "Linden lesson Marisol arrival rain";
+    const ranked = rankForRead(
+      seen.flat().filter((i) => termShareOf(i, queryTerms(query)) > 0),
+      query,
+      TIED_AT,
+    );
+    const ties = ranked.filter((r, k) => k > 0 && r.total === ranked[k - 1]?.total).length;
+    expect(ties).toBeGreaterThan(0);
   }, 120_000);
 
   test("the four real stores make the same requests on the committed cassettes, with no new call", async () => {
