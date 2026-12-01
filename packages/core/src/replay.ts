@@ -5,7 +5,7 @@
 import { parseEvent } from "./crypto/sealed.ts";
 import type { Db } from "./db/db.ts";
 import { applyEvent, erases } from "./events.ts";
-import type { MemoryEvent, MemoryItem } from "./schema.ts";
+import type { MemoryItem } from "./schema.ts";
 
 /** Items as they stood after event `seq`, ordered by id like currentItems; empty before seq 0. */
 export function itemsAt(db: Db, seq: number): MemoryItem[] {
