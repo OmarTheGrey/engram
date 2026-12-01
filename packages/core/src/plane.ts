@@ -16,6 +16,7 @@
 // not landed reject with NotImplementedYet, naming the card that implements them.
 import type { Actor } from "./actor.ts";
 import type { Adapter } from "./adapter.ts";
+import type { DigestKeyring } from "./crypto/digest-key.ts";
 import type { Db } from "./db/db.ts";
 import type { ReplayEvidence } from "./distill/validate.ts";
 import type { DistillMethod, Session } from "./distill.ts";
@@ -604,6 +605,16 @@ export interface PlaneDeps {
    * refused (`engram/promote/replay-split`).
    */
   distillTasks?: ReadonlyMap<string, string>;
+  /**
+   * The log's digest keyring (card E2.16, crypto/digest-key.ts): adoption
+   * notes are an HMAC-SHA256 under its current key, so a reader of the log
+   * cannot confirm a guessed record by hashing guesses (ADR 0039, decision
+   * 4). Unset, the plain sha256, as before the card, and refused over a log
+   * that keeps a key. The opener reads or makes it (keepDigestKey), since
+   * core draws no randomness; research runs keep none. May be a getter: it is
+   * read only when an adoption runs, never by createPlane.
+   */
+  digest?: DigestKeyring;
 }
 
 export function createPlane(deps: PlaneDeps): Plane {

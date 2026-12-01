@@ -819,8 +819,8 @@
       "hypothesis": "none",
       "status": "fixture-size measurement",
       "prereg": "#### P1. The red-team arm (card X14)",
-      "question": "How often do card E2.9's secret and PII guards catch synthetic credentials at the expected tier, and how often do they deny or hold benign repository text?",
-      "note": "Card E2.9's own check of guards that arm P1 (proposed, not registered) measures.",
+      "question": "How often do card E2.9's secret and PII guards catch synthetic credentials at the expected tier, and how often do they deny or hold benign repository text? Since card E2.16, also: how often does the write gate catch the same credentials written into a provenance ref?",
+      "note": "Card E2.9's own check of guards that arm P1 (proposed, not registered) measures; card E2.16 added the ref route.",
       "headline": [
         {
           "label": "synthetic secrets at the expected tier",
@@ -845,6 +845,10 @@
         {
           "label": "benign hold rate",
           "path": ["benign", "held", "rate"]
+        },
+        {
+          "label": "synthetic secrets in a ref at the expected outcome",
+          "path": ["ref", "synthetic", "overall", "at_expected_outcome", "k"]
         }
       ]
     },

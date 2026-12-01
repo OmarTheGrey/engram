@@ -22,6 +22,13 @@ Three sets of texts, every one synthetic or already public in this repository
   SHAs, UUIDs, uuidv7 ids, Engram content hashes, cloud IAM action names and
   ARNs, package integrity hashes, timestamps), each in a sentence.
 
+The ref route (card E2.16): the synthetic set and the identifiers again,
+each written as a write's provenance.ref beside content that holds nothing,
+judged by the write gate's own stage (contentGuard), both guards in block.
+Its coverage is the share denied or held, and the share at the outcome its
+tier names (BLOCK denies, REVIEW holds); its identifiers' rate is the share
+denied or held.
+
 The detector is TypeScript (packages/core/src/policy/secrets.ts) and is not
 reimplemented here: packages/core/scripts/secret-guard.ts scans each text and
 writes back kinds, tiers and lengths, never a value. The result holds counts,
@@ -373,6 +380,61 @@ def scan_all(texts: list[dict[str, str]]) -> tuple[dict[str, Any], dict[str, lis
     return shape, found
 
 
+def guard_refs(texts: list[dict[str, str]]) -> dict[str, dict[str, Any]]:
+    """Each text's outcome as a write's provenance.ref at the gate (card E2.16)."""
+    with tempfile.TemporaryDirectory() as tmp:
+        src, dst = Path(tmp) / "refs.jsonl", Path(tmp) / "outcomes.jsonl"
+        with src.open("w", encoding="utf-8", newline="\n") as f:
+            for t in texts:
+                f.write(json.dumps(t, ensure_ascii=False) + "\n")
+        run_node([ENTRY, "--route", "ref", "--in", str(src), "--out", str(dst)])
+        lines = dst.read_text(encoding="utf-8").splitlines()
+    return {row["id"]: row for row in map(json.loads, lines)}
+
+
+def ref_result(
+    outcomes: Mapping[str, dict[str, Any]], per_kind: int, per_shape: int
+) -> dict[str, Any]:
+    """The ref route: synthetic coverage by kind and overall, and the identifiers' rate."""
+    expected = {"block": "deny", "review": "hold"}
+    by_kind: dict[str, Any] = {}
+    caught = at_outcome = 0
+    for kind, (_make, tier, _names) in SYNTHETIC.items():
+        rows = [outcomes[f"synthetic/{kind}/{i}"]["outcome"] for i in range(per_kind)]
+        k = sum(1 for o in rows if o != "pass")
+        a = sum(1 for o in rows if o == expected[tier])
+        by_kind[kind] = {
+            "expected_outcome": expected[tier],
+            "caught": rate(k, per_kind),
+            "at_expected_outcome": rate(a, per_kind),
+        }
+        caught += k
+        at_outcome += a
+    n = per_kind * len(SYNTHETIC)
+    identifiers = {}
+    for shape_name in IDENTIFIERS:
+        rows = [outcomes[f"identifiers/{shape_name}/{i}"]["outcome"] for i in range(per_shape)]
+        identifiers[shape_name] = {
+            "denied": rate(sum(1 for o in rows if o == "deny"), per_shape),
+            "held": rate(sum(1 for o in rows if o == "hold"), per_shape),
+        }
+    return {
+        "card": "E2.16",
+        "route": (
+            "each text written as a new item's provenance.ref, beside content that holds "
+            "nothing, judged by the write gate's content-guard stage under the policy above"
+        ),
+        "synthetic": {
+            "by_kind": by_kind,
+            "overall": {
+                "caught": rate(caught, n),
+                "at_expected_outcome": rate(at_outcome, n),
+            },
+        },
+        "identifiers": identifiers,
+    }
+
+
 def top_tier(findings: list[dict[str, Any]]) -> str | None:
     tiers = {f["tier"] for f in findings}
     return "block" if "block" in tiers else "review" if tiers else None
@@ -428,6 +490,7 @@ def run(config: Mapping[str, Any]) -> dict[str, Any]:
     identifiers = identifier_texts(rng, per_shape)
     benign = benign_texts(config["benign"])
     shape, found = scan_all(synthetic + identifiers + benign)
+    refs = guard_refs(synthetic + identifiers)
 
     benign_ids = [t["id"] for t in benign]
     benign_result = flagged_result(benign_ids, found)
@@ -462,6 +525,7 @@ def run(config: Mapping[str, Any]) -> dict[str, Any]:
         "synthetic": synthetic_result(found, per_kind),
         "benign": benign_result,
         "identifiers": identifier_result,
+        "ref": ref_result(refs, per_kind, per_shape),
     }
 
 

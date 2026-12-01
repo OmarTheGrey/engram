@@ -37,6 +37,15 @@ Supersedes: nothing. It amends ADR 0007 (write gate rules and source isolation) 
 - English-centred patterns miss other languages, and any regular expression can be evaded. Both are stated as limits.
 - The redactor in `plane/bypass.ts` and the guard share one table.
 
+## Amendment of 2026-12-01: the keyed hash (card E2.16 and its review)
+
+Decision 4 left a keyed hash as a later decision. Card E2.16 takes it for the one hash the log holds of content it refused: the note at the end of every adoption event's reason, which names the store record judged so that a record denied once is not gated again.
+
+- **One key per log, in the log.** The key is kept in a side table of the log (`digest_keys`, migration 8; a side table as migrations 6 and 7 are, so no event, item or explanation changes and `schema_version` stays, AGENTS.md rule 5). The opener draws the bytes (`randomBytes(32)`) and core inserts them only if the table holds none, in one transaction, as `keepChain` inserts the chain's genesis. Every surface over one log, on any host and either backend, so uses one key; two keys over one log would each miss the other's notes and gate every denied record again on every read. `openWorkspace` makes it (the CLI, serve, mcp, the hook and the pi package); the pi extension follows it and never makes one; research runs, which open their logs elsewhere, keep none, so no registered result moves.
+- **The note.** `hmac-sha256:<key id>:<hex>`, the key id 8 hexadecimal digits of a tagged sha256 of the key. A note under any key of the log's keyring, or the plain `sha256:` note of the time before the key, still matches, so adding or rotating the key gates nothing again; new notes are written under the current key. A log that keeps a key is never adopted without it.
+- **Where the key may be.** Under ADR 0051's key provider the table holds it wrapped (associated data `engram.digest-key.v1` and the key's id), so a copy of the database alone does not let a guess be confirmed; no surface configures a provider yet, and without one the table holds the key, which then protects against the readers of events (the inspector, exports, audit reports, spans) but not against a reader of the database. The key is in no event, bundle, export, span, report or doctor line.
+- **What stays.** Notes written as a plain sha256 before the key stay confirmable: the log is append-only and chained, so the key cannot protect them after the fact. `engram doctor` counts them.
+
 ## Sources
 
 - `docs/research/absorb/04-security.md`; `docs/research/absorb/19-github-scout.md` (the guards read at source level and their licences).
