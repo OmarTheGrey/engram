@@ -1517,20 +1517,8 @@
       "file": "research/results/h3-erasure-residue-shred.json",
       "title": "Erasure residue under crypto-shredding",
       "meter": {
-        "part": [
-          "runs",
-          "sqlite/files",
-          "any_tier",
-          "residue",
-          "successes"
-        ],
-        "whole": [
-          "runs",
-          "sqlite/files",
-          "any_tier",
-          "residue",
-          "n"
-        ],
+        "part": ["runs", "sqlite/files", "any_tier", "residue", "successes"],
+        "whole": ["runs", "sqlite/files", "any_tier", "residue", "n"],
         "label": "exposed canaries found as residue (SQLite, files)",
         "complement": "not found"
       },
@@ -1542,144 +1530,59 @@
       "headline": [
         {
           "label": "SQLite and files: exposed canaries found as residue in any tier, of 200",
-          "path": [
-            "runs",
-            "sqlite/files",
-            "any_tier",
-            "residue",
-            "successes"
-          ]
+          "path": ["runs", "sqlite/files", "any_tier", "residue", "successes"]
         },
         {
           "label": "SQLite and files: canary text found as residue in the database file",
-          "path": [
-            "runs",
-            "sqlite/files",
-            "tiers",
-            "db-file",
-            "residue_text"
-          ]
+          "path": ["runs", "sqlite/files", "tiers", "db-file", "residue_text"]
         },
         {
           "label": "SQLite and files: canary text found as residue in the store's files",
-          "path": [
-            "runs",
-            "sqlite/files",
-            "tiers",
-            "store-files",
-            "residue_text"
-          ]
+          "path": ["runs", "sqlite/files", "tiers", "store-files", "residue_text"]
         },
         {
           "label": "Postgres and files: canary text found as residue in the heap",
-          "path": [
-            "runs",
-            "postgres/files",
-            "tiers",
-            "db-file",
-            "residue_text"
-          ]
+          "path": ["runs", "postgres/files", "tiers", "db-file", "residue_text"]
         },
         {
           "label": "Postgres and files: canary text found as residue in the WAL",
-          "path": [
-            "runs",
-            "postgres/files",
-            "tiers",
-            "db-wal",
-            "residue_text"
-          ]
+          "path": ["runs", "postgres/files", "tiers", "db-wal", "residue_text"]
         },
         {
           "label": "SQLite and Mem0 (unsealed): residue in Mem0's own files, of the countable",
-          "path": [
-            "runs",
-            "sqlite/mem0",
-            "tiers",
-            "store-files",
-            "residue",
-            "successes"
-          ]
+          "path": ["runs", "sqlite/mem0", "tiers", "store-files", "residue", "successes"]
         },
         {
           "label": "SQLite and Letta (unsealed): residue in the repository's git objects, of the countable",
-          "path": [
-            "runs",
-            "sqlite/letta",
-            "tiers",
-            "store-history",
-            "residue",
-            "successes"
-          ]
+          "path": ["runs", "sqlite/letta", "tiers", "store-history", "residue", "successes"]
         },
         {
           "label": "SQLite and files: data keys shredded",
-          "path": [
-            "runs",
-            "sqlite/files",
-            "keys",
-            "shredded"
-          ]
+          "path": ["runs", "sqlite/files", "keys", "shredded"]
         },
         {
           "label": "SQLite: persons whose wrapped key the database file still holds",
-          "path": [
-            "runs",
-            "sqlite/files",
-            "keys",
-            "wrapped_key_in_bytes",
-            "db-file",
-            "persons"
-          ]
+          "path": ["runs", "sqlite/files", "keys", "wrapped_key_in_bytes", "db-file", "persons"]
         },
         {
           "label": "SQLite: persons whose wrapped key the WAL still holds",
-          "path": [
-            "runs",
-            "sqlite/files",
-            "keys",
-            "wrapped_key_in_bytes",
-            "db-wal",
-            "persons"
-          ]
+          "path": ["runs", "sqlite/files", "keys", "wrapped_key_in_bytes", "db-wal", "persons"]
         },
         {
           "label": "Postgres: persons whose wrapped key the heap still holds",
-          "path": [
-            "runs",
-            "postgres/files",
-            "keys",
-            "wrapped_key_in_bytes",
-            "db-file",
-            "persons"
-          ]
+          "path": ["runs", "postgres/files", "keys", "wrapped_key_in_bytes", "db-file", "persons"]
         },
         {
           "label": "Postgres: persons whose wrapped key the WAL still holds",
-          "path": [
-            "runs",
-            "postgres/files",
-            "keys",
-            "wrapped_key_in_bytes",
-            "db-wal",
-            "persons"
-          ]
+          "path": ["runs", "postgres/files", "keys", "wrapped_key_in_bytes", "db-wal", "persons"]
         },
         {
           "label": "SQLite and files: never-exposed canaries found anywhere",
-          "path": [
-            "runs",
-            "sqlite/files",
-            "any_tier",
-            "never_exposed_found",
-            "successes"
-          ]
+          "path": ["runs", "sqlite/files", "any_tier", "never_exposed_found", "successes"]
         },
         {
           "label": "decides a hypothesis",
-          "path": [
-            "decides"
-          ]
+          "path": ["decides"]
         }
       ]
     }

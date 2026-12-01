@@ -8,16 +8,8 @@
   "erasure": "shred",
   "seed": 20261128,
   "confidence": 0.95,
-  "backends": [
-    "sqlite",
-    "postgres"
-  ],
-  "stores": [
-    "files",
-    "mem0",
-    "letta",
-    "mcp-memory"
-  ],
+  "backends": ["sqlite", "postgres"],
+  "stores": ["files", "mem0", "letta", "mcp-memory"],
   "cassettes": "fixtures/cassettes/x19-erasure-residue",
   "limits": [
     "A proof of concept on synthetic canaries and scripted summaries (card E9.13), not a hypothesis result: proposal U7, which card X19's check (research/results/h3-erasure-residue.json, the same run under redaction) serves, is not yet registered, and erasure.mode shred is set in no registered preset or profile. It decides nothing and adds nothing to Holm.",
