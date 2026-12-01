@@ -201,7 +201,7 @@ Cards live in `docs/tasks/<id>.md`. Each has a goal, the files you may touch, wh
 
 ## Cadence
 
-Monday: cards assigned, dependencies checked. Wednesday: thirty-minute unblock. Friday: demo from a recorded pi session or a results table; nothing merges without one. Gates: A at week 2, B at week 6, C at week 10 (go or pivot), D at week 16.
+Monday: cards assigned, dependencies checked. Wednesday: thirty-minute unblock. Friday: demo from a recorded pi session or a results table; nothing merges without one. Gates: A at week 2, B at week 6, C at week 11 (H1's pilot table, no pivot; ADR 0054), D at week 16 (restated for the pilots).
 
 ## Disclosure
 
