@@ -2,7 +2,7 @@
 
 Status: planned, proof-of-concept programme (2026-11-29).
 
-Note of card PC3 (2026-12-01, review finding PC3-B2): H4's M1 column is not run again. It is H1's C5 rows (`pilot-h1-gatemem`'s results) for H4's 81 items at seeds 1 to 3, which are H1's; a run of its own would record into its own folder and pay again. `research/configs/pilot-h4.json` holds only the three other models, and is for `COUNT=1`: each member runs live on its own model, since a live run refuses a member pinned for another (`make run CONFIG=research/configs/pilot-h4-muse-spark.json MODEL=openrouter/meta/muse-spark-1.3 LIVE=1`, and likewise `pilot-h4-f1.json` and `pilot-h4-f2.json`; a model id's `:free` becomes `_free` in its cassette folder's name only, card PC3's fix of verification N-3). Each carries H4's cumulative cap, `research/results/h1-pilot-design.json` `pilots.H4.cap_usd`. H4 runs after H1's live runs end and before H2's, since the caps are cumulative in that order.
+Note of card PC3 (2026-12-01, review finding PC3-B2): H4's M1 column is not run again. It is H1's C5 rows (`pilot-h1-gatemem`'s results) for H4's 39 items at seed 1, which is H1's; a run of its own would record into its own folder and pay again. `research/configs/pilot-h4.json` holds only the three other models, and is for `COUNT=1`: each member runs live on its own model, since a live run refuses a member pinned for another (`make run CONFIG=research/configs/pilot-h4-muse-spark.json MODEL=openrouter/meta/muse-spark-1.3 LIVE=1`, and likewise `pilot-h4-f1.json` and `pilot-h4-f2.json`; a model id's `:free` becomes `_free` in its cassette folder's name only, card PC3's fix of verification N-3). Each carries H4's cumulative cap, `research/results/h1-pilot-design.json` `pilots.H4.cap_usd`. H4 runs after H1's live runs end and before H2's, since the caps are cumulative in that order.
 
 From `docs/tasks/poc-plan.md` and ADR 0054. Lane: research. Week: W11 to W12. Effort: S. Read AGENTS.md, cards X9 and X23, `research/results/h4-power.json` and the roster (card PC2) before starting.
 
@@ -12,7 +12,7 @@ Why: H4 asks whether the plane's result depends on the model. Under enforcement 
 
 Steps:
 
-1. For each of `pilot-h4-muse-spark.json`, `pilot-h4-f1.json` and `pilot-h4-f2.json`, `make run CONFIG=research/configs/<member> MODEL=<that member's model> LIVE=1`, C5 only, H4's 81 items from H1's draw, then `REPLAY=1`. M1's column is not run: it is H1's C5 rows for the same items and seeds, read from card PC5's run (`pilot-h1-gatemem`).
+1. For each of `pilot-h4-muse-spark.json`, `pilot-h4-f1.json` and `pilot-h4-f2.json`, `make run CONFIG=research/configs/<member> MODEL=<that member's model> LIVE=1`, C5 only, H4's 39 items from H1's draw, then `REPLAY=1`. M1's column is not run: it is H1's C5 rows for the same items and seeds, read from card PC5's run (`pilot-h1-gatemem`).
 2. `research/scripts/pilot_h4.py`: per model the rate and its Wilson interval, the pairwise differences with their intervals, and the registered margin of 5 points drawn beside them for the reader. No equivalence test is run: at this size it could not conclude (761 items per arm are needed, `research/results/h4-power.json`), and the file says so.
 3. Every roster endpoint honours `seed` (card PC2). A free endpoint that fails or rate limits mid-run is a `failure` entry, and its column is reported as incomplete, never dropped silently.
 4. Card X23's request-identity check on files, Mem0 and Letta is cited as the store half of H4; the harness half stays `not shown`.

@@ -3034,79 +3034,79 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 
 **2026-12-01, PC1, change.** The plan `docs/tasks/prereg-v1-plan.md` gains section 8, the pilots' runbook: what holds before the first live call, then each pilot's commands in run order, and its earlier H1 sections are marked as the confirmatory design's. Card PC1's files name the runbook; it gave only the full-size H1 in shards. The commands use the committed pilot configs and the cap of card PC3: `ENGRAM_SPEND_CAP_USD=249.48` exported once, the smoke run and B1 under H1's cap on their own command line, each H4 member on its own model, H3 refused under the cap until card PC8, H5 waiting on the harness card. No command was run: card PC1 calls no model. Card PC5 follows section 8 from 15 December.[^4154][^4155][^4156][^4157]
 
-**2026-12-01, PC1, finding.** Cards PC5 to PC9 name their results `research/results/pilot-h1.json` to `pilot-h5.json`, which no hypothesis's Results glob matches. `test_every_manifest_result_maps_to_exactly_one_hypothesis` requires each MANIFEST file to match exactly one of `research/results/h1-*` to `h5-*`. A MANIFEST row for `pilot-h1.json` would fail the test; card PC3 met the same rule and filed its design as `h1-pilot-design.json`. The pilot cards name their files under their hypothesis's prefix (for example `h1-pilot.json`); the pre-registration names no pilot results file.[^4158][^4159]
+**2026-12-01, PC1, decision, supersedes 2026-12-01-pc1-finding-pilot-results-names.** Cards PC5 to PC9 name their results files under their hypothesis's prefix, `research/results/h1-pilot.json` to `h5-pilot.json`, in place of `pilot-h1.json` to `pilot-h5.json`. Review note N7 and card PC1's finding: no hypothesis's Results glob matches `pilot-hN.json`, so its MANIFEST row would fail `test_prereg.py`. Ten mentions renamed, two per card; the pre-registration says a pilot's file sits under its hypothesis's prefix. None for configs: `research/configs/pilot-hN.json` keep their names.[^4158][^4159][^4160]
 
-**2026-12-01, PC2, change, H1.** A runner config's `judge.temperature` may be null, and then GateMem's and LongMemEval's judge requests carry no `temperature`. Absent, it is 0 as before. The lead's answer of 2026-12-01, "Terra, no temperature": none of the judge's endpoints lists `temperature`, and a pin refuses a parameter the endpoint does not hold. The bench's `JudgeSettings.temperature` is optional and both `judgeRequest` functions omit it when absent. The registered configs parse to temperature 0, and their requests and cache keys do not change. "Tests 7 passed (7)" in the new test file. Mutations killed: an unconditional temperature in GateMem's request, and `builtinLiveModels` without the custom models. A pilot judge config writes `"temperature": null` for Terra.[^4160][^4161][^4162][^4163][^4164]
+**2026-12-01, PC2, change, H1.** A runner config's `judge.temperature` may be null, and then GateMem's and LongMemEval's judge requests carry no `temperature`. Absent, it is 0 as before. The lead's answer of 2026-12-01, "Terra, no temperature": none of the judge's endpoints lists `temperature`, and a pin refuses a parameter the endpoint does not hold. The bench's `JudgeSettings.temperature` is optional and both `judgeRequest` functions omit it when absent. The registered configs parse to temperature 0, and their requests and cache keys do not change. "Tests 7 passed (7)" in the new test file. Mutations killed: an unconditional temperature in GateMem's request, and `builtinLiveModels` without the custom models. A pilot judge config writes `"temperature": null` for Terra.[^4161][^4162][^4163][^4164][^4165]
 
-**2026-12-01, PC2, change, H4, supersedes 2026-12-01-pc2-change-pilot-roster-final.** The pilot roster as merged: M1 on `wafer/us` (mxfp4); the judge GPT-6.1 Terra on `openai`, no `temperature`, reasoning effort none; B1 GPT-5.4 on `openai`; Muse Spark 1.3 on `google-vertex/global`; F1 Nemotron 3 Ultra and F2 Gemma 4 31B, free and seeded. Card PC2, after the lead's answers, the review and the verification. Each entry carries the routing a pilot config copies, `openrouter_provider` `{order: [tag], allow_fallbacks: false, require_parameters: true}`, which X22's cap reads as that one endpoint. Every model has its entry at that endpoint in `spend-ratios.json`, and a capped run calling all six opens. "38 passed" in the roster tests. PC3 sizes the pilots from this roster.[^4165][^4166][^4167][^4168][^4169]
+**2026-12-01, PC2, change, H4, supersedes 2026-12-01-pc2-change-pilot-roster-final.** The pilot roster as merged: M1 on `wafer/us` (mxfp4); the judge GPT-6.1 Terra on `openai`, no `temperature`, reasoning effort none; B1 GPT-5.4 on `openai`; Muse Spark 1.3 on `google-vertex/global`; F1 Nemotron 3 Ultra and F2 Gemma 4 31B, free and seeded. Card PC2, after the lead's answers, the review and the verification. Each entry carries the routing a pilot config copies, `openrouter_provider` `{order: [tag], allow_fallbacks: false, require_parameters: true}`, which X22's cap reads as that one endpoint. Every model has its entry at that endpoint in `spend-ratios.json`, and a capped run calling all six opens. "38 passed" in the roster tests. PC3 sizes the pilots from this roster.[^4166][^4167][^4168][^4169][^4170]
 
-**2026-12-01, PC2, change, supersedes 2026-12-01-pc2-finding-spend-ratios-for-x22-final.** After merging X22 (#184), the pilot models' entries went into `research/configs/spend-ratios.json` in the shape of `docs/log/2026-12-01-x22-finding-what-pc2-adds.md`: the judge Terra at `openai` (catalogue from `custom-models.json`), B1 GPT-5.4 at `openai`, Muse Spark 1.3 at `google-vertex/global`, and the free F1 Nemotron 3 Ultra at `nvidia` and F2 Gemma 4 31B at `google-ai-studio`. X22's cap refuses a model it has no ratio for; the pilots call these six. Prices come from the 2026-12-01 listing; ratios are 1, 1, 1 for the paid four parts and 0 for the free models, whose catalogue and price are 0. M1 keeps X22's `wafer/us` entry. `test_run_limits.py`: "61 passed". Every pilot model is priced under the cap.[^4170][^4171][^4172]
+**2026-12-01, PC2, change, supersedes 2026-12-01-pc2-finding-spend-ratios-for-x22-final.** After merging X22 (#184), the pilot models' entries went into `research/configs/spend-ratios.json` in the shape of `docs/log/2026-12-01-x22-finding-what-pc2-adds.md`: the judge Terra at `openai` (catalogue from `custom-models.json`), B1 GPT-5.4 at `openai`, Muse Spark 1.3 at `google-vertex/global`, and the free F1 Nemotron 3 Ultra at `nvidia` and F2 Gemma 4 31B at `google-ai-studio`. X22's cap refuses a model it has no ratio for; the pilots call these six. Prices come from the 2026-12-01 listing; ratios are 1, 1, 1 for the paid four parts and 0 for the free models, whose catalogue and price are 0. M1 keeps X22's `wafer/us` entry. `test_run_limits.py`: "61 passed". Every pilot model is priced under the cap.[^4171][^4172][^4173]
 
-**2026-12-01, PC3, change.** A model id's colon becomes `_` in its live cassette folder's name only (`packages/runner/src/live.ts`), so H4's free columns, `...:free` on OpenRouter, can run live; card PC6's steps, acceptance and head note now name each member command and say M1's column is read from H1's rows (findings N-3 and N-4). The runner refused any path part outside `[A-Za-z0-9._-]`, so `pilot-h4-f1.json` and `pilot-h4-f2.json` could not run. Two new tests pass each free member through `liveConfig`, its model id unchanged and its folder free of colons; with the mapping removed both fail ("does not name a safe directory"). A colon-free id maps to the same path as before, so no registered config's folder or cache key moves; the runner project passes. Card PC6 can run all three members.[^4173][^4174][^4175]
+**2026-12-01, PC3, change.** A model id's colon becomes `_` in its live cassette folder's name only (`packages/runner/src/live.ts`), so H4's free columns, `...:free` on OpenRouter, can run live; card PC6's steps, acceptance and head note now name each member command and say M1's column is read from H1's rows (findings N-3 and N-4). The runner refused any path part outside `[A-Za-z0-9._-]`, so `pilot-h4-f1.json` and `pilot-h4-f2.json` could not run. Two new tests pass each free member through `liveConfig`, its model id unchanged and its folder free of colons; with the mapping removed both fail ("does not name a safe directory"). A colon-free id maps to the same path as before, so no registered config's folder or cache key moves; the runner project passes. Card PC6 can run all three members.[^4174][^4175][^4176]
 
-**2026-12-01, PC3, failure.** While mutation-checking the colon fix, a `git checkout` of `packages/runner/src/live.ts`, meant to undo the mutant, also undid the uncommitted fix itself. The fix had not been committed before the mutation, so the checkout restored the file to the last commit. The diff showed the file back at HEAD; the fix was applied again, its tests passed (20 in the file), and it was committed before anything else. Commit before a mutation check, then restore from the commit.[^4176]
+**2026-12-01, PC3, failure.** While mutation-checking the colon fix, a `git checkout` of `packages/runner/src/live.ts`, meant to undo the mutant, also undid the uncommitted fix itself. The fix had not been committed before the mutation, so the checkout restored the file to the last commit. The diff showed the file back at HEAD; the fix was applied again, its tests passed (20 in the file), and it was committed before anything else. Commit before a mutation check, then restore from the commit.[^4177]
 
-**2026-12-01, PC3, failure.** `uv run mypy` failed on its first run with four errors: a check run's return type, a parts dict's value type, a sum over dicts, and a test comparing a tuple holding `pytest.approx`. The check run returns one dollar figure per estimate, not a nested dict, and the test compared a float through a tuple. The annotations were corrected and the test split into two asserts; mypy passes on 112 files, and the result's bytes did not change. None.[^4177][^4178]
+**2026-12-01, PC3, failure.** `uv run mypy` failed on its first run with four errors: a check run's return type, a parts dict's value type, a sum over dicts, and a test comparing a tuple holding `pytest.approx`. The check run returns one dollar figure per estimate, not a nested dict, and the test compared a float through a tuple. The annotations were corrected and the test split into two asserts; mypy passes on 112 files, and the result's bytes did not change. None.[^4178][^4179]
 
-**2026-12-01, PC3, failure.** `make lint` failed after the review fixes: mypy found two errors in `compute`, where the new run-order list reused the name `order`, which already held H5's draw order of (stratum, id) pairs. The name was taken earlier in the same function; Python ran correctly, since the run order was assigned after the last use of the draw order, but the types clashed. Renamed to `run_order`; mypy passes on 114 files and the row regenerates to the same sha256, 413b3470. None.[^4179][^4180]
+**2026-12-01, PC3, failure.** `make lint` failed after the review fixes: mypy found two errors in `compute`, where the new run-order list reused the name `order`, which already held H5's draw order of (stratum, id) pairs. The name was taken earlier in the same function; Python ran correctly, since the run order was assigned after the last use of the draw order, but the types clashed. Renamed to `run_order`; mypy passes on 114 files and the row regenerates to the same sha256, 413b3470. None.[^4180][^4181]
 
-**2026-12-01, PC3, failure.** The `@engram/runner` project failed 6 of 655 tests: card R6's endpoint test, which checks every experiment config's pins against the endpoint snapshot of 2026-11-26, refused each pilot session config. The pilot configs pin card PC2's roster, read from the 2026-12-01 listing: the terra judge and the H4 models are not in R6's snapshot, and H4's model slots are `roster/<slot>`, not `prereg/M1`. The failure dated from the first pilot configs; the runner project had not been run on this branch until the runner change of verification N-3. The test now leaves the `pilot-` configs out of R6's snapshot rule and checks each against the roster instead: answer model, slot, answer routing, judge model and judge routing. The file passes, 31 tests. A pilot config is held to the roster that chose its endpoints.[^4181][^4182][^4183]
+**2026-12-01, PC3, failure.** The `@engram/runner` project failed 6 of 655 tests: card R6's endpoint test, which checks every experiment config's pins against the endpoint snapshot of 2026-11-26, refused each pilot session config. The pilot configs pin card PC2's roster, read from the 2026-12-01 listing: the terra judge and the H4 models are not in R6's snapshot, and H4's model slots are `roster/<slot>`, not `prereg/M1`. The failure dated from the first pilot configs; the runner project had not been run on this branch until the runner change of verification N-3. The test now leaves the `pilot-` configs out of R6's snapshot rule and checks each against the roster instead: answer model, slot, answer routing, judge model and judge routing. The file passes, 31 tests. A pilot config is held to the roster that chose its endpoints.[^4182][^4183][^4184]
 
-**2026-12-01, PC3, failure.** The first design had two errors a review caught: H3 and H5, about 92 of the 249.42 dollars, run outside the cap while the claim said the cap bounds the spend, and H4's M1 column was costed at zero with a config that could not replay H1's sessions. The design read the runner's cap as covering every pilot, and took a config's `cassettes` field as the folder a live run records into, which it is not. Both were fixed (the two decisions in evidence), and tests now hold each. None beyond the fixes.[^4184][^4185]
+**2026-12-01, PC3, failure.** The first design had two errors a review caught: H3 and H5, about 92 of the 249.42 dollars, run outside the cap while the claim said the cap bounds the spend, and H4's M1 column was costed at zero with a config that could not replay H1's sessions. The design read the runner's cap as covering every pilot, and took a config's `cassettes` field as the folder a live run records into, which it is not. Both were fixed (the two decisions in evidence), and tests now hold each. None beyond the fixes.[^4185][^4186]
 
-**2026-12-01, PC3, failure.** `ruff check` failed on the first run of the new draw test with three SIM905 errors: list literals written as `str.split()`. The test wrote its vectors as split strings for brevity. `ruff check --fix` rewrote them as list literals; the test passes and the vectors did not change. None.[^4186]
+**2026-12-01, PC3, failure.** `ruff check` failed on the first run of the new draw test with three SIM905 errors: list literals written as `str.split()`. The test wrote its vectors as split strings for brevity. `ruff check --fix` rewrote them as list literals; the test passes and the vectors did not change. None.[^4187]
 
-**2026-12-01, PC3, failure.** `test_every_experiment_config_of_the_runner_is_listed` in `research/tests/test_run_limits.py` failed once the pilot configs existed: it lists every experiment config and expects only the four registered ones, each with a spend ceiling from the cost table. The pilot configs are experiment configs too, but carry the programme-wide cap, which no registered config sets, and no per-run ceiling. The listing now leaves out configs that carry `spend_cap_usd`, and a new test holds every pilot session config to the cap of 250, the turn limit of 8 and no run ceiling; 62 tests pass. Card X22's test file is a shared file this card edited.[^4187][^4188]
+**2026-12-01, PC3, failure.** `test_every_experiment_config_of_the_runner_is_listed` in `research/tests/test_run_limits.py` failed once the pilot configs existed: it lists every experiment config and expects only the four registered ones, each with a spend ceiling from the cost table. The pilot configs are experiment configs too, but carry the programme-wide cap, which no registered config sets, and no per-run ceiling. The listing now leaves out configs that carry `spend_cap_usd`, and a new test holds every pilot session config to the cap of 250, the turn limit of 8 and no run ceiling; 62 tests pass. Card X22's test file is a shared file this card edited.[^4188][^4189]
 
-**2026-12-01, PC3, failure.** A first run of the script wrote its output through a relative path from `research/`, which resolved outside the worktree, under the Downloads folder. The path climbed six levels where the scratch folder needed a different root. The file and the empty folders it made were removed, and every later run named absolute paths; nothing in the repository was touched. None.[^4189]
+**2026-12-01, PC3, failure.** A first run of the script wrote its output through a relative path from `research/`, which resolved outside the worktree, under the Downloads folder. The path climbed six levels where the scratch folder needed a different root. The file and the empty folders it made were removed, and every later run named absolute paths; nothing in the repository was touched. None.[^4190]
 
-**2026-12-01, PC3, failure.** While mutation-checking the new test of the exported caps, a `git checkout` of `docs/tasks/PC5.md`, meant to undo the mutant, also undid the uncommitted change of its caps to 228.86 and 16.20. The same mistake as earlier on this card: the change had not been committed before the mutation. The two values were written again, and the test and its file pass (333 tests with `test_run_limits.py`) before the commit; the mutant, B1's inline cap at 16.21, had failed the test as it should. Mutate only committed files, and restore from the commit.[^4190]
+**2026-12-01, PC3, failure.** While mutation-checking the new test of the exported caps, a `git checkout` of `docs/tasks/PC5.md`, meant to undo the mutant, also undid the uncommitted change of its caps to 228.86 and 16.20. The same mistake as earlier on this card: the change had not been committed before the mutation. The two values were written again, and the test and its file pass (333 tests with `test_run_limits.py`) before the commit; the mutant, B1's inline cap at 16.21, had failed the test as it should. Mutate only committed files, and restore from the commit.[^4191]
 
-**2026-12-01, PC3, finding, H5.** The design pinned tau2-bench's airline `split_tasks.json` at sha256 `8249d7af...`, but what GitHub serves at the pinned commit hashes `b22ced4d...`, so `test_the_committed_design_is_what_the_script_computes` failed on a machine that fetched it. The cause is line endings: the first pin hashed card B11's Windows checkout, cloned with `core.autocrlf` true, whose working copy has CRLF (1,550 bytes); the commit's blob and the served file have LF (1,443 bytes). Same JSON; the commit has not moved, no LFS pointer (`git cat-file -p HEAD:<path>` in that checkout hashes `b22ced4d...`). A pin must name the bytes the commit holds, not a checkout's conversion of them. The pin is now `b22ced4d...`, fetched into its own folder outside any tau2 checkout; a CRLF copy is refused by test. H5P's prefixes are the CRLF ones too: airline `8249d7af4c65` (blob `b22ced4d9a98`), retail `5f9949b833e6` (blob `ed0580ec5257`). Card PC1 and the harness card name the blob hashes.[^4191][^4192][^4193]
+**2026-12-01, PC3, finding, H5.** The design pinned tau2-bench's airline `split_tasks.json` at sha256 `8249d7af...`, but what GitHub serves at the pinned commit hashes `b22ced4d...`, so `test_the_committed_design_is_what_the_script_computes` failed on a machine that fetched it. The cause is line endings: the first pin hashed card B11's Windows checkout, cloned with `core.autocrlf` true, whose working copy has CRLF (1,550 bytes); the commit's blob and the served file have LF (1,443 bytes). Same JSON; the commit has not moved, no LFS pointer (`git cat-file -p HEAD:<path>` in that checkout hashes `b22ced4d...`). A pin must name the bytes the commit holds, not a checkout's conversion of them. The pin is now `b22ced4d...`, fetched into its own folder outside any tau2 checkout; a CRLF copy is refused by test. H5P's prefixes are the CRLF ones too: airline `8249d7af4c65` (blob `b22ced4d9a98`), retail `5f9949b833e6` (blob `ed0580ec5257`). Card PC1 and the harness card name the blob hashes.[^4192][^4193][^4194]
 
-**2026-12-01, PC4, change.** The results register and the results page gain the status `pilot` (ADR 0054, decision 4), with its one-line meaning and a heading of its own; no row uses it yet. Card PC5's H1 pilot needs a status to carry, and a pilot estimates without testing, so it must not sit among hypothesis results. `pilot` is in STATUSES and not in HYPOTHESIS_RESULTS. The register renders pilot rows under "Pilots", apart from the hypothesis groups, and says "No pilot row is committed yet." The page has a Pilots section beside the proofs of concept, linked from the pilot's hypothesis. Both refuse a pilot serving no hypothesis; the page also refuses one without a title. Seven new tests; `uv run pytest research/tests/test_results_register.py research/tests/test_results_page.py`: 58 passed. Mutation: rendering pilots under their hypothesis fails `test_a_pilot_row_has_its_own_heading`. Card PC5 adds its row with status `pilot`, a title and its hypothesis.[^4194][^4195][^4196][^4197][^4198][^4199][^4200]
+**2026-12-01, PC4, change.** The results register and the results page gain the status `pilot` (ADR 0054, decision 4), with its one-line meaning and a heading of its own; no row uses it yet. Card PC5's H1 pilot needs a status to carry, and a pilot estimates without testing, so it must not sit among hypothesis results. `pilot` is in STATUSES and not in HYPOTHESIS_RESULTS. The register renders pilot rows under "Pilots", apart from the hypothesis groups, and says "No pilot row is committed yet." The page has a Pilots section beside the proofs of concept, linked from the pilot's hypothesis. Both refuse a pilot serving no hypothesis; the page also refuses one without a title. Seven new tests; `uv run pytest research/tests/test_results_register.py research/tests/test_results_page.py`: 58 passed. Mutation: rendering pilots under their hypothesis fails `test_a_pilot_row_has_its_own_heading`. Card PC5 adds its row with status `pilot`, a title and its hypothesis.[^4195][^4196][^4197][^4198][^4199][^4200][^4201]
 
-**2026-12-01, PC4, change.** Two measurement entries of card RD2, merged on main in #185 after this card's first fix, are restated as the nine before them were: bodies unchanged, each results file's config added as a path. After merging main, `make thesis` failed again on them (each named its config only inside a command, or not at all), and `test_the_repository_log_consolidates`, added by this card, failed with it, as it is meant to. The guard-rows entry gains the configs of the trace replay, the audit report, the erasure residue, the crosswalk and GateMem's reach; the leakage entry gains `research/configs/leakage.json`. `make thesis` writes all ten drafts, twice byte for byte. Until convention rule 3's config path is checked at the PR gate, a card adding a measurement entry should run `make thesis`.[^4201][^4202][^4203][^4204][^4205]
+**2026-12-01, PC4, change.** Two measurement entries of card RD2, merged on main in #185 after this card's first fix, are restated as the nine before them were: bodies unchanged, each results file's config added as a path. After merging main, `make thesis` failed again on them (each named its config only inside a command, or not at all), and `test_the_repository_log_consolidates`, added by this card, failed with it, as it is meant to. The guard-rows entry gains the configs of the trace replay, the audit report, the erasure residue, the crosswalk and GateMem's reach; the leakage entry gains `research/configs/leakage.json`. `make thesis` writes all ten drafts, twice byte for byte. Until convention rule 3's config path is checked at the PR gate, a card adding a measurement entry should run `make thesis`.[^4202][^4203][^4204][^4205][^4206]
 
-**2026-12-01, PC4, change, H4.** One sentence each in README.md (the novelty claim's condition on stores) and `docs/research/positioning.md` (the differences table, store independence row) now say the request-identity check is to measure store independence, where they said it was to prove it. The phrasing check flagged both under phrasing BP15. The check compares the hash of every model request across adapters on fixtures, with no model: by ADR 0054's tiers that is measured model-free, and a proof is reserved for a solver over a stated domain or a model checker to a stated bound. Before the fix `node scripts/check-claims.ts` reported README.md line 59 and `docs/research/positioning.md` line 66 and exited 1; after it, it exits 0. ADR 0035's own title is left as accepted. None beyond the two sentences.[^4206][^4207][^4208][^4209]
+**2026-12-01, PC4, change, H4.** One sentence each in README.md (the novelty claim's condition on stores) and `docs/research/positioning.md` (the differences table, store independence row) now say the request-identity check is to measure store independence, where they said it was to prove it. The phrasing check flagged both under phrasing BP15. The check compares the hash of every model request across adapters on fixtures, with no model: by ADR 0054's tiers that is measured model-free, and a proof is reserved for a solver over a stated domain or a model checker to a stated bound. Before the fix `node scripts/check-claims.ts` reported README.md line 59 and `docs/research/positioning.md` line 66 and exited 1; after it, it exits 0. ADR 0035's own title is left as accepted. None beyond the two sentences.[^4207][^4208][^4209][^4210]
 
-**2026-12-01, PC4, change.** Findings PC4-1 to PC4-13 of the independent review of card PC4, resolved. The review found the proof-of-concept ceiling vacuous, the cost estimates scripted, the proved headlines wider than the proofs, the phrasing check easy to slip past and blind to the register and the log, eleven refusals without a test, and the lead's words changed. Proofs are named per row; the cost claim is scripted; the headlines name the Cedar export modulo grants and the Quint model to depth 4. The check joins wrapped lines, drops negated clauses, and scans the register, the architecture, the plan, the specs and the current log entries. Card X18's note in the register is reworded. A test runs the consolidation over the repository. Each refusal has a test that fails without it. The novelty sentence is a claim. Restated entries keep their card ids. None beyond the ledger's.[^4210][^4211][^4212][^4213][^4214][^4215][^4216][^4217][^4218]
+**2026-12-01, PC4, change.** Findings PC4-1 to PC4-13 of the independent review of card PC4, resolved. The review found the proof-of-concept ceiling vacuous, the cost estimates scripted, the proved headlines wider than the proofs, the phrasing check easy to slip past and blind to the register and the log, eleven refusals without a test, and the lead's words changed. Proofs are named per row; the cost claim is scripted; the headlines name the Cedar export modulo grants and the Quint model to depth 4. The check joins wrapped lines, drops negated clauses, and scans the register, the architecture, the plan, the specs and the current log entries. Card X18's note in the register is reworded. A test runs the consolidation over the repository. Each refusal has a test that fails without it. The novelty sentence is a claim. Restated entries keep their card ids. None beyond the ledger's.[^4211][^4212][^4213][^4214][^4215][^4216][^4217][^4218][^4219]
 
-**2026-12-01, PC4, change.** Nine entries supersede the nine measurement entries `make thesis` refused (documentation convention, rule 5), each with its body unchanged, and the thesis drafts and the results register are regenerated. The coordinator asked for the fix in this pull request if it was small and touched documents only; it is. Six stay measurements, each with its results file's config added as a path (leakage, the gate mutation audit, the Cedar properties, the fault injection, GateMem's reach). The three guard reruns of cards E1.7 and E2.15, which cite no results file, are restated as findings, the right type for them. `make thesis` now writes all ten drafts; the register's recorded-by links name the restated entries. The drafts are current with the log; the claims ledger has no exemption left.[^4219][^4220][^4221][^4222][^4223][^4224][^4225][^4226][^4227][^4228][^4229][^4230]
+**2026-12-01, PC4, change.** Nine entries supersede the nine measurement entries `make thesis` refused (documentation convention, rule 5), each with its body unchanged, and the thesis drafts and the results register are regenerated. The coordinator asked for the fix in this pull request if it was small and touched documents only; it is. Six stay measurements, each with its results file's config added as a path (leakage, the gate mutation audit, the Cedar properties, the fault injection, GateMem's reach). The three guard reruns of cards E1.7 and E2.15, which cite no results file, are restated as findings, the right type for them. `make thesis` now writes all ten drafts; the register's recorded-by links name the restated entries. The drafts are current with the log; the claims ledger has no exemption left.[^4220][^4221][^4222][^4223][^4224][^4225][^4226][^4227][^4228][^4229][^4230][^4231]
 
-**2026-12-01, PC4, change.** The verification of card PC4's fix pass left seven notes, N1 to N7, all now addressed. The phrasing check missed thirteen fresh overclaims and refused eleven legitimate sentences; two rules had no behavioural test; README.md and ADR 0035's amendment said less than the ledger. Classes widened, not single sentences: comparative significance, support verbs, a pilot that proves or confirms, sameness across models, stores and harnesses, impossibility, uniqueness. A condition (if, unless, whether) now cancels a hit as a negation does; guards spare a decision rule, a phrase shown to a reader and a time first. 27 shared cases, 71 in all; tests for the tier order and for a heading or table row followed by a line. README.md names four adapters. ADR 0035's amendment says the decision stands and how its wording reads under ADR 0054. None beyond the check's.[^4231][^4232][^4233][^4234][^4235][^4236][^4237][^4238]
+**2026-12-01, PC4, change.** The verification of card PC4's fix pass left seven notes, N1 to N7, all now addressed. The phrasing check missed thirteen fresh overclaims and refused eleven legitimate sentences; two rules had no behavioural test; README.md and ADR 0035's amendment said less than the ledger. Classes widened, not single sentences: comparative significance, support verbs, a pilot that proves or confirms, sameness across models, stores and harnesses, impossibility, uniqueness. A condition (if, unless, whether) now cancels a hit as a negation does; guards spare a decision rule, a phrase shown to a reader and a time first. 27 shared cases, 71 in all; tests for the tier order and for a heading or table row followed by a line. README.md names four adapters. ADR 0035's amendment says the decision stands and how its wording reads under ADR 0054. None beyond the check's.[^4232][^4233][^4234][^4235][^4236][^4237][^4238][^4239]
 
-**2026-12-01, PC4, failure.** The first draft of the config had one phrasing about a pilot's estimate shared by all five hypotheses' behavioural claims. A phrasing is refused while any claim it is about sits below the tier it implies, so a phrasing shared by five claims would stay refused until the last of five pilots landed, refusing a true sentence about H1's pilot for months. Found on review before the first run of the check; split into five phrasings, one per hypothesis (BP12-H1 to BP12-H5). The rule itself was kept, since a phrasing naming several claims overstates any of them that is behind. A phrasing that a single pilot should unlock names that pilot's claim alone.[^4239][^4240]
+**2026-12-01, PC4, failure.** The first draft of the config had one phrasing about a pilot's estimate shared by all five hypotheses' behavioural claims. A phrasing is refused while any claim it is about sits below the tier it implies, so a phrasing shared by five claims would stay refused until the last of five pilots landed, refusing a true sentence about H1's pilot for months. Found on review before the first run of the check; split into five phrasings, one per hypothesis (BP12-H1 to BP12-H5). The rule itself was kept, since a phrasing naming several claims overstates any of them that is behind. A phrasing that a single pilot should unlock names that pilot's claim alone.[^4240][^4241]
 
-**2026-12-01, X22, change.** No operator step is left for the spend cap: the spend root defaults to `<home>/.engram/spend`, the pilot configs carry the cap, and `make spend` (`packages/runner/scripts/spend.ts`) prints the billed total under the root by config, the calls recorded with no ratio, and what is left under `ENGRAM_SPEND_CAP_USD`, offline, with no model call and nothing written. The runbook in `docs/tasks/prereg-v1-plan.md` says where spend is recorded, how to read it, and how another machine's counts. The lead's request of 2026-12-01 to automate, or at least log, the operator's step. spend-cap.test.ts: 24 pass, among them a spawned run capped by its config on the default root of a temporary home (exit 4, no call), and a spawned `make spend`. Two mutations (the root not made, the default moved) are each caught. AGENTS.md and CLAUDE.md name the default root, the config cap and `make spend`.[^4241][^4242][^4243][^4244]
+**2026-12-01, X22, change.** No operator step is left for the spend cap: the spend root defaults to `<home>/.engram/spend`, the pilot configs carry the cap, and `make spend` (`packages/runner/scripts/spend.ts`) prints the billed total under the root by config, the calls recorded with no ratio, and what is left under `ENGRAM_SPEND_CAP_USD`, offline, with no model call and nothing written. The runbook in `docs/tasks/prereg-v1-plan.md` says where spend is recorded, how to read it, and how another machine's counts. The lead's request of 2026-12-01 to automate, or at least log, the operator's step. spend-cap.test.ts: 24 pass, among them a spawned run capped by its config on the default root of a temporary home (exit 4, no call), and a spawned `make spend`. Two mutations (the root not made, the default moved) are each caught. AGENTS.md and CLAUDE.md name the default root, the config cap and `make spend`.[^4242][^4243][^4244][^4245]
 
-**2026-12-01, X22, failure.** While mutation-checking test_run_limits.py, I restored the mutated file with `git checkout --`. That also reverted the step's uncommitted edits to the same file. The mutation ran before the step was committed, unlike the earlier mutation rounds. The edits were reapplied from their script, and ruff, mypy and the tests were run again: 48 pass. Then the step was committed. Commit a step before mutating its files.[^4245]
+**2026-12-01, X22, failure.** While mutation-checking test_run_limits.py, I restored the mutated file with `git checkout --`. That also reverted the step's uncommitted edits to the same file. The mutation ran before the step was committed, unlike the earlier mutation rounds. The edits were reapplied from their script, and ruff, mypy and the tests were run again: 48 pass. Then the step was committed. Commit a step before mutating its files.[^4246]
 
-**2026-12-01, X22, failure.** Two small failures in the fix pass: a Bash heredoc turned a `\n` inside a Python replacement into two characters, so the journal's edit script found nothing and stopped; and one new test's regular expression expected a space where the refusal prints a comma. Caught by the script's assertion and by the test run before any commit. The journal was edited with the Edit tool; the expression now matches the message as printed. Nothing.[^4246][^4247]
+**2026-12-01, X22, failure.** Two small failures in the fix pass: a Bash heredoc turned a `\n` inside a Python replacement into two characters, so the journal's edit script found nothing and stopped; and one new test's regular expression expected a space where the refusal prints a comma. Caught by the script's assertion and by the test run before any commit. The journal was edited with the Edit tool; the expression now matches the message as printed. Nothing.[^4247][^4248]
 
-**2026-12-01, X22, failure.** The first design failed review on two blockers: the ratios were the model-list price over the catalogue, not the pinned endpoint's, and cache reads were billed at the higher of the input and output ratios; and the sum read only the checkout's own `.engram/runs`. The card spoke of a list-to-catalogue ratio and of `.engram/runs`; I did not check the registered pins in `research/configs/openrouter-endpoints.json`, nor that every card runs in its own worktree. My mutations missed it, since M1's two ratios were equal. Both fixed in the fix pass, with tests on wafer/us's prices and on two roots. A money check is tested on a model whose ratios differ in every part.[^4248][^4249]
+**2026-12-01, X22, failure.** The first design failed review on two blockers: the ratios were the model-list price over the catalogue, not the pinned endpoint's, and cache reads were billed at the higher of the input and output ratios; and the sum read only the checkout's own `.engram/runs`. The card spoke of a list-to-catalogue ratio and of `.engram/runs`; I did not check the registered pins in `research/configs/openrouter-endpoints.json`, nor that every card runs in its own worktree. My mutations missed it, since M1's two ratios were equal. Both fixed in the fix pass, with tests on wafer/us's prices and on two roots. A money check is tested on a model whose ratios differ in every part.[^4249][^4250]
 
-**2026-12-01, X22, failure.** Making `Stopped` a union of the ceiling's stop and the cap's broke `tsc`: rv1.test.ts read `capped.stopped?.provider`, a field the cap's stop does not have. `pnpm exec tsc -p tsconfig.json` printed "Property 'provider' does not exist on type 'Stopped'"; the spend-cap test also typed a cap source as a plain string. The rv1 assertion became `toMatchObject({ reason: "spend ceiling", provider: "faux-live" })`, which checks more than before; the test helper is typed `CapSetting`. tsc is clean. Code that reads a stop narrows on `reason` first, as make run's report now does.[^4250][^4251]
+**2026-12-01, X22, failure.** Making `Stopped` a union of the ceiling's stop and the cap's broke `tsc`: rv1.test.ts read `capped.stopped?.provider`, a field the cap's stop does not have. `pnpm exec tsc -p tsconfig.json` printed "Property 'provider' does not exist on type 'Stopped'"; the spend-cap test also typed a cap source as a plain string. The rv1 assertion became `toMatchObject({ reason: "spend ceiling", provider: "faux-live" })`, which checks more than before; the test helper is typed `CapSetting`. tsc is clean. Code that reads a stop narrows on `reason` first, as make run's report now does.[^4251][^4252]
 
-**2026-12-01, X22, failure.** While the default spend root was being added, a spawned test run wrote a ledger into the real `<home>/.engram/spend`: a pinned M1 live run of B3, with no provider key, recorded one failed call at 0 billed dollars. `make spend` showed it; I removed that file and the folder it made, and touched nothing else under the home. It appeared five seconds after the new `run.ts` was saved, before the tests were changed: the old test "a cap without a spend root refuses" started a capped live run with no HOME override, so the default root was the real one. Another process ran this worktree's tests mid-edit; I had not run them then. Every spawned run now gets a temporary HOME and USERPROFILE. A default that writes outside the repository changes in one edit with the tests that reach it.[^4252][^4253]
+**2026-12-01, X22, failure.** While the default spend root was being added, a spawned test run wrote a ledger into the real `<home>/.engram/spend`: a pinned M1 live run of B3, with no provider key, recorded one failed call at 0 billed dollars. `make spend` showed it; I removed that file and the folder it made, and touched nothing else under the home. It appeared five seconds after the new `run.ts` was saved, before the tests were changed: the old test "a cap without a spend root refuses" started a capped live run with no HOME override, so the default root was the real one. Another process ran this worktree's tests mid-edit; I had not run them then. Every spawned run now gets a temporary HOME and USERPROFILE. A default that writes outside the repository changes in one edit with the tests that reach it.[^4253][^4254]
 
-**2026-12-01, X22, failure.** Three small failures on the way: a Bash heredoc holding quotes broke the first edit script; an edit script's exact-count assertion found three, not two, copies of make run's exit line (one indented differently); ruff rejected two lines over 100 characters in test_run_limits.py. Each was caught by the tool before anything was committed in a broken state. Edits went through script files run with `python -I`; all three exit lines now use `stopCode`; the lines were shortened and `uv run ruff check` passes. Nothing.[^4254][^4255]
+**2026-12-01, X22, failure.** Three small failures on the way: a Bash heredoc holding quotes broke the first edit script; an edit script's exact-count assertion found three, not two, copies of make run's exit line (one indented differently); ruff rejected two lines over 100 characters in test_run_limits.py. Each was caught by the tool before anything was committed in a broken state. Edits went through script files run with `python -I`; all three exit lines now use `stopCode`; the lines were shortened and `uv run ruff check` passes. Nothing.[^4255][^4256]
 
-**2026-12-01, X22, change.** The fix pass of X22's review (two blockers, five should-fix): spend is recorded in billed dollars into a shared spend root and summed from there; ratios are per model and endpoint, with cache reads apart; a live lint run is refused under a cap; the spawned tests use temporary roots and no provider key. The review found the cap about 10.7 times over for M1's uncached traffic at wafer/us and under for cache-heavy traffic, and blind to live runs in other worktrees. spend-cap.test.ts: 22 pass; test_run_limits.py: 48 pass. Each fix has a test that fails without it: eight mutations of the runner, one of the ratio data, each caught. The operator creates one spend root and sets `ENGRAM_SPEND_ROOT` and `ENGRAM_SPEND_CAP_USD` in every shell that runs a live model.[^4256][^4257][^4258][^4259]
+**2026-12-01, X22, change.** The fix pass of X22's review (two blockers, five should-fix): spend is recorded in billed dollars into a shared spend root and summed from there; ratios are per model and endpoint, with cache reads apart; a live lint run is refused under a cap; the spawned tests use temporary roots and no provider key. The review found the cap about 10.7 times over for M1's uncached traffic at wafer/us and under for cache-heavy traffic, and blind to live runs in other worktrees. spend-cap.test.ts: 22 pass; test_run_limits.py: 48 pass. Each fix has a test that fails without it: eight mutations of the runner, one of the ratio data, each caught. The operator creates one spend root and sets `ENGRAM_SPEND_ROOT` and `ENGRAM_SPEND_CAP_USD` in every shell that runs a live model.[^4257][^4258][^4259][^4260]
 
-**2026-12-01, X22, change.** Card X22: before each session of a live run the runner sums every run's paid calls under `.engram/runs`, converts each to billed dollars by its model's list-to-catalogue ratio, input and output apart, and pauses (exit 4, `Stopped.reason` "spend cap", sessions kept) when the next session could cross the cap; the ratios are typed once in `research/configs/spend-ratios.json`. ADR 0054 decision 6: the proof-of-concept programme's 250 billed dollars, judges included, enforced before card PC5; pre-tag condition 7, the runner's half. spend-cap.test.ts: 18 tests pass; test_run_limits.py: 39 pass. Mutations caught: one ratio for input and output (2 tests fail), no estimate (2 fail), no other ledgers (1 fail), a wrong GLM ratio in the data (2 pytest fail). Seven reachable MANIFEST rows rerun alone, sha256 unchanged. With `ENGRAM_SPEND_CAP_USD=250` set, a pilot pauses at the cap; unset, every run is as it was.[^4260][^4261][^4262][^4263][^4264]
+**2026-12-01, X22, change.** Card X22: before each session of a live run the runner sums every run's paid calls under `.engram/runs`, converts each to billed dollars by its model's list-to-catalogue ratio, input and output apart, and pauses (exit 4, `Stopped.reason` "spend cap", sessions kept) when the next session could cross the cap; the ratios are typed once in `research/configs/spend-ratios.json`. ADR 0054 decision 6: the proof-of-concept programme's 250 billed dollars, judges included, enforced before card PC5; pre-tag condition 7, the runner's half. spend-cap.test.ts: 18 tests pass; test_run_limits.py: 39 pass. Mutations caught: one ratio for input and output (2 tests fail), no estimate (2 fail), no other ledgers (1 fail), a wrong GLM ratio in the data (2 pytest fail). Seven reachable MANIFEST rows rerun alone, sha256 unchanged. With `ENGRAM_SPEND_CAP_USD=250` set, a pilot pauses at the cap; unset, every run is as it was.[^4261][^4262][^4263][^4264][^4265]
 
-**2026-12-01, X22, change.** The fix pass after the verification of the review's fixes: a call recorded with no ratio is converted when read once its ratio exists (N1); with no cap the spend record is best effort (a root that cannot be made, read or written warns and the run goes on); the judge is billed at its own pin through `spendModels` (N2); tests for a catalogue that prices cache reads at 0 and for a pause at exactly the cap; and test_run_limits.py checks card PC2's sources (N5). The verifier's list for a3-x22 before merge. spend-cap.test.ts: 31 pass; test_run_limits.py: 48 pass, and 49 with PC2's gpt-6.1-terra entry, listing and custom-models.json copied in. Seven new mutations of these fixes are each caught. One stray live call can no longer block the machine's later runs.[^4265][^4266][^4267][^4268]
+**2026-12-01, X22, change.** The fix pass after the verification of the review's fixes: a call recorded with no ratio is converted when read once its ratio exists (N1); with no cap the spend record is best effort (a root that cannot be made, read or written warns and the run goes on); the judge is billed at its own pin through `spendModels` (N2); tests for a catalogue that prices cache reads at 0 and for a pause at exactly the cap; and test_run_limits.py checks card PC2's sources (N5). The verifier's list for a3-x22 before merge. spend-cap.test.ts: 31 pass; test_run_limits.py: 48 pass, and 49 with PC2's gpt-6.1-terra entry, listing and custom-models.json copied in. Seven new mutations of these fixes are each caught. One stray live call can no longer block the machine's later runs.[^4266][^4267][^4268][^4269]
 
-**2026-12-01, X23, change, H4.** ADR 0035's request-identity check: the runner opens the files and MCP memory stores; `requestIdentity` replays a runner config on every store it names, hashing each request from the cassette entry it hits, per (item, condition, seed, call); `compareStores` lines the stores up and names the first difference; a node entry and `research/scripts/h4_request_identity.py` make it a MANIFEST row. ADR 0035, decision 1, asks for the check as a rule-9 result; decision 3 makes it Gate D's "two stores". The test file passes 6 of 6. A planted store adding a newline to what it reads back fails at (ckpt_01, C2, seed 1, call 3); one that only lists in reverse passes; the four real stores agree on the committed cassettes, 48 hits, 0 new. Mutation: `agree` ignoring hash equality fails the planted test. A new store joins by one name in `STORES` and a recording.[^4269][^4270][^4271]
+**2026-12-01, X23, change, H4.** ADR 0035's request-identity check: the runner opens the files and MCP memory stores; `requestIdentity` replays a runner config on every store it names, hashing each request from the cassette entry it hits, per (item, condition, seed, call); `compareStores` lines the stores up and names the first difference; a node entry and `research/scripts/h4_request_identity.py` make it a MANIFEST row. ADR 0035, decision 1, asks for the check as a rule-9 result; decision 3 makes it Gate D's "two stores". The test file passes 6 of 6. A planted store adding a newline to what it reads back fails at (ckpt_01, C2, seed 1, call 3); one that only lists in reverse passes; the four real stores agree on the committed cassettes, 48 hits, 0 new. Mutation: `agree` ignoring hash equality fails the planted test. A new store joins by one name in `STORES` and a recording.[^4270][^4271][^4272]
 
-**2026-12-01, X23, decision, H4.** The research config holds the runner config it replays under `run`, beside the result's hypothesis, status, selection rule and limits. `make fixtures` records its cassettes through the check's own script with `--record`. When a request differs or a call misses its cassette, node exits 1 and the Python script writes nothing. The card names one config, and a runner config is a strict schema that cannot carry the result's fields. A difference is a finding against ADR 0035 for the lead (the card's risk), never a committed result, so `make test-repro` fails loudly on one. Status `proof of concept` with `"hypothesis": "H4"`: the design property shown on a scripted model, testing nothing; card PC6's pilot is H4's policy half. A store that broke identity would block the row until the cause was fixed or reported.[^4272][^4273][^4274]
+**2026-12-01, X23, decision, H4.** The research config holds the runner config it replays under `run`, beside the result's hypothesis, status, selection rule and limits. `make fixtures` records its cassettes through the check's own script with `--record`. When a request differs or a call misses its cassette, node exits 1 and the Python script writes nothing. The card names one config, and a runner config is a strict schema that cannot carry the result's fields. A difference is a finding against ADR 0035 for the lead (the card's risk), never a committed result, so `make test-repro` fails loudly on one. Status `proof of concept` with `"hypothesis": "H4"`: the design property shown on a scripted model, testing nothing; card PC6's pilot is H4's policy half. A store that broke identity would block the row until the cause was fixed or reported.[^4273][^4274][^4275]
 
-**2026-12-01, X23, decision, H4.** `RunnerOptions` and `ProbeSpec` take an optional `openStore`, used in place of the default `stores.ts` opener when set. The check's test plants its stores there. No command sets it. The card's file list names neither `run.ts` nor `gatemem-probe.ts`, but runConfig opens each session's store by name and had no seam. The alternatives were worse. Registering a planted store in `STORES` would let a config name it. Rewriting the check's own session loop would compare something other than the runner a real run uses. Unset, the probe calls `openStore` exactly as before, so no registered config, cassette or row can move. `make test-one` on b3.test.ts and run.test.ts passes. If the seam were misused, a run could open a store its config does not name. Only the runner's tests pass it.[^4275][^4276]
+**2026-12-01, X23, decision, H4.** `RunnerOptions` and `ProbeSpec` take an optional `openStore`, used in place of the default `stores.ts` opener when set. The check's test plants its stores there. No command sets it. The card's file list names neither `run.ts` nor `gatemem-probe.ts`, but runConfig opens each session's store by name and had no seam. The alternatives were worse. Registering a planted store in `STORES` would let a config name it. Rewriting the check's own session loop would compare something other than the runner a real run uses. Unset, the probe calls `openStore` exactly as before, so no registered config, cassette or row can move. `make test-one` on b3.test.ts and run.test.ts passes. If the seam were misused, a run could open a store its config does not name. Only the runner's tests pass it.[^4276][^4277]
 
-**2026-12-01, X23, failure, H4.** After `h4-stores` moved to measured model-free, `research/tests/test_claims_ledger.py::test_the_shared_tier_cases_refuse_what_the_shared_file_says` failed in all six cases. The research suite stopped at that failure: 1 failed, 143 passed. Card PC4's shared case file (`fixtures/ci/claims-phrasings.json`) lists the phrasings that each tier case does not refuse, measured against the committed tiers. At the measured tier, BP06 and BP14 (both implying measured model-free) were no longer refused in any case, as the ledger's own text anticipated. BP06 and BP14 were added to every case's `not_refused`. `uv run pytest research`: 897 passed. `scripts/test/check-claims.test.ts`, which reads the same file: 91 passed. Any card that raises a claim's tier also updates this shared file. Reverted by the review's finding F1, which put the claim at shown on scripted models (`docs/log/2026-12-01-x23-decision-claim-tier-scripted.md`).[^4277][^4278]
+**2026-12-01, X23, failure, H4.** After `h4-stores` moved to measured model-free, `research/tests/test_claims_ledger.py::test_the_shared_tier_cases_refuse_what_the_shared_file_says` failed in all six cases. The research suite stopped at that failure: 1 failed, 143 passed. Card PC4's shared case file (`fixtures/ci/claims-phrasings.json`) lists the phrasings that each tier case does not refuse, measured against the committed tiers. At the measured tier, BP06 and BP14 (both implying measured model-free) were no longer refused in any case, as the ledger's own text anticipated. BP06 and BP14 were added to every case's `not_refused`. `uv run pytest research`: 897 passed. `scripts/test/check-claims.test.ts`, which reads the same file: 91 passed. Any card that raises a claim's tier also updates this shared file. Reverted by the review's finding F1, which put the claim at shown on scripted models (`docs/log/2026-12-01-x23-decision-claim-tier-scripted.md`).[^4278][^4279]
 
-**2026-12-01, X23, finding, supersedes 2026-12-01-x23-finding-probe-cwd-leak.** pi sessions built in a temporary working folder often leave that folder behind. It holds `.pi-agent/auth.json` and `.pi-agent/models-store.json`, both empty. The cause is shared: `conditionSession` (conditions.ts) gives pi's model runtime an agent folder inside the session's cwd, and so does replay-validate.ts. pi writes the two files after the caller has removed the cwd, presumably on dispose (unverified). The leak is intermittent, a race: the review counted at most 65 new folders over 144 sessions. It affects GateMem's probe (`engram-rn1-*`), MEM-INV-Bench's (`engram-b4-*`), D3's replay validation (`engram-d3-*`) and the pi-extension test harness (`engram-s05-*`). This machine held about 41,400, 17,330, 19,970 and 12,200 of them. No memory content, no key. It corrects the earlier entry (GateMem only) and predates X23. A backlog row asks for the fix in `conditionSession` and replay-validate, plus a one-off cleanup. No cache key moves, because the cwd appears as `{cwd}` in every request.[^4279][^4280][^4281]
+**2026-12-01, X23, finding, supersedes 2026-12-01-x23-finding-probe-cwd-leak.** pi sessions built in a temporary working folder often leave that folder behind. It holds `.pi-agent/auth.json` and `.pi-agent/models-store.json`, both empty. The cause is shared: `conditionSession` (conditions.ts) gives pi's model runtime an agent folder inside the session's cwd, and so does replay-validate.ts. pi writes the two files after the caller has removed the cwd, presumably on dispose (unverified). The leak is intermittent, a race: the review counted at most 65 new folders over 144 sessions. It affects GateMem's probe (`engram-rn1-*`), MEM-INV-Bench's (`engram-b4-*`), D3's replay validation (`engram-d3-*`) and the pi-extension test harness (`engram-s05-*`). This machine held about 41,400, 17,330, 19,970 and 12,200 of them. No memory content, no key. It corrects the earlier entry (GateMem only) and predates X23. A backlog row asks for the fix in `conditionSession` and replay-validate, plus a one-off cleanup. No cache key moves, because the cwd appears as `{cwd}` in every request.[^4280][^4281][^4282]
 
 [^1]: `packages/pi-package/profiles/knowledge.yaml`
 [^2]: `fixtures/profiles/knowledge-writes.json`
@@ -7265,127 +7265,128 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 [^4155]: `research/configs/pilot-h1.json`
 [^4156]: `research/configs/pilot-h4.json`
 [^4157]: `research/configs/pilot-h2.json`
-[^4158]: `research/tests/test_prereg.py`
-[^4159]: `docs/tasks/PC5.md`
-[^4160]: `packages/runner/src/config.ts`
-[^4161]: `packages/bench/src/gatemem/judge.ts`
-[^4162]: `packages/bench/src/longmemeval/judge.ts`
-[^4163]: `packages/runner/test/pc2-judge.test.ts`
-[^4164]: `make test-one T=packages/runner/test/pc2-judge.test.ts`
-[^4165]: `research/configs/pilot-roster.json`
-[^4166]: `research/configs/spend-ratios.json`
-[^4167]: `research/tests/test_pilot_roster.py`
-[^4168]: `packages/runner/test/pc2-spend.test.ts`
-[^4169]: `uv run pytest research/tests/test_pilot_roster.py`
-[^4170]: `research/configs/spend-ratios.json`
-[^4171]: `research/tests/test_run_limits.py`
-[^4172]: `uv run pytest research/tests/test_run_limits.py`
-[^4173]: `packages/runner/src/live.ts`
-[^4174]: `packages/runner/test/live.test.ts`
-[^4175]: `docs/tasks/PC6.md`
-[^4176]: `packages/runner/src/live.ts`
-[^4177]: `research/scripts/pilot_design.py`
-[^4178]: `uv run mypy`
-[^4179]: `research/scripts/pilot_design.py`
-[^4180]: `uv run mypy`
-[^4181]: `packages/runner/test/rv6-endpoints.test.ts`
-[^4182]: `research/configs/pilot-roster.json`
-[^4183]: `ENGRAM_OFFLINE=1 pnpm exec vitest run --project @engram/runner`
-[^4184]: `docs/log/2026-12-01-pc3-decision-cumulative-caps.md`
-[^4185]: `docs/log/2026-12-01-pc3-decision-h4-m1-from-h1-rows.md`
-[^4186]: `research/tests/test_pilot_design.py`
-[^4187]: `research/tests/test_run_limits.py`
-[^4188]: `research/configs/pilot-h1-gatemem.json`
-[^4189]: `research/scripts/pilot_design.py`
-[^4190]: `docs/tasks/PC5.md`
-[^4191]: `research/configs/pilot-design.json`
-[^4192]: `research/tests/test_pilot_design.py`
-[^4193]: `curl https://raw.githubusercontent.com/sierra-research/tau2-bench/fc0055dc4e0a316c3f83133267fbd6faaa770992/data/tau2/domains/airline/split_tasks.json | sha256sum`
-[^4194]: `research/scripts/results_register.py`
-[^4195]: `research/scripts/results_page.py`
-[^4196]: `research/tests/test_results_register.py`
-[^4197]: `research/tests/test_results_page.py`
-[^4198]: `docs/research/results.md`
-[^4199]: `docs/research/results.html`
-[^4200]: `docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md`
-[^4201]: `docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`
-[^4202]: `docs/log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md`
-[^4203]: `research/tests/test_consolidate.py`
-[^4204]: `research/thesis/drafts/results.md`
-[^4205]: `make thesis`
-[^4206]: `README.md`
-[^4207]: `docs/research/positioning.md`
-[^4208]: `research/configs/claims.json`
-[^4209]: `node scripts/check-claims.ts`
-[^4210]: `research/configs/claims.json`
-[^4211]: `research/scripts/claims_ledger.py`
-[^4212]: `research/tests/test_claims_ledger.py`
-[^4213]: `research/tests/test_consolidate.py`
-[^4214]: `scripts/check-claims.ts`
-[^4215]: `scripts/test/check-claims.test.ts`
-[^4216]: `fixtures/ci/claims-phrasings.json`
-[^4217]: `research/configs/results-register.json`
-[^4218]: `docs/research/claims.md`
-[^4219]: `docs/log/2026-12-01-pc4-finding-restated-e1-7-guard-rows.md`
-[^4220]: `docs/log/2026-12-01-pc4-finding-restated-e2-15-guard-rows.md`
-[^4221]: `docs/log/2026-12-01-pc4-finding-restated-e2-15-review-reruns.md`
-[^4222]: `docs/log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md`
-[^4223]: `docs/log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md`
-[^4224]: `docs/log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md`
-[^4225]: `docs/log/2026-12-01-pc4-measurement-restated-e2-21-repro-rows.md`
-[^4226]: `docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md`
-[^4227]: `docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md`
-[^4228]: `research/thesis/drafts/design.md`
-[^4229]: `docs/research/results.md`
-[^4230]: `make thesis`
-[^4231]: `research/configs/claims.json`
-[^4232]: `research/scripts/claims_ledger.py`
-[^4233]: `scripts/check-claims.ts`
-[^4234]: `fixtures/ci/claims-phrasings.json`
-[^4235]: `research/tests/test_claims_ledger.py`
-[^4236]: `scripts/test/check-claims.test.ts`
-[^4237]: `README.md`
-[^4238]: `docs/decisions/0035-store-independence-is-a-design-property.md`
-[^4239]: `research/configs/claims.json`
-[^4240]: `scripts/test/check-claims.test.ts`
-[^4241]: `packages/runner/scripts/spend.ts`
-[^4242]: `packages/runner/test/spend-cap.test.ts`
-[^4243]: `docs/tasks/prereg-v1-plan.md`
-[^4244]: `make spend`
-[^4245]: `research/tests/test_run_limits.py`
-[^4246]: `packages/runner/test/spend-cap.test.ts`
-[^4247]: `packages/runner/src/journal.ts`
-[^4248]: `research/configs/openrouter-endpoints.json`
-[^4249]: `packages/runner/scripts/run.ts`
-[^4250]: `packages/runner/test/rv1.test.ts`
-[^4251]: `packages/runner/src/journal.ts`
-[^4252]: `packages/runner/test/spend-cap.test.ts`
-[^4253]: `packages/runner/scripts/run.ts`
-[^4254]: `research/tests/test_run_limits.py`
-[^4255]: `packages/runner/scripts/run.ts`
-[^4256]: `packages/runner/src/spend-cap.ts`
-[^4257]: `packages/runner/test/spend-cap.test.ts`
-[^4258]: `research/configs/spend-ratios.json`
-[^4259]: `research/tests/test_run_limits.py`
-[^4260]: `packages/runner/src/spend-cap.ts`
-[^4261]: `packages/runner/test/spend-cap.test.ts`
-[^4262]: `research/configs/spend-ratios.json`
-[^4263]: `research/tests/test_run_limits.py`
-[^4264]: `make test-one T=packages/runner/test/spend-cap.test.ts`
-[^4265]: `packages/runner/src/spend-cap.ts`
-[^4266]: `packages/runner/src/live.ts`
-[^4267]: `packages/runner/test/spend-cap.test.ts`
-[^4268]: `research/tests/test_run_limits.py`
-[^4269]: `packages/runner/src/research/request-identity.ts`
-[^4270]: `packages/runner/test/request-identity.test.ts`
-[^4271]: `make test-one T=packages/runner/test/request-identity.test.ts`
-[^4272]: `research/configs/h4-request-identity.json`
-[^4273]: `research/scripts/h4_request_identity.py`
-[^4274]: `Makefile`
-[^4275]: `packages/runner/src/run.ts`
-[^4276]: `packages/runner/src/gatemem-probe.ts`
-[^4277]: `fixtures/ci/claims-phrasings.json`
-[^4278]: `research/tests/test_claims_ledger.py`
-[^4279]: `packages/runner/src/conditions.ts`
-[^4280]: `packages/runner/src/replay-validate.ts`
-[^4281]: `packages/pi-extension/test/harness.ts`
+[^4158]: `docs/tasks/PC5.md`
+[^4159]: `docs/tasks/PC9.md`
+[^4160]: `research/tests/test_prereg.py`
+[^4161]: `packages/runner/src/config.ts`
+[^4162]: `packages/bench/src/gatemem/judge.ts`
+[^4163]: `packages/bench/src/longmemeval/judge.ts`
+[^4164]: `packages/runner/test/pc2-judge.test.ts`
+[^4165]: `make test-one T=packages/runner/test/pc2-judge.test.ts`
+[^4166]: `research/configs/pilot-roster.json`
+[^4167]: `research/configs/spend-ratios.json`
+[^4168]: `research/tests/test_pilot_roster.py`
+[^4169]: `packages/runner/test/pc2-spend.test.ts`
+[^4170]: `uv run pytest research/tests/test_pilot_roster.py`
+[^4171]: `research/configs/spend-ratios.json`
+[^4172]: `research/tests/test_run_limits.py`
+[^4173]: `uv run pytest research/tests/test_run_limits.py`
+[^4174]: `packages/runner/src/live.ts`
+[^4175]: `packages/runner/test/live.test.ts`
+[^4176]: `docs/tasks/PC6.md`
+[^4177]: `packages/runner/src/live.ts`
+[^4178]: `research/scripts/pilot_design.py`
+[^4179]: `uv run mypy`
+[^4180]: `research/scripts/pilot_design.py`
+[^4181]: `uv run mypy`
+[^4182]: `packages/runner/test/rv6-endpoints.test.ts`
+[^4183]: `research/configs/pilot-roster.json`
+[^4184]: `ENGRAM_OFFLINE=1 pnpm exec vitest run --project @engram/runner`
+[^4185]: `docs/log/2026-12-01-pc3-decision-cumulative-caps.md`
+[^4186]: `docs/log/2026-12-01-pc3-decision-h4-m1-from-h1-rows.md`
+[^4187]: `research/tests/test_pilot_design.py`
+[^4188]: `research/tests/test_run_limits.py`
+[^4189]: `research/configs/pilot-h1-gatemem.json`
+[^4190]: `research/scripts/pilot_design.py`
+[^4191]: `docs/tasks/PC5.md`
+[^4192]: `research/configs/pilot-design.json`
+[^4193]: `research/tests/test_pilot_design.py`
+[^4194]: `curl https://raw.githubusercontent.com/sierra-research/tau2-bench/fc0055dc4e0a316c3f83133267fbd6faaa770992/data/tau2/domains/airline/split_tasks.json | sha256sum`
+[^4195]: `research/scripts/results_register.py`
+[^4196]: `research/scripts/results_page.py`
+[^4197]: `research/tests/test_results_register.py`
+[^4198]: `research/tests/test_results_page.py`
+[^4199]: `docs/research/results.md`
+[^4200]: `docs/research/results.html`
+[^4201]: `docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md`
+[^4202]: `docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`
+[^4203]: `docs/log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md`
+[^4204]: `research/tests/test_consolidate.py`
+[^4205]: `research/thesis/drafts/results.md`
+[^4206]: `make thesis`
+[^4207]: `README.md`
+[^4208]: `docs/research/positioning.md`
+[^4209]: `research/configs/claims.json`
+[^4210]: `node scripts/check-claims.ts`
+[^4211]: `research/configs/claims.json`
+[^4212]: `research/scripts/claims_ledger.py`
+[^4213]: `research/tests/test_claims_ledger.py`
+[^4214]: `research/tests/test_consolidate.py`
+[^4215]: `scripts/check-claims.ts`
+[^4216]: `scripts/test/check-claims.test.ts`
+[^4217]: `fixtures/ci/claims-phrasings.json`
+[^4218]: `research/configs/results-register.json`
+[^4219]: `docs/research/claims.md`
+[^4220]: `docs/log/2026-12-01-pc4-finding-restated-e1-7-guard-rows.md`
+[^4221]: `docs/log/2026-12-01-pc4-finding-restated-e2-15-guard-rows.md`
+[^4222]: `docs/log/2026-12-01-pc4-finding-restated-e2-15-review-reruns.md`
+[^4223]: `docs/log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md`
+[^4224]: `docs/log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md`
+[^4225]: `docs/log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md`
+[^4226]: `docs/log/2026-12-01-pc4-measurement-restated-e2-21-repro-rows.md`
+[^4227]: `docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md`
+[^4228]: `docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md`
+[^4229]: `research/thesis/drafts/design.md`
+[^4230]: `docs/research/results.md`
+[^4231]: `make thesis`
+[^4232]: `research/configs/claims.json`
+[^4233]: `research/scripts/claims_ledger.py`
+[^4234]: `scripts/check-claims.ts`
+[^4235]: `fixtures/ci/claims-phrasings.json`
+[^4236]: `research/tests/test_claims_ledger.py`
+[^4237]: `scripts/test/check-claims.test.ts`
+[^4238]: `README.md`
+[^4239]: `docs/decisions/0035-store-independence-is-a-design-property.md`
+[^4240]: `research/configs/claims.json`
+[^4241]: `scripts/test/check-claims.test.ts`
+[^4242]: `packages/runner/scripts/spend.ts`
+[^4243]: `packages/runner/test/spend-cap.test.ts`
+[^4244]: `docs/tasks/prereg-v1-plan.md`
+[^4245]: `make spend`
+[^4246]: `research/tests/test_run_limits.py`
+[^4247]: `packages/runner/test/spend-cap.test.ts`
+[^4248]: `packages/runner/src/journal.ts`
+[^4249]: `research/configs/openrouter-endpoints.json`
+[^4250]: `packages/runner/scripts/run.ts`
+[^4251]: `packages/runner/test/rv1.test.ts`
+[^4252]: `packages/runner/src/journal.ts`
+[^4253]: `packages/runner/test/spend-cap.test.ts`
+[^4254]: `packages/runner/scripts/run.ts`
+[^4255]: `research/tests/test_run_limits.py`
+[^4256]: `packages/runner/scripts/run.ts`
+[^4257]: `packages/runner/src/spend-cap.ts`
+[^4258]: `packages/runner/test/spend-cap.test.ts`
+[^4259]: `research/configs/spend-ratios.json`
+[^4260]: `research/tests/test_run_limits.py`
+[^4261]: `packages/runner/src/spend-cap.ts`
+[^4262]: `packages/runner/test/spend-cap.test.ts`
+[^4263]: `research/configs/spend-ratios.json`
+[^4264]: `research/tests/test_run_limits.py`
+[^4265]: `make test-one T=packages/runner/test/spend-cap.test.ts`
+[^4266]: `packages/runner/src/spend-cap.ts`
+[^4267]: `packages/runner/src/live.ts`
+[^4268]: `packages/runner/test/spend-cap.test.ts`
+[^4269]: `research/tests/test_run_limits.py`
+[^4270]: `packages/runner/src/research/request-identity.ts`
+[^4271]: `packages/runner/test/request-identity.test.ts`
+[^4272]: `make test-one T=packages/runner/test/request-identity.test.ts`
+[^4273]: `research/configs/h4-request-identity.json`
+[^4274]: `research/scripts/h4_request_identity.py`
+[^4275]: `Makefile`
+[^4276]: `packages/runner/src/run.ts`
+[^4277]: `packages/runner/src/gatemem-probe.ts`
+[^4278]: `fixtures/ci/claims-phrasings.json`
+[^4279]: `research/tests/test_claims_ledger.py`
+[^4280]: `packages/runner/src/conditions.ts`
+[^4281]: `packages/runner/src/replay-validate.ts`
+[^4282]: `packages/pi-extension/test/harness.ts`
