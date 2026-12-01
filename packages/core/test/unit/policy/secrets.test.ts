@@ -9,6 +9,7 @@ import { describe, expect, test } from "vitest";
 import { admission } from "../../../scripts/admission.ts";
 import { type GateFixture, gateFixtures, gateFixtureText } from "../../../scripts/faults.ts";
 import { GITLEAKS_COMMIT, readToml, translate } from "../../../scripts/gitleaks-rules.ts";
+import { refOutcomesOf } from "../../../scripts/secret-guard.ts";
 import { adversarialInputs, FILLERS } from "../../../src/policy/backtracking.ts";
 import { evaluateWrite } from "../../../src/policy/evaluate.ts";
 import {
@@ -1344,6 +1345,19 @@ describe("provenance.ref is scanned too (card E2.16)", () => {
       status: "candidate",
       policy_id: GUARD_FAILURE_ID,
     });
+  });
+
+  test("the result's script judges each ref at the gate's stage, both guards in block", () => {
+    const lines = [
+      JSON.stringify({ id: "a", text: `doc/${S.aws}` }),
+      JSON.stringify({ id: "b", text: `our signing key: ${S.hex}` }),
+      JSON.stringify({ id: "c", text: "doc/1" }),
+    ];
+    expect(refOutcomesOf(lines).map((l) => JSON.parse(l))).toEqual([
+      { id: "a", outcome: "deny", policy_id: SECRET_ID },
+      { id: "b", outcome: "hold", policy_id: SECRET_ID },
+      { id: "c", outcome: "pass", policy_id: null },
+    ]);
   });
 
   test("describeFindings names the field it was given, the content by default", () => {
