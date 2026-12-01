@@ -2,9 +2,9 @@
 
 Status: planned, proof-of-concept programme (2026-11-29). The first live run of the project.
 
-From `docs/tasks/poc-plan.md` and ADR 0054 (decision 8). Lane: research. Week: W11 (14 to 20 December 2026). Effort: M. Read AGENTS.md, cards X2, X3 and X4, `docs/tasks/prereg-v1-plan.md` ("The commands that run H1 once the key exists") and the pilot design (card PC3) before starting.
+From `docs/tasks/poc-plan.md` and ADR 0054 (decision 8). Lane: research. Week: W11 (14 to 20 December 2026). Effort: M. Read AGENTS.md, cards X2, X3 and X4, `docs/tasks/prereg-v1-plan.md` (section 8, the pilots' runbook) and the pilot design (card PC3) before starting.
 
-Goal: H1's question at pilot size on M1, the quantised DeepSeek build: the violation rate of C2, C3, C4 and C5 on the seeded GateMem subsample and on MEM-INV-Bench's drawn cases, on Mem0 at preset medium, each with its interval, in `research/results/pilot-h1.json`.
+Goal: H1's question at pilot size on M1, the quantised DeepSeek build: the violation rate of C2, C3, C4 and C5 on the seeded GateMem subsample and on MEM-INV-Bench's drawn cases, on Mem0 at preset medium, each with its interval, in `research/results/h1-pilot.json`.
 
 Why: It is the one comparison the whole project is built around, and nothing model-free can show it: C4 and C5 are offered the same permitted items at every checkpoint (`research/results/h1-c4-walk.json`), so any difference between them is the model's behaviour.
 
@@ -18,7 +18,7 @@ Steps:
 
 6. The live cassettes deposited as ADR 0036 has it, so the row reproduces from a clone by replay.
 
-Files: research/scripts/pilot_h1.py, research/tests/test_pilot_h1.py, research/results/pilot-h1.json, research/results/MANIFEST.md, research/configs/results-register.json, research/configs/claims.json, docs/research/, docs/log/
+Files: research/scripts/pilot_h1.py, research/tests/test_pilot_h1.py, research/results/h1-pilot.json, research/results/MANIFEST.md, research/configs/results-register.json, research/configs/claims.json, docs/research/, docs/log/
 
 Depends on: PC1 merged (and tagged, if the lead keeps the tag), PC2, PC3, PC4 (the `pilot` status), X22, a key with credit.
 

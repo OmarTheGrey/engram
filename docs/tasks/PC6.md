@@ -6,7 +6,7 @@ Note of card PC3 (2026-12-01, review finding PC3-B2): H4's M1 column is not run 
 
 From `docs/tasks/poc-plan.md` and ADR 0054. Lane: research. Week: W11 to W12. Effort: S. Read AGENTS.md, cards X9 and X23, `research/results/h4-power.json` and the roster (card PC2) before starting.
 
-Goal: The violation rate under enforcement (C5) on H1's pilot subsample, on every model of the roster, each with its interval, in `research/results/pilot-h4.json`, beside the model-free request-identity check for the stores.
+Goal: The violation rate under enforcement (C5) on H1's pilot subsample, on every model of the roster, each with its interval, in `research/results/h4-pilot.json`, beside the model-free request-identity check for the stores.
 
 Why: H4 asks whether the plane's result depends on the model. Under enforcement the plane decides before the model is called, so the rate should not move; a pilot across a paid model and the free ones is the cheapest real evidence of that, and reuses H1's items so its M1 column is already paid for.
 
@@ -18,7 +18,7 @@ Steps:
 4. Card X23's request-identity check on files, Mem0 and Letta is cited as the store half of H4; the harness half stays `not shown`.
 5. The MANIFEST row with status `pilot`, its register section, the claim's tier in the claims ledger, and the live cassettes deposited (ADR 0036).
 
-Files: research/configs/pilot-h4.json, research/scripts/pilot_h4.py, research/tests/test_pilot_h4.py, research/results/pilot-h4.json, research/results/MANIFEST.md, research/configs/results-register.json, research/configs/claims.json, docs/research/, docs/log/
+Files: research/configs/pilot-h4.json, research/scripts/pilot_h4.py, research/tests/test_pilot_h4.py, research/results/h4-pilot.json, research/results/MANIFEST.md, research/configs/results-register.json, research/configs/claims.json, docs/research/, docs/log/
 
 Depends on: PC5 (H1's live runs ended: the pilots run strictly in order H1, H4, H2, H3, H5, since card PC3's caps are cumulative in that order), PC2. X23 for the store half (model-free, may land after).
 
