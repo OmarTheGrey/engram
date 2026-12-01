@@ -440,3 +440,62 @@ def test_a_free_model_outside_pi_ais_catalogue_or_without_tools_is_excluded() ->
     excluded = out["summary"]["free_excluded"]
     assert "catalogue" in excluded["b/out:free"]
     assert "tools" in excluded["c/notools:free"]
+
+
+# -- the rule's branches today's listing does not reach (review PC2-7) ---------
+
+
+def test_the_unseeded_fallback_keeps_one_model_per_maker() -> None:
+    models, endpoints, catalogue = synthetic(["a/s:free"], ["b/u1:free", "b/u2:free", "c/u3:free"])
+    out = pr.select_free(CONFIG["rule"], models, endpoints, catalogue, R6, "2026-12-01")
+    assert [e["model"] for e in out["roster"]] == [
+        "openrouter/a/s:free",
+        "openrouter/b/u2:free",
+        "openrouter/c/u3:free",
+    ]
+
+
+def test_seed_first_refuses_a_tie_on_price() -> None:
+    endpoint = {
+        "provider_name": "P",
+        "pricing": {"prompt": "0.000001", "completion": "0.000002"},
+        "supported_parameters": ["seed"],
+    }
+    tied = [{**endpoint, "tag": "p/one"}, {**endpoint, "tag": "p/two"}]
+    chosen, by, reasons = pr.seed_first(tied, "Maker", ["seed"], R6)
+    assert chosen is None and by == ""
+    assert reasons == ["a tie on price between p/one and p/two"]
+    cheaper = [tied[0], {**tied[1], "pricing": {"prompt": "0.0000005", "completion": "0.000002"}}]
+    chosen, by, _ = pr.seed_first(cheaper, "Maker", ["seed"], R6)
+    assert chosen is not None and (chosen["tag"], by) == ("p/two", "cheapest seeded")
+
+
+def test_a_free_model_with_two_endpoints_is_pinned_to_the_longer_context() -> None:
+    models, endpoints, catalogue = synthetic(["a/m:free"], [])
+    add_endpoint(endpoints, "a/m:free", "p-long", 2_000_000, seed=True)
+    out = pr.select_free(CONFIG["rule"], models, endpoints, catalogue, R6, "2026-12-01")
+    (entry_,) = out["roster"]
+    assert entry_["endpoint"]["tag"] == "p-long"
+    assert entry_["context_length"] == 2_000_000
+
+
+def test_a_roster_with_more_free_models_than_keep_is_refused() -> None:
+    (f1,) = [e for e in CONFIG["roster"] if e["slot"] == "F1"]
+    four = [{**f1, "slot": f"F{i}", "model": f"openrouter/m{i}/x:free"} for i in range(1, 5)]
+    with pytest.raises(ValueError, match="more than 3 free"):
+        pr.check_roster(four, CONFIG["summary"], 3)
+    pr.check_roster(four[:3], CONFIG["summary"], 3)
+
+
+def test_a_catalogue_entry_wins_over_a_custom_model_of_the_same_id(tmp_path: Any) -> None:
+    custom = json.loads((REPO / CONFIG["rule"]["catalogue"]["custom"]).read_text("utf-8"))
+    clash = {**custom["models"][0], "id": "openai/gpt-5.4", "cost": {"input": 9, "output": 9}}
+    path = tmp_path / "custom-models.json"
+    path.write_text(json.dumps({"models": [*custom["models"], clash]}), encoding="utf-8")
+    catalogue = pr.load_catalogue(REPO / CONFIG["rule"]["catalogue"]["path"], path)
+    assert catalogue["openai/gpt-5.4"]["source"] == "pi-ai 1.3.0"
+    assert (catalogue["openai/gpt-5.4"]["input"], catalogue["openai/gpt-5.4"]["output"]) == (
+        2.5,
+        15.0,
+    )
+    assert catalogue["openai/gpt-6.1-terra"]["source"] == "custom-models.json"
