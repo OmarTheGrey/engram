@@ -172,6 +172,23 @@ export interface DriftJudgement {
   text: string;
 }
 
+/**
+ * Does a drift-retired procedure's re-validation restore it under `policy`
+ * (Plane.revalidate, card D4): the policy has drift settings (without them
+ * every restore is refused, engram/drift/off), and the replay keeps it after
+ * at least the minimum trials. The promotion gate then judges the restore as
+ * a candidate. Shared by the plane and the ceiling's property (card E2.20,
+ * verification N2).
+ */
+export function restoresOnDrift(policy: Policy, replay: ReplayEvidence): boolean {
+  if (driftSettings(policy) === null) return false;
+  return reachesFloor(judgeDrift(policy, replay));
+}
+
+/** A judgement that reaches the floor after the minimum trials: the restore rule. */
+export const reachesFloor = (j: DriftJudgement): boolean =>
+  j.decision === "keep" && j.trials >= j.min_trials;
+
 const fixed = (x: number) => (Number.isInteger(x) ? String(x) : x.toFixed(3));
 
 /**

@@ -37,6 +37,8 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 | 2026-11-28 | X18 | H3 | research/results/h3-fault-injection.json | research/configs/h3-fault-injection.json | none | docs/log/2026-11-28-x18-measurement-fault-injection-review.md |
 | 2026-12-01 | E2.16 | none | research/results/h1-secret-guard.json | research/configs/secret-guard.json | none | docs/log/2026-12-01-e2-16-measurement-h1-secret-guard.md |
 | 2026-12-01 | E2.16 | none | research/results/h3-erasure-residue.json | research/configs/h3-erasure-residue.json | none | docs/log/2026-12-01-e2-16-measurement-h3-erasure-residue.md |
+| 2026-12-01 | E2.20 | none | research/results/h1-leakage.json | research/configs/leakage.json | none | docs/log/2026-12-01-e2-20-measurement-leakage-row.md |
+| 2026-12-01 | E2.20 | none | research/results/h1-policy-cases.json | research/configs/policy-cases.json | none | docs/log/2026-12-01-e2-20-measurement-policy-cases-v2.md |
 | 2026-12-01 | L10 | none | research/results/h1-pilot-design.json | research/configs/pilot-design.json | none | docs/log/2026-12-01-l10-measurement-h1-pilot-design.md |
 | 2026-12-01 | L10 | none | research/results/h2-cost-table.json | research/configs/cost-table.json | none | docs/log/2026-12-01-l10-measurement-h2-cost-table.md |
 | 2026-12-01 | L10 | none | research/results/h3-l9-grounding.json | research/configs/l9-grounding.json | none | docs/log/2026-12-01-l10-measurement-h3-l9-grounding.md |
