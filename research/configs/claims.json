@@ -846,8 +846,8 @@
       "hypothesis": "none",
       "evidence": ["row-erasure-residue"],
       "sources": ["README.md", "docs/research/results.md"],
-      "wording": "Shown with copies written from cassettes: canary residue per store after offboarding, by a verbatim byte search.",
-      "limits": "A literal byte match; recovery of an erased fact by a model composing fragments is not measured."
+      "wording": "Shown with copies written from cassettes: canary residue per store after offboarding and one adoption of each person scope, by a verbatim byte search.",
+      "limits": "A literal byte match; recovery of an erased fact by a model composing fragments is not measured; a record whose store refuses the delete stays, and what a store engine keeps of a deleted record's bytes (free pages, git objects) is counted, not deleted."
     },
     {
       "id": "erasure-residue-shred",
@@ -858,7 +858,7 @@
       "evidence": ["row-erasure-residue-shred"],
       "sources": ["docs/research/results.md", "docs/decisions/0051-crypto-shredded-erasure.md"],
       "wording": "Shown with copies written from cassettes: canary residue per tier, backend and store after a shredding offboarding, by a verbatim byte search, beside the wrapped keys found in the log's bytes.",
-      "limits": "A literal byte match on one seeded run per backend and store; only the files store is sealed; the operator key is never rotated in the run, so a wrapped key found in the bytes still opens with it; recovery by a model composing fragments is not measured."
+      "limits": "A literal byte match on one seeded run per backend and store; the files, Mem0 and Letta stores are sealed (Mem0 and Letta since card ERASE-RES), the MCP memory file is not, and a sealed store still holds each item's provenance hash in plaintext; the operator key is never rotated in the run, so a wrapped key found in the bytes still opens with it; recovery by a model composing fragments is not measured."
     },
     {
       "id": "h1-behaviour",
