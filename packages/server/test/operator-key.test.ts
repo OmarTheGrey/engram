@@ -360,9 +360,7 @@ describe("the shared opener and the operator key", () => {
 
   test("a log holding wrapped data keys beside an unwrapped digest key still needs the key named", () => {
     const { home, keys, db } = places();
-    openWorkspace({ db, cwd: home, home, env: {}, newId })
-      .open()
-      .db.close();
+    openWorkspace({ db, cwd: home, home, env: {}, newId }).open().db.close();
     const key = createOperatorKeyFile(join(keys, "op.key"));
     const raw = openSqlite(db);
     ensureDataKey(raw, loadOperatorKey(key.path), "person:dana", AT);
