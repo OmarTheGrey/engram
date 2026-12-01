@@ -1,8 +1,8 @@
 // Policy test cases (card E2.20): a YAML suite of cases, each an actor, an
 // item and a time with the decision and rule it expects, run against a policy
 // at the decision level, each failure explained. A write case is judged by the
-// write gate after the provenance the plane sets (plane/write.ts
-// withPlaneProvenance, then evaluateWrite), a read case by the read filter
+// plane's own write judgement (plane/write.ts judgeWrite: the provenance the
+// plane sets, evaluateWrite, the import cap's second judgement), a read case by the read filter
 // (evaluateRead): the two pure deciders the Plane calls, with no log, store or
 // clock. What the Plane adds around them (the retired-content map, lineage,
 // budgets, approval routes) is `engram simulate`'s, over a recorded workload;
@@ -19,9 +19,9 @@
 import { LineCounter, type Node, parseDocument } from "yaml";
 import { z } from "zod";
 import { type Actor, ActorShape, InvalidCallError } from "../actor.ts";
-import { withPlaneProvenance } from "../plane/write.ts";
+import { judgeWrite } from "../plane/write.ts";
 import { JsonValue, MemoryItem, type Policy, Timestamp } from "../schema.ts";
-import { evaluateRead, evaluateWrite, SCHEMA_ID } from "./evaluate.ts";
+import { evaluateRead, SCHEMA_ID } from "./evaluate.ts";
 import { notBuiltOptions } from "./options.ts";
 
 const name = z.string().min(1);
@@ -331,9 +331,17 @@ function runCase(policy: Policy, suite: CaseSuite, c: PolicyCase): CaseResult {
       };
     } else {
       const held = existing?.data;
-      const [stamped, note] = withPlaneProvenance(actor, item.data, policy, held);
-      notes.push(`provenance: ${note}`);
-      const d = evaluateWrite(policy, actor, stamped, held, new Map(), at);
+      // The plane's own judgement (plane/write.ts judgeWrite): its provenance,
+      // the gate, and the import cap's second judgement (review E2.20-5).
+      const { provenanceNote, decision: d } = judgeWrite(
+        policy,
+        actor,
+        item.data,
+        held,
+        new Map(),
+        at,
+      );
+      notes.push(`provenance: ${provenanceNote}`);
       got = {
         decision: d.decision,
         status: d.status,

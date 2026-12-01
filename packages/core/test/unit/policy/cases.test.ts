@@ -8,15 +8,18 @@
 // and the read filter is the property test beside this file (ceiling.test.ts).
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
+import type { Actor } from "../../../src/actor.ts";
 import {
   CaseSuiteError,
+  itemDefaults,
   parseCaseSuite,
   runCaseSuite,
   suiteProblems,
 } from "../../../src/policy/cases.ts";
 import { ceilingWidenings, policyDiff, structuralChanges } from "../../../src/policy/diff.ts";
 import { loadPreset, PRESETS, parsePolicy } from "../../../src/policy/load.ts";
-import type { Policy } from "../../../src/schema.ts";
+import { MemoryItem, type Policy } from "../../../src/schema.ts";
+import { fresh } from "../plane/helpers.ts";
 
 const PRESET_SUITE = (name: string) =>
   new URL(`../../../policies/tests/${name}.yaml`, import.meta.url);
@@ -171,6 +174,48 @@ describe("the case runner", () => {
     expect(() => runCaseSuite(unbuilt, parseCaseSuite(SMALL, "s.yaml"))).toThrow(
       /erasure\.mode is not built yet/,
     );
+  });
+});
+
+describe("the runner judges a write as the plane does (review E2.20-5)", () => {
+  // An import-sourced write claiming tool into a team whose rule admits tool but
+  // not import: the import cap records tool, and the plane judges it again at
+  // the attested import and refuses it. The runner must answer the same.
+  const IMPORT = `suite: import cap
+at: 2026-06-01T00:00:00Z
+actors:
+  importer: {id: person:omar, level: person, memberships: [person:omar, team:t], source: import}
+items:
+  claimed: {scope: team:t, owner: person:omar, provenance: {kind: tool}}
+cases:
+  - name: an import claiming tool is judged again at import
+    write: {as: importer, item: claimed}
+    expect: {decision: deny, check: source-not-allowed}
+`;
+  test("strict refuses an import claiming tool into a team, as Plane.checkWrite does", async () => {
+    const strict = loadPreset("strict");
+    const [r] = runCaseSuite(strict, parseCaseSuite(IMPORT, "import.yaml")).results;
+    expect(r?.explanation).toEqual([]);
+    expect(r?.got.reason).toBe("source import is not allowed in team scope");
+    const { plane } = fresh(strict);
+    const suite = parseCaseSuite(IMPORT, "import.yaml");
+    const item = MemoryItem.parse({
+      ...itemDefaults(0),
+      ...suite.items.claimed,
+      provenance: {
+        kind: "tool",
+        ref: "case:claimed",
+        hash: `sha256:${"0".repeat(64)}`,
+        actor: "person:omar",
+      },
+    });
+    const check = await plane.checkWrite(
+      suite.actors.importer as Actor,
+      item,
+      "2026-06-01T00:00:00Z",
+    );
+    expect([check.decision, check.policy_id]).toEqual(["deny", r?.got.rule]);
+    expect(check.reason.startsWith(`${r?.got.reason};`)).toBe(true);
   });
 });
 
