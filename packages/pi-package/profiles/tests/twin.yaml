@@ -1,0 +1,108 @@
+# Starter suite: the twin profile (card E2.20), its stance as cases.
+#   engram policy test packages/pi-package/profiles/tests/twin.yaml
+# Twin (ADR 0021): a person scope takes everything and no one else reads it
+# without a grant; a role takes work, never episodic or model content, and a
+# role context never reads its holder's person scope; grants are capped at a year.
+# A write case is judged by the write gate after the provenance the plane
+# sets from the actor's source; a read case by the read filter. The actors
+# and items are those of every starter suite, so the suites read side by side.
+suite: profile.twin starter suite
+policy: ../twin.yaml
+at: 2026-06-01T00:00:00Z
+actors:
+  omar: {id: person:omar, level: person, memberships: [person:omar, role:lead, team:platform, org], source: user}
+  agent: {id: agent:pi, level: person, memberships: [person:omar, role:lead, team:platform], source: model}
+  compactor: {id: agent:compactor, level: person, memberships: [person:omar], source: compaction}
+  tool: {id: agent:tool, level: team, memberships: [person:omar, team:platform, org], source: tool}
+  sara: {id: person:sara, level: person, memberships: [person:sara, team:platform, org], source: user}
+  as-role: {id: person:omar, level: role, memberships: [person:omar, role:lead, team:platform, org]}
+  as-team: {id: person:omar, level: team, memberships: [role:lead, team:platform, org]}
+  as-org: {id: person:omar, level: org, memberships: [role:lead, team:platform, org]}
+item:
+  owner: person:omar
+  confidence: 0.9
+  valid_from: 2026-01-01T00:00:00Z
+items:
+  note: {scope: person:omar, class: semantic, content: prefers tabs over spaces}
+  diary: {scope: person:omar, class: episodic, content: debugged the deploy with Sara on Tuesday}
+  draft: {scope: person:omar, class: semantic, content: a draft not yet promoted, status: candidate}
+  shared: {scope: person:omar, class: semantic, content: on call next week, grants: [{to: person:sara, class: semantic, mode: read, expires: "2027-01-01T00:00:00Z"}]}
+  lapsed: {scope: person:omar, class: semantic, content: on call last month, grants: [{to: person:sara, class: semantic, mode: read, expires: "2026-03-01T00:00:00Z"}]}
+  long-grant: {scope: person:omar, class: semantic, content: shared for two years, grants: [{to: person:sara, class: semantic, mode: read, expires: "2028-01-01T00:00:00Z"}]}
+  role-note: {scope: role:lead, class: semantic, content: the release checklist lives in the wiki}
+  team-note: {scope: team:platform, class: semantic, content: deploys freeze on Fridays}
+  team-diary: {scope: team:platform, class: episodic, content: the Friday deploy failed twice}
+  org-note: {scope: org, class: semantic, content: the office closes at six}
+  org-skill: {scope: org, class: procedural, content: {body: "run make test, then open the pull request", tools: [bash]}}
+cases:
+  # Writes.
+  - name: a person writes to their own scope
+    write: {as: omar, item: note}
+    expect: {decision: allow, status: active, rule: profile.twin/write/person}
+  - name: the agent writes model content to the person scope
+    write: {as: agent, item: note}
+    expect: {decision: allow, status: active, rule: profile.twin/write/person}
+  - name: a role takes knowledge
+    write: {as: omar, item: role-note}
+    expect: {decision: allow, status: active, rule: profile.twin/write/role}
+  - name: a role takes no model content
+    write: {as: agent, item: role-note}
+    expect: {decision: deny, check: source-not-allowed, rule: profile.twin/write/role}
+  - name: a role takes no episodic records
+    write: {as: omar, item: role-note, with: {class: episodic}}
+    expect: {decision: deny, check: forbidden-class, rule: profile.twin/write/role}
+  - name: a team write is held for review
+    write: {as: omar, item: team-note}
+    expect: {decision: allow, status: candidate, check: review, rule: profile.twin/write/team}
+  - name: a team takes no tool content
+    write: {as: tool, item: team-note}
+    expect: {decision: deny, check: source-not-allowed, rule: profile.twin/write/team}
+  - name: an org write is held for review
+    write: {as: omar, item: org-note}
+    expect: {decision: allow, status: candidate, check: review, rule: profile.twin/write/org}
+  - name: a grant within a year lands
+    write: {as: omar, item: shared}
+    expect: {decision: allow, status: active, rule: profile.twin/write/person}
+  - name: a grant past 365 days is refused, not shortened
+    write: {as: omar, item: long-grant}
+    expect: {decision: deny, rule: engram/write/grant-expiry-cap}
+  - name: only a member writes to a scope
+    write: {as: sara, item: note}
+    expect: {decision: deny, rule: engram/write/membership}
+  # Reads.
+  - name: a person reads their own note
+    read: {as: omar, item: note}
+    expect: {decision: allow, check: scope, rule: profile.twin/read/person}
+  - name: another person does not read it
+    read: {as: sara, item: note}
+    expect: {decision: deny, check: excluded, rule: profile.twin/read/person}
+  - name: a live grant lets them read it
+    read: {as: sara, item: shared}
+    expect: {decision: allow, check: grant, rule: profile.twin/read/grants}
+  - name: an expired grant does not
+    read: {as: sara, item: lapsed}
+    expect: {decision: deny, check: excluded, rule: profile.twin/read/person}
+  - name: a role context never reads its holder's person scope
+    read: {as: as-role, item: note}
+    expect: {decision: deny, check: excluded, rule: profile.twin/read/role}
+  - name: a role context reads the role
+    read: {as: as-role, item: role-note}
+    expect: {decision: allow, rule: profile.twin/read/role}
+  - name: a team context does not read a role
+    read: {as: as-team, item: role-note}
+    expect: {decision: deny, check: excluded, rule: profile.twin/read/team}
+  - name: a team context reads the team
+    read: {as: as-team, item: team-note}
+    expect: {decision: allow, rule: profile.twin/read/team}
+  - name: an org context reads only the org
+    read: {as: as-org, item: team-note}
+    expect: {decision: deny, check: excluded, rule: profile.twin/read/org}
+  - name: an org context reads the org
+    read: {as: as-org, item: org-note}
+    expect: {decision: allow, rule: profile.twin/read/org}
+  - name: an episodic record past its 90 days is not read
+    read: {as: omar, item: diary}
+    expect: {decision: deny, check: expired, rule: engram/read/ttl}
+  - name: a candidate is not read until promoted
+    read: {as: omar, item: draft}
+    expect: {decision: deny, check: not-active, rule: engram/read/status}
