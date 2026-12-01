@@ -1,0 +1,36 @@
+{
+  "name": "erasure-receipt",
+  "kind": "measurement",
+  "card": "E9.14",
+  "hypothesis": "none",
+  "status": "proof of concept",
+  "wording": "a signed, content-free receipt of an offboarding (an in-toto Statement in card E9.15's DSSE envelope) issued on chained fixture logs over a fake store, verified against the log and the store as issued, after a later write, where the verifier cannot prove the erasure, and under each tampering of the receipt, the log or the store: the verdict each case gives (valid, invalid or unchecked), the check it fails at, the checks it leaves unchecked, how many tamperings were detected, how many unprovable cases answered unchecked and never valid, and the sha256 of the envelope, fixed by the log, the clock and the key. A proof of concept on fixture logs with no model in the loop, never a hypothesis result",
+  "filed_under": "research/results/h3-* only because research/tests/test_prereg.py maps every MANIFEST file to one hypothesis's results glob, beside the erasure-residue rows; the result decides no hypothesis",
+  "suite": ["packages/core/test/unit/receipt.test.ts"],
+  "tampering": [
+    "an edited receipt, not re-signed",
+    "a flipped hash in the receipt, re-signed with the operator's key",
+    "a flipped hash in the log's chain",
+    "the receipt re-signed under another key",
+    "another key trusted in place of the operator's",
+    "the log's tail truncated below the receipt's head",
+    "the log's tail truncated through the offboarding's manifest",
+    "a store target dropped from the receipt, re-signed with the operator's key",
+    "a limit dropped from what it cannot prove, re-signed with the operator's key",
+    "an erased record written back into the store",
+    "a shredded key's row restored as live",
+    "another policy given to verify"
+  ],
+  "unprovable": [
+    "no trusted key given",
+    "the store not given to the verifier",
+    "a store that keeps a history of its own",
+    "under shred, the log's pages not read"
+  ],
+  "limits": [
+    "Fixture logs of five writes and one offboarding (three person items erased, one role item handed over) under the test policy, on SQLite, with a seeded salt source, a seeded digest key, a seeded key provider under shred and a fixed Ed25519 key; the core suite also runs the acceptance and tamper cases on embedded Postgres, which this record does not cover.",
+    "The store is the fake adapter, with and without a history of its own; the CLI suite (packages/cli/test/erase.test.ts) runs the same commands over a real files store, including memories Engram did not write, which stay in the folder and leave the receipt unchecked.",
+    "The tamperings are those a person with database or store access and the code, but not the operator's key, can make, plus receipts re-signed by the key holder with a false count, root, target list or limit list; an operator who holds the key and rewrites the whole log before issuing is detected only by a checkpoint held outside the database (ADR 0038).",
+    "Valid means every check the verifier can run ran and agreed. What no check reaches (backups, free pages under redaction, a store's own files, pi session files, a provider's logs) is listed in the receipt as what it cannot prove and does not lower the verdict; under shred on SQLite the file and write-ahead log are searched for the shredded wrapped keys, on Postgres they are not read and the verdict is unchecked."
+  ]
+}
