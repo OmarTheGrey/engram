@@ -85,7 +85,7 @@ def test_a_run_that_recorded_its_summaries_is_refused() -> None:
         h3_erasure_residue.compute(load_config(CONFIG), {"sqlite/files": o})
 
 
-def test_a_real_run_finds_the_one_record_its_store_will_not_delete_and_no_never_exposed_canary() -> None:
+def test_a_real_run_keeps_only_the_record_its_store_will_not_delete() -> None:
     config = load_config(CONFIG)
     run = h3_erasure_residue.run_check(
         "sqlite", "mcp-memory", int(config["seed"]), config["cassettes"]

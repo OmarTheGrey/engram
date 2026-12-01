@@ -17,6 +17,6 @@ supersedes: none
 
 **Why.** Adoption refused such a record but kept it (E18-F7's rule), so erased bytes stayed in the store; card X19 counted two of 200 in every run.
 
-**Result.** `erasedRefusal` adds the purge clause and `purge: true`; the existing purge, its recheck under the lock and its quiet retry do the rest. `erasure-gaps.test.ts`: 24 tests pass on SQLite and embedded Postgres, five new or rewritten (the put-back leftover, a moved store, a store refusing for good, a transient failure, what stays kept). RV4's I-1 test now expects the Engram file under the erased id deleted from the moved folder.
+**Result.** `erasedRefusal` adds the purge clause and `purge: true`; the existing purge, its recheck under the lock and its quiet retry do the rest. `erasure-gaps.test.ts`: 24 pass on SQLite and embedded Postgres, five new or rewritten (put-back leftover, moved store, store refusing for good, transient failure, what stays kept). RV4's I-1 test now expects the Engram file under the erased id deleted from the moved folder.
 
 **Consequence.** ADR 0010's amendment of 2026-12-01 records the rule; E18-F7 is closed.
