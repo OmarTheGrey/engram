@@ -33,29 +33,40 @@
 //                              turned on beside an evicting budget; unattested_floor not turned on
 //                              where the candidate admits external and the ceiling refuses another
 //                              kind, over an opt-out naming a source, or under protect_trusted
-//                              beside an evicting budget
+//                              (it changes what protect_trusted shields, and a budget's victim)
 //   consent.opt_outs           every opt-out of the ceiling kept, as written
 //   approval.routes.<target>   for every scope or level either policy routes and every level, the
 //                              route the target resolves to (routeFor): where the ceiling routes it,
 //                              approvers among the ceiling's, expiring no later; and no owner
 //                              acceptance on a route the ceiling does not have
 //   procedures                 safety_scan no weaker (off, report, hold); drift kept where the
-//                              ceiling has it, re-validating as often or more
-//   lints.thresholds           replay-drift.success-floor no lower and replay-drift.min-trials no
-//                              higher where the ceiling has drift: they decide retirement
+//                              ceiling has it, re-validating as often or more, and not added where
+//                              the ceiling has none (a restore the ceiling refuses)
+//   lints.thresholds           replay-drift.success-floor no lower and replay-drift.min-trials the
+//                              same where the ceiling has drift: they decide retirement and restore
 //
 // The other lints and thresholds, and erasure, are diffed but never a
 // widening: they report and gate nothing at the write gate, the read filter,
 // a sweep or a promotion, and erasure decides how, not whether, a scope is
 // erased.
 //
-// The check is sound against the deciders, not complete: no candidate that
-// lands a write, admits a read, keeps an item through a sweep or a landing,
-// applies a promotion, admits a replay, lets an approver approve or keeps a
-// drifted procedure where the ceiling would not passes it
-// (test/property/ceiling.test.ts), while an equivalent rewrite (an opt-out
-// split in two, a rule that admits nothing, a reordered eviction over equal
-// items) may still be flagged. Rules are keyed by their first occurrence, as
+// "More open" has two readings (verification N3). A sweep is compared item
+// by item: one that keeps an item the ceiling's sweep retires is more open,
+// whatever else it retires. A write is compared by its own outcome (denied,
+// held, active), and its landing's evictions only when both policies land it
+// alike: a write the candidate holds or denies evicts nothing, so reading it
+// item by item would make every narrowing of the write gate beside a budget
+// a widening, and no policy within another.
+//
+// What is checked, and how far (verification N5): on the generated policies
+// and requests of test/property/ceiling.test.ts, no candidate passes that
+// lands a write, rewrites what a write recorded, admits a read, keeps an item
+// through a sweep or a landing, applies a promotion, admits a replay, lets an
+// approver approve, keeps a drifted procedure or restores a drift-retired one
+// where the ceiling would not; a dimension the property does not draw is
+// covered only by its unit case. An equivalent rewrite (an opt-out split in
+// two, a rule that admits nothing, a reordered eviction over equal items) may
+// still be flagged. Rules are keyed by their first occurrence, as
 // the evaluator's `find` takes them; policyDiff refuses a policy the loader
 // would refuse.
 //
