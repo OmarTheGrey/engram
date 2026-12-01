@@ -140,11 +140,14 @@ export { PROMOTE_CONFLICT_ID } from "./plane/promote.ts";
 export { inWriteQueue, NestedWriteQueueError } from "./plane/queue.ts";
 export {
   formatReadReason,
+  OUT_OF_REACH_WITHHELD,
   parseReadReason,
   ReadCounts,
   readByIdTarget,
   readCounts,
+  readerCounts,
   readValidAt,
+  shownReadReason,
 } from "./plane/read-reason.ts";
 export { enforceBudget, retentionUsage } from "./plane/retention.ts";
 export {
@@ -498,7 +501,8 @@ export interface Plane {
   recordBypass(actor: Actor, bypass: Bypass, at: string): Promise<MemoryEvent>;
   /**
    * The explanations recorded for a read, for the actor who made it only;
-   * another actor is refused with ExplainDeniedError (decision D5).
+   * another actor is refused with ExplainDeniedError (decision D5), which
+   * answers as an unknown read id does, UnknownReadError (card RD2).
    */
   explain(actor: Actor, readId: ReadId): Promise<Explanation[]>;
   /**

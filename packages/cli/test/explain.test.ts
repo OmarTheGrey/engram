@@ -50,7 +50,8 @@ describe("engram explain", () => {
     ]);
     expect(code).toBe(1);
     expect(out).toBe("");
-    expect(err).toContain("only its reader may explain it");
+    // As for an id no read holds (card RD2).
+    expect(err).toContain(`${read.read_id} names no read event`);
   });
 
   it("needs the actor who made the read", async () => {

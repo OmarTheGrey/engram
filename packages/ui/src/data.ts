@@ -75,7 +75,8 @@ export async function fetchTimeline(client: EngramClient, viewer: Actor): Promis
 
 /**
  * The explain view of `event` for the viewer. Another actor's read is not
- * asked about; a refusal from the server (403) shows the same line.
+ * asked about; the server answers one as an unknown read (404, card RD2),
+ * which shows the same line.
  */
 export async function fetchExplain(
   client: EngramClient,
@@ -88,7 +89,7 @@ export async function fetchExplain(
     params: { path: { readId: event.id } },
     body: { actor: viewer },
   });
-  if (response.status === 403) return explainView(viewer, event, null, contents);
+  if (response.status === 404) return explainView(viewer, event, null, contents);
   if (data === undefined) fail(response, error);
   return explainView(viewer, event, data satisfies ExplainResponse, contents);
 }

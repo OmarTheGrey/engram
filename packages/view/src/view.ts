@@ -387,12 +387,16 @@ export function eventFields(e: MemoryEvent): [string, string][] {
 /**
  * The explain view's line for the projected items outside the reader's
  * reach, in the number it counts (README review, 2026-11-26): the inspector
- * and the TUI both print it.
+ * and the TUI both print it. The explain route never gives the reader that
+ * number (card RD2), so the line says they are not counted; a number is
+ * printed only for counts that carry one.
  */
-export const reachText = (n: number): string =>
-  n === 1
-    ? "1 projected item outside the reader's reach was not a candidate."
-    : `${n} projected items outside the reader's reach were not candidates.`;
+export const reachText = (n: number | undefined): string =>
+  n === undefined
+    ? "Items outside the reader's reach are not counted for the reader."
+    : n === 1
+      ? "1 projected item outside the reader's reach was not a candidate."
+      : `${n} projected items outside the reader's reach were not candidates.`;
 
 /** The filtered categories of a read, as the explain view labels them, in the reason's order. */
 export const FILTER_CATEGORIES = [
