@@ -74,6 +74,8 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
         supersede: values.supersede === true,
         // Card E2.17's tool, off unless asked for, for the same reason.
         whyNot: values["why-not"] === true,
+        // Card E8.8's approval tools, off unless asked for, for the same reason.
+        review: values.review === true,
       });
     };
     if (port === undefined || auth === undefined) {

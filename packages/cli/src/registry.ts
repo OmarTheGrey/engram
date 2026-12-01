@@ -698,6 +698,13 @@ export const OPTIONS = {
       control: "toggle",
       card: "E2.17",
     }),
+    review: flag({
+      type: "boolean",
+      label: "Offer the approval tools",
+      help: "also list memory_approvals, memory_approve and memory_reject: the approval queue (off by default)",
+      control: "toggle",
+      card: "E8.8",
+    }),
   },
   hook: {
     db: DB,
@@ -1357,7 +1364,8 @@ export const REGISTRY: readonly CommandSpec[] = [
       "                              refuse it: a held candidate is retired, a widening denied; the",
       "                              event records the reason",
       "  with the store and actor options above, as a user-sourced actor; --reviewed-version",
-      "  pins the version you reviewed. exit 1 on deny, or a refusal not recorded",
+      "  pins the version you reviewed. exit 1 on deny, or a refusal not recorded. engram mcp",
+      "  --review lists memory_approvals, memory_approve and memory_reject, made as source model",
     ],
     listedIn: [],
     exitCodes: [{ code: 0, when: "listed" }, PLANE_EXITS.error, PLANE_EXITS.usage],
