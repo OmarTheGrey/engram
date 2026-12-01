@@ -158,6 +158,20 @@ describe("the live run (exception (c))", () => {
   });
 
   test.each([
+    ["research/configs/pilot-h4-f1.json", "nemotron-3-ultra-550b-a55b_free"],
+    ["research/configs/pilot-h4-f2.json", "gemma-4-31b-it_free"],
+  ])("a free model's colon becomes _ in its folder name only (%s)", (path, folder) => {
+    const config = readRunnerConfig(join(REPO, path));
+    const model = config.openrouter_provider?.answer_model as string;
+    expect(model).toMatch(/:free$/);
+    const live = liveConfig(config, { model, repo: REPO, env: {} });
+    expect(live.model).toBe(model);
+    const relativePath = live.cassettes.slice(REPO.length);
+    expect(relativePath).toContain(folder);
+    expect(relativePath).not.toContain(":");
+  });
+
+  test.each([
     ["a scripted model", "scripted/scripted-1", /make fixtures/],
     ["a model without a provider", "gpt-4o", /provider\/model-id/],
     ["a model id that climbs out of the run folder", "openai/../x", /safe directory/],

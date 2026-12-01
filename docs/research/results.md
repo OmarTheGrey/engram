@@ -13,13 +13,13 @@ H1's live runs, the first that can decide a hypothesis, are scheduled for 1 to 8
 | support artefact | 6 | an input a registered analysis uses (a list, a draw, a mapping), not a measurement of any hypothesis |
 | fixture-size measurement | 3 | a measurement on a fixed corpus or fixture, model-free or on a scripted model, not on a live model |
 | reach measurement | 5 | what the plane lets a reader reach on a benchmark's own data, with no model called |
-| cost estimate | 4 | dollars and calls estimated from token counts and prices; no model called |
+| cost estimate | 5 | dollars and calls estimated from token counts and prices; no model called |
 | power computation | 2 | a simulation of the registered test that sets or checks a sample size |
 | engineering check | 5 | a check of a component's behaviour or speed that decides no hypothesis |
 | proof of concept | 11 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
 | pilot | 0 | a real model on a seeded subsample fixed before the run, reported as an estimate with its registered interval and its sample size; decides no hypothesis (ADR 0054, decision 4) |
 
-36 results in all, one per MANIFEST row.
+37 results in all, one per MANIFEST row.
 
 ## What each hypothesis still needs
 
@@ -470,6 +470,27 @@ Recorded by [`docs/log/2026-11-28-e9-16-measurement-crosswalk-review.md`](../log
 | H2, dollars, high | 2,154.077676 | `decided.totals.openrouter-prices.d-lead.by_hypothesis.H2.high` |
 
 Recorded by [`docs/log/2026-11-28-rr-measurement-cost-table.md`](../log/2026-11-28-rr-measurement-cost-table.md).
+
+### `research/results/h1-pilot-design.json`
+
+- **Question.** How large can each of the five pilots of ADR 0054 be under the 250-dollar ceiling, which items does each draw, and how wide an interval can each size give?
+- **Status.** cost estimate: dollars and calls estimated from token counts and prices; no model called.
+- **Serves.** no hypothesis; pre-registration section "Models". Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is funded from H1's share by the lead's answer of 2026-12-01 and stays conditional on card H5P. Each pilot's configs are capped at the running total of the planned high estimates in run order; H3 and H5 run live only once their runners count against the cap (`docs/log/2026-12-01-pc3-measurement-pilot-design-order.md`).
+- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `ecb80cec`, sha256 `18e90ae0c90f66330c9f1e70061819518fdf7fc2408809aec90ad310989903b5`.
+
+| value | reads | key path |
+|---|---|---|
+| all pilots, dollars, high | 249.419382 | `total.high` |
+| all pilots, dollars, low | 17.270277 | `total.low` |
+| H1 GateMem items | 216 | `pilots.H1.items` |
+| H1 dollars, high | 82.78622 | `pilots.H1.cost.high` |
+| H2 LongMemEval questions | 199 | `pilots.H2.items` |
+| H3 fault-set states | 39 | `pilots.H3.items` |
+| H4 GateMem items per model | 81 | `pilots.H4.items` |
+| H5 airline test tasks | 20 | `pilots.H5.items` |
+| H5 dollars, high | 60.153649 | `pilots.H5.cost.high` |
+
+Recorded by [`docs/log/2026-12-01-pc3-measurement-pilot-design-order.md`](../log/2026-12-01-pc3-measurement-pilot-design-order.md).
 
 ### `research/results/h2-perf-budget.json`
 
