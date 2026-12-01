@@ -152,12 +152,18 @@ def min_context(reasoning_high: int) -> int:
 # -- parameters and endpoints -------------------------------------------------
 
 
-def needed(roles: list[str], cat: dict[str, Any] | None, r6: dict[str, Any]) -> list[str]:
-    """What pi-ai sends for these roles: R6's lists, reasoning only where pi-ai sends it."""
+def needed(
+    roles: list[str], cat: dict[str, Any] | None, r6: dict[str, Any], omit: list[str] | None = None
+) -> list[str]:
+    """What pi-ai sends for these roles: R6's lists less `omit`, reasoning exactly where pi-ai
+    sends it (any call to a catalogue model marked reasoning whose off level is not null)."""
     sent = {p for role in roles for p in r6["sent_parameters"][role]}
-    if cat is not None and (not cat["reasoning"] or cat["off_null"]):
-        sent.discard("reasoning")
-    return sorted(sent)
+    if cat is not None:
+        if cat["reasoning"] and not cat["off_null"]:
+            sent.add("reasoning")
+        else:
+            sent.discard("reasoning")
+    return sorted(sent - set(omit or []))
 
 
 def missing(endpoint: dict[str, Any], params: list[str]) -> list[str]:
@@ -269,7 +275,7 @@ def fixed_slot(
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     model_id = slot["model"].removeprefix("openrouter/")
     cat = catalogue.get(model_id)
-    params = needed(slot["roles"], cat, r6)
+    params = needed(slot["roles"], cat, r6, slot.get("omit"))
     listed = endpoints.get(model_id, {}).get("data", {}).get("endpoints", [])
     reasons: list[str] = []
     chosen: dict[str, Any] | None = None

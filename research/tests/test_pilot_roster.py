@@ -180,13 +180,27 @@ def test_b1_is_r6s_pin() -> None:
     assert (b1["model"], b1["endpoint"]["tag"]) == ("openrouter/openai/gpt-5.4", "openai")
 
 
-def test_the_judge_slot_is_pinned_or_reported_with_its_reasons() -> None:
-    judges = [e for e in CONFIG["roster"] if e["slot"] == "judge"]
-    blocked = [u for u in CONFIG["unpinned"] if u["slot"] == "judge"]
-    assert len(judges) + len(blocked) == 1
-    for u in blocked:
-        assert u["model"] == "openrouter/openai/gpt-6.1-terra"
-        assert u["reasons"]
+def test_the_judge_is_terra_pinned_seed_first_and_sent_no_temperature() -> None:
+    (judge,) = [e for e in CONFIG["roster"] if e["slot"] == "judge"]
+    assert judge["model"] == "openrouter/openai/gpt-6.1-terra"
+    assert judge["roles"] == ["gatemem_judge", "longmemeval_judge"]
+    assert judge["endpoint"]["tag"] == "openai" and judge["chosen_by"] == "maker"
+    assert (judge["seed"], judge["label"], judge["pooled"]) == (True, "seeded", True)
+    assert "temperature" not in judge["parameters"]
+    assert {"max_tokens", "seed", "response_format", "structured_outputs"} <= set(
+        judge["parameters"]
+    )
+    assert not [u for u in CONFIG["unpinned"] if u["slot"] == "judge"]
+
+
+def test_a_fixed_slot_no_endpoint_qualifies_for_is_reported_unpinned_with_reasons() -> None:
+    slot = {**CONFIG["rule"]["fixed_slots"][1]}
+    slot.pop("omit")
+    _, endpoints = pr.load_snapshot(CONFIG)
+    entry_, unpinned = pr.fixed_slot(slot, endpoints, CATALOGUE, R6, "2026-12-01")
+    assert entry_ is None and unpinned is not None
+    assert any("lacks" in r and "temperature" in r for r in unpinned["reasons"])
+    assert unpinned["seed_first_on_seed_alone"] == "openai"
 
 
 def test_muse_spark_is_on_the_roster_exactly_when_it_is_listed_with_a_seeded_endpoint() -> None:
