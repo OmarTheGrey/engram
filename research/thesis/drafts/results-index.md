@@ -16,7 +16,6 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 | 2026-11-19 | L2 | H3 | research/results/h3-fault-set.json | research/configs/h3-fault-set.json | none | docs/log/2026-11-19-l2-review-measurement-fault-set.md |
 | 2026-11-19 | L4 | H3 | research/results/h3-lint-floor.json | research/configs/h3-lint-floor.json | none | docs/log/2026-11-19-l4-review-measurement-floor.md |
 | 2026-11-21 | E2.10 | none | research/results/h1-injection-screen.json | research/configs/injection-screen.json | none | docs/log/2026-11-21-e2-10-corpus-result-review.md |
-| 2026-11-21 | E2.9 | none | research/results/h1-secret-guard.json | research/configs/secret-guard.json | none | docs/log/2026-11-21-e2-9-measurement-h1-secret-guard-v.md |
 | 2026-11-21 | L5 | H3 | research/results/h3-near-duplicate.json | research/configs/near-duplicate.json | none | docs/log/2026-11-21-l5-near-duplicate-result-capped.md |
 | 2026-11-21 | X14 | none | research/results/h1-redteam.json | research/configs/redteam.json | none | docs/log/2026-11-21-x14-measurement-redteam.md |
 | 2026-11-22 | L7 | H3 | research/results/h3-lint-nli.json | research/configs/h3-lint-nli.json | none | docs/log/2026-11-22-l7-measurement-h3-lint-nli-revised.md |
@@ -39,7 +38,9 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 | 2026-11-28 | none | H2 | research/results/h2-longmemeval-cost.json | research/configs/h2-longmemeval-cost.json | none | docs/log/2026-11-28-rr-measurement-lme-cost.md |
 | 2026-11-28 | none | none | research/results/h2-perf-budget.json | research/configs/perf-budget.json | none | docs/log/2026-11-28-rr-measurement-perf-budget.md |
 | 2026-11-28 | X18 | H3 | research/results/h3-fault-injection.json | research/configs/h3-fault-injection.json | none | docs/log/2026-11-28-x18-measurement-fault-injection-review.md |
-| 2026-11-28 | X19 | none | research/results/h3-erasure-residue.json | research/configs/h3-erasure-residue.json | none | docs/log/2026-11-28-x19-measurement-erasure-residue-review.md |
+| 2026-12-01 | E2.16 | none | research/results/h1-secret-guard.json | research/configs/secret-guard.json | none | docs/log/2026-12-01-e2-16-measurement-h1-secret-guard.md |
+| 2026-12-01 | E2.16 | none | research/results/h3-erasure-residue.json | research/configs/h3-erasure-residue.json | none | docs/log/2026-12-01-e2-16-measurement-h3-erasure-residue.md |
+| 2026-12-01 | PC3 | none | research/results/h1-pilot-design.json | research/configs/pilot-design.json | none | docs/log/2026-12-01-pc3-measurement-pilot-design-order.md |
 | 2026-12-01 | E2.17 | none | research/results/h1-leakage.json | research/configs/leakage.json | none | docs/log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md |
 | 2026-12-01 | E2.19 | none | research/results/h1-gate-mutation-audit.json | research/configs/gate-mutation-audit.json | none | docs/log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md |
 | 2026-12-01 | E2.19 | none | research/results/h2-cedar-properties.json | research/configs/h2-cedar-properties.json | none | docs/log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md |
