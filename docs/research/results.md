@@ -13,12 +13,12 @@ H1's live runs, the first that can decide a hypothesis, are scheduled for 1 to 8
 | support artefact | 6 | an input a registered analysis uses (a list, a draw, a mapping), not a measurement of any hypothesis |
 | fixture-size measurement | 3 | a measurement on a fixed corpus or fixture, model-free or on a scripted model, not on a live model |
 | reach measurement | 5 | what the plane lets a reader reach on a benchmark's own data, with no model called |
-| cost estimate | 4 | dollars and calls estimated from token counts and prices; no model called |
+| cost estimate | 5 | dollars and calls estimated from token counts and prices; no model called |
 | power computation | 2 | a simulation of the registered test that sets or checks a sample size |
 | engineering check | 5 | a check of a component's behaviour or speed that decides no hypothesis |
 | proof of concept | 10 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
 
-35 results in all, one per MANIFEST row.
+36 results in all, one per MANIFEST row.
 
 ## What each hypothesis still needs
 
@@ -462,6 +462,27 @@ Recorded by [`docs/log/2026-11-28-e9-16-measurement-crosswalk-review.md`](../log
 | H2, dollars, high | 2,154.077676 | `decided.totals.openrouter-prices.d-lead.by_hypothesis.H2.high` |
 
 Recorded by [`docs/log/2026-11-28-rr-measurement-cost-table.md`](../log/2026-11-28-rr-measurement-cost-table.md).
+
+### `research/results/h1-pilot-design.json`
+
+- **Question.** How large can each of the five pilots of ADR 0054 be under the 250-dollar ceiling, which items does each draw, and how wide an interval can each size give?
+- **Status.** cost estimate: dollars and calls estimated from token counts and prices; no model called.
+- **Serves.** no hypothesis; pre-registration section "Models". Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is conditional on card H5P and is not affordable at its share (`docs/log/2026-12-01-pc3-measurement-pilot-design.md`).
+- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `cd7bd712`, sha256 `3e362fa8a4b26864507a7773630a466e51b1921e248ef07beecfea216f0953ca`.
+
+| value | reads | key path |
+|---|---|---|
+| all pilots, dollars, high | 224.514313 | `total.high` |
+| all pilots, dollars, low | 15.551773 | `total.low` |
+| H1 GateMem items | 330 | `pilots.H1.items` |
+| H1 dollars, high | 118.0348 | `pilots.H1.cost.high` |
+| H2 LongMemEval questions | 199 | `pilots.H2.items` |
+| H3 fault-set states | 39 | `pilots.H3.items` |
+| H4 GateMem items per model | 81 | `pilots.H4.items` |
+| H5 planned | false | `pilots.H5.planned` |
+| H5 minimum, dollars, high | 87.766975 | `pilots.H5.minimum_cost_high` |
+
+Recorded by [`docs/log/2026-12-01-pc3-measurement-pilot-design.md`](../log/2026-12-01-pc3-measurement-pilot-design.md).
 
 ### `research/results/h2-perf-budget.json`
 
