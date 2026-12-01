@@ -112,7 +112,8 @@ function silence(memory: Memory): void {
   memory.telemetryId = "engram";
 }
 
-const memoryText = (item: MemoryItem): string => {
+/** The text Mem0 stores and embeds for an item (the sealing wrapper ranks opened content by it). */
+export const memoryText = (item: MemoryItem): string => {
   const text = typeof item.content === "string" ? item.content : JSON.stringify(item.content);
   // Mem0 refuses blank text; the item itself still rides verbatim in metadata.
   return text.trim() === "" ? item.id : text;

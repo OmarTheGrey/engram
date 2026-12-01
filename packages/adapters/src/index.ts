@@ -27,10 +27,12 @@ export {
   LETTA_LOCK_STALE_MS,
   type LettaAdapter,
   type LettaAdapterOptions,
+  matchesLettaQuery,
   NotMemfsRepositoryError,
   RepositoryBusyError,
   UnsafeLettaPathError,
 } from "./letta/index.ts";
+export { sealLettaAdapter } from "./letta/sealed.ts";
 export {
   createMcpMemoryAdapter,
   ENGRAM_ENTITY_TYPE,
@@ -46,3 +48,5 @@ export {
   UnsafeMemoryFileError,
 } from "./mcp-memory/index.ts";
 export { createMem0Adapter, type Mem0AdapterOptions } from "./mem0/index.ts";
+export { type SealedMem0Options, sealMem0Adapter } from "./mem0/sealed.ts";
+export { type SealedSearch, sealAdapter } from "./sealing.ts";

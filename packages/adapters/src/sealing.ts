@@ -1,0 +1,75 @@
+// What every sealing wrapper does (cards E9.13 and ERASE-RES, ADR 0051,
+// decision 4): under `erasure.mode: shred`, a person scope's content goes
+// into the store sealed under the scope's data key, and comes out opened,
+// so the store's own bytes (its files, a database's pages, a git history)
+// and any copy of them hold ciphertext that stops opening once the
+// offboarding shreds the key. What the store keeps besides the content (an
+// item's ids, times, provenance ref and hash) is as before.
+//
+// A wrapper does no cryptography of its own: core seals and opens
+// (crypto/sealed.ts, sealForStore and openFromStore) with the key provider
+// the plane's handle `db` was given, and seals only when that handle seals
+// (createPlane under shred). The plane makes the scope's key before it
+// writes to the store, so a write here never makes one. A record whose
+// content does not open (its key shredded, or the record moved to another
+// id or scope) is returned still sealed: the plane's adoption refuses it as
+// erased content, and deletes it when it lies under an erased id, and its
+// plaintext reaches no one.
+//
+// Search. A store searches what it holds, which is ciphertext, so each
+// wrapper says how it searches opened content (`search` below): the files
+// and Letta stores match terms over every record of the scopes searched,
+// by their own rule; Mem0 ranks them by the injected embedder.
+//
+// A sealed store is readable only through the plane: another client of the
+// store (Claude Code over the files folder, Letta's agent over its MemFS
+// repository, Mem0's own search) sees ciphertext in a person scope.
+import {
+  type Adapter,
+  type Db,
+  type MemoryItem,
+  markSealingStore,
+  openFromStore,
+  sealForStore,
+} from "@engram/core";
+
+/** How a sealing wrapper searches: `opened` opens one of the store's records. */
+export type SealedSearch = (
+  query: string,
+  scopeFilter: readonly string[],
+  opened: (item: MemoryItem) => MemoryItem,
+) => Promise<MemoryItem[]>;
+
+/** `inner` with person-scope content sealed under the keys of `db`'s plane; `search`, when given, is its search. */
+export function sealAdapter(inner: Adapter, db: Db, search?: SealedSearch): Adapter {
+  const opened = (item: MemoryItem) => openFromStore(db, item);
+  const history = inner.history?.bind(inner);
+  const diagnostics = inner.diagnostics?.bind(inner);
+  const derivedFields = inner.derivedFields?.bind(inner);
+  const adapter: Adapter = {
+    name: inner.name,
+    capabilities: inner.capabilities,
+    write: (item) => inner.write(sealForStore(db, item)),
+    read: async (ref) => {
+      const record = await inner.read(ref);
+      return record === undefined ? undefined : opened(record);
+    },
+    delete: (ref) => inner.delete(ref),
+    list: async (scope) => (await inner.list(scope)).map(opened),
+    ...(search
+      ? {
+          search: (query: string, scopeFilter: readonly string[]) =>
+            search(query, scopeFilter, opened),
+        }
+      : {}),
+    ...(history
+      ? {
+          history: async (ref: MemoryItem["store_ref"] & object) =>
+            (await history(ref)).map(opened),
+        }
+      : {}),
+    ...(diagnostics ? { diagnostics } : {}),
+    ...(derivedFields ? { derivedFields } : {}),
+  };
+  return markSealingStore(adapter);
+}

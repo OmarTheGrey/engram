@@ -841,6 +841,13 @@ async function run(
         : [
             `the data key of ${person} is kept, since ${keptBack.length} item${keptBack.length === 1 ? " was" : "s were"} not erased; offboarding again erases ${keptBack.length === 1 ? "it" : "them"} and shreds the key`,
           ]),
+      // Card ERASE-RES: a sealing store with a history of its own (Letta's
+      // git) keeps every version it held of the erased items, sealed.
+      ...(shredNow && sealsStore(adapter) && adapter.capabilities.native_history
+        ? [
+            `the store ${adapter.name}'s own history holds the erased items' versions sealed under that key, so they no longer open; the plane does not rewrite that history`,
+          ]
+        : []),
       ...(sealsStore(adapter)
         ? []
         : [
