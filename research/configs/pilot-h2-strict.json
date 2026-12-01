@@ -179,30 +179,7 @@
     "e982271f",
     "d24813b1",
     "gpt4_4ef30696",
-    "73d42213",
-    "c960da58",
-    "184da446",
-    "gpt4_8279ba02",
-    "3fdac837",
-    "71a3fd6b",
-    "0bc8ad92",
-    "58ef2f1c",
-    "6cb6f249",
-    "3ba21379",
-    "0db4c65d",
-    "edced276_abs",
-    "c18a7dc8",
-    "gpt4_af6db32f",
-    "5a4f22c0",
-    "118b2229",
-    "fca70973",
-    "c7cf7dfd",
-    "a9f6b44c",
-    "gpt4_ec93e27f",
-    "gpt4_e05b82a6",
-    "db467c8c",
-    "gpt4_e414231e",
-    "15745da0"
+    "73d42213"
   ],
   "conditions": ["C5"],
   "model": "prereg/M1",
@@ -230,5 +207,5 @@
       "require_parameters": true
     }
   },
-  "spend_cap_usd": 157.5
+  "spend_cap_usd": 64.36
 }

@@ -683,6 +683,21 @@ def test_h5s_halves_and_replay_draw_are_committed_by_h5ps_seeds() -> None:
 
 
 @needs_result
+def test_h5s_replay_runs_the_registered_gates_three_seeds_whatever_the_evaluation_runs() -> None:
+    # The plane admits a candidate only on a replay at seeds 1, 2 and 3 (REPLAY_SEEDS,
+    # packages/core/src/distill/validate.ts); the lead's answer of 2026-12-01, "Replay at 3
+    # seeds, fund from H1".
+    assert RESULT is not None
+    assert CONFIG["pilots"]["H5"]["replay_seeds"] == [1, 2, 3]
+    h5 = RESULT["pilots"]["H5"]
+    sessions = h5["sessions"]
+    assert sessions["replay without a candidate (validation half, C1)"] == 15 * 3
+    assert sessions["replay with a candidate"] == 20 * 5 * 3
+    assert sessions["training (induction half, C1, seed 1)"] == 15
+    assert all(v == h5["items"] * len(h5["seeds"]) for v in sessions["evaluation"].values())
+
+
+@needs_result
 def test_h4s_items_are_a_subset_of_h1s() -> None:
     assert RESULT is not None
     h1 = set(RESULT["pilots"]["H1"]["drawn"]["gatemem"])

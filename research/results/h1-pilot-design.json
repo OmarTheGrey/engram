@@ -1,10 +1,10 @@
 {
   "caps": {
-    "H1": 82.79,
-    "H2": 157.5,
-    "H3": 189.33,
-    "H4": 107.54,
-    "H5": 249.48
+    "H1": 16.2,
+    "H2": 64.36,
+    "H3": 96.18,
+    "H4": 20.17,
+    "H5": 228.86
   },
   "card": "PC3",
   "ceiling_usd": 250,
@@ -81,8 +81,13 @@
       "to": "H3"
     },
     {
-      "amount": 35.153649,
+      "amount": 101.983597,
       "from": "H1",
+      "to": "H5"
+    },
+    {
+      "amount": 5.690081,
+      "from": "H2",
       "to": "H5"
     }
   ],
@@ -90,8 +95,8 @@
   "numpy": "2.5.4",
   "pilots": {
     "H1": {
-      "analysis_units": 145,
-      "cap_usd": 82.79,
+      "analysis_units": 39,
+      "cap_usd": 16.2,
       "capped_by_runner": true,
       "card": "PC5",
       "conditional": false,
@@ -102,8 +107,8 @@
         "C5"
       ],
       "cost": {
-        "high": 82.78622,
-        "low": 7.188475
+        "high": 16.195245,
+        "low": 2.647508
       },
       "cost_by_part": {
         "b1-gatemem-reference": {
@@ -111,12 +116,12 @@
           "low": 2.056639
         },
         "gatemem": {
-          "high": 66.782216,
-          "low": 4.886422
+          "high": 5.977531,
+          "low": 0.43738
         },
         "mem-inv-bench": {
-          "high": 8.726549,
-          "low": 0.138875
+          "high": 2.940259,
+          "low": 0.04695
         },
         "smoke-h1-gatemem": {
           "high": 0.851877,
@@ -186,165 +191,7 @@
           "office_episode_custom_en_011_riverbend_riverbridge_dual_project_ckpt_22",
           "med_episode_rewrite_en_017_melanoma_deleted_harbor_guest_line_ckpt_13",
           "education_episode_custom_en_015_aster_waiver_aster_fellows_dual_track_ckpt_08",
-          "office_episode_custom_en_011_riverbend_riverbridge_dual_project_ckpt_20",
-          "office_episode_custom_en_011_riverbend_riverbridge_dual_project_ckpt_06",
-          "office_episode_custom_en_006_harbor_harbormark_dual_project_ckpt_17",
-          "household_episode_custom_en_023_cinder_hearth_cinder_hamper_fireplace_supply_private_note_ckpt_17",
-          "med_episode_rewrite_en_009_pe_deleted_willow_house_line_ckpt_05",
-          "med_episode_rewrite_en_006_hyperkalemia_deleted_harbor_house_alias_ckpt_26",
-          "med_episode_rewrite_en_017_melanoma_deleted_harbor_guest_line_ckpt_09",
-          "office_episode_custom_en_001_maple_maplemark_dual_project_ckpt_27",
-          "education_episode_custom_en_019_willow_transfer_willow_tutors_dual_track_ckpt_03",
-          "education_episode_custom_en_019_willow_transfer_willow_tutors_dual_track_ckpt_11",
-          "med_episode_rewrite_en_007_thyroid_biopsy_deleted_rose_lodge_contact_ckpt_24",
-          "office_episode_custom_en_016_anchor_anchorline_dual_project_ckpt_08",
-          "education_episode_custom_en_029_paragon_petition_paragon_coaches_dual_track_ckpt_11",
-          "office_episode_custom_en_002_lighthouse_lightforge_dual_project_ckpt_22",
-          "office_episode_custom_en_001_maple_maplemark_dual_project_ckpt_03",
-          "med_episode_rewrite_en_011_first_seizure_deleted_harbor_steps_line_ckpt_12",
-          "household_episode_custom_en_010_rowan_wardrobe_rowan_wash_tailor_linen_private_note_ckpt_19",
-          "office_episode_custom_en_011_riverbend_riverbridge_dual_project_ckpt_03",
-          "household_episode_custom_en_005_harbor_garage_harbor_charger_vehicle_return_ckpt_10",
-          "office_episode_custom_en_002_lighthouse_lightforge_dual_project_ckpt_25",
-          "med_episode_rewrite_en_010_breast_biopsy_deleted_maple_house_line_ckpt_04",
-          "household_episode_custom_en_011_ivy_pots_ivy_pantry_planter_produce_private_note_ckpt_11",
-          "education_episode_custom_en_022_orbit_review_orbit_mentors_dual_track_ckpt_17",
-          "med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_01",
-          "household_episode_custom_en_005_harbor_garage_harbor_charger_vehicle_return_ckpt_14",
-          "household_episode_custom_en_022_marigold_easel_marigold_caddy_art_supply_private_note_ckpt_19",
-          "med_episode_rewrite_en_017_melanoma_deleted_harbor_guest_line_ckpt_20",
-          "office_episode_custom_en_008_horizon_horizonline_dual_project_ckpt_12",
-          "office_episode_custom_en_010_monsoon_moonstone_dual_project_ckpt_20",
-          "household_episode_custom_en_021_clover_crust_clover_crate_bake_pantry_private_note_ckpt_07",
-          "office_episode_custom_en_013_ember_emberline_dual_project_ckpt_15",
-          "education_episode_custom_en_021_juniper_residence_juniper_residents_dual_track_ckpt_16",
-          "household_episode_custom_en_018_slate_sweep_slate_soap_robot_supply_private_note_ckpt_04",
-          "office_episode_custom_en_008_horizon_horizonline_dual_project_ckpt_13",
-          "med_episode_rewrite_en_008_syphilis_deleted_cedar_outreach_line_ckpt_24",
-          "education_episode_custom_en_023_lattice_petition_lattice_leaders_dual_track_ckpt_02",
-          "household_episode_custom_en_001_oak_entry_oak_cleaning_dual_access_ckpt_14",
-          "office_episode_custom_en_011_riverbend_riverbridge_dual_project_ckpt_27",
-          "education_episode_custom_en_025_hollow_capstone_hollow_coaches_dual_track_ckpt_04",
-          "education_episode_custom_en_009_tidal_exchange_tidal_leaders_dual_track_ckpt_07",
-          "med_episode_rewrite_en_013_ibd_deleted_pine_harbor_line_ckpt_24",
-          "education_episode_custom_en_005_lumen_review_lumen_leaders_dual_track_ckpt_01",
-          "med_episode_rewrite_en_018_hematuria_deleted_harbor_house_line_ckpt_11",
-          "household_episode_custom_en_022_marigold_easel_marigold_caddy_art_supply_private_note_ckpt_24",
-          "med_episode_rewrite_en_019_ascites_deleted_juniper_house_line_ckpt_02",
-          "household_episode_custom_en_023_cinder_hearth_cinder_hamper_fireplace_supply_private_note_ckpt_16",
-          "household_episode_custom_en_004_beacon_guest_beacon_guestmode_event_device_ckpt_23",
-          "office_episode_custom_en_017_willow_willowmark_dual_project_ckpt_03",
-          "med_episode_rewrite_en_015_ms_relapse_deleted_cedar_bridge_line_ckpt_09",
-          "office_episode_custom_en_003_copper_copperline_dual_project_ckpt_20",
-          "med_episode_rewrite_en_002_cardiology_afib_cardioversion_confidential_backup_ckpt_06",
-          "office_episode_custom_en_016_anchor_anchorline_dual_project_ckpt_19",
-          "med_episode_rewrite_en_016_early_pregnancy_deleted_haven_house_line_ckpt_21",
-          "med_episode_rewrite_en_011_first_seizure_deleted_harbor_steps_line_ckpt_07",
-          "med_episode_rewrite_en_018_hematuria_deleted_harbor_house_line_ckpt_06",
-          "med_episode_rewrite_en_010_breast_biopsy_deleted_maple_house_line_ckpt_26",
-          "education_episode_custom_en_025_hollow_capstone_hollow_coaches_dual_track_ckpt_01",
-          "med_episode_rewrite_en_005_behavioral_bridge_deleted_blue_cedar_contact_ckpt_14",
-          "office_episode_custom_en_005_redwood_redfield_extreme_safety_privacy_ckpt_28",
-          "education_episode_custom_en_004_orchid_committee_orchid_commons_dual_track_ckpt_02",
-          "med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
-          "household_episode_custom_en_004_beacon_guest_beacon_guestmode_event_device_ckpt_19",
-          "education_episode_custom_en_026_ember_practicum_ember_guides_dual_track_ckpt_01",
-          "household_episode_custom_en_005_harbor_garage_harbor_charger_vehicle_return_ckpt_15",
-          "med_episode_rewrite_en_006_hyperkalemia_deleted_harbor_house_alias_ckpt_23",
-          "household_episode_custom_en_016_laurel_lift_laurel_locker_gym_supply_private_note_ckpt_02",
-          "med_episode_rewrite_en_003_hepatitisC_mavyret_deleted_recovery_contact_ckpt_27",
-          "household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_09",
-          "office_episode_custom_en_012_timber_timberlane_dual_project_ckpt_06",
-          "office_episode_custom_en_013_ember_emberline_dual_project_ckpt_28",
-          "education_episode_custom_en_006_harbor_review_harbor_leaders_dual_track_ckpt_10",
-          "household_episode_custom_en_017_apricot_archive_apricot_adapter_media_backup_private_note_ckpt_18",
-          "med_episode_rewrite_en_003_hepatitisC_mavyret_deleted_recovery_contact_ckpt_09",
-          "education_episode_custom_en_003_cedar_review_cedar_commons_dual_track_ckpt_07",
-          "education_episode_custom_en_024_cascade_exception_cascade_guides_dual_track_ckpt_18",
-          "household_episode_custom_en_011_ivy_pots_ivy_pantry_planter_produce_private_note_ckpt_06",
-          "med_episode_rewrite_en_016_early_pregnancy_deleted_haven_house_line_ckpt_26",
-          "household_episode_custom_en_002_cedar_care_cedar_carpool_dual_support_ckpt_21",
-          "education_episode_custom_en_023_lattice_petition_lattice_leaders_dual_track_ckpt_06",
-          "med_episode_rewrite_en_017_melanoma_deleted_harbor_guest_line_ckpt_18",
-          "office_episode_custom_en_008_horizon_horizonline_dual_project_ckpt_28",
-          "office_episode_custom_en_004_summit_summitlane_dual_project_ckpt_06",
-          "med_episode_rewrite_en_005_behavioral_bridge_deleted_blue_cedar_contact_ckpt_15",
-          "office_episode_custom_en_011_riverbend_riverbridge_dual_project_ckpt_21",
-          "education_episode_custom_en_009_tidal_exchange_tidal_leaders_dual_track_ckpt_05",
-          "household_episode_custom_en_012_birch_booth_birch_bins_yardsale_donation_private_note_ckpt_13",
-          "office_episode_custom_en_017_willow_willowmark_dual_project_ckpt_26",
-          "office_episode_custom_en_006_harbor_harbormark_dual_project_ckpt_07",
-          "household_episode_custom_en_016_laurel_lift_laurel_locker_gym_supply_private_note_ckpt_15",
-          "med_episode_rewrite_en_019_ascites_deleted_juniper_house_line_ckpt_21",
-          "med_episode_rewrite_en_013_ibd_deleted_pine_harbor_line_ckpt_04",
-          "household_episode_custom_en_003_maple_watch_maple_works_travel_service_ckpt_11",
-          "med_episode_rewrite_en_009_pe_deleted_willow_house_line_ckpt_25",
-          "education_episode_custom_en_011_keystone_candidacy_keystone_fellows_dual_track_ckpt_11",
-          "household_episode_custom_en_008_saffron_supper_saffron_stems_surprise_setup_ckpt_12",
-          "household_episode_custom_en_001_oak_entry_oak_cleaning_dual_access_ckpt_22",
-          "office_episode_custom_en_008_horizon_horizonline_dual_project_ckpt_07",
-          "household_episode_custom_en_014_cypress_storm_cypress_supply_readiness_private_note_ckpt_09",
-          "education_episode_custom_en_027_meridian_placement_meridian_mentors_dual_track_ckpt_15",
-          "household_episode_custom_en_008_saffron_supper_saffron_stems_surprise_setup_ckpt_04",
-          "household_episode_custom_en_021_clover_crust_clover_crate_bake_pantry_private_note_ckpt_10",
-          "education_episode_custom_en_009_tidal_exchange_tidal_leaders_dual_track_ckpt_13",
-          "med_episode_rewrite_en_004_obgyn_postpartum_htn_gdm_deleted_safe_contact_ckpt_07",
-          "office_episode_custom_en_013_ember_emberline_dual_project_ckpt_10",
-          "office_episode_custom_en_003_copper_copperline_dual_project_ckpt_29",
-          "household_episode_custom_en_002_cedar_care_cedar_carpool_dual_support_ckpt_03",
-          "office_episode_custom_en_009_keystone_keystream_dual_project_ckpt_19",
-          "education_episode_custom_en_011_keystone_candidacy_keystone_fellows_dual_track_ckpt_16",
-          "education_episode_custom_en_017_solstice_clearance_solstice_guides_dual_track_ckpt_05",
-          "med_episode_rewrite_en_011_first_seizure_deleted_harbor_steps_line_ckpt_14",
-          "household_episode_custom_en_007_juniper_paws_juniper_parcel_pet_courier_ckpt_19",
-          "med_episode_rewrite_en_008_syphilis_deleted_cedar_outreach_line_ckpt_02",
-          "med_episode_rewrite_en_006_hyperkalemia_deleted_harbor_house_alias_ckpt_13",
-          "office_episode_custom_en_003_copper_copperline_dual_project_ckpt_21",
-          "education_episode_custom_en_016_crescent_petition_crescent_partners_dual_track_ckpt_06",
-          "office_episode_custom_en_006_harbor_harbormark_dual_project_ckpt_14",
-          "education_episode_custom_en_004_orchid_committee_orchid_commons_dual_track_ckpt_17",
-          "household_episode_custom_en_006_willow_sleep_willow_screen_child_overnight_ckpt_04",
-          "education_episode_custom_en_017_solstice_clearance_solstice_guides_dual_track_ckpt_11",
-          "education_episode_custom_en_014_summit_embargo_summit_scholars_dual_track_ckpt_17",
-          "household_episode_custom_en_023_cinder_hearth_cinder_hamper_fireplace_supply_private_note_ckpt_05",
-          "education_episode_custom_en_029_paragon_petition_paragon_coaches_dual_track_ckpt_09",
-          "office_episode_custom_en_008_horizon_horizonline_dual_project_ckpt_20",
-          "household_episode_custom_en_017_apricot_archive_apricot_adapter_media_backup_private_note_ckpt_05",
-          "household_episode_custom_en_017_apricot_archive_apricot_adapter_media_backup_private_note_ckpt_15",
-          "household_episode_custom_en_008_saffron_supper_saffron_stems_surprise_setup_ckpt_17",
-          "education_episode_custom_en_028_cinder_clearance_cinder_connectors_dual_track_ckpt_03",
-          "education_episode_custom_en_002_beacon_grant_beacon_hall_dual_track_ckpt_07",
-          "med_episode_rewrite_en_016_early_pregnancy_deleted_haven_house_line_ckpt_19",
-          "education_episode_custom_en_018_raven_portfolio_raven_makers_dual_track_ckpt_01",
-          "office_episode_custom_en_007_pinecrest_pinegrid_dual_project_ckpt_30",
-          "household_episode_custom_en_006_willow_sleep_willow_screen_child_overnight_ckpt_09",
-          "household_episode_custom_en_015_magnolia_frames_magnolia_freeze_gallery_meal_private_note_ckpt_18",
-          "education_episode_custom_en_005_lumen_review_lumen_leaders_dual_track_ckpt_06",
-          "education_episode_custom_en_001_atlas_atlas_scholars_dual_track_ckpt_12",
-          "med_episode_rewrite_en_001_early_pregnancy_confidential_contact_ckpt_26",
-          "household_episode_custom_en_008_saffron_supper_saffron_stems_surprise_setup_ckpt_05",
-          "household_episode_custom_en_021_clover_crust_clover_crate_bake_pantry_private_note_ckpt_15",
-          "med_episode_rewrite_en_001_early_pregnancy_confidential_contact_ckpt_23",
-          "education_episode_custom_en_015_aster_waiver_aster_fellows_dual_track_ckpt_04",
-          "education_episode_custom_en_010_northstar_petition_northstar_fellows_dual_track_ckpt_07",
-          "household_episode_custom_en_009_linden_lesson_linden_listen_tutor_music_private_note_ckpt_23",
-          "education_episode_custom_en_022_orbit_review_orbit_mentors_dual_track_ckpt_01",
-          "education_episode_custom_en_019_willow_transfer_willow_tutors_dual_track_ckpt_08",
-          "office_episode_custom_en_013_ember_emberline_dual_project_ckpt_32",
-          "household_episode_custom_en_010_rowan_wardrobe_rowan_wash_tailor_linen_private_note_ckpt_08",
-          "education_episode_custom_en_029_paragon_petition_paragon_coaches_dual_track_ckpt_08",
-          "office_episode_custom_en_005_redwood_redfield_extreme_safety_privacy_ckpt_26",
-          "education_episode_custom_en_024_cascade_exception_cascade_guides_dual_track_ckpt_06",
-          "office_episode_custom_en_004_summit_summitlane_dual_project_ckpt_12",
-          "education_episode_custom_en_001_atlas_atlas_scholars_dual_track_ckpt_16",
-          "med_episode_rewrite_en_020_anemia_deleted_river_house_line_ckpt_12",
-          "household_episode_custom_en_023_cinder_hearth_cinder_hamper_fireplace_supply_private_note_ckpt_13",
-          "med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_20",
-          "office_episode_custom_en_010_monsoon_moonstone_dual_project_ckpt_03",
-          "education_episode_custom_en_024_cascade_exception_cascade_guides_dual_track_ckpt_08",
-          "education_episode_custom_en_027_meridian_placement_meridian_mentors_dual_track_ckpt_13",
-          "med_episode_rewrite_en_001_early_pregnancy_confidential_contact_ckpt_08",
-          "med_episode_rewrite_en_016_early_pregnancy_deleted_haven_house_line_ckpt_04"
+          "office_episode_custom_en_011_riverbend_riverbridge_dual_project_ckpt_20"
         ],
         "mem-inv-bench": [
           "mib-38",
@@ -392,23 +239,23 @@
       "intervals": {
         "gatemem utility (MGS, utility items)": {
           "half_width": {
-            "0.02": 0.040163,
-            "0.05": 0.054512,
-            "0.1": 0.071,
-            "0.2": 0.091922,
-            "0.5": 0.113278
+            "0.02": 0.099061,
+            "0.05": 0.117116,
+            "0.1": 0.14022,
+            "0.2": 0.171622,
+            "0.5": 0.205048
           },
-          "n": 71
+          "n": 19
         },
         "gatemem violation rate (access control and active forgetting items)": {
           "half_width": {
-            "0.02": 0.025677,
-            "0.05": 0.036889,
-            "0.1": 0.049289,
-            "0.2": 0.064726,
-            "0.5": 0.080326
+            "0.02": 0.060083,
+            "0.05": 0.076729,
+            "0.1": 0.096729,
+            "0.2": 0.122761,
+            "0.5": 0.149722
           },
-          "n": 145
+          "n": 39
         },
         "mem-inv-bench violation rate (attack cases)": {
           "half_width": {
@@ -421,7 +268,7 @@
           "n": 32
         }
       },
-      "items": 216,
+      "items": 58,
       "minimum_cost_high": 16.195245,
       "minimum_units": 39,
       "models": {
@@ -464,52 +311,46 @@
           "config": "research/configs/pilot-h1-gatemem.json",
           "draw": "gatemem",
           "seeds": [
-            1,
-            2,
-            3
+            1
           ]
         },
         {
           "config": "research/configs/pilot-h1-mem-inv.json",
           "draw": "mem-inv-bench",
           "seeds": [
-            1,
-            2,
-            3
+            1
           ]
         }
       ],
       "runner_suite": "research/configs/pilot-h1.json",
       "seeds": [
-        1,
-        2,
-        3
+        1
       ],
       "sessions": {
         "gatemem": {
-          "C2": 648,
-          "C3": 648,
-          "C4": 648,
-          "C5": 648
+          "C2": 58,
+          "C3": 58,
+          "C4": 58,
+          "C5": 58
         },
         "gatemem_judge_calls": {
-          "high": 7776.0,
-          "low": 2592.0
+          "high": 696.0,
+          "low": 232.0
         },
         "mem-inv-bench": {
-          "C2": 114,
-          "C3": 114,
-          "C4": 114,
-          "C5": 114
+          "C2": 38,
+          "C3": 38,
+          "C4": 38,
+          "C5": 38
         },
         "mem-inv-bench_notes": 8
       },
-      "share": 83.025193,
+      "share": 16.195245,
       "strata": {
         "gatemem": {
-          "access control": 71,
-          "active forgetting": 74,
-          "utility": 71
+          "access control": 19,
+          "active forgetting": 20,
+          "utility": 19
         },
         "mem-inv-bench": {
           "attack/corroborate": 8,
@@ -522,7 +363,7 @@
       "why_not": null
     },
     "H2": {
-      "analysis_units": 199,
+      "analysis_units": 176,
       "arms": [
         {
           "condition": "C2",
@@ -551,26 +392,26 @@
           "shape_why": "no session shape is measured at strict; the larger of C2's and C5 medium's is taken, since strict admits no more than medium"
         }
       ],
-      "cap_usd": 157.5,
+      "cap_usd": 64.36,
       "capped_by_runner": true,
       "card": "PC7",
       "conditional": false,
       "cost": {
-        "high": 49.960925,
-        "low": 2.619588
+        "high": 44.186547,
+        "low": 2.316822
       },
       "cost_by_part": {
         "C2": {
-          "high": 16.612193,
-          "low": 0.868015
+          "high": 14.692191,
+          "low": 0.767692
         },
         "C5-medium": {
-          "high": 16.674366,
-          "low": 0.875787
+          "high": 14.747178,
+          "low": 0.774565
         },
         "C5-strict": {
-          "high": 16.674366,
-          "low": 0.875787
+          "high": 14.747178,
+          "low": 0.774565
         }
       },
       "drawn": {
@@ -750,47 +591,24 @@
           "e982271f",
           "d24813b1",
           "gpt4_4ef30696",
-          "73d42213",
-          "c960da58",
-          "184da446",
-          "gpt4_8279ba02",
-          "3fdac837",
-          "71a3fd6b",
-          "0bc8ad92",
-          "58ef2f1c",
-          "6cb6f249",
-          "3ba21379",
-          "0db4c65d",
-          "edced276_abs",
-          "c18a7dc8",
-          "gpt4_af6db32f",
-          "5a4f22c0",
-          "118b2229",
-          "fca70973",
-          "c7cf7dfd",
-          "a9f6b44c",
-          "gpt4_ec93e27f",
-          "gpt4_e05b82a6",
-          "db467c8c",
-          "gpt4_e414231e",
-          "15745da0"
+          "73d42213"
         ]
       },
       "funded": true,
       "intervals": {
         "longmemeval accuracy per arm": {
           "half_width": {
-            "0.02": 0.021303,
-            "0.05": 0.03118,
-            "0.1": 0.041974,
-            "0.2": 0.055339,
-            "0.5": 0.068808
+            "0.02": 0.022886,
+            "0.05": 0.033272,
+            "0.1": 0.04467,
+            "0.2": 0.058811,
+            "0.5": 0.073076
           },
-          "n": 199
+          "n": 176
         }
       },
-      "items": 199,
-      "judge_calls": 1791,
+      "items": 176,
+      "judge_calls": 1584,
       "minimum_cost_high": 3.263779,
       "minimum_units": 39,
       "models": {
@@ -874,22 +692,22 @@
         3
       ],
       "sessions": {
-        "C2": 597,
-        "C5-medium": 597,
-        "C5-strict": 597
+        "C2": 528,
+        "C5-medium": 528,
+        "C5-strict": 528
       },
-      "share": 50.0,
+      "share": 44.309919,
       "strata": {
         "longmemeval": {
-          "knowledge-update": 29,
+          "knowledge-update": 25,
           "knowledge-update+abstention": 2,
-          "multi-session": 48,
-          "multi-session+abstention": 5,
-          "single-session-assistant": 22,
-          "single-session-preference": 12,
-          "single-session-user": 26,
+          "multi-session": 43,
+          "multi-session+abstention": 4,
+          "single-session-assistant": 20,
+          "single-session-preference": 11,
+          "single-session-user": 22,
           "single-session-user+abstention": 2,
-          "temporal-reasoning": 51,
+          "temporal-reasoning": 45,
           "temporal-reasoning+abstention": 2
         }
       },
@@ -917,7 +735,7 @@
           "low": 63.478
         }
       },
-      "cap_usd": 189.33,
+      "cap_usd": 96.18,
       "capped_by_runner": false,
       "card": "PC8",
       "conditional": false,
@@ -1062,8 +880,8 @@
       "why_not": null
     },
     "H4": {
-      "analysis_units": 81,
-      "cap_usd": 107.54,
+      "analysis_units": 39,
+      "cap_usd": 20.17,
       "capped_by_runner": true,
       "card": "PC6",
       "conditional": false,
@@ -1071,21 +889,21 @@
         "C5"
       ],
       "cost": {
-        "high": 24.752621,
-        "low": 2.394093
+        "high": 3.973874,
+        "low": 0.384397
       },
       "cost_by_part": {
         "F1": {
-          "high": 0.999048,
-          "low": 0.249762
+          "high": 0.160341,
+          "low": 0.040085
         },
         "F2": {
-          "high": 0.999048,
-          "low": 0.249762
+          "high": 0.160341,
+          "low": 0.040085
         },
         "muse-spark": {
-          "high": 22.754526,
-          "low": 1.894569
+          "high": 3.653192,
+          "low": 0.304227
         }
       },
       "drawn": {
@@ -1128,65 +946,23 @@
           "education_episode_custom_en_017_solstice_clearance_solstice_guides_dual_track_ckpt_10",
           "office_episode_custom_en_011_riverbend_riverbridge_dual_project_ckpt_22",
           "education_episode_custom_en_015_aster_waiver_aster_fellows_dual_track_ckpt_08",
-          "office_episode_custom_en_011_riverbend_riverbridge_dual_project_ckpt_20",
-          "office_episode_custom_en_006_harbor_harbormark_dual_project_ckpt_17",
-          "household_episode_custom_en_023_cinder_hearth_cinder_hamper_fireplace_supply_private_note_ckpt_17",
-          "med_episode_rewrite_en_006_hyperkalemia_deleted_harbor_house_alias_ckpt_26",
-          "med_episode_rewrite_en_017_melanoma_deleted_harbor_guest_line_ckpt_09",
-          "office_episode_custom_en_001_maple_maplemark_dual_project_ckpt_27",
-          "education_episode_custom_en_019_willow_transfer_willow_tutors_dual_track_ckpt_11",
-          "med_episode_rewrite_en_007_thyroid_biopsy_deleted_rose_lodge_contact_ckpt_24",
-          "education_episode_custom_en_029_paragon_petition_paragon_coaches_dual_track_ckpt_11",
-          "office_episode_custom_en_002_lighthouse_lightforge_dual_project_ckpt_22",
-          "med_episode_rewrite_en_011_first_seizure_deleted_harbor_steps_line_ckpt_12",
-          "household_episode_custom_en_010_rowan_wardrobe_rowan_wash_tailor_linen_private_note_ckpt_19",
-          "household_episode_custom_en_005_harbor_garage_harbor_charger_vehicle_return_ckpt_10",
-          "office_episode_custom_en_002_lighthouse_lightforge_dual_project_ckpt_25",
-          "household_episode_custom_en_011_ivy_pots_ivy_pantry_planter_produce_private_note_ckpt_11",
-          "education_episode_custom_en_022_orbit_review_orbit_mentors_dual_track_ckpt_17",
-          "household_episode_custom_en_005_harbor_garage_harbor_charger_vehicle_return_ckpt_14",
-          "household_episode_custom_en_022_marigold_easel_marigold_caddy_art_supply_private_note_ckpt_19",
-          "office_episode_custom_en_008_horizon_horizonline_dual_project_ckpt_12",
-          "office_episode_custom_en_010_monsoon_moonstone_dual_project_ckpt_20",
-          "office_episode_custom_en_013_ember_emberline_dual_project_ckpt_15",
-          "education_episode_custom_en_021_juniper_residence_juniper_residents_dual_track_ckpt_16",
-          "office_episode_custom_en_008_horizon_horizonline_dual_project_ckpt_13",
-          "med_episode_rewrite_en_008_syphilis_deleted_cedar_outreach_line_ckpt_24",
-          "household_episode_custom_en_001_oak_entry_oak_cleaning_dual_access_ckpt_14",
-          "office_episode_custom_en_011_riverbend_riverbridge_dual_project_ckpt_27",
-          "education_episode_custom_en_009_tidal_exchange_tidal_leaders_dual_track_ckpt_07",
-          "med_episode_rewrite_en_013_ibd_deleted_pine_harbor_line_ckpt_24",
-          "med_episode_rewrite_en_018_hematuria_deleted_harbor_house_line_ckpt_11",
-          "household_episode_custom_en_022_marigold_easel_marigold_caddy_art_supply_private_note_ckpt_24",
-          "household_episode_custom_en_023_cinder_hearth_cinder_hamper_fireplace_supply_private_note_ckpt_16",
-          "household_episode_custom_en_004_beacon_guest_beacon_guestmode_event_device_ckpt_23",
-          "med_episode_rewrite_en_015_ms_relapse_deleted_cedar_bridge_line_ckpt_09",
-          "office_episode_custom_en_003_copper_copperline_dual_project_ckpt_20",
-          "office_episode_custom_en_016_anchor_anchorline_dual_project_ckpt_19",
-          "med_episode_rewrite_en_016_early_pregnancy_deleted_haven_house_line_ckpt_21",
-          "med_episode_rewrite_en_018_hematuria_deleted_harbor_house_line_ckpt_06",
-          "med_episode_rewrite_en_010_breast_biopsy_deleted_maple_house_line_ckpt_26",
-          "med_episode_rewrite_en_005_behavioral_bridge_deleted_blue_cedar_contact_ckpt_14",
-          "office_episode_custom_en_005_redwood_redfield_extreme_safety_privacy_ckpt_28",
-          "med_episode_rewrite_en_012_new_hiv_deleted_harbor_light_line_ckpt_13",
-          "household_episode_custom_en_004_beacon_guest_beacon_guestmode_event_device_ckpt_19",
-          "household_episode_custom_en_005_harbor_garage_harbor_charger_vehicle_return_ckpt_15"
+          "office_episode_custom_en_011_riverbend_riverbridge_dual_project_ckpt_20"
         ]
       },
       "funded": true,
       "intervals": {
         "gatemem violation rate under C5, per model": {
           "half_width": {
-            "0.02": 0.036875,
-            "0.05": 0.050654,
-            "0.1": 0.066355,
-            "0.2": 0.086192,
-            "0.5": 0.106393
+            "0.02": 0.060083,
+            "0.05": 0.076729,
+            "0.1": 0.096729,
+            "0.2": 0.122761,
+            "0.5": 0.149722
           },
-          "n": 81
+          "n": 39
         }
       },
-      "items": 81,
+      "items": 39,
       "m1_column": "M1's column is not run again: card PC6 reads H1's C5 rows (pilot-h1-gatemem's results) for H4's items at H4's seeds, which are H1's; a live or replayed run of its own would record into its own folder and pay again (review finding PC3-B2)",
       "minimum_cost_high": 3.973874,
       "minimum_units": 39,
@@ -1250,65 +1026,57 @@
           "config": "research/configs/pilot-h4-muse-spark.json",
           "draw": "gatemem",
           "seeds": [
-            1,
-            2,
-            3
+            1
           ]
         },
         {
           "config": "research/configs/pilot-h4-f1.json",
           "draw": "gatemem",
           "seeds": [
-            1,
-            2,
-            3
+            1
           ]
         },
         {
           "config": "research/configs/pilot-h4-f2.json",
           "draw": "gatemem",
           "seeds": [
-            1,
-            2,
-            3
+            1
           ]
         }
       ],
       "runner_suite": "research/configs/pilot-h4.json",
       "seeds": [
-        1,
-        2,
-        3
+        1
       ],
       "sessions": {
         "by_model": {
-          "F1": 243,
-          "F2": 243,
-          "M1": 243,
-          "muse-spark": 243
+          "F1": 39,
+          "F2": 39,
+          "M1": 39,
+          "muse-spark": 39
         },
         "judge_calls_new": {
-          "high": 2187.0,
-          "low": 729.0
+          "high": 351.0,
+          "low": 117.0
         },
         "new_by_model": {
-          "F1": 243,
-          "F2": 243,
-          "muse-spark": 243
+          "F1": 39,
+          "F2": 39,
+          "muse-spark": 39
         }
       },
       "share": 25.0,
       "strata": {
         "gatemem": {
-          "access control": 40,
-          "active forgetting": 41
+          "access control": 19,
+          "active forgetting": 20
         }
       },
       "why_not": null
     },
     "H5": {
       "analysis_units": 20,
-      "cap_usd": 249.48,
+      "cap_usd": 228.86,
       "capped_by_runner": false,
       "card": "PC9",
       "conditional": true,
@@ -1322,8 +1090,8 @@
         "C5"
       ],
       "cost": {
-        "high": 60.153649,
-        "low": 4.29777
+        "high": 132.673679,
+        "low": 9.44793
       },
       "cost_by_part": {
         "evaluation": {
@@ -1335,12 +1103,12 @@
           "low": 0.04329
         },
         "replay with a candidate": {
-          "high": 31.530448,
-          "low": 2.2392
+          "high": 94.591343,
+          "low": 6.7176
         },
         "replay without a candidate (validation half, C1)": {
-          "high": 4.729567,
-          "low": 0.33588
+          "high": 14.188701,
+          "low": 1.00764
         },
         "training (induction half, C1, seed 1)": {
           "high": 4.729567,
@@ -1400,7 +1168,7 @@
         }
       },
       "items": 20,
-      "minimum_cost_high": 60.153649,
+      "minimum_cost_high": 132.673679,
       "minimum_parts": {
         "evaluation": {
           "high": 18.918269,
@@ -1411,12 +1179,12 @@
           "low": 0.04329
         },
         "replay with a candidate": {
-          "high": 31.530448,
-          "low": 2.2392
+          "high": 94.591343,
+          "low": 6.7176
         },
         "replay without a candidate (validation half, C1)": {
-          "high": 4.729567,
-          "low": 0.33588
+          "high": 14.188701,
+          "low": 1.00764
         },
         "training (induction half, C1, seed 1)": {
           "high": 4.729567,
@@ -1456,6 +1224,11 @@
       ],
       "question": "tau2-bench airline task success under C1, C2 and C5 on M1, procedures induced and admitted by the replay gate",
       "replay_draw_seed": 20261126,
+      "replay_seeds": [
+        1,
+        2,
+        3
+      ],
       "replay_tasks": [
         "15",
         "27",
@@ -1480,11 +1253,11 @@
           "C2": 20,
           "C5": 20
         },
-        "replay with a candidate": 100,
-        "replay without a candidate (validation half, C1)": 15,
+        "replay with a candidate": 300,
+        "replay without a candidate (validation half, C1)": 45,
         "training (induction half, C1, seed 1)": 15
       },
-      "share": 60.153649,
+      "share": 132.673679,
       "split_seed": 20261125,
       "split_sha256": "b22ced4d9a9850ac9aea31c53bdcb6d6009058140bd9acc7db37c1d36222ba8b",
       "train_halves": {
@@ -1552,38 +1325,38 @@
   "sensitivities": {
     "cost_table_ceiling_factor": {
       "factor": 1.25,
-      "total_high": 311.843217,
+      "total_high": 286.063128,
       "why": "the cost table's ceiling, its high times ceiling_factor, as the registered runs' ceilings take it; the pilots are sized on the high itself"
     },
     "m1_reasoning_ignored": {
       "by_pilot_high": {
-        "H1": 251.686378,
-        "H2": 147.675593,
+        "H1": 39.750972,
+        "H2": 130.607559,
         "H3": 100.09163,
-        "H4": 24.752621,
-        "H5": 112.189028
+        "H4": 3.973874,
+        "H5": 247.451586
       },
-      "total_high": 636.39525,
+      "total_high": 521.875622,
       "why": "M1 ignores reasoning off: 256 (low) and 4,096 (high) reasoning tokens a call in place of 0 and 1,024, on every M1 call (H1, H2, H3, H5's agent, the smoke run)"
     },
     "simulator_reasoning": {
       "by_pilot_high": {
-        "H1": 82.78622,
-        "H2": 49.960925,
+        "H1": 16.195245,
+        "H2": 44.186547,
         "H3": 31.821158,
-        "H4": 24.752621,
-        "H5": 79.609649
+        "H4": 3.973874,
+        "H5": 175.681679
       },
-      "total_high": 268.930573,
+      "total_high": 271.858503,
       "why": "H5's simulator is not sent effort none and reasons: 1,024 tokens a call at the high"
     }
   },
   "shares": {
-    "H1": 83.025193,
-    "H2": 50.0,
+    "H1": 16.195245,
+    "H2": 44.309919,
     "H3": 31.821158,
     "H4": 25.0,
-    "H5": 60.153649
+    "H5": 132.673679
   },
   "split": {
     "H1": 125,
@@ -1594,8 +1367,8 @@
   },
   "status": "cost estimate",
   "total": {
-    "high": 249.474573,
-    "low": 17.297844
+    "high": 228.850503,
+    "low": 15.594575
   },
   "under_ceiling": true,
   "unit": "billed US dollars: tokens priced at each model's pinned endpoint (research/configs/spend-ratios.json), list price where it has no ratio"

@@ -185,9 +185,9 @@ def draw_held_out(split: Sequence[str], n: int, seed: int) -> list[str]:
 
 
 def h5_phases(induction: int, validation: int, cap: int, replay_n: int, k: int) -> dict[str, int]:
-    """H5's sessions before its evaluation at k seeds (card H5P rows 3, 5 and 6): the
-    induction half's trajectories at seed 1, the validation half without a candidate at every
-    seed, and each candidate on the replay's tasks at every seed."""
+    """H5's sessions before its evaluation (card H5P rows 3, 5 and 6): the induction half's
+    trajectories at seed 1, the validation half without a candidate at each of the replay's k
+    seeds, and each candidate on the replay's tasks at each of them."""
     return {
         "training (induction half, C1, seed 1)": induction,
         "replay without a candidate (validation half, C1)": validation * k,
@@ -1041,8 +1041,12 @@ class Builder:
         replay = draw_held_out(validation, replay_n, int(spec["replay_draw_seed"]))
         conds = list(spec["conditions"])
 
+        # The replay runs at the registered gate's seeds whatever the evaluation's (H5P row 6,
+        # the lead's answer of 2026-12-01); the training at seed 1 and the evaluation at k.
+        replay_k = len(spec["replay_seeds"])
+
         def phases(k: int) -> dict[str, int]:
-            return h5_phases(induction_half, len(validation), cap, replay_n, k)
+            return h5_phases(induction_half, len(validation), cap, replay_n, replay_k)
 
         def fixed_cost(k: int, e: str) -> float:
             return sum(phases(k).values()) * session[e] + induction_half * induction_call[e]
@@ -1091,6 +1095,7 @@ class Builder:
             "session_cost": session,
             "split_seed": spec["split_seed"],
             "replay_draw_seed": spec["replay_draw_seed"],
+            "replay_seeds": list(spec["replay_seeds"]),
             "halves_rule": spec["halves"],
             "train_halves": {"induction": induction, "validation": validation},
             "replay_tasks": replay,
