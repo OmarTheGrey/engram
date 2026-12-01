@@ -792,9 +792,7 @@ describe("guardOutcome (card E2.16)", () => {
 
   test("no block, or every guard off, decides nothing", () => {
     expect(guardOutcome(policy, it(`key ${aws}`))).toBeUndefined();
-    expect(
-      guardOutcome(guarded({ secrets: "off", pii: "off" }), it(`key ${aws}`)),
-    ).toBeUndefined();
+    expect(guardOutcome(guarded({ secrets: "off", pii: "off" }), it(`key ${aws}`))).toBeUndefined();
   });
 
   test("a known secret in the content or the ref: block denies, review holds", () => {

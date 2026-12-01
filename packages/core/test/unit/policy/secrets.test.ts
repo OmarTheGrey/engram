@@ -1356,7 +1356,10 @@ describe("provenance.ref is scanned too (card E2.16)", () => {
 
   test("the result's config no longer lists the ref as a limit, and names what is not scanned", () => {
     const config = JSON.parse(
-      readFileSync(new URL("../../../../../research/configs/secret-guard.json", import.meta.url), "utf8"),
+      readFileSync(
+        new URL("../../../../../research/configs/secret-guard.json", import.meta.url),
+        "utf8",
+      ),
     ) as { limits: string[] };
     expect(config.limits.some((l) => l.includes("provenance.ref and other fields are not"))).toBe(
       false,

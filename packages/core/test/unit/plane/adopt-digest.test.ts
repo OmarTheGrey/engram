@@ -11,8 +11,8 @@ import { describe, expect, test } from "vitest";
 import { migrate } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
 import { allEvents } from "../../../src/events.ts";
-import { adoptStoreItems, createPlane, type PlaneDeps } from "../../../src/plane.ts";
 import { comparable } from "../../../src/plane/commit.ts";
+import { adoptStoreItems, createPlane, type PlaneDeps } from "../../../src/plane.ts";
 import type { MemoryItem, Policy } from "../../../src/schema.ts";
 import { AT, id, item, testPolicy } from "./helpers.ts";
 
@@ -63,7 +63,8 @@ describe("adoption events name the store item by a keyed hash (card E2.16)", () 
     expect(e?.reason.endsWith(`; store item hmac-sha256:${keyed}`)).toBe(true);
     expect(e?.reason).not.toContain(plain);
     // Every adoption event carries the keyed note, the allowed one too.
-    for (const ev of allEvents(db)) expect(ev.reason).toMatch(/; store item hmac-sha256:[0-9a-f]{64}$/);
+    for (const ev of allEvents(db))
+      expect(ev.reason).toMatch(/; store item hmac-sha256:[0-9a-f]{64}$/);
   });
 
   test("the same record is not re-gated: a second adoption appends nothing", async () => {
@@ -94,7 +95,9 @@ describe("adoption events name the store item by a keyed hash (card E2.16)", () 
     expect(await adoptStoreItems(rekeyed, owner, "person:omar", LATER)).toMatchObject({
       denied: 0,
     });
-    expect(allEvents(db).filter((e) => e.item_id === id(2) && e.decision === "deny")).toHaveLength(2);
+    expect(allEvents(db).filter((e) => e.item_id === id(2) && e.decision === "deny")).toHaveLength(
+      2,
+    );
   });
 
   test("without a key the note stays the plain sha256, as before the card", async () => {

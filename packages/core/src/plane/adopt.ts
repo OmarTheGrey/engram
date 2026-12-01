@@ -13,6 +13,16 @@
 // reason starts `adopted from store <name>: `. Every decision is one event
 // with its reason and policy_id (AGENTS.md rule 3).
 //
+// The hash (card E2.16, ADR 0039 decision 4). Every adoption event's reason
+// ends with a note naming the store item it judged (commit.ts `hashNote`),
+// which is how a record denied before, with the same bytes, is left alone.
+// With the plane's digest key (PlaneDeps.digestKey) the note is an
+// HMAC-SHA256 under that key, so a reader of a deny event cannot confirm a
+// guess at the record it refused (a short secret, say) by hashing guesses;
+// without one it is the plain sha256, as before. A key changed between
+// adoptions gates each denied record once more, and records its deny again
+// under the new note.
+//
 // What adoption records (card RV4, write.ts adoptedItem): it never raises
 // trust and never widens grants. A record whose content and provenance are
 // as the plane holds them for its id keeps the plane's provenance, so a
@@ -345,7 +355,7 @@ export async function adoptStoreItems(
     const history = eventsByItem(db, item.id);
     const [asAdopted] = adoptedItem(adopter, item, known, sameContent(item));
     const derived = adapter.derivedFields?.(item) ?? [];
-    const note = hashNote(itemHash(item, derived));
+    const note = hashNote(itemHash(item, derived, deps.digestKey));
     // The store's record is what the plane holds once its unrecorded grants
     // are dropped: nothing to adopt, but the strip is recorded once per
     // store content (I-4), and a deny of it leaves the plane's item.

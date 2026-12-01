@@ -57,7 +57,7 @@
 // them. Every version recovery writes is one above the item's current one.
 // A report closes its own begin mark and every mark that was open when that
 // mark was appended, so a rerun after a stopped offboarding reopens the scope.
-import { createHash } from "node:crypto";
+import { createHash, createHmac } from "node:crypto";
 import type { StoreRef } from "../adapter.ts";
 import type { Db } from "../db/db.ts";
 import { appendEvent, applyEvent, erases, eventsByItem } from "../events.ts";
@@ -125,9 +125,25 @@ export const comparable = (item: MemoryItem, derived: readonly (keyof MemoryItem
   return canonical(out);
 };
 
-/** The hash an adoption's events record: of the store's item as listed, compared as above. */
-export const itemHash = (item: MemoryItem, derived: readonly (keyof MemoryItem)[]) =>
-  `sha256:${createHash("sha256").update(comparable(item, derived)).digest("hex")}`;
+/**
+ * The hash an adoption's events record: of the store's item as listed,
+ * compared as above. With the plane's digest key (PlaneDeps.digestKey, card
+ * E2.16) it is an HMAC-SHA256 under that key, `hmac-sha256:<hex>`, so a
+ * reader of the log cannot confirm a guessed record, a short secret in a
+ * denied one say, by hashing guesses (ADR 0039, decision 4). Without a key it
+ * is the plain sha256, as before the card.
+ */
+export const itemHash = (
+  item: MemoryItem,
+  derived: readonly (keyof MemoryItem)[],
+  key?: Uint8Array,
+) =>
+  key === undefined
+    ? `sha256:${createHash("sha256").update(comparable(item, derived)).digest("hex")}`
+    : `hmac-sha256:${createHmac("sha256", key).update(comparable(item, derived)).digest("hex")}`;
+
+/** The fewest bytes a digest key may hold (card E2.16): 128 bits. */
+export const MIN_DIGEST_KEY_BYTES = 16;
 
 /** The suffix of every adoption event's reason, naming the store item's hash. */
 export const hashNote = (hash: string) => `; store item ${hash}`;
@@ -328,7 +344,7 @@ const sameAsWritten = (deps: PlaneDeps, event: MemoryEvent, wrote: MemoryItem) =
       adopted.grants.every((g) => wrote.grants.some((h) => sameGrant(g, h)))
     );
   }
-  return event.reason.endsWith(hashNote(itemHash(wrote, derived)));
+  return event.reason.endsWith(hashNote(itemHash(wrote, derived, deps.digestKey)));
 };
 
 /**
