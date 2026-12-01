@@ -720,7 +720,7 @@ Read, wide (120x40):
    imported 0 of 5 memories: 0 allowed, 0 denied, 5 already in the log
  ✓ allow  5 items returned, 0 filtered
    returned 5 of 5 candidates; 0 filtered (0 outside the validity window, 0 not active, 0 past their ttl,
-   0 by a grant's class or expiry); 0 projected items outside the reader's reach were not candidates
+   0 by a grant's class or expiry); items outside the reader's reach are not counted for the reader
 ┌─ Lanes ──────────────────────────────────────────────────────────────────────────────────────────────────────────────┐
 │ Person scope   The viewer's own memory: no one else reads it without a grant.                                        │
 │   person:dana  member                                                                                                │
@@ -768,7 +768,7 @@ Explain (80x24):
  Returned 1 of 1 candidates; 0 filtered.
    0 outside the validity window    0 not active
    0 past their ttl                 0 by a grant's class or expiry
- 0 projected items outside the reader's reach were not candidates.
+ Items outside the reader's reach are not counted for the reader.
 
  rank  item                                  score   admitted by
  > 1   00000000-0000-7fec-aeaa-eb2bfa22eb9b  1.8671  preset.medium/read/person
