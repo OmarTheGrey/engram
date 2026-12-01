@@ -1041,6 +1041,9 @@ def compute(config: Mapping[str, Any]) -> dict[str, Any]:
             entry["drawn_order"] = {"tau2-airline-test": [i for _, i in order]}
             entry["minimum_parts"] = spec.parts(spec.plan.min_units, [1])
             entry["runner_configs_why"] = pilots[name]["runner_configs_why"]
+            entry["intervals_at_minimum"] = b.intervals(
+                {"tau2 airline task success per condition": spec.plan.min_units}
+            )
         out_pilots[name] = entry
     # For the lead: the same rules with every conditional pilot funded like the others.
     try:
