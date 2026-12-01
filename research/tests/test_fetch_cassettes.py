@@ -84,7 +84,7 @@ def _tar(members: Mapping[str, bytes], *, symlink: str | None = None) -> bytes:
 
 def _record(
     repo: Path,
-    archive: bytes,
+    payload: bytes,
     listed: Mapping[str, str],
     *,
     target: str = TARGET,
@@ -104,7 +104,7 @@ def _record(
             "doi": f"10.5281/zenodo.{RECORD_ID}",
         },
         "license": "CC-BY-4.0",
-        "archive": {"file": "run-a-cassettes.tar.gz", "sha256": _sha(archive)},
+        "archive": {"file": "run-a-cassettes.tar.gz", "sha256": _sha(payload)},
         "target": target,
         "files": dict(sorted(listed.items())),
     }
@@ -115,7 +115,7 @@ def _record(
     if place:
         dest = repo / ".engram/upstream/zenodo/production" / RECORD_ID / "run-a-cassettes.tar.gz"
         dest.parent.mkdir(parents=True, exist_ok=True)
-        dest.write_bytes(archive)
+        dest.write_bytes(payload)
     return path
 
 
@@ -126,9 +126,7 @@ def _listed(files: Mapping[str, bytes]) -> dict[str, str]:
 def _refused(record: Path, repo: Path, match: str, env: Mapping[str, str] = OFFLINE) -> None:
     with pytest.raises(fc.DepositRefused, match=match):
         fc.fetch(record, repo=repo, env=env)
-    target = repo / TARGET
-    assert not target.exists(), "a refused fetch wrote into the target"
-    assert not any(target.parent.glob("*.fetch-*")) if target.parent.exists() else True
+    assert not (repo / ".engram/runs").exists(), "a refused fetch wrote toward the target"
 
 
 # Step 1: the fetch.
@@ -270,7 +268,7 @@ def test_an_archive_whose_sha256_differs_from_the_record_is_refused(tmp_path: Pa
     record = _record(repo, _tar(files), _listed(files))
     archive = repo / ".engram/upstream/zenodo/production" / RECORD_ID / "run-a-cassettes.tar.gz"
     archive.write_bytes(_tar(_files(2)))
-    _refused(record, repo, "archive .* sha256")
+    _refused(record, repo, r"archive .* sha256")
 
 
 @pytest.mark.parametrize(
@@ -350,7 +348,7 @@ def test_a_download_whose_sha256_differs_leaves_nothing(tmp_path: Path) -> None:
     files = _files()
     record = _record(repo, _tar(files), _listed(files), place=False)
     folder = repo / ".engram/upstream/zenodo/production" / RECORD_ID
-    with pytest.raises(fc.DepositRefused, match="download .* sha256"):
+    with pytest.raises(fc.DepositRefused, match=r"download .* sha256"):
         fc.fetch(record, repo=repo, env={}, opener=_opener(b"tampered", []))
     assert list(folder.iterdir()) == []
 
@@ -376,7 +374,9 @@ def test_a_sandbox_record_is_fetched_from_the_sandbox_and_needs_a_test_doi(
     record = _record(repo, archive, _listed(files), place=False, zenodo=sandbox)
     calls: list[str] = []
     fc.fetch(record, repo=repo, env={}, opener=_opener(archive, calls))
-    assert calls == ["https://sandbox.zenodo.org/records/42/files/run-a-cassettes.tar.gz?download=1"]
+    assert calls == [
+        "https://sandbox.zenodo.org/records/42/files/run-a-cassettes.tar.gz?download=1"
+    ]
     assert (repo / ".engram/upstream/zenodo/sandbox/42/run-a-cassettes.tar.gz").exists()
 
 
@@ -436,9 +436,10 @@ def test_the_cassette_path_follows_the_runner_colon_mapping_and_upstream_pin(
 ) -> None:
     pin = {"answer": {"order": ["wafer/us"], "allow_fallbacks": False}}
     config = {"name": "run-a", "benchmark": "gatemem", "openrouter_provider": pin}
-    folder = "cassettes-upstream-" + _sha(
-        json.dumps(pin, sort_keys=True, separators=(",", ":")).encode()
-    )[:12]
+    folder = (
+        "cassettes-upstream-"
+        + _sha(json.dumps(pin, sort_keys=True, separators=(",", ":")).encode())[:12]
+    )
     assert fc.run_cassette_path(config, MODEL) == (
         f".engram/runs/run-a-live/openrouter/acme/model-x_free/{folder}"
     )
@@ -449,7 +450,7 @@ def test_the_cassette_path_follows_the_runner_colon_mapping_and_upstream_pin(
 
 
 def test_the_cassette_path_matches_the_runners_for_every_pilot_config() -> None:
-    """The Python path equals packages/runner/src/live.ts's for each pilot config and a colon model."""
+    """The Python path is packages/runner/src/live.ts's for each pilot config and a colon model."""
     configs = sorted((REPO / "research/configs").glob("pilot-h*.json"))
     runs = [c for c in configs if "suite" not in json.loads(c.read_text(encoding="utf-8"))]
     assert runs, "no pilot run config found"
@@ -474,8 +475,8 @@ def test_the_cassette_path_matches_the_runners_for_every_pilot_config() -> None:
     folders = json.loads(done.stdout.strip().splitlines()[-1])
     for path in rel:
         config = json.loads((REPO / path).read_text(encoding="utf-8"))
-        name = config["name"]
-        expected = f".engram/runs/{name}-live/openrouter/nvidia/nemotron-3-ultra-550b-a55b_free/{folders[path]}"
+        model_dir = "openrouter/nvidia/nemotron-3-ultra-550b-a55b_free"
+        expected = f".engram/runs/{config['name']}-live/{model_dir}/{folders[path]}"
         assert fc.run_cassette_path(config, model) == expected, path
 
 
