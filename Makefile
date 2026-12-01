@@ -223,7 +223,7 @@ fault-workspace: ## a SQLite log and policy from one fault fixture, to lint with
 gitleaks-rules: ## card E2.9: regenerate packages/core/src/vendor/gitleaks-rules.ts from gitleaks' rules at the pinned commit (fetched into .engram/upstream when missing); about five minutes
 	node packages/core/scripts/gitleaks-rules.ts
 
-clean-temp: ## card TMPLEAK: delete the folders earlier session runs left in the OS temp folder, only those named engram-rn1-, engram-b4-, engram-d3- or engram-s05- that hold nothing but pi's empty stores (.pi-agent/auth.json and models-store.json, each empty or {}, and their lock folders) and were not modified within the last hour; any other such folder is refused, listed and kept, and the command exits 1; DRY=1 reports without deleting
+clean-temp: ## card TMPLEAK: delete the folders earlier session runs left in the OS temp folder, only those named engram-rn1-, engram-b4-, engram-d3-, engram-b5- or engram-s05- that hold nothing but pi's empty stores (.pi-agent/auth.json and models-store.json, each empty or {}, and their lock folders), and in an engram-s05- folder the attack test's control.txt and ran<N>.txt by exact name, and were not modified within the last hour; any other such folder is refused, listed and kept, and the command exits 1; DRY=1 reports without deleting
 	node scripts/clean-temp.ts $(if $(filter 1,$(DRY)),--dry-run)
 
 dogfood-report: ## the twin dogfood's violation report over your own log, counts only: make dogfood-report ARGS="--as person:<you>"

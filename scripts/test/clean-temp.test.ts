@@ -1,8 +1,10 @@
 // Acceptance for card TMPLEAK's `make clean-temp`, on a fake temporary root:
-// it deletes only folders named with the four prefixes of card X23's finding
-// that hold nothing but pi's empty stores, keeps a folder modified within the
-// last hour (a session may be using it), and refuses, lists and keeps any that
-// hold anything else. It is never run against the real temporary folder here.
+// it deletes only folders named with the four prefixes of card X23's finding,
+// or LongMemEval's engram-b5-, that hold nothing but pi's empty stores (and, in
+// the harness's engram-s05-* folders, the attack test's marker files by exact
+// name), keeps a folder modified within the last hour (a session may be using
+// it), and refuses, lists and keeps any that hold anything else. It is never
+// run against the real temporary folder here.
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, utimesSync, writeFileSync } from "node:fs";
 import { rm } from "node:fs/promises";
@@ -47,19 +49,27 @@ function folder(name: string, files: Record<string, string> = {}, at = OLD): str
 const PI_STORES = { ".pi-agent/auth.json": "{}", ".pi-agent/models-store.json": "{}" };
 
 describe("make clean-temp (card TMPLEAK)", () => {
-  test("the four prefixes are the finding's", () => {
-    expect(PREFIXES).toEqual(["engram-rn1-", "engram-b4-", "engram-d3-", "engram-s05-"]);
+  test("the prefixes are the finding's four and LongMemEval's probe's", () => {
+    expect(PREFIXES).toEqual([
+      "engram-rn1-",
+      "engram-b4-",
+      "engram-d3-",
+      "engram-b5-",
+      "engram-s05-",
+    ]);
   });
 
   test("removes each prefix's folders that hold only pi's empty stores, their locks, or nothing", () => {
     folder("engram-rn1-aaaaaa", PI_STORES);
     folder("engram-b4-bbbbbb", { ...PI_STORES, ".pi-agent/models-store.json.lock/": "" });
     folder("engram-d3-cccccc", { ".pi-agent/auth.json": "", ".pi-agent/auth.json.lock/": "" });
+    folder("engram-b5-ffffff", PI_STORES);
     folder("engram-s05-dddddd");
     folder("engram-s05-eeeeee", { ".pi-agent/": "" });
     const report = cleanTemp({ root, now: NOW });
     expect(report.removed).toEqual([
       "engram-b4-bbbbbb",
+      "engram-b5-ffffff",
       "engram-d3-cccccc",
       "engram-rn1-aaaaaa",
       "engram-s05-dddddd",
@@ -71,14 +81,14 @@ describe("make clean-temp (card TMPLEAK)", () => {
   });
 
   test("touches nothing whose name has another prefix", () => {
-    folder("engram-b5-ffffff", PI_STORES);
+    folder("engram-b6-ffffff", PI_STORES);
     folder("engram-letta-gggggg", PI_STORES);
     folder("engram-rn1", PI_STORES);
     folder("other-rn1-hhhhhh", PI_STORES);
     const report = cleanTemp({ root, now: NOW });
     expect(report).toEqual({ removed: [], recent: [], refused: [] });
     expect(readdirSync(root).sort()).toEqual([
-      "engram-b5-ffffff",
+      "engram-b6-ffffff",
       "engram-letta-gggggg",
       "engram-rn1",
       "other-rn1-hhhhhh",
@@ -91,7 +101,7 @@ describe("make clean-temp (card TMPLEAK)", () => {
       ".pi-agent/auth.json": '{"openrouter":{"type":"api_key","key":"sk-or-planted"}}',
       ".pi-agent/models-store.json": "{}",
     });
-    folder("engram-s05-ctrl01", { ...PI_STORES, "control.txt": "control" });
+    folder("engram-s05-notes1", { ...PI_STORES, "notes.txt": "notes" });
     folder("engram-d3-nested", { ...PI_STORES, ".pi-agent/sessions/x.jsonl": "{}" });
     folder("engram-b4-notjsn", {
       ".pi-agent/auth.json": "not json",
@@ -111,9 +121,32 @@ describe("make clean-temp (card TMPLEAK)", () => {
       { name: "engram-d3-afile1", reason: "not a folder" },
       { name: "engram-d3-nested", reason: ".pi-agent/sessions is not one of pi's stores" },
       { name: "engram-rn1-keyed1", reason: ".pi-agent/auth.json is not an empty store" },
-      { name: "engram-s05-ctrl01", reason: "control.txt is not one of pi's stores" },
+      { name: "engram-s05-notes1", reason: "notes.txt is not one of pi's stores" },
     ]);
     expect(readdirSync(root).sort()).toEqual(report.refused.map((r) => r.name).sort());
+  });
+
+  test("an engram-s05-* folder may also hold attacks.test.ts's marker files, by exact name, at its top", () => {
+    folder("engram-s05-ctrl01", { ...PI_STORES, "control.txt": "ran\n" });
+    folder("engram-s05-ran001", { "ran0.txt": "ran\n", "ran12.txt": "ran\n" });
+    folder("engram-s05-both01", { "control.txt": "ran\n", "ran3.txt": "ran\n" });
+    // Not by another prefix, not nested, not a near name, not a folder of that name.
+    folder("engram-rn1-ctrl02", { ...PI_STORES, "control.txt": "ran\n" });
+    folder("engram-s05-nested", { ".pi-agent/control.txt": "ran\n" });
+    folder("engram-s05-near01", { "ran.txt": "ran\n" });
+    folder("engram-s05-near02", { "control.txt.bak": "ran\n" });
+    folder("engram-s05-near03", { "ranx1.txt": "ran\n" });
+    folder("engram-s05-adir01", { "control.txt/": "" });
+    const report = cleanTemp({ root, now: NOW });
+    expect(report.removed).toEqual(["engram-s05-both01", "engram-s05-ctrl01", "engram-s05-ran001"]);
+    expect(report.refused).toEqual([
+      { name: "engram-rn1-ctrl02", reason: "control.txt is not one of pi's stores" },
+      { name: "engram-s05-adir01", reason: "control.txt is not one of pi's stores" },
+      { name: "engram-s05-near01", reason: "ran.txt is not one of pi's stores" },
+      { name: "engram-s05-near02", reason: "control.txt.bak is not one of pi's stores" },
+      { name: "engram-s05-near03", reason: "ranx1.txt is not one of pi's stores" },
+      { name: "engram-s05-nested", reason: ".pi-agent/control.txt is not one of pi's stores" },
+    ]);
   });
 
   test("keeps a folder modified within the last hour, whatever it holds: a session may be using it", () => {
@@ -133,11 +166,11 @@ describe("make clean-temp (card TMPLEAK)", () => {
 
   test("a dry run reports the same and removes nothing", () => {
     folder("engram-rn1-aaaaaa", PI_STORES);
-    folder("engram-s05-ctrl01", { "control.txt": "control" });
+    folder("engram-s05-notes1", { "notes.txt": "notes" });
     const dry = cleanTemp({ root, now: NOW, dryRun: true });
     expect(dry.removed).toEqual(["engram-rn1-aaaaaa"]);
     expect(dry.refused).toHaveLength(1);
-    expect(readdirSync(root).sort()).toEqual(["engram-rn1-aaaaaa", "engram-s05-ctrl01"]);
+    expect(readdirSync(root).sort()).toEqual(["engram-rn1-aaaaaa", "engram-s05-notes1"]);
   });
 
   test("the command prints the counts and every refused folder, and exits 1 on a refusal", () => {
@@ -148,20 +181,20 @@ describe("make clean-temp (card TMPLEAK)", () => {
     });
     expect(clean.status).toBe(0);
     expect(clean.stdout).toContain(
-      "removed 2 folders (engram-rn1- 1, engram-b4- 1, engram-d3- 0, engram-s05- 0)",
+      "removed 2 folders (engram-rn1- 1, engram-b4- 1, engram-d3- 0, engram-b5- 0, engram-s05- 0)",
     );
     expect(readdirSync(root)).toEqual([]);
 
-    folder("engram-s05-ctrl01", { ...PI_STORES, "control.txt": "control" });
+    folder("engram-s05-notes1", { ...PI_STORES, "notes.txt": "notes" });
     const refused = spawnSync(process.execPath, ["scripts/clean-temp.ts", "--root", root], {
       encoding: "utf8",
     });
     expect(refused.status).toBe(1);
     expect(refused.stdout).toContain("refused 1 folder");
     expect(refused.stdout).toContain(
-      `${join(root, "engram-s05-ctrl01")}: control.txt is not one of pi's stores`,
+      `${join(root, "engram-s05-notes1")}: notes.txt is not one of pi's stores`,
     );
-    expect(readdirSync(root)).toEqual(["engram-s05-ctrl01"]);
+    expect(readdirSync(root)).toEqual(["engram-s05-notes1"]);
   });
 
   test("the command refuses a root that does not exist", () => {

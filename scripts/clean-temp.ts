@@ -3,15 +3,20 @@
 // model catalogue (.pi-agent/auth.json, .pi-agent/models-store.json, both
 // empty) into each session's temporary cwd after the run had removed it, and
 // the pi-extension test harness never removed its cwd at all, so folders named
-// engram-rn1-*, engram-b4-*, engram-d3-* and engram-s05-* piled up (card X23's
-// finding, docs/log/2026-12-01-x23-finding-pi-agent-dir-leak.md).
+// engram-rn1-*, engram-b4-*, engram-d3-*, engram-b5-* and engram-s05-* piled up
+// (card X23's finding, docs/log/2026-12-01-x23-finding-pi-agent-dir-leak.md;
+// engram-b5-*, LongMemEval's probe, by the orchestrator's decision of
+// 2026-12-01).
 //
-// A folder is removed only when its name starts with one of those four
+// A folder is removed only when its name starts with one of those five
 // prefixes, nothing in it was modified within the last hour (a session running
 // now may be using it), and it holds nothing but pi's stores: the .pi-agent
 // folder, auth.json and models-store.json each empty or an empty JSON object,
-// and pi's empty lock folders beside them. Any other such folder is refused,
-// listed and kept; the command then exits 1. Symbolic links are never followed.
+// and pi's empty lock folders beside them. An engram-s05-* folder may also hold,
+// at its top and by exact name, the files the harness's attack test wrote into
+// it (control.txt and ran<N>.txt; packages/pi-extension/test/attacks.test.ts).
+// Any other such folder is refused, listed and kept; the command then exits 1.
+// Symbolic links are never followed.
 //
 //   node scripts/clean-temp.ts [--root <folder>] [--dry-run]
 //
@@ -20,8 +25,20 @@ import { lstatSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs"
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
-/** The leftover folders' prefixes, as card X23's finding names them. */
-export const PREFIXES = ["engram-rn1-", "engram-b4-", "engram-d3-", "engram-s05-"] as const;
+/** The leftover folders' prefixes: card X23's finding's four, and LongMemEval's probe's. */
+export const PREFIXES = [
+  "engram-rn1-",
+  "engram-b4-",
+  "engram-d3-",
+  "engram-b5-",
+  "engram-s05-",
+] as const;
+
+/** The harness's folders, where attacks.test.ts wrote its marker files before card TMPLEAK. */
+const HARNESS_PREFIX = "engram-s05-";
+
+/** Those marker files, by exact name, at the folder's top: `echo ran > control.txt` and `ran<N>.txt`. */
+export const HARNESS_TEST_FILE = /^(?:control|ran\d+)\.txt$/;
 
 /** A folder modified more recently than this is kept: a session may be using it. */
 export const MIN_AGE_MS = 60 * 60 * 1000;
@@ -71,7 +88,7 @@ function walk(dir: string, rel = ""): { rel: string; path: string }[] {
   return out;
 }
 
-function judge(dir: string, now: number, minAgeMs: number): Verdict {
+function judge(name: string, dir: string, now: number, minAgeMs: number): Verdict {
   const top = lstatSync(dir);
   if (!top.isDirectory() || top.isSymbolicLink())
     return { kind: "refused", reason: "not a folder" };
@@ -84,7 +101,8 @@ function judge(dir: string, now: number, minAgeMs: number): Verdict {
       !s.isSymbolicLink() &&
       ((rel === ".pi-agent" && s.isDirectory()) ||
         (STORES.has(rel) && s.isFile()) ||
-        (LOCKS.has(rel) && s.isDirectory()));
+        (LOCKS.has(rel) && s.isDirectory()) ||
+        (name.startsWith(HARNESS_PREFIX) && HARNESS_TEST_FILE.test(rel) && s.isFile()));
     if (!ok) return { kind: "refused", reason: `${rel} is not one of pi's stores` };
     if (STORES.has(rel) && !emptyStore(path))
       return { kind: "refused", reason: `${rel} is not an empty store` };
@@ -106,7 +124,7 @@ export function cleanTemp(options: {
     .sort();
   for (const name of names) {
     const dir = join(root, name);
-    const verdict = judge(dir, now, minAgeMs);
+    const verdict = judge(name, dir, now, minAgeMs);
     if (verdict.kind === "recent") report.recent.push(name);
     else if (verdict.kind === "refused") report.refused.push({ name, reason: verdict.reason });
     else {
