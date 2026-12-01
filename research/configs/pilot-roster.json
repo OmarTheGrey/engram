@@ -4,6 +4,13 @@
   "card": "PC2",
   "source": "OpenRouter's public keyless listings, read once on the day in listing.fetched and committed as served under research/configs/openrouter-endpoints/<date>/: the model list (GET https://openrouter.ai/api/v1/models) and, per model, its endpoint list (GET https://openrouter.ai/api/v1/models/<author>/<slug>/endpoints), as card R6 read them. Everything below rule is derived from those files and pi-ai 1.3.0's catalogue by research/scripts/pilot_roster.py; research/tests/test_pilot_roster.py checks the derivation offline.",
   "unit": "US dollars per million tokens",
+  "notes": [
+    "Prices are each endpoint's base list price on the day read, not a quote; OpenAI's endpoints list a higher price above 272,000 prompt tokens, which no pilot prompt is estimated to reach.",
+    "rate_limit is null on every entry: the keyless listings carry no rate limit, and free-model limits are set per account (docs/log/2026-12-01-pc2-finding-no-rate-limit-in-listing.md).",
+    "ratio is the pinned endpoint's price over pi-ai 1.3.0's catalogue price, input and output apart; billed dollars are ledger dollars times ratio; free entries bill nothing; a paid entry with a null ratio carries ratio_reason (docs/log/2026-12-01-pc2-decision-ratio-format-for-x22.md).",
+    "unpinned lists a fixed slot no endpoint qualifies for, with its reasons: on 2026-12-01 the judge openai/gpt-6.1-terra (docs/log/2026-12-01-pc2-finding-judge-unpinned.md).",
+    "research/configs/openrouter-endpoints.json and its pins are unchanged; M1 and B1 are read from them."
+  ],
   "rule": {
     "fixed": "2026-12-01, committed before the per-model endpoint listings were read (the model list had been read; see docs/log/2026-12-01-pc2-failure-rule-after-model-list.md)",
     "roles": {

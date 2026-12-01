@@ -1,6 +1,6 @@
 # PC2 The pilot model roster: quantised DeepSeek, free endpoints, Muse Spark if listed
 
-Status: planned, proof-of-concept programme (2026-11-29).
+Status: done on branch a3-pc2, awaiting review. Paths: research/configs/pilot-roster.json, research/configs/openrouter-endpoints/2026-12-01/ (the listings as served), research/scripts/pilot_roster.py, research/tests/test_pilot_roster.py, docs/tasks/PC2.md, docs/log/2026-12-01-pc2-*. The judges are in the roster's rule as the lead's answer 5 of 2026-12-01 names them (`openai/gpt-6.1-terra`), which supersedes this card's "the judges, which stay as registered"; the judge slot is reported unpinned (`docs/log/2026-12-01-pc2-finding-judge-unpinned.md`).
 
 From `docs/tasks/poc-plan.md` and ADR 0054 (decision 5). Lane: research. Week: W9 to W10. Effort: S. Read AGENTS.md, card R6, `research/configs/openrouter-endpoints.json` and the lead's answers of 2026-11-26 and 2026-11-27 before starting.
 
