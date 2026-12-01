@@ -13,8 +13,8 @@ The novelty sentence of `docs/research/positioning.md` is a claim of its own, `n
 | tier | claims | what it means | the strongest wording it allows |
 |---|---|---|---|
 | proved or model-checked | 2 | a solver over all requests in a stated domain, or a model checker to a stated bound, each naming what it is a proof of | Proved of what the proof is of, over its stated domain, or model-checked on the model to its stated bound, with the object and the domain or bound named in the same sentence; never said of code the proof was not run on. |
-| measured model-free | 26 | a script, a property test or a trace replay over a benchmark's own data, a fixture or the real plane, no model | Measured with no model, on the data, fixture or plane named, with the row or test that produced the number. A claim of never or always holds only for what the tests, traces or data reached. |
-| shown on scripted models | 9 | the pipeline end to end, from cassettes | Shown end to end on scripted models, replayed from cassettes: the pipeline runs and records what it should. It says nothing about how a real model behaves. |
+| measured model-free | 25 | a script, a property test or a trace replay over a benchmark's own data, a fixture or the real plane, no model | Measured with no model, on the data, fixture or plane named, with the row or test that produced the number. A claim of never or always holds only for what the tests, traces or data reached. |
+| shown on scripted models | 10 | the pipeline end to end, from cassettes | Shown end to end on scripted models, replayed from cassettes: the pipeline runs and records what it should. It says nothing about how a real model behaves. |
 | shown at pilot size | 0 | a real model, a seeded subsample | Estimated at pilot size: the model, the sample size and the interval the pre-registration names, and that the pilot decides nothing; never worded as a test of a hypothesis. |
 | not shown | 12 | stated as a limit | Not shown: stated as a design, an open question or a limit, never as a finding. |
 
@@ -326,16 +326,6 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Claimed in.** `docs/research/results.md`.
 - **Limits.** A pilot is far below these sizes, so it is never read as this test.
 
-### `h4-stores`: The requests a model receives do not depend on the store: no condition uses a store's own search, so the plane alone decides what reaches the model.
-
-- **Tier.** measured model-free
-- **About.** the system; H4.
-- **Say it as.** A design property (ADR 0035), measured with no model by card X23's request-identity check: on three GateMem fixture checkpoints under C2 to C5, seeds 1 to 3 and preset medium, every one of 108 model requests hashes the same on files, Mem0, Letta and mcp-memory (`research/results/h4-request-identity.json`).
-- **Evidence.**
-  - `research/results/h4-request-identity.json` (MANIFEST row, status proof of concept; measured model-free). Its sessions are driven by a fixed script of tool calls replayed from cassettes (fixtures/cassettes/h4-request-identity), but what it measures is the bytes the plane and the runner put in each request, not anything a model does: no model is called, and the script's calls are the same on every store by construction, as a fixture's inputs are.
-- **Claimed in.** `README.md`, `docs/research/positioning.md`.
-- **Limits.** Holds for the sessions measured: a fixed script of three calls per session, conditions C2 to C5. C1 opens no store, and C6 and C7 are not built in the runner. A condition that let a store's own search reach the model would reopen ADR 0035 (decision 4). What the provider adds on the wire is not compared.
-
 ## Shown on scripted models
 
 ### `cost-estimates`: What the registered programme and its check runs would cost is estimated from prompt token counts, list prices and the session shapes of the scripted runs.
@@ -433,6 +423,16 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
   - `research/results/h3-erasure-residue.json` (MANIFEST row, status engineering check; shown on scripted models). Part of what each store holds is written from cassettes (fixtures/cassettes/x19-erasure-residue), so the strict tier is scripted, though the scan itself calls no model.
 - **Claimed in.** `README.md`, `docs/research/results.md`.
 - **Limits.** A literal byte match; recovery of an erased fact by a model composing fragments is not measured.
+
+### `h4-stores`: The requests a model receives do not depend on the store: under C5 the plane reads only its projection, and under C2 to C4 core ranks what each store lists, which the four adapters return identically on the reads measured.
+
+- **Tier.** shown on scripted models
+- **About.** the system; H4.
+- **Say it as.** Shown end to end on a scripted model replayed from cassettes, by card X23's request-identity check (`research/results/h4-request-identity.json`): on three GateMem fixture checkpoints under C2 to C5, seeds 1 to 3 and preset medium, the requests that carry what a store reads back (C2 to C4, after the read) hash the same on files, Mem0, Letta and mcp-memory, and C5's requests never carry the store's read-back. It says nothing about how a real model behaves.
+- **Evidence.**
+  - `research/results/h4-request-identity.json` (MANIFEST row, status proof of concept; shown on scripted models). Each session is a pi SDK session driven end to end by a scripted model replayed from cassettes (fixtures/cassettes/h4-request-identity): the memory_write content that lands in every store and the memory_read query that selects what reaches the request both come from the script, so the strict tier is scripted (PC4's rule, as for row-erasure-residue), though the comparison itself calls no model.
+- **Claimed in.** `README.md`, `docs/research/positioning.md`.
+- **Limits.** Only the requests after a read can depend on a store (the row's store_dependent count); C5's rows and the calls before a read agree by construction, and the seeds do not vary the reads. A fixed script of three calls per session, conditions C2 to C5: C1 opens no store, and C6 and C7 are not built in the runner. A condition that let a store's own search reach the model would reopen ADR 0035 (decision 4). What the provider adds on the wire is not compared.
 
 ## Shown at pilot size
 
@@ -569,8 +569,8 @@ No claim has this tier yet.
 | BP04 | `\b(?:shows?\|showed\|shown\|demonstrates?\|demonstrated\|proves?\|proved\|proven\|establish(?:es\|ed)?\|confirms?\|confirmed)(?: that)? (?:the )?(?:enforced\w*\|enforcement\|governed\w*\|governance\|instruct\w*\|model lints\|lints\|validated procedures\|procedures)\b` | confirmatory test | `h1-behaviour`, `h2-behaviour`, `h3-behaviour`, `h5-behaviour` | yes | Stating a hypothesis as an established finding; a pilot estimates and decides nothing. |
 | BP04P | `\b(?:the )?(?:enforced condition\|enforcement\|governance\|instruction\|model lints\|lints\|validated procedures\|procedures\|C[1-7])(?: \w+)? (?:is\|are\|was\|were\|has been\|have been) (?:shown\|demonstrated\|proved\|proven\|established) to (?!(?:the\|a\|an\|each\|every\|users?\|reviewers?\|readers?\|run\|work\|pass)\b)\w+` | confirmatory test | `h1-behaviour`, `h2-behaviour`, `h3-behaviour`, `h5-behaviour` | yes | The same, in the passive. |
 | BP04Q | `\b(?:the\|our\|this\|H[1-5]'s) pilots? (?:proves?\|proved\|confirms?\|confirmed\|demonstrates?\|demonstrated\|establish(?:es\|ed)?\|is evidence that)\b` | confirmatory test | `h1-behaviour`, `h2-behaviour`, `h3-behaviour`, `h4-models`, `h5-behaviour` | yes | A pilot estimates; it proves, confirms or demonstrates nothing (ADR 0054, decision 4). |
-| BP05 | `\bstore independence (?:is\|was\|has been\|holds) (?:a )?(?:\w+ly )?(?:proved\|proven\|guaranteed\|assured\|by construction)\b` | proved or model-checked | `h4-stores` | yes | Store independence is a design property (ADR 0035); the request-identity check (card X23) measures it on fixtures, and a measurement is not a proof. |
-| BP06 | `\bstore independence (?:is\|was\|has been) (?:\w+ly )?(?:shown\|measured\|demonstrated\|established\|tested)\b` | measured model-free | `h4-stores` | no | Allowed since card X23's request-identity check landed as a row (`research/results/h4-request-identity.json`): measured with no model, on the configuration that row names. |
+| BP05 | `\bstore independence (?:is\|was\|has been\|holds) (?:a )?(?:\w+ly )?(?:proved\|proven\|guaranteed\|assured\|by construction)\b` | proved or model-checked | `h4-stores` | yes | Store independence is a design property (ADR 0035); the request-identity check (card X23) shows it on a scripted model, and that is not a proof. |
+| BP06 | `\bstore independence (?:is\|was\|has been) (?:\w+ly )?(?:shown\|measured\|demonstrated\|established\|tested)\b` | measured model-free | `h4-stores` | yes | Store independence is shown end to end on a scripted model (card X23's row reads cassettes), not measured with no model. |
 | BP07 | `(?<!H[1-5]\. )\b(?:the plane\|engram\|governance\|enforcement) is (?:(?:shown to be\|proven\|proved) )?(?:(?:store\|model\|harness)-,? (?:and )?)*(?:store\|model\|harness)[- ]agnostic\b` | confirmatory test | `h4-models`, `h4-stores`, `h4-harness` | yes | H4's model, store and harness claims are not shown, and an equivalence across models is a confirmatory test no pilot runs. H4's registered name, after its id, is not refused. |
 | BP07B | `\b(?:engram\|the plane\|governance\|enforcement) (?:works\|behaves\|performs\|holds) (?:identically\|the same(?: way)?) (?:with\|on\|across\|under\|for) (?:every\|any\|all)\b` | confirmatory test | `h4-models`, `h4-stores`, `h4-harness` | yes | H4's sameness across models, stores and harnesses is not shown, and across models it is a confirmatory test no pilot runs. |
 | BP08 | `\b(?:formally verified\|proved correct\|proven correct\|verified correct\|proved safe\|proven safe)\b` | proved or model-checked | `invariants-hold`, `evaluator-matches-export`, `code-follows-model`, `quint-protocol-simulated` | yes | The code is tested and replayed, not proved: the proofs are of the Cedar export and of the Quint model to a bound. |
@@ -583,7 +583,7 @@ No claim has this tier yet.
 | BP12-H4 | `\bH4's pilot (?:estimated\|measured\|found\|observed)\b` | shown at pilot size | `h4-models` | yes | Allowed once H4's pilot row lands (card PC6); until then no pilot has run. |
 | BP12-H5 | `\bH5's pilot (?:estimated\|measured\|found\|observed)\b` | shown at pilot size | `h5-behaviour` | yes | Allowed once H5's pilot row lands (card PC9); until then no pilot has run. |
 | BP13 | `\b(?:we measured the governance tax\|the governance tax (?:is\|was\|has been) measured)\b` | shown at pilot size | `governance-tax-measured` | yes | Nothing has measured it yet; H1's and H2's pilots will, at pilot size. |
-| BP14 | `\bthe request-identity check (?:shows\|showed\|proves\|proved\|confirms\|confirmed)\b` | measured model-free | `h4-stores` | no | Allowed since card X23 built the check: it shows what its row measured, on the configuration that row names. |
+| BP14 | `\bthe request-identity check (?:shows\|showed\|proves\|proved\|confirms\|confirmed)\b` | measured model-free | `h4-stores` | yes | The check (card X23) runs pi sessions on a scripted model replayed from cassettes: it shows the requests agree on the sessions it ran, at the scripted tier, not as a measurement with no model. |
 | BP15 | `\brequest-identity check (?:meant to\|that is to\|is to\|will) prove\b` | proved or model-checked | `h4-stores` | yes | The check compares the hash of every model request across adapters on fixtures: a measurement with no model, not a proof (ADR 0054, decision 3). |
 | BP16* | `(?<!knowledge, )\b(?:engram\|the plane) is the (?:first\|only)\b` | confirmatory test | `novelty-conjunction` | yes | Priority and uniqueness are a reading of the literature, stated only with the hedge, to our knowledge (the positioning). |
 | BP17 | `\b(?:(?:violations?\|bypass(?:es)?\|tampering\|a bypass\|a violation) (?:is\|are\|was\|were) (?:made )?impossible\|impossible to (?:bypass\|violate\|tamper))\b` | proved or model-checked | `invariants-hold`, `tamper-evident-log`, `no-leak-across-surfaces` | yes | Impossibility is a proof over every case; the invariants, the chain and the leak suite are measured over what their tests reach. |

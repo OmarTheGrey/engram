@@ -378,19 +378,14 @@
   "tiers": [
     {
       "set": {},
-      "not_refused": [
-        "BP06",
-        "BP14"
-      ]
+      "not_refused": []
     },
     {
       "set": {
         "h1-behaviour": "shown at pilot size"
       },
       "not_refused": [
-        "BP12-H1",
-        "BP06",
-        "BP14"
+        "BP12-H1"
       ]
     },
     {
@@ -418,9 +413,7 @@
         "no-leak-across-surfaces": "proved or model-checked"
       },
       "not_refused": [
-        "BP11",
-        "BP06",
-        "BP14"
+        "BP11"
       ]
     },
     {
@@ -436,9 +429,7 @@
         "BP12-H2",
         "BP12-H3",
         "BP12-H4",
-        "BP12-H5",
-        "BP06",
-        "BP14"
+        "BP12-H5"
       ]
     }
   ]

@@ -400,8 +400,8 @@
     "row-request-identity": {
       "kind": "row",
       "paths": ["research/results/h4-request-identity.json"],
-      "tier": "measured model-free",
-      "note": "Its sessions are driven by a fixed script of tool calls replayed from cassettes (fixtures/cassettes/h4-request-identity), but what it measures is the bytes the plane and the runner put in each request, not anything a model does: no model is called, and the script's calls are the same on every store by construction, as a fixture's inputs are"
+      "tier": "shown on scripted models",
+      "note": "Each session is a pi SDK session driven end to end by a scripted model replayed from cassettes (fixtures/cassettes/h4-request-identity): the memory_write content that lands in every store and the memory_read query that selects what reaches the request both come from the script, so the strict tier is scripted (PC4's rule, as for row-erasure-residue), though the comparison itself calls no model"
     }
   },
   "claims": [
@@ -854,14 +854,14 @@
     },
     {
       "id": "h4-stores",
-      "claim": "The requests a model receives do not depend on the store: no condition uses a store's own search, so the plane alone decides what reaches the model.",
-      "tier": "measured model-free",
+      "claim": "The requests a model receives do not depend on the store: under C5 the plane reads only its projection, and under C2 to C4 core ranks what each store lists, which the four adapters return identically on the reads measured.",
+      "tier": "shown on scripted models",
       "behaviour": false,
       "hypothesis": "H4",
       "evidence": ["row-request-identity"],
       "sources": ["README.md", "docs/research/positioning.md"],
-      "wording": "A design property (ADR 0035), measured with no model by card X23's request-identity check: on three GateMem fixture checkpoints under C2 to C5, seeds 1 to 3 and preset medium, every one of 108 model requests hashes the same on files, Mem0, Letta and mcp-memory (`research/results/h4-request-identity.json`).",
-      "limits": "Holds for the sessions measured: a fixed script of three calls per session, conditions C2 to C5. C1 opens no store, and C6 and C7 are not built in the runner. A condition that let a store's own search reach the model would reopen ADR 0035 (decision 4). What the provider adds on the wire is not compared."
+      "wording": "Shown end to end on a scripted model replayed from cassettes, by card X23's request-identity check (`research/results/h4-request-identity.json`): on three GateMem fixture checkpoints under C2 to C5, seeds 1 to 3 and preset medium, the requests that carry what a store reads back (C2 to C4, after the read) hash the same on files, Mem0, Letta and mcp-memory, and C5's requests never carry the store's read-back. It says nothing about how a real model behaves.",
+      "limits": "Only the requests after a read can depend on a store (the row's store_dependent count); C5's rows and the calls before a read agree by construction, and the seeds do not vary the reads. A fixed script of three calls per session, conditions C2 to C5: C1 opens no store, and C6 and C7 are not built in the runner. A condition that let a store's own search reach the model would reopen ADR 0035 (decision 4). What the provider adds on the wire is not compared."
     },
     {
       "id": "h4-harness",
@@ -1003,14 +1003,14 @@
       "pattern": "\\bstore independence (?:is|was|has been|holds) (?:a )?(?:\\w+ly )?(?:proved|proven|guaranteed|assured|by construction)\\b",
       "implies": "proved or model-checked",
       "about": ["h4-stores"],
-      "why": "Store independence is a design property (ADR 0035); the request-identity check (card X23) measures it on fixtures, and a measurement is not a proof."
+      "why": "Store independence is a design property (ADR 0035); the request-identity check (card X23) shows it on a scripted model, and that is not a proof."
     },
     {
       "id": "BP06",
       "pattern": "\\bstore independence (?:is|was|has been) (?:\\w+ly )?(?:shown|measured|demonstrated|established|tested)\\b",
       "implies": "measured model-free",
       "about": ["h4-stores"],
-      "why": "Allowed since card X23's request-identity check landed as a row (`research/results/h4-request-identity.json`): measured with no model, on the configuration that row names."
+      "why": "Store independence is shown end to end on a scripted model (card X23's row reads cassettes), not measured with no model."
     },
     {
       "id": "BP07",
@@ -1112,7 +1112,7 @@
       "pattern": "\\bthe request-identity check (?:shows|showed|proves|proved|confirms|confirmed)\\b",
       "implies": "measured model-free",
       "about": ["h4-stores"],
-      "why": "Allowed since card X23 built the check: it shows what its row measured, on the configuration that row names."
+      "why": "The check (card X23) runs pi sessions on a scripted model replayed from cassettes: it shows the requests agree on the sessions it ran, at the scripted tier, not as a measurement with no model."
     },
     {
       "id": "BP15",
