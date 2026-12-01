@@ -130,6 +130,19 @@
 // (the erasure takes the item out), and a record refused only because its
 // scope was being erased is gated again once that erasure has completed.
 //
+// Card ERASE-RES. The record an erasure left under the erased id itself,
+// while it holds the erased content (a store that refused the delete, a
+// record found nowhere at its ref because the store moved, a put-back whose
+// delete failed), is deleted too, as above, when no projected item holds
+// that id or its ref; under shred so is a sealed record there that does not
+// open, its key shredded. Until this card adoption only refused it (E18-F7's
+// rule), and its bytes stayed in the store. A store that refuses the delete
+// for good gets one store-failure deny and a quiet retry per adoption, so a
+// person who makes it deletable has it deleted at the next one. Refused and
+// kept, as before: the erased content under another id (a moved folder's
+// re-keyed file, a copy), and the record under the erased id once the plane
+// holds that id again. Edited, it still adopts.
+//
 // Retracted, with one retire event (policy_id engram/adopt/retract): a
 // projected item of this store and scope the store no longer lists, and a
 // projected item whose store version the gate just denied, unless that deny
@@ -148,6 +161,7 @@ import { type Actor, InvalidCallError } from "../actor.ts";
 import { isNotDeletable } from "../adapter.ts";
 import { mergingContentHash } from "../content-hash.ts";
 import { keepsDigestKey } from "../crypto/digest-key.ts";
+import { unopenedRecord } from "../crypto/sealed.ts";
 import {
   appendEvent,
   currentItems,
@@ -601,10 +615,24 @@ function erasedRefusal(
   scopeErased: ScopeErased,
 ): { reason: string; policy_id: string; purge?: boolean } | null {
   const { db } = deps;
-  if (erasedStoreContent(db, candidate.id).has(mergingContentHash(candidate.content)))
+  // The record an erasure left under the erased id itself (found nowhere at
+  // its ref, refused by the store, or written back by a put-back whose delete
+  // failed), while it holds the erased content: refused, and deleted when no
+  // projected item holds that id or its ref (card ERASE-RES). Under shred a
+  // sealed record there that does not open is that record too: its key went
+  // with the erasure (ADR 0051, decision 8).
+  const left = erasedStoreContent(db, candidate.id);
+  const owed =
+    !itemById(db, candidate.id) &&
+    !(candidate.store_ref && itemsByStoreRef(db, candidate.store_ref).length > 0);
+  if (
+    left.has(mergingContentHash(candidate.content)) ||
+    (owed && left.size > 0 && unopenedRecord(db, candidate))
+  )
     return {
-      reason: `the store's record of item ${candidate.id} holds content erased at an offboarding and left in the store; it is not adopted again until it changes`,
+      reason: `the store's record of item ${candidate.id} holds content erased at an offboarding and left in the store; it is not adopted again until it changes${owed ? `, and ${PURGE_CLAUSE}` : ""}`,
       policy_id: ADOPT_ERASED_ID,
+      ...(owed ? { purge: true } : {}),
     };
   if (itemById(db, candidate.id)) return null;
   // The same content under an id the plane never held, in a scope an

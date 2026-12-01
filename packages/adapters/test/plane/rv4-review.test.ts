@@ -4,7 +4,8 @@
 //
 // I-1. A folder moved before an offboarding: the erasure finds no record at
 //      the old root's refs, so nothing is proven deleted; the erased
-//      content's hashes are kept, and the new root's records are refused.
+//      content's hashes are kept, and the new root's records are refused;
+//      since card ERASE-RES the one under an erased id is also deleted.
 // I-3. A hand-edited record denied only for its `import` source leaves the
 //      plane's approved item standing; the deny is recorded.
 // I-4. A grant added by hand to an otherwise unchanged file is dropped with
@@ -141,20 +142,24 @@ describe("I-1: a folder moved before an offboarding", () => {
     expect(currentItems(db)).toEqual([]);
 
     const moved = depsAt(after);
+    const nine = await readFile(join(after, `${ID(9)}.md`), "utf8");
     const r = await adoptStoreItems(moved, dana, "person:dana", LATER);
     expect(r).toMatchObject({ allowed: 0, denied: 5 });
     expect(r.denials.map((d) => d.policy_id)).toEqual(Array(5).fill(ADOPT_ERASED_ID));
     expect(currentItems(db)).toEqual([]);
     expect((await createPlane(moved).read(dana, { at: LATER })).items).toEqual([]);
-    // Nothing of the moved folder is deleted by the plane, and a second
-    // adoption appends nothing.
-    expect(await readFile(join(after, `${ID(9)}.md`), "utf8")).toContain("Note 9");
+    // Card ERASE-RES: the Engram file under the erased id is deleted from the
+    // moved folder (until then E18-F7's rule kept it); the Claude Code files,
+    // which the move gave new ids, are refused and kept. A second adoption
+    // appends nothing.
+    await expect(readFile(join(after, `${ID(9)}.md`), "utf8")).rejects.toThrow();
     const n = allEvents(db).length;
-    expect((await adoptStoreItems(moved, dana, "person:dana", LATER)).unchanged).toBe(5);
+    expect((await adoptStoreItems(moved, dana, "person:dana", LATER)).unchanged).toBe(4);
     expect(allEvents(db)).toHaveLength(n);
-    // The erased id itself, edited: refused only while it holds the erased
-    // content, as a record left in a store that refuses the delete is
+    // The erased id itself, written again with other content (a backup put
+    // back, then edited): refused only while it holds the erased content
     // (review fix pass 2, N-3); the edit is new content, and adopts.
+    await writeFile(join(after, `${ID(9)}.md`), nine);
     await editBody(after, `${ID(9)}.md`, "Note 9, edited after the move.");
     const edited = await adoptStoreItems(moved, dana, "person:dana", LATER);
     expect(edited).toMatchObject({ allowed: 1, denied: 0 });
