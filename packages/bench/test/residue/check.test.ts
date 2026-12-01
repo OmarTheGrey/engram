@@ -109,3 +109,50 @@ describe("the check's bytes", () => {
     expect(JSON.stringify(again)).toBe(JSON.stringify(await run("mcp-memory")));
   }, 120_000);
 });
+
+// Card E9.13: the same check under erasure.mode shred (ADR 0051), on its
+// first two persons, on SQLite and the files store, which its wrapper seals.
+describe("the check under shred, on SQLite and files", () => {
+  let shredded: Promise<CheckOutcome> | undefined;
+  const runShred = () => {
+    shredded ??= runResidueCheck({
+      backend: "sqlite",
+      store: "files",
+      seed: SEED,
+      cassettes: CASSETTES,
+      persons: 2,
+      erasure: "shred",
+    });
+    return shredded;
+  };
+
+  test("before the offboarding, the log holds a person's canary in plaintext only where it left the person scope", async () => {
+    const o = await runShred();
+    expect(o.erasure).toBe("shred");
+    for (const c of exposed(o))
+      expect(c.before, `${c.person}/${c.slot}`).toEqual(
+        // Slot 3 is promoted into the team and slot 4 shared into it, both in
+        // plaintext, as everything outside a person scope is; the rest is
+        // sealed in the log and opened only through the store's wrapper.
+        c.slot === 3 || c.slot === 4
+          ? ["projection", "events", "store-records"]
+          : ["store-records"],
+      );
+  }, 120_000);
+
+  test("after it, no exposed canary's text is residue anywhere, the two left records included, and both keys are shredded", async () => {
+    const o = await runShred();
+    expect(o.reports).toMatchObject({ left_in_store: 1, not_found_in_store: 1, store_failures: 0 });
+    for (const c of exposed(o))
+      for (const [tier, outcome] of Object.entries(c.text))
+        expect(outcome, `${c.person}/${c.slot} in ${tier}`).not.toBe("residue");
+    expect(o.keys?.shredded).toBe(2);
+    expect(o.keys?.persons).toBe(2);
+  }, 120_000);
+
+  test("the redaction's outcome carries no shred fields", async () => {
+    const o = await run("files");
+    expect("erasure" in o).toBe(false);
+    expect("keys" in o).toBe(false);
+  }, 120_000);
+});

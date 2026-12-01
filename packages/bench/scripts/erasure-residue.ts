@@ -2,7 +2,10 @@
 // one store (packages/bench/src/residue/):
 //
 //   node packages/bench/scripts/erasure-residue.ts --backend <sqlite|postgres> \
-//     --store <files|mem0|letta|mcp-memory> --seed <n> --cassettes <dir> --out <file.json> //     [--record] [--work <empty dir>]
+//     --store <files|mem0|letta|mcp-memory> --seed <n> --cassettes <dir> --out <file.json> //     [--record] [--work <empty dir>] [--erasure shred]
+//
+// --erasure shred runs it under erasure.mode shred (card E9.13); without it,
+// card X19's redaction, byte for byte.
 //
 // --work names the folder the log and the store are made in, which the caller
 // removes after this process exits (Mem0 keeps its files open until then).
@@ -34,10 +37,11 @@ async function main(): Promise<number> {
       out: { type: "string" },
       record: { type: "boolean", default: false },
       work: { type: "string" },
+      erasure: { type: "string" },
     },
   });
   const usage =
-    "usage: erasure-residue.ts --backend <sqlite|postgres> --store <files|mem0|letta|mcp-memory> --seed <n> --cassettes <dir> --out <file.json> [--record] [--work <empty dir>]";
+    "usage: erasure-residue.ts --backend <sqlite|postgres> --store <files|mem0|letta|mcp-memory> --seed <n> --cassettes <dir> --out <file.json> [--record] [--work <empty dir>] [--erasure shred]";
   const backend = values.backend as BackendName;
   const store = values.store as StoreName;
   const seed = Number(values.seed);
@@ -46,7 +50,8 @@ async function main(): Promise<number> {
     !STORES.includes(store) ||
     !Number.isInteger(seed) ||
     !values.cassettes ||
-    !values.out
+    !values.out ||
+    (values.erasure !== undefined && values.erasure !== "shred")
   ) {
     console.error(usage);
     return 2;
@@ -58,6 +63,7 @@ async function main(): Promise<number> {
     cassettes: values.cassettes,
     record: values.record,
     ...(values.work === undefined ? {} : { work: values.work }),
+    ...(values.erasure === "shred" ? { erasure: "shred" as const } : {}),
   });
   writeFileSync(values.out, `${JSON.stringify(outcome, null, 2)}\n`);
   return 0;
