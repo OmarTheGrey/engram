@@ -77,9 +77,9 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 | **The pilots, from 15 December, strictly in this order** | | | |
 | PC5 | H1's pilot on M1, with the smoke run and B1 first under H1's cap; Gate C's check on 20 December | not started | the tag, PC1, X22 (merged), a key with credit |
 | PC6 | H4's pilot: C5 across the roster on 39 of H1's items | not started | PC5's live runs ended; X23 (merged, #197) for the store half |
-| PC7 | H2's pilot: C2 and C5 at medium and strict on 199 LongMemEval questions | not started | PC6's live runs ended |
+| PC7 | H2's pilot: C2 and C5 at medium and strict on 199 LongMemEval questions | not started | PC6's live runs ended; LongMemEval's label audit before its first session (the lead's answer of 2026-12-01, "Audit both before their pilots"; not before the tag) |
 | PC8 | H3's pilot: the model lints on 39 fault-set states, with L3's variance pilot | not started | PC7's live runs ended; L10 (merged, #193); the per-call cap check for live lint runs |
-| PC9 | H5's pilot, and the read-out of all five | not started | PC8's live runs ended; H5P's approval; the H5 harness card (X11 rewritten, not yet written) |
+| PC9 | H5's pilot, and the read-out of all five | not started | PC8's live runs ended; H5P's approval; the H5 harness card (X11 rewritten, not yet written); tau2-bench's label audit before its first session, its kit built by PC9 (the lead's answer of 2026-12-01, "Audit both before their pilots"; not before the tag) |
 | B1 | the live reference check, Gate B's exception (a), run by PC5 (pipeline merged in #6) | waiting on PC5 | the tag |
 | L3 | the live variance pilot, run within H3's pilot (engineering merged in #45); card L10 added its later-update fixture to the pilot's items | waiting on PC8 | L10 (merged, #193) |
 | **Model-free work beside the pilots** | | | |
