@@ -48,3 +48,9 @@ Consolidated from docs/log by research/scripts/consolidate_log.py. Edit the entr
 | 2026-12-01 | E2.21 | none | research/results/h1-gatemem-reach.json | research/configs/h1-gatemem-reach.json | none | docs/log/2026-12-01-pc4-measurement-restated-e2-21-repro-rows.md |
 | 2026-12-01 | E8.8 | none | research/results/h1-leakage.json | research/configs/leakage.json | none | docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md |
 | 2026-12-01 | E8.8 | none | research/results/h1-leakage.json | research/configs/leakage.json | none | docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md |
+| 2026-12-01 | RD2 | none | research/results/h1-quint-trace-replay.json | research/configs/quint-trace-replay.json | none | docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md |
+| 2026-12-01 | RD2 | none | research/results/h1-audit-report.json | research/configs/audit-report.json | none | docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md |
+| 2026-12-01 | RD2 | none | research/results/h3-erasure-residue.json | research/configs/h3-erasure-residue.json | none | docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md |
+| 2026-12-01 | RD2 | none | research/results/h1-crosswalk.json | research/configs/crosswalk.json | none | docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md |
+| 2026-12-01 | RD2 | none | research/results/h1-gatemem-reach.json | research/configs/h1-gatemem-reach.json | none | docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md |
+| 2026-12-01 | RD2 | none | research/results/h1-leakage.json | research/configs/leakage.json | none | docs/log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md |
