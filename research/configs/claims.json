@@ -1052,13 +1052,5 @@
       "why": "The check compares the hash of every model request across adapters on fixtures: a measurement with no model, not a proof (ADR 0054, decision 3)."
     }
   ],
-  "exemptions": [
-    {
-      "file": "research/thesis/drafts/design.md",
-      "phrasing": "BP05",
-      "text": "store independence is a proven design property",
-      "why": "The sentence comes from `docs/log/2026-11-21-answers-decision-gate-d.md`, which `docs/log/2026-12-01-pc4-decision-gate-d-entry-reworded.md` supersedes with the wording ADR 0035 allows. The drafts are generated, and `make thesis` fails on main today on seven measurement entries that name no config (`docs/log/2026-12-01-pc4-finding-make-thesis-fails.md`), so they still hold the old sentence.",
-      "until": "`make thesis` regenerates `research/thesis/drafts`."
-    }
-  ]
+  "exemptions": []
 }

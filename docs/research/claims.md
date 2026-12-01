@@ -571,6 +571,4 @@ No claim has this tier yet.
 
 ## Exemptions
 
-A hit the check lets stand, each with its reason and the event that ends it. The check fails on an exemption that matches nothing, so each is removed once it ends.
-
-- `research/thesis/drafts/design.md`, phrasing BP05, the line holding "store independence is a proven design property". The sentence comes from `docs/log/2026-11-21-answers-decision-gate-d.md`, which `docs/log/2026-12-01-pc4-decision-gate-d-entry-reworded.md` supersedes with the wording ADR 0035 allows. The drafts are generated, and `make thesis` fails on main today on seven measurement entries that name no config (`docs/log/2026-12-01-pc4-finding-make-thesis-fails.md`), so they still hold the old sentence. Until: `make thesis` regenerates `research/thesis/drafts`.
+None.
