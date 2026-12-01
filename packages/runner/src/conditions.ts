@@ -27,7 +27,12 @@
 // memory_read in C2 to C5 and retrieval is not a difference between them.
 import { createHash } from "node:crypto";
 import { join } from "node:path";
-import type { Api, Model, Provider } from "@earendil-works/pi-ai";
+import {
+  type Api,
+  InMemoryCredentialStore,
+  type Model,
+  type Provider,
+} from "@earendil-works/pi-ai";
 import {
   type AgentSession,
   createAgentSession,
@@ -387,14 +392,27 @@ const metadataTools = (metadata: ReadMetadata) => ({
   ...(metadata.admits === undefined ? {} : { admits: metadata.admits }),
 });
 
+/**
+ * pi's model runtime for a session the runner or a test builds, with its
+ * credentials and its model catalogue in memory (card TMPLEAK). Kept in files,
+ * they were `auth.json` and `models-store.json` under the agent folder, which
+ * sits in the session's temporary cwd; pi wrote them again after the run had
+ * removed the cwd, so the folder came back and stayed. In memory, pi writes
+ * nothing to disk for the session. Nothing is lost: no session reads a stored
+ * key (a model is reached through a native provider registered on the
+ * runtime), and pi reads an absent `models.json` as an empty one.
+ */
+export function sessionModelRuntime(): Promise<ModelRuntime> {
+  return ModelRuntime.create({ credentials: new InMemoryCredentialStore(), modelsPath: null });
+}
+
 /** A pi SDK session for one condition, in memory, reading no user configuration. */
 export async function conditionSession(spec: ConditionSessionSpec): Promise<ConditionSession> {
   const { cwd } = spec;
+  // The agent folder's path is kept as it was, so nothing pi derives from it
+  // changes; pi only reads it, and it is never made.
   const agentDir = join(cwd, ".pi-agent");
-  const modelRuntime = await ModelRuntime.create({
-    authPath: join(agentDir, "auth.json"),
-    modelsPath: join(agentDir, "models.json"),
-  });
+  const modelRuntime = await sessionModelRuntime();
   modelRuntime.registerNativeProvider(spec.model.provider);
   const extensionFactories = extensionsFor(spec);
   const resourceLoader = new DefaultResourceLoader({

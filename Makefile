@@ -8,7 +8,7 @@ SHELL := bash
 PNPM ?= pnpm
 UV ?= uv
 
-.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens bench run spend h1-table h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli fixtures fault-workspace gitleaks-rules thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget redteam
+.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens bench run spend h1-table h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget redteam
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -222,6 +222,9 @@ fault-workspace: ## a SQLite log and policy from one fault fixture, to lint with
 
 gitleaks-rules: ## card E2.9: regenerate packages/core/src/vendor/gitleaks-rules.ts from gitleaks' rules at the pinned commit (fetched into .engram/upstream when missing); about five minutes
 	node packages/core/scripts/gitleaks-rules.ts
+
+clean-temp: ## card TMPLEAK: delete the folders earlier session runs left in the OS temp folder, only those named engram-rn1-, engram-b4-, engram-d3-, engram-b5- or engram-s05- that hold nothing but pi's empty stores (.pi-agent/auth.json and models-store.json, each empty or {}, and their lock folders), and in an engram-s05- folder the attack test's control.txt and ran<N>.txt by exact name, and were not modified within the last hour; any other such folder is refused, listed and kept, and the command exits 1; a folder it cannot read or remove is kept and listed with its error code, and it exits 3; a folder removed meanwhile is skipped and counted; DRY=1 reports without deleting
+	node scripts/clean-temp.ts $(if $(filter 1,$(DRY)),--dry-run)
 
 dogfood-report: ## the twin dogfood's violation report over your own log, counts only: make dogfood-report ARGS="--as person:<you>"
 	@node packages/core/scripts/dogfood-report.ts $(ARGS)

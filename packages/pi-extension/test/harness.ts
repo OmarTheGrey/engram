@@ -1,7 +1,10 @@
 // Layer 5 harness: a real pi SDK session with an in-memory session manager,
 // a scripted model and the Engram extension. Nothing reads user config: the
-// agent directory is a fresh temporary directory.
+// agent directory is a fresh temporary directory, which pi only reads, since
+// its credentials and model catalogue are kept in memory (card TMPLEAK). Every
+// session folder the harness makes is removed when the test file ends.
 import { mkdtempSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -9,13 +12,13 @@ import {
   createAgentSession,
   DefaultResourceLoader,
   type ExtensionFactory,
-  ModelRuntime,
   SessionManager,
   SettingsManager,
 } from "@earendil-works/pi-coding-agent";
 import { createFakeAdapter } from "@engram/adapters";
 import { type Actor, type MemoryItem, migrate, openSqlite } from "@engram/core";
-import { type ScriptStep, scriptedPiModel } from "@engram/runner";
+import { type ScriptStep, scriptedPiModel, sessionModelRuntime } from "@engram/runner";
+import { afterAll } from "vitest";
 
 export interface HarnessRun {
   session: AgentSession;
@@ -31,6 +34,28 @@ export interface SessionOptions {
   compaction?: { enabled: boolean; keepRecentTokens?: number; reserveTokens?: number };
 }
 
+/** The session folders this test file's harness made and has not yet removed. */
+const made = new Set<string>();
+
+/** The session folders the harness has made and not yet removed, in the order made. */
+export const sessionFolders = (): string[] => [...made];
+
+/**
+ * Removes every session folder the harness made (card TMPLEAK). Each test
+ * file that imports the harness runs it after its last test, through the
+ * afterAll below, so a folder a later test of the file resumes in is kept
+ * until then.
+ */
+export async function removeSessionFolders(): Promise<void> {
+  for (const cwd of [...made]) {
+    await rm(cwd, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
+    made.delete(cwd);
+  }
+}
+
+// Registered when a test file imports the harness, so it belongs to that file.
+afterAll(removeSessionFolders);
+
 /** A pi SDK session loading `extensions` in order, answered by `steps`. */
 export async function startSession(
   extensions: ExtensionFactory | readonly ExtensionFactory[],
@@ -39,12 +64,10 @@ export async function startSession(
   options: SessionOptions = {},
 ): Promise<HarnessRun> {
   const cwd = options.resume?.cwd ?? mkdtempSync(join(tmpdir(), "engram-s05-"));
+  if (!options.resume) made.add(cwd);
   const agentDir = join(cwd, ".pi-agent");
   const scripted = scriptedPiModel(steps);
-  const modelRuntime = await ModelRuntime.create({
-    authPath: join(agentDir, "auth.json"),
-    modelsPath: join(agentDir, "models.json"),
-  });
+  const modelRuntime = await sessionModelRuntime();
   modelRuntime.registerNativeProvider(scripted.provider);
   const resourceLoader = new DefaultResourceLoader({
     cwd,
