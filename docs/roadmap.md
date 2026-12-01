@@ -88,7 +88,7 @@ Every card not done, from the original cards, both absorb plans and the gate-wor
 | E8.7 | findings view with resolve actions | not started (planned W7) | L1, E8.5 (both merged) |
 | **Phase 3, to Gate D (W11 to W16, 14 December to 24 January)** | | | |
 | X23 | the request-identity check on files, Mem0 and Letta (W11) | after H1's `MERGE=4` | `MERGE=4` |
-| L10 | the contradiction prompt counts a later update (W11) | after H1's `MERGE=4` | R6 (merged, #120) |
+| L10 | the contradiction prompt counts a later update (W11) | before card PC8 (ADR 0054: no `MERGE=4`) | R6 (merged, #120) |
 | L3 | the live variance pilot (engineering merged in #45) | blocked by L10 | L10, the key, X22 |
 | X18 | the paired fault-injection check for H3 (W11) | not started | none |
 | X19 | the erasure-residue check (W11) | blocked by E1.7 | E1.7 |
@@ -549,7 +549,7 @@ Eight cards for the gate work no card owned (`docs/tasks/absorb-plan-2.md`, sect
 | X21   | The H1 table counts the utility sessions the turn limit capped (pre-tag condition 3, item 15) | none | research/analysis/h1.py | H1 exclusion tests |
 | X22   | The runner enforces the programme-wide spend cap in billed dollars (pre-tag condition 7, after H1) | X20, H1's `MERGE=4` | packages/runner/src/spend-cap.ts | `make test-one T=packages/runner/test/spend-cap.test.ts` |
 | X23   | The request-identity check on files, Mem0 and Letta, a rule-9 result (ADR 0035) | H1's `MERGE=4` | research/scripts/h4_request_identity.py | `make test-one T=packages/runner/test/request-identity.test.ts`; `make test-repro` row |
-| L10   | The contradiction prompt counts a later update of the same attribute (item 44) | R6, H1's `MERGE=4` | packages/core/src/lint/model.ts | `make test-one T=packages/core/test/unit/lint/model.test.ts`; `make test-repro` |
+| L10   | The contradiction prompt counts a later update of the same attribute (item 44) | R6; before card PC8 (ADR 0054) | packages/core/src/lint/model.ts | `make test-one T=packages/core/test/unit/lint/model.test.ts`; `make test-repro` |
 | E9.17 | The Knowledge profile's dogfood beside the twin dogfood (item 28) | E9.5 | docs/dogfood.md | `make test-one T=packages/core/test/unit/dogfood-knowledge.test.ts` |
 | H5P   | H5's prerequisites drafted as a proposed amendment for the lead, nothing registered (item 30) | none | docs/research/preregistration.md, proposed section only | `make lint-docs`; `uv run pytest research/tests/test_prereg.py` |
 

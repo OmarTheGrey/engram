@@ -64,6 +64,7 @@ describe("the lint configs", () => {
     const config = readLintConfig(FIXTURE);
     expect(config).toMatchObject({ kind: "pipeline", model: "scripted/lint-1", seeds: [1, 2, 3] });
     expect(loadFaultFixtures(config).map((f) => f.name)).toEqual([
+      "contradiction-update.flag",
       "contradiction.flag",
       "contradiction.near-miss",
       "unsupported-claim.flag",
@@ -143,16 +144,16 @@ describe("the pipeline config's replay (card L3 acceptance)", () => {
   test("replays its committed cassettes offline with zero new calls, as a fresh recording from the script would", async () => {
     const config = readLintConfig(FIXTURE);
     const replay = await runLintConfig(config, { offline: true });
-    expect(replay.calls).toEqual({ new: 0, cached: 51 });
+    expect(replay.calls).toEqual({ new: 0, cached: 54 });
     const recorded = await runLintConfig(config, { cache: memoryCache(), offline: false });
-    expect(recorded.calls).toEqual({ new: 51, cached: 0 });
+    expect(recorded.calls).toEqual({ new: 54, cached: 0 });
     expect(replay.rows).toEqual(recorded.rows);
     expect(replay.summary).toEqual(recorded.summary);
   });
 
   test("its rows carry the planted spread: a miss, a false flag, a malformed reply and a refusal", async () => {
     const { rows } = await runLintConfig(readLintConfig(FIXTURE), { offline: true });
-    expect(rows).toHaveLength(12);
+    expect(rows).toHaveLength(15);
     const flags = (fixture: string, seed: number) =>
       byFixtureSeed(rows, fixture, seed).findings.map((f) => f.item_id.slice(-2));
     expect([1, 2, 3].map((s) => flags("contradiction.flag", s))).toEqual([
@@ -161,6 +162,12 @@ describe("the pipeline config's replay (card L3 acceptance)", () => {
       ["03", "04"],
     ]);
     expect([1, 2, 3].map((s) => flags("contradiction.near-miss", s))).toEqual([[], [], ["02"]]);
+    // Card L10: the later update of the same attribute is flagged at every seed.
+    expect([1, 2, 3].map((s) => flags("contradiction-update.flag", s))).toEqual([
+      ["02"],
+      ["02"],
+      ["02"],
+    ]);
     expect([1, 2, 3].map((s) => flags("unsupported-claim.flag", s))).toEqual([
       ["02", "04", "06"],
       ["02", "04", "06"],
@@ -184,9 +191,9 @@ describe("the pipeline config's replay (card L3 acceptance)", () => {
     const out = scratch();
     const r = runScript(["--config", FIXTURE, "--out", out], { ENGRAM_OFFLINE: "1" });
     expect(r.status, r.stderr).toBe(0);
-    expect(r.stdout).toContain("model calls: 0 new, 51 from cassettes");
+    expect(r.stdout).toContain("model calls: 0 new, 54 from cassettes");
     expect(r.stdout).toContain("these are not results");
-    expect(readFileSync(join(out, "results.jsonl"), "utf8").trim().split("\n")).toHaveLength(12);
+    expect(readFileSync(join(out, "results.jsonl"), "utf8").trim().split("\n")).toHaveLength(15);
   });
 });
 
@@ -212,9 +219,9 @@ describe("the grounding config's replay (card L9 acceptance)", () => {
   test("replays its committed cassettes offline with zero new calls, as a fresh recording from the script would", async () => {
     const config = readLintConfig(GROUNDING);
     const replay = await runLintConfig(config, { offline: true });
-    expect(replay.calls).toEqual({ new: 0, cached: 51 });
+    expect(replay.calls).toEqual({ new: 0, cached: 54 });
     const recorded = await runLintConfig(config, { cache: memoryCache(), offline: false });
-    expect(recorded.calls).toEqual({ new: 51, cached: 0 });
+    expect(recorded.calls).toEqual({ new: 54, cached: 0 });
     expect(replay.rows).toEqual(recorded.rows);
   });
 
@@ -301,12 +308,12 @@ describe("the grounding config's replay (card L9 acceptance)", () => {
     const out = scratch();
     const r = runScript(["--config", GROUNDING, "--out", out], { ENGRAM_OFFLINE: "1" });
     expect(r.status, r.stderr).toBe(0);
-    expect(r.stdout).toContain("model calls: 0 new, 51 from cassettes");
+    expect(r.stdout).toContain("model calls: 0 new, 54 from cassettes");
   });
 });
 
 describe("the pilot config's count (COUNT=1)", () => {
-  test("counts 17 calls per seed, 51 in all, opening no cassette directory", () => {
+  test("counts 18 calls per seed, 54 in all, opening no cassette directory", () => {
     const pilot = readLintConfig(PILOT);
     const count = countLintConfig(pilot, REPO);
     expect(count).toMatchObject({
@@ -315,11 +322,12 @@ describe("the pilot config's count (COUNT=1)", () => {
       model: "prereg/M1",
       data: "fixtures/faults/model",
       seeds: [1, 2, 3],
-      per_seed: 17,
-      calls: 51,
-      per_lint: { contradiction: 36, "unsupported-claim": 15 },
+      per_seed: 18,
+      calls: 54,
+      per_lint: { contradiction: 39, "unsupported-claim": 15 },
     });
     expect(count.fixtures.map((f) => [f.name, f.units])).toEqual([
+      ["contradiction-update.flag", 1],
       ["contradiction.flag", 6],
       ["contradiction.near-miss", 6],
       ["unsupported-claim.flag", 4],
@@ -343,7 +351,7 @@ describe("the pilot config's count (COUNT=1)", () => {
       ENGRAM_OFFLINE: "1",
     });
     expect(counted.status, counted.stderr).toBe(0);
-    expect(counted.stdout).toContain("calls: 51 = 17 per seed x 3 seeds (1, 2, 3)");
+    expect(counted.stdout).toContain("calls: 54 = 18 per seed x 3 seeds (1, 2, 3)");
     const count = JSON.parse(readFileSync(join(out, "count.json"), "utf8")) as { data: string };
     expect(count.data).toBe("fixtures/faults/model");
     const refused = runScript(["--config", PILOT, "--out", scratch()], { ENGRAM_OFFLINE: "1" });
@@ -434,14 +442,14 @@ describe("the live lint call", () => {
     });
     const cache = memoryCache();
     const live = await runLintConfig(config, { cache, offline: false, live: models });
-    expect(live.calls).toEqual({ new: 51, cached: 0 });
-    expect(asked).toHaveLength(51);
+    expect(live.calls).toEqual({ new: 54, cached: 0 });
+    expect(asked).toHaveLength(54);
     expect(new Set(asked.map((a) => (a.options.samplingParams as { seed: number }).seed))).toEqual(
       new Set([1, 2, 3]),
     );
     const again = await runLintConfig(config, { cache, offline: true });
-    expect(again.calls).toEqual({ new: 0, cached: 51 });
+    expect(again.calls).toEqual({ new: 0, cached: 54 });
     expect(again.rows).toEqual(live.rows);
-    expect(asked).toHaveLength(51);
+    expect(asked).toHaveLength(54);
   });
 });
