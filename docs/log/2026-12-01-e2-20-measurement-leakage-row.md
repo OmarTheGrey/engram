@@ -9,6 +9,7 @@ hypothesis: none
 evidence:
   - research/results/h1-leakage.json
   - research/results/MANIFEST.md
+  - research/configs/leakage.json
   - "uv run python research/scripts/leakage.py --config research/configs/leakage.json --out research/results/h1-leakage.json"
 supersedes: none
 ---
