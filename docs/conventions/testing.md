@@ -24,7 +24,7 @@ CI runs layers 1 to 5 and 7 on every PR, and 6 on main and nightly. Layer 8's `m
 `packages/core/test/property/invariants.test.ts` generates random policies, scopes, grants, items and actors and asserts, for thousands of cases per run:
 
 - `Plane.read(actor, query)` never returns an item whose scope the actor is not in and for which no grant exists.
-- `Plane.write(actor, item)` never lands an item in a scope whose policy forbids its class or its source.
+- `Plane.write(actor, item)` never lands an item in a scope whose policy forbids its class or its source. Under a policy with the content guards on (card E2.16, ADR 0039), it never lands a write the guards deny, nor lands active one they hold, judged by the oracle's own reading of the stage (`guardOutcome`: an AWS access key id or a Luhn-valid card number in the content or the provenance ref, and `max_content_bytes`), in a test of its own so invariant 2's draws stay as they were.
 - Every denied read or write produced exactly one event with a reason and a policy id.
 - Replaying the events produced by any sequence of writes yields the same store state and the same read results.
 - After any write sequence no scope holds more active items of a class, not past their ttl, than its recency or utility budget; each write's and each sweep's retirements are exactly the oracle's (a manual rule asks once per overage state); every retire or evict event carries a reason and a policy id, and replay reproduces them (card E2.4, ADR 0025).
