@@ -54,17 +54,18 @@ export function redactSecrets(text: string, options: { longTokens?: boolean } = 
 
 /**
  * Whether a name (an environment variable's, an argument's) says it holds a
- * secret: the table's first rule reads it, a hyphen counts as an underscore,
- * and `pass`, `passphrase`, `pw` or `cookie` as a word of the name
- * (`pass`, `db_pass`, `dbPass`, `gpg_passphrase`, `pw`, `Cookie`) counts
- * too, as the flag rule counts `--pass`. Only the recorder's scrub reads it;
- * the attempt never does.
+ * secret: the table's first rule reads it, by the name's words, not its
+ * substrings (card E2.16: `max_tokens`, `keyword` and `MONKEY` are not a
+ * secret's), a hyphen counts as an underscore, and `pass`, `passphrase`,
+ * `pw` or `cookie` as a word of the name (`pass`, `db_pass`, `dbPass`,
+ * `gpg_passphrase`, `pw`, `Cookie`) counts too, as the flag rule counts
+ * `--pass`. Only the recorder's scrub reads it; the attempt never does.
  */
 const SECRET_WORDS = new Set(["pass", "passphrase", "pw", "cookie"]);
 
 export function isSecretName(name: string): boolean {
   const snake = name.replaceAll("-", "_");
-  if (new RegExp(`^${SECRET_NAME}$`, "i").test(snake)) return true;
+  if (new RegExp(`^${SECRET_NAME}$`).test(snake)) return true;
   const words = snake
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
     .toLowerCase()

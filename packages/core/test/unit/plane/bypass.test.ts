@@ -170,8 +170,8 @@ describe("redactSecrets and isSecretName: the table on its own (card D1)", () =>
       "author",
       "turnkey",
       "tokens",
-      "keys",
-      "passwords_seen",
+      "prompt_tokens",
+      "input_tokens",
       "tokenizer",
       "pwdx",
     ];
@@ -200,6 +200,9 @@ describe("redactSecrets and isSecretName: the table on its own (card D1)", () =>
       "GOOGLE_APPLICATION_CREDENTIALS",
       "credential",
       "x_api_key",
+      "keys",
+      "aws_secrets",
+      "passwords",
     ];
     expect(secret.filter((n) => !isSecretName(n))).toEqual([]);
     expect(bypassAttempt("max_tokens=100 keyword=x MONKEY=y AUTHOR=jane mem0 list")).toBe(

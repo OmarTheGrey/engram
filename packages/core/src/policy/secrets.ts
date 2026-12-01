@@ -673,16 +673,71 @@ const GITLEAKS: GuardRule[] = GITLEAKS_RULES.map((r) => {
  * the order it applies them; its output for every existing test and fixture
  * is unchanged by the move into this table (card E2.9).
  */
-/** A name that says it holds a secret; the redactor's first entry reads it, and so does plane/bypass.ts's isSecretName. */
-export const SECRET_NAME =
-  "[A-Za-z0-9_]*(?:KEY|TOKEN|SECRET|PASSWORD|PASSWD|PWD|AUTH|CREDENTIALS?)[A-Za-z0-9_]*";
+// The name rule (card E2.16). Before it, a name holding KEY, TOKEN, AUTH and
+// the like anywhere, in any case, was a secret's, so `max_tokens=100`,
+// `keyword=x`, `MONKEY=y` and `AUTHOR=z` lost their values in a bypass
+// reason, and the recorder's scrub (distill/scrub.ts, through isSecretName)
+// took them as secret argument names. Now a name is a secret's when one of
+// its words is: a word starts at the name's start, after `_` or a digit, at
+// a change from lower to upper case, or where an upper-case run gives way to
+// a capitalised word (`APIKey`), and ends at the name's end, before `_` or a
+// digit, or where the next word starts. Case counts, so a word is written
+// upper case, lower case or capitalised (`KEY`, `key`, `Key`), never mixed.
+// A word that ends in TOKEN, SECRET, PASSWORD or PASSWD is one too
+// (`AUTHTOKEN`, `PGPASSWORD`, `clientsecret`), and so is KEY after one of
+// the qualifiers the scrub reads (`APIKEY`, `accesskey`). The plurals KEYS,
+// SECRETS, PASSWORDS and CREDENTIALS are words too (a list of them is still
+// secret), but TOKENS is not: here it names a count (`max_tokens`,
+// `prompt_tokens`, `input_tokens`).
+
+/** Words that make a name a secret's. */
+const NAME_WORDS = [
+  "key",
+  "keys",
+  "token",
+  "secret",
+  "secrets",
+  "password",
+  "passwords",
+  "passwd",
+  "pwd",
+  "auth",
+  "credential",
+  "credentials",
+] as const;
+/** Words that make a name a secret's at the end of a longer word too. */
+const NAME_SUFFIXES = ["token", "secret", "password", "passwd"] as const;
+/** What makes `key` a secret's inside one word (`apikey`), as the scrub's KEY_QUALIFIERS do between words. */
+const KEY_QUALIFIERS = ["api", "access", "secret", "private", "signing", "auth"] as const;
+
+/** A word in upper case, lower case or capitalised. */
+const cased = (word: string) =>
+  [word.toUpperCase(), word, word[0]?.toUpperCase() + word.slice(1)].join("|");
+/** A word starts here: not after a letter, or at a case change into it. */
+const WORD_START = "(?:(?<![A-Za-z])|(?<=[a-z0-9])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]))";
+/** A word ends here: before no letter, or where the next word starts. */
+const WORD_END = "(?:(?![A-Za-z])|(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z]))";
+const SECRET_WORD = [
+  `${WORD_START}(?:${NAME_WORDS.map(cased).join("|")})`,
+  `(?:${NAME_SUFFIXES.map(cased).join("|")})`,
+  `${WORD_START}(?:${KEY_QUALIFIERS.map(cased).join("|")})(?:KEY|key)`,
+]
+  .map((w) => `${w}${WORD_END}`)
+  .join("|");
+
+/**
+ * A name that says it holds a secret, by its words (card E2.16); the
+ * redactor's first entry reads it, and so does plane/bypass.ts's
+ * isSecretName. Matched without the `i` flag: case marks the words.
+ */
+export const SECRET_NAME = `[A-Za-z0-9_]*(?:${SECRET_WORD})[A-Za-z0-9_]*`;
 const VALUE = `(?:'[^']*'|"[^"]*"|\\S+)`;
 const REDACTED = "<redacted>";
 const BYPASS: TableEntry[] = [
   // NAME=value where the name says it holds a secret.
   {
     kind: "secret/named-assignment",
-    pattern: new RegExp(`(\\b${SECRET_NAME}=)${VALUE}`, "gi"),
+    pattern: new RegExp(`(\\b${SECRET_NAME}=)${VALUE}`, "g"),
     redact: `$1${REDACTED}`,
   },
   // --api-key value, --token=value, --password value.

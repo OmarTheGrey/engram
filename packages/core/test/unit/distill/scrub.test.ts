@@ -183,7 +183,9 @@ describe("scrubEpisode: the review fix pass (findings D1-2, D1-3)", () => {
       steps: [
         fn({
           arguments: {
-            tokens: ["shorttok1"],
+            // `keys`, not `tokens`: since card E2.16 the name rule reads words,
+            // and `tokens` names a count (`max_tokens`, `prompt_tokens`).
+            keys: ["shorttok1"],
             auth: { basic: "dXNlcjpwYXNz" },
             pass: "hunter2",
             api_key: null,
@@ -195,7 +197,7 @@ describe("scrubEpisode: the review fix pass (findings D1-2, D1-3)", () => {
     const out = scrubEpisode(e);
     expect(out.episode.steps[0]).toMatchObject({
       arguments: {
-        tokens: REDACTED_SECRET,
+        keys: REDACTED_SECRET,
         auth: REDACTED_SECRET,
         pass: REDACTED_SECRET,
         api_key: null,
