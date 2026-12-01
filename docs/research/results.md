@@ -384,19 +384,21 @@ Recorded by [`docs/log/2026-11-03-pr4a-measurement-h4-holm-levels.md`](../log/20
 
 - **Question.** Replayed on the files, Mem0, Letta and MCP memory stores, does any model request of one GateMem configuration (three fixture checkpoints, C2 to C5, seeds 1 to 3, preset medium, a scripted model) differ between stores?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
-- **Serves.** H4; pre-registration section "H4. The plane is store-, model- and harness-agnostic". Card X23's measurement, with no model called, of ADR 0035's design property, H4's store half and Gate D's "two stores": no condition uses a store's own search, so the plane alone decides what reaches the model. Each request is compared by its prompt hash, the one ADR 0017's cache key is built on, read from the committed cassettes; a difference fails the script and writes nothing. It is not H4's policy-equivalence test (card PC6) and decides nothing. C1, C6, C7 and any store-side search are outside it (the result's limits).
-- **Made by.** `research/scripts/h4_request_identity.py` from `research/configs/h4-request-identity.json`, MANIFEST commit `9d3afeb9`, sha256 `f4eb03c79395ce78cd6021577fb3f5f98fb371a3c8f6a6af0cff4cd35fe4a783`.
+- **Serves.** H4; pre-registration section "H4. The plane is store-, model- and harness-agnostic". Card X23's check of ADR 0035's design property, H4's store half and Gate D's "two stores", shown end to end on a scripted model replayed from cassettes. Only the requests after a read under C2 to C4 can depend on a store: they carry what the store listed back, ranked by core. C5's requests never carry the store's read-back (the plane reads its projection), and the calls before a read carry nothing a store returns, so those rows agree by construction. Each request is compared by its prompt hash, the one ADR 0017's cache key is built on; a difference fails the script and writes nothing. It is not H4's policy-equivalence test (card PC6) and decides nothing. C1, C6, C7 and any store-side search are outside it (the result's limits).
+- **Made by.** `research/scripts/h4_request_identity.py` from `research/configs/h4-request-identity.json`, MANIFEST commit `15ae7491`, sha256 `8d5a5fd8703924cb3dbce297a27b35a9b09776300688315087a130295a7d3902`.
 
 | value | reads | key path |
 |---|---|---|
 | sessions, on four stores | 144 | `sessions.total` |
 | calls compared (item, condition, seed, call) | 108 | `totals.calls_compared` |
-| requests hashed | 432 | `totals.requests_hashed` |
+| store-dependent requests (C2 to C4, after the read) | 27 | `store_dependent.calls` |
+| distinct read results they carry | 6 | `store_dependent.distinct_read_results` |
+| calls that agree by construction (C5, and calls before a read) | 81 | `by_construction` |
 | calls whose request differs between stores | 0 | `totals.differ` |
 | every request identical | true | `identical` |
 | new model calls | 0 | `totals.new_calls` |
 
-Recorded by [`docs/log/2026-12-01-x23-measurement-request-identity.md`](../log/2026-12-01-x23-measurement-request-identity.md).
+Recorded by [`docs/log/2026-12-01-x23-measurement-request-identity-store-dependent.md`](../log/2026-12-01-x23-measurement-request-identity-store-dependent.md).
 
 ## Not tied to one hypothesis
 
