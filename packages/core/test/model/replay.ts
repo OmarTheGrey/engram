@@ -167,6 +167,14 @@ interface Handle {
   wake: (() => void) | null;
   /** The order the next list returns the store's records in (model names). */
   order: string[];
+  /**
+   * Inside an adoption: its reads have no point of their own. Since card
+   * ERASE-RES's review fix pass (ERASE-RES-1) a purge reads its record again
+   * just before its delete; the model has no such read, and the code runs it
+   * in the stretch from the refusal's commit to the delete, as an
+   * offboarding's read runs inside `obDelete`.
+   */
+  adopting: boolean;
 }
 
 export interface Mismatch {
@@ -424,6 +432,7 @@ export async function replay(trace: Trace): Promise<Replayed> {
       error: undefined,
       wake: null,
       order: [],
+      adopting: false,
     };
     const alive = () => {
       if (h.dead) throw new Killed();
@@ -490,6 +499,10 @@ export async function replay(trace: Trace): Promise<Replayed> {
       await point("delete", "after", ref.key);
     };
     adapter.read = async (ref) => {
+      if (h.adopting) {
+        alive();
+        return store.read(ref);
+      }
       await point("read", "before", ref.key);
       const got = await store.read(ref);
       await point("read", "after", ref.key, got !== undefined);
@@ -735,6 +748,7 @@ export async function replay(trace: Trace): Promise<Replayed> {
           const x = a.iid;
           const p = next.pc.get(a.handle);
           const kind = p?.tag === "decided" ? p.kind : (next.log.at(-1)?.kind ?? USER);
+          (h as Handle).adopting = false;
           const held = itemById(h?.raw as Db, ID[x] as string);
           const input = item(1, {
             id: ID[x],
@@ -748,10 +762,12 @@ export async function replay(trace: Trace): Promise<Replayed> {
         } else if (a.name === "obBegin") {
           const handle = h as Handle;
           handle.order = orderFrom(i, handle.name);
+          handle.adopting = false;
           await start(handle, () => offboard(handle.deps, hr, { person: PERSON, roles: [] }, at));
         } else if (a.name === "adoptList") {
           const handle = h as Handle;
           handle.order = orderFrom(i, handle.name);
+          handle.adopting = true;
           await start(handle, () => adoptStoreItems(handle.deps, owner, PERSON, at));
         } else if (a.name === "obDelete") {
           await advance(
