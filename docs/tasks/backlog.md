@@ -400,6 +400,14 @@ What card ADRC found where an ADR and the code, or an ADR and a later document, 
 | An operator key provider on the surfaces | no surface (the CLI, serve, mcp, the pi package) supplies a key provider, so a shred policy fails closed at `createPlane`; a provider from a key file or a passphrase, and a rotate command over `rewrapDataKeys`; with it, each surface wraps its store in its sealing wrapper under shred (files since card E9.13, Mem0 and Letta since card ERASE-RES) | `docs/log/2026-12-01-e9-13-finding-surfaces.md`, `docs/log/2026-12-01-erase-res-finding-no-surface-wraps.md` |
 | Model-lint evidence about person-scope sources | a model lint of a team scope may quote a person-scope source's content in evidence that is not sealed | `docs/log/2026-12-01-e9-13-finding-model-lint-evidence.md` |
 
+## Follow-ups of card ERASE-RES (erased content in a store, 2026-12-02)
+
+| item | what is left | where it is recorded |
+|---|---|---|
+| A conditional delete in the adapter contract | adoption's purge rereads a record just before deleting it, but a store deletes nothing conditionally: an edit made between the re-read and the delete is deleted with no event, and an edit another handle adopts after the write-back's check is lost from the store and retracted by the next adoption; a delete-if-unchanged in the contract (and the conformance suite) would close the window | `docs/log/2026-12-02-erase-res-decision-put-back-window.md`; ADR 0010, fix-pass bullet of 2026-12-02 |
+| The purge's re-read in the Quint model | `specs/commit.qnt` has no read before an adoption's purge delete, so the trace replay runs the code's re-read inside the purge's step and the model still deletes an edit made after the check; modelling it would let the traces show the window that remains | `docs/log/2026-12-02-erase-res-failure-trace-replay-read.md`; `packages/core/test/model/replay.ts` |
+| The receipt's limit for a sealed store's own history | card E9.14's receipt says a store's own history keeps the erased records; for a sealing store under shred they are there only sealed under the shredded key, and its verifier answers unchecked rather than valid | `docs/log/2026-12-02-erase-res-finding-receipt-history-line.md` |
+
 ## Follow-ups of card E9.14 (the signed erasure receipt, 2026-12-01)
 
 | item | what is left | where it is recorded |

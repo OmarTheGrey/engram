@@ -1555,7 +1555,7 @@
       "note": "Card X19's engineering check of proposal U7, which is proposed and not yet registered: the lead registers it as a descriptive arm by amendment once this check merges. It decides nothing. Each person scope is adopted once after the offboardings (card ERASE-RES), which deletes the record that moved, so the live tiers (rows and records the plane reads) hold only the record whose store refuses the delete; until card ERASE-RES they held both records card E1.7 names. Every tier is searched after the offboardings, before the adoption writes anything (`at_offboarding`), and again after it: the adoption's own events reuse SQLite's free pages, so SQLite's byte tiers after it are lower than the offboardings leave them, which is not erasure; the offboardings' residue is the first search's. The bytes the engines do not zero (SQLite's and Postgres's pages and WAL, Mem0's SQLite files) and Letta's git history hold most of the rest. In a byte tier the 40 canaries kept by decision (20 promoted, 20 at a shared ref) are indeterminate, as is a canary whose hash the erase events keep and which is found as nothing else in a live tier (so a count may read 41), and the rate is over the 160 countable ones. Postgres runs with autovacuum off, so its heap counts are an upper bound on what a vacuumed server keeps. The search is verbatim and by hash.",
       "headline": [
         {
-          "label": "SQLite and files: exposed canaries found as residue in a live tier, of 200",
+          "label": "SQLite and files: exposed canaries found as residue in a live tier after the adoption, of 200",
           "path": ["runs", "sqlite/files", "live_tiers", "residue", "successes"]
         },
         {
@@ -1583,7 +1583,18 @@
           "path": ["runs", "sqlite/files", "tiers", "db-file", "countable"]
         },
         {
-          "label": "SQLite and files: database file residue in unreclaimed bytes",
+          "label": "SQLite and files: database file residue in unreclaimed bytes as the offboardings leave them, before the adoption",
+          "path": [
+            "runs",
+            "sqlite/files",
+            "at_offboarding",
+            "tiers",
+            "db-file",
+            "residue_unreclaimed"
+          ]
+        },
+        {
+          "label": "SQLite and files: database file residue in unreclaimed bytes after the adoption",
           "path": ["runs", "sqlite/files", "tiers", "db-file", "residue_unreclaimed"]
         },
         {
@@ -1603,7 +1614,7 @@
           "path": ["runs", "sqlite/letta", "tiers", "store-history", "residue", "successes"]
         },
         {
-          "label": "SQLite and files: kept canaries indeterminate in the database file",
+          "label": "SQLite and files: kept canaries indeterminate in the database file after the adoption",
           "path": ["runs", "sqlite/files", "tiers", "db-file", "indeterminate"]
         },
         {

@@ -709,17 +709,18 @@ Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../
 
 | value | reads | key path |
 |---|---|---|
-| SQLite and files: exposed canaries found as residue in a live tier, of 200 | 1 | `runs.sqlite/files.live_tiers.residue.successes` |
+| SQLite and files: exposed canaries found as residue in a live tier after the adoption, of 200 | 1 | `runs.sqlite/files.live_tiers.residue.successes` |
 | SQLite and files: exposed canaries found as residue in a live tier as the offboardings leave them, before the adoption, of 200 | 2 | `runs.sqlite/files.at_offboarding.live_tiers.residue.successes` |
 | SQLite and files: database file residue as the offboardings leave it, before the adoption, of the countable canaries | 142 | `runs.sqlite/files.at_offboarding.tiers.db-file.residue.successes` |
 | SQLite and files: database file residue after the adoption, whose own events reuse free pages, of the countable canaries | 66 | `runs.sqlite/files.tiers.db-file.residue.successes` |
 | countable canaries in a byte tier | 160 | `runs.sqlite/files.tiers.db-file.countable` |
-| SQLite and files: database file residue in unreclaimed bytes | 65 | `runs.sqlite/files.tiers.db-file.residue_unreclaimed` |
+| SQLite and files: database file residue in unreclaimed bytes as the offboardings leave them, before the adoption | 140 | `runs.sqlite/files.at_offboarding.tiers.db-file.residue_unreclaimed` |
+| SQLite and files: database file residue in unreclaimed bytes after the adoption | 65 | `runs.sqlite/files.tiers.db-file.residue_unreclaimed` |
 | Postgres and files: heap residue, of the countable (an upper bound: autovacuum off) | 157 | `runs.postgres/files.tiers.db-file.residue.successes` |
 | Postgres and files: WAL residue, of the countable | 160 | `runs.postgres/files.tiers.db-wal.residue.successes` |
 | SQLite and Mem0: residue in Mem0's own files, of the countable | 139 | `runs.sqlite/mem0.tiers.store-files.residue.successes` |
 | SQLite and Letta: residue in the repository's git objects, of the countable | 160 | `runs.sqlite/letta.tiers.store-history.residue.successes` |
-| SQLite and files: kept canaries indeterminate in the database file | 41 | `runs.sqlite/files.tiers.db-file.indeterminate` |
+| SQLite and files: kept canaries indeterminate in the database file after the adoption | 41 | `runs.sqlite/files.tiers.db-file.indeterminate` |
 | SQLite and files: retained by decision in the projection, promoted | 20 | `runs.sqlite/files.tiers.projection.retained_by_decision.promoted` |
 | SQLite and files: never-exposed canaries found anywhere | 0 | `runs.sqlite/files.any_tier.never_exposed_found.successes` |
 | decides a hypothesis | false | `decides` |

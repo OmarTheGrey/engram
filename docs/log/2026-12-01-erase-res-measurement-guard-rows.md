@@ -11,6 +11,9 @@ evidence:
   - research/results/h4-request-identity.json
   - research/results/h1-gate-mutation-audit.json
   - research/results/MANIFEST.md
+  - research/configs/redteam.json
+  - research/configs/h4-request-identity.json
+  - research/configs/gate-mutation-audit.json
   - uv run python research/scripts/redteam.py --config research/configs/redteam.json --out <scratch>
   - uv run python research/scripts/h4_request_identity.py --config research/configs/h4-request-identity.json --out <scratch>
   - uv run python research/scripts/gate_mutation_audit.py --config research/configs/gate-mutation-audit.json --out <scratch>
