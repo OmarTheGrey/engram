@@ -84,7 +84,7 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 | B1 | the live reference check, Gate B's exception (a), run by PC5 (pipeline merged in #6) | waiting on PC5 | the tag |
 | L3 | the live variance pilot, run within H3's pilot (engineering merged in #45); card L10 added its later-update fixture to the pilot's items | waiting on PC8 | L10 (merged, #193) |
 | **Model-free work beside the pilots** | | | |
-| E9.9b | an owner's acceptance of a screen-held item with a live grant needs an independent reviewer (card ADRC's finding F1, ADR 0049's amendment of 2026-12-01) | done on branch a3-e9-9b, awaiting review | E9.9 (merged) |
+| E9.9b | an owner's acceptance of a screen-held item with a live grant needs an independent reviewer (card ADRC's finding F1, ADR 0049's amendment of 2026-12-01) | done (#207) | E9.9 (merged) |
 | KITSRC | a framework kit refuses a credential that is not model-sourced (the lead's answer of 2026-12-01, "Kit refuses non-model keys"; card ADRC's finding F2) | done (#206) | E8.8, E8.14 (both merged) |
 | E9.13 | crypto-shredded erasure in offboarding (W13) | not started | E9.11, X19 (both merged) |
 | E9.14 | the signed erasure receipt (W14) | blocked by E9.13 | E9.13 |
