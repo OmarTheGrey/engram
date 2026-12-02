@@ -23,7 +23,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { openSqlite } from "@engram/core";
+import { loadPreset, openSqlite } from "@engram/core";
 import { describe, expect, it } from "vitest";
 import { afterErasure, placeReceipt } from "../src/erase.ts";
 import { cli, fixtureCopy, NOW, readArgs, tempDir } from "./helpers.ts";
@@ -469,5 +469,77 @@ describe("engram erase --receipt and engram verify-receipt", () => {
       "seq",
     ]);
     expect(e.out).not.toContain("4417");
+  });
+});
+
+// Card OKP (finding E9.14-10, its backlog row): erase opens its workspace
+// through the shared opener and verify-receipt loads the same key file, both
+// from ENGRAM_OPERATOR_KEY, so under shred the receipt is issued and its
+// subject, keyed under a digest key held wrapped, checks with the key named.
+describe("engram erase and verify-receipt under shred, with the operator key (card OKP)", () => {
+  it("erases with a receipt under shred, and the subject checks only with ENGRAM_OPERATOR_KEY named", async () => {
+    const dir = await tempDir();
+    const root = await tempDir();
+    const keyDir = await tempDir();
+    const db = join(dir, "engram.db");
+    const policy = join(dir, "shred.yaml");
+    writeFileSync(policy, JSON.stringify({ ...loadPreset("medium"), erasure: { mode: "shred" } }));
+    const opKey = join(keyDir, "operator.key");
+    expect((await cli(["operator-key", "create", "--out", opKey])).code).toBe(0);
+    const env = { ENGRAM_OPERATOR_KEY: opKey };
+    const store = ["--root", root, "--owner", "dana", "--db", db, "--policy", policy];
+    const w = await cli(["write", ...store, "--content", SECRET], { env });
+    expect(w.code, w.err).toBe(0);
+    const { priv, pub } = keys(dir, "operator");
+    const receipt = join(dir, "receipt.json");
+    const args = [
+      "erase",
+      "--person",
+      "person:dana",
+      ...store,
+      "--receipt",
+      receipt,
+      "--key",
+      priv,
+    ];
+    // Without the key the shred policy fails closed before anything is erased.
+    const bare = await cli(args);
+    expect(bare.code).toBe(2);
+    expect(bare.err).toContain("ENGRAM_OPERATOR_KEY");
+    expect(existsSync(receipt)).toBe(false);
+    const e = await cli([...args, "--reclaim"], { env });
+    expect(e.code, e.out + e.err).toBe(0);
+    expect(e.out).toMatch(/data key versions shredded: 1/);
+    const check = [
+      "--key",
+      pub,
+      "--policy",
+      policy,
+      "--store",
+      "files",
+      "--root",
+      root,
+      "--owner",
+      "dana",
+    ];
+    const noKey = await verify(receipt, db, ...check, "--json");
+    const withKey = await cli(
+      ["verify-receipt", "--receipt", receipt, "--db", db, ...check, "--json"],
+      { env },
+    );
+    expect(withKey.code, withKey.out + withKey.err).not.toBe(1);
+    const subject = (r: { out: string }) =>
+      (JSON.parse(r.out) as { checks: { name: string; status: string }[] }).checks.find(
+        (c) => c.name === "subject",
+      );
+    expect(subject(withKey)?.status).toBe("ok");
+    expect(subject(noKey)?.status).not.toBe("ok");
+    // The store is reread in its sealing wrapper, as the opener wrote it.
+    const targets = (r: { out: string }) =>
+      (JSON.parse(r.out) as { checks: { name: string; status: string }[] }).checks.find(
+        (c) => c.name === "targets",
+      );
+    expect(targets(withKey)?.status).toBe("ok");
+    expect(JSON.parse(withKey.out).verdict, withKey.out).not.toBe("invalid");
   });
 });

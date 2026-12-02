@@ -187,6 +187,85 @@ function wrapChecked(
   return wrapped;
 }
 
+type Reader = Pick<Db, "dialect" | "prepare">;
+
+function hasTable(db: Reader, table: string): boolean {
+  const sql =
+    db.dialect === "postgres"
+      ? "SELECT count(*)::int AS n FROM pg_tables WHERE schemaname = current_schema() AND tablename = ?"
+      : "SELECT count(*) AS n FROM sqlite_master WHERE type = 'table' AND name = ?";
+  return Number(db.prepare(sql).get(table)?.n) > 0;
+}
+
+/**
+ * The ids of the operator keys the log's live wrapped keys are under, data
+ * keys and digest keys (digest-key.ts) alike, sorted; by SELECT queries
+ * only. A log written through one provider and rotated (rotate.ts) names
+ * one, a log with no wrapped key none.
+ */
+export function liveOperatorKeys(db: Reader): string[] {
+  const keks = new Set<string>();
+  for (const table of ["data_keys", "digest_keys"])
+    if (hasTable(db, table))
+      for (const r of db
+        .prepare(`SELECT DISTINCT kek FROM ${table} WHERE wrapped IS NOT NULL`)
+        .all())
+        keks.add(String(r.kek));
+  return [...keks].sort();
+}
+
+/** The rule id of a rotation's event (rotate.ts): the log's durable record of a retired operator key. */
+export const ROTATE_OPERATOR_ID = "engram/keys/rotate-operator";
+
+const RETIRED = /^operator key (\S+) retired:/;
+
+/**
+ * The operator keys allowed rotation events of this log retired, each with
+ * the id of the event that retired it, oldest first; by SELECT queries only
+ * (review finding OKP-1). A rotation of a log holding no live wrapped key
+ * leaves no wrapped row under either key, so the event is what remembers
+ * the key it retired.
+ */
+export function retiredOperatorKeys(db: Reader): { kek: string; event: string }[] {
+  const out: { kek: string; event: string }[] = [];
+  for (const r of db
+    .prepare(
+      "SELECT id, body FROM events WHERE op = 'retire' AND decision = 'allow' AND item_id IS NULL AND scope_from IS NULL AND scope_to IS NULL ORDER BY seq",
+    )
+    .all()) {
+    const body = (typeof r.body === "string" ? JSON.parse(r.body) : r.body) as {
+      policy_id?: unknown;
+      reason?: unknown;
+    };
+    if (body?.policy_id !== ROTATE_OPERATOR_ID || typeof body.reason !== "string") continue;
+    const m = RETIRED.exec(body.reason);
+    if (m?.[1] !== undefined) out.push({ kek: m[1], event: String(r.id) });
+  }
+  return out;
+}
+
+/**
+ * Refuses to wrap a new key under operator key `kek` when the log's live keys
+ * are under another, or when a rotation of this log retired `kek` (card OKP
+ * and its review's finding OKP-1): after a rotation, a surface still holding
+ * the old operator key would otherwise add a key the old key opens, which the
+ * rotation promised it no longer does, even when the rotation found no live
+ * key to rewrap. Run inside the transaction that inserts, so a rotation
+ * between the check and the insert cannot pass.
+ */
+export function checkLiveOperatorKey(db: Reader, kek: string): void {
+  const other = liveOperatorKeys(db).filter((k) => k !== kek);
+  if (other.length > 0)
+    throw new DataKeyError(
+      `the log's keys are wrapped under operator key ${other.join(", ")}, not ${kek}: the operator key was rotated; open the log with the current one`,
+    );
+  const retired = retiredOperatorKeys(db).find((r) => r.kek === kek);
+  if (retired !== undefined)
+    throw new DataKeyError(
+      `operator key ${kek} was retired by the rotation recorded as event ${retired.event}: the log's keys are no longer wrapped under it; open the log with the key it was rotated to`,
+    );
+}
+
 /** What the table says of `scope`'s latest key; never key bytes. */
 export function dataKeyState(db: Db, scope: string): DataKeyState {
   const row = latest(db, scope);
@@ -257,6 +336,7 @@ export function ensureDataKey(db: Db, provider: KeyProvider, scope: string, at: 
   return db.transaction(() => {
     const row = latest(db, scope);
     if (row) return opened(provider, scope, row);
+    checkLiveOperatorKey(db, provider.kek);
     const key = checkKey(provider.newDataKey(), "a provider's new data key");
     const version = 1;
     const wrapped = wrapChecked(provider, key, scope, version);

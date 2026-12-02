@@ -32,8 +32,13 @@ export default async function engram(pi: ExtensionAPI): Promise<void> {
     configDir: CONFIG_DIR_NAME,
     agentDir: getAgentDir(),
   });
+  const { db } = workspace.open();
   await createEngramExtension({
-    db: workspace.open().db,
+    db,
+    // Card OKP: the operator key the opener loaded (ENGRAM_OPERATOR_KEY),
+    // under shred or for a log holding a wrapped key; the same provider, so
+    // the handle the opener sealed with accepts the extension's plane.
+    ...(workspace.keyProvider() ? { keyProvider: workspace.keyProvider() } : {}),
     adapter: workspace.store.adapter,
     policy: workspace.policy,
     actor: config.actor,

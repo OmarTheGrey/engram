@@ -30,7 +30,7 @@
 // span, report or doctor line holds it.
 import { createHash } from "node:crypto";
 import type { Db } from "../db/db.ts";
-import type { KeyProvider } from "./keys.ts";
+import { checkLiveOperatorKey, type KeyProvider } from "./keys.ts";
 
 /** The bytes of a key the opener draws: 256 bits. */
 export const DIGEST_KEY_BYTES = 32;
@@ -146,10 +146,17 @@ function insert(db: Db, pos: number, source: DigestKeySource): void {
     db.prepare(
       "INSERT INTO digest_keys (pos, id, key, kek, alg, wrapped) VALUES (?, ?, ?, NULL, NULL, NULL)",
     ).run(pos, id, hex(key));
-  else
+  else {
+    // Card OKP: never a key under an operator key the log's keys were rotated away from.
+    try {
+      checkLiveOperatorKey(db, p.kek);
+    } catch (e) {
+      throw new DigestKeyError((e as Error).message);
+    }
     db.prepare(
       "INSERT INTO digest_keys (pos, id, key, kek, alg, wrapped) VALUES (?, ?, NULL, ?, ?, ?)",
     ).run(pos, id, p.kek, p.alg, hex(p.wrap(key, digestKeyAad(id))));
+  }
 }
 
 function requireTable(db: Db): void {

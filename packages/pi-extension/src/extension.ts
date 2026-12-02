@@ -65,6 +65,7 @@ import {
   createPlane,
   type Db,
   type DigestKeyring,
+  type KeyProvider,
   keepChain,
   keepsChain,
   loadPreset,
@@ -136,6 +137,14 @@ export interface EngramExtensionOptions {
   recall?: boolean;
   /** Wraps the Plane the extension builds; for tests, a fake around the real Plane. */
   wrapPlane?: (plane: Plane) => Plane;
+  /**
+   * The operator key provider (card OKP, ADR 0051) the pi package's opener
+   * loaded: required by a policy with erasure.mode shred, which seals the
+   * person scope's content; under another mode it opens what an earlier
+   * shred sealed, and the log's digest key when that is held wrapped. Unset,
+   * nothing is sealed or opened, as before.
+   */
+  keyProvider?: KeyProvider;
 }
 
 /** What a memory_write result carries in its details. */
@@ -255,9 +264,10 @@ export function createEngramExtension(options: EngramExtensionOptions): Extensio
     policy: options.policy,
     newId,
     get digest() {
-      digest ??= readDigestKeyring(db);
+      digest ??= readDigestKeyring(db, options.keyProvider);
       return digest;
     },
+    ...(options.keyProvider ? { keyProvider: options.keyProvider } : {}),
   });
   const plane = options.wrapPlane ? options.wrapPlane(built) : built;
 

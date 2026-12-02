@@ -198,6 +198,7 @@ describe("engram doctor on this checkout", () => {
     expect(report.checks.map((c) => c.name)).toEqual([
       "log",
       "digest key",
+      "operator key",
       "policy",
       "store",
       "adapter files",

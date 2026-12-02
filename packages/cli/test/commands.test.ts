@@ -37,6 +37,7 @@ commands:
   hook codex        a Codex PreToolUse hook that blocks store bypasses
   hook install <harness>  merge the hook into claude-code's or codex's settings, idempotently, with a backup
   key               create, list or revoke the local API keys a server accepts
+  operator-key      create the operator key that wraps a log's data keys, or rotate it
   doctor            check the log, policy, store, adapters, provider keys, pins and Node
   discover          count harness memory files outside every store root, never their content
   log verify        verify the event log's hash chain: the first broken link, or OK or UNSIGNED
@@ -379,7 +380,7 @@ verify-receipt options (card E9.14; on this machine only; never --server):
   3 unchecked: no check failed, but one could not run or found what the receipt names
   as left (a record in a store, a store's own history, a wrapped key or slack in the log's
   bytes); what no check reaches (backups, a store's own files) is listed as the receipt
-  states it. No key provider yet: a digest key held wrapped leaves the subject unchecked
+  states it. A digest key held wrapped opens with $ENGRAM_OPERATOR_KEY; without it, unchecked
 
 hook codex options (card E8.17): as hook claude-code's, read the way Codex sends them:
   Bash checked as POSIX and PowerShell, apply_patch by its file headers; --root and a
@@ -401,6 +402,21 @@ key options:
                               a key for that actor, printed once; the file holds its hash
   list --keys <file>          every key, masked, with its actor, expiry and status
   revoke <id> --keys <file>   a key never accepted again
+
+operator-key options (ADR 0051; every surface finds the key by $ENGRAM_OPERATOR_KEY):
+  create --out <file>         a new operator key file, never overwriting one; refused in the
+                              log's folder (--db, default as above) or inside a repository;
+                              on Windows its access list is not checked: keep it where only you read
+  rotate --out <file>         every data key and digest key of the log (--db) rewrapped under
+                              a new key written to <file>, in one transaction, recorded as an
+                              event (--as, default operator); the current key is
+                              --operator-key <file>, else $ENGRAM_OPERATOR_KEY
+  rotate --to <file>          the same, to an existing key file: the variable names one key for
+                              every log on the machine, so rotate each log under the old key to it
+  after a rotation the old key opens nothing in the log; copies taken before it (backups,
+  free pages, the write-ahead log, dead tuples) open only with the old key, until every
+  copy of it is destroyed, which is the operator's once every log under it is rotated;
+  take a fresh backup
 
 doctor options:
   --db <path|url>             the event log to check (default as above); doctor never creates one

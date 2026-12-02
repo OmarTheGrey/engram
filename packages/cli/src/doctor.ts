@@ -48,8 +48,18 @@ import {
   migrate,
   openSqlite,
   type PlaneDeps,
+  shredding,
 } from "@engram/core";
-import { bindRefusal, hasCredentialFlags, inspectDigestKey, openCredentials } from "@engram/server";
+import {
+  bindRefusal,
+  hasCredentialFlags,
+  inspectDigestKey,
+  inspectOperatorKeys,
+  loadOperatorKey,
+  OPERATOR_KEY_ENV,
+  openCredentials,
+  operatorKeyPath,
+} from "@engram/server";
 import { parse } from "./commands.ts";
 import {
   type DiscoverInput,
@@ -142,6 +152,62 @@ export function checkDigestKey(target: DbTarget): CheckResult {
     "ok",
     `keyed: key ${report.id}${report.wrapped ? ", wrapped under the key provider" : ", held in the log unwrapped"}${report.keys > 1 ? ` (${report.keys} keys)` : ""}; ${plural(report.keyedNotes, "keyed note")}; ${plain}`,
   ];
+}
+
+/**
+ * The operator key (card OKP, ADR 0051): whether a key file is named
+ * (ENGRAM_OPERATOR_KEY), the key's id when it loads, and whether the log's
+ * wrapped keys are under it. Fails when the policy shreds or the log holds
+ * wrapped keys and none is named, when the named file cannot be used, and
+ * when the log's keys are under another key. Reads the log by SELECT
+ * queries only. Never the key.
+ */
+export function checkOperatorKey(
+  target: DbTarget,
+  shreds: boolean,
+  env: Readonly<Record<string, string | undefined>>,
+  cwd: string,
+  platform: NodeJS.Platform = process.platform,
+): CheckResult {
+  const report = inspectOperatorKeys(target);
+  const keks = report?.keks ?? [];
+  const path = operatorKeyPath(undefined, env, cwd);
+  const held =
+    report === undefined
+      ? "no log yet"
+      : `the log holds ${plural(report.liveDataKeys, "live data key")}, ${plural(report.shreddedDataKeys, "shredded one")}, ${plural(report.wrappedDigestKeys, "wrapped digest key")}`;
+  if (path === undefined) {
+    if (keks.length > 0)
+      return [
+        "fail",
+        `none configured, and ${held} under operator key ${keks.join(", ")}: name its file with ${OPERATOR_KEY_ENV}`,
+      ];
+    if (shreds)
+      return [
+        "fail",
+        `none configured, and the policy sets erasure.mode shred, which needs one: engram operator-key create, then ${OPERATOR_KEY_ENV}`,
+      ];
+    return [
+      "ok",
+      `none configured (${OPERATOR_KEY_ENV} unset); needed only under erasure.mode shred`,
+    ];
+  }
+  const key = loadOperatorKey(
+    path,
+    target.backend === "sqlite" && target.path !== MEMORY_DB ? { logPath: target.path } : {},
+  );
+  const other = keks.filter((k) => k !== key.kek);
+  if (other.length > 0)
+    return [
+      "fail",
+      `${path} holds operator key ${key.kek}, but ${held} under operator key ${other.join(", ")}: the key was rotated, or this is another log's`,
+    ];
+  // Review finding OKP-5: on Windows only the folder's access list guards the file.
+  const acl =
+    platform === "win32"
+      ? "; on Windows the file's access list is not checked: keep it in a folder only you can read"
+      : "";
+  return ["ok", `${path}: operator key ${key.kek} (${key.alg}); ${held}${acl}`];
 }
 
 /** Runs `fn` on a Plane over `adapter` with a fresh in-memory log and the medium preset. */
@@ -755,6 +821,15 @@ export async function doctorCommand(args: string[], io: Io): Promise<number> {
 
   await check("log", () => checkLog(target));
   await check("digest key", () => checkDigestKey(target));
+  await check("operator key", () => {
+    let shreds = false;
+    try {
+      shreds = shredding(loadPolicy(values.policy, io.cwd));
+    } catch {
+      // The policy check below reports a policy that does not load.
+    }
+    return checkOperatorKey(target, shreds, io.env, io.cwd);
+  });
   await check("policy", () => {
     const p = loadPolicy(values.policy, io.cwd);
     return ["ok", `${p.id} v${p.version} loads and validates`];

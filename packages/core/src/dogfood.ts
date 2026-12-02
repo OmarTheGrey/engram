@@ -190,6 +190,8 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/grant/source",
   "engram/grant/status",
   "engram/grant/unchanged",
+  // Card OKP: the operator key rotated (crypto/rotate.ts).
+  "engram/keys/rotate-operator",
   "engram/lint/membership",
   "engram/offboard/begin",
   "engram/offboard/conflict",

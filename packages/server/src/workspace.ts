@@ -28,23 +28,31 @@ import {
   createMcpMemoryAdapter,
   deferLettaAdapter,
   NotMemfsRepositoryError,
+  sealFilesAdapter,
+  sealLettaAdapter,
 } from "@engram/adapters";
 import {
   type Actor,
   type Adapter,
+  checkLiveOperatorKey,
   createPlane,
   type Db,
   type DigestKeyReport,
   type DigestKeyring,
   digestKeyReport,
+  holdsWrappedKeys,
   type KeyProvider,
   keepChain,
   keepDigestKey,
+  liveOperatorKeys,
   loadPreset,
   MIGRATIONS,
+  markSealingStore,
   migrate,
+  type OperatorKeyReport,
   openPostgres,
   openSqlite,
+  operatorKeyReport,
   type Param,
   type Plane,
   type PlaneDeps,
@@ -53,8 +61,11 @@ import {
   type PresetName,
   parsePolicy,
   type Row,
+  shredding,
+  useSealing,
 } from "@engram/core";
 import { attestingDb } from "./attest.ts";
+import { loadOperatorKey, OPERATOR_KEY_ENV, operatorKeyPath } from "./operator-key.ts";
 
 /** Bad input: printed with the command name, exit code 2. */
 export class UsageError extends Error {}
@@ -328,7 +339,8 @@ export function keepLogChain(db: Db): void {
  * notes are written under. One key per log, kept in the log, so every surface
  * and host over it agrees. `openWorkspace().open()` does it for every
  * surface; research runs open their logs elsewhere and keep no key. With ADR
- * 0051's key provider the key is held wrapped; no surface configures one yet.
+ * 0051's key provider the key is held wrapped: the opener passes the operator
+ * key (card OKP) when the policy shreds or the log already holds a wrapped key.
  */
 export function keepLogDigestKey(db: Db, provider?: KeyProvider): DigestKeyring {
   return keepDigestKey(db, {
@@ -343,18 +355,35 @@ export function keepLogDigestKey(db: Db, provider?: KeyProvider): DigestKeyring 
  * Never the key.
  */
 export function inspectDigestKey(target: DbTarget): DigestKeyReport | undefined {
+  return readOnly(target, digestKeyReport);
+}
+
+/**
+ * What doctor says of the operator key a log's keys are wrapped under (card
+ * OKP), by SELECT queries only: undefined when there is no Engram log to ask.
+ * Never a key.
+ */
+export function inspectOperatorKeys(target: DbTarget): OperatorKeyReport | undefined {
+  return readOnly(target, operatorKeyReport);
+}
+
+/** `ask` over the log at `target` by SELECT queries only (a SQLite file opened read-only); undefined when there is no Engram log. */
+function readOnly<T>(
+  target: DbTarget,
+  ask: (db: Pick<Db, "dialect" | "prepare">) => T,
+): T | undefined {
   const state = inspectLog(target);
   if (state.state !== "engram") return undefined;
   if (target.backend === "sqlite") {
     const raw = new DatabaseSync(target.path, { readOnly: true });
     try {
-      return digestKeyReport({
+      return ask({
         dialect: "sqlite",
         prepare: (sql) => {
           const s = raw.prepare(sql);
           return {
             run: () => {
-              throw new Error("inspectDigestKey reads only");
+              throw new Error("a read-only inspection reads only");
             },
             get: (...p: Param[]) => s.get(...p) as Row | undefined,
             all: (...p: Param[]) => s.all(...p) as Row[],
@@ -367,7 +396,7 @@ export function inspectDigestKey(target: DbTarget): DigestKeyReport | undefined 
   }
   const db = openDb(target);
   try {
-    return digestKeyReport(db);
+    return ask(db);
   } finally {
     db.close();
   }
@@ -713,6 +742,12 @@ export interface WorkspaceOptions extends StoreFlags {
   db?: string;
   /** --policy: a preset name or a policy file. */
   policy?: string;
+  /**
+   * The operator key file (card OKP, operator-key.ts); else ENGRAM_OPERATOR_KEY.
+   * Read only when the policy sets erasure.mode shred or the log holds a key
+   * wrapped under an operator key.
+   */
+  operatorKey?: string;
   /** Open a store even when no store flag is given (read, write and promote need one). */
   requireStore?: boolean;
   viewer?: Actor | null;
@@ -729,7 +764,69 @@ export interface LocalWorkspace extends Workspace {
   policyLabel: string;
   /** Opens and migrates the log now; `mustExist` refuses a target with no log. */
   open(mustExist?: boolean): Log;
+  /**
+   * The operator key provider the workspace loaded (card OKP): under shred at
+   * once, otherwise when `open` finds a wrapped key in the log; undefined
+   * when none was needed. Never the key.
+   */
+  keyProvider(): KeyProvider | undefined;
   close(): void;
+}
+
+/** A store's sealing wrapper: over `inner`, sealing and opening with the keys of `db`'s plane. */
+export type SealingWrapper = (inner: Adapter, db: Db) => Adapter;
+
+/**
+ * The sealing wrapper of a store the opener opens, by its name: the files
+ * store's (card E9.13) and Letta's (card ERASE-RES); none for the MCP memory
+ * file, which stays unsealed. The opener opens no Mem0 store, so Mem0's
+ * wrapper is not here. Verify-receipt wraps the store it rereads with it too.
+ */
+export function sealingWrapperOf(name: string): SealingWrapper | undefined {
+  if (name === "files") return sealFilesAdapter;
+  if (name === "letta") return sealLettaAdapter;
+  return undefined;
+}
+
+/**
+ * The store `inner` with a person scope's content sealed under the plane's
+ * keys by `wrap`, built on the log's handle when the plane first calls it,
+ * since the opener opens the log on first use (card OKP). Marked as a
+ * sealing store from the start, so an offboarding's report says what the
+ * shred reaches in it.
+ */
+function sealedOnFirstUse(inner: Adapter, db: () => Db, wrap: SealingWrapper): Adapter {
+  let sealed: Adapter | undefined;
+  const s = () => {
+    sealed ??= wrap(inner, db());
+    return sealed;
+  };
+  type Ref = Parameters<Adapter["read"]>[0];
+  type Item = Parameters<Adapter["write"]>[0];
+  return markSealingStore<Adapter>({
+    name: inner.name,
+    capabilities: inner.capabilities,
+    write: (item) => s().write(item),
+    read: (ref) => s().read(ref),
+    delete: (ref) => s().delete(ref),
+    list: (scope) => s().list(scope),
+    ...(inner.search
+      ? {
+          search: (query: string, scopes: readonly string[]) =>
+            s().search?.(query, scopes) ?? Promise.resolve([]),
+        }
+      : {}),
+    ...(inner.history ? { history: (ref: Ref) => s().history?.(ref) ?? Promise.resolve([]) } : {}),
+    ...(inner.diagnostics ? { diagnostics: () => s().diagnostics?.() ?? [] } : {}),
+    ...(inner.derivedFields
+      ? { derivedFields: (item: Item) => s().derivedFields?.(item) ?? [] }
+      : {}),
+  });
+}
+
+/** A reason the log's wrapped keys cannot be opened, with the variable to set. */
+function keyHint(message: string): string {
+  return `${message}; name the operator key file with ${OPERATOR_KEY_ENV} (engram operator-key create makes one)`;
 }
 
 /**
@@ -746,21 +843,81 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
   // --owner alone names an actor (explain, retain); a store needs --root or --store.
   const wantsStore =
     options.requireStore === true || options.store !== undefined || options.root !== undefined;
-  const store = wantsStore ? openStore(options, (p) => resolve(options.cwd, p)) : null;
+  const opened = wantsStore ? openStore(options, (p) => resolve(options.cwd, p)) : null;
+  // Card OKP: the operator key (operator-key.ts), from --operator-key or
+  // ENGRAM_OPERATOR_KEY, never from inside the log's folder. Under shred it is
+  // loaded now and required, so a shred policy with none fails closed here
+  // with a reason, before the log is touched; otherwise only when the log
+  // turns out to hold a key wrapped under an operator key (open, below).
+  const shred = shredding(policy);
+  const keyPath = operatorKeyPath(options.operatorKey, options.env, options.cwd);
+  const place =
+    target.backend === "sqlite" && target.path !== MEMORY_DB ? { logPath: target.path } : {};
+  if (shred && keyPath === undefined)
+    throw new UsageError(
+      `the policy erases by crypto-shredding (erasure.mode shred), which needs the operator key: name its file with ${OPERATOR_KEY_ENV} (engram operator-key create makes one)`,
+    );
+  let provider: KeyProvider | undefined =
+    shred && keyPath !== undefined ? loadOperatorKey(keyPath, place) : undefined;
   let log: Log | undefined;
   // Every user of the workspace gets the one attesting handle (attest.ts,
   // card E8.12), so the write queue, keyed by handle, stays one queue.
   const open = (mustExist = false) => {
     if (log === undefined) {
-      const opened = openLog(target, mustExist);
-      log = { ...opened, db: attestingDb(opened.db) };
-      // The handle the plane uses keeps the chain (E1.6-1).
-      keepLogChain(log.db);
-      // And the log's digest key, made here on a log that has none (E2.16-2).
-      digest = keepLogDigestKey(log.db);
+      const raw = openLog(target, mustExist);
+      const db = attestingDb(raw.db);
+      try {
+        // The handle the plane uses keeps the chain (E1.6-1).
+        keepLogChain(db);
+        // A log holding a wrapped key needs the operator key to open it (OKP),
+        // whatever the policy: without it the plane could not open what was
+        // sealed, and adoption would read a sealed store record as content.
+        if (provider === undefined && holdsWrappedKeys(db)) {
+          if (keyPath === undefined)
+            throw new Error(
+              keyHint(
+                `${target.label} holds keys wrapped under operator key ${liveOperatorKeys(db).join(", ")}, which open its sealed content`,
+              ),
+            );
+          provider = loadOperatorKey(keyPath, place);
+        }
+        if (provider !== undefined) {
+          // A key rotated away from opens nothing here: refused with both ids.
+          try {
+            checkLiveOperatorKey(db, provider.kek);
+          } catch (e) {
+            throw new Error(
+              `${(e as Error).message}; ${OPERATOR_KEY_ENV} names ${keyPath}, which holds ${provider.kek}`,
+            );
+          }
+          // Under redaction the handle only opens what an earlier shred sealed.
+          if (!shred) useSealing(db, provider, false);
+        }
+        // And the log's digest key, made here on a log that has none (E2.16-2).
+        try {
+          digest = keepLogDigestKey(db, provider);
+        } catch (e) {
+          throw provider === undefined ? new Error(keyHint((e as Error).message)) : e;
+        }
+      } catch (e) {
+        raw.db.close();
+        throw e;
+      }
+      log = { ...raw, db };
     }
     return log;
   };
+  // Under shred the files and Letta stores keep a person scope's content
+  // sealed too (cards E9.13 and ERASE-RES), on the handle the plane seals
+  // with; with a key named and another mode, the wrapper only opens what an
+  // earlier shred sealed there, so adoption never reads a sealed record as
+  // content. The MCP memory file has no wrapper and stays unsealed.
+  const wrap =
+    opened !== null && (shred || keyPath !== undefined) ? sealingWrapperOf(opened.name) : undefined;
+  const store =
+    opened !== null && wrap !== undefined
+      ? { ...opened, adapter: sealedOnFirstUse(opened.adapter, () => open().db, wrap) }
+      : opened;
   let digest: DigestKeyring | undefined;
   const deps: PlaneDeps = {
     get db() {
@@ -769,6 +926,10 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     get digest() {
       open();
       return digest;
+    },
+    // Read without opening the log: undefined until open finds it is needed.
+    get keyProvider() {
+      return provider;
     },
     adapter: store?.adapter ?? NO_STORE,
     policy,
@@ -783,6 +944,7 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     target,
     policyLabel: `${policy.id} v${policy.version}`,
     open,
+    keyProvider: () => provider,
     close: () => log?.db.close(),
   };
 }
