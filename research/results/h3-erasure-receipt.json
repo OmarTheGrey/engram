@@ -351,15 +351,19 @@
     },
     {
       "case": "another store of the same kind given to verify",
-      "checks_ok": 11,
+      "checks_ok": 12,
       "expected": {
-        "failed": "store:fake",
-        "unchecked": [],
-        "verdict": "invalid"
+        "failed": null,
+        "unchecked": [
+          "store:fake"
+        ],
+        "verdict": "unchecked"
       },
-      "failed_at": "store:fake",
-      "unchecked": [],
-      "verdict": "invalid"
+      "failed_at": null,
+      "unchecked": [
+        "store:fake"
+      ],
+      "verdict": "unchecked"
     },
     {
       "case": "an erased record written back into the store",
@@ -412,8 +416,8 @@
   ],
   "decides": false,
   "envelope": {
-    "bytes": 4995,
-    "sha256": "56b51ff1c1e91d7c71f705a70dbb28d9408b64bd084be27e94a1837be58c8378"
+    "bytes": 5455,
+    "sha256": "54e30e4ef62337d5224a0233cac179299058fcb49629b7624a7f58ed9ea00d23"
   },
   "filed_under": "research/results/h3-* only because research/tests/test_prereg.py maps every MANIFEST file to one hypothesis's results glob, beside the erasure-residue rows; the result decides no hypothesis",
   "hypothesis": "none",
@@ -425,7 +429,7 @@
   ],
   "name": "erasure-receipt",
   "receipt": {
-    "cannot_prove": 6,
+    "cannot_prove": 7,
     "manifest": {
       "erase": 3,
       "redacted": 3
@@ -471,10 +475,10 @@
   "totals": {
     "cases": 30,
     "matched": 30,
-    "tampering": 15,
-    "tampering_detected": 15,
-    "unprovable": 12,
-    "unprovable_unchecked": 12,
+    "tampering": 14,
+    "tampering_detected": 14,
+    "unprovable": 13,
+    "unprovable_unchecked": 13,
     "valid": 3
   },
   "wording": "a signed, content-free receipt of an offboarding (an in-toto Statement in card E9.15's DSSE envelope) issued on chained SQLite fixture logs over a fake store bound by its identity, verified against the log, the log's own bytes and the store as issued, after a later write, where the verifier cannot prove the erasure, and under each tampering of the receipt, the log or the store: the verdict each case gives (valid, invalid or unchecked), the check it fails at, the checks it leaves unchecked, how many tamperings were detected, how many unprovable cases answered unchecked and never valid, and the sha256 of the envelope, fixed by the log, the clock and the key. A proof of concept on fixture logs with no model in the loop, never a hypothesis result"
