@@ -49,8 +49,9 @@
 // valid only when every check ran and agreed. A store that cannot be reread,
 // or cannot be told from an empty or another store (its identity, and the
 // log's live records in it as a positive control), gives unchecked, never
-// valid; a store of another identity is invalid (the card's risk, and its
-// review, E9.14-1 and E9.14-5). What no check reaches (backups, a store's own
+// valid; nor does a store of another identity, which is another store or this
+// one moved, never evidence against the receipt (the card's risk, and its
+// review, E9.14-1 and E9.14-5; its verification, E914V-2). What no check reaches (backups, a store's own
 // files, pi session files) is listed, as the receipt states it, and does not
 // lower the verdict.
 //
@@ -500,6 +501,11 @@ export function receiptLimits(
         out.push({
           target: "log",
           what: "provenance refs and hashes, the content hashes erase events keep, and content written before erasure.mode was shred are not sealed: their copies in free pages, the write-ahead log or a backup are reached by nothing",
+        });
+      if (t.backend === "sqlite" && mode === "redact")
+        out.push({
+          target: "log",
+          what: "the check of a SQLite log's bytes reads its b-tree pages, its freelist count and its write-ahead log, not its overflow, freelist-trunk or pointer-map pages: old bytes in the unused tail of a reused overflow page are not seen (none was found in the card's search, and a reused page's other bytes trip the check first)",
         });
       if (t.backend === "postgres")
         out.push({
@@ -977,11 +983,15 @@ async function storeCheck(
   const name = `store:${target.name}`;
   const adapter = given.adapter;
   const same = sameStore(target, given, keyring);
+  // Another identity is no evidence against the receipt (finding E914V-2): it
+  // is another store, or this one moved or renamed, and what it holds says
+  // nothing of the store erased from, so it is not reread.
   if (same === false)
     return {
       name,
-      status: "fail",
-      detail: "the store given is not the store the receipt was issued against",
+      status: "unchecked",
+      detail:
+        "the store given has another identity than the store the receipt was issued against: another store, or this store moved or renamed; give the store's root as it was when erased from to check it",
     };
   let live = 0;
   let missing = 0;

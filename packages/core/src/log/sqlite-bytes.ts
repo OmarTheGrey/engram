@@ -17,6 +17,15 @@
 // content area. A freeblock whose body is all zero bytes (as `secure_delete`
 // leaves it) holds nothing and is not counted. Overflow, freelist and pointer-map pages are not b-tree pages
 // and are not read here (a file with a freelist already fails).
+//
+// What it does not read (card E9.14's verification, E914V-4): overflow pages,
+// freelist trunk and leaf pages reused as overflow pages, and pointer-map
+// pages are not b-tree pages, so old bytes left in the unused tail of a
+// reused overflow page are not seen. A search for such a file (a redacted row
+// spanning pages, its freed pages consumed by later writes; 300 seeded random
+// workloads at page sizes 512, 1024 and 4096) found none that scans clean
+// with a canary left: a reused page's leaf-side bytes trip the unallocated
+// check first. The receipt states the gap among what it cannot prove.
 import type { Db } from "../db/db.ts";
 
 /** What the scan found, by kind; `clean` only when every count is zero and the file is a SQLite database. */

@@ -139,6 +139,12 @@ export function confirmationFor(
             ...(typeof flags.receipt === "string"
               ? [`Then writes a signed receipt to ${flags.receipt}.`]
               : []),
+            // Card E9.14's verification, E914V-5: the reclaim rewrites the whole log.
+            ...(flags.reclaim === true
+              ? [
+                  "Then reclaims the log's file: secure_delete, a VACUUM that rewrites the whole log, and a truncating checkpoint.",
+                ]
+              : []),
             `This cannot be undone. Type ${person} to erase it.`,
           ],
           typed: person,

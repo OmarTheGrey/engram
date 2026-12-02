@@ -34,6 +34,16 @@ describe("the confirmation before engram erase", () => {
       "erase",
     );
     expect(withReceipt?.lines).toContain("Then writes a signed receipt to r.json.");
+    expect((withReceipt?.lines ?? []).join(" ")).not.toContain("reclaims");
+    // Card E9.14's verification, E914V-5: --reclaim is named when given.
+    const reclaiming = h.app.confirmation(
+      ERASE,
+      ["erase", "--person", "person:dana", "--reclaim", "--root", "mem"],
+      "erase",
+    );
+    expect(reclaiming?.lines).toContain(
+      "Then reclaims the log's file: secure_delete, a VACUUM that rewrites the whole log, and a truncating checkpoint.",
+    );
     // Key revoke keeps its own words.
     const revoke = h.app.confirmation(
       command("key revoke") as CommandSpec,

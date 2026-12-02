@@ -367,13 +367,18 @@ forEachBackend((backend) => {
   });
 
   describe("E9.14-1: the store reread is the store erased from", () => {
-    test("another store of the same kind (another identity) is invalid", async () => {
+    test("another store of the same kind (another identity) is unchecked, never valid and never invalid (E914V-2)", async () => {
       const f = await receipted(backend.open());
+      // Even holding an erased record: another identity is no evidence against the receipt.
+      await f.adapter.write(item(1, { scope: ALICE, owner: ALICE, content: "a backup" }));
       const v = await verifyErasureReceipt(f.db, reparse(f.text), {
         ...f.options,
         stores: [{ name: "fake", adapter: f.adapter, identity: "fake:another-root" }],
       });
-      expect([v.verdict, failedAt(v)]).toEqual(["invalid", "store:fake"]);
+      expect([v.verdict, failedAt(v)]).toEqual(["unchecked", null]);
+      expect(detailOf(v, "store:fake")).toBe(
+        "the store given has another identity than the store the receipt was issued against: another store, or this store moved or renamed; give the store's root as it was when erased from to check it",
+      );
     });
 
     test("an empty store given under the right identity holds none of the log's live records: unchecked, never valid", async () => {
@@ -986,6 +991,11 @@ describe("content-free and deterministic", () => {
     expect(p.cannot_prove.find((c) => c.target === "log")?.what).toContain(
       "research/results/h3-erasure-residue.json",
     );
+    // Card E9.14's verification, E914V-4: the bytes check's gap, stated.
+    expect(p.cannot_prove).toContainEqual({
+      target: "log",
+      what: expect.stringContaining("not its overflow, freelist-trunk or pointer-map pages"),
+    });
   });
 
   test("a subject keyed under an earlier digest key still verifies after the key is rotated", async () => {
@@ -1262,7 +1272,7 @@ const CASES: Case[] = [
   },
   {
     name: "another store of the same kind given to verify",
-    expect: { verdict: "invalid", failed: "store:fake", unchecked: [] },
+    expect: { verdict: "unchecked", failed: null, unchecked: ["store:fake"] },
     make: async (f) => withStore(f, { adapter: f.adapter, identity: "fake:another-root" }),
   },
   {

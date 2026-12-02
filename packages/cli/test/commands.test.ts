@@ -248,19 +248,24 @@ erase options (card E9.14; on this machine only; never --server):
   --as <principal> [--level] [--member <scope>]...   who offboards: a user-sourced member
                               of the person scope and of every role handed over
   --receipt <file>            write a signed, content-free receipt of the erasure there,
-                              whole or not at all; its folder must exist and take a file
+                              whole or not at all: refused before anything is erased when
+                              its folder does not exist or take a file, when it is a
+                              directory, a file that cannot be written, the log, its WAL
+                              or shared memory, or the --key file
   --key <private.pem>         the operator's Ed25519 private key the receipt is signed with
-  --reclaim                   SQLite only: then secure_delete, VACUUM and a truncating
-                              checkpoint, so no erased byte stays in the log's file; without
-                              it a receipt under redaction verifies unchecked, never valid
+  --reclaim                   SQLite only: after the receipt is written, secure_delete,
+                              VACUUM and a truncating checkpoint, so no erased byte stays in
+                              the log's file; without it, or when it fails (the receipt
+                              stands, exit 1), a receipt under redaction verifies unchecked
   --store, --root, --owner, --import-valid-from, --policy, --db   the workspace, as for
                               write; a store is required and the log must exist
   the plane decides (ADR 0010), and a deny erases nothing. A receipt names the subject by
   a keyed hash, the counts, the chain head, the policy's sha256, a Merkle root over what
   was redacted, the shredded key versions, the store by its kind and keyed root and, per
   store, what it cannot prove; never content, an id, a name or a path. With --receipt the
-  log and the receipt's folder are checked first: nothing is erased over a log that does
-  not verify, or when the receipt could not be written
+  log and the receipt's file are checked first: nothing is erased over a log that does
+  not verify or to a receipt file refused as above; a rename that fails after the erasure
+  names the temporary file holding the signed receipt
 
 serve options:
   --keys <file>               accept the API keys in this key file (engram key)
@@ -361,14 +366,16 @@ verify-receipt options (card E9.14; on this machine only; never --server):
                               them: after a rotation give the old and the new key
   --checkpoint <file>         a checkpoint kept outside the log; repeatable; the log must extend it
   --db, --policy              the log (read only) and the policy the offboarding ran under
-  --store, --root, --owner    the store to reread (read only): another store than the
-                              receipt's is invalid; none, a root that does not exist or a
+  --store, --root, --owner    the store to reread (read only), at its root as it was when
+                              erased from: none, a root that does not exist, another
+                              identity (another store, or this one moved or renamed) or a
                               store without the log's live records is unchecked
   in order: envelope, signature, statement, chain, head, offboarding, subject, record,
   targets, complete, log, keys (under shred), each store, bytes (a SQLite log's file and
   write-ahead log, read before the log is opened read only: under shred searched for the
   wrapped keys, under redaction for slack; a Postgres log's are unread). Appends nothing
-  exit 0 valid: every check ran and agreed; 1 invalid: a check failed and is named;
+  exit 0 valid: every check ran and agreed; 1 invalid: a check failed and is named (an
+  erased record or a live key present, the chain broken, a signature, a false count);
   3 unchecked: no check failed, but one could not run or found what the receipt names
   as left (a record in a store, a store's own history, a wrapped key or slack in the log's
   bytes); what no check reaches (backups, a store's own files) is listed as the receipt

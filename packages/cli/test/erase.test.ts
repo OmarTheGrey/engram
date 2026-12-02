@@ -12,10 +12,20 @@
 // rotated key is trusted beside the new one (E9.14-6), and a verification
 // changes no byte of the log (E9.14-7).
 import { createHash, createPrivateKey, createPublicKey } from "node:crypto";
-import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { join } from "node:path";
 import { openSqlite } from "@engram/core";
 import { describe, expect, it } from "vitest";
+import { afterErasure, placeReceipt } from "../src/erase.ts";
 import { cli, fixtureCopy, NOW, readArgs, tempDir } from "./helpers.ts";
 
 /** An Ed25519 key pair in PEM files, from a fixed seed (no randomness in the test). */
@@ -127,7 +137,7 @@ describe("engram erase --receipt and engram verify-receipt", () => {
     expect(nostore.out).toMatch(/unchecked {2}store:files: the store files was not given/);
   });
 
-  it("E9.14-1: a root that does not exist or an empty folder is unchecked; another folder is invalid", async () => {
+  it("E9.14-1, E914V-2: a root that does not exist, an empty folder or another folder is unchecked, naming both possibilities", async () => {
     const { dir, root, db, pub, receipt } = await erased();
     const missing = await verify(
       receipt,
@@ -151,15 +161,15 @@ describe("engram erase --receipt and engram verify-receipt", () => {
       "--owner",
       "dana",
     );
-    expect(empty.code, empty.out).toBe(1);
+    expect(empty.code, empty.out).toBe(3);
     expect(empty.out).toMatch(
-      /fail {7}store:files: the store given is not the store the receipt was issued against/,
+      /unchecked {2}store:files: the store given has another identity .*another store, or this store moved or renamed; give the store's root as it was when erased from/,
     );
     // The same folder's contents copied elsewhere: another store.
     const copy = await tempDir();
     cpSync(root, copy, { recursive: true });
     const moved = await verify(receipt, db, "--key", pub, "--root", copy, "--owner", "dana");
-    expect(moved.code).toBe(1);
+    expect(moved.code).toBe(3);
     // The receipt's folder emptied in place: the same identity, none of the log's live records.
     for (const f of mdFiles(root)) rmSync(join(root, f));
     const emptied = await verify(receipt, db, "--key", pub, "--root", root, "--owner", "dana");
@@ -289,6 +299,93 @@ describe("engram erase --receipt and engram verify-receipt", () => {
     expect(e.code, e.out + e.err).toBe(2);
     expect(e.err).toContain("does not exist; nothing was erased");
     expect(mdFiles(w.root)).toHaveLength(3);
+  });
+
+  it("E914V-1: a receipt naming a directory, a read-only file, the log, its WAL or the key refuses before anything is erased, exit 2", async () => {
+    const w = await workspace();
+    const readOnly = join(w.dir, "readonly.json");
+    writeFileSync(readOnly, "{}");
+    chmodSync(readOnly, 0o444);
+    mkdirSync(join(w.dir, "a-folder"));
+    // The case and the separators of a path do not matter where the file system ignores them.
+    const caseOf = (p: string) =>
+      process.platform === "win32" || process.platform === "darwin" ? p.toUpperCase() : p;
+    const cases: [string, string][] = [
+      [join(w.dir, "a-folder"), "it is a directory"],
+      [readOnly, "it exists and cannot be written"],
+      [w.db, "it is the event log, which a receipt must not replace"],
+      [`${w.db}-wal`, "it is the event log's write-ahead log"],
+      [caseOf(w.priv), "it is the operator's key"],
+    ];
+    for (const [receipt, why] of cases) {
+      const e = await cli([
+        "erase",
+        "--person",
+        "person:dana",
+        ...w.store,
+        "--receipt",
+        receipt,
+        "--key",
+        w.priv,
+      ]);
+      expect(e.code, `${receipt}: ${e.out}${e.err}`).toBe(2);
+      expect(e.err).toContain(why);
+      expect(e.err).toContain("nothing was erased");
+    }
+    expect(mdFiles(w.root)).toHaveLength(3);
+    expect(readFileSync(w.priv, "utf8")).toContain("PRIVATE KEY");
+    chmodSync(readOnly, 0o644);
+  });
+
+  it("E914V-1: a folder that does not take the receipt's temporary file refuses before anything is erased, exit 2", async () => {
+    const w = await workspace();
+    // The temporary file's name taken by a folder: the probe write fails, as in a folder that takes no file.
+    mkdirSync(join(w.dir, `.r.json.${process.pid}.tmp`));
+    const e = await cli([
+      "erase",
+      "--person",
+      "person:dana",
+      ...w.store,
+      "--receipt",
+      join(w.dir, "r.json"),
+      "--key",
+      w.priv,
+    ]);
+    expect(e.code, e.out + e.err).toBe(2);
+    expect(e.err).toContain("does not take a new file; nothing was erased");
+    expect(mdFiles(w.root)).toHaveLength(3);
+  });
+
+  it("E914V-1: a rename that fails names the temporary file holding the signed receipt", async () => {
+    const dir = await tempDir();
+    const file = join(dir, "taken");
+    mkdirSync(file);
+    writeFileSync(join(file, "inside"), "x");
+    const target = { file, temp: join(dir, ".taken.tmp") };
+    expect(() => placeReceipt(target, "the receipt")).toThrow(
+      new RegExp(`the signed receipt is in ${target.temp.replace(/[\\^$.*+?()[\]{}|]/g, "\\$&")}`),
+    );
+    expect(readFileSync(target.temp, "utf8")).toBe("the receipt");
+    const ok = { file: join(dir, "r.json"), temp: join(dir, ".r.json.tmp") };
+    placeReceipt(ok, "the receipt");
+    expect([readFileSync(ok.file, "utf8"), existsSync(ok.temp)]).toEqual(["the receipt", false]);
+  });
+
+  it("E914V-1: the receipt is written before the reclaim, and a reclaim that fails leaves it standing", () => {
+    const order: string[] = [];
+    const failed = afterErasure({
+      receipt: () => order.push("receipt"),
+      reclaim: () => {
+        order.push("reclaim");
+        throw new Error("database is locked");
+      },
+    });
+    expect(order).toEqual(["receipt", "reclaim"]);
+    expect(failed).toEqual({ reclaimError: "database is locked" });
+    expect(afterErasure({ receipt: () => {}, reclaim: () => ({ truncated: true }) })).toEqual({
+      reclaimed: { truncated: true },
+    });
+    expect(afterErasure({})).toEqual({});
   });
 
   it("E9.14-4: a log whose chain does not verify refuses before anything is erased, exit 1", async () => {

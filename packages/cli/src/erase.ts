@@ -31,7 +31,11 @@
 // 1 invalid or an error, 3 unchecked (what it could not check is named);
 // 2 is usage, for both.
 import {
+  accessSync,
+  closeSync,
+  constants,
   existsSync,
+  openSync,
   readFileSync,
   realpathSync,
   renameSync,
@@ -115,27 +119,97 @@ export function storeIdentity(kind: string, root: string): string | undefined {
   }
 }
 
+/** A path as the file system names it: its real path when it exists, else its folder's real path and its name. */
+function canonical(path: string): string {
+  let real: string;
+  try {
+    real = realpathSync.native(path);
+  } catch {
+    try {
+      real = join(realpathSync.native(dirname(path)), basename(path));
+    } catch {
+      real = path;
+    }
+  }
+  // Windows and macOS name files case-insensitively by default.
+  return process.platform === "win32" || process.platform === "darwin" ? real.toLowerCase() : real;
+}
+
 /**
- * The receipt's file and its temporary sibling, after checking the folder
- * takes a file: a usage error before anything is erased (finding E9.14-2).
+ * The receipt's file and its temporary sibling, after checking, before
+ * anything is erased, that the receipt can be put there (findings E9.14-2 and
+ * E914V-1): its folder exists and takes a new file; it is not a directory, nor
+ * an existing file that cannot be written; and it is none of the files the
+ * erasure depends on (`forbidden`: the log, its write-ahead log and shared
+ * memory, the operator's key), compared by real path. A usage error, with
+ * nothing erased.
  */
-function receiptTarget(io: Io, path: string): { file: string; temp: string } {
+export function receiptTarget(
+  io: Pick<Io, "cwd">,
+  path: string,
+  forbidden: readonly { what: string; path: string }[] = [],
+): { file: string; temp: string } {
   const file = resolve(io.cwd, path);
   const folder = dirname(file);
+  const refuse = (why: string) => new UsageError(`--receipt ${path}: ${why}; nothing was erased`);
   if (!existsSync(folder) || !statSync(folder).isDirectory())
-    throw new UsageError(
-      `--receipt ${path}: the folder ${folder} does not exist; nothing was erased`,
-    );
+    throw refuse(`the folder ${folder} does not exist`);
+  const mine = canonical(file);
+  for (const f of forbidden)
+    if (canonical(f.path) === mine)
+      throw refuse(`it is ${f.what}, which a receipt must not replace`);
+  if (existsSync(file)) {
+    if (statSync(file).isDirectory()) throw refuse("it is a directory");
+    try {
+      accessSync(file, constants.W_OK);
+      closeSync(openSync(file, "r+"));
+    } catch {
+      throw refuse("it exists and cannot be written");
+    }
+  }
   const temp = join(folder, `.${basename(file)}.${process.pid}.tmp`);
   try {
     writeFileSync(temp, "", { flag: "wx" });
     rmSync(temp);
   } catch {
-    throw new UsageError(
-      `--receipt ${path}: the folder ${folder} does not take a new file; nothing was erased`,
-    );
+    throw refuse(`the folder ${folder} does not take a new file`);
   }
   return { file, temp };
+}
+
+/**
+ * Puts the receipt in place whole: written to `temp`, then renamed over
+ * `file`. When the rename fails the signed receipt stays in `temp`, and the
+ * error says where (finding E914V-1).
+ */
+export function placeReceipt(target: { file: string; temp: string }, text: string): void {
+  writeFileSync(target.temp, text);
+  try {
+    renameSync(target.temp, target.file);
+  } catch (e) {
+    throw new Error(
+      `the signed receipt is in ${target.temp}: it could not be renamed to ${target.file} (${e instanceof Error ? ((e as NodeJS.ErrnoException).code ?? e.name) : "an error"}); the erasure is done, so move that file into place`,
+    );
+  }
+}
+
+/**
+ * After the offboarding: the receipt first, then the reclaim, so a reclaim
+ * that fails (a lock another connection holds, no room for VACUUM) leaves the
+ * receipt standing and says so (finding E914V-1). The reclaim appends no
+ * event, so the receipt's head is the same either way.
+ */
+export function afterErasure(steps: {
+  receipt?: () => void;
+  reclaim?: () => { truncated: boolean };
+}): { reclaimed?: { truncated: boolean }; reclaimError?: string } {
+  steps.receipt?.();
+  if (steps.reclaim === undefined) return {};
+  try {
+    return { reclaimed: steps.reclaim() };
+  } catch (e) {
+    return { reclaimError: e instanceof Error ? e.message : String(e) };
+  }
 }
 
 /** The receipt's summary, as both commands print it: counts, hashes and ids of keys only. */
@@ -212,7 +286,6 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
         `--key ${values.key} is not an Ed25519 private key in PEM: ${(e as Error).message}`,
       );
     }
-  const target = values.receipt === undefined ? undefined : receiptTarget(io, values.receipt);
   const actor = buildActor(values, values.owner, "user");
   const ws = openWorkspace({
     ...(values.db === undefined ? {} : { db: values.db }),
@@ -230,6 +303,22 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
     newId: io.newId,
   });
   try {
+    // Checked before the log is opened and anything erased: the receipt can be put in place.
+    const target =
+      values.receipt === undefined
+        ? undefined
+        : receiptTarget(io, values.receipt, [
+            ...(ws.target.backend === "sqlite"
+              ? [
+                  { what: "the event log", path: ws.target.path },
+                  { what: "the event log's write-ahead log", path: `${ws.target.path}-wal` },
+                  { what: "the event log's shared memory", path: `${ws.target.path}-shm` },
+                ]
+              : []),
+            ...(values.key === undefined
+              ? []
+              : [{ what: "the operator's key", path: resolve(io.cwd, values.key) }]),
+          ]);
     const { db } = ws.open(true);
     if (values.reclaim && db.dialect !== "sqlite")
       throw new UsageError(
@@ -257,10 +346,9 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
       );
       return 1;
     }
-    let reclaimed: { truncated: boolean } | undefined;
-    if (values.reclaim) reclaimed = reclaimSqlite(db);
     let statement: ReceiptStatement | undefined;
-    if (signer !== undefined && target !== undefined && ws.store !== null) {
+    const issue = () => {
+      if (signer === undefined || target === undefined || ws.store === null) return;
       const identity = storeIdentity(ws.store.name, ws.store.root);
       statement = erasureReceipt(db, {
         begin: (report.events[0] as { seq: number }).seq,
@@ -274,9 +362,12 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
         verify: signatureCheck,
       });
       // Written whole or not at all: a temporary file renamed into place.
-      writeFileSync(target.temp, envelopeText(signErasureReceipt(statement, signer)));
-      renameSync(target.temp, target.file);
-    }
+      placeReceipt(target, envelopeText(signErasureReceipt(statement, signer)));
+    };
+    const { reclaimed, reclaimError } = afterErasure({
+      receipt: issue,
+      ...(values.reclaim ? { reclaim: () => reclaimSqlite(db) } : {}),
+    });
     if (values.json) {
       // The events by seq, rule and decision: their bodies stay in the log.
       const events = report.events.map((e) => ({
@@ -287,19 +378,21 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
         policy_id: e.policy_id,
       }));
       io.out(
-        `${JSON.stringify({ ...report, events, receipt: values.receipt ?? null, ...(reclaimed === undefined ? {} : { reclaimed }) }, null, 2)}\n`,
+        `${JSON.stringify({ ...report, events, receipt: values.receipt ?? null, ...(reclaimed === undefined ? {} : { reclaimed }), ...(reclaimError === undefined ? {} : { reclaim_error: reclaimError }) }, null, 2)}\n`,
       );
     } else
       io.out(
         `${erasedText(report, values.receipt, statement)}${
-          reclaimed === undefined
-            ? ""
-            : reclaimed.truncated
-              ? "log reclaimed: secure_delete, VACUUM and a truncating checkpoint\n"
-              : "log reclaimed, but another connection kept the write-ahead log from being truncated: run again when it is closed\n"
+          reclaimError !== undefined
+            ? `the log was not reclaimed (${reclaimError}): the erasure${statement === undefined ? "" : " and its receipt"} stand, and verify-receipt answers unchecked at the log's bytes until it is; reclaim it when no other connection holds it\n`
+            : reclaimed === undefined
+              ? ""
+              : reclaimed.truncated
+                ? "log reclaimed: secure_delete, VACUUM and a truncating checkpoint\n"
+                : "log reclaimed, but another connection kept the write-ahead log from being truncated: verify-receipt answers unchecked at the log's bytes until a truncating checkpoint runs with no other connection\n"
         }`,
       );
-    return 0;
+    return reclaimError === undefined ? 0 : 1;
   } finally {
     ws.close();
   }
