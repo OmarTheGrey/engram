@@ -443,7 +443,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Evidence.**
   - `research/results/h3-erasure-residue.json` (MANIFEST row, status engineering check; shown on scripted models). Part of what each store holds is written from cassettes (fixtures/cassettes/x19-erasure-residue), so the strict tier is scripted, though the scan itself calls no model.
 - **Claimed in.** `README.md`, `docs/research/results.md`.
-- **Limits.** A literal byte match; recovery of an erased fact by a model composing fragments is not measured; a record whose store refuses the delete stays, and what a store engine keeps of a deleted record's bytes (free pages, git objects) is counted, not deleted.
+- **Limits.** A literal byte match; recovery of an erased fact by a model composing fragments is not measured; a record whose store refuses the delete stays, and what a store engine keeps of a deleted record's bytes (free pages, git objects) is counted, not deleted; the tiers are searched before the adoption and after it, and the adoption's own events reuse SQLite's free pages, so its byte tiers after it read lower, which is not erasure.
 
 ### `erasure-residue-shred`: Under erasure.mode shred, what an offboarding leaves of a person's facts in each store and in the log's bytes, and whether the bytes still hold the shredded data keys in their wrapped form, is counted.
 
@@ -453,7 +453,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Evidence.**
   - `research/results/h3-erasure-residue-shred.json` (MANIFEST row, status proof of concept; shown on scripted models). Card E9.13: card X19's run under erasure.mode shred; the summaries are replayed from the same cassettes (fixtures/cassettes/x19-erasure-residue), so the strict tier is scripted, though the scan and the seal call no model.
 - **Claimed in.** `docs/research/results.md`, `docs/decisions/0051-crypto-shredded-erasure.md`.
-- **Limits.** A literal byte match on one seeded run per backend and store; the files, Mem0 and Letta stores are sealed (Mem0 and Letta since card ERASE-RES), the MCP memory file is not, and a sealed store still holds each item's provenance hash in plaintext; the operator key is never rotated in the run, so a wrapped key found in the bytes still opens with it; recovery by a model composing fragments is not measured.
+- **Limits.** A literal byte match on one seeded run per backend and store; the files, Mem0 and Letta stores are sealed (Mem0 and Letta since card ERASE-RES), the MCP memory file is not, and a sealed store still holds each item's provenance hash in plaintext; the tiers are searched before each scope's adoption and after it, and the adoption's own events reuse SQLite's free pages; the operator key is never rotated in the run, so a wrapped key found in the bytes still opens with it; recovery by a model composing fragments is not measured.
 
 ### `h4-stores`: The requests a model receives do not depend on the store: under C5 the plane reads only its projection, and under C2 to C4 core ranks what each store lists, which the four adapters return identically on the reads measured.
 
