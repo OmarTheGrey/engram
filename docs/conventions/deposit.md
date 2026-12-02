@@ -2,10 +2,10 @@
 
 How a live run's cassette folder is deposited on Zenodo, and how a reader fetches it back so the run's rows reproduce from a fresh clone with zero new calls. The decision is ADR 0036 (decision 1); ADR 0054 decision 10 makes every pilot card (PC5 to PC9) deposit its live cassettes this way. The script is `research/scripts/fetch_cassettes.py`; its tests are `research/tests/test_fetch_cassettes.py`.
 
-A deposit is public and permanent, as the pre-registration's was (ADR 0023), so two of its values were the lead's to name. The lead's answers (`docs/tasks/lead-decisions.md`, "The lead's answers, 2026-12-02"):
+A deposit is public and permanent, as the pre-registration's was (ADR 0023), so two of its values were the lead's to name. The options the lead chose are quoted in `docs/tasks/lead-decisions.md` ("The lead's answers, 2026-12-02"); what follows each quotation is this card's reading of it, not the lead's words.
 
-- **The account.** Option chosen: "Mine (the lead's)". Deposits are made from the lead's own Zenodo account, the account the pre-registration's deposit uses.
-- **The licence.** Option chosen: "CC BY 4.0, third-party content excepted (Recommended)". The project's own material in a deposit (the record, the file list and its hashes, the configs and scripts it names) is `CC-BY-4.0`. The benchmark items and model replies inside the cassettes stay under their sources' licences and terms, and each record says so, with its benchmark's licence as `packages/bench/PINS.md` records it (`BENCHMARK_LICENCES` in the script). A production record with any other licence, or without that statement, is refused.
+- **The account.** Option chosen: "Mine (the lead's)". Card DEPOSIT reads it as: deposits are made from the lead's own Zenodo account, the account the pre-registration's deposit uses.
+- **The licence.** Option chosen: "CC BY 4.0, third-party content excepted (Recommended)". Card DEPOSIT reads it as: `CC-BY-4.0` covers this project's own material in a deposit, the deposit record and its file hashes, and the project's own prompts, tool definitions and context fields inside the cassettes. The code and configs a record names are not part of the deposit; they stay in the repository under its Apache-2.0 licence (ADR 0020). Benchmark items, prompts ported from a benchmark, and model replies inside the cassettes are third-party content and stay under their sources' licences and terms. Each production record carries that statement word for word (`THIRD_PARTY_STATEMENT` in the script) with its benchmark's licence as `packages/bench/PINS.md` records it (`BENCHMARK_LICENCES`); a production record with any other licence, or without the statement, is refused.
 
 ## What a deposit is
 
@@ -19,7 +19,7 @@ A deposit is public and permanent, as the pre-registration's was (ADR 0023), so 
 | `run` | the run config's `name` |
 | `config` | the run config's path, `research/configs/<run>.json` (a suite is refused) |
 | `model` | the `MODEL=` the run was made with, `provider/model-id`; never a `scripted/` model in a production record |
-| `commit` | the full sha of the commit on main that holds the run's results (the results pull request's squash commit), checked to be on the history of the branch that holds the record |
+| `commit` | the full sha of the commit on main that holds the run's results (the results pull request's squash commit), checked to be an ancestor of main (`origin/main` when the clone has it, else a local `main`, else HEAD with a note) |
 | `zenodo` | `environment` (`production` or `sandbox`), `record_id`, and `doi`, which must be `10.5281/zenodo.<record_id>` (sandbox: `10.5072/zenodo.<record_id>`) |
 | `license` | `CC-BY-4.0` in a production record |
 | `third_party` | the statement that benchmark items and model replies keep their sources' licences and terms, and each benchmark's licence |
@@ -68,10 +68,10 @@ The operator is the lead, from the lead's own Zenodo account, or a member the le
    - Related identifier: the repository at the squash commit, relation "is supplement to".
    - Keywords: Engram, agent memory, cassettes, the benchmark's name.
 8. **Publish.** This is the step that cannot be undone. A mistake found later is corrected by a new version of the record, which gets a new record id and DOI and a new deposit record in the repository; the old one stays public.
-9. **Commit the record** in a follow-up pull request from main: copy `.engram/deposits/<run>/<run>.json` to `research/configs/deposits/<run>.json`, unchanged, with a `change` entry in `docs/log/` naming the DOI. `fetch_cassettes.py check --record research/configs/deposits/<run>.json` and `research/tests/test_fetch_cassettes.py` check its form, that it is a production record, that its commit is on the branch's history (skipped in a shallow clone), and its list against the run's folder wherever that folder is present.
+9. **Commit the record** in a follow-up pull request from main: copy `.engram/deposits/<run>/<run>.json` to `research/configs/deposits/<run>.json`, unchanged, with a `change` entry in `docs/log/` naming the DOI. `fetch_cassettes.py check --record research/configs/deposits/<run>.json` and `research/tests/test_fetch_cassettes.py` check its form, that it is a production record, that its commit is an ancestor of main (skipped in a shallow clone), so a record committed in the pilot's own pull request, citing the branch's commit, fails there before the squash, and its list against the run's folder wherever that folder is present.
 10. **Fetch it back** in a fresh clone (or after moving the run's folder aside): `make fetch-cassettes RUN=<run>`, then step 1's replay, `model calls: 0 new`. The thesis cites the DOI beside the run's rows (ADR 0036, Consequences).
 
-**Not yet covered: a proxy-recorded run.** H5's tau2 run (cards X11 and PC9) records its calls through the cassette proxy (`packages/bench/scripts/run-tau2.ts`), not into `.engram/runs/<name>-live/...`, so the script cannot compute its path. It needs its own target rule, in the script and here, before card PC9's deposit.
+**Not yet covered: a proxy-recorded run.** H5's tau2 run (cards X11 and PC9), and MERIT's, record their calls through the cassette proxy (`packages/model/src/proxy.ts`, `packages/bench/scripts/run-tau2.ts`), not into `.engram/runs/<name>-live/...`, so the script cannot compute their path. Until a target rule of their own is added, in the script and here, before card PC9's deposit, `pack` and `fetch` refuse a config whose benchmark is `tau2` or `merit` by name (`PROXY_BENCHMARKS`).
 
 ## Fetching a deposit back
 
