@@ -47,6 +47,6 @@ export {
   UnknownMcpKeyError,
   UnsafeMemoryFileError,
 } from "./mcp-memory/index.ts";
-export { createMem0Adapter, type Mem0AdapterOptions } from "./mem0/index.ts";
+export { createMem0Adapter, type Mem0Adapter, type Mem0AdapterOptions } from "./mem0/index.ts";
 export { type SealedMem0Options, sealMem0Adapter } from "./mem0/sealed.ts";
 export { type SealedSearch, sealAdapter } from "./sealing.ts";

@@ -746,7 +746,11 @@ async function run(
   ).length;
   const not_reached = [
     "the log keeps each erased item's id, scope, owner, class, times and every decision made about it; its content, provenance ref and evidence hash are redacted",
-    ...(adapter.capabilities.native_history
+    // Under shred, a sealing store's own history is reported by the shred's
+    // line below instead (card ERASE-RES, review ERASE-RES-5): what it keeps
+    // no longer opens, so the advice to erase it there does not apply.
+    ...(adapter.capabilities.native_history &&
+    !(shredding(deps.policy) && keptBack.length === 0 && sealsStore(adapter))
       ? [
           `the store ${adapter.name} keeps a history of its own, which may still hold the erased items; erase them there`,
         ]

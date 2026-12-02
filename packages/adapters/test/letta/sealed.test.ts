@@ -203,6 +203,8 @@ describe("the Letta sealing wrapper", () => {
     expect(await adapter.list(ALICE)).toEqual([]);
     const reached = report.not_reached.join("\n");
     expect(reached).not.toContain("is not sealed by Engram");
+    // One line about the history, not advice the next line withdraws (ERASE-RES-5).
+    expect(reached).not.toContain("which may still hold the erased items; erase them there");
     expect(reached).toContain(
       `the store ${adapter.name}'s own history holds the erased items' versions sealed under that key, so they no longer open; the plane does not rewrite that history`,
     );

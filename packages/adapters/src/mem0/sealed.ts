@@ -11,9 +11,10 @@
 // Search. Mem0 would embed and rank ciphertext, so its own search is not
 // used for a sealed store: the wrapper lists the scopes searched, opens each
 // record and ranks it by the cosine similarity of the injected embedder's
-// vectors of the query and of the opened memory text, keeping Mem0's own
-// defaults (at least 0.1, at most 20 items, best first; a tie keeps the
-// listing's order). The vectors are computed per search and never stored, so
+// vectors of the query and of the opened memory text, with the top k and
+// threshold the adapter was made with (Mem0's own defaults, 20 and 0.1,
+// unless it was given others; best first, a tie keeping the listing's order;
+// review finding ERASE-RES-4). The vectors are computed per search and never stored, so
 // no embedding of the plaintext reaches Mem0's files. Mem0's keyword (BM25)
 // and entity boosts do not apply to sealed content, and the cost of a search
 // grows with the scopes' size, one embedding per record.
@@ -22,15 +23,11 @@
 import type { Adapter, Db, MemoryItem } from "@engram/core";
 import type { Embedder } from "../embedder.ts";
 import { sealAdapter } from "../sealing.ts";
-import { memoryText } from "./index.ts";
+import { type Mem0Adapter, memoryText } from "./index.ts";
 
 export interface SealedMem0Options {
   /** The embedding model the adapter was made with. */
   embedder: Embedder;
-  /** Most items a search returns. Default 20, as the adapter's. */
-  searchTopK?: number;
-  /** Lowest cosine similarity a search keeps, 0 to 1. Default 0.1, as the adapter's. */
-  searchThreshold?: number;
 }
 
 const cosine = (a: readonly number[], b: readonly number[]): number => {
@@ -48,10 +45,10 @@ const cosine = (a: readonly number[], b: readonly number[]): number => {
 };
 
 /** `inner` (a Mem0 adapter) with person-scope content sealed under the keys of `db`'s plane. */
-export function sealMem0Adapter(inner: Adapter, db: Db, options: SealedMem0Options): Adapter {
+export function sealMem0Adapter(inner: Mem0Adapter, db: Db, options: SealedMem0Options): Adapter {
   const { embedder } = options;
-  const topK = options.searchTopK ?? 20;
-  const threshold = options.searchThreshold ?? 0.1;
+  const topK = inner.searchTopK;
+  const threshold = inner.searchThreshold;
   return sealAdapter(inner, db, async (query, scopeFilter, opened) => {
     const scopes = [...new Set(scopeFilter)];
     if (scopes.length === 0) return [];

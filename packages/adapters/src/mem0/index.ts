@@ -175,10 +175,20 @@ export async function createMem0Memory(options: Mem0AdapterOptions): Promise<Mem
   return memory;
 }
 
-export async function createMem0Adapter(options: Mem0AdapterOptions): Promise<Adapter> {
+/** A Mem0 adapter, with the search options it was made with (its sealing wrapper searches by them). */
+export interface Mem0Adapter extends Adapter {
+  /** Most items a search returns. */
+  readonly searchTopK: number;
+  /** Lowest semantic similarity a search keeps, 0 to 1. */
+  readonly searchThreshold: number;
+}
+
+export async function createMem0Adapter(options: Mem0AdapterOptions): Promise<Mem0Adapter> {
   const memory = await createMem0Memory(options);
   const name = options.name ?? "mem0";
   const namespace = options.namespace ?? "engram";
+  const searchTopK = options.searchTopK ?? 20;
+  const searchThreshold = options.searchThreshold ?? 0.1;
 
   // Writes and deletes run one at a time: a write looks the item id up, then
   // adds or updates, and two interleaved writes would both add.
@@ -213,6 +223,8 @@ export async function createMem0Adapter(options: Mem0AdapterOptions): Promise<Ad
 
   return {
     name,
+    searchTopK,
+    searchThreshold,
     capabilities: {
       native_validity: false,
       native_history: false,
@@ -270,8 +282,8 @@ export async function createMem0Adapter(options: Mem0AdapterOptions): Promise<Ad
       if (scopeFilter.length === 0) return [];
       const { results } = await memory.search(query, {
         filters: { user_id: namespace, engram_scope: { in: [...scopeFilter] } },
-        topK: options.searchTopK ?? 20,
-        threshold: options.searchThreshold ?? 0.1,
+        topK: searchTopK,
+        threshold: searchThreshold,
       });
       return results
         .flatMap((r) => toItem(r, refOf(r)) ?? [])

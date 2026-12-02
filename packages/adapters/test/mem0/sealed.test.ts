@@ -116,13 +116,13 @@ const policy = (): Policy =>
  * A plane over a sealed Mem0 on a file vector store; `hidden` is a ref the
  * plane finds nowhere (a store moved under it), whose bytes stay.
  */
-async function setup(options: { searchTopK?: number } = {}) {
+async function setup(options: { searchTopK?: number; searchThreshold?: number } = {}) {
   const dbPath = join(tempDir(), "vectors.db");
   const db: Db = openSqlite(":memory:");
   migrate(db);
   const embedder = createHashingEmbedder();
-  const inner = await createMem0Adapter({ embedder, dbPath });
-  const adapter = sealMem0Adapter(inner, db, { embedder, ...options });
+  const inner = await createMem0Adapter({ embedder, dbPath, ...options });
+  const adapter = sealMem0Adapter(inner, db, { embedder });
   const hidden = new Set<string>();
   const moved: Adapter = Object.assign(Object.create(adapter) as Adapter, {
     read: async (r: StoreRef) => (hidden.has(r.key) ? undefined : adapter.read(r)),
@@ -200,7 +200,7 @@ describe("the Mem0 sealing wrapper", () => {
     expect(read.items.map((i) => i.id)).toEqual([id(1)]);
   });
 
-  test("the search ranks opened content by the embedder, best first, and keeps Mem0's top k", async () => {
+  test("the search ranks opened content by the embedder, best first, with the top k the adapter was made with (ERASE-RES-4)", async () => {
     const { adapter, plane } = await setup({ searchTopK: 1 });
     await plane.write(alice, note(1, "the garage door code"), at(1));
     await plane.write(alice, note(2, "the garage"), at(1));
@@ -211,6 +211,27 @@ describe("the Mem0 sealing wrapper", () => {
     await all.plane.write(alice, note(2, "the garage"), at(1));
     await all.plane.write(alice, note(3, "rainy days"), at(1));
     expect((await all.adapter.search?.("garage", [ALICE]))?.map((i) => i.id)).toEqual([
+      id(2),
+      id(1),
+    ]);
+  });
+
+  test("the search keeps the threshold the adapter was made with (ERASE-RES-4)", async () => {
+    // "the garage" against "the garage door code": cosine 2/sqrt(8), about
+    // 0.71 under the hashing embedder; a threshold of 0.8 keeps only the
+    // exact match, the default 0.1 keeps both.
+    const strict = await setup({ searchThreshold: 0.8 });
+    expect(strict.inner.searchThreshold).toBe(0.8);
+    await strict.plane.write(alice, note(1, "the garage door code"), at(1));
+    await strict.plane.write(alice, note(2, "the garage"), at(1));
+    expect((await strict.adapter.search?.("the garage", [ALICE]))?.map((i) => i.id)).toEqual([
+      id(2),
+    ]);
+    const loose = await setup();
+    expect(loose.inner).toMatchObject({ searchTopK: 20, searchThreshold: 0.1 });
+    await loose.plane.write(alice, note(1, "the garage door code"), at(1));
+    await loose.plane.write(alice, note(2, "the garage"), at(1));
+    expect((await loose.adapter.search?.("the garage", [ALICE]))?.map((i) => i.id)).toEqual([
       id(2),
       id(1),
     ]);
