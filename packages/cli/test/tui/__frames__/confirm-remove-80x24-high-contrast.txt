@@ -1,0 +1,29 @@
+ engram  Grants on an item                     in process  person:dana (person)
+ > Item     [ 01930000-0000-7000-8000-000000000001     ]  an item id (a UUIDv7)
+ Its grants show once a read of yours returns the item or a change answers; a
+ change needs only its id.
+
+ Gran┌─ Remove a grant? ──────────────────────────────────────────────────┐
+   no│ Removes the grant of person:sam as person:dana (person): the item  │
+     │ is then not read through it. The plane decides.                    │
+ Add │                                                                    │
+   To│ $ engram grants 01930000-0000-7000-8000-000000000001 --remove      │or...
+     │ person:sam,mode=read --db engram.db --owner dana --root mem        │
+   Ex│                                                                    │s ...
+   [ │ Type person:sam to go on: [                                     ]  │
+   ▸ │                                                                    │
+     │       [ Cancel ]      [ Remove ]                                   │
+ The │                                                                    │
+   - │ enter removes once the id is typed   esc cancel                    │
+     └────────────────────────────────────────────────────────────────────┘
+
+
+
+
+$ engram grants 01930000-0000-7000-8000-...-db engram.db --owner dana --root mem
+ ctrl+g help  ctrl+s apply  enter on a grant chooses it  u undo  tab next  al...
+--- styles
+r0 c0-79 inverse
+r1 c50-50 inverse
+r12 c35-35 inverse
+r14 c13-22 inverse

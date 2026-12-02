@@ -233,7 +233,8 @@ export class GrantsScreen extends RichScreen {
       (c): Change => ({ op: c.op === "add" ? "remove" : "add", spec: c.spec }),
     );
     await this.change(ctx, inverse, [
-      `This undoes the last change on ${last.item}: it removes what it added and adds back what it removed, as a new governed change with its own event. The plane may deny it.`,
+      // Card TUI-W: shorter, so a removal's typed id and the command fit an 80x24 dialog.
+      `This undoes the last change on ${last.item} as a new governed change, its own event; the plane may deny it.`,
     ]);
   }
 

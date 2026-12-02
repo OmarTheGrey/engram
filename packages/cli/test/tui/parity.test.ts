@@ -212,7 +212,10 @@ const CASES: Case[] = [
       await h.type("person:sam");
       await h.focusField("expires");
       await h.type("2026-12-01");
-      await h.press(CTRL_S, "y", "u", "y");
+      await h.press(CTRL_S, "y", "u");
+      // The undo removes the grant: its holder typed, then enter (card TUI-W).
+      await h.type("person:sam");
+      await h.press("\r");
     },
     runs: ["grants", "grants"],
     server: true,

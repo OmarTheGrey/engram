@@ -131,11 +131,9 @@ export class ReviewScreen extends RichScreen {
       this.problem = error.message;
       return;
     }
-    const what =
-      which === "approve"
-        ? `This approves the request for item ${r.item_id} at version ${r.version} into ${r.target}: its promotion, as a reviewer. The promotion gate and the policy's route decide; a promotion cannot be undone from here.`
-        : `This refuses the request for item ${r.item_id} at version ${r.version} into ${r.target}, with your reason: a held candidate is retired, a widening denied. The plane decides; a refusal cannot be undone.`;
-    const result = await ctx.act(spec, form.argv(ctx.ws), form.flagValues(), [what]);
+    // The confirmation's words are the command's own, in ./asks.ts since card TUI-W, so the
+    // palette's form and line mode ask in the same words.
+    const result = await ctx.act(spec, form.argv(ctx.ws), form.flagValues());
     if (result === undefined) return;
     this.decided = { spec, result };
     if (which === "reject") this.extras.get("refusal")?.set("");

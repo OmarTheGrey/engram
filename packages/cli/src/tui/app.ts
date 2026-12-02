@@ -618,9 +618,13 @@ export class App implements Component, Ctx {
    * `fallback` when the line does not parse (run then reports why).
    */
   flagsOf(spec: CommandSpec, argv: readonly string[], fallback: Values = {}): Values {
+    // A name's later words are positionals only for a handler that allows them,
+    // as line mode parses (card TUI-W: audit export's --out was lost here).
+    const words = spec.name.split(" ").filter((w) => !w.startsWith("--"));
+    const args = spec.allowPositionals ? argv.slice(1) : argv.slice(words.length);
     let values: Values;
     try {
-      values = parse(argv.slice(1), parseOptions(spec), spec.allowPositionals).values as Values;
+      values = parse([...args], parseOptions(spec), spec.allowPositionals).values as Values;
     } catch {
       values = fallback;
     }
