@@ -3,7 +3,7 @@
    Public key       [                                          ]
    Held checkpoints [                                          ]  enter adds
 
- [ Verify ]  [ Export an audit report ]  [ Verify an audit report ]  [ Record of processing ]
+ [ Verify ]  [ Checkpoint the log ]  [ Export an audit report ]  [ Verify an audit report ]  [ Record of processing ]
  [ Verify an erasure receipt ]
 
  ! unsigned   exit 3  intact, but no pinned, signed checkpoint covers it

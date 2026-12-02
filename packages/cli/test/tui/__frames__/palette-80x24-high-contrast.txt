@@ -11,12 +11,12 @@
 │   │   Grants on an item           engram grants <itemId>                 │   │
 │   │   Read one item               engram read --item <id>                │   │
 │   │   Who can read                engram who-can-read                    │   │
-│ 2 │   Retention sweep             engram retain                          │t, │
-│   │   Reject a request            engram review reject <itemId>          │   │
+│   │   Retention sweep             engram retain                          │t, │
+│ 2 │   Reject a request            engram review reject <itemId>          │   │
 │   │   Read and explain            engram read [query]                    │   │
 │   │   Export a bundle             engram export                          │   │
 │   │   Erase a person              engram erase                           │   │
-│ 3 │                                                                      │   │
+│   │                                                                      │   │
 │   │ enter open   tab fill   esc close                                    │   │
 └───└──────────────────────────────────────────────────────────────────────┘───┘
  · doctor not run this session: d   log engram.db   policy preset.medium v1

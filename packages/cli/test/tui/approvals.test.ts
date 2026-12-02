@@ -220,13 +220,13 @@ describe("the approval queue screen", () => {
     expect(h.ran()).toEqual([]);
   });
 
-  it("is in the palette, and leaves Home's rows as they are", async () => {
+  it("is in the palette and on Home (Q, card TUI-W); approve and reject are the queue's", async () => {
     const h = await startHarness({ columns: 120, rows: 40 });
     await h.press(";");
     await h.type("approval queue");
     expect(await h.text()).toContain("Approval queue");
     await h.quit();
-    expect(command("review list")?.home).toBe(false);
+    expect(command("review list")?.home).toBeUndefined();
     expect(command("review approve")?.home).toBe(false);
     expect(command("review reject")?.home).toBe(false);
   });

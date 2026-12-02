@@ -1,0 +1,348 @@
+// Card TUI-W: every command of the registry is reachable in the TUI without
+// typing its name. The palette lists each offered command by its title and
+// opens its screen; Home holds its final set (docs/design/tui.md 8.1); and
+// each command Home leaves out is reached from a screen, driven here as a
+// person drives it, by a key or a button. A command added with `home: false`
+// and no path below fails the last test until its screen reaches it.
+import { mkdirSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { loadPreset } from "@engram/core";
+import { describe, expect, it } from "vitest";
+import { type CommandSpec, command, type Values } from "../../src/registry.ts";
+import { offered } from "../../src/tui/overlays.ts";
+import type { RunResult } from "../../src/tui/runner.ts";
+import { HomeScreen, LETTERS } from "../../src/tui/screens/home.ts";
+import { cli, tempDir, testId } from "../helpers.ts";
+import { type Harness, startHarness } from "./harness.ts";
+
+const ESC = "\x1b";
+const ENTER = "\r";
+const TAB = "\t";
+const SAVE = "\x13";
+
+/** Home's final set, in its order (card TUI-W's decision, docs/design/tui.md 8.1). */
+const HOME_SET = [
+  "read",
+  "read --item",
+  "write",
+  "check",
+  "promote",
+  "supersede",
+  "grants",
+  "review list",
+  "explain",
+  "who-can-read",
+  "scopes",
+  "retain",
+  "lint",
+  "simulate",
+  "policy",
+  "events",
+  "log verify",
+  "export",
+  "import",
+  "serve",
+  "mcp",
+  "hook claude-code",
+  "key list",
+  "doctor",
+  "discover",
+];
+
+/** What a drive reached: each command opened or run, as the router saw it. */
+interface Seen {
+  opened: string[];
+  acted: { name: string; argv: readonly string[] }[];
+}
+
+/**
+ * Records every command the app opens or runs. The steps on the way run as
+ * they do for a person; a run of `target` itself is answered "cancelled", so
+ * a destructive command reached here changes nothing.
+ */
+function watch(h: Harness, target: string): Seen {
+  const seen: Seen = { opened: [], acted: [] };
+  const app = h.app as unknown as {
+    openCommand(spec: CommandSpec, values?: Values, positionals?: readonly string[]): void;
+    act(
+      spec: CommandSpec,
+      argv: readonly string[],
+      ...rest: unknown[]
+    ): Promise<RunResult | undefined>;
+  };
+  const open = app.openCommand.bind(app);
+  const act = app.act.bind(app);
+  app.openCommand = (spec, values, positionals) => {
+    seen.opened.push(spec.name);
+    open(spec, values, positionals);
+  };
+  app.act = async (spec, argv, ...rest) => {
+    seen.acted.push({ name: spec.name, argv });
+    return spec.name === target ? undefined : act(spec, argv, ...rest);
+  };
+  return seen;
+}
+
+/** The registry entry of the screen on top. */
+const topSpec = (h: Harness) => h.app.top().spec?.(h.app)?.name;
+
+/** A started TUI on a usable workspace, with a store folder, in a temporary folder. */
+async function usable(extra: Parameters<typeof startHarness>[0] = {}): Promise<Harness> {
+  const cwd = extra.cwd ?? (await tempDir());
+  mkdirSync(join(cwd, "mem"), { recursive: true });
+  return startHarness({
+    cwd,
+    home: cwd,
+    columns: 120,
+    rows: 40,
+    given: { owner: "dana", db: "engram.db", root: "mem" },
+    ...extra,
+  });
+}
+
+/** Tabs to a button or field and presses enter on it. */
+async function pressOn(h: Harness, id: string): Promise<void> {
+  await h.focusField(id);
+  await h.press(ENTER);
+}
+
+/** The approval queue with one held team write, as card E8.8's test seeds it. */
+async function queued(): Promise<Harness> {
+  const dir = await tempDir();
+  const medium = loadPreset("medium");
+  writeFileSync(
+    join(dir, "routed.yaml"),
+    JSON.stringify({
+      ...medium,
+      id: "fixture.review",
+      write: medium.write.map((r) => (r.scope === "team" ? { ...r, requires_review: true } : r)),
+      approval: { routes: [{ scope: "team", approvers: ["role:lead"], expires_after: 3600 }] },
+    }),
+  );
+  mkdirSync(join(dir, "mem"), { recursive: true });
+  const ws = ["--db", join(dir, "engram.db"), "--root", join(dir, "mem")];
+  const w = await cli([
+    ...["write", "--id", testId(9001), "--scope", "team:platform", "--content", "Team fact."],
+    ...["--as", "person:omar", "--member", "team:platform", "--owner", "omar"],
+    ...[...ws, "--policy", join(dir, "routed.yaml")],
+  ]);
+  expect(w.code, w.err).toBe(0);
+  return usable({
+    cwd: dir,
+    given: {
+      owner: "omar",
+      db: "engram.db",
+      root: "mem",
+      policy: "routed.yaml",
+      as: "person:ada",
+      member: ["team:platform", "role:lead"],
+    },
+  });
+}
+
+/**
+ * How each command Home leaves out is reached from a screen: the screen it
+ * starts on and the keys or buttons that reach it. `check` says the command
+ * was reached (opened as a screen, or run through the router's confirmation).
+ */
+const PATHS: Readonly<
+  Record<string, { from: string; drive: (h: Harness, seen: Seen) => Promise<void> }>
+> = {
+  "explain --absent": {
+    from: "the item page, n once it is read",
+    drive: async (h) => {
+      const cwd = h.io.cwd;
+      const w = await cli(
+        ["write", "--id", testId(1), "--content", "A fact.", "--owner", "dana", "--root", "mem"],
+        { cwd, home: cwd },
+      );
+      expect(w.code, w.err).toBe(0);
+      h.app.openCommand(command("read --item") as CommandSpec, {}, [testId(1)]);
+      // The read asks first (it adopts the store folder), once it is on screen.
+      await h.text();
+      if (h.overlay() === "confirm") await h.press("y");
+      await h.press("n");
+    },
+  },
+  "review approve": {
+    from: "the approval queue, a",
+    drive: async (h) => {
+      await h.press("Q");
+      await h.press("a");
+    },
+  },
+  "review reject": {
+    from: "the approval queue, Reject with the reason typed",
+    drive: async (h) => {
+      await h.press("Q");
+      await h.focusField("refusal");
+      await h.type("not a team fact");
+      await pressOn(h, "reject");
+    },
+  },
+  "policy test": {
+    from: "the policy screen, Test cases",
+    drive: async (h) => {
+      await h.press("y");
+      await pressOn(h, "button:policy-test");
+    },
+  },
+  "policy diff": {
+    from: "the policy screen, Diff against a ceiling",
+    drive: async (h) => {
+      await h.press("y");
+      await pressOn(h, "button:policy-diff");
+    },
+  },
+  "export --subject": {
+    from: "the export screen, Subject access export",
+    drive: async (h) => {
+      await h.press("x");
+      await pressOn(h, "button:subject-export");
+    },
+  },
+  erase: {
+    from: "the export screen, Erase a person",
+    drive: async (h) => {
+      await h.press("x");
+      await pressOn(h, "button:erase");
+    },
+  },
+  "hook codex": {
+    from: "the hook setup screen, its Harness row",
+    drive: async (h) => {
+      await h.press("b");
+      await h.focusField("choice:harness");
+      await h.press(" ");
+    },
+  },
+  "hook install": {
+    from: "the hook setup screen, Install",
+    drive: async (h) => {
+      await h.press("b");
+      await pressOn(h, "button:install");
+    },
+  },
+  "key create": {
+    from: "the keys screen, n off its key file field",
+    drive: async (h) => {
+      await h.press("a", TAB, "n");
+    },
+  },
+  "key revoke": {
+    from: "the keys screen, R on a listed key",
+    drive: async (h) => {
+      const made = await cli([
+        ...["key", "create", "--keys", join(h.io.cwd, "keys.json"), "--as", "person:dana"],
+        ...["--source", "user", "--expires", "2027-01-01T00:00:00Z"],
+      ]);
+      expect(made.code, made.err).toBe(0);
+      await h.press("a");
+      await h.type("keys.json");
+      await h.press(SAVE);
+      for (let i = 0; i < 40 && !(h.focused() ?? "").startsWith("key:"); i++) await h.press(TAB);
+      await h.press("R");
+    },
+  },
+  "log checkpoint": {
+    from: "the log verify screen, Checkpoint the log",
+    drive: async (h) => {
+      await h.press("f");
+      await pressOn(h, "button:checkpoint");
+    },
+  },
+  "audit export": {
+    from: "the log verify screen, Export an audit report",
+    drive: async (h) => {
+      await h.press("f");
+      await pressOn(h, "button:audit-export");
+    },
+  },
+  "audit verify": {
+    from: "the log verify screen, Verify an audit report",
+    drive: async (h) => {
+      await h.press("f");
+      await pressOn(h, "button:audit-verify");
+    },
+  },
+  "audit ropa": {
+    from: "the log verify screen, Record of processing",
+    drive: async (h) => {
+      await h.press("f");
+      await pressOn(h, "button:audit-ropa");
+    },
+  },
+  "verify-receipt": {
+    from: "the log verify screen, Verify an erasure receipt",
+    drive: async (h) => {
+      await h.press("f");
+      await pressOn(h, "button:verify-receipt");
+    },
+  },
+  // Card OKP (branch a3-okp): the doctor screen's two buttons. Run once the
+  // registry holds the entries; card TUI-W's step 7 checks that they run.
+  "operator-key create": {
+    from: "the doctor screen, Create an operator key",
+    drive: async (h) => {
+      await h.press("d");
+      await pressOn(h, "button:operator-key-create");
+    },
+  },
+  "operator-key rotate": {
+    from: "the doctor screen, Rotate the operator key",
+    drive: async (h) => {
+      await h.press("d");
+      await pressOn(h, "button:operator-key-rotate");
+    },
+  },
+};
+
+/** Whether a drive reached `name`: opened, run, or the screen now on top (or its command line). */
+function reached(h: Harness, seen: Seen, name: string): boolean {
+  if (seen.opened.includes(name) || seen.acted.some((a) => a.name === name)) return true;
+  if (topSpec(h) === name) return true;
+  const argv = h.app.top().command?.(h.app)?.argv ?? [];
+  return argv.slice(0, name.split(" ").length).join(" ") === name;
+}
+
+describe("card TUI-W: every command is reachable without typing its name", () => {
+  it("Home holds its final set, each with one letter, in Home's order", () => {
+    expect(new HomeScreen().commands().map((s) => s.name)).toEqual(HOME_SET);
+    for (const name of HOME_SET) expect(LETTERS[name], name).toMatch(/^.$/);
+  });
+
+  it("the palette lists every offered command by its title and opens it", async () => {
+    const h = await usable();
+    for (const spec of offered()) {
+      await h.press(";");
+      await h.type(spec.title);
+      const frame = (await h.frame()).join("\n");
+      expect(frame, spec.name).toContain(`engram ${spec.usage}`);
+      await h.press(ENTER);
+      expect(h.overlay(), spec.name).toBeUndefined();
+      expect(topSpec(h), spec.name).toBe(spec.name);
+      h.app.home();
+    }
+    await h.quit();
+  });
+
+  it("names a path from a screen for every command Home leaves out", () => {
+    const left = offered()
+      .filter((s) => s.home === false)
+      .map((s) => s.name);
+    for (const name of left) expect(Object.keys(PATHS), name).toContain(name);
+    // Nothing on Home needs a path, and the set is exactly what Home leaves out.
+    for (const name of HOME_SET) expect(Object.keys(PATHS)).not.toContain(name);
+    expect(left.length + HOME_SET.length).toBe(offered().length);
+  });
+
+  for (const [name, path] of Object.entries(PATHS))
+    it.skipIf(command(name) === undefined)(`reaches ${name} from ${path.from}`, async () => {
+      const h = name.startsWith("review ") ? await queued() : await usable();
+      const seen = watch(h, name);
+      await path.drive(h, seen);
+      expect(reached(h, seen, name), JSON.stringify({ seen, top: topSpec(h) })).toBe(true);
+      await h.press(ESC);
+      await h.quit();
+    });
+});

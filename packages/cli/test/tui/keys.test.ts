@@ -173,9 +173,11 @@ describe("the frame's keys", () => {
     // Every Home row; the Codex hook and the installer are on the hook setup screen (card E8.17),
     // the audit report's export and verify on the log verify screen (card E9.15);
     // why not this item on the item page and the read screen (card E2.17);
-    // the approval queue on Promote, approve and reject on the queue (card E8.8);
+    // approve and reject on the approval queue (card E8.8; the queue is on Home since card TUI-W);
     // the policy's test and diff on the policy screen (card E2.20);
-    // erase on the export screen, verify-receipt on the log verify screen (card E9.14).
+    // erase on the export screen, verify-receipt on the log verify screen (card E9.14);
+    // key create and revoke on the keys screen, log checkpoint on the log verify screen (card TUI-W).
+    // packages/cli/test/tui/reach.test.ts drives each path.
     for (const s of offered().filter((x) => x.home !== false)) expect(text).toContain(s.title);
     for (const s of offered().filter((x) => x.home === false))
       expect([
@@ -186,13 +188,15 @@ describe("the frame's keys", () => {
         "audit ropa",
         "export --subject",
         "explain --absent",
-        "review list",
         "review approve",
         "review reject",
         "policy test",
         "policy diff",
         "erase",
         "verify-receipt",
+        "key create",
+        "key revoke",
+        "log checkpoint",
       ]).toContain(s.name);
     await wide.quit();
   });
@@ -339,7 +343,10 @@ describe("confirmation (9.5)", () => {
     const cwd = await tempDir();
     mkdirSync(join(cwd, "k"));
     const h = await usable({ cwd });
-    await h.press("R");
+    // Off Home since card TUI-W: the palette and the keys screen open it.
+    await h.press(";");
+    await h.type("Revoke a key");
+    await h.press(ENTER);
     await h.type("ab12cd34");
     // Card E8.15d's Revoke screen holds the key file under the id.
     await h.press(TAB);

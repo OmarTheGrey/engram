@@ -199,7 +199,7 @@ describe("Keys (8.23)", () => {
     const cwd = await tempDir();
     mkdirSync(join(cwd, "k"));
     const h = await usable({ cwd });
-    await h.press("A");
+    await h.press("a"); // Home's one Keys row since card TUI-W
     await h.type("k/keys.json");
     await h.press(TAB); // List the keys
     for (let i = 0; i < 2; i++) {

@@ -87,7 +87,8 @@ export interface CommandSpec {
    * False when Home reaches this command from another entry's screen, not a
    * row of its own (Home fits 120x40, docs/design/tui.md 8.1): the Codex hook
    * and the installer are on the hook setup screen (card E8.17). The palette
-   * and a typed command line still name it.
+   * and a typed command line still name it, and card TUI-W's reach test
+   * (packages/cli/test/tui/reach.test.ts) fails until a screen reaches it.
    */
   home?: false;
   group: Group;
@@ -126,7 +127,11 @@ export interface CommandSpec {
   env: readonly string[];
   /** A file naming more variables it reads by name only: doctor's provider keys. */
   envFrom?: string;
-  /** The card a command belongs to while that card is in flight. */
+  /**
+   * The card a command belongs to while that card is in flight; Home marks
+   * its row with it. Removed once the card merges (card TUI-W removed the
+   * last merged ones).
+   */
   card?: string;
 }
 
@@ -1468,8 +1473,7 @@ export const REGISTRY: readonly CommandSpec[] = [
     usage: "review",
     summary: "the approval queue: list its requests, approve or reject one",
     listed: true,
-    // Home at 120x40 is full; the promote screen reaches it (a), and the palette.
-    home: false,
+    // On Home since card TUI-W (an owner's and a reviewer's daily queue); Promote also reaches it (A).
     group: "memory",
     positionals: [],
     options: omit(OPTIONS.review, ["to", "note", "reviewed-version"]),
@@ -1496,7 +1500,6 @@ export const REGISTRY: readonly CommandSpec[] = [
     writes: () => "none",
     env: PLANE_ENV,
     handler: H.review,
-    card: "E8.8",
   },
   {
     name: "review approve",
@@ -1520,7 +1523,6 @@ export const REGISTRY: readonly CommandSpec[] = [
     writes: () => "state",
     env: PLANE_ENV,
     handler: H.review,
-    card: "E8.8",
   },
   {
     name: "review reject",
@@ -1544,7 +1546,6 @@ export const REGISTRY: readonly CommandSpec[] = [
     writes: () => "retire",
     env: PLANE_ENV,
     handler: H.review,
-    card: "E8.8",
   },
   {
     name: "explain",
@@ -1769,7 +1770,6 @@ export const REGISTRY: readonly CommandSpec[] = [
     writes: () => "none",
     env: PLANE_ENV,
     handler: H.policy,
-    card: "E2.20",
   },
   {
     name: "policy diff",
@@ -1803,7 +1803,6 @@ export const REGISTRY: readonly CommandSpec[] = [
     writes: () => "none",
     env: PLANE_ENV,
     handler: H.policy,
-    card: "E2.20",
   },
   {
     name: "export",
@@ -1863,7 +1862,6 @@ export const REGISTRY: readonly CommandSpec[] = [
     writes: () => "file",
     env: PLANE_ENV,
     handler: H.export,
-    card: "E9.16",
   },
   {
     name: "import",
@@ -1950,7 +1948,6 @@ export const REGISTRY: readonly CommandSpec[] = [
     writes: () => "erase",
     env: ["ENGRAM_DB_URL", ...HOME_ENV],
     handler: H.erase,
-    card: "E9.14",
   },
   {
     name: "who-can-read",
@@ -2126,7 +2123,6 @@ export const REGISTRY: readonly CommandSpec[] = [
     writes: () => "audit",
     env: [...PLANE_ENV, "CODEX_HOME"],
     handler: H.hook,
-    card: "E8.17",
   },
   {
     name: "hook install",
@@ -2158,7 +2154,6 @@ export const REGISTRY: readonly CommandSpec[] = [
     writes: () => "file",
     env: [...HOME_ENV, "CODEX_HOME", "PATH"],
     handler: H.hook,
-    card: "E8.17",
   },
   {
     name: "key create",
@@ -2166,6 +2161,8 @@ export const REGISTRY: readonly CommandSpec[] = [
     usage: "key",
     summary: "create, list or revoke the local API keys a server accepts",
     listed: true,
+    // Card TUI-W: the keys screen reaches it (n), and the palette; Home keeps one Keys row.
+    home: false,
     group: "surfaces",
     positionals: [],
     options: pick(OPTIONS.key, ["keys", "as", "level", "member", "source", "expires", "json"]),
@@ -2186,7 +2183,8 @@ export const REGISTRY: readonly CommandSpec[] = [
   },
   {
     name: "key list",
-    title: "List keys",
+    // Home's one Keys row (card TUI-W): the keys screen lists, creates and revokes.
+    title: "Keys",
     usage: "key list",
     summary: "every key, masked, with its actor, expiry and status",
     listed: false,
@@ -2208,6 +2206,8 @@ export const REGISTRY: readonly CommandSpec[] = [
     usage: "key revoke <id>",
     summary: "a key never accepted again",
     listed: false,
+    // Card TUI-W: the keys screen reaches it (R on a listed key), and the palette.
+    home: false,
     group: "surfaces",
     positionals: [{ name: "id", label: "Key id", required: true }],
     options: pick(OPTIONS.key, ["keys"]),
@@ -2276,7 +2276,6 @@ export const REGISTRY: readonly CommandSpec[] = [
     // CODEX_HOME moves the Codex home (card E9.10's review).
     env: [...HOME_ENV, "CODEX_HOME"],
     handler: H.discover,
-    card: "E9.10",
   },
   {
     name: "log verify",
@@ -2324,6 +2323,8 @@ export const REGISTRY: readonly CommandSpec[] = [
     usage: "log checkpoint",
     summary: "record a checkpoint of the chain's head, signed with --key when given",
     listed: true,
+    // Card TUI-W: the log verify screen reaches it (Checkpoint the log), and the palette.
+    home: false,
     group: "audit",
     positionals: [],
     options: OPTIONS["log checkpoint"],
@@ -2387,7 +2388,6 @@ export const REGISTRY: readonly CommandSpec[] = [
     writes: (v) => (v.out === undefined ? "none" : "file"),
     env: ["ENGRAM_DB_URL", ...HOME_ENV],
     handler: H.audit,
-    card: "E9.15",
   },
   {
     name: "audit verify",
@@ -2422,7 +2422,6 @@ export const REGISTRY: readonly CommandSpec[] = [
     writes: () => "none",
     env: ["ENGRAM_DB_URL", ...HOME_ENV],
     handler: H.audit,
-    card: "E9.15",
   },
   {
     name: "audit ropa",
@@ -2453,7 +2452,6 @@ export const REGISTRY: readonly CommandSpec[] = [
     writes: () => "none",
     env: [],
     handler: H.audit,
-    card: "E9.16",
   },
   {
     name: "verify-receipt",
@@ -2502,7 +2500,6 @@ export const REGISTRY: readonly CommandSpec[] = [
     writes: () => "none",
     env: ["ENGRAM_DB_URL", ...HOME_ENV],
     handler: H.verifyReceipt,
-    card: "E9.14",
   },
   {
     name: "tui",

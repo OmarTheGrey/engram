@@ -17,18 +17,18 @@ font-variant-ligatures:none}
 |   [p] Promote an item                              || your expired items. Asks the first time a session.             |
 |   [S] Supersede                                    ||                                                                |
 |   [g] Grants on an item                            || Exit     0 done; 1 an error: a log it cannot use, a server that|
-|   [E] Explain a read                               || does not answer; 2 usage: a bad flag or argument, or a 501     |
-|   [n] Who can read                                 || naming a card                                                  |
-|   [u] Scopes you can see                           ||                                                                |
-| 2 Policy                                           || engram read [query]                                            |
-|   [t] Retention sweep                              ||                                                                |
-|   [l] Lint a scope                                 || enter open   c copy command                                    |
+|   [Q] Approval queue                               || does not answer; 2 usage: a bad flag or argument, or a 501     |
+|   [E] Explain a read                               || naming a card                                                  |
+|   [n] Who can read                                 ||                                                                |
+|   [u] Scopes you can see                           || engram read [query]                                            |
+| 2 Policy                                           ||                                                                |
+|   [t] Retention sweep                              || enter open   c copy command                                    |
+|   [l] Lint a scope                                 ||                                                                |
 |   [s] Simulate a policy                            ||                                                                |
 |   [y] Policy in force                              ||                                                                |
 | 3 Audit                                            ||                                                                |
 |   [e] Events                                       ||                                                                |
 |   [f] Verify the log                               ||                                                                |
-|   [F] Checkpoint the log                           ||                                                                |
 | 4 Data                                             ||                                                                |
 |   [x] Export a bundle                              ||                                                                |
 |   [i] Import a bundle                              ||                                                                |
@@ -36,9 +36,9 @@ font-variant-ligatures:none}
 |   [h] Serve the API and inspector                  ||                                                                |
 |   [m] MCP server                                   ||                                                                |
 |   [b] Claude Code hook setup                       ||                                                                |
-|   [a] Create a key                                 ||                                                                |
-|   [A] List keys                                    ||                                                                |
-|   v 4 more below: pgdn                             ||                                                                |
+|   [a] Keys                                         ||                                                                |
+| 6 Machine                                          ||                                                                |
+|   v 2 more below: pgdn                             ||                                                                |
 +----------------------------------------------------++----------------------------------------------------------------+
  - doctor not run this session: d   log engram.db   policy fixture.inspector v1                                         
 $ engram read --db engram.db --policy policy.yaml --owner dana --member person:dana --member team:core --root mem       

@@ -497,6 +497,12 @@ export class LogVerifyScreen extends SurfaceScreen {
     return [
       { id: "button:run", label: "Verify", press: (c) => this.run(c) },
       {
+        // Card TUI-W: a checkpoint of the chain's head, after a verify; off Home since.
+        id: "button:checkpoint",
+        label: "Checkpoint the log",
+        press: (c) => c.openCommand(spec("log checkpoint"), { db: db() }),
+      },
+      {
         id: "button:audit-export",
         label: "Export an audit report",
         press: (c) => c.openCommand(spec("audit export"), { db: db() }),

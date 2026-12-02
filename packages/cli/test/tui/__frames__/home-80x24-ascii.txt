@@ -8,16 +8,16 @@
 |   [p] Promote an item            || Changes: adopts mem into the log; as its |
 |   [S] Supersede                  || owner, first sweeps your expired items.  |
 |   [g] Grants on an item          || Asks the first time a session.           |
-|   [E] Explain a read             ||                                          |
-|   [n] Who can read               || Exit     0 done; 1 an error: a log it    |
-|   [u] Scopes you can see         || cannot use, a server that does not       |
-| 2 Policy                         || answer; 2 usage: a bad flag or argument, |
-|   [t] Retention sweep            || or a 501 naming a card                   |
-|   [l] Lint a scope               ||                                          |
-|   [s] Simulate a policy          || engram read [query]                      |
-|   [y] Policy in force            ||                                          |
-| 3 Audit                          || enter open   c copy command              |
-|   v 16 more below: pgdn          ||                                          |
+|   [Q] Approval queue             ||                                          |
+|   [E] Explain a read             || Exit     0 done; 1 an error: a log it    |
+|   [n] Who can read               || cannot use, a server that does not       |
+|   [u] Scopes you can see         || answer; 2 usage: a bad flag or argument, |
+| 2 Policy                         || or a 501 naming a card                   |
+|   [t] Retention sweep            ||                                          |
+|   [l] Lint a scope               || engram read [query]                      |
+|   [s] Simulate a policy          ||                                          |
+|   [y] Policy in force            || enter open   c copy command              |
+|   v 14 more below: pgdn          ||                                          |
 +----------------------------------++------------------------------------------+
  - doctor not run this session: d   log engram.db   policy preset.medium v1
 $ engram read --db engram.db --owner dana --root mem
