@@ -88,7 +88,7 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 | KITSRC | a framework kit refuses a credential that is not model-sourced (the lead's answer of 2026-12-01, "Kit refuses non-model keys"; card ADRC's finding F2) | done (#206) | E8.8, E8.14 (both merged) |
 | E9.13 | crypto-shredded erasure in offboarding (W13) | not started | E9.11, X19 (both merged) |
 | E9.14 | the signed erasure receipt (W14) | done (#210) | E9.13 |
-| ERASE-RES | erased content does not linger in a store: adoption deletes a record left under an erased id, and Mem0 and Letta are sealed under shred (closing round) | in review on branch `a3-erase-res` | E1.7, X19, E9.13 (all merged) |
+| ERASE-RES | erased content does not linger in a store: adoption deletes a record left under an erased id, and Mem0 and Letta are sealed under shred (closing round) | done (#212) | E1.7, X19, E9.13 (all merged) |
 | E8.7 | findings view with resolve actions (planned W7) | not started | L1, E8.5 (both merged) |
 | E9.3 | Knowledge screens (W12) | blocked by E8.7 | E9.1 (merged), E8.7 |
 | E9.6 | Procedures screens (W18) | not started | D3, E8.8 (both merged) |

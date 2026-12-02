@@ -89,7 +89,9 @@ It builds on this ADR's "What is not protected", on ADR 0038 (the chain and its 
 
 ## Amendment (2026-12-01): Mem0 and Letta sealed (card ERASE-RES)
 
-Proposed by card ERASE-RES; for acceptance under the lead's delegation. It extends item 6 of card E9.13's amendment ("Amendment (2026-12-01): what card E9.13 built and settled") and changes no decision.
+Proposed by card ERASE-RES; for acceptance under the lead's delegation.
+
+Accepted on 2026-12-02 by the orchestrating session under the lead's delegation, after the card's review and verification (`docs/log/2026-12-02-orch-erase-res-decision-accept-amendments.md`); the lead may overturn it. It extends item 6 of card E9.13's amendment ("Amendment (2026-12-01): what card E9.13 built and settled") and changes no decision.
 
 - Noted on 2026-12-02: item 2 of card E9.14's amendment ("the signed erasure receipt states the guarantee per store") names the files wrapper as the only store Engram seals; since this card the Mem0 and Letta wrappers seal too. The receipt's code reads `sealsStore` and needs no change; its limit for a store's own history still reads as if unsealed (`docs/log/2026-12-02-erase-res-finding-receipt-history-line.md`).
 
