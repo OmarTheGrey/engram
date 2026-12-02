@@ -38,6 +38,7 @@ hashlib, urllib).
 from __future__ import annotations
 
 import argparse
+import base64
 import gzip
 import hashlib
 import io
@@ -48,6 +49,7 @@ import shutil
 import subprocess
 import sys
 import tarfile
+import urllib.parse
 import urllib.request
 import zlib
 from collections.abc import Callable, Iterator, Mapping, Sequence
@@ -115,7 +117,10 @@ KEY_SHAPES = {
     "huggingface": r"hf_[A-Za-z0-9]{30,}",
     "nvidia": r"nvapi-[A-Za-z0-9_-]{40,}",
 }
-KEY_PATTERNS = {k: re.compile(r"(?<![A-Za-z0-9])" + v) for k, v in KEY_SHAPES.items()}
+KEY_SHAPES["bearer token"] = r"bearer\s+[A-Za-z0-9._~+/=-]{16,}"
+KEY_PATTERNS = {
+    k: re.compile(r"(?<![A-Za-z0-9])" + v, re.IGNORECASE) for k, v in KEY_SHAPES.items()
+}
 # A field a request would carry a credential in, compared lowercased without - and _.
 CREDENTIAL_FIELDS = {
     "authorization",
@@ -125,17 +130,24 @@ CREDENTIAL_FIELDS = {
     "accesstoken",
     "bearertoken",
     "secretkey",
+    "token",
+    "password",
+    "xgoogapikey",
+    "openaiapikey",
 }
 # What marks dogfood content (docs/dogfood.md): a member's Claude Code project
-# folder, the dogfood's log, and the dogfood members' person scopes. Matched on
-# strings with every run of slashes and backslashes made one "/", lowercased.
+# folder, the per-user Engram folder (the dogfood's log, the spend root, the
+# terminal interface's settings), and the dogfood members' person scopes.
+# Matched on strings with every run of slashes and backslashes made one "/",
+# lowercased.
 DOGFOOD_MARKERS = (
     ".claude/projects",
     ".engram/engram.db",
-    "person:omar",
-    "person:mohamad",
-    "person:shady",
+    "~/.engram/",
+    "%userprofile%/.engram/",
+    "$home/.engram/",
 )
+DOGFOOD_SCOPE = re.compile(r"person:(?:omar|mohamad|shady)(?![a-z0-9_-])")
 
 
 class DepositRefused(Exception):
@@ -263,8 +275,11 @@ def validate_record(record: Any, repo: Path) -> dict[str, Any]:
         or not ARCHIVE_NAME.match(archive["file"])
         or not isinstance(archive.get("sha256"), str)
         or not HEX64.match(archive["sha256"])
+        or not isinstance(archive.get("size"), int)
+        or isinstance(archive["size"], bool)
+        or archive["size"] <= 0
     ):
-        raise _field("archive", "must hold a plain .tar.gz file name and its sha256")
+        raise _field("archive", "must hold a plain .tar.gz file name, its sha256 and its size")
     files = record.get("files")
     if not isinstance(files, dict) or not files:
         raise _field("files", "must list every cassette file with its sha256; it is empty")
@@ -390,9 +405,16 @@ def ensure_archive(
         path.parent.mkdir(parents=True, exist_ok=True)
         part = path.with_name(path.name + ".part")
         digest = hashlib.sha256()
+        size = int(record["archive"]["size"])
+        received = 0
         try:
             with opener(url) as response, part.open("wb") as f:
                 while chunk := response.read(1 << 20):
+                    received += len(chunk)
+                    if received > size:
+                        raise DepositRefused(
+                            f"download of {url}: more than the record's {size} bytes; nothing kept"
+                        )
                     digest.update(chunk)
                     f.write(chunk)
         except BaseException:
@@ -594,10 +616,35 @@ def _provider_key_values(env: Mapping[str, str]) -> dict[str, str]:
     return {n: env[n] for n in sorted(names) if len(env.get(n, "").strip()) >= 8}
 
 
-def _home_form() -> str | None:
+def _key_forms(value: str) -> list[str]:
+    """A key as it may sit in text: itself, URL-encoded, and base64 at each alignment.
+
+    Base64 of a value inside a longer encoded string depends on where it starts,
+    so each of the three alignments is encoded and the groups its neighbours
+    touch are dropped; a form shorter than 16 characters is left out.
+    """
+    raw = value.encode("utf-8")
+    forms = {value, urllib.parse.quote(value, safe="")}
+    for b64 in (base64.b64encode, base64.urlsafe_b64encode):
+        forms.add(b64(raw).decode("ascii").rstrip("="))
+        for shift in range(3):
+            encoded = b64(b"\0" * shift + raw).decode("ascii")
+            core = encoded[4 if shift else 0 : -4]
+            forms.add(core)
+    return sorted(f for f in forms if len(f) >= 16 or f == value)
+
+
+def _home_forms() -> list[str]:
+    """The operator's home folder in path form, and its WSL form (/mnt/<drive>/...)."""
     home = _path_form(str(Path.home())).rstrip("/")
     # A home of one segment ("/root", "c:") would match too much to be a sign of anything.
-    return home if home.count("/") >= 2 else None
+    if home.count("/") < 2:
+        return []
+    forms = [home]
+    drive = re.match(r"^([a-z]):/(.*)$", home)
+    if drive:
+        forms.append(f"/mnt/{drive.group(1)}/{drive.group(2)}")
+    return forms
 
 
 def _check_cassette(
@@ -605,8 +652,8 @@ def _check_cassette(
     data: bytes,
     prefix: str,
     benchmark: str,
-    keys: Mapping[str, str],
-    home: str | None,
+    keys: Mapping[str, list[str]],
+    homes: Sequence[str],
 ) -> str | None:
     """Why one file may not be deposited, or None. Never quotes what it found."""
     if not CASSETTE_NAME.match(name):
@@ -629,8 +676,9 @@ def _check_cassette(
             if re.sub(r"[-_]", "", text.lower()) in CREDENTIAL_FIELDS:
                 return f"{name}: holds a credential field"
             continue
-        for variable, value in keys.items():
-            if value in text:
+        compact = re.sub(r"\s+", "", text)
+        for variable, forms in keys.items():
+            if any(f in text or f in compact for f in forms):
                 return f"{name}: holds the value of {variable} (a provider key)"
         for shape, pattern in KEY_PATTERNS.items():
             if pattern.search(text):
@@ -639,7 +687,9 @@ def _check_cassette(
         for marker in DOGFOOD_MARKERS:
             if marker in path:
                 return f"{name}: holds dogfood content (marker {marker})"
-        if home is not None and home in path:
+        if DOGFOOD_SCOPE.search(path):
+            return f"{name}: holds dogfood content (a dogfood member's person scope)"
+        if any(home in path for home in homes):
             return f"{name}: holds dogfood content (the operator's home path)"
     return None
 
@@ -657,13 +707,13 @@ def pre_upload_check(
     if not isinstance(benchmark, str):
         raise DepositRefused(f"config {config.get('name')} names no benchmark")
     prefix = ITEM_PREFIX.get(benchmark, benchmark)
-    keys = _provider_key_values(env)
-    home = _home_form()
+    keys = {k: _key_forms(v) for k, v in _provider_key_values(env).items()}
+    homes = _home_forms()
     listed: dict[str, str] = {}
     problems: list[str] = []
     for name in _folder_files(folder):
         data = (folder / name).read_bytes()
-        problem = _check_cassette(name, data, prefix, benchmark, keys, home)
+        problem = _check_cassette(name, data, prefix, benchmark, keys, homes)
         if problem is not None:
             problems.append(problem)
         listed[name] = hashlib.sha256(data).hexdigest()
@@ -727,13 +777,14 @@ def pack(
         "zenodo": {"environment": environment, "record_id": record_id, "doi": doi},
         "license": license,
         "third_party": THIRD_PARTY,
-        "archive": {"file": archive.name, "sha256": "0" * 64},
+        "archive": {"file": archive.name, "sha256": "0" * 64, "size": 1},
         "target": target,
         "files": dict(sorted(listed.items())),
     }
     validate_record(record, repo)  # every field but the archive's sha256, before writing anything
     build_archive(folder, sorted(listed), archive)
     record["archive"]["sha256"] = _sha256_file(archive)
+    record["archive"]["size"] = archive.stat().st_size
     verify_archive(archive, listed)
     with (out / f"{run['name']}.json").open("w", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(record, indent=2, ensure_ascii=False) + "\n")

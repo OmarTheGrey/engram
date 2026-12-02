@@ -10,11 +10,14 @@ key and dogfood content (AGENTS.md rule 12) without printing what it found.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import io
 import json
+import os
 import subprocess
 import tarfile
+import urllib.parse
 from collections.abc import Callable, Mapping
 from pathlib import Path
 from typing import Any
@@ -105,7 +108,11 @@ def _record(
         },
         "license": fc.LICENCE,
         "third_party": fc.THIRD_PARTY,
-        "archive": {"file": "run-a-cassettes.tar.gz", "sha256": _sha(payload)},
+        "archive": {
+            "file": "run-a-cassettes.tar.gz",
+            "sha256": _sha(payload),
+            "size": len(payload),
+        },
         "target": target,
         "files": dict(sorted(listed.items())),
     }
@@ -158,6 +165,24 @@ def test_an_archive_the_packer_built_round_trips_through_the_fetch(tmp_path: Pat
     record = _record(repo, archive.read_bytes(), _listed(files))
     assert fc.fetch(record, repo=repo, env=OFFLINE).status == "unpacked"
     assert fc.folder_differences(repo / TARGET, _listed(files)) == []
+
+
+def test_the_packer_stamps_no_time_owner_or_mode_of_the_machine(tmp_path: Path) -> None:
+    files = _files(2)
+    source = _folder(tmp_path / "source", files)
+    for p in source.iterdir():
+        os.utime(p, (1_700_000_000, 1_700_000_000))
+    out = tmp_path / "a.tar.gz"
+    fc.build_archive(source, sorted(files), out)
+    data = out.read_bytes()
+    assert data[:3] == b"\x1f\x8b\x08"
+    assert data[4:8] == b"\0\0\0\0", "gzip header carries a time"
+    assert data[3] & 0x08 == 0, "gzip header carries a file name"
+    with tarfile.open(out, mode="r:gz") as tar:
+        members = tar.getmembers()
+    assert [m.name for m in members] == sorted(files)
+    for m in members:
+        assert (m.mtime, m.uid, m.gid, m.uname, m.gname, m.mode) == (0, 0, 0, "", "", 0o644)
 
 
 def test_the_packer_writes_the_same_bytes_twice(tmp_path: Path) -> None:
@@ -401,6 +426,20 @@ def test_a_download_whose_sha256_differs_leaves_nothing(tmp_path: Path) -> None:
     assert list(folder.iterdir()) == []
 
 
+def test_a_download_longer_than_the_records_size_is_cut_off_and_leaves_nothing(
+    tmp_path: Path,
+) -> None:
+    repo = _repo(tmp_path)
+    files = _files()
+    archive = _tar(files)
+    record = _record(repo, archive, _listed(files), place=False)
+    folder = repo / ".engram/upstream/zenodo/production" / RECORD_ID
+    with pytest.raises(fc.DepositRefused, match="more than the record's"):
+        fc.fetch(record, repo=repo, env={}, opener=_opener(archive + b"\0" * (2 << 20), []))
+    assert list(folder.iterdir()) == []
+    assert not (repo / ".engram/runs").exists()
+
+
 def test_offline_a_missing_archive_is_refused_without_a_download(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     files = _files()
@@ -454,7 +493,9 @@ def test_a_record_whose_doi_does_not_name_its_record_is_refused(
         ("commit", "pending"),
         ("license", ""),
         ("archive", {"file": "../a.tar.gz", "sha256": "a" * 64}),
-        ("archive", {"file": "a.zip", "sha256": "a" * 64}),
+        ("archive", {"file": "a.zip", "sha256": "a" * 64, "size": 1}),
+        ("archive", {"file": "a.tar.gz", "sha256": "a" * 64}),
+        ("archive", {"file": "a.tar.gz", "sha256": "a" * 64, "size": 0}),
         ("files", {}),
     ],
 )
@@ -742,6 +783,76 @@ def test_the_check_refuses_a_provider_key_by_its_shape(tmp_path: Path, key: str)
     assert key not in str(refused.value)
 
 
+def _refuses(tmp_path: Path, reply: str, match: str, env: Mapping[str, str] | None = None) -> None:
+    name, data = _cassette(9, reply=reply)
+    repo = _packable(tmp_path, {name: data})
+    with pytest.raises(fc.DepositRefused, match=match):
+        _pack(repo, env=env)
+    assert not (repo / ".engram/deposits").exists()
+
+
+SECRET = "zz-live-provider-credential-0123456789-abcdef"
+
+
+@pytest.mark.parametrize(
+    "form",
+    [
+        base64.b64encode(SECRET.encode()).decode(),
+        "prefix " + base64.b64encode(b"xy" + SECRET.encode() + b"z").decode(),
+        base64.urlsafe_b64encode(b"q" + SECRET.encode()).decode(),
+        urllib.parse.quote(SECRET, safe="") + "%2F",
+        SECRET[:20] + "\n" + SECRET[20:],
+        SECRET[:10] + " " + SECRET[10:],
+    ],
+)
+def test_the_check_refuses_an_encoded_or_split_environment_key(tmp_path: Path, form: str) -> None:
+    _refuses(tmp_path, f"seen: {form}", "OPENROUTER_API_KEY", env={"OPENROUTER_API_KEY": SECRET})
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "SK-OR-V1-" + "0123456789ABCDEF" * 4,
+        "Authorization: Bearer abcdefghijklmnop0123",
+        "bearer " + "Q" * 30,
+    ],
+)
+def test_the_check_refuses_an_upper_case_key_and_a_bearer_token(tmp_path: Path, text: str) -> None:
+    _refuses(tmp_path, text, "provider key")
+
+
+@pytest.mark.parametrize("field", ["x-goog-api-key", "OPENAI_API_KEY", "token", "password"])
+def test_the_check_refuses_more_credential_fields(tmp_path: Path, field: str) -> None:
+    name, data = _cassette(9)
+    body = json.loads(data)
+    body["request"]["options"] = {field: "x"}
+    repo = _packable(tmp_path, {name: json.dumps(body).encode()})
+    with pytest.raises(fc.DepositRefused, match="credential field"):
+        _pack(repo)
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["~/.engram/spend/ledger.jsonl", "~/.engram/tui.json", "%USERPROFILE%\\.engram\\tui.json"],
+)
+def test_the_check_refuses_the_per_user_engram_folder(tmp_path: Path, text: str) -> None:
+    _refuses(tmp_path, text, "dogfood")
+
+
+def test_the_check_refuses_the_wsl_form_of_a_windows_home(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(Path, "home", classmethod(lambda cls: Path("C:/Users/member")))
+    _refuses(tmp_path, "/mnt/c/Users/member/work/notes.txt", "home path")
+
+
+def test_a_person_scope_that_only_starts_like_a_members_passes(tmp_path: Path) -> None:
+    name, data = _cassette(9, reply="scope person:omari and person:shadya")
+    repo = _packable(tmp_path, {name: data})
+    _, record = _pack(repo)
+    assert len(record["files"]) == 4
+
+
 def test_the_check_refuses_a_credential_field(tmp_path: Path) -> None:
     name, data = _cassette(9)
     body = json.loads(data)
@@ -807,6 +918,63 @@ def test_the_check_refuses_anything_that_is_not_a_cassette(
     with pytest.raises(fc.DepositRefused, match="not a cassette"):
         _pack(repo)
     assert not (repo / ".engram/deposits").exists()
+
+
+def test_a_suite_config_is_refused(tmp_path: Path) -> None:
+    repo = _packable(tmp_path)
+    suite = {"name": "run-a", "suite": ["run-b.json"], "benchmark": "gatemem"}
+    (repo / "research/configs/run-a.json").write_text(json.dumps(suite), encoding="utf-8")
+    with pytest.raises(fc.DepositRefused, match="is a suite"):
+        _pack(repo)
+
+
+def test_a_json_file_whose_key_is_its_short_name_is_not_a_cassette(tmp_path: Path) -> None:
+    _, data = _cassette(9)
+    body = json.loads(data)
+    body["key"] = "abc"
+    repo = _packable(tmp_path, {"abc.json": json.dumps(body).encode()})
+    with pytest.raises(fc.DepositRefused, match="not a cassette"):
+        _pack(repo)
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("doi", "10.5281/zenodo.42"), ("commit", "pending"), ("record_id", "042")],
+)
+def test_pack_checks_the_record_before_writing_anything(
+    tmp_path: Path, field: str, value: str
+) -> None:
+    repo = _packable(tmp_path)
+    args: dict[str, Any] = {
+        "config": repo / "research/configs/run-a.json",
+        "model": MODEL,
+        "commit": "1" * 40,
+        "environment": "sandbox",
+        "record_id": "42",
+        "doi": "10.5072/zenodo.42",
+        "license": "anything",
+        "repo": repo,
+        "env": {},
+    }
+    args[field] = value
+    with pytest.raises(fc.DepositRefused, match="record field"):
+        fc.pack(**args)
+    assert not (repo / ".engram/deposits").exists()
+
+
+def test_pack_refuses_an_archive_that_does_not_hold_the_list(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _packable(tmp_path)
+    real = fc.build_archive
+
+    def short(folder: Path, names: Any, out: Path) -> None:
+        real(folder, sorted(names)[1:], out)
+
+    monkeypatch.setattr(fc, "build_archive", short)
+    with pytest.raises(fc.DepositRefused, match="missing from the archive"):
+        _pack(repo)
+    assert not (repo / ".engram/deposits/run-a/run-a.json").exists()
 
 
 def test_the_check_refuses_a_missing_or_empty_folder(tmp_path: Path) -> None:
