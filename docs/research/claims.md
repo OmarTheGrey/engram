@@ -85,7 +85,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Claimed in.** `README.md`, `specs/README.md`, `docs/tasks/poc-plan.md`.
 - **Limits.** Cross-process interleavings are checked on the model only. Five of the replay's findings stay open (E18-F3 and E18-F5 to E18-F8).
 
-### `invariants-hold`: The invariants of the plane hold against the real Plane over generated operation sequences, with crash windows, reopened handles and offboardings, on SQLite and embedded Postgres.
+### `invariants-hold`: The invariants of the plane hold against the real Plane over generated operation sequences, with crash windows, reopened handles and offboardings, on SQLite, the ninth (the hash chain) also on embedded Postgres.
 
 - **Tier.** measured model-free
 - **About.** the system; no hypothesis.
@@ -123,7 +123,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Evidence.**
   - `scripts/test/core-determinism-rule.test.ts`, `scripts/test/pi-import-rule.test.ts` (test; measured model-free).
   - `packages/core/test/property/invariants.test.ts`, `packages/core/test/property/stateful.test.ts`, `packages/core/test/property/chain.test.ts`, `packages/core/test/property/approvals.test.ts` (test; measured model-free). Run: `make test-invariants`.
-- **Claimed in.** `docs/research/positioning.md`.
+- **Claimed in.** `README.md`, `docs/research/positioning.md`.
 - **Limits.** The fields a writing agent chooses (scope, class, confidence) are inputs the gate checks, not decisions it makes; who the actor is comes from the harness (identity is verified only on the HTTP surfaces with credentials).
 
 ### `event-logged`: Every read or write appends exactly one event, every denial carries a reason and a policy id, and the log is the source of truth.
@@ -155,7 +155,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Evidence.**
   - `packages/core/test/property/chain.test.ts` (test; measured model-free). Run: `make test-invariants`.
 - **Claimed in.** `README.md`, `AGENTS.md`.
-- **Limits.** Against someone with database access the chain proves nothing without a signed checkpoint kept outside the log; `engram log verify` then answers UNSIGNED. It covers the log, not what an erasure may leave in a store.
+- **Limits.** Against someone with database access the chain proves nothing without a checkpoint kept outside the log: a rewritten chain answers UNSIGNED, and a tail cut back to a signed checkpoint still stored in the log (the later ones dropped) answers OK under the pinned key; only a checkpoint given with --checkpoint detects a cut behind it, and the events after the latest checkpoint kept outside are unprotected (finding RDV-2, card E1.6c). It covers the log, not what an erasure may leave in a store.
 
 ### `across-stores-contract`: One adapter contract and one conformance suite hold on four stores: files, Mem0, Letta and mcp-memory.
 

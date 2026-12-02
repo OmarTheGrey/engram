@@ -205,7 +205,10 @@ async function script(r: Recorder): Promise<void> {
   const { d } = r;
   const PALETTE = "; opens the command palette: a fuzzy search over every command";
   const TEST = "Test a policy: the suite file is the one field it needs";
-  await r.shot("Home: every command in six groups, each with its own key", 3000);
+  await r.shot(
+    "Home: the commands in six groups, each with its key; the palette reaches the rest",
+    3000,
+  );
   await d.press("r");
   await r.shot("r opens Read; the last line is the plain engram command it will run", 1800);
   await d.press(CTRL_S);

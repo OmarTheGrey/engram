@@ -12,7 +12,7 @@ The store's own code is not changed: it keeps the bytes, and the plane keeps the
 
 <p align="center"><img src="docs/design/tui-video.svg" alt="A recorded engram tui session, about 42 seconds: Home, a read and its explanation, the item page, the command palette, a policy test, log verify, and quit with the commands the session ran" width="100%"></p>
 
-<p align="center"><sub>The real terminal interface, recorded by <code>make tui-video</code> on a seeded fixture workspace (about 42 seconds; a viewer that asks for reduced motion sees Home still).</sub></p>
+<p align="center"><sub>The real terminal interface, recorded by <code>make tui-video</code> on a seeded fixture workspace (about 42 seconds; a viewer that asks for reduced motion sees Home still). The log's random digests in log verify's frame are shown as fixed stand-ins, so the recording is the same on every run.</sub></p>
 
 ## Contents
 
@@ -35,45 +35,45 @@ Grouped as the code is. Unless a line says otherwise, a feature is on by default
 
 - **Write gate.** `Plane.write` checks the writer's membership of the target scope, then the scope level's rule: allowed sources (user, document, tool, model, import, compaction, external), forbidden classes, a confidence floor, review. A denied write never reaches the store. `engram check` asks the gate without storing anything.
 - **Read filter.** `Plane.read` admits only items in scopes the reader may read or reached through a live grant, inside their validity window and time to live. Filtering comes before ranking, so a hidden item never takes a place in the results.
-- **Explain.** Every returned item carries its score components (relevance, confidence, recency), its rank and the rule that admitted it (`engram explain`). `engram explain --absent` names the stage that kept a given item out of a read. `engram who-can-read` lists, for an item or a scope, every reader with the rule or grant that admits them.
+- **Explain.** Every returned item carries its score components (relevance, confidence, recency), its rank and the rule that admitted it (`engram explain`). `engram explain --absent` names the stage that kept a given item out of a read. `engram who-can-read` lists, for an item or a scope, every reader with the rule or grant that admits them (grant holders are named to the item's owner only).
 - **Replay and simulation.** The item set after any event is rebuilt from the log alone, except items later erased. `engram simulate` replays a recorded workload under the policy and a candidate, side by side, on scratch logs.
-- **Retention and promotion.** Validity windows, time to live and budgets, swept by `engram retain`. Promotion moves an item from a person's scope to a team's through a review gate (`engram promote`).
+- **Retention and promotion.** Time to live and budgets, swept by `engram retain`; validity windows are judged at each read. Promotion moves an item from a person's scope to a team's through a review gate (`engram promote`).
 
 ### Policy as code
 
 - **Presets and policy files.** Three registered presets (strict, medium, permissive; medium is the default) and any YAML policy file (`--policy`). Govern's and Twin's profiles are policy files in [`packages/pi-package/profiles`](packages/pi-package/profiles). `engram policy` prints the policy in force.
-- **Tests and diffs.** `engram policy test <suite.yaml>` runs a YAML suite of write and read cases against a policy, each failure explained; starter suites ship for the three presets and both profiles. `engram policy diff --candidate <policy>` lists every change and fails when the candidate opens anything its ceiling keeps closed.
-- **Cedar export.** The policy exports to Cedar. `make verify-policy` proves stated properties of the Cedar export of the three registered presets, modulo grants, with Cedar's symbolic compiler and cvc5 (it needs cargo and cvc5). That is a proof about the export, not about Engram's own evaluator, which a differential test ties to the export on sampled requests.
+- **Tests and diffs.** `engram policy test <suite.yaml>` runs a YAML suite of write and read cases against a policy, each failure explained; starter suites ship for the three presets and both profiles. `engram policy diff --candidate <policy>` lists every change and fails when the candidate widens a dimension the ceiling checks; it may also flag an equivalent or stricter rewrite (strict against medium fails on strict's shorter episodic time to live), and some blocks (the other lints, erasure) are listed, never judged a widening.
+- **Cedar export.** A policy without the opt-in content guards, trust options, consent or grant expiry cap exports to Cedar; one with them is refused rather than exported unfaithfully. `make verify-policy` proves stated properties of the Cedar export of the three registered presets, modulo grants, for every request Engram's schema can express, with Cedar's symbolic compiler and cvc5 (without cargo and cvc5 it prints skipped). That is a proof about the export, not about Engram's own evaluator, which a differential test ties to the export on sampled requests.
 - **Consent (opt-in).** A person's opt-outs for their own person scope, by topic, source or time window, deny the writes they name at the gate. The twin profile ships them commented out, and notes that topic matching is easy to evade.
-- **Content guards and the injection screen (opt-in).** A secret and personal-data guard with rules translated from gitleaks, a size cap, and a deterministic screen for instructions planted in memory. Measured on fixed corpora with no model, as a floor, never a defence.
-- **Trust floors (opt-in).** An unattested write lands at the least trusted source kind, and a less trusted source cannot rewrite, retire or evict a more trusted item.
-- **Approvals.** Held writes (into a scope that requires review, held by a guard, or imported) and promotions waiting for a reviewer form one queue, worked through with `engram review list | approve | reject`. Routes, expiry and refusal with a reason come from an opt-in `approval` block of the policy. The queue is reached from the CLI, the terminal interface, the HTTP API, the inspector and the MCP server (`--review`); the pi extension does not expose it.
+- **Content guards and the injection screen (opt-in).** A secret and personal-data guard, its secret rules including ones translated from gitleaks, a size cap, and a deterministic screen for instructions planted in memory. Measured on fixed corpora with no model, as a floor, never a defence.
+- **Trust floors (opt-in).** An unattested write lands at the least trusted source kind, and a less trusted source cannot rewrite, retire or evict a more trusted active item; the item's owner acting as a user is exempt.
+- **Approvals.** Held writes (into a scope that requires review, held by a guard, or imported) and promotions waiting for a reviewer form one queue, worked through with `engram review list | approve | reject`. Routes, expiry and refusal with a reason come from an opt-in `approval` block of the policy. The queue is reached from the CLI, the terminal interface, the HTTP API, the inspector and the MCP server (`--review`, where an agent's approve is denied, since a reviewer is user-sourced); the pi extension does not expose it.
 
 ### The event log
 
-- **One event per decision.** Every decision appends a `MemoryEvent` with the actor, the scopes, allow, deny or ask, a `reason` and a `policy_id`. The log is the source of truth: the item set is a projection of it. SQLite by default, Postgres with `--db postgres://...` or `ENGRAM_DB_URL`.
-- **Hash chain and signed checkpoints.** Every event is hash-chained, with what an erasure removes held as a salted commitment, so erasure still works (ADR [0038](docs/decisions/0038-tamper-evident-log-that-keeps-erasure.md)). `engram log verify` answers OK (exit 0), FAILED with the first broken link (exit 1) or UNSIGNED (exit 3). `engram log checkpoint --key` signs the chain's head with an Ed25519 key. Without a signed checkpoint kept outside the database, the chain proves nothing against someone with database access, and the verdict is UNSIGNED, never OK.
+- **One event per decision.** Every write, read, promotion, grant change, retention and erasure decision appends a `MemoryEvent` with the actor, the scopes, allow, deny or ask, a `reason` and a `policy_id`. Asking without acting (`engram check`, `explain --absent`, `who-can-read`, `policy test`) appends nothing. The log is the source of truth: the item set is a projection of it. SQLite by default, Postgres with `--db postgres://...` or `ENGRAM_DB_URL`.
+- **Hash chain and signed checkpoints.** Every event is hash-chained, with what an erasure removes held as a salted commitment, so erasure still works (ADR [0038](docs/decisions/0038-tamper-evident-log-that-keeps-erasure.md)). `engram log verify` answers OK (exit 0), FAILED with the first broken link (exit 1) or UNSIGNED (exit 3). `engram log checkpoint --key` signs the chain's head with an Ed25519 key and stores the checkpoint in the log; `--out` also writes it to a file. OK means every link holds and a signed checkpoint, under the pinned `--key`, covers the whole chain, and that includes a checkpoint stored in the log itself. So someone with database access can cut the chain's tail back to a signed checkpoint still stored in it (dropping the later ones) and verify still answers OK; a rewritten chain answers UNSIGNED. Only a checkpoint kept outside the database and given with `--checkpoint` detects a cut behind it, and nothing protects the events after the latest checkpoint you keep.
 - **Audit reports.** `engram audit export` writes a signed, content-free report of a window of the log (counts, head, checkpoint), `engram audit verify` checks one against the log, and `engram audit ropa` drafts a record of processing per scope level from the policy (evidence for one, not the record itself).
 - **OpenTelemetry (opt-in).** `--otlp <url>` or `--export-jsonl <file>` sends each decision as a span in the GenAI conventions: the decision, its rule, the actor, scopes and ids, never the memory's content (ADR [0043](docs/decisions/0043-decision-export-egress.md)).
 
 ### Twin: a memory per person
 
 - **Person and role scopes.** A person scope is private by default. Role scopes are held by a person and handed to a successor when the person leaves.
-- **Grants.** Explicit grants on an item, each with a mode (read or read and write), optionally a class and an expiry, changed only by the item's owner as a governed write (`engram grants`, ADR [0034](docs/decisions/0034-grant-change-is-the-owners-governed-write.md)), and editable in the inspector and the terminal interface.
-- **Export and import.** `engram export` writes a versioned bundle of the actor's memories ([`docs/bundle.md`](docs/bundle.md)), optionally encrypted with age. `engram export --subject` is a subject access export, with a report of what was derived from the bundle. `engram import` brings a bundle or a pasted Claude memory list back in row by row through the write gate, each row a candidate at no more trust than `import` until a reviewer promotes it.
+- **Grants.** Explicit grants on an item, each with a mode field (read or read_write, either one authorising reads only: grants let others read, never write), optionally a class and an expiry, changed only by the item's owner as a governed write (`engram grants`, ADR [0034](docs/decisions/0034-grant-change-is-the-owners-governed-write.md)), and editable in the inspector and the terminal interface.
+- **Export and import.** `engram export` writes a versioned bundle of the actor's memories ([`docs/bundle.md`](docs/bundle.md)), optionally encrypted with age. `engram export --subject` is a subject access export, with a report of what was derived from the bundle. `engram import` brings a bundle or a pasted Claude memory list back in row by row through the write gate, each row a candidate at no more trust than `import` until a reviewer promotes it, or, in the importer's own person scope, its owner accepts it (ADR [0049](docs/decisions/0049-owner-accepts-in-own-person-scope.md)).
 - **Offboarding with a signed receipt.** `engram erase --person` hands the person's roles over (`--handover`) and erases their person scope: by redaction by default, or by crypto-shredding one data key per person scope when the policy sets `erasure.mode: shred` (ADR [0051](docs/decisions/0051-crypto-shredded-erasure.md)). With `--receipt` and `--key` it writes a signed, content-free erasure receipt. `engram verify-receipt` rereads the log, its bytes and the store and answers valid, invalid or unchecked. On fixture logs a receipt verifies valid only after `--reclaim` (SQLite), and never on a Postgres log; what each store keeps after an erasure is counted, on scripted models, in the results register, and the MCP memory store's file is not sealed.
 - **The operator key.** `engram operator-key create` makes the key that wraps a log's data keys and digest keys, kept outside the log and the repository and found by every surface through `ENGRAM_OPERATOR_KEY`. `engram operator-key rotate` rewraps every key under a new one.
 - **Discover.** `engram discover` counts harness memory files outside every store root, never opening them.
 
 ### Govern: trusted organisational memory
 
-- **Lints.** `engram lint` runs the policy's deterministic lints over a scope: expired items, changed or missing provenance, orphans, items a scope no longer allows, exact duplicates, injection signatures; a near-duplicate tier on MinHash candidates is opt-in. Model-based lints (contradiction, unsupported claim, with an optional local NLI tier) take an injected model call and run today in the experiment runner only.
-- **Supersession.** `engram supersede` proposes an end date for each older version of a fact a newer one replaces, retires nothing, and writes each accepted close through the gate.
+- **Lints.** `engram lint` runs the policy's deterministic lints over a scope: expired items, a changed source or missing provenance, orphans, items a scope no longer allows, exact duplicates; an injection-signature lint and a near-duplicate tier on MinHash candidates are opt-in. Model-based lints (contradiction, unsupported claim, with an optional local NLI tier) take an injected model call and run today in the experiment runner only.
+- **Supersession.** `engram supersede` proposes an end date, or a review flag, for each older version of a fact a newer one replaces, retires nothing, and writes each accepted close through the gate.
 
 ### Distill: procedures from sessions
 
 - **Induction.** A session recorder turns pi sessions into episodes, and induction ported from Agent Workflow Memory writes each candidate procedure as a SKILL.md (ADR [0045](docs/decisions/0045-awm-prompt-adapted-to-tool-use.md)).
-- **Replay validation.** `Plane.promote` admits a procedure only when it passes the preset's replay threshold on held-out tasks (4 of 5 under medium), deriving the record from the outcomes itself (ADR [0046](docs/decisions/0046-replay-validation-source.md)). An opt-in safety scan holds unsafe candidates at admission, and opt-in drift retirement revalidates admitted procedures.
+- **Replay validation.** `Plane.promote` admits a procedure only when it passes the preset's replay threshold on held-out tasks (4 of 5 under medium), deriving k of n itself from the held-out outcomes a user-sourced actor presents, which it cannot verify (ADR [0046](docs/decisions/0046-replay-validation-source.md)); no surface runs the replay. An opt-in safety scan holds unsafe candidates at admission, and opt-in drift retirement revalidates admitted procedures.
 - **Not built yet.** `Plane.distill` as one call: induction runs through the experiment runner today, and drift retirement has no CLI command. The pipeline is shown end to end on scripted models only.
 
 ### Stores
@@ -87,19 +87,20 @@ No surface holds policy logic: each one calls core.
 - **CLI** (`engram`, [`packages/cli`](packages/cli/README.md)): every command above, in process, and most of them against a server too (`--server`); erasure and its receipt run on the log's own machine only. `engram doctor` checks the log, policy, store, every adapter, provider keys by name only, the benchmark pins, the pi pin and Node.
 - **Terminal interface** (`engram tui`): every command in a full-screen interface that shows and runs the plain command, and `engram tui --line` for screen readers. [Below](#the-terminal-interface).
 - **HTTP API and inspector** (`engram serve`, [`packages/server`](packages/server/README.md), [`packages/ui`](packages/ui/README.md)): the API with its generated OpenAPI document and TypeScript client, and a browser inspector. Callers are verified by API keys (`engram key`) or JWTs of an issuer; `--insecure-loopback` takes self-asserted actors on loopback only (ADR [0042](docs/decisions/0042-verified-actors.md)).
-- **MCP server** (`engram mcp`, [`packages/mcp`](packages/mcp/README.md)): `memory_read`, `memory_write`, `memory_explain` and `memory_simulate` over stdio or streamable HTTP, as one fixed actor with source `model`; `--supersede`, `--why-not` and `--review` add their tools.
+- **MCP server** (`engram mcp`, [`packages/mcp`](packages/mcp/README.md)): `memory_read`, `memory_write`, `memory_explain` and `memory_simulate` over stdio or streamable HTTP, as one fixed actor with source `model` (over HTTP with credentials, the actor each credential names); `--supersede`, `--why-not` and `--review` add their tools.
 - **Hooks** for Claude Code and Codex (`engram hook claude-code`, `engram hook codex`, `engram hook install`): a PreToolUse hook that blocks shell commands and file tools reaching a store or the log directly.
-- **pi** ([`packages/pi-extension`](packages/pi-extension/README.md), [`packages/pi-package`](packages/pi-package/README.md)): the extension gates writes in pi's `tool_call` handler and filters reads in its `context` handler, mirrors every decision into the session as a custom entry, and blocks known store commands.
+- **pi** ([`packages/pi-extension`](packages/pi-extension/README.md), [`packages/pi-package`](packages/pi-package/README.md)): the extension gates writes in pi's `tool_call` handler and reads through `Plane.read` (the memory tool and the recall before each turn), its `context` handler withholds memory content that did not come through the plane, it mirrors every decision into the session as a custom entry, and blocks known store commands.
 - **Agent frameworks** ([`packages/kit`](packages/kit/README.md), [`packages/ai-sdk`](packages/ai-sdk/README.md)): a kit with what every framework adapter repeats, and a Vercel AI SDK middleware that adds governed recall to a model call, with `remember` and `recall` tools.
 
 ### How it is checked
 
-Each check below is named with its evidence tier from the [claims ledger](docs/research/claims.md):
+Each check below is named with its evidence tier from the [claims ledger](docs/research/claims.md), which also lists each one's limits:
 
-- Ten invariants run against the real Plane by seeded property tests on SQLite and embedded Postgres, with crash windows, reopened handles and offboardings (`make test-invariants`; measured with no model, no counterexample over the generated sequences).
-- A Quint model of the commit and erasure protocol, simulated and model-checked by Apalache to depth 4 (`make verify-spec`; a check of the model, not of the code), and the code replayed on the model's traces.
-- A cross-surface suite writes canaries through every write path and probes every surface with non-members, expired grantees and former members, on a fixture workspace.
-- The benchmark harnesses (GateMem, LongMemEval, MERIT, tau2-bench) run through the plane offline on scripted models from cassettes; that shows the pipeline works, and says nothing about how a real model behaves.
+- Ten invariants run against the real Plane by seeded property tests on SQLite, the ninth (the hash chain) also on embedded Postgres, with crash windows, reopened handles and offboardings (`make test-invariants`; measured with no model, no counterexample over the generated sequences).
+- A Quint model of the commit and erasure protocol, simulated, and model-checked by Apalache to depth 4 when a JVM is present (`make verify-spec`; a check of the model, not of the code; at that depth the erasure properties hold vacuously, so for them the evidence is the simulation and scenario tests). The code is replayed on the model's traces (measured with no model; one of 200 traces diverges, explained by an open finding).
+- A cross-surface suite writes canaries through every write path and probes every surface with non-members, expired grantees and former members, on a fixture workspace (measured with no model, over the probes it makes).
+- The benchmark harnesses (GateMem, LongMemEval, MERIT, tau2-bench) run through the plane on scripted models from cassettes, offline once their pinned harnesses are fetched; that shows the pipeline works, and says nothing about how a real model behaves.
+- The plane's latency is measured against bare SQLite on one machine; it misses its proposed latency budget in three of four cells, since every call reads whole tables (`research/results/h2-perf-budget.json` in the [results register](docs/research/results.md)).
 
 ## Getting started
 
@@ -109,7 +110,8 @@ You need Node 24 or later, [pnpm](https://pnpm.io) 10, [uv](https://docs.astral.
 git clone <this repository> engram && cd engram
 pnpm install && uv sync
 make test                       # vitest and the research tests
-make engram ARGS="doctor"       # every check, offline
+make engram ARGS="doctor"       # every check, offline; in a clone it ends 'all checks passed, 1 warning':
+                                # the warning counts the clone's own CLAUDE.md and AGENTS.md as harness memory
 ```
 
 The `engram` command is `packages/cli/src/main.ts`. Run it as `make engram ARGS="..."`, or define it once in the clone's root:
@@ -155,6 +157,8 @@ engram log verify --db engram.db
 
 Bob's read returns nothing. Bob's write into `person:alice` is denied by `engram/write/membership` and exits 1; nothing is stored, and the denial is itself an event. `who-can-read` names alice's scope's readers with the rule that admits each. `log verify` answers UNSIGNED (exit 3): every link holds, but no signed checkpoint covers the log yet.
 
+Note who bob is: the CLI in process, MCP over stdio and `engram serve --insecure-loopback` take `--as` and `--member` as given. Identity is verified only by `engram serve` and `engram mcp --http` with API keys or a token issuer (ADR [0042](docs/decisions/0042-verified-actors.md)).
+
 ### Open the terminal interface
 
 ```sh
@@ -182,7 +186,7 @@ More screens, the keys and the accessibility options (`--high-contrast`, `--asci
 
 ## Other ways in
 
-**Claude Code and Codex, through MCP.** Working configurations are in [`fixtures/harness/`](fixtures/harness/README.md): [`.mcp.json`](fixtures/harness/claude-code/.mcp.json) and the PreToolUse hook in [`settings.json`](fixtures/harness/claude-code/.claude/settings.json) for Claude Code, and [`config.toml`](fixtures/harness/codex/config.toml) for Codex. `engram hook install claude-code` (or `codex`) merges the hook into the harness's settings with a backup, and the terminal interface's MCP screen prints both configurations for your workspace. Outside pi the guarantee is weaker: MCP reads are filtered, but nothing governs what the harness already holds in its context (ADR [0022](docs/decisions/0022-other-harnesses-through-mcp.md)).
+**Claude Code and Codex, through MCP.** Working configurations are in [`fixtures/harness/`](fixtures/harness/README.md): [`.mcp.json`](fixtures/harness/claude-code/.mcp.json) and the PreToolUse hook in [`settings.json`](fixtures/harness/claude-code/.claude/settings.json) for Claude Code, and [`config.toml`](fixtures/harness/codex/config.toml) for Codex. `engram hook install claude-code` (or `codex`) merges the hook into the harness's settings with a backup (Codex runs its hook only once the user trusts it in Codex's `/hooks`, and again after each change to it), and the terminal interface's MCP screen prints both configurations for your workspace. Outside pi the guarantee is weaker: MCP reads are filtered, but nothing governs what the harness already holds in its context (ADR [0022](docs/decisions/0022-other-harnesses-through-mcp.md)).
 
 **The HTTP API and the inspector.**
 
@@ -212,11 +216,11 @@ Then open `http://127.0.0.1:7313/` for the inspector (scope lanes, the explain v
  Stores         unchanged
 ```
 
-Logic lives only in `packages/core` and `packages/adapters`. The schema in `packages/core/src/schema.ts` is the contract from which the JSON Schema, the OpenAPI document, the TypeScript client and the Python types are generated (`make api`). The full design, with the write path, the read path, retention, lifecycle, tamper evidence and every interface, is [`docs/architecture.md`](docs/architecture.md).
+Logic lives only in `packages/core` and `packages/adapters`. `make api` generates the JSON Schema and the Python types from the schema in `packages/core/src/schema.ts`, and the OpenAPI document and the TypeScript client from the server's route table. The full design, with the write path, the read path, retention, lifecycle, tamper evidence and every interface, is [`docs/architecture.md`](docs/architecture.md).
 
 ## Research
 
-The thesis is a systems thesis with pilot-size proofs of concept (ADR [0054](docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md)). It asks what enforcing memory governance at the boundary costs, compared with asking the model to behave. Five hypotheses, H1 to H5, are registered in [`docs/research/preregistration.md`](docs/research/preregistration.md), and each is to be answered by a small pilot on real models, under 250 dollars in all; a pilot reports an estimate with its interval and decides nothing. The first, H1's, is planned from 15 December 2026, after the `prereg-v1` tag. Until then, no claim about how a real model behaves is shown.
+The thesis is a systems thesis with pilot-size proofs of concept (ADR [0054](docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md)). It asks what enforcing memory governance at the boundary costs, compared with asking the model to behave. Five hypotheses, H1 to H5, are written in the pre-registration ([`docs/research/preregistration.md`](docs/research/preregistration.md), v1, to be tagged `prereg-v1` before the first live call; only `prereg-v0` is tagged today), and each is to be answered by a small pilot on real models, under 250 dollars in all; a pilot reports an estimate with its interval and decides nothing. The first, H1's, is planned from 15 December 2026, after the `prereg-v1` tag. Until then, no claim about how a real model behaves is shown.
 
 A result exists only if `research/scripts/<name>.py` regenerates it from `research/configs/` into `research/results/`, with a row in [`research/results/MANIFEST.md`](research/results/MANIFEST.md) (AGENTS.md rule 9), and `make test-repro` reruns every row and compares hashes. The [results register](docs/research/results.md) explains each row and its status, the [claims ledger](docs/research/claims.md) bounds every claim's wording by its evidence, and [`docs/research/positioning.md`](docs/research/positioning.md) places Engram among related systems. [`research/README.md`](research/README.md) explains how to reproduce a result.
 
@@ -240,7 +244,7 @@ A result exists only if `research/scripts/<name>.py` regenerates it from `resear
 
 ## Contributing
 
-Read [`AGENTS.md`](AGENTS.md) in full first: it is the operating manual, its rules bind people and coding agents alike, and it lists every command (`make help` and `engram --help` print what is installed). Work is cut into task cards under [`docs/tasks/`](docs/tasks/), one card per pull request, test first ([`docs/conventions/testing.md`](docs/conventions/testing.md)), and every step leaves an entry in [`docs/log/`](docs/log/) ([`docs/conventions/documentation.md`](docs/conventions/documentation.md)). Before a pull request: `make lint`, `make lint-docs`, `make test` and the card's acceptance command.
+Read [`AGENTS.md`](AGENTS.md) in full first, then the required tier of the reading list ([`docs/readings/README.md`](docs/readings/README.md)): it is the operating manual, its rules bind people and coding agents alike, and it lists every command (`make help` and `engram --help` print what is installed). Work is cut into task cards under [`docs/tasks/`](docs/tasks/), one card per pull request, test first ([`docs/conventions/testing.md`](docs/conventions/testing.md)), and every step leaves an entry in [`docs/log/`](docs/log/) ([`docs/conventions/documentation.md`](docs/conventions/documentation.md)). Before a pull request: `make lint`, `make lint-docs`, `make test` and the card's acceptance command; then open it with [the template](.github/PULL_REQUEST_TEMPLATE.md) filled in.
 
 ## Links
 
@@ -253,10 +257,11 @@ Read [`AGENTS.md`](AGENTS.md) in full first: it is the operating manual, its rul
 - [`docs/design/tui.md`](docs/design/tui.md): the terminal interface's design
 - [`docs/glossary.md`](docs/glossary.md): terms, and how they map to the papers'
 - [`docs/compliance/`](docs/compliance/README.md): which test backs which governance claim
+- [`docs/brand/`](docs/brand/README.md): the logo kit
 - [pi](https://pi.dev): the harness Engram is built on
 
 ## Licence
 
-The code is licensed under the Apache License 2.0 ([`LICENSE`](LICENSE), ADR [0020](docs/decisions/0020-licence.md)). [`NOTICE`](NOTICE) carries the notices that copied code requires, [`docs/absorbed.md`](docs/absorbed.md) registers every copy or port with its source, commit and licence (ADR [0037](docs/decisions/0037-absorbing-open-source.md)), and [`docs/deps.md`](docs/deps.md) lists every dependency with its reason and licence. Benchmark data keeps its own licence, recorded in `packages/bench/PINS.md`.
+The code is licensed under the Apache License 2.0 ([`LICENSE`](LICENSE), ADR [0020](docs/decisions/0020-licence.md)); the licence of the thesis text and figures is not decided yet. [`NOTICE`](NOTICE) carries the notices that copied code requires, [`docs/absorbed.md`](docs/absorbed.md) registers every copy or port with its source, commit and licence (ADR [0037](docs/decisions/0037-absorbing-open-source.md)), and [`docs/deps.md`](docs/deps.md) lists every dependency with its reason and licence. Benchmark data keeps its own licence, recorded in `packages/bench/PINS.md`.
 
 The thesis methods chapter states that implementation used coding agents under the conventions in `AGENTS.md`, that experiment code and analysis were hand-reviewed, and that every generated component carries tests.

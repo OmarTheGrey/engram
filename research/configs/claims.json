@@ -483,7 +483,7 @@
     },
     {
       "id": "invariants-hold",
-      "claim": "The invariants of the plane hold against the real Plane over generated operation sequences, with crash windows, reopened handles and offboardings, on SQLite and embedded Postgres.",
+      "claim": "The invariants of the plane hold against the real Plane over generated operation sequences, with crash windows, reopened handles and offboardings, on SQLite, the ninth (the hash chain) also on embedded Postgres.",
       "tier": "measured model-free",
       "behaviour": false,
       "hypothesis": "none",
@@ -521,7 +521,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["determinism-rules", "invariants"],
-      "sources": ["docs/research/positioning.md"],
+      "sources": ["README.md", "docs/research/positioning.md"],
       "wording": "Measured by static checks and property tests: core and the adapters import no pi package, core draws no randomness and judges at the time its caller gives.",
       "limits": "The fields a writing agent chooses (scope, class, confidence) are inputs the gate checks, not decisions it makes; who the actor is comes from the harness (identity is verified only on the HTTP surfaces with credentials)."
     },
@@ -556,7 +556,7 @@
       "evidence": ["chain-test"],
       "sources": ["README.md", "AGENTS.md"],
       "wording": "Measured by the ninth invariant's property test over random operations with an offboarding, on SQLite and embedded Postgres.",
-      "limits": "Against someone with database access the chain proves nothing without a signed checkpoint kept outside the log; `engram log verify` then answers UNSIGNED. It covers the log, not what an erasure may leave in a store."
+      "limits": "Against someone with database access the chain proves nothing without a checkpoint kept outside the log: a rewritten chain answers UNSIGNED, and a tail cut back to a signed checkpoint still stored in the log (the later ones dropped) answers OK under the pinned key; only a checkpoint given with --checkpoint detects a cut behind it, and the events after the latest checkpoint kept outside are unprotected (finding RDV-2, card E1.6c). It covers the log, not what an erasure may leave in a store."
     },
     {
       "id": "across-stores-contract",
