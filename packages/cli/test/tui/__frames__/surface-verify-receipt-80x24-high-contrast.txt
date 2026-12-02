@@ -1,5 +1,7 @@
  engram  Verify an erasure receipt             in process  person:dana (person)
-   10 more above: pgup
+   8 more above: pgup
+ [ Verify ]
+
  ▲ unchecked   exit 3  nothing failed, but a check could not run or found wha...
 
    ✓ ok         envelope
@@ -17,16 +19,13 @@
    ▲ unchecked  store:files: 1 record left in the store, which refuses the
    plane's delete: the person deletes it there
    subject hmac-sha256:5e1f09aa:7c2d, erasure redact, policy sha256 4be0,
-   schema version 1
-   log 3fa1: head 9d0c at 14 entries; offboarding at 2026-12-01T06:00:00.000Z,
- ▾ 10 more lines: pgdn
+ ▾ 12 more lines: pgdn
 $ engram verify-receipt --db engram.db --owner dana --root mem
  ? help  ctrl+s verify  v plain  J json  ; commands  esc back
 --- styles
 r0 c0-79 inverse
-r2 c1-1 bold
-r4 c3-3 bold
-r5 c3-3 bold
+r2 c1-10 inverse
+r4 c1-1 bold
 r6 c3-3 bold
 r7 c3-3 bold
 r8 c3-3 bold
@@ -36,4 +35,6 @@ r11 c3-3 bold
 r12 c3-3 bold
 r13 c3-3 bold
 r14 c3-3 bold
+r15 c3-3 bold
 r16 c3-3 bold
+r18 c3-3 bold

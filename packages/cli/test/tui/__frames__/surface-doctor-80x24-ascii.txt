@@ -1,5 +1,7 @@
  engram  Doctor                                in process  person:dana (person)
-   3 more above: pgup
+   1 more above: pgup
+ [ Run doctor again ]
+
  x 1 failed  ! 1 warning   exit 1
 
  What to do: Choose a preset or a readable policy file in the workspace
@@ -17,20 +19,17 @@
   + ok    adapter mem0    a fixture probe
   + ok    adapter letta   a fixture probe
   + ok    provider keys   none of the key variables is set
-  + ok    benchmark pins  fixture pins
-  + ok    pi pin          fixture pins
- v 4 more lines: pgdn
+ v 6 more lines: pgdn
 $ engram doctor --db engram.db --root mem   exit 1
  ? help  r rerun  enter details  v plain  J json  ; commands  esc back
 --- styles
 r0 c0-79 inverse
-r2 c1-1 fg #E86A1A
-r2 c13-13 fg #E69F00
-r7 c2-2 fg #E86A1A
-r9 c2-2 fg #E69F00
-r12 c2-2 fg #00A67A
-r16 c2-2 fg #00A67A
-r17 c2-2 fg #00A67A
+r2 c1-20 inverse
+r4 c1-1 fg #E86A1A
+r4 c13-13 fg #E69F00
+r9 c2-2 fg #E86A1A
+r11 c2-2 fg #E69F00
+r14 c2-2 fg #00A67A
 r18 c2-2 fg #00A67A
 r19 c2-2 fg #00A67A
 r20 c2-2 fg #00A67A

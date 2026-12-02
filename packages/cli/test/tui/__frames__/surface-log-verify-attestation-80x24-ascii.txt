@@ -1,5 +1,6 @@
  engram  Verify the log                        in process  person:dana (person)
-   4 more above: pgup
+   3 more above: pgup
+ [ Verify ]  [ Checkpoint the log ]  [ Export an audit report ]
  [ Verify an audit report ]  [ Record of processing ]
  [ Verify an erasure receipt ]
 
@@ -18,16 +19,16 @@
  chain version 2: 1 attestations chained, 0 not covered
 
  The chain proves no event was changed or removed after it was written, and
- from chain version 2 that no served event's attestation was changed. A signed
- checkpoint also proves who vouched for it.
+ v 1 more lines: pgdn
 $ engram log verify --db engram.db   exit 1
  ? help  ctrl+s verify  v plain  J json  ; commands  esc back
 --- styles
 r0 c0-79 inverse
-r5 c1-1 fg #E86A1A
-r7 c3-3 fg #00A67A
+r2 c1-10 inverse
+r6 c1-1 fg #E86A1A
 r8 c3-3 fg #00A67A
 r9 c3-3 fg #00A67A
 r10 c3-3 fg #00A67A
 r11 c3-3 fg #00A67A
-r12 c3-3 fg #E86A1A
+r12 c3-3 fg #00A67A
+r13 c3-3 fg #E86A1A
