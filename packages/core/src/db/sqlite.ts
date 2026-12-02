@@ -9,10 +9,13 @@ import { nestedTransactions } from "./transaction.ts";
 
 export const BUSY_TIMEOUT_MS = 5000;
 
-export function openSqlite(path: string): Db {
-  const db = new DatabaseSync(path);
+export function openSqlite(path: string, options: { readOnly?: boolean } = {}): Db {
+  // Read only (card E9.14's verifier): no journal mode is set and no write,
+  // not even the checkpoint a last writer's close makes, can change the file.
+  const readOnly = options.readOnly === true && path !== ":memory:";
+  const db = new DatabaseSync(path, { readOnly });
   db.exec(`PRAGMA busy_timeout = ${BUSY_TIMEOUT_MS}`);
-  if (path !== ":memory:") db.exec("PRAGMA journal_mode = WAL");
+  if (path !== ":memory:" && !readOnly) db.exec("PRAGMA journal_mode = WAL");
 
   return {
     dialect: "sqlite",

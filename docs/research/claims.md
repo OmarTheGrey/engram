@@ -13,14 +13,14 @@ The novelty sentence of `docs/research/positioning.md` is a claim of its own, `n
 | tier | claims | what it means | the strongest wording it allows |
 |---|---|---|---|
 | proved or model-checked | 2 | a solver over all requests in a stated domain, or a model checker to a stated bound, each naming what it is a proof of | Proved of what the proof is of, over its stated domain, or model-checked on the model to its stated bound, with the object and the domain or bound named in the same sentence; never said of code the proof was not run on. |
-| measured model-free | 26 | a script, a property test or a trace replay over a benchmark's own data, a fixture or the real plane, no model | Measured with no model, on the data, fixture or plane named, with the row or test that produced the number. A claim of never or always holds only for what the tests, traces or data reached. |
+| measured model-free | 27 | a script, a property test or a trace replay over a benchmark's own data, a fixture or the real plane, no model | Measured with no model, on the data, fixture or plane named, with the row or test that produced the number. A claim of never or always holds only for what the tests, traces or data reached. |
 | shown on scripted models | 12 | the pipeline end to end, from cassettes | Shown end to end on scripted models, replayed from cassettes: the pipeline runs and records what it should. It says nothing about how a real model behaves. |
 | shown at pilot size | 0 | a real model, a seeded subsample | Estimated at pilot size: the model, the sample size and the interval the pre-registration names, and that the pilot decides nothing; never worded as a test of a hypothesis. |
 | not shown | 12 | stated as a limit | Not shown: stated as a design, an open question or a limit, never as a finding. |
 
 Above every tier, a confirmatory test: a registered test at registered size that decides a hypothesis. Under ADR 0054 (decisions 1 and 4) none is run and a pilot decides nothing, so no claim reaches it, and a phrasing that implies one is always refused.
 
-52 claims in all.
+53 claims in all.
 
 ## How a row's status bounds a claim
 
@@ -325,6 +325,16 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
   - `research/results/h4-holm-levels.json` (MANIFEST row, status power computation; measured model-free).
 - **Claimed in.** `docs/research/results.md`.
 - **Limits.** A pilot is far below these sizes, so it is never read as this test.
+
+### `erasure-receipt`: A signed, content-free receipt of an offboarding verifies valid against the log, the log's own bytes and the store it binds, answers unchecked where the erasure cannot be proved (another store, or the store moved, among them), and answers invalid on each tampering of the receipt, the log or the bound store.
+
+- **Tier.** measured model-free
+- **About.** the system; no hypothesis.
+- **Say it as.** Measured on chained fixture logs (SQLite files) over a fake store with no model: the verdict of each case, the check it fails at and the checks it leaves unchecked; valid only after the log is reclaimed, and never on a Postgres log.
+- **Evidence.**
+  - `research/results/h3-erasure-receipt.json` (MANIFEST row, status proof of concept; measured model-free).
+- **Claimed in.** `docs/research/results.md`, `docs/decisions/0051-crypto-shredded-erasure.md`.
+- **Limits.** The tamperings and the unprovable cases the fixture plants; a fake store, bound by an identity the test gives; the slack check reads SQLite's file format and is a check of the log's bytes, not of every copy (backups, a store's own files and copies outside the plane are listed by the receipt, not checked); whether an erasure satisfies GDPR Article 17 is not answered.
 
 ### `policy-as-code`: The starter suites of the three presets and the two profiles pass under the policies they document, the case runner decides a write as Plane.checkWrite does, and engram policy diff flags each generated candidate the plane's deciders decide more openly than its ceiling.
 

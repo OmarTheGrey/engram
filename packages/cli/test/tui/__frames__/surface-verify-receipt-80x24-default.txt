@@ -1,0 +1,39 @@
+ engram  Verify an erasure receipt             in process  person:dana (person)
+   10 more above: pgup
+ ▲ unchecked   exit 3  nothing failed, but a check could not run or found wha...
+
+   ✓ ok         envelope
+   ✓ ok         signature
+   ✓ ok         statement
+   ✓ ok         chain
+   ✓ ok         head
+   ✓ ok         offboarding
+   ✓ ok         subject
+   ✓ ok         record
+   ✓ ok         targets
+   ✓ ok         complete
+   ✓ ok         log: 3 erased items: none in the projection or the
+   explanations, every event of one redacted
+   ▲ unchecked  store:files: 1 record left in the store, which refuses the
+   plane's delete: the person deletes it there
+   subject hmac-sha256:5e1f09aa:7c2d, erasure redact, policy sha256 4be0,
+   schema version 1
+   log 3fa1: head 9d0c at 14 entries; offboarding at 2026-12-01T06:00:00.000Z,
+ ▾ 10 more lines: pgdn
+$ engram verify-receipt --db engram.db --owner dana --root mem
+ ? help  ctrl+s verify  v plain  J json  ; commands  esc back
+--- styles
+r0 c0-79 inverse
+r2 c1-1 fg #E69F00
+r4 c3-3 fg #00A67A
+r5 c3-3 fg #00A67A
+r6 c3-3 fg #00A67A
+r7 c3-3 fg #00A67A
+r8 c3-3 fg #00A67A
+r9 c3-3 fg #00A67A
+r10 c3-3 fg #00A67A
+r11 c3-3 fg #00A67A
+r12 c3-3 fg #00A67A
+r13 c3-3 fg #00A67A
+r14 c3-3 fg #00A67A
+r16 c3-3 fg #E69F00

@@ -318,8 +318,11 @@ export const statementBytes = (s: AuditStatement): Buffer => Buffer.from(chainCa
 // Reading the log. Every read is of the chain's own tables, after the chain
 // verifies, so what is read is what the chain vouches for.
 
-/** The chain head at `size` entries, from the chain's rows; undefined when the chain is shorter. */
-function headAt(db: Db, size: number, start: number): ChainHead | undefined {
+/**
+ * The chain head at `size` entries, from the chain's rows; undefined when
+ * the chain is shorter. Shared with the erasure receipt (card E9.14).
+ */
+export function headAt(db: Db, size: number, start: number): ChainHead | undefined {
   if (!Number.isSafeInteger(size) || size < 1) return undefined;
   const row = db.prepare("SELECT hash FROM chain WHERE pos = ?").get(size - 1);
   if (!row) return undefined;

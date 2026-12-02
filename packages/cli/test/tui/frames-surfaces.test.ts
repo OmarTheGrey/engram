@@ -550,6 +550,50 @@ const SCREENS: Record<
         ),
       ),
   },
+  // Card E9.14: a signed erasure receipt reread against the log and the store.
+  "verify-receipt": {
+    name: "verify-receipt",
+    given: USABLE,
+    set: (s: SurfaceScreen) =>
+      s.show(
+        result(
+          [
+            "verify-receipt",
+            "--receipt",
+            "receipt.json",
+            "--key",
+            "operator.pub.pem",
+            "--root",
+            "memory",
+            "--owner",
+            "dana",
+          ],
+          3,
+          [
+            "engram verify-receipt: unchecked",
+            "  ok         envelope",
+            "  ok         signature",
+            "  ok         statement",
+            "  ok         chain",
+            "  ok         head",
+            "  ok         offboarding",
+            "  ok         subject",
+            "  ok         record",
+            "  ok         targets",
+            "  ok         complete",
+            "  ok         log: 3 erased items: none in the projection or the explanations, every event of one redacted",
+            "  unchecked  store:files: 1 record left in the store, which refuses the plane's delete: the person deletes it there",
+            "subject hmac-sha256:5e1f09aa:7c2d, erasure redact, policy sha256 4be0, schema version 1",
+            "log 3fa1: head 9d0c at 14 entries; offboarding at 2026-12-01T06:00:00.000Z, seqs 5 to 12",
+            "erased 3, kept back 0, handed over 1, not handed over 0",
+            "cannot prove:",
+            "  log: each unsalted hash the log keeps confirms a guess of short or guessable content",
+            "  files: what the store keeps beyond the records it lists and reads is not reread",
+            "",
+          ].join("\n"),
+        ),
+      ),
+  },
 };
 
 /** The styled runs of a frame: consecutive cells of a row with the same style. */

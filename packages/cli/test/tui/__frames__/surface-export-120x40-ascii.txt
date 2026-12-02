@@ -5,7 +5,7 @@
    Encryption   (o) none   ( ) age recipients   ( ) passphrase file
    ~ More flags: 7, set: --db --owner
 
- [ Export ]  [ Subject access export ]
+ [ Export ]  [ Subject access export ]  [ Erase a person ]
 
  + exit 0  exported
 

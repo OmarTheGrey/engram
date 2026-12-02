@@ -1,0 +1,56 @@
+ engram  Verify an erasure receipt                                      in process  log engram.db  person:dana (person)
+   Receipt          [                                          ]  the file engram erase wrote
+   Trusted keys     [                                          ]  enter adds
+   Log              [ engram.db                                ]  read only; nothing is migrated
+   Policy           (o) default  ( ) strict  ( ) medium  ( ) permissive  default medium
+   Store kind       (o) default  ( ) files  ( ) letta  ( ) mcp-memory  default files
+   Store folder     [ mem                                      ]  reread, read only
+   Owner            [ dana                                     ]
+   Held checkpoints [                                          ]  enter adds
+
+ [ Verify ]
+
+ ▲ unchecked   exit 3  nothing failed, but a check could not run or found what is left
+
+   ✓ ok         envelope
+   ✓ ok         signature
+   ✓ ok         statement
+   ✓ ok         chain
+   ✓ ok         head
+   ✓ ok         offboarding
+   ✓ ok         subject
+   ✓ ok         record
+   ✓ ok         targets
+   ✓ ok         complete
+   ✓ ok         log: 3 erased items: none in the projection or the explanations, every event of one redacted
+   ▲ unchecked  store:files: 1 record left in the store, which refuses the plane's delete: the person deletes it there
+   subject hmac-sha256:5e1f09aa:7c2d, erasure redact, policy sha256 4be0, schema version 1
+   log 3fa1: head 9d0c at 14 entries; offboarding at 2026-12-01T06:00:00.000Z, seqs 5 to 12
+   erased 3, kept back 0, handed over 1, not handed over 0
+   cannot prove:
+     log: each unsalted hash the log keeps confirms a guess of short or guessable content
+     files: what the store keeps beyond the records it lists and reads is not reread
+
+ A receipt holds counts, hashes and key versions only, never content or names. Valid means every check ran and agreed;
+ what no check reaches is listed under cannot prove.
+
+
+
+$ engram verify-receipt --db engram.db --owner dana --root mem
+ ? help  ctrl+s verify  v plain  J json  ; commands  esc back
+--- styles
+r0 c0-119 inverse
+r10 c1-10 inverse
+r12 c1-1 fg #E69F00
+r14 c3-3 fg #00A67A
+r15 c3-3 fg #00A67A
+r16 c3-3 fg #00A67A
+r17 c3-3 fg #00A67A
+r18 c3-3 fg #00A67A
+r19 c3-3 fg #00A67A
+r20 c3-3 fg #00A67A
+r21 c3-3 fg #00A67A
+r22 c3-3 fg #00A67A
+r23 c3-3 fg #00A67A
+r24 c3-3 fg #00A67A
+r25 c3-3 fg #E69F00

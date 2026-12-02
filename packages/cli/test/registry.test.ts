@@ -92,6 +92,9 @@ const ADDED = [
   // Card E2.20.
   "policy test",
   "policy diff",
+  // Card E9.14.
+  "erase",
+  "verify-receipt",
 ];
 
 describe("HELP from the registry", () => {
@@ -261,6 +264,8 @@ describe("the registry's entries", () => {
       ["audit verify", ROOT, SERVER, "none"],
       ["audit ropa", ROOT, SERVER, "none"],
       ["export --subject", ROOT, SERVER, "file"],
+      ["erase", ROOT, {}, "erase"],
+      ["verify-receipt", ROOT, SERVER, "none"],
       // The TUI runs until quit; what each action changes is its own entry's answer.
       ["tui", {}, {}, "process"],
       ["tui", ROOT, SERVER, "process"],

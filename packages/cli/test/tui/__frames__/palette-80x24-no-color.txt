@@ -15,7 +15,7 @@
 │   │   Reject a request            engram review reject <itemId>          │   │
 │   │   Read and explain            engram read [query]                    │   │
 │   │   Export a bundle             engram export                          │   │
-│   │   MCP server                  engram mcp                             │   │
+│   │   Erase a person              engram erase                           │   │
 │ 3 │                                                                      │   │
 │   │ enter open   tab fill   esc close                                    │   │
 └───└──────────────────────────────────────────────────────────────────────┘───┘

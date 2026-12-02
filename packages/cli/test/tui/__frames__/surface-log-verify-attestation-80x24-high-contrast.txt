@@ -1,7 +1,7 @@
  engram  Verify the log                        in process  person:dana (person)
    3 more above: pgup
  [ Verify ]  [ Export an audit report ]  [ Verify an audit report ]
- [ Record of processing ]
+ [ Record of processing ]  [ Verify an erasure receipt ]
 
  ✗ broken   exit 1  the chain or a checkpoint does not verify
 
