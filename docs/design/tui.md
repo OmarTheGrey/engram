@@ -354,7 +354,7 @@ Home ─┬─ 1 Memory ── [r] Read and explain ── Explain ── Item p
       ├─ 5 Surfaces  [h] Serve the API and inspector   [m] MCP server
       │              [b] Claude Code hook setup: its Harness row (hook codex), Install (hook install)
       │              [a] Keys: n create a key, R revoke the selected key (its id typed)
-      └─ 6 Machine ─ [d] Doctor: after card OKP, Create an operator key, Rotate the operator key
+      └─ 6 Machine ─ [d] Doctor: Create an operator key, Rotate the operator key (card OKP)
                      [D] Harness memory
 ```
 
@@ -474,7 +474,7 @@ Procedures (Distill) has no entry: its route answers 501 naming the backlog, and
 | key list | Home (A, "List keys") | Home (a, "Keys") |
 | key revoke | Home (R); the keys screen (R) | the keys screen (R); the palette; its id typed from the positional |
 | doctor, discover | Home (d D, discover marked E9.10) | Home (d D, no marker) |
-| operator-key create, operator-key rotate (card OKP, not merged) | none | the doctor screen's buttons and the palette, once card OKP merges (card TUI-W, step 7) |
+| operator-key create, operator-key rotate (card OKP, #214) | the doctor screen's buttons and the palette | unchanged; rotate asks for the new key file typed (`--out` or `--to`), create names the new operator key |
 
 ### 8.2 First run
 

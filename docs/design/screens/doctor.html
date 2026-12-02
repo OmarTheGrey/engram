@@ -10,12 +10,13 @@ font-variant-ligatures:none}
 <pre id="frame"><span style="color:#1e1e1e;background:#d4d4d4"> engram  Doctor                                                         in process  log engram.db  person:dana (person) </span>
    ▸ More flags: 11, set: --db --policy --root                                                                          
                                                                                                                         
- <span style="color:#1e1e1e;background:#d4d4d4">[ Run doctor again ]</span>                                                                                                   
+ <span style="color:#1e1e1e;background:#d4d4d4">[ Run doctor again ]</span>  [ Create an operator key ]  [ Rotate the operator key ]                                          
                                                                                                                         
  <span style="color:#00a67a">✓</span> all checks passed   exit 0                                                                                           
                                                                                                                         
   <span style="color:#00a67a">✓</span> ok    log             sqlite ~/demo/engram.db: opens; up to date                                                    
-  <span style="color:#00a67a">✓</span> ok    digest key      keyed: key 7e9189f7, held in the log unwrapped; 0 keyed notes; no plain sha256 notes          
+  <span style="color:#00a67a">✓</span> ok    digest key      keyed: key a9afad1a, held in the log unwrapped; 0 keyed notes; no plain sha256 notes          
+  <span style="color:#00a67a">✓</span> ok    operator key    none configured (ENGRAM_OPERATOR_KEY unset); needed only under erasure.mode shred             
   <span style="color:#00a67a">✓</span> ok    policy          fixture.inspector v1 loads and validates                                                      
   <span style="color:#00a67a">✓</span> ok    store           ~/demo/mem is a readable folder                                                               
   <span style="color:#00a67a">✓</span> ok    adapter files   ~/demo/mem: 0 memories listed through the plane, 0 admitted, 0 denied (medium preset,         
@@ -38,7 +39,6 @@ font-variant-ligatures:none}
   · skip  serve           no serve flags given (--host, --keys, --issuer, --insecure-loopback)                          
                                                                                                                         
  doctor: all checks passed      exit 0                                                                                  
-                                                                                                                        
                                                                                                                         
                                                                                                                         
 $ engram doctor --db engram.db --policy policy.yaml --root mem   exit 0                                                 

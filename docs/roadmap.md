@@ -66,7 +66,7 @@ Also the lead's: approving card PC1's text before it merges; reading card H5P's 
 
 ### What is left
 
-Every card not done, grouped by what it waits for. "Not started" means no pull request for the card has merged. The statuses are taken from `git log origin/main` through #200 and the card files' status lines. One card of the closing round has no file on main yet, TUI-W; it is listed when its file merges.
+Every card not done, grouped by what it waits for. "Not started" means no pull request for the card has merged. The statuses are taken from `git log origin/main` through #200 and the card files' status lines. Card TUI-W's file merges with its pull request, #215.
 
 | Card | What is left | Status | Depends on, or waits for |
 |---|---|---|---|
@@ -89,6 +89,7 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 | E9.13 | crypto-shredded erasure in offboarding (W13) | not started | E9.11, X19 (both merged) |
 | E9.14 | the signed erasure receipt (W14) | done (#210) | E9.13 |
 | ERASE-RES | erased content does not linger in a store: adoption deletes a record left under an erased id, and Mem0 and Letta are sealed under shred (closing round) | done (#212) | E1.7, X19, E9.13 (all merged) |
+| TUI-W | the terminal interface's final wiring: every command reachable from the palette and Home or a screen, Home's final set, destructive confirmations in their own words with the word typed from its named field (closing round) | done (#215) | E8.15a to E8.15e, E8.17, E9.14, OKP (all merged) |
 | E8.7 | findings view with resolve actions (planned W7) | not started | L1, E8.5 (both merged) |
 | E9.3 | Knowledge screens (W12) | blocked by E8.7 | E9.1 (merged), E8.7 |
 | E9.6 | Procedures screens (W18) | not started | D3, E8.8 (both merged) |
