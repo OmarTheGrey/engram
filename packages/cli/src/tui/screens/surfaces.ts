@@ -12,6 +12,7 @@ import {
   KeyRevokeScreen,
   KeysScreen,
   LogVerifyScreen,
+  VerifyReceiptScreen,
 } from "./data.ts";
 import { DiscoverScreen, DoctorScreen } from "./machine.ts";
 import { LintScreen, RetainScreen, SimulateScreen } from "./policy.ts";
@@ -39,6 +40,8 @@ export const SURFACE_SCREENS: Readonly<Record<string, Make>> = {
   "log verify": (s, c, v, p) => new LogVerifyScreen(s, c, v, p),
   // Card E9.15: reached from the log verify screen and the palette.
   "audit verify": (s, c, v, p) => new AuditVerifyScreen(s, c, v, p),
+  // Card E9.14: reached from the log verify screen and the palette.
+  "verify-receipt": (s, c, v, p) => new VerifyReceiptScreen(s, c, v, p),
 };
 
 /** A command's hand-made screen, or undefined for its generated form. */

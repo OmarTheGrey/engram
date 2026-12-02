@@ -28,6 +28,7 @@ commands:
   export            write the actor's memories as a bundle (docs/bundle.md), optionally encrypted
   export --subject <person>  a person's own bundle, and a report of what was derived from it
   import <bundle>   bring a bundle, or a pasted Claude memory list, in as candidates
+  erase             offboard a person: hand over their roles, erase their person scope; a signed receipt
   who-can-read      who can read an item or a scope, each reader with the rule or grant admitting it
   scopes            the scopes the actor can see, by membership or through a grant
   serve             serve the HTTP API to authenticated callers, or on loopback with --insecure-loopback
@@ -43,6 +44,7 @@ commands:
   audit export      a signed, content-free report of a window of the log: counts, head, checkpoint
   audit verify      check a signed audit report against the log: OK, FAILED or UNSIGNED
   audit ropa        a record of processing per scope level from the policy: counts and categories only
+  verify-receipt    reread the log and the store for a signed erasure receipt: valid, invalid or unchecked
   tui               the terminal interface; --line or ENGRAM_TUI_LINE=1 for one prompt a line
 
 every command but doctor, serve, mcp, hook, key, log and import is one call to the
@@ -240,6 +242,31 @@ engram import options:
   a user-sourced member of its scope other than its owner, approves it (ADR 0026). Prints
   the id map; exit 1 if any row was denied
 
+erase options (card E9.14; on this machine only; never --server):
+  --person <person:id>        the person scope to erase: every item, version and status
+  --handover <role>=<who>     a role scope the person holds and its successor; repeatable
+  --as <principal> [--level] [--member <scope>]...   who offboards: a user-sourced member
+                              of the person scope and of every role handed over
+  --receipt <file>            write a signed, content-free receipt of the erasure there,
+                              whole or not at all: refused before anything is erased when
+                              its folder does not exist or take a file, when it is a
+                              directory, a file that cannot be written, the log, its WAL
+                              or shared memory, or the --key file
+  --key <private.pem>         the operator's Ed25519 private key the receipt is signed with
+  --reclaim                   SQLite only: after the receipt is written, secure_delete,
+                              VACUUM and a truncating checkpoint, so no erased byte stays in
+                              the log's file; without it, or when it fails (the receipt
+                              stands, exit 1), a receipt under redaction verifies unchecked
+  --store, --root, --owner, --import-valid-from, --policy, --db   the workspace, as for
+                              write; a store is required and the log must exist
+  the plane decides (ADR 0010), and a deny erases nothing. A receipt names the subject by
+  a keyed hash, the counts, the chain head, the policy's sha256, a Merkle root over what
+  was redacted, the shredded key versions, the store by its kind and keyed root and, per
+  store, what it cannot prove; never content, an id, a name or a path. With --receipt the
+  log and the receipt's file are checked first: nothing is erased over a log that does
+  not verify or to a receipt file refused as above; a rename that fails after the erasure
+  names the temporary file holding the signed receipt
+
 serve options:
   --keys <file>               accept the API keys in this key file (engram key)
   --issuer <url>              accept JWT access tokens of this issuer, with:
@@ -331,6 +358,28 @@ audit ropa options (card E9.16; on this machine only; never --server):
   mode and the measures turned on; the controller, the purposes and transfers are listed
   as not held. Never content, an id, a scope, an actor or a reason. Evidence for the
   controller's record, not the record and not a certification
+
+verify-receipt options (card E9.14; on this machine only; never --server):
+  --receipt <file>            the signed receipt engram erase --receipt wrote
+  --key <public.pem>          a trusted Ed25519 public key; repeatable; the receipt's
+                              signature and the log's checkpoints count only under one of
+                              them: after a rotation give the old and the new key
+  --checkpoint <file>         a checkpoint kept outside the log; repeatable; the log must extend it
+  --db, --policy              the log (read only) and the policy the offboarding ran under
+  --store, --root, --owner    the store to reread (read only), at its root as it was when
+                              erased from: none, a root that does not exist, another
+                              identity (another store, or this one moved or renamed) or a
+                              store without the log's live records is unchecked
+  in order: envelope, signature, statement, chain, head, offboarding, subject, record,
+  targets, complete, log, keys (under shred), each store, bytes (a SQLite log's file and
+  write-ahead log, read before the log is opened read only: under shred searched for the
+  wrapped keys, under redaction for slack; a Postgres log's are unread). Appends nothing
+  exit 0 valid: every check ran and agreed; 1 invalid: a check failed and is named (an
+  erased record or a live key present, the chain broken, a signature, a false count);
+  3 unchecked: no check failed, but one could not run or found what the receipt names
+  as left (a record in a store, a store's own history, a wrapped key or slack in the log's
+  bytes); what no check reaches (backups, a store's own files) is listed as the receipt
+  states it. No key provider yet: a digest key held wrapped leaves the subject unchecked
 
 hook codex options (card E8.17): as hook claude-code's, read the way Codex sends them:
   Bash checked as POSIX and PowerShell, apply_patch by its file headers; --root and a

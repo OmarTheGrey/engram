@@ -174,7 +174,8 @@ describe("the frame's keys", () => {
     // the audit report's export and verify on the log verify screen (card E9.15);
     // why not this item on the item page and the read screen (card E2.17);
     // the approval queue on Promote, approve and reject on the queue (card E8.8);
-    // the policy's test and diff on the policy screen (card E2.20).
+    // the policy's test and diff on the policy screen (card E2.20);
+    // erase on the export screen, verify-receipt on the log verify screen (card E9.14).
     for (const s of offered().filter((x) => x.home !== false)) expect(text).toContain(s.title);
     for (const s of offered().filter((x) => x.home === false))
       expect([
@@ -190,6 +191,8 @@ describe("the frame's keys", () => {
         "review reject",
         "policy test",
         "policy diff",
+        "erase",
+        "verify-receipt",
       ]).toContain(s.name);
     await wide.quit();
   });
@@ -208,6 +211,9 @@ describe("the frame's keys", () => {
       // Card E2.20.
       ["policy test", "Test a policy"],
       ["policy diff", "Diff a policy against a ceiling"],
+      // Card E9.14.
+      ["erase", "Erase a person"],
+      ["verify-receipt", "Verify an erasure receipt"],
     ] as const) {
       await h.press(";");
       await h.type(typed);

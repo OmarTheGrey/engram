@@ -35,7 +35,9 @@
 //
 // Read-only: no event is appended, nothing in the store changes. Core reads
 // no clock and draws no randomness; the result is in a fixed order. Card
-// E9.14 (the signed erasure receipt) calls it with the hashes a receipt names.
+// E9.14's receipt does not call it: a receipt holds no content or content hash
+// to search for, so its verifier rereads the stores by the erased items' refs
+// instead (receipt.ts; decision entry 2026-12-01-e9-14-decision-no-residue-scan).
 //
 // An ungated audit read: it lists and reads the store across every scope the
 // log names, with no membership check and no event, so it answers whether any

@@ -16,10 +16,10 @@ Since ADR 0054 the thesis runs five pilots, one per hypothesis, and no row here 
 | cost estimate | 5 | dollars and calls estimated from token counts and prices; no model called |
 | power computation | 2 | a simulation of the registered test that sets or checks a sample size |
 | engineering check | 5 | a check of a component's behaviour or speed that decides no hypothesis |
-| proof of concept | 13 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
+| proof of concept | 14 | the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis |
 | pilot | 0 | a real model on a seeded subsample fixed before the run, reported as an estimate with its registered interval and its sample size; decides no hypothesis (ADR 0054, decision 4) |
 
-39 results in all, one per MANIFEST row.
+40 results in all, one per MANIFEST row.
 
 ## What each hypothesis still needs
 
@@ -552,7 +552,7 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-perf-budget.md`](../log/2026-11
 | a model's operations through the HTTP API agreeing with MCP | 5 | `parity.http (model).same` |
 | the suite passed | true | `suite_passed` |
 
-Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../log/2026-11-28-e8-16-measurement-leak-count-revised.md), [`docs/log/2026-12-01-e2-20-measurement-leakage-row.md`](../log/2026-12-01-e2-20-measurement-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md`](../log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md).
+Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../log/2026-11-28-e8-16-measurement-leak-count-revised.md), [`docs/log/2026-12-01-e2-20-measurement-leakage-row.md`](../log/2026-12-01-e2-20-measurement-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md`](../log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md), [`docs/log/2026-12-02-e9-14-measurement-guard-rows.md`](../log/2026-12-02-e9-14-measurement-guard-rows.md).
 
 ### `research/results/h1-quint-trace-replay.json`
 
@@ -680,7 +680,7 @@ Recorded by [`docs/log/2026-11-28-d5-measurement-procedure-scan-limits.md`](../l
 | events counted in the window | 5 | `statement.events_counted` |
 | envelope bytes | 3,351 | `envelope.bytes` |
 
-Recorded by [`docs/log/2026-11-28-e9-15-measurement-audit-report-chain-v2.md`](../log/2026-11-28-e9-15-measurement-audit-report-chain-v2.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md).
+Recorded by [`docs/log/2026-11-28-e9-15-measurement-audit-report-chain-v2.md`](../log/2026-11-28-e9-15-measurement-audit-report-chain-v2.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-02-e9-14-measurement-guard-rows.md`](../log/2026-12-02-e9-14-measurement-guard-rows.md).
 
 ### `research/results/h1-consent-gate.json`
 
@@ -767,3 +767,22 @@ Recorded by [`docs/log/2026-12-01-e2-20-measurement-policy-cases-v2.md`](../log/
 | decides a hypothesis | false | `decides` |
 
 Recorded by [`docs/log/2026-12-01-e9-13-measurement-erasure-residue-shred-deterministic.md`](../log/2026-12-01-e9-13-measurement-erasure-residue-shred-deterministic.md).
+
+### `research/results/h3-erasure-receipt.json`
+
+- **Question.** Does a signed, content-free receipt of an offboarding verify valid against the log, the log's own bytes and the store it binds as issued and after a later write, answer unchecked, never valid, where the verifier cannot prove the erasure (no trusted key, the store not given, an empty store, another store or the store moved, a root that does not exist, a store's own history, a record left or not found, an item kept back, a log not reclaimed under redaction, the log's pages not read), and answer invalid, at the check that should catch it, under every tampering of the receipt, the log or the bound store?
+- **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
+- **Serves.** no hypothesis; no pre-registration section. Card E9.14's core suite on chained SQLite fixture logs over a fake store, a fixed key, each log reclaimed (secure_delete, VACUUM, a truncating checkpoint) after its change unless the case says not; under shred a seeded key provider. Reworked by the card's review fix pass and its verification (2026-12-02): the store is bound by its identity (another identity is unchecked, as it may be the store moved), and under redaction the log's bytes are checked, so valid is reached only on a reclaimed SQLite file. The file is under `h3-` for the results glob only, beside the erasure-residue rows. The envelope's sha256 is fixed by the log, the clock and the key.
+- **Made by.** `research/scripts/erasure_receipt.py` from `research/configs/erasure-receipt.json`, MANIFEST commit `dda03f26`, sha256 `1c595a12cd9ed8a0984601782932872fc65ae21a117ffba3504aa8ed03f661e4`.
+
+| value | reads | key path |
+|---|---|---|
+| cases | 30 | `totals.cases` |
+| cases with the expected verdict and checks | 30 | `totals.matched` |
+| tamperings detected (invalid) | 14 | `totals.tampering_detected` |
+| unprovable cases answered unchecked | 13 | `totals.unprovable_unchecked` |
+| cases answered valid | 3 | `totals.valid` |
+| items erased in the fixture | 3 | `receipt.results.items_erased` |
+| envelope bytes | 5,455 | `envelope.bytes` |
+
+Recorded by [`docs/log/2026-12-02-e9-14-measurement-erasure-receipt-verify.md`](../log/2026-12-02-e9-14-measurement-erasure-receipt-verify.md).
