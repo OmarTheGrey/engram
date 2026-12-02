@@ -110,6 +110,57 @@ export class EngramCallError extends Error {
   }
 }
 
+/** Why the kit refused its credential before making any call (card KITSRC). */
+export type CredentialRefusal =
+  /** The server answers for a credential whose source is not `model`. */
+  | "source"
+  /** The server answers for a credential of another actor than the kit's. */
+  | "actor"
+  /** The server does not say whether it answers for a credential: it predates card E8.8. */
+  | "unverified";
+
+/**
+ * The kit refused to make any call with its client's credential (card
+ * KITSRC, ADRs 0047 and 0042, amendments of 2026-12-01): a server that
+ * answers for a credential stamps every call with the credential's source
+ * and actor, not the kit's, so a key that is not a model-sourced key of the
+ * kit's actor would make the framework's writes a person's. No call was
+ * made, so it carries no event, unlike EngramRejected.
+ */
+export class EngramCredentialRefused extends Error {
+  readonly refusal: CredentialRefusal;
+  /** The credential's source, as GET /viewer named it; undefined when it named none. */
+  readonly source: string | undefined;
+  /** The credential's actor id, as GET /viewer named it; undefined when it named none. */
+  readonly holder: string | undefined;
+  /** The kit's actor id. */
+  readonly actor: string;
+  constructor(refusal: CredentialRefusal, actor: string, source?: string, holder?: string) {
+    super(`engram: ${refusalMessage(refusal, actor, source, holder)}`);
+    this.name = "EngramCredentialRefused";
+    this.refusal = refusal;
+    this.source = source;
+    this.holder = holder;
+    this.actor = actor;
+  }
+}
+
+const MODEL_KEY =
+  "give the kit a model-sourced key of its actor (engram key create --source model) on a server with credentials";
+
+function refusalMessage(
+  refusal: CredentialRefusal,
+  actor: string,
+  source: string | undefined,
+  holder: string | undefined,
+): string {
+  if (refusal === "unverified")
+    return `the server's GET /api/v1/viewer does not say whether it answers for a credential (it predates card E8.8), so the kit cannot tell the source its calls would carry; it makes none; upgrade the server`;
+  if (refusal === "source")
+    return `the client's credential is of ${holder ?? "no actor"} with source ${source ?? "none"}, and the server stamps every call with it (ADR 0042), so the kit's writes would carry source ${source ?? "none"}; every kit call must be made with source model: ${MODEL_KEY}`;
+  return `the client's credential is of ${holder ?? "no actor"}, but the kit acts as ${actor}; the server refuses every call made as another actor than its credential's (ADR 0042): ${MODEL_KEY}`;
+}
+
 export interface KitOptions {
   /** The client every call goes through (createEngramClient). */
   client: EngramClient;
@@ -188,15 +239,60 @@ function fixActor(actor: Actor): Readonly<Actor> {
   });
 }
 
+/**
+ * Whether the kit may call through its client (card KITSRC), from the server's
+ * answer to GET /viewer, read as `engram mcp --server`'s modelSourced reads it
+ * (packages/cli/src/mcp.ts, card E8.8): a server that answers for a credential
+ * (`credential` true) must name a model-sourced credential of the kit's actor;
+ * one under the loopback waiver or in process (`credential` false) believes
+ * the source the kit sends, which is model. It fails closed: any other
+ * `credential`, such as a server from before E8.8 that leaves it out, or a
+ * 2xx whose body is null or empty (review finding KITSRC-2), is refused. A
+ * refusal is EngramCredentialRefused; a failed request (not 2xx) is the
+ * client's error or EngramCallError.
+ */
+async function checkCredential(client: EngramClient, actor: Readonly<Actor>): Promise<void> {
+  const answer = await client.GET("/api/v1/viewer");
+  if (!answer.response.ok) throw callError(answer);
+  // The generated client does not validate answers: only an explicit false is the waiver.
+  const body = answer.data as { credential?: unknown; viewer?: Actor | null } | null | undefined;
+  const credential = body?.credential;
+  if (credential === false) return;
+  if (credential !== true) throw new EngramCredentialRefused("unverified", actor.id);
+  const viewer = body?.viewer;
+  if (viewer?.source !== "model")
+    throw new EngramCredentialRefused("source", actor.id, viewer?.source, viewer?.id);
+  if (viewer.id !== actor.id)
+    throw new EngramCredentialRefused("actor", actor.id, viewer.source, viewer.id);
+}
+
 export function createKit(options: KitOptions): EngramKit {
   const { client, now, newId } = options;
   const actor = fixActor(options.actor);
   /** A fresh, mutable copy per request, so nothing downstream can reach the frozen one. */
   const caller = (): Actor => structuredClone(actor) as Actor;
+  /**
+   * The credential check, made once, at the first call, which awaits it
+   * (card KITSRC): createKit makes no request. A pass and a refusal are kept
+   * for the kit's life; a request that failed is forgotten, so the next call
+   * asks again.
+   */
+  let checked: Promise<void> | undefined;
+  const ready = (): Promise<void> => {
+    if (checked === undefined) {
+      const pending = checkCredential(client, actor);
+      checked = pending;
+      pending.catch((e: unknown) => {
+        if (!(e instanceof EngramCredentialRefused) && checked === pending) checked = undefined;
+      });
+    }
+    return checked;
+  };
 
   return {
     actor,
     async remember(input) {
+      await ready();
       const at = now();
       // Built from the named fields only; the plane sets provenance from the actor's source.
       const item: Record<string, unknown> = {
@@ -231,6 +327,7 @@ export function createKit(options: KitOptions): EngramKit {
       return stored;
     },
     async recall(text) {
+      await ready();
       const answer = await client.POST("/api/v1/read", { body: { actor: caller(), text } });
       if (answer.data === undefined) throw callError(answer);
       const r = answer.data;
@@ -244,6 +341,7 @@ export function createKit(options: KitOptions): EngramKit {
       return { details, text: tagRecall(details), event: r.event };
     },
     async get(itemId) {
+      await ready();
       const answer = await client.POST("/api/v1/read/{itemId}", {
         params: { path: { itemId } },
         body: { actor: caller() },
@@ -252,6 +350,7 @@ export function createKit(options: KitOptions): EngramKit {
       return { item: answer.data.items[0] ?? null, event: answer.data.event };
     },
     async scopes() {
+      await ready();
       const answer = await client.POST("/api/v1/scopes", { body: { actor: caller() } });
       if (answer.data === undefined) throw callError(answer);
       return { scopes: answer.data.scopes, event: answer.data.event };

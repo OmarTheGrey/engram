@@ -74,7 +74,7 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 | PC1 | the pre-registration, the decision sheet, this roadmap, the runbook and the register restated for the pilot programme | in review; the lead approves its text before it merges | PC2, PC3 (both merged) |
 | R1 | v1 tagged and deposited before 15 December (drafted in #27, answered in #43 and #80, restated by PC1) | waiting on the lead | pre-tag conditions 1 and 8; PC1 |
 | H5P | the lead's reading of the twenty-two proposed values (drafted, #121; rows 14, 15 and 22 rewritten by PC1 for the simulator and the retail judge on terra) | waiting on the lead | before H1's pilot data exist (item 9) |
-| DEPOSIT | the Zenodo deposit procedure and the sha256-checked fetch script ADR 0036 requires (card ADRC's finding F5) | not started | nothing; merged before PC5's pull request |
+| DEPOSIT | the Zenodo deposit procedure and the sha256-checked fetch script ADR 0036 requires (card ADRC's finding F5) | done (#209) | nothing; merged before PC5's pull request |
 | **The pilots, from 15 December, strictly in this order** | | | |
 | PC5 | H1's pilot on M1, with the smoke run and B1 first under H1's cap; Gate C's check on 20 December | not started | the tag, PC1, X22 (merged), DEPOSIT (merged before PC5's pull request), a key with credit |
 | PC6 | H4's pilot: C5 across the roster on 39 of H1's items | not started | PC5's live runs ended; X23 (merged, #197) for the store half |
@@ -84,8 +84,8 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 | B1 | the live reference check, Gate B's exception (a), run by PC5 (pipeline merged in #6) | waiting on PC5 | the tag |
 | L3 | the live variance pilot, run within H3's pilot (engineering merged in #45); card L10 added its later-update fixture to the pilot's items | waiting on PC8 | L10 (merged, #193) |
 | **Model-free work beside the pilots** | | | |
-| E9.9b | an owner's acceptance of a screen-held item with a live grant needs an independent reviewer (card ADRC's finding F1, ADR 0049's amendment of 2026-12-01) | not started | E9.9 (merged) |
-| KITSRC | a framework kit refuses a credential that is not model-sourced (the lead's answer of 2026-12-01, "Kit refuses non-model keys"; card ADRC's finding F2) | not started | E8.8, E8.14 (both merged) |
+| E9.9b | an owner's acceptance of a screen-held item with a live grant needs an independent reviewer (card ADRC's finding F1, ADR 0049's amendment of 2026-12-01) | done (#207) | E9.9 (merged) |
+| KITSRC | a framework kit refuses a credential that is not model-sourced (the lead's answer of 2026-12-01, "Kit refuses non-model keys"; card ADRC's finding F2) | done (#206) | E8.8, E8.14 (both merged) |
 | E9.13 | crypto-shredded erasure in offboarding (W13) | not started | E9.11, X19 (both merged) |
 | E9.14 | the signed erasure receipt (W14) | blocked by E9.13 | E9.13 |
 | E8.7 | findings view with resolve actions (planned W7) | not started | L1, E8.5 (both merged) |

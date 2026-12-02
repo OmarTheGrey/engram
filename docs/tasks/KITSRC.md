@@ -1,6 +1,6 @@
 # KITSRC A framework kit refuses a credential that is not model-sourced
 
-Status: open. Not started.
+Status: done on branch a3-kitsrc, awaiting review. Paths: `packages/kit/src/index.ts`, `packages/kit/test/kit.test.ts`, `packages/kit/test/conformance/suite.ts`, `packages/kit/test/conformance/subjects.ts`, `packages/kit/README.md`, `docs/log/2026-12-01-kitsrc-*.md`.
 
 From card ADRC's question 2 and the lead's answer of 2026-12-01, "Kit refuses non-model keys" (`docs/tasks/lead-decisions.md`, "The lead's answers, 2026-12-01"). Lane: product. Week: W10 (7 to 13 December) or later; no pilot config runs the kit, so it is not tied to a pilot. Effort: S. Read AGENTS.md, `docs/conventions/testing.md`, ADRs 0042 and 0047 with their amendments of 2026-12-01, and `modelSourced` in `packages/cli/src/mcp.ts` before starting.
 
