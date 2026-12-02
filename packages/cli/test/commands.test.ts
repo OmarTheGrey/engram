@@ -356,14 +356,18 @@ key options:
 
 operator-key options (ADR 0051; every surface finds the key by $ENGRAM_OPERATOR_KEY):
   create --out <file>         a new operator key file, never overwriting one; refused in the
-                              log's folder (--db, default as above) or inside a repository
+                              log's folder (--db, default as above) or inside a repository;
+                              on Windows its access list is not checked: keep it where only you read
   rotate --out <file>         every data key and digest key of the log (--db) rewrapped under
                               a new key written to <file>, in one transaction, recorded as an
                               event (--as, default operator); the current key is
                               --operator-key <file>, else $ENGRAM_OPERATOR_KEY
+  rotate --to <file>          the same, to an existing key file: the variable names one key for
+                              every log on the machine, so rotate each log under the old key to it
   after a rotation the old key opens nothing in the log; copies taken before it (backups,
   free pages, the write-ahead log, dead tuples) open only with the old key, until every
-  copy of it is destroyed, which is the operator's; take a fresh backup
+  copy of it is destroyed, which is the operator's once every log under it is rotated;
+  take a fresh backup
 
 doctor options:
   --db <path|url>             the event log to check (default as above); doctor never creates one

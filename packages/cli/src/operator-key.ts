@@ -2,8 +2,11 @@
 //   create  a new operator key file at --out, outside the log's folder and any
 //           repository; prints its id and path, never the key
 //   rotate  every data key and the digest key of the log rewrapped under a new
-//           operator key, written to --out, in one transaction recorded as an
-//           event; prints what the rotation does not remove
+//           operator key, written to --out, or under an existing key file
+//           (--to), in one transaction recorded as an event; prints what the
+//           rotation does not remove, and that every log under the old key is
+//           to be rotated to the same new key before the old one is destroyed
+//           (review finding OKP-3: one variable names the key for every log)
 // The current key is --operator-key, else ENGRAM_OPERATOR_KEY, the variable
 // every surface reads it from. The key handling is packages/server's
 // (operator-key.ts) and the rotation core's (crypto/rotate.ts); this file
@@ -59,7 +62,7 @@ async function createCommand(args: string[], io: Io): Promise<number> {
   if (values.json) io.out(`${JSON.stringify(made, null, 2)}\n`);
   else
     io.out(
-      `engram operator-key create: operator key ${made.id} written to ${made.path}\nname it with ${OPERATOR_KEY_ENV}=${made.path} on every surface that opens the log; keep it outside the log, its backups and any repository: losing it loses every sealed scope it wraps\n`,
+      `engram operator-key create: operator key ${made.id} written to ${made.path}\nname it with ${OPERATOR_KEY_ENV}=${made.path} on every surface that opens the log; keep it outside the log, its backups and any repository: losing it loses every sealed scope it wraps\n${process.platform === "win32" ? "on Windows the file takes its folder's access list, which Engram does not check: keep it in a folder only you can read\n" : ""}`,
     );
   return 0;
 }
@@ -71,12 +74,21 @@ async function rotateCommand(args: string[], io: Io): Promise<number> {
     throw new UsageError(
       `give --operator-key <file> or ${OPERATOR_KEY_ENV}: the operator key the log's keys are wrapped under now`,
     );
-  if (values.out === undefined)
-    throw new UsageError("give --out <file>, where the new operator key is written");
+  if (values.out === undefined && values.to === undefined)
+    throw new UsageError(
+      "give --out <file>, where a new operator key is written, or --to <file>, an existing key file to rotate to",
+    );
+  if (values.out !== undefined && values.to !== undefined)
+    throw new UsageError(
+      "give --out <file> (a new key) or --to <file> (an existing one), not both",
+    );
   const target = dbTarget(values.db, io);
   const place = placeOf(target);
-  const outPath = resolve(io.cwd, values.out);
+  const generated = values.out !== undefined;
+  const outPath = resolve(io.cwd, (values.out ?? values.to) as string);
   const current = usage(() => loadOperatorKey(currentPath, place));
+  // An existing key is loaded and checked like the current one, before the log is opened.
+  const existing = generated ? undefined : usage(() => loadOperatorKey(outPath, place));
   const log = openLog(target, true);
   try {
     keepLogChain(log.db);
@@ -88,24 +100,26 @@ async function rotateCommand(args: string[], io: Io): Promise<number> {
     } catch (e) {
       throw new OperatorKeyError(`${(e as Error).message} (${currentPath} holds ${current.kek})`);
     }
-    const made = usage(() => createOperatorKeyFile(outPath, place));
+    const made = generated ? usage(() => createOperatorKeyFile(outPath, place)) : undefined;
     let rotation: ReturnType<typeof rotateOperatorKey>;
     try {
-      rotation = rotateOperatorKey(log.db, current, loadOperatorKey(outPath, place), {
+      rotation = rotateOperatorKey(log.db, current, existing ?? loadOperatorKey(outPath, place), {
         actor: values.as ?? "operator",
         at: io.now(),
         id: io.newId(),
       });
     } catch (e) {
-      // The new key goes only if no key is wrapped under it: a rotation that
-      // committed keeps its key, whatever failed after.
-      if (!liveOperatorKeys(log.db).includes(made.id)) rmSync(outPath, { force: true });
+      // A key this command made goes only if no key is wrapped under it: a
+      // rotation that committed keeps its key, whatever failed after. A key
+      // file given by --to is never removed.
+      if (made !== undefined && !liveOperatorKeys(log.db).includes(made.id))
+        rmSync(outPath, { force: true });
       throw e;
     }
     const plain = operatorKeyReport(log.db).plainDigestKeys;
     const notRemoved = [
       `every copy of the key tables taken before now (a backup or copy of the log, ${log.db.dialect === "sqlite" ? "SQLite's free pages and write-ahead log" : "Postgres's dead tuples, which a vacuum marks reusable but does not zero, and its archived write-ahead log"}) still holds the keys wrapped under ${rotation.from}, the keys of scopes shredded before now among them; it stops opening only once every copy of ${rotation.from} is destroyed`,
-      `the old key file ${currentPath} is left where it is: destroy it and every copy of it (Engram cannot securely delete a file)`,
+      `the old key file ${currentPath} is left where it is: once every log under ${rotation.from} is rotated, destroy it and every copy of it (Engram cannot securely delete a file)`,
       `a surface still running with ${rotation.from} fails closed: the log records ${rotation.from} as retired, so it wraps no new key under it and opens no key it has not already unwrapped; restart it with ${OPERATOR_KEY_ENV}=${outPath}`,
       "a data key a running process already unwrapped, and content stored in plaintext (written before erasure.mode was shred, or a part ADR 0051 does not seal), are not reached",
       ...(plain > 0
@@ -115,13 +129,15 @@ async function rotateCommand(args: string[], io: Io): Promise<number> {
         : []),
       `a backup taken before now needs ${rotation.from} to restore its sealed content: take a fresh backup of the log now`,
     ];
+    const warning = `${OPERATOR_KEY_ENV} names one key file for every log the surfaces on this machine open: every log whose keys are under ${rotation.from} must be rotated to ${rotation.to} (engram operator-key rotate --db <log> --to ${outPath}) before ${rotation.from} is destroyed, or that log's sealed content is lost`;
     if (values.json)
       io.out(
         `${JSON.stringify(
           {
             from: rotation.from,
             to: rotation.to,
-            out: outPath,
+            key_file: outPath,
+            warning,
             data_keys: rotation.dataKeys,
             digest_keys: rotation.digestKeys,
             event: rotation.event.id,
@@ -133,7 +149,7 @@ async function rotateCommand(args: string[], io: Io): Promise<number> {
       );
     else
       io.out(
-        `engram operator-key rotate: ${rotation.event.reason}\nthe new operator key ${rotation.to} is in ${outPath}; recorded as event ${rotation.event.id} (${rotation.event.policy_id})\nnot removed by the rotation:\n${notRemoved.map((l) => `  - ${l}`).join("\n")}\n`,
+        `engram operator-key rotate: ${rotation.event.reason}\nthe new operator key ${rotation.to} is in ${outPath}; recorded as event ${rotation.event.id} (${rotation.event.policy_id})\nwarning: ${warning}\nnot removed by the rotation:\n${notRemoved.map((l) => `  - ${l}`).join("\n")}\n`,
       );
     return 0;
   } finally {

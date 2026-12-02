@@ -13,6 +13,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { allEvents, loadPreset, openSqlite, operatorKeyReport } from "@engram/core";
 import { describe, expect, it } from "vitest";
+import { checkOperatorKey } from "../src/doctor.ts";
 import { cli, tempDir } from "./helpers.ts";
 
 const SECRET = "dana's locker code is 4812";
@@ -221,7 +222,7 @@ describe("engram operator-key rotate", () => {
     expect(json).toMatchObject({
       from: (await keyOf(p.old)).id,
       to: (await keyOf(p.next)).id,
-      out: p.next,
+      key_file: p.next,
       data_keys: [{ scope: "person:dana", version: 1 }],
     });
     expect((json.not_removed as string[]).length).toBeGreaterThan(0);
@@ -239,7 +240,13 @@ describe("engram operator-key rotate", () => {
       env: { [ENV]: p.old },
     });
     expect(noOut.code).toBe(2);
-    expect(noOut.err).toMatch(/--out/);
+    expect(noOut.err).toMatch(/--out <file>.*--to <file>/);
+    const both = await cli(
+      ["operator-key", "rotate", "--db", p.db, "--out", p.next, "--to", p.old],
+      { home: p.home, env: { [ENV]: p.old } },
+    );
+    expect(both.code).toBe(2);
+    expect(both.err).toMatch(/not both/);
     expect(existsSync(p.next)).toBe(false);
     await cli(["operator-key", "rotate", "--db", p.db, "--out", p.next], {
       home: p.home,
@@ -260,9 +267,103 @@ describe("engram operator-key rotate", () => {
     expect(missing.code).toBe(1);
     expect(existsSync(third)).toBe(false);
   });
+
+  it("removes the key it made when the rotation is refused inside its transaction, and never a --to file (review OKP-6)", async () => {
+    const p = await sealedLog();
+    // The last digest key's wrapped bytes edited: the check before the new key
+    // is made passes (the live keys are under the current key), and the
+    // rotation fails part way inside its transaction.
+    const log = openSqlite(p.db);
+    const before = JSON.stringify(log.prepare("SELECT * FROM data_keys").all());
+    const last = log.prepare("SELECT id, wrapped FROM digest_keys ORDER BY pos DESC").get();
+    const wrapped = String(last?.wrapped);
+    log
+      .prepare("UPDATE digest_keys SET wrapped = ? WHERE id = ?")
+      .run(`${wrapped.slice(0, -2)}${wrapped.endsWith("00") ? "01" : "00"}`, String(last?.id));
+    const events = allEvents(log).length;
+    log.close();
+    const r = await cli(["operator-key", "rotate", "--db", p.db, "--out", p.next], {
+      home: p.home,
+      env: { [ENV]: p.old },
+    });
+    expect(r.code).toBe(1);
+    expect(r.err).toMatch(/digest key/);
+    expect(existsSync(p.next)).toBe(false);
+    const other = join(p.keys, "other.key");
+    await cli(["operator-key", "create", "--out", other], { home: p.home });
+    const to = await cli(["operator-key", "rotate", "--db", p.db, "--to", other], {
+      home: p.home,
+      env: { [ENV]: p.old },
+    });
+    expect(to.code).toBe(1);
+    expect(existsSync(other)).toBe(true);
+    const after = openSqlite(p.db);
+    try {
+      expect(JSON.stringify(after.prepare("SELECT * FROM data_keys").all())).toBe(before);
+      expect(allEvents(after)).toHaveLength(events);
+    } finally {
+      after.close();
+    }
+  });
+
+  it("moves several logs under one key to one new key with --to, and warns that every log under the old key must be (review OKP-3)", async () => {
+    const a = await sealedLog();
+    // A second log, under the same key, as one variable names it for both.
+    const b = { ...a, db: join(await tempDir(), "engram.db"), root: await tempDir() };
+    await cli(write(b, SECRET), { home: a.home, env: { [ENV]: a.old } });
+    const first = await cli(["operator-key", "rotate", "--db", a.db, "--out", a.next], {
+      home: a.home,
+      env: { [ENV]: a.old },
+    });
+    expect(first.code).toBe(0);
+    const nextId = (await keyOf(a.next)).id;
+    const oldId = (await keyOf(a.old)).id;
+    expect(first.out).toContain(
+      `warning: ${ENV} names one key file for every log the surfaces on this machine open: every log whose keys are under ${oldId} must be rotated to ${nextId}`,
+    );
+    expect(first.out).toContain(`--to ${a.next}`);
+    const second = await cli(["operator-key", "rotate", "--db", b.db, "--to", a.next], {
+      home: a.home,
+      env: { [ENV]: a.old },
+    });
+    expect(second.err).toBe("");
+    expect(second.code).toBe(0);
+    expect(second.out).toContain(`rewrapped under operator key ${nextId}`);
+    // Both logs open with the one variable naming the new key.
+    for (const p of [a, b]) {
+      const r = await cli(read(p, p.policy), { home: a.home, env: { [ENV]: a.next } });
+      expect(r.code, p.db).toBe(0);
+      expect(r.out, p.db).toContain(SECRET);
+    }
+    // --to names a key the log is under now, or one it retired: refused, nothing changed.
+    const same = await cli(["operator-key", "rotate", "--db", b.db, "--to", a.next], {
+      home: a.home,
+      env: { [ENV]: a.next },
+    });
+    expect(same.code).toBe(1);
+    expect(same.err).toMatch(/new operator key/);
+    const back = await cli(["operator-key", "rotate", "--db", b.db, "--to", a.old], {
+      home: a.home,
+      env: { [ENV]: a.next },
+    });
+    expect(back.code).toBe(1);
+    expect(back.err).toMatch(new RegExp(`${oldId} was retired`));
+  });
 });
 
 describe("engram doctor and the operator key", () => {
+  it("says on Windows that the key file's access list is not checked (review OKP-5)", async () => {
+    const p = await places();
+    const key = join(p.keys, "op.key");
+    await cli(["operator-key", "create", "--out", key], { home: p.home });
+    const target = { backend: "sqlite" as const, path: p.db, label: p.db, source: "flag" as const };
+    const env = { [ENV]: key };
+    const [ok, onWindows] = checkOperatorKey(target, false, env, p.home, "win32");
+    expect(ok).toBe("ok");
+    expect(onWindows).toMatch(/on Windows the file's access list is not checked/);
+    expect(checkOperatorKey(target, false, env, p.home, "linux")[1]).not.toMatch(/access list/);
+  });
+
   const check = (out: string) =>
     (JSON.parse(out) as { checks: { name: string; status: string; detail: string }[] }).checks.find(
       (c) => c.name === "operator key",

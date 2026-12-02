@@ -167,6 +167,7 @@ export function checkOperatorKey(
   shreds: boolean,
   env: Readonly<Record<string, string | undefined>>,
   cwd: string,
+  platform: NodeJS.Platform = process.platform,
 ): CheckResult {
   const report = inspectOperatorKeys(target);
   const keks = report?.keks ?? [];
@@ -201,7 +202,12 @@ export function checkOperatorKey(
       "fail",
       `${path} holds operator key ${key.kek}, but ${held} under operator key ${other.join(", ")}: the key was rotated, or this is another log's`,
     ];
-  return ["ok", `${path}: operator key ${key.kek} (${key.alg}); ${held}`];
+  // Review finding OKP-5: on Windows only the folder's access list guards the file.
+  const acl =
+    platform === "win32"
+      ? "; on Windows the file's access list is not checked: keep it in a folder only you can read"
+      : "";
+  return ["ok", `${path}: operator key ${key.kek} (${key.alg}); ${held}${acl}`];
 }
 
 /** Runs `fn` on a Plane over `adapter` with a fresh in-memory log and the medium preset. */
