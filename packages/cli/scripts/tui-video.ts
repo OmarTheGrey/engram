@@ -1,5 +1,5 @@
 // A short recording of the terminal interface for the README (`make tui-video`,
-// card README): the real App driven through the FakeTerminal at 120x36, as a
+// card RDV): the real App driven through the FakeTerminal at 120x36, as a
 // person types, on the workspace `make tui-screens` seeds from
 // fixtures/workspaces/inspector/ (the clock fixed at 2026-10-29T12:00:00Z, ids
 // from a counter), through Home, a read and its explanation, the item page,

@@ -2,12 +2,12 @@
 date: 2026-12-02
 author: claude-agent
 type: finding
-card: README
+card: RDV
 chapter: implementation
 pillar: plane
 hypothesis: none
 evidence:
-  - docs/tasks/README.md
+  - docs/tasks/RDV.md
 supersedes: none
 ---
 

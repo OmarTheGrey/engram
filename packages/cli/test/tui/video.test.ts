@@ -1,5 +1,5 @@
 // The README's recording of the terminal interface (`make tui-video`,
-// packages/cli/scripts/tui-video.ts, card README): the script's recording,
+// packages/cli/scripts/tui-video.ts, card RDV): the script's recording,
 // made again into a temporary workspace, is the committed
 // docs/design/tui-video.svg byte for byte, so a TUI change that moves a frame
 // is caught here and the recording is made again with it. It lasts 20 to 45

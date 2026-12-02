@@ -2,7 +2,7 @@
 date: 2026-12-02
 author: claude-agent
 type: finding
-card: README
+card: RDV
 chapter: results
 pillar: research
 hypothesis: none

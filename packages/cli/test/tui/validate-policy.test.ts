@@ -1,4 +1,4 @@
-// Card README, finding README-1: the TUI's form check (validate.ts) took a
+// Card RDV, finding RDV-1: the TUI's form check (validate.ts) took a
 // command's parse and prepare from its first word, so `policy test` and
 // `policy diff` were checked as a bare `engram policy`, which takes no
 // positionals and no --candidate: every run of either from a form or line
@@ -35,7 +35,7 @@ const spec = (name: string) => {
   return s;
 };
 
-describe("the form check of policy test and policy diff (finding README-1)", () => {
+describe("the form check of policy test and policy diff (finding RDV-1)", () => {
   it("passes a policy test the plain command runs, and refuses one with no suite as the CLI does", async () => {
     const cwd = await tempDir();
     copyFileSync(SUITE, join(cwd, "suite.yaml"));

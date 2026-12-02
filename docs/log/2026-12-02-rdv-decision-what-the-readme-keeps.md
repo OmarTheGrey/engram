@@ -2,7 +2,7 @@
 date: 2026-12-02
 author: claude-agent
 type: decision
-card: README
+card: RDV
 chapter: design
 pillar: research
 hypothesis: none

@@ -2,17 +2,17 @@
 date: 2026-12-02
 author: claude-agent
 type: decision
-card: README
+card: RDV
 chapter: implementation
 pillar: plane
 hypothesis: none
 evidence:
   - packages/cli/src/tui/validate.ts
-  - docs/tasks/README.md
+  - docs/tasks/RDV.md
 supersedes: none
 ---
 
-**What.** The finding README-1 bug is fixed in this card instead of a card of its own.
+**What.** The finding RDV-1 bug is fixed in this card instead of a card of its own.
 
 **Why.** The card's video must show a policy test in the TUI, which was impossible on main. The fix is small and touches no policy logic: it adds a table that names the subcommands' own parse and prepare.
 

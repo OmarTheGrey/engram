@@ -2,7 +2,7 @@
 date: 2026-12-02
 author: claude-agent
 type: failure
-card: README
+card: RDV
 chapter: implementation
 pillar: plane
 hypothesis: none

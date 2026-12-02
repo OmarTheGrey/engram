@@ -65,8 +65,8 @@ const PLANE: Readonly<Record<string, Preparing>> = {
 /**
  * The plane commands whose second word picks another parse and prepare
  * (card E2.20's subcommands, which policyCommand dispatches on that word):
- * checked with their own, on the words after both (card README, finding
- * README-1: checked as a bare `engram policy`, each was refused).
+ * checked with their own, on the words after both (card RDV, finding
+ * RDV-1: checked as a bare `engram policy`, each was refused).
  */
 const SUBCOMMANDS: Readonly<Record<string, Preparing>> = {
   "policy test": POLICY_TEST,

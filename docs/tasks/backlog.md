@@ -430,3 +430,9 @@ What card ADRC found where an ADR and the code, or an ADR and a later document, 
 | item | what is left | where it is recorded |
 |---|---|---|
 | The form fields' markers of merged cards | flags in `packages/cli/src/registry.ts` still carry a `card` marker of a merged card (E8.12, E8.13, E8.15a, E8.8, E9.14 and others), shown as a hint beside a generated form's field as though the card were in flight; card TUI-W removed only the command-level markers (Home's); removing the flag-level ones moves many form frames, so it is its own small card | `docs/log/2026-12-02-tui-w-finding-flag-markers.md`; card TUI-W's review |
+
+## Follow-ups from card RDV (2026-12-02)
+
+| item | what is left | where it is recorded |
+|---|---|---|
+| Read's explain hint names the actor | `engram read` ends with `engram explain <read id> --db <log>`, which exits 2 as printed (`give --as <principal> or --owner <id>`); the hint (`logHint` in `packages/cli/src/commands.ts`) could carry the actor the read was made as (`--as`, else `--owner`). Not a one-line change: `packages/cli/test/setup.test.ts` pins the hint without them, the TUI's frames (`packages/cli/test/tui/frames-memory.test.ts`) show it, and an explain answers only the reader who made the read, so `--as` with its members must be carried rather than `--owner` alone | `docs/log/2026-12-02-rdv-finding-read-hint-lacks-owner.md`; the README writes the step with `--owner alice` |

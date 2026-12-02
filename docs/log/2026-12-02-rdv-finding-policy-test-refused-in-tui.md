@@ -2,7 +2,7 @@
 date: 2026-12-02
 author: claude-agent
 type: finding
-card: README
+card: RDV
 chapter: implementation
 pillar: plane
 hypothesis: none
@@ -12,7 +12,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** Recording the video found that the terminal interface refused every `policy test` and `policy diff` before the call (finding README-1).
+**What.** Recording the video found that the terminal interface refused every `policy test` and `policy diff` before the call (finding RDV-1).
 
 **Why.** The video's script runs a policy test from the palette, as a person would.
 
