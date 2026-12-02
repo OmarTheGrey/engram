@@ -651,7 +651,7 @@ const RECEIPT_VERDICT: Record<string, { kind: StatusKind; word: string; said: st
   valid: {
     kind: "ok",
     word: "valid",
-    said: "signed by a trusted key, and the log and the store reread agree",
+    said: "signed by a trusted key; the log, its bytes and the store it binds agree",
   },
   invalid: {
     kind: "fail",
