@@ -78,6 +78,16 @@ const SCREENS: Record<
       await h.press("\x13");
     },
   },
+  // Card TUI-W: a grant's removal asks in its own words, its holder typed from --remove.
+  "confirm-remove": {
+    given: USABLE,
+    keys: async (h) => {
+      h.app.openCommand(command("grants") as never, { remove: ["person:sam,mode=read"] }, [
+        "01930000-0000-7000-8000-000000000001",
+      ]);
+      await h.press("");
+    },
+  },
   // Results from fixed fixture content, so a preset or HELP change elsewhere does not move them (review M16).
   result: { given: USABLE, keys: async (h) => show(h, ALLOWED) },
   denied: { given: USABLE, keys: async (h) => show(h, DENIED) },

@@ -330,6 +330,34 @@ Overlays everywhere: Workspace (ctrl+o), Help (? or ctrl+g), Palette (ctrl+p or 
 First run ends with a guided first loop: write a memory, read it back, open its explanation (8.2)
 ```
 
+The map as built, settled by card TUI-W (2026-12-02). Home's rows carry their letter; a command Home leaves out is reached from the screen named after it, and every offered command is also in the palette (8.27). `packages/cli/test/tui/reach.test.ts` drives each path and fails when a command is reachable only by typing its name.
+
+```
+Home ─┬─ 1 Memory ── [r] Read and explain ── Explain ── Item page
+      │              [o] Read one item (the item page): p promote, g grants, w who can read, S supersede, n why not this item
+      │              [w] Write a memory ── Check again (check) ── Policy, Events
+      │              [C] Check a write
+      │              [p] Promote an item ── A the approval queue
+      │              [S] Supersede
+      │              [g] Grants on an item (a removal asks for its holder typed)
+      │              [Q] Approval queue: a approve a request, Reject refuse it with the reason typed
+      │              [E] Explain a read
+      │              [n] Who can read
+      │              [u] Scopes you can see
+      ├─ 2 Policy ── [t] Retention sweep   [l] Lint a scope   [s] Simulate a policy
+      │              [y] Policy in force: Test cases (policy test), Diff against a ceiling (policy diff)
+      ├─ 3 Audit ─── [e] Events
+      │              [f] Verify the log: Checkpoint the log, Export an audit report, Verify an audit report,
+      │                  Record of processing (audit ropa), Verify an erasure receipt
+      ├─ 4 Data ──── [x] Export a bundle: Subject access export (export --subject), Erase a person (erase)
+      │              [i] Import a bundle
+      ├─ 5 Surfaces  [h] Serve the API and inspector   [m] MCP server
+      │              [b] Claude Code hook setup: its Harness row (hook codex), Install (hook install)
+      │              [a] Keys: n create a key, R revoke the selected key (its id typed)
+      └─ 6 Machine ─ [d] Doctor: Create an operator key, Rotate the operator key (card OKP)
+                     [D] Harness memory
+```
+
 The home screen groups the registry by `group`. First run (8.2) replaces Home until a log, a policy and an actor are named, or a saved workspace still works (8.3). Every screen has the same frame:
 
 ```
@@ -424,6 +452,29 @@ $ engram read --owner dana --root ~/demo/mem
 ```
 
 Procedures (Distill) has no entry: its route answers 501 naming the backlog, and no command exists or is planned (3.6). The palette lists it as "not yet available (backlog)" with no action.
+
+**Home's final set (card TUI-W, 2026-12-02).** Home holds 25 commands in its six groups, 31 lines of the 33 a 120x40 list has (27 commands and six headings filled all 33 before), chosen by how often a member, an owner and an operator run each (`docs/log/2026-12-02-tui-w-decision-home-set.md`): every daily action of a member (read, read one item, write, check, explain, who can read, scopes, events, export), the owner's (promote, supersede, grants, the approval queue, retention, lint), and the operator's entry points (policy, simulate, verify the log, import, serve, MCP, the hook, keys, doctor, harness memory). The approval queue joined Home (`Q`); key create and revoke left it for the keys screen, which lists, creates and revokes, so Keys is one row (`a`, as the mockup above has it); log checkpoint left it for the log verify screen. Every other command is a screen's button or key, as in section 7's map, and the palette's. No row carries a card marker: every card that added a Home row has merged. A command added later registers with `home: false` and a path from a screen, or replaces a row by the same frequency test.
+
+| Command | Reached from (before card TUI-W) | Reached from (after) |
+|---|---|---|
+| read, read --item, write, check, promote, supersede, grants, explain, who-can-read, scopes | Home (r o w C p S g E n u), the read and item screens | unchanged |
+| review list | the palette; Promote (A) | Home (Q); Promote (A); the palette |
+| review approve, review reject | the palette (forms); the queue (a, Reject) | unchanged; their confirmation in their own words, never the retention sweep's |
+| explain --absent | the palette; the item page and the read screen (n) | unchanged |
+| retain, lint, simulate, policy | Home (t l s y) | unchanged |
+| policy test, policy diff | the palette; the policy screen's buttons | unchanged |
+| events, log verify | Home (e f) | unchanged |
+| log checkpoint | Home (F) | the log verify screen (Checkpoint the log); the palette |
+| audit export, audit verify, audit ropa, verify-receipt | the palette; the log verify screen's buttons | unchanged; audit export's file confirmation names the report, from --out by name |
+| export, import | Home (x i) | unchanged |
+| export --subject, erase | the palette; the export screen's buttons | unchanged; erase's confirmation as card E9.14 fixed it |
+| serve, mcp, hook claude-code | Home (h m b) | unchanged |
+| hook codex, hook install | the palette; the hook setup screen | unchanged |
+| key create | Home (a); the keys screen (n) | the keys screen (n); the palette |
+| key list | Home (A, "List keys") | Home (a, "Keys") |
+| key revoke | Home (R); the keys screen (R) | the keys screen (R); the palette; its id typed from the positional |
+| doctor, discover | Home (d D, discover marked E9.10) | Home (d D, no marker) |
+| operator-key create, operator-key rotate (card OKP, #214) | the doctor screen's buttons and the palette | unchanged; rotate asks for the new key file typed (`--out` or `--to`), create names the new operator key |
 
 ### 8.2 First run
 
@@ -1883,11 +1934,13 @@ From the registry's `writes` function (6.1), evaluated with the form's values an
 | `audit` | lint (appends lint events); read and `read --item` with no store folder (append one read event); `scopes`, which appends a read event | none |
 | `state` | read and `read --item` with a store folder (adoption, and as the store's owner the retention sweep, 8.5); write, promote, grants, import, supersede with `--accept`, key create, log checkpoint signing (it adds a checkpoint and removes nothing) | the dialog of 8.29; for a read, the dialog of 8.5, once per session per workspace, its first line then repeated in the command row of every later read |
 | `retire` | retain | the strong dialog of 8.9: the action button not focused, and "Retiring cannot be undone. Retired items stay in the log; reads no longer return them." |
-| `erase` | key revoke, and any erasure command a later card adds | the dialog, with the action button not focused and a typed confirmation: the key id, item id or the word `erase` |
-| `file` | export (writes the bundle file) | the dialog names the file and says whether it exists and will be overwritten |
+| `erase` | key revoke, erase (card E9.14) | the dialog, with the action button not focused and a typed confirmation: key revoke's id from its positional, erase's person from `--person`, each by name wherever it stands on the line (card TUI-W) |
+| `file` | export and export --subject (the bundle), audit export with `--out` (the signed audit report), hook install (the settings file) | the dialog names the file from `--out` by name, what it holds, and says whether it exists and will be overwritten |
 | `process` | serve, and mcp over HTTP | none to start; the screen shows it running and how it authenticates; quitting the TUI stops it and says so |
 
 A read through the TUI can therefore never retire an item without the person having been told, in that session, that reading sweeps.
+
+Some commands ask in their own words whatever their `writes` (card TUI-W, `packages/cli/src/tui/asks.ts`): a `grants` call with `--remove` asks "Remove a grant?" and takes the holder of each removed grant typed (an undo that removes a grant too); `review approve` and `review reject` name the request's item, version and target (reject never says the retention sweep's words, though it retires a held candidate); and card OKP's `operator-key rotate` names the log, the new key file and the old key retired for good, and takes the new key file (`--out` or `--to`) typed. `key create` names the actor, its source, its expiry and the key file, and says it makes no plane call and no event; `log checkpoint` names the log, the signing key or that it is unsigned, and the `--out` file. Each typed word's hint names what it is (the id, the person, the holder, the key file). Every word is read from its flag or positional by name, through the one parse the full screen, line mode and the palette share (`parseLine`). The TUI and line mode ask in the same words, from the same function.
 
 ### 9.6 Undo
 

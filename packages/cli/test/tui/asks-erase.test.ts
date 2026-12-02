@@ -20,6 +20,7 @@ describe("the confirmation before engram erase", () => {
     for (const argv of lines) {
       const ask = h.app.confirmation(ERASE, argv, "erase");
       expect(ask?.typed, argv.join(" ")).toBe("person:dana");
+      expect(ask?.typedIs).toBe("the person");
       expect(ask?.action).toBe("Erase");
       const text = (ask?.lines ?? []).join("\n");
       expect(text).toContain("Erases person:dana as ");

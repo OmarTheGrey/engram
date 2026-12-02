@@ -283,6 +283,15 @@ describe("line mode's transcript (8.31)", () => {
     expect(s.transcript).toContain("  --content <text>            the item's content\n");
   });
 
+  it("help verify-receipt and help operator-key rotate name $ENGRAM_OPERATOR_KEY (card OKP, card TUI-W)", async () => {
+    const s = await lineSession(
+      ["--line", ...WS],
+      ["help verify-receipt", "help operator-key rotate", "quit"],
+    );
+    expect(s.transcript).toContain("A digest key held wrapped opens with $ENGRAM_OPERATOR_KEY");
+    expect(s.transcript).toContain("--operator-key <file>, else $ENGRAM_OPERATOR_KEY");
+  });
+
   it("answers a name it does not know with the CLI's suggestion", async () => {
     const s = await lineSession(["--line", ...WS], ["wirte", "quit"]);
     expect(s.transcript).toContain(

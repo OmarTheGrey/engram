@@ -725,6 +725,9 @@ export abstract class SurfaceScreen implements Screen {
     } else if (this.atResult && resultLine >= 0) {
       // A new result scrolls into view, the form above it kept where it fits.
       this.scroll = lines.length <= height ? 0 : Math.min(resultLine, lines.length - height);
+      // Never past the focused unit: its line stays in view, below the "more above" line
+      // (card TUI-W's review, TUI-W-1: Verify's button had scrolled off at 80x24).
+      if (focusLine >= 0) this.scroll = Math.min(this.scroll, Math.max(0, focusLine - 1));
       this.atResult = false;
     } else if (this.follow && focusLine >= 0) {
       // The whole focused unit in view, clear of the lines that say more is above or below.

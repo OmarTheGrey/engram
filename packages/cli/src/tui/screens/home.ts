@@ -25,7 +25,10 @@ export const RESERVED_LETTERS = ["j", "k", "c", "q", "v", "J", "L", "/", ";", "?
 
 /**
  * Each command's access letter on Home, from the design's mockups where it
- * names one. `d` is Doctor's and named in the status strip.
+ * names one. `d` is Doctor's and named in the status strip. Card TUI-W
+ * settled Home's set (docs/design/tui.md 8.1): one Keys row (`a`, as the
+ * design's mockup has it), the approval queue (`Q`); key create and revoke
+ * moved to the keys screen and log checkpoint to the log verify screen.
  */
 export const LETTERS: Readonly<Record<string, string>> = {
   read: "r",
@@ -35,6 +38,7 @@ export const LETTERS: Readonly<Record<string, string>> = {
   promote: "p",
   supersede: "S",
   grants: "g",
+  "review list": "Q",
   explain: "E",
   "who-can-read": "n",
   scopes: "u",
@@ -44,17 +48,13 @@ export const LETTERS: Readonly<Record<string, string>> = {
   policy: "y",
   events: "e",
   "log verify": "f",
-  "log checkpoint": "F",
   export: "x",
   import: "i",
   serve: "h",
   mcp: "m",
   "hook claude-code": "b",
-  "key create": "a",
-  "key list": "A",
-  "key revoke": "R",
+  "key list": "a",
   doctor: "d",
-  // Card E9.10.
   discover: "D",
 };
 

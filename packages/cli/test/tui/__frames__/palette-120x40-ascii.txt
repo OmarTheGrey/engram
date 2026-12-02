@@ -8,18 +8,18 @@
 |   [p] Promote an i|   Export an audit report      engram audit export                            |he log; as its     |
 |   [S] Supersede   |   Check a write               engram check                                   |xpired items. Asks |
 |   [g] Grants on an|   Write a memory              engram write                                   |                   |
-|   [E] Explain a re|   Grants on an item           engram grants <itemId>                         |                   |
-|   [n] Who can read|   Read one item               engram read --item <id>                        |r: a log it cannot |
-|   [u] Scopes you c|   Who can read                engram who-can-read                            |t answer; 2 usage: |
-| 2 Policy          |   Retention sweep             engram retain                                  | a 501 naming a    |
-|   [t] Retention sw|   Reject a request            engram review reject <itemId>                  |                   |
-|   [l] Lint a scope|   Read and explain            engram read [query]                            |                   |
-|   [s] Simulate a p|   Export a bundle             engram export                                  |                   |
-|   [y] Policy in fo|   Erase a person              engram erase                                   |                   |
-| 3 Audit           |   MCP server                  engram mcp                                     |d                  |
-|   [e] Events      |   Explain a read              engram explain <readId>                        |                   |
-|   [f] Verify the l|   Subject access export       engram export --subject <person>               |                   |
-|   [F] Checkpoint t|   Lint a scope                engram lint                                    |                   |
+|   [Q] Approval que|   Grants on an item           engram grants <itemId>                         |                   |
+|   [E] Explain a re|   Read one item               engram read --item <id>                        |r: a log it cannot |
+|   [n] Who can read|   Who can read                engram who-can-read                            |t answer; 2 usage: |
+|   [u] Scopes you c|   Retention sweep             engram retain                                  | a 501 naming a    |
+| 2 Policy          |   Reject a request            engram review reject <itemId>                  |                   |
+|   [t] Retention sw|   Read and explain            engram read [query]                            |                   |
+|   [l] Lint a scope|   Export a bundle             engram export                                  |                   |
+|   [s] Simulate a p|   Erase a person              engram erase                                   |                   |
+|   [y] Policy in fo|   MCP server                  engram mcp                                     |d                  |
+| 3 Audit           |   Explain a read              engram explain <readId>                        |                   |
+|   [e] Events      |   Subject access export       engram export --subject <person>               |                   |
+|   [f] Verify the l|   Lint a scope                engram lint                                    |                   |
 | 4 Data            |   Supersede                   engram supersede <itemId>                      |                   |
 |   [x] Export a bun|   Install a hook              engram hook install <harness>                  |                   |
 |   [i] Import a bun|   Serve the API and inspector engram serve                                   |                   |
@@ -27,12 +27,12 @@
 |   [h] Serve the AP|   Approval queue              engram review                                  |                   |
 |   [m] MCP server  |   Record of processing        engram audit ropa                              |                   |
 |   [b] Claude Code |   Scopes you can see          engram scopes                                  |                   |
-|   [a] Create a key|   Approve a request           engram review approve <itemId>                 |                   |
-|   [A] List keys   |   Events                      engram events                                  |                   |
-|   [R] Revoke a key|   Verify an audit report      engram audit verify                            |                   |
-| 6 Machine         |   Why not this item           engram explain --absent <id> [query]           |                   |
-|   [d] Doctor      |   Simulate a policy           engram simulate                                |                   |
-|   [D] Harness memo|                                                                              |                   |
+|   [a] Keys        |   Approve a request           engram review approve <itemId>                 |                   |
+| 6 Machine         |   Events                      engram events                                  |                   |
+|   [d] Doctor      |   Verify an audit report      engram audit verify                            |                   |
+|   [D] Harness memo|   Why not this item           engram explain --absent <id> [query]           |                   |
+|                   |   Simulate a policy           engram simulate                                |                   |
+|                   |                                                                              |                   |
 +-------------------| enter open   tab fill   esc close                                            |-------------------+
  - doctor not run th+------------------------------------------------------------------------------+
  store files mem    owner dana    member of the actor's own scope    workspace not saved    decision export off

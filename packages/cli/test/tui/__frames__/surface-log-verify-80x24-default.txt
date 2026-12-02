@@ -1,10 +1,10 @@
  engram  Verify the log                        in process  person:dana (person)
-   Log              [ engram.db                ]  read only; nothing is migrated
-   Public key       [                          ]
+   1 more above: pgup
    Held checkpoints [                          ]  enter adds
 
- [ Verify ]  [ Export an audit report ]  [ Verify an audit report ]
- [ Record of processing ]  [ Verify an erasure receipt ]
+ [ Verify ]  [ Checkpoint the log ]  [ Export an audit report ]
+ [ Verify an audit report ]  [ Record of processing ]
+ [ Verify an erasure receipt ]
 
  ▲ unsigned   exit 3  intact, but no pinned, signed checkpoint covers it
 
@@ -24,7 +24,7 @@ $ engram log verify --db engram.db   exit 3
  ? help  ctrl+s verify  v plain  J json  ; commands  esc back
 --- styles
 r0 c0-79 inverse
-r5 c1-10 inverse
+r4 c1-10 inverse
 r8 c1-1 fg #E69F00
 r10 c3-3 fg #00A67A
 r11 c3-3 fg #00A67A

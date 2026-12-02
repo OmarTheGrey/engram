@@ -8,18 +8,18 @@
 │   [p] Promote an item                 engram promote <itemId>        ││ Changes: adopts mem into the log; as its     │
 │   [S] Supersede                       engram supersede <itemId>      ││ owner, first sweeps your expired items. Asks │
 │   [g] Grants on an item               engram grants <itemId>         ││ the first time a session.                    │
-│   [E] Explain a read                  engram explain <readId>        ││                                              │
-│   [n] Who can read                    engram who-can-read            ││ Exit     0 done; 1 an error: a log it cannot │
-│   [u] Scopes you can see              engram scopes                  ││ use, a server that does not answer; 2 usage: │
-│ 2 Policy                                                             ││ a bad flag or argument, or a 501 naming a    │
-│   [t] Retention sweep                 engram retain                  ││ card                                         │
-│   [l] Lint a scope                    engram lint                    ││                                              │
-│   [s] Simulate a policy               engram simulate                ││ engram read [query]                          │
-│   [y] Policy in force                 engram policy                  ││                                              │
-│ 3 Audit                                                              ││ enter open   c copy command                  │
+│   [Q] Approval queue                  engram review                  ││                                              │
+│   [E] Explain a read                  engram explain <readId>        ││ Exit     0 done; 1 an error: a log it cannot │
+│   [n] Who can read                    engram who-can-read            ││ use, a server that does not answer; 2 usage: │
+│   [u] Scopes you can see              engram scopes                  ││ a bad flag or argument, or a 501 naming a    │
+│ 2 Policy                                                             ││ card                                         │
+│   [t] Retention sweep                 engram retain                  ││                                              │
+│   [l] Lint a scope                    engram lint                    ││ engram read [query]                          │
+│   [s] Simulate a policy               engram simulate                ││                                              │
+│   [y] Policy in force                 engram policy                  ││ enter open   c copy command                  │
+│ 3 Audit                                                              ││                                              │
 │   [e] Events                          engram events                  ││                                              │
 │   [f] Verify the log                  engram log verify              ││                                              │
-│   [F] Checkpoint the log              engram log checkpoint          ││                                              │
 │ 4 Data                                                               ││                                              │
 │   [x] Export a bundle                 engram export                  ││                                              │
 │   [i] Import a bundle                 engram import <bundle>         ││                                              │
@@ -27,12 +27,12 @@
 │   [h] Serve the API and inspector     engram serve                   ││                                              │
 │   [m] MCP server                      engram mcp                     ││                                              │
 │   [b] Claude Code hook setup          engram hook claude-code        ││                                              │
-│   [a] Create a key                    engram key                     ││                                              │
-│   [A] List keys                       engram key list                ││                                              │
-│   [R] Revoke a key                    engram key revoke <id>         ││                                              │
+│   [a] Keys                            engram key list                ││                                              │
 │ 6 Machine                                                            ││                                              │
 │   [d] Doctor                          engram doctor                  ││                                              │
-│   [D] Harness memory                  engram discover        E9.10   ││                                              │
+│   [D] Harness memory                  engram discover                ││                                              │
+│                                                                      ││                                              │
+│                                                                      ││                                              │
 └──────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────────┘
  · doctor not run this session: d   log engram.db   policy preset.medium v1
  store files mem    owner dana    member of the actor's own scope    workspace not saved    decision export off

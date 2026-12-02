@@ -1,5 +1,6 @@
  engram  Harness memory                        in process  person:dana (person)
-   1 more above: pgup
+ > ▸ More flags: 3, set: --home --project --root
+
  [ Count again ]
 
  ▲ 2 outside   exit 0
@@ -18,11 +19,11 @@
     2026-11-28
 
  Discovery shows that a file exists, not that a harness read it. What sits
- outside a store root is not governed: the plane never sees a write or a read
- of it.
+ ▾ 1 more lines: pgdn
 $ engram discover --home home --project lantern --root mem   exit 0
  ? help  r again  v plain  J json  ; commands  esc back
 --- styles
 r0 c0-79 inverse
-r4 c1-1 fg #E69F00
-r6 c3-3 fg #E69F00
+r1 c0-79 inverse
+r5 c1-1 fg #E69F00
+r7 c3-3 fg #E69F00

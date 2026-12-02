@@ -1,0 +1,45 @@
+ engram  Grants on an item                                              in process  log engram.db  person:dana (person)
+ > Item     [ 01930000-0000-7000-8000-000000000001     ]  an item id (a UUIDv7)
+ Its grants show once a read of yours returns the item or a change answers; a change needs only its id.
+
+ Grants
+   none
+
+ Add a grant
+   To             [                                          ]  who it is for, such as person:sam
+     Class [ semantic ]   Mode [ read ]   space or left and right choose
+   Expires        [                                          ]  max 365 days (twin, knowledge); a UTC date or time
+   [ Add to the change ]   [ Apply the change ]   ctrl+s
+   ▸ Advanced: id, the test clock and this command's workspace flags
+                        ┌─ Remove a grant? ────────────────────────────────────────────────────┐
+ The change, one call   │ Removes the grant of person:sam as person:dana (person): the item is │
+   - --remove person:sam│ then not read through it. The plane decides.                         │
+                        │                                                                      │
+                        │ $ engram grants 01930000-0000-7000-8000-000000000001 --remove        │
+                        │ person:sam,mode=read --db engram.db --owner dana --root mem          │
+                        │                                                                      │
+                        │ Type person:sam to go on: [                                       ]  │
+                        │                                                                      │
+                        │       [ Cancel ]      [ Remove ]                                     │
+                        │                                                                      │
+                        │ enter removes once the holder is typed   esc cancel                  │
+                        └──────────────────────────────────────────────────────────────────────┘
+
+
+
+
+
+
+
+
+
+
+
+
+$ engram grants 01930000-0000-7000-8000-000000000001 --remov...rson:sam,mode=read --db engram.db --owner dana --root mem
+ ctrl+g help  ctrl+s apply  enter on a grant chooses it  u undo  tab next  alt+c copy  alt+p commands  esc back
+--- styles
+r0 c0-119 inverse
+r1 c50-50 inverse
+r20 c54-54 inverse
+r22 c32-41 inverse

@@ -9,8 +9,9 @@
 // decides every call.
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
+import { parse } from "../commands.ts";
 import { installTarget } from "../hook-install.ts";
-import { type CommandSpec, REGISTRY, type Values, type Writes } from "../registry.ts";
+import { type CommandSpec, parseOptions, REGISTRY, type Values, type Writes } from "../registry.ts";
 import type { Io } from "../run.ts";
 import type { ConfirmRequest } from "./screen.ts";
 import { shortPath } from "./workspace.ts";
@@ -62,7 +63,65 @@ const ACTION_WORD: Readonly<Record<string, string>> = {
   "log checkpoint": "Record",
   retain: "Sweep",
   export: "Export",
+  // Card TUI-W.
+  "export --subject": "Export",
+  "audit export": "Export",
+  "review approve": "Approve",
+  "review reject": "Reject",
+  // Card OKP's commands (#214), their words by card TUI-W.
+  "operator-key create": "Create",
+  "operator-key rotate": "Rotate",
 };
+
+/** What a written file holds, by command, for the confirmation that names it (card TUI-W). */
+const FILE_HOLDS: Readonly<Record<string, string>> = {
+  export: "the bundle",
+  "export --subject": "the bundle",
+  "audit export": "the signed audit report",
+  "operator-key create": "the new operator key",
+};
+
+/**
+ * A command line parsed as run parses it (card TUI-W): its flags, and its
+ * positionals after the name's words. A handler that takes positionals
+ * parses from the second word (the subcommand word counts as one, then is
+ * dropped here); one that takes none parses from after its whole name
+ * (`log checkpoint --db x`). The full screen's and line mode's flags, the
+ * palette's "Open as typed" and "Run again", and the words a confirmation
+ * types all parse here. Throws the CLI's parse error.
+ */
+export function parseLine(
+  spec: CommandSpec,
+  argv: readonly string[],
+): { values: Values; positionals: string[] } {
+  const words = spec.name.split(" ").filter((w) => !w.startsWith("--")).length;
+  const args = spec.allowPositionals ? argv.slice(1) : argv.slice(words);
+  const { values, positionals } = parse([...args], parseOptions(spec), spec.allowPositionals);
+  return {
+    values: values as Values,
+    positionals: spec.allowPositionals ? positionals.slice(words - 1) : positionals,
+  };
+}
+
+/**
+ * The positionals of the command line being run after its name's words:
+ * a word to type is taken from its field by name, never from a place on
+ * the line (card E9.14's review, E9.14-3); none when the line does not parse.
+ */
+function positionalsOf(spec: CommandSpec, argv: readonly string[]): string[] {
+  try {
+    return parseLine(spec, argv).positionals;
+  } catch {
+    return [];
+  }
+}
+
+/** A flag's values as a list, whether it was given once, several times or not at all. */
+const listOf = (v: Values[string]): string[] =>
+  Array.isArray(v) ? v.map(String) : typeof v === "string" ? [v] : [];
+
+/** A grant's holder, as --add and --remove write it: the part before the first comma. */
+const holderOf = (grant: string) => grant.split(",")[0]?.trim() ?? grant;
 
 /**
  * The confirmation a command needs before it runs, or undefined (9.5): for
@@ -103,6 +162,8 @@ export function confirmationFor(
   }
   const word = ACTION_WORD[spec.name] ?? "Run";
   const base = { title: `${spec.title}?`, argv, action: word };
+  const own = ownConfirmation(spec, argv, flags, actor, base, io);
+  if (own !== undefined) return own;
   switch (writes) {
     case "state":
       return {
@@ -148,19 +209,23 @@ export function confirmationFor(
             `This cannot be undone. Type ${person} to erase it.`,
           ],
           typed: person,
+          typedIs: "the person",
         };
       }
-      const typed = argv[2] ?? "erase";
+      // Card TUI-W: the key's id by its positional, wherever the flags stand.
+      const typed = positionalsOf(spec, argv)[0] ?? "erase";
       return {
         ...base,
         lines: ["This cannot be undone: a revoked key is never accepted again."],
         typed,
+        typedIs: "the id",
       };
     }
     case "file": {
       if (spec.name === "hook install") {
         // Card E8.17: the one settings file the installer merges into, named before it runs.
-        const harness = argv[2] === "codex" ? "codex" : "claude-code";
+        // The harness by its positional, wherever the flags stand (card TUI-W's review, TUI-W-3).
+        const harness = positionalsOf(spec, argv)[0] === "codex" ? "codex" : "claude-code";
         const file = installTarget(
           harness,
           { user: flags.user === true, project: resolve(io.cwd, String(flags.project ?? ".")) },
@@ -176,15 +241,149 @@ export function confirmationFor(
           ],
         };
       }
-      const out = argv[argv.indexOf("--out") + 1] ?? "";
+      // Card TUI-W: the file from --out by name, and what it holds by command.
+      const out = typeof flags.out === "string" ? flags.out : "";
       return {
         ...base,
         lines: [
-          `Writes the bundle to ${out}.`,
+          `Writes ${FILE_HOLDS[spec.name] ?? "the file"} to ${out}.`,
           existsSync(resolve(io.cwd, out))
             ? `${out} exists: it will be overwritten.`
             : `${out} does not exist yet: it will be created.`,
         ],
+      };
+    }
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The confirmations in a command's own words, whatever its `writes` (card
+ * TUI-W): a grant's removal, the review queue's approval and refusal, and
+ * the operator key's rotation (card OKP's command). Undefined
+ * for every other command line, which takes the words of its `writes`.
+ */
+function ownConfirmation(
+  spec: CommandSpec,
+  argv: readonly string[],
+  flags: Values,
+  actor: string,
+  base: { title: string; argv: readonly string[]; action: string },
+  io: Pick<Io, "cwd">,
+): ConfirmRequest | undefined {
+  switch (spec.name) {
+    case "grants": {
+      const removed = listOf(flags.remove);
+      if (removed.length === 0) return undefined;
+      const added = listOf(flags.add);
+      const holders = [...new Set(removed.map(holderOf))];
+      const typed = holders.join(",");
+      const one = removed.length === 1;
+      return {
+        ...base,
+        title: one ? "Remove a grant?" : "Remove grants?",
+        action: "Remove",
+        lines: [
+          `Removes ${one ? "the grant" : `${removed.length} grants`} of ${holders.join(", ")} as ${actor}: the item is then not read through ${one ? "it" : "them"}. The plane decides.`,
+          ...(added.length > 0
+            ? [
+                `Also adds ${added.length} grant${added.length === 1 ? "" : "s"}: ${added.join("; ")}.`,
+              ]
+            : []),
+        ],
+        typed,
+        typedIs: holders.length === 1 ? "the holder" : "the holders",
+      };
+    }
+    case "review approve":
+    case "review reject": {
+      const item = positionalsOf(spec, argv)[0] ?? "the item";
+      const version =
+        typeof flags["reviewed-version"] === "string"
+          ? `version ${flags["reviewed-version"]}`
+          : "its current version";
+      // Without --to, reject takes the request into the item's own scope (the flag's help);
+      // approve's target is the request's, which the dialog cannot know (TUI-W-8).
+      const into =
+        typeof flags.to === "string"
+          ? flags.to
+          : spec.name === "review approve"
+            ? "the request's target"
+            : "its own scope";
+      if (spec.name === "review approve")
+        return {
+          ...base,
+          lines: [
+            `This approves the request for item ${item} at ${version} into ${into}: its promotion, as a reviewer. It runs as ${actor}; the promotion gate and the policy's route decide; a promotion cannot be undone from here.`,
+          ],
+        };
+      return {
+        ...base,
+        lines: [
+          `This refuses the request for item ${item} at ${version} into ${into}, with your reason: a held candidate is retired, a widening denied. It runs as ${actor}; the plane decides; a refusal cannot be undone.`,
+          ...(typeof flags.note === "string"
+            ? [`The reason the event records: "${flags.note}".`]
+            : []),
+        ],
+      };
+    }
+    case "key create": {
+      // A local key file: no plane call and no event (card TUI-W's review, TUI-W-7).
+      const file = typeof flags.keys === "string" ? flags.keys : "the key file";
+      const who = typeof flags.as === "string" ? flags.as : "the actor";
+      const source = typeof flags.source === "string" ? ` (source ${flags.source})` : "";
+      const until = typeof flags.expires === "string" ? `, expiring ${flags.expires},` : "";
+      return {
+        ...base,
+        lines: [
+          `Creates a key for ${who}${source}${until} in ${file}: the file keeps only its hash, and the key is shown once.`,
+          "It makes no plane call and no event; engram key revoke withdraws it later.",
+        ],
+      };
+    }
+    case "log checkpoint": {
+      // Card TUI-W's review, TUI-W-7: the log, the key and the --out file named.
+      const log = typeof flags.db === "string" ? flags.db : "the log";
+      const signed =
+        typeof flags.key === "string" ? `signed with ${flags.key}` : "unsigned (no --key)";
+      const out = typeof flags.out === "string" ? flags.out : undefined;
+      return {
+        ...base,
+        lines: [
+          `Records a checkpoint of the chain's head in ${log}, ${signed}, once the whole log verifies; it adds a checkpoint and removes nothing.`,
+          ...(out === undefined
+            ? []
+            : [
+                `Also writes it to ${out}${existsSync(resolve(io.cwd, out)) ? ", which exists and will be overwritten" : ""}.`,
+              ]),
+        ],
+      };
+    }
+    case "operator-key rotate": {
+      // Card OKP's rotation (ADR 0051's amendment): one transaction, one event, the old key retired.
+      const target =
+        typeof flags.out === "string"
+          ? flags.out
+          : typeof flags.to === "string"
+            ? flags.to
+            : undefined;
+      const log = typeof flags.db === "string" ? flags.db : "the log";
+      const old =
+        typeof flags["operator-key"] === "string"
+          ? flags["operator-key"]
+          : "the key named by $ENGRAM_OPERATOR_KEY";
+      const typed = target ?? "rotate";
+      const as = typeof flags.as === "string" ? flags.as : "operator";
+      return {
+        ...base,
+        lines: [
+          `Rewraps every data key and digest key of ${log} under ${target ?? "a new operator key"}, recorded as ${as} in one event.`,
+          `${old} is retired for good: no surface holding it wraps a new key. Name the new key in ENGRAM_OPERATOR_KEY wherever the log is opened.`,
+          `This cannot be undone. Type ${typed} to rotate.`,
+        ],
+        typed,
+        typedIs: target === undefined ? "the word" : "the key file",
       };
     }
     default:

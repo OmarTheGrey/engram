@@ -1,5 +1,7 @@
  engram  Doctor                                in process  person:dana (person)
-   3 more above: pgup
+   1 more above: pgup
+ [ Run doctor again ]  [ Create an operator key ]  [ Rotate the operator key ]
+
  ✗ 1 failed  ▲ 1 warning   exit 1
 
  What to do: Choose a preset or a readable policy file in the workspace
@@ -17,22 +19,19 @@
   ✓ ok    adapter mem0    a fixture probe
   ✓ ok    adapter letta   a fixture probe
   ✓ ok    provider keys   none of the key variables is set
-  ✓ ok    benchmark pins  fixture pins
-  ✓ ok    pi pin          fixture pins
- ▾ 4 more lines: pgdn
+ ▾ 6 more lines: pgdn
 $ engram doctor --db engram.db --root mem   exit 1
  ? help  r rerun  enter details  v plain  J json  ; commands  esc back
 --- styles
 r0 c0-79 inverse
-r2 c1-1 bold underline
-r2 c3-10 bold underline
-r2 c13-13 bold
-r7 c2-2 bold underline
-r7 c4-7 bold underline
-r9 c2-2 bold
-r12 c2-2 bold
-r16 c2-2 bold
-r17 c2-2 bold
+r2 c1-20 inverse
+r4 c1-1 bold underline
+r4 c3-10 bold underline
+r4 c13-13 bold
+r9 c2-2 bold underline
+r9 c4-7 bold underline
+r11 c2-2 bold
+r14 c2-2 bold
 r18 c2-2 bold
 r19 c2-2 bold
 r20 c2-2 bold

@@ -17,14 +17,13 @@ import {
   TUI_KEYBINDINGS,
   TuiAltScreen,
 } from "@earendil-works/pi-tui";
-import { parse } from "../commands.ts";
 import { SERVER_URL_ENV } from "../connect.ts";
 import type { CheckResult } from "../doctor.ts";
-import { type CommandSpec, parseOptions, type Values, type Writes } from "../registry.ts";
+import type { CommandSpec, Values, Writes } from "../registry.ts";
 import type { Io } from "../run.ts";
 import { redactSecrets } from "../setup.ts";
 import { commandLine, cutAround, detectShell, middleCut, type Shell } from "./argv.ts";
-import { confirmationFor, isRead, readKey } from "./asks.ts";
+import { confirmationFor, isRead, parseLine, readKey } from "./asks.ts";
 import { type Clipboard, createClipboard } from "./clipboard.ts";
 import { actionFor, RICH } from "./keys.ts";
 import { clean, cut, fit, overlay, rows, visibleWidth } from "./layout.ts";
@@ -618,9 +617,10 @@ export class App implements Component, Ctx {
    * `fallback` when the line does not parse (run then reports why).
    */
   flagsOf(spec: CommandSpec, argv: readonly string[], fallback: Values = {}): Values {
+    // As run parses it, in the one helper line mode and the palette share (card TUI-W).
     let values: Values;
     try {
-      values = parse(argv.slice(1), parseOptions(spec), spec.allowPositionals).values as Values;
+      values = parseLine(spec, argv).values;
     } catch {
       values = fallback;
     }

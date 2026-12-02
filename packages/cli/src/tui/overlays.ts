@@ -6,11 +6,10 @@
 // pasted command line as its form; and the confirmation, one shape for
 // every action that changes state, the safe button focused.
 import { fuzzyFilter } from "@earendil-works/pi-tui";
-import { parse } from "../commands.ts";
-import { type CommandSpec, closest, commandWords, parseOptions, type Values } from "../registry.ts";
+import { type CommandSpec, closest, commandWords } from "../registry.ts";
 import { argvAsOther } from "./actor.ts";
 import { splitWords } from "./argv.ts";
-import { offered, specOfWords } from "./asks.ts";
+import { offered, parseLine, specOfWords } from "./asks.ts";
 import { TextField } from "./fields.ts";
 import { rerunArgv } from "./forms.ts";
 import { actionsOn, EVERYWHERE, type KeyAction } from "./keys.ts";
@@ -342,13 +341,9 @@ function typedItem(q: string, ctx: Ctx): PaletteItem | undefined {
 export function openLine(ctx: Ctx, words: readonly string[]): void {
   const spec = specOfWords(words);
   if (spec === undefined) throw new Error(`no command starts ${words.slice(0, 2).join(" ")}`);
-  const nameWords = spec.name.split(" ").filter((w) => !w.startsWith("--"));
-  const { values, positionals } = parse(
-    [...words.slice(1)],
-    parseOptions(spec),
-    spec.allowPositionals,
-  );
-  ctx.openCommand(spec, values as Values, positionals.slice(nameWords.length - 1));
+  // Parsed as run parses it (card TUI-W's review, TUI-W-2: log checkpoint and audit verify threw here).
+  const { values, positionals } = parseLine(spec, words);
+  ctx.openCommand(spec, values, positionals);
 }
 
 /** Set by the router: the workspace screen's constructor (no import cycle). */
@@ -459,7 +454,7 @@ export class ConfirmOverlay implements Overlay {
       "",
       this.typed === undefined
         ? ` y ${this.request.action.toLowerCase()}   n or esc cancel   tab the other button`
-        : ` enter ${this.request.action.toLowerCase()}s once the id is typed   esc cancel`,
+        : ` enter ${this.request.action.toLowerCase()}s once ${this.request.typedIs ?? "the id"} is typed   esc cancel`,
     );
     return box(ctx.theme, this.request.title, body, width, Math.min(height, body.length + 2));
   }

@@ -680,6 +680,12 @@ describe("E8.15d snapshot frames", () => {
           for (const c of coloured)
             expect(STATUS_SYMBOLS, `${key} r${c.row} c${c.col}`).toContain(c.char);
           if (mode === "ascii") expect(frame.join("\n")).not.toMatch(UNICODE_DRAWING);
+          // The focused control is in view, below the title bar and above the command row
+          // (docs/design/tui.md 12; card TUI-W's review, TUI-W-1).
+          expect(
+            cells.some((c) => c.inverse && c.row > 0 && c.row < rows - 2),
+            `${key}: the focus is in view`,
+          ).toBe(true);
           const text = `${frame.map((l) => l.replace(/\s+$/, "")).join("\n")}\n--- styles\n${styleRuns(cells).join("\n")}\n`;
           await expect(text).toMatchFileSnapshot(
             `__frames__/surface-${key}-${columns}x${rows}-${mode}.txt`,

@@ -390,7 +390,11 @@ describe("Grants with undo (8.19, 9.6)", () => {
       "--remove person:sam,class=semantic,mode=read,expires=2026-12-01T00:00:00Z",
     );
     expect(text).toContain("This undoes the last change");
-    await h.press("y");
+    // A removal asks for its holder typed, an undo's too (card TUI-W).
+    expect(text).toContain("Type person:sam to go on");
+    expect(text).toContain("enter removes once the holder is typed");
+    await h.type("person:sam");
+    await h.press("\r");
     text = await h.text();
     expect(text).toContain("✓ allow");
     expect(text).not.toContain("person:sam: semantic");
