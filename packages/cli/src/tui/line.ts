@@ -465,7 +465,15 @@ class LineSession {
       return;
     }
     this.say(`engram ${spec.usage}: ${spec.summary}`);
-    for (const l of spec.helpSection) this.say(l);
+    // A subcommand whose options HELP prints in a sibling's section (key revoke under key,
+    // operator-key rotate under operator-key) prints that section (card TUI-W).
+    const first = spec.name.split(" ")[0];
+    const section =
+      spec.helpSection.length > 0
+        ? spec.helpSection
+        : (entries().find((s) => s.name.split(" ")[0] === first && s.helpSection.length > 0)
+            ?.helpSection ?? []);
+    for (const l of section) this.say(l);
   }
 
   // The workspace.

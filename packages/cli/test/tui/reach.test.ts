@@ -279,8 +279,7 @@ const PATHS: Readonly<
       await pressOn(h, "button:verify-receipt");
     },
   },
-  // Card OKP (branch a3-okp): the doctor screen's two buttons. Run once the
-  // registry holds the entries; card TUI-W's step 7 checks that they run.
+  // Card OKP (#214): the doctor screen's two buttons (card TUI-W's step 7).
   "operator-key create": {
     from: "the doctor screen, Create an operator key",
     drive: async (h) => {
@@ -297,8 +296,11 @@ const PATHS: Readonly<
   },
 };
 
-/** Card OKP's commands (branch a3-okp): the only paths skipped, and only while the registry lacks them. */
-const PENDING: ReadonlySet<string> = new Set(["operator-key create", "operator-key rotate"]);
+/**
+ * The paths of a card in flight, skipped only while the registry lacks their
+ * command. Empty since card OKP merged (card TUI-W's step 7): no path skips.
+ */
+const PENDING: ReadonlySet<string> = new Set<string>();
 
 /** Whether a drive reached `name`: opened, run, or the screen now on top (or its command line). */
 function reached(h: Harness, seen: Seen, name: string): boolean {
@@ -371,7 +373,7 @@ describe("card TUI-W: every command is reachable without typing its name", () =>
     // Nothing on Home needs a path, and the set is exactly what Home leaves out.
     for (const name of HOME_SET) expect(Object.keys(PATHS)).not.toContain(name);
     expect(left.length + HOME_SET.length).toBe(offered().length);
-    // Every path names a registry command, but card OKP's two while that card is in flight:
+    // Every path names a registry command, but a pending card's while it is in flight:
     // a misspelt or renamed key fails here rather than skipping (card TUI-W's review, TUI-W-5).
     for (const name of Object.keys(PATHS))
       if (!PENDING.has(name)) expect(command(name), name).toBeDefined();

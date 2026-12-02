@@ -7,8 +7,7 @@
 // approve and reject say their own words, never the retention sweep's; a
 // written file is named from --out by name, with what it holds.
 import { describe, expect, it } from "vitest";
-import { type CommandSpec, command, type Values, type Writes } from "../../src/registry.ts";
-import { confirmationFor } from "../../src/tui/asks.ts";
+import { type CommandSpec, command } from "../../src/registry.ts";
 import { tempDir } from "../helpers.ts";
 import { startHarness } from "./harness.ts";
 
@@ -204,53 +203,88 @@ describe("the confirmation before a destructive command", () => {
     await h.quit();
   });
 
-  // Card OKP (branch a3-okp) brings these two commands; until it merges, a
-  // stand-in entry with their names and writes checks the words designed here.
-  const IO = { home: "/home/x", cwd: "/work", env: {} };
-  const standIn = (name: string, writes: Writes): CommandSpec => ({
-    ...spec("doctor"),
-    name,
-    title: name === "operator-key rotate" ? "Rotate the operator key" : "Create an operator key",
-    writes: () => writes,
-  });
-  const ask = (name: string, argv: string[], flags: Values, writes: Writes) =>
-    confirmationFor(standIn(name, writes), argv, writes, flags, "operator", IO);
-
-  it("operator-key rotate: its own words, the new key file typed from --out or --to", () => {
-    const out = ask(
-      "operator-key rotate",
+  // Card OKP's commands (#214), on their registry entries (card TUI-W's step 7).
+  it("operator-key rotate: its own words, the new key file typed from --out or --to, in either order", async () => {
+    const h = await app();
+    for (const argv of [
       ["operator-key", "rotate", "--operator-key", "old.key", "--out", "new.key"],
-      { "operator-key": "old.key", out: "new.key" },
-      "state",
-    );
-    expect(out?.typed).toBe("new.key");
-    expect(out?.typedIs).toBe("the key file");
-    expect(out?.action).toBe("Rotate");
-    const text = (out?.lines ?? []).join("\n");
-    expect(text).toContain(
-      "Rewraps every data key and digest key of the log under new.key, recorded as operator",
-    );
-    expect(text).toContain("old.key is retired for good");
-    expect(text).toContain("This cannot be undone. Type new.key to rotate.");
-    const to = ask(
-      "operator-key rotate",
-      ["operator-key", "rotate", "--to", "shared.key", "--db", "e.db"],
-      { to: "shared.key", db: "e.db" },
+      ["operator-key", "rotate", "--out", "new.key", "--operator-key", "old.key"],
+    ]) {
+      const out = h.app.confirmation(spec("operator-key rotate"), argv, "state");
+      expect(out?.typed, argv.join(" ")).toBe("new.key");
+      expect(out?.typedIs).toBe("the key file");
+      expect(out?.action).toBe("Rotate");
+      const text = (out?.lines ?? []).join("\n");
+      expect(text).toContain(
+        "Rewraps every data key and digest key of the log under new.key, recorded as operator",
+      );
+      expect(text).toContain("old.key is retired for good");
+      expect(text).toContain("This cannot be undone. Type new.key to rotate.");
+      expect(text).not.toContain("the plane decides it and records the decision");
+    }
+    const to = h.app.confirmation(
+      spec("operator-key rotate"),
+      ["operator-key", "rotate", "--db", "e.db", "--to", "shared.key", "--as", "person:ops"],
       "state",
     );
     expect(to?.typed).toBe("shared.key");
-    expect(to?.lines.join("\n")).toContain("of e.db under shared.key");
+    expect(to?.lines.join("\n")).toContain("of e.db under shared.key, recorded as person:ops");
     expect(to?.lines.join("\n")).toContain("the key named by $ENGRAM_OPERATOR_KEY is retired");
+    await h.quit();
   });
 
-  it("operator-key create: names the new key file from --out", () => {
-    const made = ask(
-      "operator-key create",
-      ["operator-key", "create", "--out", "op.key"],
-      { out: "op.key" },
-      "file",
+  it("the doctor screen's Rotate opens rotate's form, whose run asks for the new key file typed", async () => {
+    const cwd = await tempDir();
+    const h = await startHarness({
+      cwd,
+      home: cwd,
+      columns: 120,
+      rows: 40,
+      given: { owner: "dana", db: "engram.db" },
+    });
+    await h.press("d");
+    await h.focusField("button:operator-key-rotate");
+    await h.press("\r");
+    expect(h.app.top().spec?.(h.app)?.name).toBe("operator-key rotate");
+    await h.focusField("out");
+    await h.type("new.key");
+    await h.press("\x13");
+    expect(h.overlay()).toBe("confirm");
+    const text = (await h.text()).replace(/\s+/g, " ");
+    expect(text).toContain("Rotate the operator key?");
+    expect(text).toContain("Type new.key to go on");
+    expect(text).toContain("enter rotates once the key file is typed");
+    await h.press("\x1b");
+    expect(h.ran().filter((a) => a[0] === "operator-key")).toEqual([]);
+    await h.quit();
+  });
+
+  it("operator-key create: names the new operator key from --out", async () => {
+    const h = await app();
+    for (const argv of [
+      ["operator-key", "create", "--out", "op.key", "--db", "e.db"],
+      ["operator-key", "create", "--db", "e.db", "--out", "op.key"],
+    ]) {
+      const made = h.app.confirmation(spec("operator-key create"), argv, "file");
+      expect(made?.lines[0], argv.join(" ")).toBe("Writes the new operator key to op.key.");
+      expect(made?.lines[1]).toBe("op.key does not exist yet: it will be created.");
+      expect(made?.action).toBe("Create");
+      expect(made?.typed).toBeUndefined();
+    }
+    await h.quit();
+  });
+
+  it("erase keeps card E9.14's words and its person typed after card OKP's registry changes", async () => {
+    const h = await app();
+    const ask = h.app.confirmation(
+      spec("erase"),
+      ["erase", "--root", "mem", "--person", "person:dana"],
+      "erase",
     );
-    expect(made?.lines[0]).toBe("Writes the new operator key to op.key.");
-    expect(made?.action).toBe("Create");
+    expect(ask?.typed).toBe("person:dana");
+    expect(ask?.typedIs).toBe("the person");
+    expect(ask?.action).toBe("Erase");
+    expect(ask?.lines.join("\n")).toContain("This cannot be undone. Type person:dana to erase it.");
+    await h.quit();
   });
 });

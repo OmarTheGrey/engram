@@ -68,7 +68,7 @@ const ACTION_WORD: Readonly<Record<string, string>> = {
   "audit export": "Export",
   "review approve": "Approve",
   "review reject": "Reject",
-  // Card OKP's commands (branch a3-okp), designed here by card TUI-W.
+  // Card OKP's commands (#214), their words by card TUI-W.
   "operator-key create": "Create",
   "operator-key rotate": "Rotate",
 };
@@ -261,7 +261,7 @@ export function confirmationFor(
 /**
  * The confirmations in a command's own words, whatever its `writes` (card
  * TUI-W): a grant's removal, the review queue's approval and refusal, and
- * the operator key's rotation (card OKP's command, designed here). Undefined
+ * the operator key's rotation (card OKP's command). Undefined
  * for every other command line, which takes the words of its `writes`.
  */
 function ownConfirmation(

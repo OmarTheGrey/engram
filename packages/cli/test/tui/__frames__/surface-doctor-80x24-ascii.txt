@@ -1,6 +1,6 @@
  engram  Doctor                                in process  person:dana (person)
    1 more above: pgup
- [ Run doctor again ]
+ [ Run doctor again ]  [ Create an operator key ]  [ Rotate the operator key ]
 
  x 1 failed  ! 1 warning   exit 1
 

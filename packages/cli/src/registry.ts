@@ -2315,7 +2315,6 @@ export const REGISTRY: readonly CommandSpec[] = [
     writes: () => "file",
     env: ["ENGRAM_DB_URL", ...HOME_ENV],
     handler: H.operatorKey,
-    card: "OKP",
   },
   {
     name: "operator-key rotate",
@@ -2341,7 +2340,6 @@ export const REGISTRY: readonly CommandSpec[] = [
     writes: () => "state",
     env: ["ENGRAM_DB_URL", "ENGRAM_OPERATOR_KEY", ...HOME_ENV],
     handler: H.operatorKey,
-    card: "OKP",
   },
   {
     name: "doctor",
