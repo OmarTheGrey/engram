@@ -415,3 +415,9 @@ What card ADRC found where an ADR and the code, or an ADR and a later document, 
 | item | what is left | where it is recorded |
 |---|---|---|
 | A grant change on an owner-accepted held item | the owner accepts a screen-held or guard-held item in their person scope while it carries no grant, then adds a grant with `Plane.changeGrants`, which never reruns the injection screen or the content guards, so the flagged content reaches the grantee with nobody but the owner looking (review finding E99B-1; ADR 0049 decision 5). Fix by: card E9.9c, "a grant change on an owner-accepted held item reruns the screen and guards" (scope only, no card file yet): the grant change refuses the owner alone, or lands the item a candidate again as `Plane.write` does, with the reproduction as its test and an invariant draw of accept, then grant | `docs/log/2026-12-02-e9-9b-finding-grant-after-acceptance.md` |
+
+## Follow-ups from card TUI-W (2026-12-02)
+
+| item | what is left | where it is recorded |
+|---|---|---|
+| The form fields' markers of merged cards | flags in `packages/cli/src/registry.ts` still carry a `card` marker of a merged card (E8.12, E8.13, E8.15a, E8.8, E9.14 and others), shown as a hint beside a generated form's field as though the card were in flight; card TUI-W removed only the command-level markers (Home's); removing the flag-level ones moves many form frames, so it is its own small card | `docs/log/2026-12-02-tui-w-finding-flag-markers.md`; card TUI-W's review |

@@ -162,7 +162,7 @@ export function confirmationFor(
   }
   const word = ACTION_WORD[spec.name] ?? "Run";
   const base = { title: `${spec.title}?`, argv, action: word };
-  const own = ownConfirmation(spec, argv, flags, actor, base);
+  const own = ownConfirmation(spec, argv, flags, actor, base, io);
   if (own !== undefined) return own;
   switch (writes) {
     case "state":
@@ -270,6 +270,7 @@ function ownConfirmation(
   flags: Values,
   actor: string,
   base: { title: string; argv: readonly string[]; action: string },
+  io: Pick<Io, "cwd">,
 ): ConfirmRequest | undefined {
   switch (spec.name) {
     case "grants": {
@@ -302,7 +303,14 @@ function ownConfirmation(
         typeof flags["reviewed-version"] === "string"
           ? `version ${flags["reviewed-version"]}`
           : "its current version";
-      const into = typeof flags.to === "string" ? flags.to : "its own scope";
+      // Without --to, reject takes the request into the item's own scope (the flag's help);
+      // approve's target is the request's, which the dialog cannot know (TUI-W-8).
+      const into =
+        typeof flags.to === "string"
+          ? flags.to
+          : spec.name === "review approve"
+            ? "the request's target"
+            : "its own scope";
       if (spec.name === "review approve")
         return {
           ...base,
@@ -317,6 +325,38 @@ function ownConfirmation(
           ...(typeof flags.note === "string"
             ? [`The reason the event records: "${flags.note}".`]
             : []),
+        ],
+      };
+    }
+    case "key create": {
+      // A local key file: no plane call and no event (card TUI-W's review, TUI-W-7).
+      const file = typeof flags.keys === "string" ? flags.keys : "the key file";
+      const who = typeof flags.as === "string" ? flags.as : "the actor";
+      const source = typeof flags.source === "string" ? ` (source ${flags.source})` : "";
+      const until = typeof flags.expires === "string" ? `, expiring ${flags.expires},` : "";
+      return {
+        ...base,
+        lines: [
+          `Creates a key for ${who}${source}${until} in ${file}: the file keeps only its hash, and the key is shown once.`,
+          "It makes no plane call and no event; engram key revoke withdraws it later.",
+        ],
+      };
+    }
+    case "log checkpoint": {
+      // Card TUI-W's review, TUI-W-7: the log, the key and the --out file named.
+      const log = typeof flags.db === "string" ? flags.db : "the log";
+      const signed =
+        typeof flags.key === "string" ? `signed with ${flags.key}` : "unsigned (no --key)";
+      const out = typeof flags.out === "string" ? flags.out : undefined;
+      return {
+        ...base,
+        lines: [
+          `Records a checkpoint of the chain's head in ${log}, ${signed}, once the whole log verifies; it adds a checkpoint and removes nothing.`,
+          ...(out === undefined
+            ? []
+            : [
+                `Also writes it to ${out}${existsSync(resolve(io.cwd, out)) ? ", which exists and will be overwritten" : ""}.`,
+              ]),
         ],
       };
     }

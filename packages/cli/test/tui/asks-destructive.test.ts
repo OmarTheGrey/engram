@@ -131,6 +131,52 @@ describe("the confirmation before a destructive command", () => {
     await h.quit();
   });
 
+  it("key create and log checkpoint: their own words, each file named by its flag", async () => {
+    // Card TUI-W's review, TUI-W-7: neither is a plane decision recorded as an event.
+    const h = await app();
+    const key = h.app.confirmation(
+      spec("key create"),
+      [
+        ...["key", "create", "--keys", "k/keys.json", "--as", "person:dana"],
+        ...["--source", "user", "--expires", "2027-01-01T00:00:00Z"],
+      ],
+      "state",
+    );
+    const keyText = (key?.lines ?? []).join("\n");
+    expect(keyText).toContain(
+      "Creates a key for person:dana (source user), expiring 2027-01-01T00:00:00Z, in k/keys.json",
+    );
+    expect(keyText).toContain("no plane call and no event");
+    expect(keyText).not.toContain("the plane decides");
+    expect(key?.action).toBe("Create");
+    const point = h.app.confirmation(
+      spec("log checkpoint"),
+      ["log", "checkpoint", "--db", "e.db", "--key", "op.pem", "--out", "cp.txt"],
+      "state",
+    );
+    const pointText = (point?.lines ?? []).join("\n");
+    expect(pointText).toContain(
+      "Records a checkpoint of the chain's head in e.db, signed with op.pem",
+    );
+    expect(pointText).toContain("Also writes it to cp.txt");
+    expect(pointText).not.toContain("the plane decides");
+    const unsigned = h.app.confirmation(spec("log checkpoint"), ["log", "checkpoint"], "state");
+    expect((unsigned?.lines ?? []).join("\n")).toContain(
+      "Records a checkpoint of the chain's head in the log, unsigned (no --key)",
+    );
+    await h.quit();
+  });
+
+  it("review approve without --to names the request's target, not a guess", async () => {
+    // Card TUI-W's review, TUI-W-8.
+    const h = await app();
+    const ask = h.app.confirmation(spec("review approve"), ["review", "approve", ITEM], "state");
+    const text = (ask?.lines ?? []).join("\n");
+    expect(text).toContain("into the request's target");
+    expect(text).not.toContain("its own scope");
+    await h.quit();
+  });
+
   it("a written file is named from --out by name, with what it holds", async () => {
     const h = await app();
     // The app parses a two-word command with no positionals as run does (its words are not positionals).
