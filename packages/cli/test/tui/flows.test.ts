@@ -392,6 +392,7 @@ describe("Grants with undo (8.19, 9.6)", () => {
     expect(text).toContain("This undoes the last change");
     // A removal asks for its holder typed, an undo's too (card TUI-W).
     expect(text).toContain("Type person:sam to go on");
+    expect(text).toContain("enter removes once the holder is typed");
     await h.type("person:sam");
     await h.press("\r");
     text = await h.text();

@@ -29,6 +29,7 @@ describe("the confirmation before a destructive command", () => {
     ]) {
       const ask = h.app.confirmation(spec("key revoke"), argv, "erase");
       expect(ask?.typed, argv.join(" ")).toBe("k1");
+      expect(ask?.typedIs).toBe("the id");
       expect(ask?.action).toBe("Revoke");
       expect(ask?.lines).toEqual(["This cannot be undone: a revoked key is never accepted again."]);
     }
@@ -66,6 +67,7 @@ describe("the confirmation before a destructive command", () => {
     ]) {
       const ask = h.app.confirmation(spec("grants"), argv, "state");
       expect(ask?.typed, argv.join(" ")).toBe("person:sam");
+      expect(ask?.typedIs).toBe("the holder");
       expect(ask?.action).toBe("Remove");
       expect(ask?.title).toBe("Remove a grant?");
       const text = (ask?.lines ?? []).join("\n");
@@ -82,6 +84,7 @@ describe("the confirmation before a destructive command", () => {
       "state",
     );
     expect(two?.typed).toBe("person:sam,team:ops");
+    expect(two?.typedIs).toBe("the holders");
     expect(two?.lines.join("\n")).toContain("Removes 3 grants of person:sam, team:ops as ");
     expect(two?.lines.join("\n")).toContain("Also adds 1 grant: person:bo.");
     // An add alone keeps the change of state's words, with nothing typed.
@@ -175,6 +178,7 @@ describe("the confirmation before a destructive command", () => {
       "state",
     );
     expect(out?.typed).toBe("new.key");
+    expect(out?.typedIs).toBe("the key file");
     expect(out?.action).toBe("Rotate");
     const text = (out?.lines ?? []).join("\n");
     expect(text).toContain(

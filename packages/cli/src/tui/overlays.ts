@@ -454,7 +454,7 @@ export class ConfirmOverlay implements Overlay {
       "",
       this.typed === undefined
         ? ` y ${this.request.action.toLowerCase()}   n or esc cancel   tab the other button`
-        : ` enter ${this.request.action.toLowerCase()}s once the id is typed   esc cancel`,
+        : ` enter ${this.request.action.toLowerCase()}s once ${this.request.typedIs ?? "the id"} is typed   esc cancel`,
     );
     return box(ctx.theme, this.request.title, body, width, Math.min(height, body.length + 2));
   }

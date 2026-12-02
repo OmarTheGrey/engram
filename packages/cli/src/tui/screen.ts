@@ -120,6 +120,8 @@ export interface ConfirmRequest {
   action: string;
   /** A word to type before the action button works (erase). */
   typed?: string;
+  /** What the typed word is, for the dialog's hint: "the id" unless named (card TUI-W). */
+  typedIs?: string;
 }
 
 /**

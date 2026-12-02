@@ -22,7 +22,7 @@
                         │                                                                      │
                         │       [ Cancel ]      [ Remove ]                                     │
                         │                                                                      │
-                        │ enter removes once the id is typed   esc cancel                      │
+                        │ enter removes once the holder is typed   esc cancel                  │
                         └──────────────────────────────────────────────────────────────────────┘
 
 

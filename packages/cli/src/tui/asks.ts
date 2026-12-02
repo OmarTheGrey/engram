@@ -209,6 +209,7 @@ export function confirmationFor(
             `This cannot be undone. Type ${person} to erase it.`,
           ],
           typed: person,
+          typedIs: "the person",
         };
       }
       // Card TUI-W: the key's id by its positional, wherever the flags stand.
@@ -217,6 +218,7 @@ export function confirmationFor(
         ...base,
         lines: ["This cannot be undone: a revoked key is never accepted again."],
         typed,
+        typedIs: "the id",
       };
     }
     case "file": {
@@ -290,6 +292,7 @@ function ownConfirmation(
             : []),
         ],
         typed,
+        typedIs: holders.length === 1 ? "the holder" : "the holders",
       };
     }
     case "review approve":
@@ -340,6 +343,7 @@ function ownConfirmation(
           `This cannot be undone. Type ${typed} to rotate.`,
         ],
         typed,
+        typedIs: target === undefined ? "the word" : "the key file",
       };
     }
     default:
