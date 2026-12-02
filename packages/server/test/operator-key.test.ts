@@ -12,6 +12,7 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -194,6 +195,60 @@ describe("the operator key file", () => {
     expect(() => createOperatorKeyFile(join(repo, "config", "op.key"))).toThrow(/repository/);
     writeFileSync(join(repo, "config", "op.key"), readFileSync(made.path));
     expect(() => loadOperatorKey(join(repo, "config", "op.key"))).toThrow(/repository/);
+  });
+
+  test("a key file reached through a linked folder into the log's folder or a repository is refused (review OKP-4)", () => {
+    const { db, keys } = places();
+    const logDir = join(db, "..");
+    mkdirSync(join(logDir, "keys"));
+    // A junction on Windows needs no privilege; a symbolic link elsewhere.
+    const link = join(temp("links"), "keys");
+    symlinkSync(join(logDir, "keys"), link, process.platform === "win32" ? "junction" : "dir");
+    expect(() => createOperatorKeyFile(join(link, "op.key"), { logPath: db })).toThrow(
+      /the log's folder/,
+    );
+    expect(existsSync(join(logDir, "keys", "op.key"))).toBe(false);
+    const made = createOperatorKeyFile(join(keys, "op.key"));
+    writeFileSync(join(logDir, "keys", "moved.key"), readFileSync(made.path));
+    expect(() => loadOperatorKey(join(link, "moved.key"), { logPath: db })).toThrow(
+      /the log's folder/,
+    );
+    // A linked folder into a repository.
+    const repo = temp("repo");
+    mkdirSync(join(repo, ".git"));
+    mkdirSync(join(repo, "config"));
+    const intoRepo = join(temp("links"), "config");
+    symlinkSync(join(repo, "config"), intoRepo, process.platform === "win32" ? "junction" : "dir");
+    expect(() => createOperatorKeyFile(join(intoRepo, "op.key"))).toThrow(/repository/);
+  });
+
+  test.skipIf(process.platform === "win32")(
+    "a key file that is itself a link to a file in the log's folder is refused",
+    () => {
+      const { db, keys } = places();
+      const made = createOperatorKeyFile(join(keys, "op.key"));
+      const inside = join(db, "..", "op.key");
+      writeFileSync(inside, readFileSync(made.path), { mode: 0o600 });
+      const link = join(temp("links"), "op.key");
+      symlinkSync(inside, link, "file");
+      expect(() => loadOperatorKey(link, { logPath: db })).toThrow(/the log's folder/);
+    },
+  );
+
+  test("the log's folder is compared without case where the file system ignores it (Windows, macOS)", () => {
+    const base = temp("case");
+    // Neither folder exists yet, so each keeps the case it was given.
+    const db = join(base, "LogDir", "engram.db");
+    expect(() =>
+      createOperatorKeyFile(join(base, "logdir", "op.key"), { logPath: db, platform: "darwin" }),
+    ).toThrow(/the log's folder/);
+    expect(() =>
+      createOperatorKeyFile(join(base, "logdir", "op.key"), { logPath: db, platform: "win32" }),
+    ).toThrow(/the log's folder/);
+    // A case-sensitive file system (Linux) treats them as two folders.
+    expect(
+      createOperatorKeyFile(join(base, "logdir", "op.key"), { logPath: db, platform: "linux" }).id,
+    ).toMatch(/^ok-/);
   });
 
   test("on POSIX a key file others may read is refused", () => {

@@ -16,7 +16,11 @@
 // or anywhere below it), since a backup of that folder would carry the key
 // with the wrapped copies a rotation is meant to strand; and not inside a
 // repository (any folder with a `.git` above it), so it is never committed.
-// On POSIX a file others can read is refused, as ssh refuses a private key.
+// Both are judged where the path really leads, through links, junctions and
+// short names, and without case on Windows and macOS (review OKP-4). On
+// POSIX a file others can read is refused, as ssh refuses a private key; on
+// Windows the file takes its folder's access list, which is not checked
+// (review OKP-5): the operator keeps it in a folder only they can read.
 // Custody (where the file goes, who reads it, destroying the old one after a
 // rotation) is the operator's, outside the plane.
 //
@@ -34,11 +38,12 @@ import {
   mkdirSync,
   openSync,
   readFileSync,
+  realpathSync,
   rmSync,
   statSync,
   writeSync,
 } from "node:fs";
-import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
+import { basename, dirname, join, resolve, sep } from "node:path";
 import type { KeyProvider } from "@engram/core";
 
 /** The variable naming the operator key file on every surface. */
@@ -128,10 +133,36 @@ export function operatorKeyPath(
   return given === undefined ? undefined : resolve(cwd, given);
 }
 
-/** Whether `inner` is `outer` or below it. */
-function within(outer: string, inner: string): boolean {
-  const r = relative(resolve(outer), resolve(inner));
-  return r === "" || (!r.startsWith("..") && !isAbsolute(r) && r.split(sep)[0] !== "..");
+/**
+ * `p` as the file system reaches it (review finding OKP-4): its longest
+ * existing part resolved through links, junctions and short names
+ * (realpath), the rest appended as given.
+ */
+function canonical(p: string): string {
+  let head = resolve(p);
+  const rest: string[] = [];
+  for (;;) {
+    try {
+      return join(realpathSync.native(head), ...rest.reverse());
+    } catch {
+      const up = dirname(head);
+      if (up === head) return resolve(p);
+      rest.push(basename(head));
+      head = up;
+    }
+  }
+}
+
+/**
+ * Whether `inner` is `outer` or below it, both canonical, compared without
+ * case where the file system ignores it by default (Windows, macOS).
+ */
+function within(outer: string, inner: string, platform: NodeJS.Platform): boolean {
+  const fold = platform === "win32" || platform === "darwin";
+  const norm = (x: string) => (fold ? x.toLowerCase() : x);
+  const o = norm(outer);
+  const i = norm(inner);
+  return i === o || i.startsWith(o.endsWith(sep) ? o : `${o}${sep}`);
 }
 
 /** The repository a folder is in: the nearest folder above it, or itself, holding `.git`. */
@@ -145,12 +176,17 @@ function repositoryOf(folder: string): string | undefined {
   }
 }
 
-/** Refuses a key file path inside the log's folder or inside a repository. */
+/**
+ * Refuses a key file path inside the log's folder or inside a repository,
+ * judged where the path really leads: through any link to the file or to a
+ * folder above it, and without case where the file system ignores it.
+ */
 function checkPlace(path: string, place: KeyPlace): void {
-  const folder = dirname(path);
+  const platform = place.platform ?? process.platform;
+  const folder = dirname(canonical(path));
   if (place.logPath !== undefined) {
-    const logFolder = dirname(resolve(place.logPath));
-    if (within(logFolder, folder))
+    const logFolder = canonical(dirname(resolve(place.logPath)));
+    if (within(logFolder, folder, platform))
       throw new OperatorKeyFileError(
         `${path} is inside the log's folder ${logFolder}: a backup of that folder would carry the operator key with the keys it wraps; keep it elsewhere`,
       );
