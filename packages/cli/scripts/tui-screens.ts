@@ -170,8 +170,10 @@ const STILL = {
   repeat: () => ({ cancel: () => undefined }),
 };
 
-interface Driver {
+export interface Driver {
   app: App;
+  /** The headless terminal the frames are read from; current after text(). */
+  xt: xterm.Terminal;
   /** The workspace folder, which a frame names as DEMO. */
   work: string;
   press(...keys: string[]): Promise<void>;
@@ -191,8 +193,14 @@ function variantOf(v: Variant) {
   };
 }
 
-/** One TUI session on `work`, driven by `keys`; the frame it ends on, as the terminal holds it. */
-async function session(work: string, v: Variant, keys: (d: Driver) => Promise<void>) {
+/**
+ * One TUI session on `work` in variant `v`, opened and left for the caller to
+ * drive; close() quits it. The recording (`tui-video.ts`) drives it too.
+ */
+export async function openSession(
+  work: string,
+  v: Variant,
+): Promise<{ d: Driver; close: () => Promise<void> }> {
   const { columns, rows, env, options } = variantOf(v);
   const xt = new xterm.Terminal({ cols: columns, rows, allowProposedApi: true, scrollback: 0 });
   const term = new FakeTerminal({
@@ -228,6 +236,7 @@ async function session(work: string, v: Variant, keys: (d: Driver) => Promise<vo
   };
   const d: Driver = {
     app,
+    xt,
     work,
     async press(...ks) {
       for (const k of ks) {
@@ -259,13 +268,24 @@ async function session(work: string, v: Variant, keys: (d: Driver) => Promise<vo
     text: frameText,
   };
   await app.settled();
+  return {
+    d,
+    close: async () => {
+      app.quit();
+      await app.done;
+    },
+  };
+}
+
+/** One TUI session on `work`, driven by `keys`; the frame it ends on, as the terminal holds it. */
+async function session(work: string, v: Variant, keys: (d: Driver) => Promise<void>) {
+  const { d, close } = await openSession(work, v);
   try {
     await keys(d);
-    await frameText();
-    return { xt, text: await frameText() };
+    await d.text();
+    return { xt: d.xt, text: await d.text() };
   } finally {
-    app.quit();
-    await app.done;
+    await close();
   }
 }
 

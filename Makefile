@@ -8,7 +8,7 @@ SHELL := bash
 PNPM ?= pnpm
 UV ?= uv
 
-.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens bench run spend fetch-cassettes h1-table h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget redteam
+.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video bench run spend fetch-cassettes h1-table h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget redteam
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -53,6 +53,9 @@ ui: ## build the inspector (Vite and React) into packages/ui/dist, which engram 
 
 tui-screens: ## TUI screenshots for docs; needs `pnpm exec playwright install chromium`: docs/design/screens/<name>.png, .ansi and .html, and index.md
 	ENGRAM_OFFLINE=1 node packages/cli/scripts/tui-screens.ts
+
+tui-video: ## the README's recording of engram tui: docs/design/tui-video.svg, an animated SVG, byte-stable; no browser
+	ENGRAM_OFFLINE=1 node packages/cli/scripts/tui-video.ts
 
 test-repro: ## layer 8: rerun every row of research/results/MANIFEST.md and fail on a sha256 that differs; then check the results page (make results-page) is current; may fetch pinned benchmark data into .engram/upstream
 	$(UV) run python research/scripts/reproduce.py
