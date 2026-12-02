@@ -269,8 +269,10 @@ def validate_record(record: Any, repo: Path) -> dict[str, Any]:
     if not isinstance(files, dict) or not files:
         raise _field("files", "must list every cassette file with its sha256; it is empty")
     for name, digest in files.items():
-        if not safe_relative(name):
-            raise _field("files", f"unsafe path {name!r}")
+        # The runner reads, and pack lists, only flat lowercase <64 hex>.json names, so no
+        # two names can meet on a case-insensitive disk, and none is reserved on Windows.
+        if not CASSETTE_NAME.match(name):
+            raise _field("files", f"unsafe path {name!r}: a cassette is <64 hex>.json")
         if not isinstance(digest, str) or not HEX64.match(digest):
             raise _field("files", f"{name}: not a sha256")
     _target(repo, record.get("target"), run_cassette_path(config, model))
@@ -454,34 +456,63 @@ def _verify_members(archive: Path, files: Mapping[str, str], seen: set[str]) -> 
 
 
 def _unpack(archive: Path, files: Mapping[str, str], target: Path) -> None:
-    """Unpack into a staging folder beside the target, check each file again, then rename it in."""
-    target.parent.mkdir(parents=True, exist_ok=True)
+    """Unpack through a staging folder, then check the target as the disk holds it.
+
+    Any failure removes what this call made (the staging folder, the target it
+    renamed in, and the parent folders it created) and is a refusal.
+    """
+    made = [p for p in [target.parent, *target.parent.parents] if not p.exists()]
     staging = target.with_name(f"{target.name}.fetch-{os.getpid()}")
-    if staging.exists():
-        shutil.rmtree(staging)
+    renamed = False
     try:
-        with tarfile.open(archive, mode="r:gz") as tar:
-            for info in tar:
-                if info.isdir():
-                    continue
-                name = _member_name(info)
-                dest = staging.joinpath(*name.split("/"))
-                dest.parent.mkdir(parents=True, exist_ok=True)
-                stream = tar.extractfile(info)
-                assert stream is not None
-                digest = hashlib.sha256()
-                with dest.open("wb") as out:
-                    while chunk := stream.read(1 << 20):
-                        digest.update(chunk)
-                        out.write(chunk)
-                if digest.hexdigest() != files[name]:
-                    raise DepositRefused(f"member {name}: sha256 differs on unpacking")
-        if target.exists():
-            target.rmdir()  # empty: a non-empty folder was refused before
-        staging.replace(target)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if staging.exists():
+            shutil.rmtree(staging)
+        _unpack_into(archive, files, target, staging)
+        renamed = True
+        differences = folder_differences(target, files)
+        if differences:
+            raise DepositRefused(
+                f"the unpacked folder differs from the record ({len(differences)} "
+                f"difference(s), first {differences[0]}); nothing kept"
+            )
+    except BaseException as e:
+        if renamed and target.exists():
+            shutil.rmtree(target)
+        if staging.exists():
+            shutil.rmtree(staging)
+        for folder in made:  # deepest first
+            if folder.exists() and not any(folder.iterdir()):
+                folder.rmdir()
+        if isinstance(e, OSError):
+            raise DepositRefused(f"unpacking into {target.name} failed: {e}") from e
+        raise
     finally:
         if staging.exists():
             shutil.rmtree(staging)
+
+
+def _unpack_into(archive: Path, files: Mapping[str, str], target: Path, staging: Path) -> None:
+    """Each member into the staging folder, hashed again as written; then renamed in."""
+    with tarfile.open(archive, mode="r:gz") as tar:
+        for info in tar:
+            if info.isdir():
+                continue
+            name = _member_name(info)
+            dest = staging.joinpath(*name.split("/"))
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            stream = tar.extractfile(info)
+            assert stream is not None
+            digest = hashlib.sha256()
+            with dest.open("wb") as out:
+                while chunk := stream.read(1 << 20):
+                    digest.update(chunk)
+                    out.write(chunk)
+            if digest.hexdigest() != files[name]:
+                raise DepositRefused(f"member {name}: sha256 differs on unpacking")
+    if target.exists():
+        target.rmdir()  # empty: a non-empty folder was refused before
+    staging.replace(target)
 
 
 def _folder_files(folder: Path) -> Iterator[str]:

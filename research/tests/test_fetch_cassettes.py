@@ -302,6 +302,53 @@ def test_a_target_that_is_not_the_runs_cassette_path_is_refused(tmp_path: Path) 
     assert not (repo / ".engram/runs").exists()
 
 
+HEX = "ab" * 32
+
+
+@pytest.mark.parametrize(
+    "names",
+    [
+        ["A.json", "a.json"],  # one file on a case-insensitive disk
+        ["a.json.", "a.json"],  # Windows drops the trailing dot
+        ["nul"],  # a reserved device name on Windows
+        ["x", "x/y"],  # a file and a folder of one name
+        [f"sub/{HEX}.json"],  # nested: the runner reads the folder's top only
+        [f"{HEX.upper()}.json"],  # the key is lowercase hex
+        [f"{HEX}.JSON"],
+    ],
+)
+def test_a_listed_name_that_is_not_a_flat_cassette_name_is_refused(
+    tmp_path: Path, names: list[str]
+) -> None:
+    repo = _repo(tmp_path)
+    files = {n: f"body of {n}".encode() for n in names}
+    _refused(_record(repo, _tar(files), _listed(files)), repo, "field 'files'")
+
+
+def test_the_unpacked_folder_is_checked_again_and_removed_when_it_differs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path)
+    files = _files()
+    record = _record(repo, _tar(files), _listed(files))
+    monkeypatch.setattr(fc, "folder_differences", lambda folder, listed: ["x.json: missing"])
+    _refused(record, repo, "unpacked folder differs")
+
+
+def test_a_disk_error_while_unpacking_is_a_clean_refusal(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo = _repo(tmp_path)
+    files = _files()
+    record = _record(repo, _tar(files), _listed(files))
+
+    def refuse(self: Path, target: Any) -> Path:
+        raise PermissionError("the disk said no")
+
+    monkeypatch.setattr(Path, "replace", refuse)
+    _refused(record, repo, "unpacking into cassettes failed")
+
+
 def test_a_listed_path_that_is_unsafe_is_refused_when_the_record_is_read(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     files = _files()
