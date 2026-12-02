@@ -9,6 +9,11 @@ hypothesis: none
 evidence:
   - research/results/MANIFEST.md
   - research/results/h1-gate-mutation-audit.json
+  - research/configs/gate-mutation-audit.json
+  - research/configs/consent-gate.json
+  - research/configs/drift-fixture.json
+  - research/configs/policy-cases.json
+  - research/configs/procedure-scan.json
   - research/results/h1-consent-gate.json
   - research/results/h1-drift-fixture.json
   - research/results/h1-policy-cases.json
