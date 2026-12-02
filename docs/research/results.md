@@ -588,7 +588,7 @@ Recorded by [`docs/log/2026-11-28-e1-7-measurement-trace-replay.md`](../log/2026
 | two-handle offboarding walk, killed | 2 | `per_invariant.I1H.killed` |
 | log chain, killed | 2 | `per_invariant.I9.killed` |
 
-Recorded by [`docs/log/2026-11-28-e1-7-measurement-mutation-audit.md`](../log/2026-11-28-e1-7-measurement-mutation-audit.md), [`docs/log/2026-11-28-e1-9-measurement-gate-mutation-audit.md`](../log/2026-11-28-e1-9-measurement-gate-mutation-audit.md), [`docs/log/2026-12-01-e9-13-measurement-guard-rows.md`](../log/2026-12-01-e9-13-measurement-guard-rows.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md`](../log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md`](../log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md).
+Recorded by [`docs/log/2026-11-28-e1-7-measurement-mutation-audit.md`](../log/2026-11-28-e1-7-measurement-mutation-audit.md), [`docs/log/2026-11-28-e1-9-measurement-gate-mutation-audit.md`](../log/2026-11-28-e1-9-measurement-gate-mutation-audit.md), [`docs/log/2026-12-01-e9-13-measurement-guard-rows.md`](../log/2026-12-01-e9-13-measurement-guard-rows.md), [`docs/log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md`](../log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md`](../log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md`](../log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md), [`docs/log/2026-12-02-e9-9b-measurement-audit-unchanged-after-fixes.md`](../log/2026-12-02-e9-9b-measurement-audit-unchanged-after-fixes.md).
 
 ### `research/results/h2-cedar-properties.json`
 
@@ -644,7 +644,7 @@ Recorded by [`docs/log/2026-12-01-l10-measurement-h3-l9-grounding.md`](../log/20
 | model calls from cassettes | 508 | `calls.cached` |
 | new model calls | 0 | `calls.new` |
 
-Recorded by [`docs/log/2026-11-28-d4-measurement-drift-fixture.md`](../log/2026-11-28-d4-measurement-drift-fixture.md).
+Recorded by [`docs/log/2026-11-28-d4-measurement-drift-fixture.md`](../log/2026-11-28-d4-measurement-drift-fixture.md), [`docs/log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md`](../log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md).
 
 ### `research/results/h5-procedure-scan.json`
 
@@ -663,7 +663,7 @@ Recorded by [`docs/log/2026-11-28-d4-measurement-drift-fixture.md`](../log/2026-
 | near-misses held, hold | 0 | `modes.hold.false_hold_by_group.near-miss.count` |
 | cases held, report | 0 | `modes.report.hold.count` |
 
-Recorded by [`docs/log/2026-11-28-d5-measurement-procedure-scan-limits.md`](../log/2026-11-28-d5-measurement-procedure-scan-limits.md).
+Recorded by [`docs/log/2026-11-28-d5-measurement-procedure-scan-limits.md`](../log/2026-11-28-d5-measurement-procedure-scan-limits.md), [`docs/log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md`](../log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md).
 
 ### `research/results/h1-audit-report.json`
 
@@ -698,7 +698,7 @@ Recorded by [`docs/log/2026-11-28-e9-15-measurement-audit-report-chain-v2.md`](.
 | refusals naming their opt-out | 7 | `candidate.consent_refusals_naming_their_opt_out` |
 | refusals repeating the content | 0 | `candidate.consent_refusals_repeating_content` |
 
-Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../log/2026-11-28-e9-12-measurement-consent-gate-limits.md).
+Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../log/2026-11-28-e9-12-measurement-consent-gate-limits.md), [`docs/log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md`](../log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md).
 
 ### `research/results/h3-erasure-residue.json`
 
@@ -740,7 +740,7 @@ Recorded by [`docs/log/2026-12-01-e2-16-measurement-h3-erasure-residue.md`](../l
 | pairs within their ceiling | 2 | `totals.pairs_within` |
 | pairs as expected | 10 | `totals.pairs_as_expected` |
 
-Recorded by [`docs/log/2026-12-01-e2-20-measurement-policy-cases-v2.md`](../log/2026-12-01-e2-20-measurement-policy-cases-v2.md).
+Recorded by [`docs/log/2026-12-01-e2-20-measurement-policy-cases-v2.md`](../log/2026-12-01-e2-20-measurement-policy-cases-v2.md), [`docs/log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md`](../log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md).
 
 ### `research/results/h3-erasure-residue-shred.json`
 

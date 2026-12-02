@@ -8,6 +8,7 @@ pillar: twin
 hypothesis: none
 evidence:
   - research/results/h1-gate-mutation-audit.json
+  - research/configs/gate-mutation-audit.json
   - research/results/MANIFEST.md
   - "uv run python research/scripts/gate_mutation_audit.py --config research/configs/gate-mutation-audit.json --out <scratch>"
 supersedes: none
