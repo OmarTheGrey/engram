@@ -399,3 +399,9 @@ What card ADRC found where an ADR and the code, or an ADR and a later document, 
 | The erasure mode per log | the mode is a plane's: a new handle on a log whose `data_keys` holds a row, opened with another policy and no key provider, writes person-scope content in plaintext and does not refuse a write into a shredded scope; the opener could refuse such a log unless shred and its provider are given | `docs/log/2026-12-01-e9-13-finding-mode-per-plane.md`; ADR 0051's amendment, item 3 |
 | An operator key provider on the surfaces | no surface (the CLI, serve, mcp, the pi package) supplies a key provider, so a shred policy fails closed at `createPlane`; a provider from a key file or a passphrase, and a rotate command over `rewrapDataKeys` | `docs/log/2026-12-01-e9-13-finding-surfaces.md` |
 | Model-lint evidence about person-scope sources | a model lint of a team scope may quote a person-scope source's content in evidence that is not sealed | `docs/log/2026-12-01-e9-13-finding-model-lint-evidence.md` |
+
+## Follow-ups from card E9.9b (2026-12-02)
+
+| item | what is left | where it is recorded |
+|---|---|---|
+| A grant change on an owner-accepted held item | the owner accepts a screen-held or guard-held item in their person scope while it carries no grant, then adds a grant with `Plane.changeGrants`, which never reruns the injection screen or the content guards, so the flagged content reaches the grantee with nobody but the owner looking (review finding E99B-1; ADR 0049 decision 5). Fix by: card E9.9c, "a grant change on an owner-accepted held item reruns the screen and guards" (scope only, no card file yet): the grant change refuses the owner alone, or lands the item a candidate again as `Plane.write` does, with the reproduction as its test and an invariant draw of accept, then grant | `docs/log/2026-12-02-e9-9b-finding-grant-after-acceptance.md` |
