@@ -8,6 +8,7 @@
 // trust is never raised. Real Plane over the fake adapter, the medium preset.
 import { describe, expect, test } from "vitest";
 import { currentItems } from "../../../src/events.ts";
+import { itemById } from "../../../src/items.ts";
 import type { Actor } from "../../../src/plane.ts";
 import { INJECTION_SCREEN_ID } from "../../../src/policy/injection-screen.ts";
 import { loadPreset } from "../../../src/policy/load.ts";
@@ -15,6 +16,7 @@ import { PROMOTE_OWNER_PERSON_ID, PROMOTE_REVIEWER_ID } from "../../../src/polic
 import { PII_ID } from "../../../src/policy/secrets.ts";
 import { type ImportSource, importedWrite } from "../../../src/portable.ts";
 import type { MemoryItem, Policy } from "../../../src/schema.ts";
+import { visibleEvents } from "../../../src/visible.ts";
 import { AT, fresh, id, item } from "./helpers.ts";
 
 const MEMBERS = ["person:dana", "team:platform"];
@@ -290,7 +292,7 @@ describe("acceptance (card E9.9): the injection screen's and the content guard's
     const own = await plane.promote(dana, id(1), "person:dana", AT, { review: true });
     expect(own).toMatchObject({ decision: "deny", item: null });
     expect(own.event.policy_id).toBe(PROMOTE_REVIEWER_ID);
-    expect(own.event.reason).toContain("1 live grant");
+    expect(own.event.reason).toContain("carries at least one live grant");
     expect(own.event.reason).toContain(`the content guard held it (${PII_ID})`);
     expect(own.event.reason).toContain("a reviewer who does not own it");
     expect(await readsOf(plane, samReads, "reach")).toEqual([]);
@@ -385,13 +387,30 @@ describe("card E9.9b: a screen-held item with a live grant needs an independent 
       expect(own.events).toHaveLength(1);
       expect(own.event).toMatchObject({ op: "promote", actor: "person:dana", decision: "deny" });
       expect(own.event.policy_id).toBe(PROMOTE_REVIEWER_ID);
-      expect(own.event.reason).toContain("1 live grant");
+      expect(own.event.reason).toContain("carries at least one live grant");
       expect(own.event.reason).toContain(`the injection screen held it (${INJECTION_SCREEN_ID})`);
       expect(own.event.reason).toContain("a reviewer who does not own it");
       expect(currentItems(db)).toEqual(before);
       expect(await readsOf(plane, samReads, "invoices")).toEqual([]);
     },
   );
+
+  // Review E99B-2: the refusal gives no count of the grants, so Lee, a
+  // member of the scope who is neither owner nor grantee and is shown the
+  // event, learns no more of them than RD1 lets him (visible.ts).
+  test("the refusal counts no grants: a co-member shown the event learns nothing of how many", async () => {
+    const toKim = { ...LIVE, to: "person:kim" };
+    const { plane, db } = await held("tool", [LIVE, toKim]);
+    const own = await plane.promote(dana, id(1), "person:dana", AT, { review: true });
+    expect(own.event.policy_id).toBe(PROMOTE_REVIEWER_ID);
+    expect(own.event.reason).toContain("carries at least one live grant");
+    expect(own.event.reason).not.toMatch(/\d+ live grant/);
+    const view = { policy: screened, at: AT, current: (i: string) => itemById(db, i) };
+    const shown = visibleEvents(lee, plane.events(), view).find((e) => e.id === own.event.id);
+    expect(shown?.reason).toBe(own.event.reason);
+    expect(shown?.reason).not.toContain("person:sam");
+    expect(shown?.reason).not.toContain("person:kim");
+  });
 
   test.each(KINDS)(
     "a %s item with a live grant: a second user-sourced member who does not own it releases it",
