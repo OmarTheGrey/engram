@@ -326,7 +326,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Claimed in.** `docs/research/results.md`.
 - **Limits.** A pilot is far below these sizes, so it is never read as this test.
 
-### `erasure-receipt`: A signed, content-free receipt of an offboarding verifies valid against the log, the log's own bytes and the store it binds, answers unchecked where the erasure cannot be proved, and answers invalid on each tampering of the receipt, the log or the store and on another store.
+### `erasure-receipt`: A signed, content-free receipt of an offboarding verifies valid against the log, the log's own bytes and the store it binds, answers unchecked where the erasure cannot be proved (another store, or the store moved, among them), and answers invalid on each tampering of the receipt, the log or the bound store.
 
 - **Tier.** measured model-free
 - **About.** the system; no hypothesis.

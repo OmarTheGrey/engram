@@ -42,4 +42,4 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h1-pilot-design.json | research/configs/pilot-design.json | research/scripts/pilot_design.py | 06ab5d5e | d7bd8b5b84edbb38ec56a7de52c6bcf150ac915965027dfa0f19df0ee96b0e6d | none |
 | research/results/h1-policy-cases.json | research/configs/policy-cases.json | research/scripts/policy_cases.py | 20f8c8c3 | 4421fd16c92943043eaa5f5facb008d301971a8e9deff942d49f05137598abb7 | none |
 | research/results/h3-erasure-residue-shred.json | research/configs/h3-erasure-residue-shred.json | research/scripts/h3_erasure_residue.py | 10009178 | bc4c9f32dc35c2a48d1fd1537e2d7cac9f2c98fac522c80f634a3ae9b9c82e0c | none |
-| research/results/h3-erasure-receipt.json | research/configs/erasure-receipt.json | research/scripts/erasure_receipt.py | 9ac86cc6 | 8fb9bb3cc3fd8c0736a07bedfe50aab030ebabfb1558dc9df0900c4cdd82658e | none |
+| research/results/h3-erasure-receipt.json | research/configs/erasure-receipt.json | research/scripts/erasure_receipt.py | dda03f26 | 1c595a12cd9ed8a0984601782932872fc65ae21a117ffba3504aa8ed03f661e4 | none |

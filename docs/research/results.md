@@ -770,19 +770,19 @@ Recorded by [`docs/log/2026-12-01-e9-13-measurement-erasure-residue-shred-determ
 
 ### `research/results/h3-erasure-receipt.json`
 
-- **Question.** Does a signed, content-free receipt of an offboarding verify valid against the log, the log's own bytes and the store it binds as issued and after a later write, answer unchecked, never valid, where the verifier cannot prove the erasure (no trusted key, the store not given, an empty store or a root that does not exist, a store's own history, a record left or not found, an item kept back, a log not reclaimed under redaction, the log's pages not read), and answer invalid, at the check that should catch it, under every tampering of the receipt, the log or the store and for another store?
+- **Question.** Does a signed, content-free receipt of an offboarding verify valid against the log, the log's own bytes and the store it binds as issued and after a later write, answer unchecked, never valid, where the verifier cannot prove the erasure (no trusted key, the store not given, an empty store, another store or the store moved, a root that does not exist, a store's own history, a record left or not found, an item kept back, a log not reclaimed under redaction, the log's pages not read), and answer invalid, at the check that should catch it, under every tampering of the receipt, the log or the bound store?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
-- **Serves.** no hypothesis; no pre-registration section. Card E9.14's core suite on chained SQLite fixture logs over a fake store, a fixed key, each log reclaimed (secure_delete, VACUUM, a truncating checkpoint) after its change unless the case says not; under shred a seeded key provider. Reworked by the card's review fix pass (2026-12-02): the store is bound by its identity, and under redaction the log's bytes are checked, so valid is reached only on a reclaimed SQLite file. The file is under `h3-` for the results glob only, beside the erasure-residue rows. The envelope's sha256 is fixed by the log, the clock and the key.
-- **Made by.** `research/scripts/erasure_receipt.py` from `research/configs/erasure-receipt.json`, MANIFEST commit `9ac86cc6`, sha256 `8fb9bb3cc3fd8c0736a07bedfe50aab030ebabfb1558dc9df0900c4cdd82658e`.
+- **Serves.** no hypothesis; no pre-registration section. Card E9.14's core suite on chained SQLite fixture logs over a fake store, a fixed key, each log reclaimed (secure_delete, VACUUM, a truncating checkpoint) after its change unless the case says not; under shred a seeded key provider. Reworked by the card's review fix pass and its verification (2026-12-02): the store is bound by its identity (another identity is unchecked, as it may be the store moved), and under redaction the log's bytes are checked, so valid is reached only on a reclaimed SQLite file. The file is under `h3-` for the results glob only, beside the erasure-residue rows. The envelope's sha256 is fixed by the log, the clock and the key.
+- **Made by.** `research/scripts/erasure_receipt.py` from `research/configs/erasure-receipt.json`, MANIFEST commit `dda03f26`, sha256 `1c595a12cd9ed8a0984601782932872fc65ae21a117ffba3504aa8ed03f661e4`.
 
 | value | reads | key path |
 |---|---|---|
 | cases | 30 | `totals.cases` |
 | cases with the expected verdict and checks | 30 | `totals.matched` |
-| tamperings detected (invalid) | 15 | `totals.tampering_detected` |
-| unprovable cases answered unchecked | 12 | `totals.unprovable_unchecked` |
+| tamperings detected (invalid) | 14 | `totals.tampering_detected` |
+| unprovable cases answered unchecked | 13 | `totals.unprovable_unchecked` |
 | cases answered valid | 3 | `totals.valid` |
 | items erased in the fixture | 3 | `receipt.results.items_erased` |
-| envelope bytes | 4,995 | `envelope.bytes` |
+| envelope bytes | 5,455 | `envelope.bytes` |
 
-Recorded by [`docs/log/2026-12-02-e9-14-measurement-erasure-receipt.md`](../log/2026-12-02-e9-14-measurement-erasure-receipt.md).
+Recorded by [`docs/log/2026-12-02-e9-14-measurement-erasure-receipt-verify.md`](../log/2026-12-02-e9-14-measurement-erasure-receipt-verify.md).

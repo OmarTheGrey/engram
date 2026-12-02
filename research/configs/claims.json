@@ -867,7 +867,7 @@
     },
     {
       "id": "erasure-receipt",
-      "claim": "A signed, content-free receipt of an offboarding verifies valid against the log, the log's own bytes and the store it binds, answers unchecked where the erasure cannot be proved, and answers invalid on each tampering of the receipt, the log or the store and on another store.",
+      "claim": "A signed, content-free receipt of an offboarding verifies valid against the log, the log's own bytes and the store it binds, answers unchecked where the erasure cannot be proved (another store, or the store moved, among them), and answers invalid on each tampering of the receipt, the log or the bound store.",
       "tier": "measured model-free",
       "behaviour": false,
       "hypothesis": "none",
