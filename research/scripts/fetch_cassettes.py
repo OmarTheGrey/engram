@@ -65,18 +65,27 @@ ENVIRONMENTS = {
     "sandbox": ("https://sandbox.zenodo.org", "10.5072"),
 }
 PROVIDER_KEYS = "packages/runner/src/model/provider-keys.json"
+# Benchmarks whose external harness records through the cassette proxy
+# (packages/model/src/proxy.ts), outside the runner's live cassette path.
+PROXY_BENCHMARKS = {"tau2", "merit"}
 
-# The lead's answer of 2026-12-02 (docs/tasks/lead-decisions.md): the project's
-# own material in a deposit is CC BY 4.0, third-party content excepted. A
-# production record carries exactly this licence and the statement below, with
-# the licence of its run's benchmark as packages/bench/PINS.md records it.
+# The licence option the lead chose on 2026-12-02 is quoted in
+# docs/tasks/lead-decisions.md ("The lead's answers, 2026-12-02"). This card's
+# reading of it: a production record carries exactly this licence and the
+# statement below, with the licence of its run's benchmark as
+# packages/bench/PINS.md records it. The code and configs a record names are
+# repository files under the repository's Apache-2.0 licence (ADR 0020), not
+# part of the deposit, and the statement says so.
 LICENCE = "CC-BY-4.0"
 THIRD_PARTY_STATEMENT = (
-    "CC-BY-4.0 covers this project's own material in this deposit: the deposit record, "
-    "the file list and its hashes, and the configs and scripts it names. The benchmark "
-    "items and model replies inside the cassettes are third-party content: they stay "
-    "under their sources' licences and terms, each benchmark's licence as listed here, "
-    "and each reply under the terms of the provider that served it."
+    "CC-BY-4.0 covers this project's own material in this deposit: the deposit record "
+    "and its file hashes, and the project's own prompts, tool definitions and context "
+    "fields inside the cassettes. The code and configs the record names are not part of "
+    "the deposit; they are in the project's repository under its Apache-2.0 licence. "
+    "Benchmark items, prompts ported from a benchmark, and model replies inside the "
+    "cassettes are third-party content: they stay under their sources' licences and "
+    "terms, each benchmark's licence as listed here, and each reply under the terms of "
+    "the provider that served it."
 )
 BENCHMARK_LICENCES = {
     "gatemem": "GateMem: MIT (code); CC-BY-4.0 (dataset card)",
@@ -117,7 +126,9 @@ KEY_SHAPES = {
     "huggingface": r"hf_[A-Za-z0-9]{30,}",
     "nvidia": r"nvapi-[A-Za-z0-9_-]{40,}",
 }
-KEY_SHAPES["bearer token"] = r"bearer\s+[A-Za-z0-9._~+/=-]{16,}"
+# A Bearer value must look like a token, holding a digit or one of . _ ~ + / =,
+# so English such as "the standard-bearer responsibilities" passes.
+KEY_SHAPES["bearer token"] = r"bearer\s+(?=[A-Za-z-]*[0-9._~+/=])[A-Za-z0-9._~+/=-]{16,}"
 KEY_PATTERNS = {
     k: re.compile(r"(?<![A-Za-z0-9])" + v, re.IGNORECASE) for k, v in KEY_SHAPES.items()
 }
@@ -181,7 +192,7 @@ def safe_relative(path: str) -> bool:
     """A relative POSIX path of plain parts: no root, drive, backslash, '.', '..' or empty part."""
     if not path or path.startswith("/") or "\\" in path:
         return False
-    return all(SAFE_SEGMENT.match(p) and p not in (".", "..") for p in path.split("/"))
+    return all(SAFE_SEGMENT.fullmatch(p) and p not in (".", "..") for p in path.split("/"))
 
 
 def _canonical_json(value: Any) -> str:
@@ -200,7 +211,7 @@ def run_cassette_path(config: Mapping[str, Any], model: str) -> str:
     if not provider or not model_id:
         raise DepositRefused(f"model {model} is not provider/model-id")
     parts = [p.replace(":", "_") for p in [provider, *model_id.split("/")]]
-    if not all(SAFE_SEGMENT.match(p) and p not in (".", "..") for p in parts):
+    if not all(SAFE_SEGMENT.fullmatch(p) and p not in (".", "..") for p in parts):
         raise DepositRefused(f"model {model} does not name a safe directory")
     pin = config.get("openrouter_provider")
     folder = (
@@ -223,6 +234,12 @@ def _run_config(repo: Path, path: str) -> dict[str, Any]:
         raise _field("config", f"{path} is not a run config with a name")
     if "suite" in config:
         raise _field("config", f"{path} is a suite; a deposit is of one run (ADR 0036)")
+    if config.get("benchmark") in PROXY_BENCHMARKS:
+        raise _field(
+            "config",
+            f"{path} records through the cassette proxy, not into .engram/runs/<name>-live; "
+            "its deposit needs a target rule of its own (cards X11, PC9)",
+        )
     return config
 
 
@@ -253,7 +270,7 @@ def validate_record(record: Any, repo: Path) -> dict[str, Any]:
     model = record.get("model")
     if not isinstance(model, str):
         raise _field("model", "must be the provider/model the run was made with")
-    if not isinstance(record.get("commit"), str) or not COMMIT.match(record["commit"]):
+    if not isinstance(record.get("commit"), str) or not COMMIT.fullmatch(record["commit"]):
         raise _field("commit", "must be the full sha of the commit holding the run's results")
     zenodo = record.get("zenodo")
     if not isinstance(zenodo, dict) or zenodo.get("environment") not in ENVIRONMENTS:
@@ -272,9 +289,9 @@ def validate_record(record: Any, repo: Path) -> dict[str, Any]:
     if (
         not isinstance(archive, dict)
         or not isinstance(archive.get("file"), str)
-        or not ARCHIVE_NAME.match(archive["file"])
+        or not ARCHIVE_NAME.fullmatch(archive["file"])
         or not isinstance(archive.get("sha256"), str)
-        or not HEX64.match(archive["sha256"])
+        or not HEX64.fullmatch(archive["sha256"])
         or not isinstance(archive.get("size"), int)
         or isinstance(archive["size"], bool)
         or archive["size"] <= 0
@@ -286,9 +303,9 @@ def validate_record(record: Any, repo: Path) -> dict[str, Any]:
     for name, digest in files.items():
         # The runner reads, and pack lists, only flat lowercase <64 hex>.json names, so no
         # two names can meet on a case-insensitive disk, and none is reserved on Windows.
-        if not CASSETTE_NAME.match(name):
+        if not CASSETTE_NAME.fullmatch(name):
             raise _field("files", f"unsafe path {name!r}: a cassette is <64 hex>.json")
-        if not isinstance(digest, str) or not HEX64.match(digest):
+        if not isinstance(digest, str) or not HEX64.fullmatch(digest):
             raise _field("files", f"{name}: not a sha256")
     _target(repo, record.get("target"), run_cassette_path(config, model))
     return record
@@ -316,24 +333,33 @@ def _production(record: Mapping[str, Any], config: Mapping[str, Any]) -> None:
         raise _field("model", "a scripted model is never deposited; REPLAY=1 refuses it")
 
 
+MAIN_REFS = ("refs/remotes/origin/main", "refs/heads/main")
+
+
+def _git_ok(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=False)
+
+
+def history_ref(repo: Path = REPO) -> tuple[str, str | None]:
+    """The ref a committed record's commit is checked against, and a note when it is not main.
+
+    origin/main when the clone has it, else a local main, else HEAD. Against
+    main, a record committed in the pilot's own pull request, citing the
+    branch's results commit, fails before the squash merge drops that commit.
+    """
+    for ref in MAIN_REFS:
+        if _git_ok(repo, "rev-parse", "--verify", "--quiet", ref).returncode == 0:
+            return ref, None
+    return "HEAD", "no main ref in this clone; the commit was checked against HEAD only"
+
+
 def commit_on_history(commit: str, repo: Path = REPO) -> bool | None:
-    """Whether a commit is an ancestor of HEAD; None in a shallow clone or outside git."""
-    shallow = subprocess.run(
-        ["git", "rev-parse", "--is-shallow-repository"],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
+    """Whether a commit is an ancestor of main (history_ref); None if shallow or not in git."""
+    shallow = _git_ok(repo, "rev-parse", "--is-shallow-repository")
     if shallow.returncode != 0 or shallow.stdout.strip() != "false":
         return None
-    ancestor = subprocess.run(
-        ["git", "merge-base", "--is-ancestor", commit, "HEAD"],
-        cwd=repo,
-        capture_output=True,
-        check=False,
-    )
-    return ancestor.returncode == 0
+    ref, _ = history_ref(repo)
+    return _git_ok(repo, "merge-base", "--is-ancestor", commit, ref).returncode == 0
 
 
 def committed_record_problems(record: Mapping[str, Any], repo: Path = REPO) -> list[str]:
@@ -348,8 +374,9 @@ def committed_record_problems(record: Mapping[str, Any], repo: Path = REPO) -> l
     if record["zenodo"]["environment"] != "production":
         out.append("a sandbox record is never committed")
     if commit_on_history(record["commit"], repo) is False:
+        ref, _ = history_ref(repo)
         out.append(
-            f"commit {record['commit']} is not on this history; cite the results' commit on main"
+            f"commit {record['commit']} is not on {ref}; cite the results' squash commit on main"
         )
     return out
 
@@ -656,7 +683,7 @@ def _check_cassette(
     homes: Sequence[str],
 ) -> str | None:
     """Why one file may not be deposited, or None. Never quotes what it found."""
-    if not CASSETTE_NAME.match(name):
+    if not CASSETTE_NAME.fullmatch(name):
         return f"{name}: not a cassette (a cassette is <64 hex>.json at the folder's top)"
     try:
         body = json.loads(data.decode("utf-8"))
@@ -761,7 +788,10 @@ def pack(
 ) -> tuple[Path, dict[str, Any]]:
     """The pre-upload check, then the archive and its record in .engram/deposits/<run>/."""
     env = os.environ if env is None else env
-    rel = config.resolve().relative_to(repo.resolve()).as_posix()
+    try:
+        rel = config.resolve().relative_to(repo.resolve()).as_posix()
+    except ValueError as e:
+        raise _field("config", f"{config.name} is not inside the repository") from e
     run = _run_config(repo, rel)
     target = run_cassette_path(run, model)
     folder = repo / target
@@ -828,6 +858,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             differences = committed_record_problems(record) + folder_differences(
                 REPO / record["target"], record["files"]
             )
+            note = history_ref()[1]
+            if note is not None:
+                print(f"note: {note}")
             for line in differences:
                 print(line)
             if differences:

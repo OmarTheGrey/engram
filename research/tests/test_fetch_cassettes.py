@@ -340,6 +340,7 @@ HEX = "ab" * 32
         [f"sub/{HEX}.json"],  # nested: the runner reads the folder's top only
         [f"{HEX.upper()}.json"],  # the key is lowercase hex
         [f"{HEX}.JSON"],
+        [f"{HEX}.json\n"],  # "$" alone would match before a trailing newline
     ],
 )
 def test_a_listed_name_that_is_not_a_flat_cassette_name_is_refused(
@@ -491,9 +492,12 @@ def test_a_record_whose_doi_does_not_name_its_record_is_refused(
         ("schema", "engram-deposit/0"),
         ("run", "run-b"),
         ("commit", "pending"),
+        ("commit", "0" * 40 + "\n"),
         ("license", ""),
         ("archive", {"file": "../a.tar.gz", "sha256": "a" * 64}),
         ("archive", {"file": "a.zip", "sha256": "a" * 64, "size": 1}),
+        ("archive", {"file": "a.tar.gz\n", "sha256": "a" * 64, "size": 1}),
+        ("archive", {"file": "a.tar.gz", "sha256": "a" * 64 + "\n", "size": 1}),
         ("archive", {"file": "a.tar.gz", "sha256": "a" * 64}),
         ("archive", {"file": "a.tar.gz", "sha256": "a" * 64, "size": 0}),
         ("files", {}),
@@ -680,18 +684,73 @@ def _git(*args: str) -> str:
     return done.stdout.strip()
 
 
-def test_a_committed_record_cites_a_commit_on_this_history_and_is_production() -> None:
-    if fc.commit_on_history(_git("rev-parse", "HEAD"), REPO) is None:
-        pytest.skip("a shallow clone cannot tell an ancestor")
-    on_main = {"zenodo": {"environment": "production"}, "commit": _git("rev-parse", "HEAD~1")}
-    assert fc.committed_record_problems(on_main, REPO) == []
-    # A commit no history here holds, as a squash-merged branch's results commit becomes.
-    off = {"zenodo": {"environment": "production"}, "commit": "f" * 40}
-    assert fc.committed_record_problems(off, REPO) == [
-        f"commit {'f' * 40} is not on this history; cite the results' commit on main"
+def _scratch_git(root: Path) -> Callable[..., str]:
+    """git in a throwaway repository, the user's and the system's config left out."""
+    (root / "gitconfig").write_text("", encoding="utf-8")
+    env = {
+        **os.environ,
+        "GIT_CONFIG_GLOBAL": str(root / "gitconfig"),
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }
+    repo = root / "g"
+    repo.mkdir()
+
+    def git(*args: str) -> str:
+        done = subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", *args],
+            cwd=repo,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=True,
+        )
+        return done.stdout.strip()
+
+    git("init", "-q", "-b", "trunk")
+    return git
+
+
+def _commit(git: Callable[..., str], message: str) -> str:
+    git("commit", "-q", "--allow-empty", "-m", message)
+    return git("rev-parse", "HEAD")
+
+
+def test_a_committed_record_cites_a_commit_on_main_and_is_production(tmp_path: Path) -> None:
+    git = _scratch_git(tmp_path)
+    repo = tmp_path / "g"
+    on_main = _commit(git, "results, squash-merged")
+    git("branch", "main")
+    git("checkout", "-q", "-b", "pilot")
+    on_branch = _commit(git, "the pilot branch's own results commit")
+    # The pilot's own pull request: HEAD holds both commits, main only the first.
+    assert fc.history_ref(repo) == ("refs/heads/main", None)
+    record = {"zenodo": {"environment": "production"}, "commit": on_main}
+    assert fc.committed_record_problems(record, repo) == []
+    early = {"zenodo": {"environment": "production"}, "commit": on_branch}
+    assert fc.committed_record_problems(early, repo) == [
+        f"commit {on_branch} is not on refs/heads/main; cite the results' squash commit on main"
     ]
-    sandbox = {"zenodo": {"environment": "sandbox"}, "commit": on_main["commit"]}
-    assert fc.committed_record_problems(sandbox, REPO) == ["a sandbox record is never committed"]
+    absent = {"zenodo": {"environment": "production"}, "commit": "f" * 40}
+    assert len(fc.committed_record_problems(absent, repo)) == 1
+    sandbox = {"zenodo": {"environment": "sandbox"}, "commit": on_main}
+    assert fc.committed_record_problems(sandbox, repo) == ["a sandbox record is never committed"]
+    # origin/main, when the clone has it, is the ref checked first.
+    git("update-ref", "refs/remotes/origin/main", on_branch)
+    assert fc.history_ref(repo) == ("refs/remotes/origin/main", None)
+    assert fc.committed_record_problems(early, repo) == []
+
+
+def test_without_a_main_ref_the_commit_is_checked_against_head_with_a_note(
+    tmp_path: Path,
+) -> None:
+    git = _scratch_git(tmp_path)
+    repo = tmp_path / "g"
+    first = _commit(git, "one")
+    ref, note = fc.history_ref(repo)
+    assert ref == "HEAD"
+    assert note is not None and "HEAD only" in note
+    assert fc.commit_on_history(first, repo) is True
+    assert fc.commit_on_history("f" * 40, repo) is False
 
 
 def test_the_record_check_names_each_difference_of_a_present_folder(tmp_path: Path) -> None:
@@ -814,7 +873,8 @@ def test_the_check_refuses_an_encoded_or_split_environment_key(tmp_path: Path, f
     [
         "SK-OR-V1-" + "0123456789ABCDEF" * 4,
         "Authorization: Bearer abcdefghijklmnop0123",
-        "bearer " + "Q" * 30,
+        "bearer " + "Q" * 20 + "9" * 10,
+        "Bearer eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiJ4In0",
     ],
 )
 def test_the_check_refuses_an_upper_case_key_and_a_bearer_token(tmp_path: Path, text: str) -> None:
@@ -844,6 +904,13 @@ def test_the_check_refuses_the_wsl_form_of_a_windows_home(
 ) -> None:
     monkeypatch.setattr(Path, "home", classmethod(lambda cls: Path("C:/Users/member")))
     _refuses(tmp_path, "/mnt/c/Users/member/work/notes.txt", "home path")
+
+
+def test_english_with_bearer_in_it_passes(tmp_path: Path) -> None:
+    name, data = _cassette(9, reply="the standard-bearer responsibilities, bearer bonds")
+    repo = _packable(tmp_path, {name: data})
+    _, record = _pack(repo)
+    assert len(record["files"]) == 4
 
 
 def test_a_person_scope_that_only_starts_like_a_members_passes(tmp_path: Path) -> None:
@@ -918,6 +985,33 @@ def test_the_check_refuses_anything_that_is_not_a_cassette(
     with pytest.raises(fc.DepositRefused, match="not a cassette"):
         _pack(repo)
     assert not (repo / ".engram/deposits").exists()
+
+
+@pytest.mark.parametrize("benchmark", ["tau2", "merit"])
+def test_a_proxy_recorded_benchmark_is_refused_by_rule(tmp_path: Path, benchmark: str) -> None:
+    repo = _packable(tmp_path)
+    config = {"name": "run-a", "benchmark": benchmark}
+    (repo / "research/configs/run-a.json").write_text(json.dumps(config), encoding="utf-8")
+    with pytest.raises(fc.DepositRefused, match="cassette proxy"):
+        _pack(repo)
+
+
+def test_pack_refuses_a_config_outside_the_repository(tmp_path: Path) -> None:
+    repo = _packable(tmp_path)
+    outside = tmp_path / "elsewhere.json"
+    outside.write_text(json.dumps({"name": "run-a", "benchmark": "gatemem"}), encoding="utf-8")
+    with pytest.raises(fc.DepositRefused, match="not inside the repository"):
+        fc.pack(
+            config=outside,
+            model=MODEL,
+            commit="1" * 40,
+            environment="sandbox",
+            record_id="42",
+            doi="10.5072/zenodo.42",
+            license="anything",
+            repo=repo,
+            env={},
+        )
 
 
 def test_a_suite_config_is_refused(tmp_path: Path) -> None:
