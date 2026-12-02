@@ -22,10 +22,15 @@
 // Verify-receipt reads a SQLite log's file and write-ahead log, then opens the
 // log read only, so no byte changes (finding E9.14-7); it opens the store with
 // readOnlyStore, and a root that does not exist or does not open is named,
-// never read as an empty store (E9.14-1). It appends nothing. It takes no key
-// provider yet: a log whose digest key is held wrapped (ADR 0051's provider,
-// card OKP) answers unchecked at the subject and the store's identity until
-// the provider is wired here (finding E9.14-10).
+// never read as an empty store (E9.14-1). It appends nothing. Erase opens
+// its workspace through the shared opener, so ENGRAM_OPERATOR_KEY gives it the
+// operator key as on every surface (card OKP); verify-receipt, which opens
+// the log read only, loads the same key file when the variable names one and
+// the log holds a key wrapped under an operator key (or the policy shreds),
+// refuses one the log's keys were rotated away from, and passes it to the
+// verifier, so a digest key held wrapped checks the subject and the store's
+// identity (finding E9.14-10). With no key named such a log answers unchecked
+// there, as before.
 //
 // Exit codes: erase 0 erased, 1 denied or an error; verify-receipt 0 valid,
 // 1 invalid or an error, 3 unchecked (what it could not check is named);
@@ -47,9 +52,12 @@ import { basename, dirname, join, resolve } from "node:path";
 import {
   type Adapter,
   type Checkpoint,
+  checkLiveOperatorKey,
   type DeletionReport,
   envelopeText,
   erasureReceipt,
+  holdsWrappedKeys,
+  type KeyProvider,
   offboard,
   openSqlite,
   PersonScope,
@@ -61,12 +69,22 @@ import {
   reclaimSqlite,
   Scope,
   scopeLevel,
+  shredding,
   signErasureReceipt,
+  useSealing,
   verifyChain,
   verifyErasureReceipt,
   wrappedKeyDigests,
 } from "@engram/core";
-import { openWorkspace } from "@engram/server";
+import {
+  loadOperatorKey,
+  MEMORY_DB,
+  OPERATOR_KEY_ENV,
+  OperatorKeyFileError,
+  openWorkspace,
+  operatorKeyPath,
+  sealingWrapperOf,
+} from "@engram/server";
 import { parse } from "./commands.ts";
 import { OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
@@ -497,11 +515,47 @@ export async function verifyReceiptCommand(args: string[], io: Io): Promise<numb
     target.backend === "sqlite" ? openSqlite(target.path, { readOnly: true }) : openDb(target);
   if (db.dialect === "postgres") db.exec("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY");
   try {
+    // The operator key (card OKP), as the shared opener loads it: when the
+    // variable names one and the log holds a wrapped key or the policy shreds.
+    const keyPath = operatorKeyPath(undefined, io.env, io.cwd);
+    let keyProvider: KeyProvider | undefined;
+    if (keyPath !== undefined && (holdsWrappedKeys(db) || shredding(policy))) {
+      try {
+        keyProvider = loadOperatorKey(
+          keyPath,
+          target.backend === "sqlite" && target.path !== MEMORY_DB ? { logPath: target.path } : {},
+        );
+      } catch (e) {
+        if (e instanceof OperatorKeyFileError) throw new UsageError(e.message);
+        throw e;
+      }
+      try {
+        checkLiveOperatorKey(db, keyProvider.kek);
+      } catch (e) {
+        throw new Error(
+          `${(e as Error).message}; ${OPERATOR_KEY_ENV} names ${keyPath}, which holds ${keyProvider.kek}`,
+        );
+      }
+    }
+    // The store as the opener opens it under shred (or with the key named):
+    // in its sealing wrapper, on this read-only handle, which opens what was
+    // sealed when the key is loaded; read only, so nothing is sealed here.
+    if (keyProvider !== undefined) useSealing(db, keyProvider, false);
+    const reread =
+      shredding(policy) || keyPath !== undefined
+        ? stores.map((s) => {
+            const wrap = s.adapter === undefined ? undefined : sealingWrapperOf(s.name);
+            return wrap === undefined || s.adapter === undefined
+              ? s
+              : { ...s, adapter: wrap(s.adapter, db) };
+          })
+        : stores;
     const v = await verifyErasureReceipt(db, envelope, {
+      ...(keyProvider === undefined ? {} : { keyProvider }),
       policy,
       trusted,
       verify: signatureCheck,
-      stores,
+      stores: reread,
       ...(held.length === 0 ? {} : { held }),
       ...(bytes.length === 0 ? {} : { bytes }),
     });

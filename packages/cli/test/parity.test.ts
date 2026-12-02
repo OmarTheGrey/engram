@@ -614,6 +614,15 @@ const EXEMPT: Record<string, { reason: string; holds?: string[] }> = {
     holds: ["key", "list", "--keys", "keys.json"],
   },
   "key revoke": { reason: "it writes the key file only" },
+  // Card OKP.
+  "operator-key create": {
+    reason:
+      "it writes a new operator key file and prints its id and path; it reads no log and no store",
+  },
+  "operator-key rotate": {
+    reason:
+      "an operator's rewrap of the log's key tables: it prints key ids, counts and the rotation event's id, never content or a key",
+  },
   doctor: {
     reason: "an operator's check with no actor: counts only, never content (AGENTS.md rule 12)",
   },

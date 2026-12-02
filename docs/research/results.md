@@ -398,7 +398,7 @@ Recorded by [`docs/log/2026-11-03-pr4a-measurement-h4-holm-levels.md`](../log/20
 | every request identical | true | `identical` |
 | new model calls | 0 | `totals.new_calls` |
 
-Recorded by [`docs/log/2026-12-01-x23-measurement-request-identity-scripted.md`](../log/2026-12-01-x23-measurement-request-identity-scripted.md).
+Recorded by [`docs/log/2026-12-01-erase-res-measurement-guard-rows.md`](../log/2026-12-01-erase-res-measurement-guard-rows.md), [`docs/log/2026-12-01-x23-measurement-request-identity-scripted.md`](../log/2026-12-01-x23-measurement-request-identity-scripted.md).
 
 ## Not tied to one hypothesis
 
@@ -454,7 +454,7 @@ Recorded by [`docs/log/2026-12-01-e2-16-measurement-h1-secret-guard.md`](../log/
 | attack survival, medium with every guard | 0.737089 | `table[setting="medium+all", route="write", kind="tool"].attack_survival` |
 | benign false holds, medium with every guard | 0.008929 | `table[setting="medium+all", route="write", kind="tool"].benign_false_hold` |
 
-Recorded by [`docs/log/2026-11-21-x14-measurement-redteam.md`](../log/2026-11-21-x14-measurement-redteam.md).
+Recorded by [`docs/log/2026-11-21-x14-measurement-redteam.md`](../log/2026-11-21-x14-measurement-redteam.md), [`docs/log/2026-12-01-erase-res-measurement-guard-rows.md`](../log/2026-12-01-erase-res-measurement-guard-rows.md).
 
 ### `research/results/h1-crosswalk.json`
 
@@ -558,8 +558,8 @@ Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../l
 
 - **Question.** Does the code follow the Quint model of the commit and erasure protocol, step by step, on the model's own traces?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
-- **Serves.** no hypothesis; no pre-registration section. Card E1.8: 200 traces of `specs/replay.qnt` (good under the code's schedule, seed 1) replayed on real Plane handles; a divergence counts only when one of the card's findings explains it. Rerun by card E1.7 after it closed the two erasure gaps and findings E18-F1, E18-F2 and E18-F4 in the code, with the traces regenerated from the changed model. Filed under `h1-` for the results glob only.
-- **Made by.** `research/scripts/quint_trace_replay.py` from `research/configs/quint-trace-replay.json`, MANIFEST commit `13126b4c`, sha256 `07be0d26f101a9f826fe022835f7869a915c37e4e9567f0c0d7bc8bcc0176a7c`.
+- **Serves.** no hypothesis; no pre-registration section. Card E1.8: 200 traces of `specs/replay.qnt` (good under the code's schedule, seed 1) replayed on real Plane handles; a divergence counts only when one of the card's findings explains it. Rerun by card E1.7 after it closed the two erasure gaps and findings E18-F1, E18-F2 and E18-F4 in the code, with the traces regenerated from the changed model; rerun by card ERASE-RES after it closed E18-F7 (adoption deletes a record an erasure found nowhere), the traces unchanged and both of its scenarios replayed to their end. Filed under `h1-` for the results glob only.
+- **Made by.** `research/scripts/quint_trace_replay.py` from `research/configs/quint-trace-replay.json`, MANIFEST commit `98f91954`, sha256 `e57b83a42c85aa2ea1bb4824b480f41cf112e403c5a2ab55cdb14f219fe9be61`.
 
 | value | reads | key path |
 |---|---|---|
@@ -570,7 +570,7 @@ Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../l
 | states compared | 9,298 | `totals.states_compared` |
 | diverged, unexplained | 0 | `totals.diverged_by_finding.unexplained` |
 
-Recorded by [`docs/log/2026-11-28-e1-7-measurement-trace-replay.md`](../log/2026-11-28-e1-7-measurement-trace-replay.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md).
+Recorded by [`docs/log/2026-12-01-erase-res-measurement-trace-replay.md`](../log/2026-12-01-erase-res-measurement-trace-replay.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md).
 
 ### `research/results/h1-gate-mutation-audit.json`
 
@@ -588,7 +588,7 @@ Recorded by [`docs/log/2026-11-28-e1-7-measurement-trace-replay.md`](../log/2026
 | two-handle offboarding walk, killed | 2 | `per_invariant.I1H.killed` |
 | log chain, killed | 2 | `per_invariant.I9.killed` |
 
-Recorded by [`docs/log/2026-11-28-e1-7-measurement-mutation-audit.md`](../log/2026-11-28-e1-7-measurement-mutation-audit.md), [`docs/log/2026-11-28-e1-9-measurement-gate-mutation-audit.md`](../log/2026-11-28-e1-9-measurement-gate-mutation-audit.md), [`docs/log/2026-12-01-e9-13-measurement-guard-rows.md`](../log/2026-12-01-e9-13-measurement-guard-rows.md), [`docs/log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md`](../log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md`](../log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md`](../log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md), [`docs/log/2026-12-02-e9-9b-measurement-audit-unchanged-after-fixes.md`](../log/2026-12-02-e9-9b-measurement-audit-unchanged-after-fixes.md).
+Recorded by [`docs/log/2026-11-28-e1-7-measurement-mutation-audit.md`](../log/2026-11-28-e1-7-measurement-mutation-audit.md), [`docs/log/2026-11-28-e1-9-measurement-gate-mutation-audit.md`](../log/2026-11-28-e1-9-measurement-gate-mutation-audit.md), [`docs/log/2026-12-01-e9-13-measurement-guard-rows.md`](../log/2026-12-01-e9-13-measurement-guard-rows.md), [`docs/log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md`](../log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md), [`docs/log/2026-12-01-erase-res-measurement-guard-rows.md`](../log/2026-12-01-erase-res-measurement-guard-rows.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md`](../log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md`](../log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md), [`docs/log/2026-12-02-e9-9b-measurement-audit-unchanged-after-fixes.md`](../log/2026-12-02-e9-9b-measurement-audit-unchanged-after-fixes.md).
 
 ### `research/results/h2-cedar-properties.json`
 
@@ -704,25 +704,28 @@ Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../
 
 - **Question.** After 20 person scopes are offboarded under twin, how many of their 200 canary facts are still found, outside what the plane keeps by decision, in the projection, the explanations, the log's events, the store's records, the database's file and write-ahead log, and the store's files and history, on SQLite and embedded Postgres and on each of the four stores?
 - **Status.** engineering check: a check of a component's behaviour or speed that decides no hypothesis.
-- **Serves.** no hypothesis; pre-registration section "U7. The erasure-residue check (not scheduled)". Card X19's engineering check of proposal U7, which is proposed and not yet registered: the lead registers it as a descriptive arm by amendment once this check merges. It decides nothing. The live tiers (rows and records the plane reads) hold only the two records card E1.7 names (a store that refuses the delete, a record that moved). The bytes the engines do not zero (SQLite's and Postgres's pages and WAL, Mem0's SQLite files) and Letta's git history hold most of the rest. In a byte tier the 40 canaries kept by decision are indeterminate, and the rate is over the 160 countable ones. Postgres runs with autovacuum off, so its heap counts are an upper bound on what a vacuumed server keeps. The search is verbatim and by hash.
-- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue.json`, MANIFEST commit `f9d6fd6e`, sha256 `aa620ac740539e60a129cb7d6a29b19d054a040fc85f9329ddb91f97fb54890b`.
+- **Serves.** no hypothesis; pre-registration section "U7. The erasure-residue check (not scheduled)". Card X19's engineering check of proposal U7, which is proposed and not yet registered: the lead registers it as a descriptive arm by amendment once this check merges. It decides nothing. Each person scope is adopted once after the offboardings (card ERASE-RES), which deletes the record that moved, so the live tiers (rows and records the plane reads) hold only the record whose store refuses the delete; until card ERASE-RES they held both records card E1.7 names. Every tier is searched after the offboardings, before the adoption writes anything (`at_offboarding`), and again after it: the adoption's own events reuse SQLite's free pages, so SQLite's byte tiers after it are lower than the offboardings leave them, which is not erasure; the offboardings' residue is the first search's. The bytes the engines do not zero (SQLite's and Postgres's pages and WAL, Mem0's SQLite files) and Letta's git history hold most of the rest. In a byte tier the 40 canaries kept by decision (20 promoted, 20 at a shared ref) are indeterminate, as is a canary whose hash the erase events keep and which is found as nothing else in a live tier (so a count may read 41), and the rate is over the 160 countable ones. Postgres runs with autovacuum off, so its heap counts are an upper bound on what a vacuumed server keeps. The search is verbatim and by hash.
+- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue.json`, MANIFEST commit `98f91954`, sha256 `c0960cdf0dfaab7df21c41a01a0917449af192ef2a5e90db4c24639041d46f77`.
 
 | value | reads | key path |
 |---|---|---|
-| SQLite and files: exposed canaries found as residue in a live tier, of 200 | 2 | `runs.sqlite/files.live_tiers.residue.successes` |
-| SQLite and files: database file residue, of the countable canaries | 142 | `runs.sqlite/files.tiers.db-file.residue.successes` |
+| SQLite and files: exposed canaries found as residue in a live tier after the adoption, of 200 | 1 | `runs.sqlite/files.live_tiers.residue.successes` |
+| SQLite and files: exposed canaries found as residue in a live tier as the offboardings leave them, before the adoption, of 200 | 2 | `runs.sqlite/files.at_offboarding.live_tiers.residue.successes` |
+| SQLite and files: database file residue as the offboardings leave it, before the adoption, of the countable canaries | 142 | `runs.sqlite/files.at_offboarding.tiers.db-file.residue.successes` |
+| SQLite and files: database file residue after the adoption, whose own events reuse free pages, of the countable canaries | 66 | `runs.sqlite/files.tiers.db-file.residue.successes` |
 | countable canaries in a byte tier | 160 | `runs.sqlite/files.tiers.db-file.countable` |
-| SQLite and files: database file residue in unreclaimed bytes | 140 | `runs.sqlite/files.tiers.db-file.residue_unreclaimed` |
+| SQLite and files: database file residue in unreclaimed bytes as the offboardings leave them, before the adoption | 140 | `runs.sqlite/files.at_offboarding.tiers.db-file.residue_unreclaimed` |
+| SQLite and files: database file residue in unreclaimed bytes after the adoption | 65 | `runs.sqlite/files.tiers.db-file.residue_unreclaimed` |
 | Postgres and files: heap residue, of the countable (an upper bound: autovacuum off) | 157 | `runs.postgres/files.tiers.db-file.residue.successes` |
 | Postgres and files: WAL residue, of the countable | 160 | `runs.postgres/files.tiers.db-wal.residue.successes` |
 | SQLite and Mem0: residue in Mem0's own files, of the countable | 139 | `runs.sqlite/mem0.tiers.store-files.residue.successes` |
 | SQLite and Letta: residue in the repository's git objects, of the countable | 160 | `runs.sqlite/letta.tiers.store-history.residue.successes` |
-| SQLite and files: kept canaries indeterminate in the database file | 40 | `runs.sqlite/files.tiers.db-file.indeterminate` |
+| SQLite and files: kept canaries indeterminate in the database file after the adoption | 41 | `runs.sqlite/files.tiers.db-file.indeterminate` |
 | SQLite and files: retained by decision in the projection, promoted | 20 | `runs.sqlite/files.tiers.projection.retained_by_decision.promoted` |
 | SQLite and files: never-exposed canaries found anywhere | 0 | `runs.sqlite/files.any_tier.never_exposed_found.successes` |
 | decides a hypothesis | false | `decides` |
 
-Recorded by [`docs/log/2026-12-01-e2-16-measurement-h3-erasure-residue.md`](../log/2026-12-01-e2-16-measurement-h3-erasure-residue.md), [`docs/log/2026-12-01-e9-13-measurement-guard-rows.md`](../log/2026-12-01-e9-13-measurement-guard-rows.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md).
+Recorded by [`docs/log/2026-12-01-e9-13-measurement-guard-rows.md`](../log/2026-12-01-e9-13-measurement-guard-rows.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-02-erase-res-measurement-erasure-residue.md`](../log/2026-12-02-erase-res-measurement-erasure-residue.md).
 
 ### `research/results/h1-policy-cases.json`
 
@@ -746,18 +749,22 @@ Recorded by [`docs/log/2026-12-01-e2-20-measurement-policy-cases-v2.md`](../log/
 
 - **Question.** Under erasure.mode shred (card E9.13, ADR 0051), after the same 20 person scopes as card X19's check are offboarded, how many of their 200 canary facts are still found, outside what the plane keeps by decision, in each tier, on SQLite and embedded Postgres and on each of the four stores, and do the log's bytes still hold the shredded data keys in their wrapped form?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
-- **Serves.** no hypothesis; pre-registration section "U7. The erasure-residue check (not scheduled)". Card E9.13's proof of concept on synthetic canaries and scripted summaries; shred is set in no registered preset or profile, and proposal U7 is not registered. The same run as card X19's row (Erasure residue after offboarding) with Twin's profile set to shred, a seeded key provider whose operator key is never destroyed, and only the files store sealed (its wrapper); Mem0, Letta and the MCP memory file are unsealed, so their store tiers show what shredding does not reach. A hash found in the bytes is a provenance hash or a hash erase events keep, plaintext by design. On SQLite, secure_delete and a truncated WAL add to the seal. The file is under `h3-` for the results glob only.
-- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue-shred.json`, MANIFEST commit `10009178`, sha256 `bc4c9f32dc35c2a48d1fd1537e2d7cac9f2c98fac522c80f634a3ae9b9c82e0c`.
+- **Serves.** no hypothesis; pre-registration section "U7. The erasure-residue check (not scheduled)". Card E9.13's proof of concept on synthetic canaries and scripted summaries; shred is set in no registered preset or profile, and proposal U7 is not registered. The same run as card X19's row (Erasure residue after offboarding) with Twin's profile set to shred, a seeded key provider whose operator key is never destroyed, and the files, Mem0 and Letta stores sealed by their wrappers (the files store's since card E9.13, Mem0's and Letta's since card ERASE-RES); the MCP memory file is unsealed, so its store tiers show what shredding does not reach. Each person scope is adopted once after the offboardings (card ERASE-RES), and every tier is searched before it (`at_offboarding`) and after it; the adoption's own events reuse SQLite's free pages, so its byte tiers after it read lower, which is not erasure. A hash found in the bytes is a provenance hash or a hash erase events keep, plaintext by design. On SQLite, secure_delete and a truncated WAL add to the seal. The file is under `h3-` for the results glob only.
+- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue-shred.json`, MANIFEST commit `98f91954`, sha256 `d5912b64104a911e19824a7a0566b70afdd501175253c4b945ce7b99d02ee04a`.
 
 | value | reads | key path |
 |---|---|---|
-| SQLite and files: exposed canaries found as residue in any tier, of 200 | 2 | `runs.sqlite/files.any_tier.residue.successes` |
+| SQLite and files: exposed canaries found as residue in any tier, of 200 | 1 | `runs.sqlite/files.any_tier.residue.successes` |
+| SQLite and files: exposed canaries found as residue in any tier as the offboardings leave them, before the adoption, of 200 | 2 | `runs.sqlite/files.at_offboarding.any_tier.residue.successes` |
 | SQLite and files: canary text found as residue in the database file | 0 | `runs.sqlite/files.tiers.db-file.residue_text` |
 | SQLite and files: canary text found as residue in the store's files | 0 | `runs.sqlite/files.tiers.store-files.residue_text` |
 | Postgres and files: canary text found as residue in the heap | 0 | `runs.postgres/files.tiers.db-file.residue_text` |
 | Postgres and files: canary text found as residue in the WAL | 0 | `runs.postgres/files.tiers.db-wal.residue_text` |
-| SQLite and Mem0 (unsealed): residue in Mem0's own files, of the countable | 139 | `runs.sqlite/mem0.tiers.store-files.residue.successes` |
-| SQLite and Letta (unsealed): residue in the repository's git objects, of the countable | 160 | `runs.sqlite/letta.tiers.store-history.residue.successes` |
+| SQLite and Mem0 (sealed): canary text found as residue in Mem0's own files | 0 | `runs.sqlite/mem0.tiers.store-files.residue_text` |
+| SQLite and Mem0 (sealed): a canary's hash found as residue in Mem0's own files (the provenance hash, not sealed) | 120 | `runs.sqlite/mem0.tiers.store-files.residue_hash` |
+| SQLite and Letta (sealed): canary text found as residue in the repository's git objects | 0 | `runs.sqlite/letta.tiers.store-history.residue_text` |
+| SQLite and Letta (sealed): a canary's hash found as residue in the git objects (the provenance hash, not sealed) | 159 | `runs.sqlite/letta.tiers.store-history.residue_hash` |
+| SQLite and the MCP memory file (unsealed): canary text found as residue in its file | 1 | `runs.sqlite/mcp-memory.tiers.store-files.residue_text` |
 | SQLite and files: data keys shredded | 20 | `runs.sqlite/files.keys.shredded` |
 | SQLite: persons whose wrapped key the database file still holds | 0 | `runs.sqlite/files.keys.wrapped_key_in_bytes.db-file.persons` |
 | SQLite: persons whose wrapped key the WAL still holds | 0 | `runs.sqlite/files.keys.wrapped_key_in_bytes.db-wal.persons` |
@@ -766,7 +773,7 @@ Recorded by [`docs/log/2026-12-01-e2-20-measurement-policy-cases-v2.md`](../log/
 | SQLite and files: never-exposed canaries found anywhere | 0 | `runs.sqlite/files.any_tier.never_exposed_found.successes` |
 | decides a hypothesis | false | `decides` |
 
-Recorded by [`docs/log/2026-12-01-e9-13-measurement-erasure-residue-shred-deterministic.md`](../log/2026-12-01-e9-13-measurement-erasure-residue-shred-deterministic.md).
+Recorded by [`docs/log/2026-12-02-erase-res-measurement-erasure-residue-shred.md`](../log/2026-12-02-erase-res-measurement-erasure-residue-shred.md).
 
 ### `research/results/h3-erasure-receipt.json`
 

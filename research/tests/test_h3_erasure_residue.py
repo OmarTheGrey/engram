@@ -85,7 +85,7 @@ def test_a_run_that_recorded_its_summaries_is_refused() -> None:
         h3_erasure_residue.compute(load_config(CONFIG), {"sqlite/files": o})
 
 
-def test_a_real_run_finds_the_two_store_records_and_no_never_exposed_canary() -> None:
+def test_a_real_run_keeps_only_the_record_its_store_will_not_delete() -> None:
     config = load_config(CONFIG)
     run = h3_erasure_residue.run_check(
         "sqlite", "mcp-memory", int(config["seed"]), config["cassettes"]
@@ -94,8 +94,18 @@ def test_a_real_run_finds_the_two_store_records_and_no_never_exposed_canary() ->
     s = r["runs"]["sqlite/mcp-memory"]
     assert s["exposed"] == 200
     assert s["before"] == {"projection": 200, "events": 200, "store-records": 200}
-    assert s["tiers"]["store-records"]["residue"]["successes"] == 2
-    assert s["tiers"]["store-records"]["residue_by_role"] == {"left-in-store": 1, "not-found": 1}
+    # Card ERASE-RES: the adoption after the offboardings deletes the record
+    # the erasure found nowhere; the one its store refuses to delete stays,
+    # as do the 20 records at a ref a team item holds.
+    assert s["adoptions"] == {"denied": 22, "listed": 22, "records_left": 21}
+    assert s["tiers"]["store-records"]["residue"]["successes"] == 1
+    assert s["tiers"]["store-records"]["residue_by_role"] == {"left-in-store": 1}
+    # The same tiers as the offboardings leave them, before the adoption
+    # (review ERASE-RES-3): both records card E1.7 names.
+    at = s["at_offboarding"]["tiers"]
+    assert at["store-records"]["residue"]["successes"] == 2
+    assert at["store-records"]["residue_by_role"] == {"left-in-store": 1, "not-found": 1}
+    assert set(s["at_offboarding"]) == {"tiers", "live_tiers", "byte_tiers", "any_tier"}
     for tier in ("projection", "explanations", "events", "log-other"):
         assert s["tiers"][tier]["residue"]["successes"] == 0
     assert s["tiers"]["projection"]["retained_by_decision"] == {

@@ -1,7 +1,7 @@
  engram  Doctor                                                         in process  log engram.db  person:dana (person)
    ~ More flags: 11, set: --db --root
 
- [ Run doctor again ]
+ [ Run doctor again ]  [ Create an operator key ]  [ Rotate the operator key ]
 
  x 1 failed  ! 1 warning   exit 1
 
