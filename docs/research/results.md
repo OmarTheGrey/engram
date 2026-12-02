@@ -552,7 +552,7 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-perf-budget.md`](../log/2026-11
 | a model's operations through the HTTP API agreeing with MCP | 5 | `parity.http (model).same` |
 | the suite passed | true | `suite_passed` |
 
-Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../log/2026-11-28-e8-16-measurement-leak-count-revised.md), [`docs/log/2026-12-01-e2-20-measurement-leakage-row.md`](../log/2026-12-01-e2-20-measurement-leakage-row.md), [`docs/log/2026-12-01-e9-14-measurement-guard-rows.md`](../log/2026-12-01-e9-14-measurement-guard-rows.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md`](../log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md).
+Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../log/2026-11-28-e8-16-measurement-leak-count-revised.md), [`docs/log/2026-12-01-e2-20-measurement-leakage-row.md`](../log/2026-12-01-e2-20-measurement-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md`](../log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md), [`docs/log/2026-12-02-e9-14-measurement-guard-rows.md`](../log/2026-12-02-e9-14-measurement-guard-rows.md).
 
 ### `research/results/h1-quint-trace-replay.json`
 
@@ -680,7 +680,7 @@ Recorded by [`docs/log/2026-11-28-d5-measurement-procedure-scan-limits.md`](../l
 | events counted in the window | 5 | `statement.events_counted` |
 | envelope bytes | 3,351 | `envelope.bytes` |
 
-Recorded by [`docs/log/2026-11-28-e9-15-measurement-audit-report-chain-v2.md`](../log/2026-11-28-e9-15-measurement-audit-report-chain-v2.md), [`docs/log/2026-12-01-e9-14-measurement-guard-rows.md`](../log/2026-12-01-e9-14-measurement-guard-rows.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md).
+Recorded by [`docs/log/2026-11-28-e9-15-measurement-audit-report-chain-v2.md`](../log/2026-11-28-e9-15-measurement-audit-report-chain-v2.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-02-e9-14-measurement-guard-rows.md`](../log/2026-12-02-e9-14-measurement-guard-rows.md).
 
 ### `research/results/h1-consent-gate.json`
 
@@ -770,19 +770,19 @@ Recorded by [`docs/log/2026-12-01-e9-13-measurement-erasure-residue-shred-determ
 
 ### `research/results/h3-erasure-receipt.json`
 
-- **Question.** Does a signed, content-free receipt of an offboarding verify valid against the log and the store as issued and after a later write, answer unchecked, never valid, where the verifier cannot prove the erasure (no trusted key, the store not given, a store's own history, the log's pages not read under shred), and answer invalid, at the check that should catch it, under every tampering of the receipt, the log or the store?
+- **Question.** Does a signed, content-free receipt of an offboarding verify valid against the log, the log's own bytes and the store it binds as issued and after a later write, answer unchecked, never valid, where the verifier cannot prove the erasure (no trusted key, the store not given, an empty store or a root that does not exist, a store's own history, a record left or not found, an item kept back, a log not reclaimed under redaction, the log's pages not read), and answer invalid, at the check that should catch it, under every tampering of the receipt, the log or the store and for another store?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
-- **Serves.** no hypothesis; no pre-registration section. Card E9.14's core suite on chained fixture logs over a fake store, SQLite, a fixed key; under shred a seeded key provider. The file is under `h3-` for the results glob only, beside the erasure-residue rows. The envelope's sha256 is fixed by the log, the clock and the key.
-- **Made by.** `research/scripts/erasure_receipt.py` from `research/configs/erasure-receipt.json`, MANIFEST commit `e49be54b`, sha256 `6b64a48167242ac83acb4e0e18f7df168459aa2754cedf2cc7628d6a51a7cd09`.
+- **Serves.** no hypothesis; no pre-registration section. Card E9.14's core suite on chained SQLite fixture logs over a fake store, a fixed key, each log reclaimed (secure_delete, VACUUM, a truncating checkpoint) after its change unless the case says not; under shred a seeded key provider. Reworked by the card's review fix pass (2026-12-02): the store is bound by its identity, and under redaction the log's bytes are checked, so valid is reached only on a reclaimed SQLite file. The file is under `h3-` for the results glob only, beside the erasure-residue rows. The envelope's sha256 is fixed by the log, the clock and the key.
+- **Made by.** `research/scripts/erasure_receipt.py` from `research/configs/erasure-receipt.json`, MANIFEST commit `9ac86cc6`, sha256 `8fb9bb3cc3fd8c0736a07bedfe50aab030ebabfb1558dc9df0900c4cdd82658e`.
 
 | value | reads | key path |
 |---|---|---|
-| cases | 19 | `totals.cases` |
-| cases with the expected verdict and checks | 19 | `totals.matched` |
-| tamperings detected (invalid) | 12 | `totals.tampering_detected` |
-| unprovable cases answered unchecked | 4 | `totals.unprovable_unchecked` |
+| cases | 30 | `totals.cases` |
+| cases with the expected verdict and checks | 30 | `totals.matched` |
+| tamperings detected (invalid) | 15 | `totals.tampering_detected` |
+| unprovable cases answered unchecked | 12 | `totals.unprovable_unchecked` |
 | cases answered valid | 3 | `totals.valid` |
 | items erased in the fixture | 3 | `receipt.results.items_erased` |
-| envelope bytes | 4,203 | `envelope.bytes` |
+| envelope bytes | 4,995 | `envelope.bytes` |
 
-Recorded by [`docs/log/2026-12-01-e9-14-measurement-erasure-receipt.md`](../log/2026-12-01-e9-14-measurement-erasure-receipt.md).
+Recorded by [`docs/log/2026-12-02-e9-14-measurement-erasure-receipt.md`](../log/2026-12-02-e9-14-measurement-erasure-receipt.md).

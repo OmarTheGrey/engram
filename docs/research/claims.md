@@ -326,15 +326,15 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Claimed in.** `docs/research/results.md`.
 - **Limits.** A pilot is far below these sizes, so it is never read as this test.
 
-### `erasure-receipt`: A signed, content-free receipt of an offboarding verifies valid against the log and the store, answers unchecked where the erasure cannot be proved, and answers invalid on each tampering of the receipt, the log or the store.
+### `erasure-receipt`: A signed, content-free receipt of an offboarding verifies valid against the log, the log's own bytes and the store it binds, answers unchecked where the erasure cannot be proved, and answers invalid on each tampering of the receipt, the log or the store and on another store.
 
 - **Tier.** measured model-free
 - **About.** the system; no hypothesis.
-- **Say it as.** Measured on chained fixture logs over a fake store with no model: the verdict of each case, the check it fails at and the checks it leaves unchecked.
+- **Say it as.** Measured on chained fixture logs (SQLite files) over a fake store with no model: the verdict of each case, the check it fails at and the checks it leaves unchecked; valid only after the log is reclaimed, and never on a Postgres log.
 - **Evidence.**
   - `research/results/h3-erasure-receipt.json` (MANIFEST row, status proof of concept; measured model-free).
 - **Claimed in.** `docs/research/results.md`, `docs/decisions/0051-crypto-shredded-erasure.md`.
-- **Limits.** The tamperings and the unprovable cases the fixture plants; a fake store; what no check reaches (backups, free pages under redaction, a store's own files) is listed by the receipt, not checked; whether an erasure satisfies GDPR Article 17 is not answered.
+- **Limits.** The tamperings and the unprovable cases the fixture plants; a fake store, bound by an identity the test gives; the slack check reads SQLite's file format and is a check of the log's bytes, not of every copy (backups, a store's own files and copies outside the plane are listed by the receipt, not checked); whether an erasure satisfies GDPR Article 17 is not answered.
 
 ### `policy-as-code`: The starter suites of the three presets and the two profiles pass under the policies they document, the case runner decides a write as Plane.checkWrite does, and engram policy diff flags each generated candidate the plane's deciders decide more openly than its ceiling.
 
