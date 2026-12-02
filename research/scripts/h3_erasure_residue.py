@@ -35,9 +35,11 @@ none), and the data key of each person shredded at offboarding (ADR 0051).
 Each run's summary then also gives the keys shredded and, per byte tier of
 the log, the persons whose wrapped data key (as it stood before the
 offboarding) the bytes still hold, which opens with the operator key until
-the operator rotates it. A config without "erasure" gives card X19's result,
-byte for byte. Each run's summary also gives the adoption's counts
-(records listed, refused, and still in the store after it).
+the operator rotates it. A config without "erasure" gives
+the redaction row (research/configs/h3-erasure-residue.json). Each run's summary also
+gives the adoption's counts (records listed, refused, and still in the store
+after it), and every tier as found after the offboardings and before that
+adoption (`at_offboarding`), beside the same after it.
 """
 
 from __future__ import annotations
@@ -106,11 +108,13 @@ def keys_summary(keys: Mapping[str, Any]) -> dict[str, Any]:
     }
 
 
-def summarise(run: Mapping[str, Any], confidence: float) -> dict[str, Any]:
-    """One backend and store: per tier, the residue rate, what is retained and the floor."""
-    exposed = [r for r in run["canaries"] if r["role"] != "never"]
-    never = [r for r in run["canaries"] if r["role"] == "never"]
-    available = {t: True for t in LIVE_TIERS} | dict(run["byte_tiers"])
+def _view(
+    exposed: Sequence[Mapping[str, Any]],
+    never: Sequence[Mapping[str, Any]],
+    available: Mapping[str, bool],
+    confidence: float,
+) -> dict[str, Any]:
+    """Per tier, and across the live, byte and all tiers, from rows' `text` and `hash`."""
     # A canary kept by decision (promoted, or at a shared ref) is not countable
     # in a byte tier: its bytes there are indeterminate.
     countable = [r for r in exposed if all(outcome(r, t) not in KEPT for t in LIVE_TIERS)]
@@ -169,16 +173,50 @@ def summarise(run: Mapping[str, Any], confidence: float) -> dict[str, Any]:
 
     present = [t for t in TIERS if available[t]]
     return {
+        "tiers": tiers,
+        "live_tiers": anywhere(LIVE_TIERS),
+        "byte_tiers": anywhere([t for t in BYTE_TIERS if available[t]]),
+        "any_tier": anywhere(present),
+    }
+
+
+def summarise(run: Mapping[str, Any], confidence: float) -> dict[str, Any]:
+    """One backend and store: per tier, the residue rate, what is retained and the floor.
+
+    The tiers are as found after each person scope's adoption (card ERASE-RES);
+    `at_offboarding`, when the run has it, gives the same as found after the
+    offboardings and before that adoption, so the adoption's effect (its purge,
+    and the free pages its own writes reuse) reads apart from the offboarding's.
+    """
+    exposed = [r for r in run["canaries"] if r["role"] != "never"]
+    never = [r for r in run["canaries"] if r["role"] == "never"]
+    available = {t: True for t in LIVE_TIERS} | dict(run["byte_tiers"])
+    after = _view(exposed, never, available, confidence)
+    at_offboarding = (
+        _view(
+            [
+                {**r, "text": r["offboarded"]["text"], "hash": r["offboarded"]["hash"]}
+                for r in exposed
+            ],
+            [
+                {**r, "text": r["offboarded"]["text"], "hash": r["offboarded"]["hash"]}
+                for r in never
+            ],
+            available,
+            confidence,
+        )
+        if exposed and "offboarded" in exposed[0]
+        else None
+    )
+    return {
         "exposed": len(exposed),
         "never_exposed": len(never),
         "before": {
             t: sum(1 for r in exposed if t in r["before"])
             for t in ("projection", "events", "store-records")
         },
-        "tiers": tiers,
-        "live_tiers": anywhere(LIVE_TIERS),
-        "byte_tiers": anywhere([t for t in BYTE_TIERS if available[t]]),
-        "any_tier": anywhere(present),
+        **after,
+        **({"at_offboarding": at_offboarding} if at_offboarding is not None else {}),
         "deletion_reports": dict(sorted(run["reports"].items())),
         "searched": dict(sorted(run["searched"].items())),
         "summary_calls": dict(sorted(run["summary_calls"].items())),

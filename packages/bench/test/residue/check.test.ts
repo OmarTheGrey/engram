@@ -99,6 +99,21 @@ describe.each(["mcp-memory", "files"] as const)("the check on SQLite and %s", (s
       expect(c.hash.events).toBe("erased-content-hash");
   }, 120_000);
 
+  test("as the offboardings leave them, before the adoption, the store holds both records card E1.7 names (review ERASE-RES-3)", async () => {
+    const o = await run(store);
+    for (const c of o.canaries) expect(c.offboarded, `${c.person}/${c.slot}`).toBeDefined();
+    const residueAt = (c: CanaryRow, tier: keyof CanaryRow["text"]) =>
+      c.offboarded?.text[tier] === "residue" || c.offboarded?.hash[tier] === "residue";
+    const stored = exposed(o).filter((c) => residueAt(c, "store-records"));
+    expect(stored.map((c) => [c.person, c.slot, c.role])).toEqual([
+      [1, 5, "left-in-store"],
+      [2, 5, "not-found"],
+    ]);
+    for (const c of exposed(o))
+      for (const tier of ["projection", "explanations", "events", "log-other"] as const)
+        expect(residueAt(c, tier), `${c.person}/${c.slot} in ${tier}`).toBe(false);
+  }, 120_000);
+
   test("counts the promoted and the shared-ref facts as retained by decision, never as residue, and finds no never-exposed canary", async () => {
     const o = await run(store);
     for (const c of exposed(o).filter((c) => c.slot === 3)) {

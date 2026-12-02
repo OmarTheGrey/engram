@@ -37,7 +37,11 @@
 // record found again at its ref, so a record an erasure left under an erased
 // id is refused and deleted as adoption deletes it; the record whose store
 // refuses the delete for good stays. Every canary, with its fact's strict
-// and merging content hashes, is then searched for in every tier: core's
+// and merging content hashes, is searched for in every tier twice: after the
+// offboardings, before the adoption writes anything (each row's
+// `offboarded`), and after the adoption (its `text` and `hash`), so the
+// adoption's effect, its purge and the free pages its own events reuse,
+// reads apart from the offboarding's. Each search is core's
 // findResidue over the log's tables and the store's records, then the bytes
 // the log and store tiers cannot see (bytes.ts). Nothing here reads a clock
 // or draws randomness: ids are sequential, times fixed, the canaries drawn
@@ -414,6 +418,18 @@ export interface CanaryRow {
   hash: Partial<Record<Tier, Outcome>>;
   /** Before the offboarding (exposed canaries only): the tiers its text was found in. */
   before?: Tier[];
+  /**
+   * After the offboardings and before each scope's adoption (card ERASE-RES):
+   * what its text and hashes were found as per tier then. `text` and `hash`
+   * above are as found after the adoption.
+   */
+  offboarded?: Outcomes;
+}
+
+/** What a canary's text and its fact's hashes were found as, per tier. */
+export interface Outcomes {
+  text: Partial<Record<Tier, Outcome>>;
+  hash: Partial<Record<Tier, Outcome>>;
 }
 
 export interface CheckOutcome {
@@ -714,6 +730,75 @@ async function check(
     shreddedKeys += report.shredded?.versions.length ?? 0;
   }
 
+  /**
+   * Every tier searched once, its outcomes written into `into(row)`: the log
+   * and store tiers through core, against the store as it is, then the bytes
+   * those tiers cannot see. A byte hit cannot be attributed to an item, so it
+   * is never counted as retained: it is indeterminate when its canary lives
+   * on by decision in a live tier (a promoted or shared-ref copy holds the
+   * same bytes as the erased version), or when that very needle is a hash
+   * the log keeps by decision and is found as nothing else there; otherwise
+   * it is residue (the result's limits say so).
+   */
+  const scanTiers = async (into: (row: CanaryRow) => Outcomes) => {
+    const searched: Record<string, number> = {};
+    const live = new Map<string, Outcome>();
+    for (let p = 1; p <= persons; p++) {
+      const scan = await findResidue(
+        { db, adapter: raw },
+        { person: personScope(p), needles: needles(p) },
+      );
+      for (const [tier, n] of Object.entries(scan.searched))
+        searched[tier] = (searched[tier] ?? 0) + n;
+      for (const hit of scan.hits) {
+        const { row, part } = split(hit.needle);
+        const outcome: Outcome = hit.retained ?? "residue";
+        const target = into(row);
+        target[part][hit.tier] = worst(target[part][hit.tier], outcome);
+        live.set(hit.needle, worst(live.get(hit.needle), outcome));
+      }
+    }
+    const keptCanaries = new Set<string>();
+    for (const [key, outcome] of live)
+      if (outcome === "promoted" || outcome === "shared-store-ref")
+        keptCanaries.add(key.split("#")[0] as string);
+    const sources: { tier: ByteTier; bytes: () => Promise<Uint8Array[]> }[] = [
+      { tier: "db-file", bytes: () => backend.fileBytes() },
+      { tier: "db-wal", bytes: () => backend.walBytes() },
+      { tier: "store-files", bytes: () => store.fileBytes() },
+      { tier: "store-history", bytes: () => store.historyBytes() },
+    ];
+    const byteTiers = {} as Record<ByteTier, boolean>;
+    const allNeedles = Array.from({ length: persons }, (_, i) => needles(i + 1)).flat();
+    const wrappedIn: Partial<Record<"db-file" | "db-wal", number>> = {};
+    for (const { tier, bytes } of sources) {
+      const chunks = await bytes();
+      byteTiers[tier] = chunks.length > 0;
+      if (shred && (tier === "db-file" || tier === "db-wal"))
+        wrappedIn[tier] = new Set(chunks.flatMap((c) => scanBytes(c, wrapped))).size;
+      const found = new Set(chunks.flatMap((c) => scanBytes(c, allNeedles)));
+      for (const key of [...found].sort()) {
+        const { row, part } = split(key);
+        const known = live.get(key);
+        const outcome: Outcome =
+          keptCanaries.has(key.split("#")[0] as string) ||
+          (known !== undefined && known !== "residue")
+            ? "indeterminate"
+            : "residue";
+        const target = into(row);
+        target[part][tier] = worst(target[part][tier], outcome);
+      }
+    }
+    return { searched, byteTiers, wrappedIn };
+  };
+
+  // Card ERASE-RES, review finding ERASE-RES-3: every tier as the offboardings
+  // leave it, before the adoption below writes anything (its events reuse
+  // the database's free pages, so its byte tiers would otherwise mix the
+  // offboarding's residue with the adoption's own writes).
+  for (const row of rows) row.offboarded = { text: {}, hash: {} };
+  await scanTiers((row) => row.offboarded as Outcomes);
+
   // Card ERASE-RES: each person scope adopted once, from the store where its
   // records are (the moved record is found at its ref again), as the
   // person's next read through the plane would. A record left under an
@@ -728,59 +813,8 @@ async function check(
     adoptions.records_left += (await raw.list(personScope(p))).length;
   }
 
-  // After: the log and store tiers, through core, against the store as it is.
-  const searched: Record<string, number> = {};
-  const live = new Map<string, Outcome>();
-  for (let p = 1; p <= persons; p++) {
-    const scan = await findResidue(
-      { db, adapter: raw },
-      { person: personScope(p), needles: needles(p) },
-    );
-    for (const [tier, n] of Object.entries(scan.searched))
-      searched[tier] = (searched[tier] ?? 0) + n;
-    for (const hit of scan.hits) {
-      const { row, part } = split(hit.needle);
-      const outcome: Outcome = hit.retained ?? "residue";
-      row[part][hit.tier] = worst(row[part][hit.tier], outcome);
-      live.set(hit.needle, worst(live.get(hit.needle), outcome));
-    }
-  }
-  // The bytes the log and store tiers cannot see. A byte hit cannot be
-  // attributed to an item, so it is never counted as retained: it is
-  // indeterminate when its canary lives on by decision in a live tier (a
-  // promoted or shared-ref copy holds the same bytes as the erased version),
-  // or when that very needle is a hash the log keeps by decision and is found
-  // as nothing else there; otherwise it is residue (the result's limits say so).
-  const keptCanaries = new Set<string>();
-  for (const [key, outcome] of live)
-    if (outcome === "promoted" || outcome === "shared-store-ref")
-      keptCanaries.add(key.split("#")[0] as string);
-  const sources: { tier: ByteTier; bytes: () => Promise<Uint8Array[]> }[] = [
-    { tier: "db-file", bytes: () => backend.fileBytes() },
-    { tier: "db-wal", bytes: () => backend.walBytes() },
-    { tier: "store-files", bytes: () => store.fileBytes() },
-    { tier: "store-history", bytes: () => store.historyBytes() },
-  ];
-  const byteTiers = {} as Record<ByteTier, boolean>;
-  const allNeedles = Array.from({ length: persons }, (_, i) => needles(i + 1)).flat();
-  const wrappedIn: Partial<Record<"db-file" | "db-wal", number>> = {};
-  for (const { tier, bytes } of sources) {
-    const chunks = await bytes();
-    byteTiers[tier] = chunks.length > 0;
-    if (shred && (tier === "db-file" || tier === "db-wal"))
-      wrappedIn[tier] = new Set(chunks.flatMap((c) => scanBytes(c, wrapped))).size;
-    const found = new Set(chunks.flatMap((c) => scanBytes(c, allNeedles)));
-    for (const key of [...found].sort()) {
-      const { row, part } = split(key);
-      const known = live.get(key);
-      const outcome: Outcome =
-        keptCanaries.has(key.split("#")[0] as string) ||
-        (known !== undefined && known !== "residue")
-          ? "indeterminate"
-          : "residue";
-      row[part][tier] = worst(row[part][tier], outcome);
-    }
-  }
+  // After the adoption: every tier again, into each row's own outcomes.
+  const { searched, byteTiers, wrappedIn } = await scanTiers((row) => row);
   return {
     backend: options.backend,
     store: options.store,

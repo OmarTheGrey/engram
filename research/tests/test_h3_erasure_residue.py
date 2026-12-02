@@ -100,6 +100,12 @@ def test_a_real_run_keeps_only_the_record_its_store_will_not_delete() -> None:
     assert s["adoptions"] == {"denied": 22, "listed": 22, "records_left": 21}
     assert s["tiers"]["store-records"]["residue"]["successes"] == 1
     assert s["tiers"]["store-records"]["residue_by_role"] == {"left-in-store": 1}
+    # The same tiers as the offboardings leave them, before the adoption
+    # (review ERASE-RES-3): both records card E1.7 names.
+    at = s["at_offboarding"]["tiers"]
+    assert at["store-records"]["residue"]["successes"] == 2
+    assert at["store-records"]["residue_by_role"] == {"left-in-store": 1, "not-found": 1}
+    assert set(s["at_offboarding"]) == {"tiers", "live_tiers", "byte_tiers", "any_tier"}
     for tier in ("projection", "explanations", "events", "log-other"):
         assert s["tiers"][tier]["residue"]["successes"] == 0
     assert s["tiers"]["projection"]["retained_by_decision"] == {
