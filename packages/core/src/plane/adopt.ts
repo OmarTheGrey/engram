@@ -279,13 +279,36 @@ export async function adoptStoreItems(
     previous: MemoryEvent | null | undefined,
     since: number,
   ): Promise<boolean> => {
+    const ref = item.store_ref as NonNullable<MemoryItem["store_ref"]>;
+    // Card ERASE-RES (review finding ERASE-RES-1): the record as the store
+    // holds it now, read just before the delete. It is deleted only while it
+    // is still the bytes the refusal judged and still owed (erasedRefusal,
+    // purge): an edit the person made since the listing, or the plane
+    // holding the id or the ref again, leaves it to the next adoption, which
+    // adopts an edited record. A record already gone is deleted as before
+    // (a no-op), so a retry still records its outcome.
+    let fresh: MemoryItem | undefined;
+    try {
+      fresh = await adapter.read(ref);
+    } catch {
+      return false;
+    }
+    const owed = (record: MemoryItem) =>
+      adoptionNotes(record, adapter.derivedFields?.(record) ?? [], deps.digest).record === note &&
+      erasedRefusal(deps, record, scopeErased)?.purge === true;
+    let checked = -1;
     const changed = await inWriteQueue(db, () =>
-      db.transaction(() => stale(item.id, item.scope, since)),
+      db.transaction(() => {
+        checked = logHead(db);
+        return stale(item.id, item.scope, since) || (fresh !== undefined && !owed(fresh));
+      }),
     );
     if (changed) return false;
     let outcome: { reason: string; policy_id: string } | null = null;
+    let deleted = false;
     try {
-      await adapter.delete(item.store_ref as NonNullable<MemoryItem["store_ref"]>);
+      await adapter.delete(ref);
+      deleted = true;
       if (previous?.policy_id === STORE_FAILURE_ID)
         outcome = {
           reason: `${prefix}the record refused under ${policy} was deleted from the store on a later try${note}`,
@@ -299,6 +322,49 @@ export async function adoptStoreItems(
           : `${prefix}the record refused under ${policy} could not be deleted from the store (${err}); later adoptions try again${note}`,
         policy_id: STORE_FAILURE_ID,
       };
+    }
+    // A store deletes nothing conditionally: another handle may have adopted
+    // a record at this ref between the check and the delete. If the log now
+    // holds a change to the item since the check, the projected version is
+    // written back, as a stale writer's settle puts the plane's item back
+    // (plane/commit.ts), and the purge counts as left to the next adoption.
+    if (deleted) {
+      const back = await inWriteQueue(db, () =>
+        db.transaction(() => {
+          if (!touchedSince(db, item.id, checked)) return undefined;
+          const held = itemById(db, item.id);
+          return held &&
+            held.status !== "retired" &&
+            held.store_ref?.adapter === ref.adapter &&
+            held.store_ref.key === ref.key
+            ? held
+            : undefined;
+        }),
+      );
+      if (back) {
+        try {
+          await adapter.write(back);
+        } catch (e) {
+          const err = e instanceof Error ? e.message : String(e);
+          const putBack = back;
+          await inWriteQueue(db, () =>
+            appendEvent(db, {
+              id: newId(),
+              ts: at,
+              op: "write",
+              item_id: putBack.id,
+              actor: adopter.id,
+              scope_from: null,
+              scope_to: putBack.scope,
+              decision: "deny",
+              reason: `${prefix}the purge of the record refused under ${policy} met a version another handle adopted meanwhile, and writing that version back failed (${err}); the store no longer holds it`,
+              policy_id: STORE_FAILURE_ID,
+              schema_version: 1,
+            }),
+          );
+        }
+        return false;
+      }
     }
     if (!outcome || outcome.reason === previous?.reason) return true;
     const recorded = outcome;
