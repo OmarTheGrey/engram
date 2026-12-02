@@ -1564,7 +1564,15 @@
         },
         {
           "label": "SQLite and files: database file residue as the offboardings leave it, before the adoption, of the countable canaries",
-          "path": ["runs", "sqlite/files", "at_offboarding", "tiers", "db-file", "residue", "successes"]
+          "path": [
+            "runs",
+            "sqlite/files",
+            "at_offboarding",
+            "tiers",
+            "db-file",
+            "residue",
+            "successes"
+          ]
         },
         {
           "label": "SQLite and files: database file residue after the adoption, whose own events reuse free pages, of the countable canaries",
