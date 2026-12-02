@@ -378,12 +378,15 @@ describe("card TUI-W: every command is reachable without typing its name", () =>
   });
 
   for (const [name, path] of Object.entries(PATHS))
-    it.skipIf(PENDING.has(name) && command(name) === undefined)(`reaches ${name} from ${path.from}`, async () => {
-      const h = name.startsWith("review ") ? await queued() : await usable();
-      const seen = watch(h, name);
-      await path.drive(h, seen);
-      expect(reached(h, seen, name), JSON.stringify({ seen, top: topSpec(h) })).toBe(true);
-      await h.press(ESC);
-      await h.quit();
-    });
+    it.skipIf(PENDING.has(name) && command(name) === undefined)(
+      `reaches ${name} from ${path.from}`,
+      async () => {
+        const h = name.startsWith("review ") ? await queued() : await usable();
+        const seen = watch(h, name);
+        await path.drive(h, seen);
+        expect(reached(h, seen, name), JSON.stringify({ seen, top: topSpec(h) })).toBe(true);
+        await h.press(ESC);
+        await h.quit();
+      },
+    );
 });
