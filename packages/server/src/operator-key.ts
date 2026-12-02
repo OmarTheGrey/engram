@@ -27,7 +27,17 @@
 // recorded under another operator key (one rotated away, or another
 // operator's) is refused with both ids, never tried.
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  fsyncSync,
+  mkdirSync,
+  openSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeSync,
+} from "node:fs";
 import { dirname, isAbsolute, relative, resolve, sep } from "node:path";
 import type { KeyProvider } from "@engram/core";
 
@@ -152,15 +162,25 @@ function checkPlace(path: string, place: KeyPlace): void {
     );
 }
 
+/** How a new key file is flushed to disk: node:fs's fsyncSync; a test injects its own. */
+export interface KeySync {
+  fsync(fd: number): void;
+}
+const FS_SYNC: KeySync = { fsync: fsyncSync };
+
 /**
  * Makes a new operator key at `path` (a file that must not exist yet,
- * readable by its owner alone on POSIX) and returns its id. The key is
- * drawn from node:crypto, never printed.
+ * readable by its owner alone on POSIX) and returns its id once the file,
+ * and on POSIX its folder's entry, are synced to disk (review finding
+ * OKP-2): a rotation commits under the key only after it, so a crash cannot
+ * leave the log under a key that is on no disk. A write or sync that fails
+ * removes the file. The key is drawn from node:crypto, never printed.
  */
 export function createOperatorKeyFile(
   path: string,
   place: KeyPlace = {},
   random: (n: number) => Uint8Array = (n) => new Uint8Array(randomBytes(n)),
+  sync: KeySync = FS_SYNC,
 ): { id: string; path: string } {
   checkPlace(path, place);
   if (existsSync(path))
@@ -175,10 +195,35 @@ export function createOperatorKeyFile(
     note: "the Engram operator key: it opens every sealed person scope of the logs it wraps; keep it outside the log, its backups and any repository; losing it loses that content",
   };
   mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  let fd: number;
   try {
-    writeFileSync(path, `${JSON.stringify(body, null, 2)}\n`, { flag: "wx", mode: 0o600 });
+    fd = openSync(path, "wx", 0o600);
   } catch (e) {
     throw new OperatorKeyFileError(`${path} could not be written: ${(e as Error).message}`);
+  }
+  try {
+    try {
+      const bytes = Buffer.from(`${JSON.stringify(body, null, 2)}\n`, "utf8");
+      for (let at = 0; at < bytes.length; ) at += writeSync(fd, bytes, at, bytes.length - at);
+      sync.fsync(fd);
+    } finally {
+      closeSync(fd);
+    }
+    // The folder's entry, so the file is found after a crash (POSIX; Windows
+    // opens no folder for syncing, and NTFS journals the entry).
+    if (process.platform !== "win32") {
+      const dir = openSync(dirname(path), "r");
+      try {
+        sync.fsync(dir);
+      } finally {
+        closeSync(dir);
+      }
+    }
+  } catch (e) {
+    rmSync(path, { force: true });
+    throw new OperatorKeyFileError(
+      `${path} could not be written and synced to disk: ${(e as Error).message}`,
+    );
   }
   return { id, path };
 }

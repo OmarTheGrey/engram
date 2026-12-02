@@ -233,6 +233,32 @@ describe("the operator key file", () => {
     expect(q.unwrap(p.wrap(key, aad), aad, p.kek)).toEqual(key);
     expect(() => operatorKeyProvider(new Uint8Array(31))).toThrow(OperatorKeyFileError);
   });
+
+  test("create syncs the file, and on POSIX its folder, before it returns; a failed sync leaves no file (review OKP-2)", () => {
+    const { keys } = places();
+    const path = join(keys, "op.key");
+    const synced: number[] = [];
+    let seen = "";
+    const made = createOperatorKeyFile(path, {}, undefined, {
+      fsync: (fd) => {
+        // The bytes are written by the time the file is synced.
+        if (synced.length === 0) seen = readFileSync(path, "utf8");
+        synced.push(fd);
+      },
+    });
+    expect(synced).toHaveLength(process.platform === "win32" ? 1 : 2);
+    expect(JSON.parse(seen)).toMatchObject({ id: made.id });
+    expect(loadOperatorKey(path).kek).toBe(made.id);
+    const failing = join(keys, "failing.key");
+    expect(() =>
+      createOperatorKeyFile(failing, {}, undefined, {
+        fsync: () => {
+          throw new Error("EIO: the disk went away");
+        },
+      }),
+    ).toThrow(/could not be written and synced to disk: EIO/);
+    expect(existsSync(failing)).toBe(false);
+  });
 });
 
 describe("the shared opener and the operator key", () => {
