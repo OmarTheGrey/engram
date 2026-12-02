@@ -518,35 +518,60 @@ def test_the_cassette_path_follows_the_runner_colon_mapping_and_upstream_pin(
         fc.run_cassette_path(config, "no-provider")
 
 
-def test_the_cassette_path_matches_the_runners_for_every_pilot_config() -> None:
-    """The Python path is packages/runner/src/live.ts's for each pilot config and a colon model."""
+REPLAY_MODELS = (
+    "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free",
+    "openrouter/deepseek/deepseek-v4-pro-0813",
+    "openai/gpt-6.1-terra",
+)
+
+
+def test_the_cassette_path_is_the_one_the_runners_replay_reads(tmp_path: Path) -> None:
+    """The whole path, prefix and colon mapping included, comes from the runner's own replayConfig.
+
+    For each pilot config and model, one cassette is placed at the path the
+    script computes, in a scratch repository root; packages/runner/src/live.ts's
+    replayConfig, the function `make run ... REPLAY=1` calls, must then find
+    cassettes there and name that same folder. A runner whose path differs
+    answers "no recorded cassettes", and the test fails.
+    """
     configs = sorted((REPO / "research/configs").glob("pilot-h*.json"))
     runs = [c for c in configs if "suite" not in json.loads(c.read_text(encoding="utf-8"))]
     assert runs, "no pilot run config found"
-    model = "openrouter/nvidia/nemotron-3-ultra-550b-a55b:free"
+    root = tmp_path / "repo"
+    cases = []
+    for path in runs:
+        config = json.loads(path.read_text(encoding="utf-8"))
+        for model in REPLAY_MODELS:
+            folder = root / fc.run_cassette_path(config, model)
+            folder.mkdir(parents=True, exist_ok=True)
+            (folder / ("0" * 64 + ".json")).write_text("{}", encoding="utf-8")
+            cases.append(
+                {"config": path.relative_to(REPO).as_posix(), "model": model, "py": str(folder)}
+            )
     script = (
-        "import { cassetteFolder } from './packages/runner/src/live.ts';"
+        "import { replayConfig } from './packages/runner/src/live.ts';"
         "import { readFileSync } from 'node:fs';"
-        "const out = {};"
-        "for (const p of JSON.parse(process.argv[1])) {"
-        "  out[p] = cassetteFolder(JSON.parse(readFileSync(p, 'utf8')));"
-        "}"
+        "const [cases, repo] = [JSON.parse(process.argv[1]), process.argv[2]];"
+        "const out = cases.map(({ config, model }) => {"
+        "  try {"
+        "    const c = JSON.parse(readFileSync(config, 'utf8'));"
+        "    return replayConfig(c, { model, repo }).cassettes;"
+        "  } catch (e) { return `refused: ${e.message}`; }"
+        "});"
         "console.log(JSON.stringify(out));"
     )
-    rel = [c.relative_to(REPO).as_posix() for c in runs]
     done = subprocess.run(
-        ["node", "--input-type=module", "-e", script, json.dumps(rel)],
+        ["node", "--input-type=module", "-e", script, json.dumps(cases), str(root)],
         cwd=REPO,
         check=True,
         capture_output=True,
         text=True,
     )
-    folders = json.loads(done.stdout.strip().splitlines()[-1])
-    for path in rel:
-        config = json.loads((REPO / path).read_text(encoding="utf-8"))
-        model_dir = "openrouter/nvidia/nemotron-3-ultra-550b-a55b_free"
-        expected = f".engram/runs/{config['name']}-live/{model_dir}/{folders[path]}"
-        assert fc.run_cassette_path(config, model) == expected, path
+    runner = json.loads(done.stdout.strip().splitlines()[-1])
+    assert len(runner) == len(cases) == len(runs) * len(REPLAY_MODELS)
+    for case, got in zip(cases, runner, strict=True):
+        assert not got.startswith("refused"), (case, got)
+        assert Path(got).resolve() == Path(case["py"]).resolve(), case
 
 
 # Step 3: the committed records.
