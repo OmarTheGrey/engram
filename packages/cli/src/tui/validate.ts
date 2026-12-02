@@ -15,6 +15,8 @@ import {
   GRANTS,
   LINT,
   POLICY,
+  POLICY_DIFF,
+  POLICY_TEST,
   PROMOTE,
   type Prepared,
   parse,
@@ -60,6 +62,17 @@ const PLANE: Readonly<Record<string, Preparing>> = {
   review: REVIEW,
 };
 
+/**
+ * The plane commands whose second word picks another parse and prepare
+ * (card E2.20's subcommands, which policyCommand dispatches on that word):
+ * checked with their own, on the words after both (card README, finding
+ * README-1: checked as a bare `engram policy`, each was refused).
+ */
+const SUBCOMMANDS: Readonly<Record<string, Preparing>> = {
+  "policy test": POLICY_TEST,
+  "policy diff": POLICY_DIFF,
+};
+
 /** The id a check hands prepare in place of a fresh one: a valid UUIDv7 no run uses. */
 const CHECKING_ID = "00000000-0000-7000-8000-000000000000";
 
@@ -98,9 +111,15 @@ export function refusalOf(
   const words = spec.name.split(" ").filter((w) => !w.startsWith("--"));
   // The handler gets the words after the first, as run hands them on. A command whose
   // handler takes no positionals (log verify) is handed the words after its name (card E8.15d).
-  const args = spec.allowPositionals ? argv.slice(1) : argv.slice(words.length);
+  const sub = SUBCOMMANDS[words.slice(0, 2).join(" ")];
+  const args =
+    sub !== undefined
+      ? argv.slice(2)
+      : spec.allowPositionals
+        ? argv.slice(1)
+        : argv.slice(words.length);
   const io: Io = { ...given, newId: () => CHECKING_ID };
-  const plane = PLANE[words[0] as string];
+  const plane = sub ?? PLANE[words[0] as string];
   let stage: RefusalStage = "parse";
   try {
     if (plane !== undefined) {
