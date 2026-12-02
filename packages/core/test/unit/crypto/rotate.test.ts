@@ -16,14 +16,16 @@ import {
   dataKeyAad,
   dataKeyState,
   ensureDataKey,
+  liveOperatorKeys,
   openDataKey,
+  ROTATE_OPERATOR_ID,
+  retiredOperatorKeys,
   shredDataKeys,
 } from "../../../src/crypto/keys.ts";
 import {
   holdsWrappedKeys,
   OperatorKeyError,
   operatorKeyReport,
-  ROTATE_OPERATOR_ID,
   rotateOperatorKey,
 } from "../../../src/crypto/rotate.ts";
 import { MIGRATIONS, migrate } from "../../../src/db/migrate.ts";
@@ -208,6 +210,32 @@ forEachBackend((backend) => {
     expect(JSON.stringify(rows(db, "data_keys"))).toBe(before);
     expect(dataKeyState(db, ALICE)).toMatchObject({ kek: "kek-1" });
     expect(allEvents(db)).toHaveLength(n);
+  });
+
+  test("a rotation that found no live key still retires the old key: a surface holding it wraps no new key (review OKP-1)", () => {
+    // The review's case: the digest key held unwrapped, every data key shredded.
+    const db = fresh();
+    keepDigestKey(db, source("plain"));
+    const old = fakeKeyProvider({ seed: "old", kek: "kek-1" });
+    const next = fakeKeyProvider({ seed: "next", kek: "kek-2" });
+    ensureDataKey(db, old, ALICE, T0);
+    shredDataKeys(db, ALICE, T1);
+    const done = rotateOperatorKey(db, old, next, record(1));
+    expect(done.dataKeys).toEqual([]);
+    expect(retiredOperatorKeys(db)).toEqual([{ kek: "kek-1", event: id(1) }]);
+    const n = () => Number(db.prepare("SELECT count(*) AS n FROM data_keys").get()?.n);
+    const before = n();
+    expect(() => ensureDataKey(db, old, BOB, T2)).toThrow(
+      new RegExp(`operator key kek-1 was retired by the rotation recorded as event ${id(1)}`),
+    );
+    expect(() => rotateDigestKey(db, source("digest-x", old))).toThrow(/kek-1 was retired/);
+    expect(n()).toBe(before);
+    expect(liveOperatorKeys(db)).toEqual([]);
+    // The new key wraps as before; and the log cannot be rotated back to, or from, the retired key.
+    expect(ensureDataKey(db, next, CAROL, T2).kek).toBe("kek-2");
+    expect(() => rotateOperatorKey(db, next, old, record(2))).toThrow(/kek-1 was retired/);
+    const third = fakeKeyProvider({ seed: "third", kek: "kek-3" });
+    expect(() => rotateOperatorKey(db, old, third, record(3))).toThrow(OperatorKeyError);
   });
 
   test("a digest key held unwrapped stays unwrapped, and a log with nothing wrapped still records the rotation", () => {

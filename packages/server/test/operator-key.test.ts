@@ -31,6 +31,7 @@ import {
   readDigestKeyring,
   rotateOperatorKey,
   sealsStore,
+  shredDataKeys,
 } from "@engram/core";
 import { describe, expect, test } from "vitest";
 import {
@@ -343,6 +344,41 @@ describe("the shared opener and the operator key", () => {
     expect(() => openWorkspace({ db, policy, cwd: home, home, env, newId })).toThrow(
       new RegExp(`${next.id}.*${old.id}`),
     );
+    const now = openWorkspace({
+      db,
+      policy,
+      cwd: home,
+      home,
+      env: { [OPERATOR_KEY_ENV]: next.path },
+      newId,
+    });
+    try {
+      expect(now.keyProvider()?.kek).toBe(next.id);
+    } finally {
+      now.close();
+    }
+  });
+
+  test("after a rotation that found no live key, the opener under shred still refuses the old key file (review OKP-1)", () => {
+    const { home, keys, db } = places();
+    // Opened first under redaction: the digest key is held unwrapped.
+    openWorkspace({ db, cwd: home, home, env: {}, newId }).open().db.close();
+    const old = createOperatorKeyFile(join(keys, "old.key"));
+    const next = createOperatorKeyFile(join(keys, "next.key"));
+    const raw = openSqlite(db);
+    ensureDataKey(raw, loadOperatorKey(old.path), "person:alice", AT);
+    shredDataKeys(raw, "person:alice", AT);
+    rotateOperatorKey(raw, loadOperatorKey(old.path), loadOperatorKey(next.path), {
+      actor: "operator",
+      at: LATER,
+      id: newId(),
+    });
+    expect(operatorKeyReport(raw).keks).toEqual([]);
+    raw.close();
+    const policy = shredPolicy(temp("policy"));
+    expect(() =>
+      openWorkspace({ db, policy, cwd: home, home, env: { [OPERATOR_KEY_ENV]: old.path }, newId }),
+    ).toThrow(new RegExp(`${old.id} was retired.*${OPERATOR_KEY_ENV}`));
     const now = openWorkspace({
       db,
       policy,

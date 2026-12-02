@@ -25,9 +25,11 @@
 // operator's, outside the plane.
 //
 // After a rotation every live key is under one operator key, and no provider
-// may wrap a new key under another (keys.ts, `checkLiveOperatorKey`), so a
-// surface still running with the old key fails closed rather than add a key
-// the old key opens.
+// may wrap a new key under another, nor under a key a rotation of this log
+// retired, which its event records even when no live key was rewrapped
+// (keys.ts, `checkLiveOperatorKey`; review finding OKP-1). So a surface still
+// running with the old key fails closed rather than add a key the old key
+// opens.
 //
 // Core reads no clock and draws no randomness: the time and the event's id
 // are passed in, and every random byte comes from the providers.
@@ -39,11 +41,10 @@ import {
   checkLiveOperatorKey,
   type KeyProvider,
   liveOperatorKeys,
+  ROTATE_OPERATOR_ID,
+  retiredOperatorKeys,
   rewrapDataKeys,
 } from "./keys.ts";
-
-/** The rule id of the rotation's event. */
-export const ROTATE_OPERATOR_ID = "engram/keys/rotate-operator";
 
 /** A rotation could not run: a bad call, the same key, or keys under another operator key. */
 export class OperatorKeyError extends Error {
@@ -189,6 +190,12 @@ export function rotateOperatorKey(
     } catch (e) {
       throw new OperatorKeyError((e as Error).message);
     }
+    // A key this log retired is never its keys' key again (OKP-1).
+    const back = retiredOperatorKeys(db).find((r) => r.kek === to.kek);
+    if (back !== undefined)
+      throw new OperatorKeyError(
+        `operator key ${to.kek} was retired by the rotation recorded as event ${back.event}; rotate to a new key`,
+      );
     const dataKeys = rewrapDataKeys(db, from, to);
     const digestKeys = rewrapDigestKeys(db, from, to);
     const event = appendEvent(db, {

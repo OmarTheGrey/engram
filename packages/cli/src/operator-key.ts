@@ -11,6 +11,7 @@
 import { rmSync } from "node:fs";
 import { resolve } from "node:path";
 import {
+  checkLiveOperatorKey,
   liveOperatorKeys,
   OperatorKeyError,
   operatorKeyReport,
@@ -81,11 +82,12 @@ async function rotateCommand(args: string[], io: Io): Promise<number> {
     keepLogChain(log.db);
     // Checked before the new key is made, so a refused rotation leaves no file;
     // core checks again inside the rotation's transaction.
-    const other = liveOperatorKeys(log.db).filter((k) => k !== current.kek);
-    if (other.length > 0)
-      throw new OperatorKeyError(
-        `the log's keys are wrapped under operator key ${other.join(", ")}, not ${current.kek} (${currentPath}): name the key they are under`,
-      );
+    // A key the log's keys are not under, or one a rotation of it retired (OKP-1).
+    try {
+      checkLiveOperatorKey(log.db, current.kek);
+    } catch (e) {
+      throw new OperatorKeyError(`${(e as Error).message} (${currentPath} holds ${current.kek})`);
+    }
     const made = usage(() => createOperatorKeyFile(outPath, place));
     let rotation: ReturnType<typeof rotateOperatorKey>;
     try {
@@ -104,7 +106,7 @@ async function rotateCommand(args: string[], io: Io): Promise<number> {
     const notRemoved = [
       `every copy of the key tables taken before now (a backup or copy of the log, ${log.db.dialect === "sqlite" ? "SQLite's free pages and write-ahead log" : "Postgres's dead tuples, which a vacuum marks reusable but does not zero, and its archived write-ahead log"}) still holds the keys wrapped under ${rotation.from}, the keys of scopes shredded before now among them; it stops opening only once every copy of ${rotation.from} is destroyed`,
       `the old key file ${currentPath} is left where it is: destroy it and every copy of it (Engram cannot securely delete a file)`,
-      `a surface still running with ${rotation.from} opens no key it has not already unwrapped, and wraps no new one: restart it with ${OPERATOR_KEY_ENV}=${outPath}`,
+      `a surface still running with ${rotation.from} fails closed: the log records ${rotation.from} as retired, so it wraps no new key under it and opens no key it has not already unwrapped; restart it with ${OPERATOR_KEY_ENV}=${outPath}`,
       "a data key a running process already unwrapped, and content stored in plaintext (written before erasure.mode was shred, or a part ADR 0051 does not seal), are not reached",
       ...(plain > 0
         ? [
