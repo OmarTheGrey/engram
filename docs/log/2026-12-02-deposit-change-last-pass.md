@@ -13,7 +13,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** Card DEPOSIT's last pass after the verification of its fix pass: findings V-1 to V-4 and three nits.
+**What.** Card DEPOSIT's last pass: verification findings V-1 to V-4 and three nits.
 
 **Why.** The verification found the licence statement inaccurate, the ancestor check run against HEAD, `$` in the name patterns matching before a trailing newline, and the proxy-run entry overstated.
 
