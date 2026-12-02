@@ -103,7 +103,9 @@ Accepted on 2026-12-02 by the orchestrating session under the lead's delegation,
 
 ## Amendment (2026-12-01): the operator key on the surfaces, and its rotation (card OKP)
 
-Proposed by card OKP; for acceptance under the lead's delegation. It follows card E9.13's, card E9.14's ("Amendment (2026-12-01): the signed erasure receipt states the guarantee per store") and card ERASE-RES's amendments.
+Proposed by card OKP; for acceptance under the lead's delegation.
+
+Accepted on 2026-12-02 by the orchestrating session under the lead's delegation, after the card's review and fix pass (`docs/log/2026-12-02-orch-okp-decision-accept-amendment.md`); the lead may overturn it. It follows card E9.13's, card E9.14's ("Amendment (2026-12-01): the signed erasure receipt states the guarantee per store") and card ERASE-RES's amendments.
 
 - Noted on 2026-12-02: item 8 of card E9.13's amendment and item 5 of card ERASE-RES's amendment say no surface supplies a key provider, so no surface wraps a store; since this card the shared opener supplies one and wraps the files and Letta stores (item 3 below). Item 3 of card E9.14's amendment: `engram erase` and `engram verify-receipt` open their workspace through the same opener, so a verifier over a log whose digest key is held wrapped is given the operator key by `ENGRAM_OPERATOR_KEY` and checks the receipt's subject. It builds decision 3's provider and decision 9's rotation for the surfaces, and settles what item 8 of card E9.13's amendment ("Amendment (2026-12-01): what card E9.13 built and settled") left to a later card; it changes no decision above and none of ADR 0038's (the operator holds the signing key there as the operator key here, and core holds neither).
 
