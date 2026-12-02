@@ -316,6 +316,8 @@ describe("engram erase --receipt and engram verify-receipt", () => {
       [w.db, "it is the event log, which a receipt must not replace"],
       [`${w.db}-wal`, "it is the event log's write-ahead log"],
       [caseOf(w.priv), "it is the operator's key"],
+      // A file the log has not made yet (the log is closed): no real path to restore its case.
+      [caseOf(`${w.db}-shm`), "it is the event log's shared memory"],
     ];
     for (const [receipt, why] of cases) {
       const e = await cli([
