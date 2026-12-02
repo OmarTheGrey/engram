@@ -297,6 +297,9 @@ const PATHS: Readonly<
   },
 };
 
+/** Card OKP's commands (branch a3-okp): the only paths skipped, and only while the registry lacks them. */
+const PENDING: ReadonlySet<string> = new Set(["operator-key create", "operator-key rotate"]);
+
 /** Whether a drive reached `name`: opened, run, or the screen now on top (or its command line). */
 function reached(h: Harness, seen: Seen, name: string): boolean {
   if (seen.opened.includes(name) || seen.acted.some((a) => a.name === name)) return true;
@@ -368,10 +371,14 @@ describe("card TUI-W: every command is reachable without typing its name", () =>
     // Nothing on Home needs a path, and the set is exactly what Home leaves out.
     for (const name of HOME_SET) expect(Object.keys(PATHS)).not.toContain(name);
     expect(left.length + HOME_SET.length).toBe(offered().length);
+    // Every path names a registry command, but card OKP's two while that card is in flight:
+    // a misspelt or renamed key fails here rather than skipping (card TUI-W's review, TUI-W-5).
+    for (const name of Object.keys(PATHS))
+      if (!PENDING.has(name)) expect(command(name), name).toBeDefined();
   });
 
   for (const [name, path] of Object.entries(PATHS))
-    it.skipIf(command(name) === undefined)(`reaches ${name} from ${path.from}`, async () => {
+    it.skipIf(PENDING.has(name) && command(name) === undefined)(`reaches ${name} from ${path.from}`, async () => {
       const h = name.startsWith("review ") ? await queued() : await usable();
       const seen = watch(h, name);
       await path.drive(h, seen);
