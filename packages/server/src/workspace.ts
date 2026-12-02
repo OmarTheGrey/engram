@@ -29,6 +29,7 @@ import {
   deferLettaAdapter,
   NotMemfsRepositoryError,
   sealFilesAdapter,
+  sealLettaAdapter,
 } from "@engram/adapters";
 import {
   type Actor,
@@ -772,17 +773,32 @@ export interface LocalWorkspace extends Workspace {
   close(): void;
 }
 
+/** A store's sealing wrapper: over `inner`, sealing and opening with the keys of `db`'s plane. */
+export type SealingWrapper = (inner: Adapter, db: Db) => Adapter;
+
 /**
- * The files store `inner` with a person scope's content sealed under the
- * plane's keys (card E9.13's wrapper), built on the log's handle when the
- * plane first calls it, since the opener opens the log on first use (card
- * OKP). Marked as a sealing store from the start, so an offboarding's report
- * says what the shred reaches in it.
+ * The sealing wrapper of a store the opener opens, by its name: the files
+ * store's (card E9.13) and Letta's (card ERASE-RES); none for the MCP memory
+ * file, which stays unsealed. The opener opens no Mem0 store, so Mem0's
+ * wrapper is not here. Verify-receipt wraps the store it rereads with it too.
  */
-function sealedOnFirstUse(inner: Adapter, db: () => Db): Adapter {
+export function sealingWrapperOf(name: string): SealingWrapper | undefined {
+  if (name === "files") return sealFilesAdapter;
+  if (name === "letta") return sealLettaAdapter;
+  return undefined;
+}
+
+/**
+ * The store `inner` with a person scope's content sealed under the plane's
+ * keys by `wrap`, built on the log's handle when the plane first calls it,
+ * since the opener opens the log on first use (card OKP). Marked as a
+ * sealing store from the start, so an offboarding's report says what the
+ * shred reaches in it.
+ */
+function sealedOnFirstUse(inner: Adapter, db: () => Db, wrap: SealingWrapper): Adapter {
   let sealed: Adapter | undefined;
   const s = () => {
-    sealed ??= sealFilesAdapter(inner, db());
+    sealed ??= wrap(inner, db());
     return sealed;
   };
   type Ref = Parameters<Adapter["read"]>[0];
@@ -891,13 +907,16 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     }
     return log;
   };
-  // Under shred the files store keeps a person scope's content sealed too
-  // (card E9.13's wrapper), on the handle the plane seals with; with a key
-  // named and another mode, the wrapper only opens what an earlier shred
-  // sealed there, so adoption never reads a sealed record as content.
+  // Under shred the files and Letta stores keep a person scope's content
+  // sealed too (cards E9.13 and ERASE-RES), on the handle the plane seals
+  // with; with a key named and another mode, the wrapper only opens what an
+  // earlier shred sealed there, so adoption never reads a sealed record as
+  // content. The MCP memory file has no wrapper and stays unsealed.
+  const wrap =
+    opened !== null && (shred || keyPath !== undefined) ? sealingWrapperOf(opened.name) : undefined;
   const store =
-    opened !== null && (shred || keyPath !== undefined) && opened.name === "files"
-      ? { ...opened, adapter: sealedOnFirstUse(opened.adapter, () => open().db) }
+    opened !== null && wrap !== undefined
+      ? { ...opened, adapter: sealedOnFirstUse(opened.adapter, () => open().db, wrap) }
       : opened;
   let digest: DigestKeyring | undefined;
   const deps: PlaneDeps = {

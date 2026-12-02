@@ -11,6 +11,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   symlinkSync,
   writeFileSync,
@@ -359,6 +360,55 @@ describe("the shared opener and the operator key", () => {
       expect(read.items.map((i) => i.content)).toContain(SECRET);
     } finally {
       ws.close();
+    }
+  });
+
+  test("under shred a Letta store is wrapped in its sealing wrapper too, and the MCP memory file is not (card ERASE-RES's wrappers)", async () => {
+    const { home, keys, db } = places();
+    const policy = shredPolicy(temp("policy"));
+    const key = createOperatorKeyFile(join(keys, "op.key"));
+    const env = { [OPERATOR_KEY_ENV]: key.path };
+    const repo = temp("letta");
+    const letta = openWorkspace({
+      db,
+      policy,
+      store: "letta",
+      root: repo,
+      owner: "dana",
+      cwd: home,
+      home,
+      env,
+      newId,
+    });
+    try {
+      expect(sealsStore(letta.store?.adapter ?? {})).toBe(true);
+      const written = await letta.plane.write(DANA, note(3, SECRET), AT);
+      expect(written.event.decision).toBe("allow");
+      const files = readdirSync(repo, { recursive: true })
+        .map(String)
+        .filter((f) => !f.startsWith(".git") && f.endsWith(".md"));
+      expect(files.length).toBeGreaterThan(0);
+      for (const f of files) expect(readFileSync(join(repo, f), "utf8")).not.toContain(SECRET);
+      const read = await letta.plane.read(DANA, { text: "locker", at: LATER });
+      expect(read.items.map((i) => i.content)).toContain(SECRET);
+    } finally {
+      letta.close();
+    }
+    const mcp = openWorkspace({
+      db: join(temp("log"), "engram.db"),
+      policy,
+      store: "mcp-memory",
+      root: join(temp("mcp"), "memory.jsonl"),
+      owner: "dana",
+      cwd: home,
+      home,
+      env,
+      newId,
+    });
+    try {
+      expect(sealsStore(mcp.store?.adapter ?? {})).toBe(false);
+    } finally {
+      mcp.close();
     }
   });
 

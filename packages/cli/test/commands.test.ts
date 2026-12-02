@@ -380,7 +380,7 @@ verify-receipt options (card E9.14; on this machine only; never --server):
   3 unchecked: no check failed, but one could not run or found what the receipt names
   as left (a record in a store, a store's own history, a wrapped key or slack in the log's
   bytes); what no check reaches (backups, a store's own files) is listed as the receipt
-  states it. No key provider yet: a digest key held wrapped leaves the subject unchecked
+  states it. A digest key held wrapped opens with $ENGRAM_OPERATOR_KEY; without it, unchecked
 
 hook codex options (card E8.17): as hook claude-code's, read the way Codex sends them:
   Bash checked as POSIX and PowerShell, apply_patch by its file headers; --root and a
