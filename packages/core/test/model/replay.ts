@@ -47,7 +47,7 @@ import type { Adapter, StoreRef } from "../../src/adapter.ts";
 import type { Db } from "../../src/db/db.ts";
 import { migrate } from "../../src/db/migrate.ts";
 import { openSqlite } from "../../src/db/sqlite.ts";
-import { allEvents, currentItems, ERASURE_ID, NOT_FOUND_CLAUSE } from "../../src/events.ts";
+import { allEvents, currentItems, ERASURE_ID } from "../../src/events.ts";
 import { itemById } from "../../src/items.ts";
 import { ADOPT_RETRACT_ID } from "../../src/plane/adopt.ts";
 import {
@@ -167,6 +167,14 @@ interface Handle {
   wake: (() => void) | null;
   /** The order the next list returns the store's records in (model names). */
   order: string[];
+  /**
+   * Inside an adoption: its reads have no point of their own. Since card
+   * ERASE-RES's review fix pass (ERASE-RES-1) a purge reads its record again
+   * just before its delete; the model has no such read, and the code runs it
+   * in the stretch from the refusal's commit to the delete, as an
+   * offboarding's read runs inside `obDelete`.
+   */
+  adopting: boolean;
 }
 
 export interface Mismatch {
@@ -225,14 +233,6 @@ export const FINDINGS = {
    */
   "E18-F6": "a withdrawal to nothing leaves a retired item the code still holds",
   /**
-   * An erasure whose read finds no record (a stale writer's settle deleted
-   * it a moment before) records the item's content as left in the store
-   * (offboard.ts, not found); adoption then refuses a record under the
-   * erased id holding that content without purging it, where the model,
-   * which has no such path, refuses and purges.
-   */
-  "E18-F7": "an erasure that finds no record makes adoption refuse without a purge",
-  /**
    * The erasure reads every projected item of the person scope, of any
    * status (offboard.ts, currentItems), so it erases, with an erase event,
    * an item a withdrawal to nothing left retired. The model removed that
@@ -274,6 +274,15 @@ export const FIXED = {
    * its delete, that nothing changed since the listing (or the refusal).
    */
   "E18-F4": "a repeated purge skipped the listing's deferral",
+  /**
+   * Closed by card ERASE-RES, not E1.7. An erasure whose read found no
+   * record (a stale writer's settle deleted it a moment before) records the
+   * item's content as left in the store (offboard.ts, not found); adoption
+   * then refused a record under the erased id holding that content without
+   * purging it, where the model refuses and purges. Adoption now deletes
+   * that record too (adopt.ts erasedRefusal), as the model does.
+   */
+  "E18-F7": "an erasure that finds no record makes adoption refuse without a purge",
 } as const;
 
 export type Finding = keyof typeof FINDINGS | "unexplained";
@@ -286,7 +295,6 @@ export const KINDS: Record<keyof typeof FINDINGS, readonly Kind[]> = {
   "E18-F3": ["projection", "store", "trail", "busy"],
   "E18-F5": ["projection", "trail", "busy"],
   "E18-F6": ["projection", "store", "trail", "busy"],
-  "E18-F7": ["store", "trail", "busy"],
   "E18-F8": ["marks", "trail", "busy"],
 };
 
@@ -424,6 +432,7 @@ export async function replay(trace: Trace): Promise<Replayed> {
       error: undefined,
       wake: null,
       order: [],
+      adopting: false,
     };
     const alive = () => {
       if (h.dead) throw new Killed();
@@ -490,6 +499,10 @@ export async function replay(trace: Trace): Promise<Replayed> {
       await point("delete", "after", ref.key);
     };
     adapter.read = async (ref) => {
+      if (h.adopting) {
+        alive();
+        return store.read(ref);
+      }
       await point("read", "before", ref.key);
       const got = await store.read(ref);
       await point("read", "after", ref.key, got !== undefined);
@@ -687,7 +700,7 @@ export async function replay(trace: Trace): Promise<Replayed> {
   /**
    * The marks the code's events appended since the last call show, at step
    * i: E18-F6 a withdrawal to nothing (a retire),
-   * E18-F7 an erasure that found no record, E18-F8 an offboarding begun
+   * E18-F8 an offboarding begun
    * while the scope holds a retired item (it will erase it) or an erasure of
    * an item whose last allowed event retired it.
    */
@@ -703,8 +716,6 @@ export async function replay(trace: Trace): Promise<Replayed> {
       if (e.policy_id === ADOPT_WITHDRAWN_ID && e.op === "retire")
         marks.push({ finding: "E18-F6", step: i, item: x });
       if (e.policy_id === ERASURE_ID) {
-        if (e.reason.includes(NOT_FOUND_CLAUSE))
-          marks.push({ finding: "E18-F7", step: i, item: x });
         const before = events
           .filter((o) => o.seq < e.seq && o.item_id === e.item_id && o.decision === "allow")
           .at(-1);
@@ -737,6 +748,7 @@ export async function replay(trace: Trace): Promise<Replayed> {
           const x = a.iid;
           const p = next.pc.get(a.handle);
           const kind = p?.tag === "decided" ? p.kind : (next.log.at(-1)?.kind ?? USER);
+          (h as Handle).adopting = false;
           const held = itemById(h?.raw as Db, ID[x] as string);
           const input = item(1, {
             id: ID[x],
@@ -750,10 +762,12 @@ export async function replay(trace: Trace): Promise<Replayed> {
         } else if (a.name === "obBegin") {
           const handle = h as Handle;
           handle.order = orderFrom(i, handle.name);
+          handle.adopting = false;
           await start(handle, () => offboard(handle.deps, hr, { person: PERSON, roles: [] }, at));
         } else if (a.name === "adoptList") {
           const handle = h as Handle;
           handle.order = orderFrom(i, handle.name);
+          handle.adopting = true;
           await start(handle, () => adoptStoreItems(handle.deps, owner, PERSON, at));
         } else if (a.name === "obDelete") {
           await advance(

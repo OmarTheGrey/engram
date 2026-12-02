@@ -130,6 +130,19 @@
 // (the erasure takes the item out), and a record refused only because its
 // scope was being erased is gated again once that erasure has completed.
 //
+// Card ERASE-RES. The record an erasure left under the erased id itself,
+// while it holds the erased content (a store that refused the delete, a
+// record found nowhere at its ref because the store moved, a put-back whose
+// delete failed), is deleted too, as above, when no projected item holds
+// that id or its ref; under shred so is a sealed record there that does not
+// open, its key shredded. Until this card adoption only refused it (E18-F7's
+// rule), and its bytes stayed in the store. A store that refuses the delete
+// for good gets one store-failure deny and a quiet retry per adoption, so a
+// person who makes it deletable has it deleted at the next one. Refused and
+// kept, as before: the erased content under another id (a moved folder's
+// re-keyed file, a copy), and the record under the erased id once the plane
+// holds that id again. Edited, it still adopts.
+//
 // Retracted, with one retire event (policy_id engram/adopt/retract): a
 // projected item of this store and scope the store no longer lists, and a
 // projected item whose store version the gate just denied, unless that deny
@@ -148,6 +161,7 @@ import { type Actor, InvalidCallError } from "../actor.ts";
 import { isNotDeletable } from "../adapter.ts";
 import { mergingContentHash } from "../content-hash.ts";
 import { keepsDigestKey } from "../crypto/digest-key.ts";
+import { unopenedRecord } from "../crypto/sealed.ts";
 import {
   appendEvent,
   currentItems,
@@ -265,13 +279,36 @@ export async function adoptStoreItems(
     previous: MemoryEvent | null | undefined,
     since: number,
   ): Promise<boolean> => {
+    const ref = item.store_ref as NonNullable<MemoryItem["store_ref"]>;
+    // Card ERASE-RES (review finding ERASE-RES-1): the record as the store
+    // holds it now, read just before the delete. It is deleted only while it
+    // is still the bytes the refusal judged and still owed (erasedRefusal,
+    // purge): an edit the person made since the listing, or the plane
+    // holding the id or the ref again, leaves it to the next adoption, which
+    // adopts an edited record. A record already gone is deleted as before
+    // (a no-op), so a retry still records its outcome.
+    let fresh: MemoryItem | undefined;
+    try {
+      fresh = await adapter.read(ref);
+    } catch {
+      return false;
+    }
+    const owed = (record: MemoryItem) =>
+      adoptionNotes(record, adapter.derivedFields?.(record) ?? [], deps.digest).record === note &&
+      erasedRefusal(deps, record, scopeErased)?.purge === true;
+    let checked = -1;
     const changed = await inWriteQueue(db, () =>
-      db.transaction(() => stale(item.id, item.scope, since)),
+      db.transaction(() => {
+        checked = logHead(db);
+        return stale(item.id, item.scope, since) || (fresh !== undefined && !owed(fresh));
+      }),
     );
     if (changed) return false;
     let outcome: { reason: string; policy_id: string } | null = null;
+    let deleted = false;
     try {
-      await adapter.delete(item.store_ref as NonNullable<MemoryItem["store_ref"]>);
+      await adapter.delete(ref);
+      deleted = true;
       if (previous?.policy_id === STORE_FAILURE_ID)
         outcome = {
           reason: `${prefix}the record refused under ${policy} was deleted from the store on a later try${note}`,
@@ -285,6 +322,49 @@ export async function adoptStoreItems(
           : `${prefix}the record refused under ${policy} could not be deleted from the store (${err}); later adoptions try again${note}`,
         policy_id: STORE_FAILURE_ID,
       };
+    }
+    // A store deletes nothing conditionally: another handle may have adopted
+    // a record at this ref between the check and the delete. If the log now
+    // holds a change to the item since the check, the projected version is
+    // written back, as a stale writer's settle puts the plane's item back
+    // (plane/commit.ts), and the purge counts as left to the next adoption.
+    if (deleted) {
+      const back = await inWriteQueue(db, () =>
+        db.transaction(() => {
+          if (!touchedSince(db, item.id, checked)) return undefined;
+          const held = itemById(db, item.id);
+          return held &&
+            held.status !== "retired" &&
+            held.store_ref?.adapter === ref.adapter &&
+            held.store_ref.key === ref.key
+            ? held
+            : undefined;
+        }),
+      );
+      if (back) {
+        try {
+          await adapter.write(back);
+        } catch (e) {
+          const err = e instanceof Error ? e.message : String(e);
+          const putBack = back;
+          await inWriteQueue(db, () =>
+            appendEvent(db, {
+              id: newId(),
+              ts: at,
+              op: "write",
+              item_id: putBack.id,
+              actor: adopter.id,
+              scope_from: null,
+              scope_to: putBack.scope,
+              decision: "deny",
+              reason: `${prefix}the purge of the record refused under ${policy} met a version another handle adopted meanwhile, and writing that version back failed (${err}); the store no longer holds it`,
+              policy_id: STORE_FAILURE_ID,
+              schema_version: 1,
+            }),
+          );
+        }
+        return false;
+      }
     }
     if (!outcome || outcome.reason === previous?.reason) return true;
     const recorded = outcome;
@@ -601,10 +681,24 @@ function erasedRefusal(
   scopeErased: ScopeErased,
 ): { reason: string; policy_id: string; purge?: boolean } | null {
   const { db } = deps;
-  if (erasedStoreContent(db, candidate.id).has(mergingContentHash(candidate.content)))
+  // The record an erasure left under the erased id itself (found nowhere at
+  // its ref, refused by the store, or written back by a put-back whose delete
+  // failed), while it holds the erased content: refused, and deleted when no
+  // projected item holds that id or its ref (card ERASE-RES). Under shred a
+  // sealed record there that does not open is that record too: its key went
+  // with the erasure (ADR 0051, decision 8).
+  const left = erasedStoreContent(db, candidate.id);
+  const owed =
+    !itemById(db, candidate.id) &&
+    !(candidate.store_ref && itemsByStoreRef(db, candidate.store_ref).length > 0);
+  if (
+    left.has(mergingContentHash(candidate.content)) ||
+    (owed && left.size > 0 && unopenedRecord(db, candidate))
+  )
     return {
-      reason: `the store's record of item ${candidate.id} holds content erased at an offboarding and left in the store; it is not adopted again until it changes`,
+      reason: `the store's record of item ${candidate.id} holds content erased at an offboarding and left in the store; it is not adopted again until it changes${owed ? `, and ${PURGE_CLAUSE}` : ""}`,
       policy_id: ADOPT_ERASED_ID,
+      ...(owed ? { purge: true } : {}),
     };
   if (itemById(db, candidate.id)) return null;
   // The same content under an id the plane never held, in a scope an

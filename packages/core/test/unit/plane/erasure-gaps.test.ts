@@ -15,14 +15,21 @@
 //   erased; it no longer does.
 // - E18-F2: a record refused while its scope was being erased was never
 //   adopted after; it is gated again once the erasure completes.
+//
+// Card ERASE-RES: a record an erasure left under an erased id (found nowhere
+// at its ref, refused by the store, or written back by a put-back whose
+// delete failed) is refused and deleted by the next adoption, a failed
+// delete recorded once and retried; what stays refused and kept is a record
+// under another id, and the erased id's record once it changed adopts.
 import { readFileSync } from "node:fs";
 import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, test } from "vitest";
-import type { Adapter, StoreRef } from "../../../src/adapter.ts";
+import { type Adapter, NotDeletableError, type StoreRef } from "../../../src/adapter.ts";
 import type { Db } from "../../../src/db/db.ts";
 import { migrate } from "../../../src/db/migrate.ts";
 import { allEvents, appendEvent, eventsByItem } from "../../../src/events.ts";
 import { itemById } from "../../../src/items.ts";
+import { PURGE_CLAUSE } from "../../../src/plane/adopt.ts";
 import {
   type Actor,
   adoptStoreItems,
@@ -30,6 +37,7 @@ import {
   offboard,
   type PlaneDeps,
 } from "../../../src/plane.ts";
+import { STORE_FAILURE_ID } from "../../../src/policy/evaluate.ts";
 import { parsePolicy } from "../../../src/policy/load.ts";
 import type { MemoryItem } from "../../../src/schema.ts";
 import { type Backend, forEachBackend } from "../../db/backends.ts";
@@ -208,7 +216,7 @@ forEachBackend((backend) => {
       expect(JSON.stringify(await env.store.list(PERSON))).not.toContain("Mira");
     });
 
-    test("known limit: a put-back whose delete fails leaves the erased record; adoption refuses it and never serves it, and it stays in the store", async () => {
+    test("ERASE-RES: a put-back whose delete fails leaves the erased record, and the next adoption refuses and deletes it", async () => {
       const env = setup(backend);
       await env.store.write(personItem(2, "Never committed."));
       const listed = env.a.pause("list", "after");
@@ -233,16 +241,16 @@ forEachBackend((backend) => {
       putBack.release();
       await expect(first).rejects.toThrow(/the store is unavailable/);
       expect((await env.store.read(ref(env, 2)))?.content).toBe(SECRET);
-      // Adoption refuses it (engram/adopt/erased), so the plane never projects
-      // or serves it, but does not purge it: the not-found erasure's rule
-      // (E18-F7, kept by card E1.7). A later offboarding's sweep leaves it
-      // too. It is the residue card X19 measures.
+      // Adoption refuses it (engram/adopt/erased), never projects or serves
+      // it, and deletes it from the store (card ERASE-RES; until then E18-F7's
+      // rule kept it, the residue card X19 measured).
       const r = await adoptStoreItems(env.depsMine, dana, PERSON, LATER);
       expect(r.denials.map((d) => d.policy_id)).toEqual(["engram/adopt/erased"]);
+      expect(r.denials[0]?.reason).toContain(PURGE_CLAUSE);
       expect(itemById(env.mine, id(2))).toBeUndefined();
       expect((await createPlane(env.depsMine).read(dana, { at: LATER })).items).toEqual([]);
-      await offboard(env.depsMine, hr, { person: PERSON, roles: [] }, LATER);
-      expect((await env.store.read(ref(env, 2)))?.content).toBe(SECRET);
+      expect(await env.store.read(ref(env, 2))).toBeUndefined();
+      expect(JSON.stringify(await env.store.list(PERSON))).not.toContain("Mira");
     });
 
     test("E1.5-8: a new write under a swept id is refused as under an erased one, naming the sweep", async () => {
@@ -387,6 +395,260 @@ forEachBackend((backend) => {
       const after = await adoptStoreItems(env.depsTheirs, dana, PERSON, LATER);
       expect(after).toMatchObject({ allowed: 1, denied: 0 });
       expect(itemById(env.mine, id(5))?.content).toBe("Written during the offboarding.");
+    });
+  });
+
+  describe("card ERASE-RES: adoption deletes a record an erasure left under an erased id", () => {
+    /**
+     * The shared store as one handle's plane sees it: a key in `hidden` is
+     * found nowhere (a store moved under the plane: a read finds nothing and
+     * a delete there removes nothing, while the bytes stay), a delete of a
+     * key in `refused` is refused for good (NotDeletableError), and
+     * `failNext` makes the next delete fail as a transient outage does.
+     */
+    function faulty(store: Adapter) {
+      const hidden = new Set<string>();
+      const refused = new Set<string>();
+      let transient = 0;
+      const adapter: Adapter = Object.assign(Object.create(store) as Adapter, {
+        read: async (r: StoreRef) => (hidden.has(r.key) ? undefined : store.read(r)),
+        delete: async (r: StoreRef) => {
+          if (hidden.has(r.key)) return;
+          if (refused.has(r.key)) throw new NotDeletableError(`${r.key} is read-only to the plane`);
+          if (transient > 0) {
+            transient--;
+            throw new Error("the store is unavailable");
+          }
+          await store.delete(r);
+        },
+      });
+      return {
+        adapter,
+        hidden,
+        refused,
+        failNext: () => {
+          transient++;
+        },
+      };
+    }
+
+    /** Item 1 written by Dana, then her offboarding through `f`'s view of the store. */
+    async function erased(env: Env, f: ReturnType<typeof faulty>) {
+      const w = await createPlane(env.depsMine).write(dana, personItem(1, SECRET), AT);
+      expect(w.event.decision).toBe("allow");
+      return offboard(
+        { ...env.depsMine, adapter: f.adapter },
+        hr,
+        { person: PERSON, roles: [] },
+        AT,
+      );
+    }
+
+    test("a record the erasure found nowhere at its ref is refused and deleted by the next adoption of the store where it is", async () => {
+      const env = setup(backend);
+      const f = faulty(env.store);
+      f.hidden.add(id(1));
+      const report = await erased(env, f);
+      expect(report.erased.not_found_in_store.flatMap((r) => r.items)).toEqual([id(1)]);
+      expect((await env.store.read(ref(env, 1)))?.content).toBe(SECRET);
+      // The store is found again (the folder moved back, or adopted where it is).
+      const r = await adoptStoreItems(env.depsMine, dana, PERSON, LATER);
+      expect(r).toMatchObject({ denied: 1, allowed: 0 });
+      expect(r.denials[0]).toMatchObject({ item_id: id(1), policy_id: "engram/adopt/erased" });
+      expect(r.denials[0]?.reason).toContain(PURGE_CLAUSE);
+      expect(await env.store.read(ref(env, 1))).toBeUndefined();
+      expect(itemById(env.mine, id(1))).toBeUndefined();
+      // Nothing is left to adopt, and nothing more is recorded.
+      const n = allEvents(env.mine).length;
+      expect(await adoptStoreItems(env.depsMine, dana, PERSON, LATER)).toMatchObject({ listed: 0 });
+      expect(allEvents(env.mine)).toHaveLength(n);
+    });
+
+    test("a record the store refuses to delete for good: the failed purge is recorded once, retried quietly, and recorded again when it succeeds", async () => {
+      const env = setup(backend);
+      const f = faulty(env.store);
+      f.refused.add(id(1));
+      const report = await erased(env, f);
+      expect(report.erased.left_in_store.flatMap((r) => r.items)).toEqual([id(1)]);
+      const deps = { ...env.depsMine, adapter: f.adapter };
+      const r = await adoptStoreItems(deps, dana, PERSON, LATER);
+      expect(r.denials.map((d) => d.policy_id)).toEqual(["engram/adopt/erased"]);
+      expect(r.denials[0]?.reason).toContain(PURGE_CLAUSE);
+      const failure = eventsByItem(env.mine, id(1)).at(-1);
+      expect(failure).toMatchObject({ decision: "deny", policy_id: STORE_FAILURE_ID });
+      expect(failure?.reason).toMatch(/refuses the delete for good .*; it stays refused/);
+      expect((await env.store.read(ref(env, 1)))?.content).toBe(SECRET);
+      // Retried quietly: the same outcome appends nothing.
+      const n = allEvents(env.mine).length;
+      expect(await adoptStoreItems(deps, dana, PERSON, LATER)).toMatchObject({
+        unchanged: 1,
+        denied: 0,
+      });
+      expect(allEvents(env.mine)).toHaveLength(n);
+      // The person makes the record deletable: the next adoption deletes it, and says so.
+      f.refused.clear();
+      await adoptStoreItems(deps, dana, PERSON, LATER);
+      expect(await env.store.read(ref(env, 1))).toBeUndefined();
+      expect(eventsByItem(env.mine, id(1)).at(-1)?.reason).toMatch(
+        /was deleted from the store on a later try/,
+      );
+      expect(allEvents(env.mine)).toHaveLength(n + 1);
+    });
+
+    test("a transient failure of the purge is reported, and the next adoption deletes the record", async () => {
+      const env = setup(backend);
+      const f = faulty(env.store);
+      f.hidden.add(id(1));
+      await erased(env, f);
+      f.hidden.clear();
+      f.failNext();
+      const deps = { ...env.depsMine, adapter: f.adapter };
+      const r = await adoptStoreItems(deps, dana, PERSON, LATER);
+      expect(r.denials.map((d) => d.policy_id)).toEqual(["engram/adopt/erased"]);
+      expect(eventsByItem(env.mine, id(1)).at(-1)?.reason).toMatch(
+        /could not be deleted from the store \(the store is unavailable\); later adoptions try again/,
+      );
+      expect((await env.store.read(ref(env, 1)))?.content).toBe(SECRET);
+      await adoptStoreItems(deps, dana, PERSON, LATER);
+      expect(await env.store.read(ref(env, 1))).toBeUndefined();
+    });
+
+    test("kept: the erased id's record once it changed adopts, and the erased content under another id is refused, never deleted", async () => {
+      const env = setup(backend);
+      const f = faulty(env.store);
+      f.hidden.add(id(1));
+      await erased(env, f);
+      // The erased text copied under a new id, and the erased record edited,
+      // as a person editing a moved folder would.
+      await env.store.write(personItem(3, SECRET));
+      await env.store.write(personItem(1, "Dana's sister moved to Lisbon."));
+      const r = await adoptStoreItems(env.depsMine, dana, PERSON, LATER);
+      expect(r).toMatchObject({ allowed: 1, denied: 1 });
+      expect(r.denials[0]).toMatchObject({ item_id: id(3), policy_id: "engram/adopt/erased" });
+      expect(r.denials[0]?.reason).not.toContain(PURGE_CLAUSE);
+      expect((await env.store.read(ref(env, 3)))?.content).toBe(SECRET);
+      expect(itemById(env.mine, id(1))?.content).toBe("Dana's sister moved to Lisbon.");
+      expect((await env.store.read(ref(env, 1)))?.content).toBe("Dana's sister moved to Lisbon.");
+      // Edited back to the erased text once the plane holds the id again:
+      // refused, and its version retired, but the record is the plane's
+      // item's, so it is not deleted.
+      await env.store.write(personItem(1, SECRET));
+      const back = await adoptStoreItems(env.depsMine, dana, PERSON, LATER);
+      expect(back.denials.map((d) => [d.item_id, d.policy_id])).toEqual([
+        [id(1), "engram/adopt/erased"],
+      ]);
+      expect(back.denials[0]?.reason).not.toContain(PURGE_CLAUSE);
+      expect((await env.store.read(ref(env, 1)))?.content).toBe(SECRET);
+      expect(itemById(env.mine, id(1))?.status).toBe("retired");
+    });
+
+    test("review ERASE-RES-1: an edit made between the listing and the delete survives, and the next adoption adopts it", async () => {
+      const env = setup(backend);
+      const f = faulty(env.store);
+      f.hidden.add(id(1));
+      await erased(env, f);
+      // The adoption lists the erased bytes; the person then rewrites them.
+      const listed = env.a.pause("list", "after");
+      const adoption = adoptStoreItems(env.depsMine, dana, PERSON, LATER);
+      await listed.arrived;
+      await env.store.write(personItem(1, "Dana moved to Porto, keep this."));
+      listed.release();
+      const r = await adoption;
+      expect(r).toMatchObject({ denied: 1, deferred: 1 });
+      expect((await env.store.read(ref(env, 1)))?.content).toBe("Dana moved to Porto, keep this.");
+      const next = await adoptStoreItems(env.depsMine, dana, PERSON, LATER);
+      expect(next).toMatchObject({ allowed: 1, denied: 0 });
+      expect(itemById(env.mine, id(1))?.content).toBe("Dana moved to Porto, keep this.");
+    });
+
+    test("review ERASE-RES-1: two handles, one purging while the other adopts the edit: the adopted version is written back", async () => {
+      const env = setup(backend);
+      const f = faulty(env.store);
+      f.hidden.add(id(1));
+      await erased(env, f);
+      // Mine refuses the erased bytes, checks them, and waits at its delete.
+      const deleting = env.a.pause("delete", "before");
+      const purging = adoptStoreItems(env.depsMine, dana, PERSON, LATER);
+      await deleting.arrived;
+      // Meanwhile the person edits the record, and theirs adopts the edit.
+      await env.store.write(personItem(1, "Dana moved to Porto, keep this."));
+      const theirs = await adoptStoreItems(env.depsTheirs, dana, PERSON, LATER);
+      expect(theirs).toMatchObject({ allowed: 1 });
+      deleting.release();
+      const r = await purging;
+      expect(r).toMatchObject({ denied: 1, deferred: 1 });
+      expect((await env.store.read(ref(env, 1)))?.content).toBe("Dana moved to Porto, keep this.");
+      expect(itemById(env.mine, id(1))).toMatchObject({
+        content: "Dana moved to Porto, keep this.",
+        status: "active",
+      });
+      // The next adoption finds the plane's own record: nothing to do.
+      expect(await adoptStoreItems(env.depsMine, dana, PERSON, LATER)).toMatchObject({
+        unchanged: 1,
+        denied: 0,
+      });
+    });
+
+    test("review ERASE-RES-2: a record whose ref an item outside the scope holds is refused and kept (the ref guard alone)", async () => {
+      const env = setup(backend);
+      const f = faulty(env.store);
+      f.hidden.add(id(1));
+      await erased(env, f);
+      // A team item at the erased record's ref, as card X19's fixture and
+      // offboard-edges.test.ts build one (no plane path writes two items at
+      // one ref; adoption alone makes it).
+      const team = item(50, {
+        scope: "team:x",
+        owner: PERSON,
+        content: SECRET,
+        store_ref: ref(env, 1),
+      });
+      appendEvent(env.mine, {
+        id: id(990_001),
+        ts: AT,
+        op: "write",
+        item_id: team.id,
+        actor: hr.id,
+        scope_from: null,
+        scope_to: "team:x",
+        decision: "allow",
+        reason: "fixture: a team item at the erased record's ref",
+        policy_id: "erase-res/fixture",
+        item: team,
+        schema_version: 1,
+      });
+      const r = await adoptStoreItems(env.depsMine, dana, PERSON, LATER);
+      expect(r.denials.map((d) => [d.item_id, d.policy_id])).toEqual([
+        [id(1), "engram/adopt/erased"],
+      ]);
+      expect(r.denials[0]?.reason).not.toContain(PURGE_CLAUSE);
+      expect((await env.store.read(ref(env, 1)))?.content).toBe(SECRET);
+    });
+
+    test("review ERASE-RES-2: a record under an id the plane holds again at another ref is refused and kept (the id guard alone)", async () => {
+      const env = setup(backend);
+      const f = faulty(env.store);
+      f.hidden.add(id(1));
+      await erased(env, f);
+      const again = personItem(1, "Something else.");
+      appendEvent(env.mine, {
+        id: id(990_002),
+        ts: AT,
+        op: "write",
+        item_id: again.id,
+        actor: PERSON,
+        scope_from: null,
+        scope_to: PERSON,
+        decision: "allow",
+        reason: "fixture: the plane holds the id again, elsewhere",
+        policy_id: "erase-res/fixture",
+        item: { ...again, store_ref: { adapter: "other", key: "elsewhere" } } as MemoryItem,
+        schema_version: 1,
+      });
+      const r = await adoptStoreItems(env.depsMine, dana, PERSON, LATER);
+      expect(r.denials.map((d) => d.policy_id)).toEqual(["engram/adopt/erased"]);
+      expect(r.denials[0]?.reason).not.toContain(PURGE_CLAUSE);
+      expect((await env.store.read(ref(env, 1)))?.content).toBe(SECRET);
     });
   });
 });
