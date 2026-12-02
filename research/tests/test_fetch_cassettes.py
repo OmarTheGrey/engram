@@ -556,9 +556,29 @@ def test_every_committed_record_is_well_formed_and_matches_its_folder_when_prese
     records = sorted((REPO / "research/configs/deposits").glob("*.json"))
     for path in records:
         record = fc.load_record(path, repo=REPO)
+        assert fc.committed_record_problems(record, REPO) == [], path
         target = REPO / record["target"]
         if target.exists():
             assert fc.folder_differences(target, record["files"]) == [], path
+
+
+def _git(*args: str) -> str:
+    done = subprocess.run(["git", *args], cwd=REPO, capture_output=True, text=True, check=True)
+    return done.stdout.strip()
+
+
+def test_a_committed_record_cites_a_commit_on_this_history_and_is_production() -> None:
+    if fc.commit_on_history(_git("rev-parse", "HEAD"), REPO) is None:
+        pytest.skip("a shallow clone cannot tell an ancestor")
+    on_main = {"zenodo": {"environment": "production"}, "commit": _git("rev-parse", "HEAD~1")}
+    assert fc.committed_record_problems(on_main, REPO) == []
+    # A commit no history here holds, as a squash-merged branch's results commit becomes.
+    off = {"zenodo": {"environment": "production"}, "commit": "f" * 40}
+    assert fc.committed_record_problems(off, REPO) == [
+        f"commit {'f' * 40} is not on this history; cite the results' commit on main"
+    ]
+    sandbox = {"zenodo": {"environment": "sandbox"}, "commit": on_main["commit"]}
+    assert fc.committed_record_problems(sandbox, REPO) == ["a sandbox record is never committed"]
 
 
 def test_the_record_check_names_each_difference_of_a_present_folder(tmp_path: Path) -> None:

@@ -45,6 +45,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 import sys
 import tarfile
 import urllib.request
@@ -296,6 +297,44 @@ def _production(record: Mapping[str, Any], config: Mapping[str, Any]) -> None:
         )
     if str(record["model"]).startswith("scripted/"):
         raise _field("model", "a scripted model is never deposited; REPLAY=1 refuses it")
+
+
+def commit_on_history(commit: str, repo: Path = REPO) -> bool | None:
+    """Whether a commit is an ancestor of HEAD; None in a shallow clone or outside git."""
+    shallow = subprocess.run(
+        ["git", "rev-parse", "--is-shallow-repository"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if shallow.returncode != 0 or shallow.stdout.strip() != "false":
+        return None
+    ancestor = subprocess.run(
+        ["git", "merge-base", "--is-ancestor", commit, "HEAD"],
+        cwd=repo,
+        capture_output=True,
+        check=False,
+    )
+    return ancestor.returncode == 0
+
+
+def committed_record_problems(record: Mapping[str, Any], repo: Path = REPO) -> list[str]:
+    """What a record committed under research/configs/deposits/ must also satisfy.
+
+    It is a production record (a sandbox one is never committed), and its commit
+    is on the history of the branch that holds it: the squash commit on main
+    that brought the run's results, never a pilot branch's commit, which a
+    squash merge leaves off main (card DEPOSIT's review, finding DEPOSIT-1).
+    """
+    out: list[str] = []
+    if record["zenodo"]["environment"] != "production":
+        out.append("a sandbox record is never committed")
+    if commit_on_history(record["commit"], repo) is False:
+        out.append(
+            f"commit {record['commit']} is not on this history; cite the results' commit on main"
+        )
+    return out
 
 
 def load_record(path: Path, *, repo: Path = REPO) -> dict[str, Any]:
@@ -704,7 +743,9 @@ def main(argv: Sequence[str] | None = None) -> int:
             print(f"{outcome.files} cassette files {how} in {_shown(outcome.target)}")
         elif args.command == "check":
             record = load_record(args.record)
-            differences = folder_differences(REPO / record["target"], record["files"])
+            differences = committed_record_problems(record) + folder_differences(
+                REPO / record["target"], record["files"]
+            )
             for line in differences:
                 print(line)
             if differences:
