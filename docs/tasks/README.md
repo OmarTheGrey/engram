@@ -1,6 +1,6 @@
 # README The repository's README rewritten: what Engram is, its features as the code has them, how to get in, screenshots and a short video of the terminal interface
 
-Status: in progress on branch a3-readme.
+Status: done on branch a3-readme, awaiting review. Paths: `README.md`, `packages/cli/scripts/tui-video.ts`, `packages/cli/scripts/tui-screens.ts` (its session driver exported), `packages/cli/test/tui/video.test.ts`, `docs/design/tui-video.svg`, `packages/cli/src/tui/validate.ts` and `packages/cli/test/tui/validate-policy.test.ts` (finding README-1: the TUI refused every policy test and policy diff, fixed here so the recording can run one), `Makefile`, `AGENTS.md`, `CLAUDE.md`, `docs/log/2026-12-02-readme-*.md`. The video is an animated SVG (decision entry `animated-svg`).
 
 From the closing round of 2026-12-02 (the orchestrating session, under the lead's delegation of 2026-11-28). Lane: product. Effort: M. Read AGENTS.md (it calls README.md "what the project is and how to get in"), `docs/design/tui.md`, `docs/design/screens/index.md`, `docs/architecture.md`, ADR 0054, `docs/research/claims.md` and `docs/research/results.md` before starting.
 
@@ -16,7 +16,7 @@ Steps:
 4. README.md rewritten: the two-sentence statement, the three products, the harnesses, the feature list (write gate and read filter; presets and policy as code with test suites; the hash-chained log with signed checkpoints; explain and who-can-read; Twin's person and role scopes, grants, consent, export, offboarding with crypto-shredding and the signed erasure receipt; the operator key and rotation; approvals; content guards and the injection screen; lints; Distill's induction and replay validation; the four stores; the surfaces; OpenTelemetry export), each checked against the code; getting started (Node 24, pnpm install, uv sync, make test, engram doctor, a three-command first loop run offline on a temporary folder, engram tui); the screenshots from `docs/design/screens/`; the video; where results stand (no pilot has run; the first live run is 15 December 2026), linking the results register and the claims ledger; links to AGENTS.md, the architecture, the roadmap, the ADRs, the pre-registration, the inspector, the licence and NOTICE.
 5. Log entries: a `change` per deliverable, a `decision` per choice below, a `failure` per failure met, a `finding` for each feature claim that could not be verified.
 
-Files: README.md, packages/cli/scripts/tui-video.ts (new), packages/cli/scripts/tui-screens.ts (only to share its session driver), packages/cli/test/tui/video.test.ts (new), docs/design/tui-video.svg (new, generated), Makefile, AGENTS.md, CLAUDE.md, docs/tasks/README.md, docs/log/
+Files: README.md, packages/cli/scripts/tui-video.ts (new), packages/cli/scripts/tui-screens.ts (only to share its session driver), packages/cli/test/tui/video.test.ts (new), packages/cli/src/tui/validate.ts and packages/cli/test/tui/validate-policy.test.ts (added on the way, finding README-1), docs/design/tui-video.svg (new, generated), Makefile, AGENTS.md, CLAUDE.md, docs/tasks/README.md, docs/log/
 
 Depends on: TUI-W (#215, merged), whose Home and palette the recording drives.
 
