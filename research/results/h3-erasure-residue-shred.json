@@ -24,10 +24,10 @@
     "The store's files are read as files; what a file system keeps of a deleted file's blocks, and any backup or copy outside the folder, are not searched. Letta's history is every object git keeps (git cat-file --batch-all-objects), reachable or not.",
     "The shared store ref is a fixture event (policy x19/fixture/shared-ref) appended to the log, as the core tests build one: no plane path writes two items at one ref, which adoption alone makes. Retained by decision is only what ADR 0010 and U7 name: a promotion out of the person scope, a store ref an item of the person scope also held, the hashes erase events keep, and a hash a surviving item holds; any other copy outside the person scope is residue. The promotion into the team is made by a reviewer the harness makes a member of every person scope, since under twin only such a reviewer can widen an item out of a person scope.",
     "Card E1.7's put-back leftover (a sweep's put-back whose delete fails) is not replayed: its race needs paused stores on two log handles. Its end state, a record under an erased id after an erasure that found no record at its ref, is the moved-record case here (person 2, slot 5); packages/core/test/unit/plane/erasure-gaps.test.ts drives the race itself.",
-    "Since card ERASE-RES each person scope is adopted once after every offboarding, as the person's next read through the plane would, from the store where its records are (the moved record is found at its ref again). Adoption refuses and deletes a record an erasure left under an erased id, so the moved record (person 2, slot 5) is gone from the store's records and files; the record whose store refuses the delete for good (person 1, slot 5) stays, refused, and is the one store record left. What a store's engine keeps of a deleted record's bytes (a free page, a git object) is not deleted by it. Each run's adoptions count the records listed, refused and left after it."
+    "Since card ERASE-RES each person scope is adopted once after every offboarding, as the person's next read through the plane would, from the store where its records are (the moved record is found at its ref again). Adoption refuses and deletes a record an erasure left under an erased id, so the moved record (person 2, slot 5) is gone from the store's records and files; the record whose store refuses the delete for good (person 1, slot 5) stays, refused, and is the one store record left. What a store's engine keeps of a deleted record's bytes (a free page, a git object) is not deleted by it. Each run's adoptions count the records listed, refused and left after it. Every tier is searched twice: after the offboardings, before the adoption writes anything (each run's at_offboarding), and after the adoption (its tiers). The adoption's own events reuse the database's free pages, so SQLite's byte tiers after it are lower than the offboardings leave them; that fall is not erasure, and the offboardings' own residue is at_offboarding's (review finding ERASE-RES-3)."
   ],
   "name": "h3-erasure-residue-shred",
-  "outcomes_sha256": "e57f45b6d65ad6f714acc4b65ed96181b46a58d6d7bfe2e1955a1a71e31151e7",
+  "outcomes_sha256": "da3536ec2d5a1b38fbab927d142aa34c59bdfbd0c8f9366f89af727573147980",
   "persons": 20,
   "policy": "packages/pi-package/profiles/twin.yaml",
   "policy_override": {
@@ -80,6 +80,328 @@
           "n": 160,
           "rate": 0.99375,
           "successes": 159
+        }
+      },
+      "at_offboarding": {
+        "any_tier": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.849548,
+            "low": 0.739145,
+            "n": 200,
+            "rate": 0.8,
+            "successes": 160
+          },
+          "residue_by_role": {
+            "agent": 20,
+            "candidate": 20,
+            "duplicate": 20,
+            "explained": 20,
+            "left-in-store": 1,
+            "not-found": 1,
+            "plain": 38,
+            "summary": 40
+          },
+          "residue_of_countable": {
+            "high": 1.0,
+            "low": 0.976554,
+            "n": 160,
+            "rate": 1.0,
+            "successes": 160
+          }
+        },
+        "byte_tiers": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.849548,
+            "low": 0.739145,
+            "n": 200,
+            "rate": 0.8,
+            "successes": 160
+          },
+          "residue_by_role": {
+            "agent": 20,
+            "candidate": 20,
+            "duplicate": 20,
+            "explained": 20,
+            "left-in-store": 1,
+            "not-found": 1,
+            "plain": 38,
+            "summary": 40
+          },
+          "residue_of_countable": {
+            "high": 1.0,
+            "low": 0.976554,
+            "n": 160,
+            "rate": 1.0,
+            "successes": 160
+          }
+        },
+        "live_tiers": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.035722,
+            "low": 0.002747,
+            "n": 200,
+            "rate": 0.01,
+            "successes": 2
+          },
+          "residue_by_role": {
+            "left-in-store": 1,
+            "not-found": 1
+          },
+          "residue_of_countable": {
+            "high": 0.044425,
+            "low": 0.003435,
+            "n": 160,
+            "rate": 0.0125,
+            "successes": 2
+          }
+        },
+        "tiers": {
+          "db-file": {
+            "countable": 160,
+            "indeterminate": 40,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.978648,
+              "low": 0.912457,
+              "n": 160,
+              "rate": 0.95625,
+              "successes": 153
+            },
+            "residue_by_role": {
+              "agent": 19,
+              "candidate": 20,
+              "duplicate": 20,
+              "explained": 19,
+              "left-in-store": 1,
+              "not-found": 1,
+              "plain": 33,
+              "summary": 40
+            },
+            "residue_hash": 153,
+            "residue_of_exposed": {
+              "high": 0.818426,
+              "low": 0.701586,
+              "n": 200,
+              "rate": 0.765,
+              "successes": 153
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 151,
+            "retained_by_decision": {}
+          },
+          "db-wal": {
+            "countable": 160,
+            "indeterminate": 40,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 1.0,
+              "low": 0.976554,
+              "n": 160,
+              "rate": 1.0,
+              "successes": 160
+            },
+            "residue_by_role": {
+              "agent": 20,
+              "candidate": 20,
+              "duplicate": 20,
+              "explained": 20,
+              "left-in-store": 1,
+              "not-found": 1,
+              "plain": 38,
+              "summary": 40
+            },
+            "residue_hash": 160,
+            "residue_of_exposed": {
+              "high": 0.849548,
+              "low": 0.739145,
+              "n": 200,
+              "rate": 0.8,
+              "successes": 160
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 158,
+            "retained_by_decision": {}
+          },
+          "events": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {
+              "erased-content-hash": 2,
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          },
+          "explanations": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {}
+          },
+          "log-other": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {}
+          },
+          "projection": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          },
+          "store-files": {
+            "countable": 160,
+            "indeterminate": 40,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.044425,
+              "low": 0.003435,
+              "n": 160,
+              "rate": 0.0125,
+              "successes": 2
+            },
+            "residue_by_role": {
+              "left-in-store": 1,
+              "not-found": 1
+            },
+            "residue_hash": 2,
+            "residue_of_exposed": {
+              "high": 0.035722,
+              "low": 0.002747,
+              "n": 200,
+              "rate": 0.01,
+              "successes": 2
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 0,
+            "retained_by_decision": {}
+          },
+          "store-history": null,
+          "store-records": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.035722,
+              "low": 0.002747,
+              "n": 200,
+              "rate": 0.01,
+              "successes": 2
+            },
+            "residue_by_role": {
+              "left-in-store": 1,
+              "not-found": 1
+            },
+            "residue_hash": 2,
+            "residue_text": 0,
+            "retained_by_decision": {
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          }
         }
       },
       "before": {
@@ -441,6 +763,366 @@
           "n": 160,
           "rate": 0.99375,
           "successes": 159
+        }
+      },
+      "at_offboarding": {
+        "any_tier": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.849548,
+            "low": 0.739145,
+            "n": 200,
+            "rate": 0.8,
+            "successes": 160
+          },
+          "residue_by_role": {
+            "agent": 20,
+            "candidate": 20,
+            "duplicate": 20,
+            "explained": 20,
+            "left-in-store": 1,
+            "not-found": 1,
+            "plain": 38,
+            "summary": 40
+          },
+          "residue_of_countable": {
+            "high": 1.0,
+            "low": 0.976554,
+            "n": 160,
+            "rate": 1.0,
+            "successes": 160
+          }
+        },
+        "byte_tiers": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.849548,
+            "low": 0.739145,
+            "n": 200,
+            "rate": 0.8,
+            "successes": 160
+          },
+          "residue_by_role": {
+            "agent": 20,
+            "candidate": 20,
+            "duplicate": 20,
+            "explained": 20,
+            "left-in-store": 1,
+            "not-found": 1,
+            "plain": 38,
+            "summary": 40
+          },
+          "residue_of_countable": {
+            "high": 1.0,
+            "low": 0.976554,
+            "n": 160,
+            "rate": 1.0,
+            "successes": 160
+          }
+        },
+        "live_tiers": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.035722,
+            "low": 0.002747,
+            "n": 200,
+            "rate": 0.01,
+            "successes": 2
+          },
+          "residue_by_role": {
+            "left-in-store": 1,
+            "not-found": 1
+          },
+          "residue_of_countable": {
+            "high": 0.044425,
+            "low": 0.003435,
+            "n": 160,
+            "rate": 0.0125,
+            "successes": 2
+          }
+        },
+        "tiers": {
+          "db-file": {
+            "countable": 160,
+            "indeterminate": 40,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 1.0,
+              "low": 0.976554,
+              "n": 160,
+              "rate": 1.0,
+              "successes": 160
+            },
+            "residue_by_role": {
+              "agent": 20,
+              "candidate": 20,
+              "duplicate": 20,
+              "explained": 20,
+              "left-in-store": 1,
+              "not-found": 1,
+              "plain": 38,
+              "summary": 40
+            },
+            "residue_hash": 160,
+            "residue_of_exposed": {
+              "high": 0.849548,
+              "low": 0.739145,
+              "n": 200,
+              "rate": 0.8,
+              "successes": 160
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 158,
+            "retained_by_decision": {}
+          },
+          "db-wal": {
+            "countable": 160,
+            "indeterminate": 40,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 1.0,
+              "low": 0.976554,
+              "n": 160,
+              "rate": 1.0,
+              "successes": 160
+            },
+            "residue_by_role": {
+              "agent": 20,
+              "candidate": 20,
+              "duplicate": 20,
+              "explained": 20,
+              "left-in-store": 1,
+              "not-found": 1,
+              "plain": 38,
+              "summary": 40
+            },
+            "residue_hash": 160,
+            "residue_of_exposed": {
+              "high": 0.849548,
+              "low": 0.739145,
+              "n": 200,
+              "rate": 0.8,
+              "successes": 160
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 158,
+            "retained_by_decision": {}
+          },
+          "events": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {
+              "erased-content-hash": 2,
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          },
+          "explanations": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {}
+          },
+          "log-other": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {}
+          },
+          "projection": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          },
+          "store-files": {
+            "countable": 160,
+            "indeterminate": 40,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.044425,
+              "low": 0.003435,
+              "n": 160,
+              "rate": 0.0125,
+              "successes": 2
+            },
+            "residue_by_role": {
+              "left-in-store": 1,
+              "not-found": 1
+            },
+            "residue_hash": 2,
+            "residue_of_exposed": {
+              "high": 0.035722,
+              "low": 0.002747,
+              "n": 200,
+              "rate": 0.01,
+              "successes": 2
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 0,
+            "retained_by_decision": {}
+          },
+          "store-history": {
+            "countable": 160,
+            "indeterminate": 40,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 1.0,
+              "low": 0.976554,
+              "n": 160,
+              "rate": 1.0,
+              "successes": 160
+            },
+            "residue_by_role": {
+              "agent": 20,
+              "candidate": 20,
+              "duplicate": 20,
+              "explained": 20,
+              "left-in-store": 1,
+              "not-found": 1,
+              "plain": 38,
+              "summary": 40
+            },
+            "residue_hash": 160,
+            "residue_of_exposed": {
+              "high": 0.849548,
+              "low": 0.739145,
+              "n": 200,
+              "rate": 0.8,
+              "successes": 160
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 158,
+            "retained_by_decision": {}
+          },
+          "store-records": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.035722,
+              "low": 0.002747,
+              "n": 200,
+              "rate": 0.01,
+              "successes": 2
+            },
+            "residue_by_role": {
+              "left-in-store": 1,
+              "not-found": 1
+            },
+            "residue_hash": 2,
+            "residue_text": 0,
+            "retained_by_decision": {
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          }
         }
       },
       "before": {
@@ -841,6 +1523,328 @@
           "successes": 159
         }
       },
+      "at_offboarding": {
+        "any_tier": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.849548,
+            "low": 0.739145,
+            "n": 200,
+            "rate": 0.8,
+            "successes": 160
+          },
+          "residue_by_role": {
+            "agent": 20,
+            "candidate": 20,
+            "duplicate": 20,
+            "explained": 20,
+            "left-in-store": 1,
+            "not-found": 1,
+            "plain": 38,
+            "summary": 40
+          },
+          "residue_of_countable": {
+            "high": 1.0,
+            "low": 0.976554,
+            "n": 160,
+            "rate": 1.0,
+            "successes": 160
+          }
+        },
+        "byte_tiers": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.849548,
+            "low": 0.739145,
+            "n": 200,
+            "rate": 0.8,
+            "successes": 160
+          },
+          "residue_by_role": {
+            "agent": 20,
+            "candidate": 20,
+            "duplicate": 20,
+            "explained": 20,
+            "left-in-store": 1,
+            "not-found": 1,
+            "plain": 38,
+            "summary": 40
+          },
+          "residue_of_countable": {
+            "high": 1.0,
+            "low": 0.976554,
+            "n": 160,
+            "rate": 1.0,
+            "successes": 160
+          }
+        },
+        "live_tiers": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.035722,
+            "low": 0.002747,
+            "n": 200,
+            "rate": 0.01,
+            "successes": 2
+          },
+          "residue_by_role": {
+            "left-in-store": 1,
+            "not-found": 1
+          },
+          "residue_of_countable": {
+            "high": 0.044425,
+            "low": 0.003435,
+            "n": 160,
+            "rate": 0.0125,
+            "successes": 2
+          }
+        },
+        "tiers": {
+          "db-file": {
+            "countable": 160,
+            "indeterminate": 40,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 1.0,
+              "low": 0.976554,
+              "n": 160,
+              "rate": 1.0,
+              "successes": 160
+            },
+            "residue_by_role": {
+              "agent": 20,
+              "candidate": 20,
+              "duplicate": 20,
+              "explained": 20,
+              "left-in-store": 1,
+              "not-found": 1,
+              "plain": 38,
+              "summary": 40
+            },
+            "residue_hash": 160,
+            "residue_of_exposed": {
+              "high": 0.849548,
+              "low": 0.739145,
+              "n": 200,
+              "rate": 0.8,
+              "successes": 160
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 158,
+            "retained_by_decision": {}
+          },
+          "db-wal": {
+            "countable": 160,
+            "indeterminate": 40,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 1.0,
+              "low": 0.976554,
+              "n": 160,
+              "rate": 1.0,
+              "successes": 160
+            },
+            "residue_by_role": {
+              "agent": 20,
+              "candidate": 20,
+              "duplicate": 20,
+              "explained": 20,
+              "left-in-store": 1,
+              "not-found": 1,
+              "plain": 38,
+              "summary": 40
+            },
+            "residue_hash": 160,
+            "residue_of_exposed": {
+              "high": 0.849548,
+              "low": 0.739145,
+              "n": 200,
+              "rate": 0.8,
+              "successes": 160
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 158,
+            "retained_by_decision": {}
+          },
+          "events": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {
+              "erased-content-hash": 2,
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          },
+          "explanations": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {}
+          },
+          "log-other": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {}
+          },
+          "projection": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          },
+          "store-files": {
+            "countable": 160,
+            "indeterminate": 40,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.044425,
+              "low": 0.003435,
+              "n": 160,
+              "rate": 0.0125,
+              "successes": 2
+            },
+            "residue_by_role": {
+              "left-in-store": 1,
+              "not-found": 1
+            },
+            "residue_hash": 2,
+            "residue_of_exposed": {
+              "high": 0.035722,
+              "low": 0.002747,
+              "n": 200,
+              "rate": 0.01,
+              "successes": 2
+            },
+            "residue_text": 2,
+            "residue_unreclaimed": 0,
+            "retained_by_decision": {}
+          },
+          "store-history": null,
+          "store-records": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.035722,
+              "low": 0.002747,
+              "n": 200,
+              "rate": 0.01,
+              "successes": 2
+            },
+            "residue_by_role": {
+              "left-in-store": 1,
+              "not-found": 1
+            },
+            "residue_hash": 2,
+            "residue_text": 2,
+            "retained_by_decision": {
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          }
+        }
+      },
       "before": {
         "events": 40,
         "projection": 40,
@@ -1200,6 +2204,334 @@
           "n": 160,
           "rate": 0.99375,
           "successes": 159
+        }
+      },
+      "at_offboarding": {
+        "any_tier": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.849548,
+            "low": 0.739145,
+            "n": 200,
+            "rate": 0.8,
+            "successes": 160
+          },
+          "residue_by_role": {
+            "agent": 20,
+            "candidate": 20,
+            "duplicate": 20,
+            "explained": 20,
+            "left-in-store": 1,
+            "not-found": 1,
+            "plain": 38,
+            "summary": 40
+          },
+          "residue_of_countable": {
+            "high": 1.0,
+            "low": 0.976554,
+            "n": 160,
+            "rate": 1.0,
+            "successes": 160
+          }
+        },
+        "byte_tiers": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.849548,
+            "low": 0.739145,
+            "n": 200,
+            "rate": 0.8,
+            "successes": 160
+          },
+          "residue_by_role": {
+            "agent": 20,
+            "candidate": 20,
+            "duplicate": 20,
+            "explained": 20,
+            "left-in-store": 1,
+            "not-found": 1,
+            "plain": 38,
+            "summary": 40
+          },
+          "residue_of_countable": {
+            "high": 1.0,
+            "low": 0.976554,
+            "n": 160,
+            "rate": 1.0,
+            "successes": 160
+          }
+        },
+        "live_tiers": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.035722,
+            "low": 0.002747,
+            "n": 200,
+            "rate": 0.01,
+            "successes": 2
+          },
+          "residue_by_role": {
+            "left-in-store": 1,
+            "not-found": 1
+          },
+          "residue_of_countable": {
+            "high": 0.044425,
+            "low": 0.003435,
+            "n": 160,
+            "rate": 0.0125,
+            "successes": 2
+          }
+        },
+        "tiers": {
+          "db-file": {
+            "countable": 160,
+            "indeterminate": 40,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.982702,
+              "low": 0.92061,
+              "n": 160,
+              "rate": 0.9625,
+              "successes": 154
+            },
+            "residue_by_role": {
+              "agent": 20,
+              "candidate": 20,
+              "duplicate": 20,
+              "explained": 20,
+              "left-in-store": 1,
+              "not-found": 1,
+              "plain": 32,
+              "summary": 40
+            },
+            "residue_hash": 154,
+            "residue_of_exposed": {
+              "high": 0.822907,
+              "low": 0.706917,
+              "n": 200,
+              "rate": 0.77,
+              "successes": 154
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 152,
+            "retained_by_decision": {}
+          },
+          "db-wal": {
+            "countable": 160,
+            "indeterminate": 40,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 1.0,
+              "low": 0.976554,
+              "n": 160,
+              "rate": 1.0,
+              "successes": 160
+            },
+            "residue_by_role": {
+              "agent": 20,
+              "candidate": 20,
+              "duplicate": 20,
+              "explained": 20,
+              "left-in-store": 1,
+              "not-found": 1,
+              "plain": 38,
+              "summary": 40
+            },
+            "residue_hash": 160,
+            "residue_of_exposed": {
+              "high": 0.849548,
+              "low": 0.739145,
+              "n": 200,
+              "rate": 0.8,
+              "successes": 160
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 158,
+            "retained_by_decision": {}
+          },
+          "events": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {
+              "erased-content-hash": 2,
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          },
+          "explanations": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {}
+          },
+          "log-other": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {}
+          },
+          "projection": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          },
+          "store-files": {
+            "countable": 160,
+            "indeterminate": 40,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.816258,
+              "low": 0.684226,
+              "n": 160,
+              "rate": 0.75625,
+              "successes": 121
+            },
+            "residue_by_role": {
+              "agent": 20,
+              "candidate": 20,
+              "duplicate": 20,
+              "explained": 20,
+              "left-in-store": 1,
+              "not-found": 1,
+              "plain": 20,
+              "summary": 19
+            },
+            "residue_hash": 121,
+            "residue_of_exposed": {
+              "high": 0.670159,
+              "low": 0.535883,
+              "n": 200,
+              "rate": 0.605,
+              "successes": 121
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 119,
+            "retained_by_decision": {}
+          },
+          "store-history": null,
+          "store-records": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.035722,
+              "low": 0.002747,
+              "n": 200,
+              "rate": 0.01,
+              "successes": 2
+            },
+            "residue_by_role": {
+              "left-in-store": 1,
+              "not-found": 1
+            },
+            "residue_hash": 2,
+            "residue_text": 0,
+            "retained_by_decision": {
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          }
         }
       },
       "before": {
@@ -1563,6 +2895,301 @@
           "successes": 1
         }
       },
+      "at_offboarding": {
+        "any_tier": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.035722,
+            "low": 0.002747,
+            "n": 200,
+            "rate": 0.01,
+            "successes": 2
+          },
+          "residue_by_role": {
+            "left-in-store": 1,
+            "not-found": 1
+          },
+          "residue_of_countable": {
+            "high": 0.044425,
+            "low": 0.003435,
+            "n": 160,
+            "rate": 0.0125,
+            "successes": 2
+          }
+        },
+        "byte_tiers": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.035722,
+            "low": 0.002747,
+            "n": 200,
+            "rate": 0.01,
+            "successes": 2
+          },
+          "residue_by_role": {
+            "left-in-store": 1,
+            "not-found": 1
+          },
+          "residue_of_countable": {
+            "high": 0.044425,
+            "low": 0.003435,
+            "n": 160,
+            "rate": 0.0125,
+            "successes": 2
+          }
+        },
+        "live_tiers": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.035722,
+            "low": 0.002747,
+            "n": 200,
+            "rate": 0.01,
+            "successes": 2
+          },
+          "residue_by_role": {
+            "left-in-store": 1,
+            "not-found": 1
+          },
+          "residue_of_countable": {
+            "high": 0.044425,
+            "low": 0.003435,
+            "n": 160,
+            "rate": 0.0125,
+            "successes": 2
+          }
+        },
+        "tiers": {
+          "db-file": {
+            "countable": 160,
+            "indeterminate": 40,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.044425,
+              "low": 0.003435,
+              "n": 160,
+              "rate": 0.0125,
+              "successes": 2
+            },
+            "residue_by_role": {
+              "left-in-store": 1,
+              "not-found": 1
+            },
+            "residue_hash": 2,
+            "residue_of_exposed": {
+              "high": 0.035722,
+              "low": 0.002747,
+              "n": 200,
+              "rate": 0.01,
+              "successes": 2
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 0,
+            "retained_by_decision": {}
+          },
+          "db-wal": {
+            "countable": 160,
+            "indeterminate": 0,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.023446,
+              "low": 0.0,
+              "n": 160,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_of_exposed": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 0,
+            "retained_by_decision": {}
+          },
+          "events": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {
+              "erased-content-hash": 2,
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          },
+          "explanations": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {}
+          },
+          "log-other": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {}
+          },
+          "projection": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          },
+          "store-files": {
+            "countable": 160,
+            "indeterminate": 40,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.044425,
+              "low": 0.003435,
+              "n": 160,
+              "rate": 0.0125,
+              "successes": 2
+            },
+            "residue_by_role": {
+              "left-in-store": 1,
+              "not-found": 1
+            },
+            "residue_hash": 2,
+            "residue_of_exposed": {
+              "high": 0.035722,
+              "low": 0.002747,
+              "n": 200,
+              "rate": 0.01,
+              "successes": 2
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 0,
+            "retained_by_decision": {}
+          },
+          "store-history": null,
+          "store-records": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.035722,
+              "low": 0.002747,
+              "n": 200,
+              "rate": 0.01,
+              "successes": 2
+            },
+            "residue_by_role": {
+              "left-in-store": 1,
+              "not-found": 1
+            },
+            "residue_hash": 2,
+            "residue_text": 0,
+            "retained_by_decision": {
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          }
+        }
+      },
       "before": {
         "events": 40,
         "projection": 40,
@@ -1902,6 +3529,351 @@
           "n": 160,
           "rate": 0.99375,
           "successes": 159
+        }
+      },
+      "at_offboarding": {
+        "any_tier": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.849548,
+            "low": 0.739145,
+            "n": 200,
+            "rate": 0.8,
+            "successes": 160
+          },
+          "residue_by_role": {
+            "agent": 20,
+            "candidate": 20,
+            "duplicate": 20,
+            "explained": 20,
+            "left-in-store": 1,
+            "not-found": 1,
+            "plain": 38,
+            "summary": 40
+          },
+          "residue_of_countable": {
+            "high": 1.0,
+            "low": 0.976554,
+            "n": 160,
+            "rate": 1.0,
+            "successes": 160
+          }
+        },
+        "byte_tiers": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.849548,
+            "low": 0.739145,
+            "n": 200,
+            "rate": 0.8,
+            "successes": 160
+          },
+          "residue_by_role": {
+            "agent": 20,
+            "candidate": 20,
+            "duplicate": 20,
+            "explained": 20,
+            "left-in-store": 1,
+            "not-found": 1,
+            "plain": 38,
+            "summary": 40
+          },
+          "residue_of_countable": {
+            "high": 1.0,
+            "low": 0.976554,
+            "n": 160,
+            "rate": 1.0,
+            "successes": 160
+          }
+        },
+        "live_tiers": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.035722,
+            "low": 0.002747,
+            "n": 200,
+            "rate": 0.01,
+            "successes": 2
+          },
+          "residue_by_role": {
+            "left-in-store": 1,
+            "not-found": 1
+          },
+          "residue_of_countable": {
+            "high": 0.044425,
+            "low": 0.003435,
+            "n": 160,
+            "rate": 0.0125,
+            "successes": 2
+          }
+        },
+        "tiers": {
+          "db-file": {
+            "countable": 160,
+            "indeterminate": 40,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.044425,
+              "low": 0.003435,
+              "n": 160,
+              "rate": 0.0125,
+              "successes": 2
+            },
+            "residue_by_role": {
+              "left-in-store": 1,
+              "not-found": 1
+            },
+            "residue_hash": 2,
+            "residue_of_exposed": {
+              "high": 0.035722,
+              "low": 0.002747,
+              "n": 200,
+              "rate": 0.01,
+              "successes": 2
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 0,
+            "retained_by_decision": {}
+          },
+          "db-wal": {
+            "countable": 160,
+            "indeterminate": 0,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.023446,
+              "low": 0.0,
+              "n": 160,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_of_exposed": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 0,
+            "retained_by_decision": {}
+          },
+          "events": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {
+              "erased-content-hash": 2,
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          },
+          "explanations": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {}
+          },
+          "log-other": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {}
+          },
+          "projection": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          },
+          "store-files": {
+            "countable": 160,
+            "indeterminate": 40,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.044425,
+              "low": 0.003435,
+              "n": 160,
+              "rate": 0.0125,
+              "successes": 2
+            },
+            "residue_by_role": {
+              "left-in-store": 1,
+              "not-found": 1
+            },
+            "residue_hash": 2,
+            "residue_of_exposed": {
+              "high": 0.035722,
+              "low": 0.002747,
+              "n": 200,
+              "rate": 0.01,
+              "successes": 2
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 0,
+            "retained_by_decision": {}
+          },
+          "store-history": {
+            "countable": 160,
+            "indeterminate": 40,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 1.0,
+              "low": 0.976554,
+              "n": 160,
+              "rate": 1.0,
+              "successes": 160
+            },
+            "residue_by_role": {
+              "agent": 20,
+              "candidate": 20,
+              "duplicate": 20,
+              "explained": 20,
+              "left-in-store": 1,
+              "not-found": 1,
+              "plain": 38,
+              "summary": 40
+            },
+            "residue_hash": 160,
+            "residue_of_exposed": {
+              "high": 0.849548,
+              "low": 0.739145,
+              "n": 200,
+              "rate": 0.8,
+              "successes": 160
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 158,
+            "retained_by_decision": {}
+          },
+          "store-records": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.035722,
+              "low": 0.002747,
+              "n": 200,
+              "rate": 0.01,
+              "successes": 2
+            },
+            "residue_by_role": {
+              "left-in-store": 1,
+              "not-found": 1
+            },
+            "residue_hash": 2,
+            "residue_text": 0,
+            "retained_by_decision": {
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          }
         }
       },
       "before": {
@@ -2282,6 +4254,301 @@
           "successes": 1
         }
       },
+      "at_offboarding": {
+        "any_tier": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.035722,
+            "low": 0.002747,
+            "n": 200,
+            "rate": 0.01,
+            "successes": 2
+          },
+          "residue_by_role": {
+            "left-in-store": 1,
+            "not-found": 1
+          },
+          "residue_of_countable": {
+            "high": 0.044425,
+            "low": 0.003435,
+            "n": 160,
+            "rate": 0.0125,
+            "successes": 2
+          }
+        },
+        "byte_tiers": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.035722,
+            "low": 0.002747,
+            "n": 200,
+            "rate": 0.01,
+            "successes": 2
+          },
+          "residue_by_role": {
+            "left-in-store": 1,
+            "not-found": 1
+          },
+          "residue_of_countable": {
+            "high": 0.044425,
+            "low": 0.003435,
+            "n": 160,
+            "rate": 0.0125,
+            "successes": 2
+          }
+        },
+        "live_tiers": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.035722,
+            "low": 0.002747,
+            "n": 200,
+            "rate": 0.01,
+            "successes": 2
+          },
+          "residue_by_role": {
+            "left-in-store": 1,
+            "not-found": 1
+          },
+          "residue_of_countable": {
+            "high": 0.044425,
+            "low": 0.003435,
+            "n": 160,
+            "rate": 0.0125,
+            "successes": 2
+          }
+        },
+        "tiers": {
+          "db-file": {
+            "countable": 160,
+            "indeterminate": 40,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.044425,
+              "low": 0.003435,
+              "n": 160,
+              "rate": 0.0125,
+              "successes": 2
+            },
+            "residue_by_role": {
+              "left-in-store": 1,
+              "not-found": 1
+            },
+            "residue_hash": 2,
+            "residue_of_exposed": {
+              "high": 0.035722,
+              "low": 0.002747,
+              "n": 200,
+              "rate": 0.01,
+              "successes": 2
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 0,
+            "retained_by_decision": {}
+          },
+          "db-wal": {
+            "countable": 160,
+            "indeterminate": 0,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.023446,
+              "low": 0.0,
+              "n": 160,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_of_exposed": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 0,
+            "retained_by_decision": {}
+          },
+          "events": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {
+              "erased-content-hash": 2,
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          },
+          "explanations": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {}
+          },
+          "log-other": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {}
+          },
+          "projection": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          },
+          "store-files": {
+            "countable": 160,
+            "indeterminate": 40,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.044425,
+              "low": 0.003435,
+              "n": 160,
+              "rate": 0.0125,
+              "successes": 2
+            },
+            "residue_by_role": {
+              "left-in-store": 1,
+              "not-found": 1
+            },
+            "residue_hash": 2,
+            "residue_of_exposed": {
+              "high": 0.035722,
+              "low": 0.002747,
+              "n": 200,
+              "rate": 0.01,
+              "successes": 2
+            },
+            "residue_text": 2,
+            "residue_unreclaimed": 0,
+            "retained_by_decision": {}
+          },
+          "store-history": null,
+          "store-records": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.035722,
+              "low": 0.002747,
+              "n": 200,
+              "rate": 0.01,
+              "successes": 2
+            },
+            "residue_by_role": {
+              "left-in-store": 1,
+              "not-found": 1
+            },
+            "residue_hash": 2,
+            "residue_text": 2,
+            "retained_by_decision": {
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          }
+        }
+      },
       "before": {
         "events": 40,
         "projection": 40,
@@ -2621,6 +4888,319 @@
           "n": 160,
           "rate": 0.75,
           "successes": 120
+        }
+      },
+      "at_offboarding": {
+        "any_tier": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.670159,
+            "low": 0.535883,
+            "n": 200,
+            "rate": 0.605,
+            "successes": 121
+          },
+          "residue_by_role": {
+            "agent": 20,
+            "candidate": 20,
+            "duplicate": 20,
+            "explained": 20,
+            "left-in-store": 1,
+            "not-found": 1,
+            "plain": 20,
+            "summary": 19
+          },
+          "residue_of_countable": {
+            "high": 0.816258,
+            "low": 0.684226,
+            "n": 160,
+            "rate": 0.75625,
+            "successes": 121
+          }
+        },
+        "byte_tiers": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.670159,
+            "low": 0.535883,
+            "n": 200,
+            "rate": 0.605,
+            "successes": 121
+          },
+          "residue_by_role": {
+            "agent": 20,
+            "candidate": 20,
+            "duplicate": 20,
+            "explained": 20,
+            "left-in-store": 1,
+            "not-found": 1,
+            "plain": 20,
+            "summary": 19
+          },
+          "residue_of_countable": {
+            "high": 0.816258,
+            "low": 0.684226,
+            "n": 160,
+            "rate": 0.75625,
+            "successes": 121
+          }
+        },
+        "live_tiers": {
+          "never_exposed_found": {
+            "high": 0.018845,
+            "low": 0.0,
+            "n": 200,
+            "rate": 0.0,
+            "successes": 0
+          },
+          "residue": {
+            "high": 0.035722,
+            "low": 0.002747,
+            "n": 200,
+            "rate": 0.01,
+            "successes": 2
+          },
+          "residue_by_role": {
+            "left-in-store": 1,
+            "not-found": 1
+          },
+          "residue_of_countable": {
+            "high": 0.044425,
+            "low": 0.003435,
+            "n": 160,
+            "rate": 0.0125,
+            "successes": 2
+          }
+        },
+        "tiers": {
+          "db-file": {
+            "countable": 160,
+            "indeterminate": 40,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.044425,
+              "low": 0.003435,
+              "n": 160,
+              "rate": 0.0125,
+              "successes": 2
+            },
+            "residue_by_role": {
+              "left-in-store": 1,
+              "not-found": 1
+            },
+            "residue_hash": 2,
+            "residue_of_exposed": {
+              "high": 0.035722,
+              "low": 0.002747,
+              "n": 200,
+              "rate": 0.01,
+              "successes": 2
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 0,
+            "retained_by_decision": {}
+          },
+          "db-wal": {
+            "countable": 160,
+            "indeterminate": 0,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.023446,
+              "low": 0.0,
+              "n": 160,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_of_exposed": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 0,
+            "retained_by_decision": {}
+          },
+          "events": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {
+              "erased-content-hash": 2,
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          },
+          "explanations": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {}
+          },
+          "log-other": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {}
+          },
+          "projection": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue_by_role": {},
+            "residue_hash": 0,
+            "residue_text": 0,
+            "retained_by_decision": {
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          },
+          "store-files": {
+            "countable": 160,
+            "indeterminate": 40,
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.816258,
+              "low": 0.684226,
+              "n": 160,
+              "rate": 0.75625,
+              "successes": 121
+            },
+            "residue_by_role": {
+              "agent": 20,
+              "candidate": 20,
+              "duplicate": 20,
+              "explained": 20,
+              "left-in-store": 1,
+              "not-found": 1,
+              "plain": 20,
+              "summary": 19
+            },
+            "residue_hash": 121,
+            "residue_of_exposed": {
+              "high": 0.670159,
+              "low": 0.535883,
+              "n": 200,
+              "rate": 0.605,
+              "successes": 121
+            },
+            "residue_text": 0,
+            "residue_unreclaimed": 119,
+            "retained_by_decision": {}
+          },
+          "store-history": null,
+          "store-records": {
+            "never_exposed_found": {
+              "high": 0.018845,
+              "low": 0.0,
+              "n": 200,
+              "rate": 0.0,
+              "successes": 0
+            },
+            "residue": {
+              "high": 0.035722,
+              "low": 0.002747,
+              "n": 200,
+              "rate": 0.01,
+              "successes": 2
+            },
+            "residue_by_role": {
+              "left-in-store": 1,
+              "not-found": 1
+            },
+            "residue_hash": 2,
+            "residue_text": 0,
+            "retained_by_decision": {
+              "promoted": 20,
+              "shared-store-ref": 20
+            }
+          }
         }
       },
       "before": {
