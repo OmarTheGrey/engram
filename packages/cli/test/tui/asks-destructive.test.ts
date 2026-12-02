@@ -35,6 +35,29 @@ describe("the confirmation before a destructive command", () => {
     await h.quit();
   });
 
+  it("hook install: the harness by its positional, wherever the flags stand", async () => {
+    // Card TUI-W's review, TUI-W-3: `hook install --project . codex` named Claude Code's file.
+    const h = await app();
+    for (const argv of [
+      ["hook", "install", "codex", "--project", "."],
+      ["hook", "install", "--project", ".", "codex"],
+    ]) {
+      const ask = h.app.confirmation(spec("hook install"), argv, "file");
+      expect(ask?.lines[0], argv.join(" ")).toMatch(
+        /^Merges the engram hook codex entry into .*[\\/]\.codex[\\/]hooks\.json/,
+      );
+    }
+    const claude = h.app.confirmation(
+      spec("hook install"),
+      ["hook", "install", "--project", ".", "claude-code"],
+      "file",
+    );
+    expect(claude?.lines[0]).toMatch(
+      /hook claude-code entry into .*[\\/]\.claude[\\/]settings\.json/,
+    );
+    await h.quit();
+  });
+
   it("grants --remove: its own words, the holder of each removed grant typed", async () => {
     const h = await app();
     for (const argv of [

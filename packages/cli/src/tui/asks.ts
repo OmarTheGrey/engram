@@ -9,7 +9,7 @@
 // decides every call.
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
-import { parseArgs } from "node:util";
+import { parse } from "../commands.ts";
 import { installTarget } from "../hook-install.ts";
 import { type CommandSpec, parseOptions, REGISTRY, type Values, type Writes } from "../registry.ts";
 import type { Io } from "../run.ts";
@@ -82,19 +82,35 @@ const FILE_HOLDS: Readonly<Record<string, string>> = {
 };
 
 /**
- * The positionals of the command line being run after its name's words, as
- * run parses them (card TUI-W): a word to type is taken from its field by
- * name, never from a place on the line (card E9.14's review, E9.14-3).
+ * A command line parsed as run parses it (card TUI-W): its flags, and its
+ * positionals after the name's words. A handler that takes positionals
+ * parses from the second word (the subcommand word counts as one, then is
+ * dropped here); one that takes none parses from after its whole name
+ * (`log checkpoint --db x`). The full screen's and line mode's flags, the
+ * palette's "Open as typed" and "Run again", and the words a confirmation
+ * types all parse here. Throws the CLI's parse error.
+ */
+export function parseLine(
+  spec: CommandSpec,
+  argv: readonly string[],
+): { values: Values; positionals: string[] } {
+  const words = spec.name.split(" ").filter((w) => !w.startsWith("--")).length;
+  const args = spec.allowPositionals ? argv.slice(1) : argv.slice(words);
+  const { values, positionals } = parse([...args], parseOptions(spec), spec.allowPositionals);
+  return {
+    values: values as Values,
+    positionals: spec.allowPositionals ? positionals.slice(words - 1) : positionals,
+  };
+}
+
+/**
+ * The positionals of the command line being run after its name's words:
+ * a word to type is taken from its field by name, never from a place on
+ * the line (card E9.14's review, E9.14-3); none when the line does not parse.
  */
 function positionalsOf(spec: CommandSpec, argv: readonly string[]): string[] {
-  const words = spec.name.split(" ").filter((w) => !w.startsWith("--")).length;
   try {
-    const { positionals } = parseArgs({
-      args: argv.slice(1),
-      options: parseOptions(spec) as never,
-      allowPositionals: true,
-    });
-    return positionals.slice(words - 1);
+    return parseLine(spec, argv).positionals;
   } catch {
     return [];
   }
@@ -206,7 +222,8 @@ export function confirmationFor(
     case "file": {
       if (spec.name === "hook install") {
         // Card E8.17: the one settings file the installer merges into, named before it runs.
-        const harness = argv[2] === "codex" ? "codex" : "claude-code";
+        // The harness by its positional, wherever the flags stand (card TUI-W's review, TUI-W-3).
+        const harness = positionalsOf(spec, argv)[0] === "codex" ? "codex" : "claude-code";
         const file = installTarget(
           harness,
           { user: flags.user === true, project: resolve(io.cwd, String(flags.project ?? ".")) },

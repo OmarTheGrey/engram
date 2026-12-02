@@ -9,7 +9,7 @@ import { join } from "node:path";
 import { loadPreset } from "@engram/core";
 import { describe, expect, it } from "vitest";
 import { type CommandSpec, command, type Values } from "../../src/registry.ts";
-import { offered } from "../../src/tui/overlays.ts";
+import { offered, openLine } from "../../src/tui/overlays.ts";
 import type { RunResult } from "../../src/tui/runner.ts";
 import { HomeScreen, LETTERS } from "../../src/tui/screens/home.ts";
 import { cli, tempDir, testId } from "../helpers.ts";
@@ -321,6 +321,40 @@ describe("card TUI-W: every command is reachable without typing its name", () =>
       await h.press(ENTER);
       expect(h.overlay(), spec.name).toBeUndefined();
       expect(topSpec(h), spec.name).toBe(spec.name);
+      h.app.home();
+    }
+    await h.quit();
+  });
+
+  it("opens every offered command from a typed command line (Open as typed, Run again)", async () => {
+    // Card TUI-W's review, TUI-W-2: a two-word command whose handler takes no positionals
+    // (log checkpoint, audit export) is parsed from after its name, as run parses it.
+    const h = await usable();
+    for (const spec of offered()) {
+      const words = spec.name.split(" ");
+      // A name that is a flag (read --item) takes its value, as the command line would.
+      const line = words.some((w) => w.startsWith("--")) ? [...words, testId(1)] : words;
+      expect(() => openLine(h.app, line), spec.name).not.toThrow();
+      expect(topSpec(h), spec.name).toBe(spec.name);
+      h.app.home();
+    }
+    await h.quit();
+  });
+
+  it("opens log checkpoint and audit verify typed in the palette, filled from their flags", async () => {
+    const h = await usable();
+    for (const [typed, name, flag, value] of [
+      ["log checkpoint --db other.db", "log checkpoint", "db", "other.db"],
+      ["audit verify --report report.json", "audit verify", "report", "report.json"],
+    ] as const) {
+      await h.press(";");
+      await h.type(typed);
+      expect(await h.text(), typed).toContain("Open as typed");
+      await h.press(ENTER);
+      expect(h.overlay(), typed).toBeUndefined();
+      expect(topSpec(h), typed).toBe(name);
+      const form = (h.app.top() as unknown as { form: { get(id: string): unknown } }).form;
+      expect(form.get(flag), typed).toBe(value);
       h.app.home();
     }
     await h.quit();

@@ -17,20 +17,12 @@
 import { isAbsolute, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
-import { parse } from "../commands.ts";
 import { SERVER_URL_ENV } from "../connect.ts";
-import {
-  type CommandSpec,
-  closest,
-  GROUPS,
-  type OptionSpec,
-  parseOptions,
-  type Values,
-} from "../registry.ts";
+import { type CommandSpec, closest, GROUPS, type OptionSpec, type Values } from "../registry.ts";
 import { type Io, run } from "../run.ts";
 import { buildActor } from "../setup.ts";
 import { actorKeyNow, actorKeyOfResult, actorNow } from "./actor.ts";
-import { confirmationFor, isRead, offered, readKey, specOfWords } from "./asks.ts";
+import { confirmationFor, isRead, offered, parseLine, readKey, specOfWords } from "./asks.ts";
 import { type Exchange, type RunResult, teeCalls } from "./runner.ts";
 import { savedPath, writeSaved } from "./saved.ts";
 import type { Ran } from "./screen.ts";
@@ -687,11 +679,9 @@ class LineSession {
 
   /** The flags of a command line, parsed by the CLI's own parse, with the server ENGRAM_SERVER_URL names. */
   private flagsOf(spec: CommandSpec, argv: readonly string[]): Values {
-    const words = spec.name.split(" ").filter((w) => !w.startsWith("--"));
-    const args = spec.allowPositionals ? argv.slice(1) : argv.slice(words.length);
     let values: Values = {};
     try {
-      values = parse([...args], parseOptions(spec), spec.allowPositionals).values as Values;
+      values = parseLine(spec, argv).values;
     } catch {
       values = {};
     }
