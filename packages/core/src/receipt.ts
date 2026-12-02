@@ -41,12 +41,16 @@
 // shredded version a tombstone, no live key of the subject), each store
 // (reread: no record the receipt states deleted, what was left or not found
 // named, its own history read where it offers one), bytes (under shred: the
-// log's file and write-ahead log searched for the wrapped keys). Verdict:
+// log's file and write-ahead log searched for the wrapped keys; under
+// redaction, a SQLite log's bytes for slack, log/sqlite-bytes.ts). Verdict:
 // invalid if a check failed; unchecked if one could not be run, or found
 // residue the receipt names as a limit (a record left in a store, a history,
-// a wrapped key in the bytes); valid only when every check ran and agreed.
-// A store that cannot be reread gives unchecked, never valid (the card's risk).
-// What no check reaches (backups, free pages under redaction, a store's own
+// a wrapped key or slack in the log's bytes, a Postgres log's pages unread);
+// valid only when every check ran and agreed. A store that cannot be reread,
+// or cannot be told from an empty or another store (its identity, and the
+// log's live records in it as a positive control), gives unchecked, never
+// valid; a store of another identity is invalid (the card's risk, and its
+// review, E9.14-1 and E9.14-5). What no check reaches (backups, a store's own
 // files, pi session files) is listed, as the receipt states it, and does not
 // lower the verdict.
 //
@@ -93,6 +97,7 @@ import { ERASURE_ID, LEFT_CONTENT_CLAUSE, NOT_FOUND_CLAUSE } from "./events.ts";
 import { type ChainHead, chainCanonical, leafHash, readGenesis, readHead } from "./log/chain.ts";
 import { merkleRoot } from "./log/merkle.ts";
 import { REDACTED } from "./log/redact.ts";
+import { sqliteSlack } from "./log/sqlite-bytes.ts";
 import {
   type Checkpoint,
   type CheckpointSigner,
@@ -115,7 +120,20 @@ export const RECEIPT_PREDICATE_TYPE = "urn:engram:erasure-receipt:v1";
 /** What a receipt names as a place the erased data was: the log, or a store. */
 export type ReceiptTarget =
   | { kind: "log"; name: "log"; backend: "sqlite" | "postgres" }
-  | { kind: "store"; name: string; sealed: boolean; native_history: boolean };
+  | {
+      kind: "store";
+      /** The adapter's name, which is its kind (files, letta, mcp-memory, mem0). */
+      name: string;
+      sealed: boolean;
+      native_history: boolean;
+      /**
+       * The store erased from, as an HMAC under the log's digest key of the
+       * identity its surface gave (the CLI: the kind and the canonical root),
+       * so a verifier can tell it from another store of the same kind; null
+       * when the issuer was given none, and then no reread of it is valid.
+       */
+      identity: string | null;
+    };
 
 /** A wrapped data key's digest, read before the shred (wrappedKeyDigests): never the key. */
 export interface WrappedKeyDigest {
@@ -191,7 +209,8 @@ export interface ReceiptStatement {
 
 const NOTES = [
   "content-free by construction: counts, hashes, seqs, versions and operator key ids; no content, item id, actor, scope or reason",
-  "the subject is an HMAC-SHA256 under the log's digest key: a holder of the log can check it, a holder of the receipt alone cannot confirm a guess of who it names",
+  "the subject is an HMAC-SHA256 under the log's digest key: a holder of the log can check it; a holder of the receipt alone cannot confirm a guess of who it names from the subject, but the offboarding's time and counts, which the receipt states, confirm one for anyone who knows who left when",
+  "the store is named by its kind and an HMAC under the log's digest key of its identity (the CLI's: the kind and the canonical root), never by its path",
   "the manifest's root is RFC 6962's over the chain links of every event this offboarding redacted, its erase events and its chained manifest",
   "retained by decision (ADR 0010): the log keeps each erased item's id, scope, owner, class, times and every decision about it",
 ] as const;
@@ -464,7 +483,7 @@ export function receiptLimits(
       if (mode === "redact")
         out.push({
           target: "log",
-          what: "the database's free pages and write-ahead log, and any copy or backup of the log taken before the erasure, may still hold the redacted content; nothing can search them for it without the content, which this receipt does not hold",
+          what: "under redaction the database's file and write-ahead log keep the redacted content in unreclaimed bytes (free pages, freed cells, the WAL) until PRAGMA secure_delete = ON, VACUUM and PRAGMA wal_checkpoint(TRUNCATE) (measured in most cases, research/results/h3-erasure-residue.json): a verifier answers unchecked until a SQLite log's bytes show none, and always for a Postgres log; any copy or backup of the log taken before the erasure keeps it",
         });
       if (shredded)
         for (const kek of [...new Set(shred.keys.map((k) => k.kek))].sort())
@@ -485,7 +504,7 @@ export function receiptLimits(
       if (t.backend === "postgres")
         out.push({
           target: "log",
-          what: "the database server's dead tuples and archived write-ahead log keep earlier row versions until vacuum reuses them; no verifier on this side of the server reads them",
+          what: "the database server's dead tuples and archived write-ahead log keep earlier row versions until vacuum reuses them; no verifier on this side of the server reads them, so a receipt of a Postgres log is unchecked under either erasure mode",
         });
       out.push({
         target: "log",
@@ -523,8 +542,12 @@ export function receiptLimits(
   return out;
 }
 
-/** The log and the store, as a receipt names them. */
-export function receiptTargets(db: Db, adapter: Adapter): ReceiptTarget[] {
+/** The log and the store, as a receipt names them; the store's identity keyed under `key`. */
+export function receiptTargets(
+  db: Db,
+  adapter: Adapter,
+  identity?: { key: DigestKey; of: string },
+): ReceiptTarget[] {
   return [
     { kind: "log", name: "log", backend: db.dialect },
     {
@@ -532,6 +555,7 @@ export function receiptTargets(db: Db, adapter: Adapter): ReceiptTarget[] {
       name: adapter.name,
       sealed: sealsStore(adapter),
       native_history: adapter.capabilities.native_history,
+      identity: identity === undefined ? null : receiptHash(identity.key, "store", identity.of),
     },
   ];
 }
@@ -608,12 +632,28 @@ export interface ReceiptOptions {
   digest: DigestKeyring;
   /** The store the offboarding erased from. */
   adapter: Adapter;
+  /**
+   * The store's identity as its surface gives it (the CLI: its kind and its
+   * canonical root): bound into the receipt as an HMAC under the digest key.
+   * Absent, the receipt binds no store, and no reread of one is valid.
+   */
+  storeIdentity?: string;
   /** The scope's wrapped keys' digests, read before the offboarding (wrappedKeyDigests). */
   wrapped?: readonly WrappedKeyDigest[];
-  /** Checks the stored checkpoints' signatures, under `pin` (the signer's key). */
+  /**
+   * Checks the stored checkpoints' signatures: each under the key it names,
+   * or, with `trusted`, only under one of those keys (a rotation's old and
+   * new keys together).
+   */
   verify?: SignatureCheck;
-  pin?: string;
+  trusted?: readonly string[];
 }
+
+/** `check` limited to `trusted` keys: a signature under any other does not count. */
+const trustedOnly =
+  (check: SignatureCheck, trusted: readonly string[]): SignatureCheck =>
+  (message, signature, key) =>
+    trusted.includes(key) && check(message, signature, key);
 
 /**
  * The receipt of the offboarding at `options.begin` to `options.report`, at
@@ -626,8 +666,14 @@ export function erasureReceipt(db: Db, options: ReceiptOptions): ReceiptStatemen
     throw new Error(`erasure receipt: ${options.at} is not a UTC timestamp`);
   return db.transaction(() => {
     const chain = verifyChain(db, {
-      ...(options.verify === undefined ? {} : { verify: options.verify }),
-      ...(options.pin === undefined ? {} : { pin: options.pin }),
+      ...(options.verify === undefined
+        ? {}
+        : {
+            verify:
+              options.trusted === undefined
+                ? options.verify
+                : trustedOnly(options.verify, options.trusted),
+          }),
     });
     const genesis = readGenesis(db);
     const head = readHead(db);
@@ -637,7 +683,13 @@ export function erasureReceipt(db: Db, options: ReceiptOptions): ReceiptStatemen
       );
     const ob = offboardingAt(db, options.begin, options.report);
     if (typeof ob === "string") throw new Error(`erasure receipt: ${ob}`);
-    const targets = receiptTargets(db, options.adapter);
+    const targets = receiptTargets(
+      db,
+      options.adapter,
+      options.storeIdentity === undefined
+        ? undefined
+        : { key: options.digest.current, of: options.storeIdentity },
+    );
     const unnamed = unnamedStores(erasedOf(db, ob), targets);
     if (unnamed.length > 0)
       throw new Error(
@@ -721,17 +773,36 @@ export interface ReceiptVerification {
   notes: string[];
 }
 
+/** A store given to the verifier, by its adapter's name. */
+export interface ReceiptStore {
+  name: string;
+  /** The store to reread; absent when the surface could not open it (`problem` says why). */
+  adapter?: Adapter;
+  /** Its identity, as the issuer's surface gives it (the CLI: kind and canonical root). */
+  identity?: string;
+  /** Why it could not be opened, in the surface's fixed words (a missing root): unchecked. */
+  problem?: string;
+}
+
 export interface ReceiptVerifyOptions {
   /** The policy the offboarding ran under. */
   policy: Policy;
-  /** The public keys (base64 SPKI) a signature counts under; none, and the signature is unchecked. */
+  /**
+   * The public keys (base64 SPKI) the receipt's signature and the log's
+   * checkpoints count under: every key that signed one, old and new after a
+   * rotation; none, and the signature is unchecked.
+   */
   trusted: readonly string[];
   verify?: SignatureCheck;
   /** Checkpoints the operator kept outside the log: the log must extend each. */
   held?: Checkpoint[];
-  /** The stores to reread, by adapter name; a store the receipt names and this lacks is unchecked. */
-  stores?: readonly Adapter[];
-  /** The log's own bytes, by name (a SQLite file, its write-ahead log): searched for the wrapped keys. */
+  /** The stores to reread; a store the receipt names and this lacks is unchecked. */
+  stores?: readonly ReceiptStore[];
+  /**
+   * The log's own bytes, by name: `db-file` (a SQLite database file) and
+   * `db-wal` (its write-ahead log, absent when there is none). Under shred they
+   * are searched for the wrapped keys; under redaction for slack (log/sqlite-bytes.ts).
+   */
   bytes?: readonly { name: string; bytes: Uint8Array }[];
   /** Opens a digest key held wrapped (ADR 0051's provider). */
   keyProvider?: KeyProvider;
@@ -860,15 +931,60 @@ function keysCheck(db: Db, person: string, shred: NonNullable<ReceiptPredicate["
   };
 }
 
+/** The store refs the log's live projected items hold in `adapter`'s store, read as stored. */
+function liveRefs(db: Db, adapter: string): StoreRef[] {
+  const out: StoreRef[] = [];
+  for (const row of db.prepare("SELECT body FROM items ORDER BY id").all()) {
+    const ref = (JSON.parse(String(row.body)) as { store_ref?: StoreRef | null }).store_ref;
+    if (ref && ref.adapter === adapter) out.push(ref);
+  }
+  return out;
+}
+
+/**
+ * Whether the store given is the one the receipt names: the same identity
+ * under the digest key named in the target. A string says why it cannot be
+ * told (unchecked); false is another store (invalid).
+ */
+function sameStore(
+  target: Extract<ReceiptTarget, { kind: "store" }>,
+  given: ReceiptStore,
+  keyring: DigestKeyring | undefined,
+): true | false | string {
+  if (target.identity === null)
+    return "the receipt binds no store identity, so the store given cannot be told from another";
+  if (given.identity === undefined)
+    return "the store's identity was not given, so it may not be the store erased from";
+  const form = HASH_FORM.exec(target.identity);
+  const key =
+    form === null || keyring === undefined
+      ? undefined
+      : [keyring.current, ...keyring.earlier].find((k) => k.id === form[1]);
+  if (key === undefined)
+    return "the log's digest key the store's identity is keyed under cannot be read here";
+  return receiptHash(key, "store", given.identity) === target.identity;
+}
+
 /** Rereads one store for what the receipt states of it. */
 async function storeCheck(
   db: Db,
-  adapter: Adapter,
+  given: ReceiptStore & { adapter: Adapter },
   target: Extract<ReceiptTarget, { kind: "store" }>,
   ob: Offboarding,
   erased: readonly Erased[],
+  keyring: DigestKeyring | undefined,
 ): Promise<ReceiptCheck> {
   const name = `store:${target.name}`;
+  const adapter = given.adapter;
+  const same = sameStore(target, given, keyring);
+  if (same === false)
+    return {
+      name,
+      status: "fail",
+      detail: "the store given is not the store the receipt was issued against",
+    };
+  let live = 0;
+  let missing = 0;
   let back = 0;
   let shared = 0;
   let left = 0;
@@ -877,6 +993,12 @@ async function storeCheck(
   let refs = 0;
   let unaccounted = 0;
   try {
+    // A positive control: the store holds what the log says it still holds,
+    // so an empty folder or another store is never read as a clean erasure.
+    for (const ref of liveRefs(db, adapter.name)) {
+      live++;
+      if ((await adapter.read(ref)) === undefined) missing++;
+    }
     for (const e of erased)
       for (const ref of e.refs) {
         if (ref.adapter !== adapter.name) continue;
@@ -894,6 +1016,8 @@ async function storeCheck(
     const ids = new Set(erased.map((e) => e.id));
     for (const record of await adapter.list(ob.person)) {
       if (ids.has(record.id)) continue;
+      // A live item of the projection (one a store failure kept back) is the log's.
+      if (db.prepare("SELECT id FROM items WHERE id = ?").get(record.id)) continue;
       const later = db
         .prepare(
           "SELECT seq FROM events WHERE item_id = ? AND seq > ? AND decision = 'allow' LIMIT 1",
@@ -902,10 +1026,11 @@ async function storeCheck(
       if (!later) unaccounted++;
     }
   } catch (e) {
+    // The error's class only: a store's message may name a path or a record's key.
     return {
       name,
       status: "unchecked",
-      detail: `the store could not be reread: ${e instanceof Error ? e.message : String(e)}`,
+      detail: `the store could not be reread (${e instanceof Error ? e.name : "a thrown value"})`,
     };
   }
   if (back > 0)
@@ -915,6 +1040,12 @@ async function storeCheck(
       detail: `${plural(back, "record")} the receipt states deleted ${back === 1 ? "is" : "are"} in the store`,
     };
   const residue = [
+    typeof same === "string" ? same : "",
+    live === 0
+      ? "the log names no live record in this store, so it cannot be told from an empty or another store"
+      : missing > 0
+        ? `${missing} of ${plural(live, "record")} the log still names ${missing === 1 ? "is" : "are"} not in the store given: it may not be the store erased from`
+        : "",
     left > 0
       ? `${plural(left, "record")} left in the store, which refuses the plane's delete: the person deletes ${left === 1 ? "it" : "them"} there`
       : "",
@@ -934,7 +1065,39 @@ async function storeCheck(
   return {
     name,
     status: "ok",
-    detail: `${plural(refs, "ref")} reread, none holding an erased record${shared > 0 ? `; ${plural(shared, "record")} kept by decision, held by an item outside the person scope` : ""}`,
+    detail: `the store the receipt names; ${plural(live, "live record")} the log names all there; ${plural(refs, "erased ref")} reread, none holding an erased record${shared > 0 ? `; ${plural(shared, "record")} kept by decision, held by an item outside the person scope` : ""}`,
+  };
+}
+
+const RESIDUE_ROW = "research/results/h3-erasure-residue.json";
+
+/**
+ * Under redaction: a SQLite log's file and write-ahead log hold no slack
+ * where erased content can lie (log/sqlite-bytes.ts); anything else, a
+ * Postgres log or bytes not given included, is unchecked (card X19's row
+ * measured erased content in most such bytes).
+ */
+function slackCheck(backend: string, bytes: ReceiptVerifyOptions["bytes"]): ReceiptCheck {
+  const file = bytes?.find((b) => b.name === "db-file");
+  if (backend !== "sqlite" || file === undefined)
+    return {
+      name: "bytes",
+      status: "unchecked",
+      detail: `the log's pages and write-ahead log were not read (a Postgres log, or none given); under redaction erased content stays in unreclaimed bytes, as ${RESIDUE_ROW} measured`,
+    };
+  const slack = sqliteSlack(file.bytes, bytes?.find((b) => b.name === "db-wal")?.bytes);
+  if (slack.unreadable !== null)
+    return { name: "bytes", status: "unchecked", detail: `the log's file: ${slack.unreadable}` };
+  if (!slack.clean)
+    return {
+      name: "bytes",
+      status: "unchecked",
+      detail: `the log's file and write-ahead log keep slack where erased content can lie (${slack.freelist_pages} free pages, ${slack.freeblock_pages} pages with freed cells, ${slack.fragmented_pages} with fragments, ${slack.dirty_unallocated_pages} with unallocated bytes, ${slack.wal_bytes} bytes of WAL), as ${RESIDUE_ROW} measured; PRAGMA secure_delete = ON, VACUUM and PRAGMA wal_checkpoint(TRUNCATE) clear it (engram erase --reclaim)`,
+    };
+  return {
+    name: "bytes",
+    status: "ok",
+    detail: `the log's file holds no free page, freed cell, fragment or unallocated byte across ${plural(slack.pages, "page")}, and its write-ahead log is empty`,
   };
 }
 
@@ -1036,9 +1199,15 @@ export async function verifyErasureReceipt(
   const p = s.predicate;
 
   try {
+    // A checkpoint counts under any trusted key (a rotation's old and new
+    // together), never under a key outside the set.
     const chain = verifyChain(db, {
-      ...(options.verify === undefined ? {} : { verify: options.verify }),
-      ...(signer === undefined ? {} : { pin: signer }),
+      ...(options.verify === undefined
+        ? {}
+        : {
+            verify:
+              signer === undefined ? options.verify : trustedOnly(options.verify, options.trusted),
+          }),
       ...(options.held === undefined ? {} : { held: options.held }),
     });
     const genesis = readGenesis(db);
@@ -1135,11 +1304,16 @@ export async function verifyErasureReceipt(
     if (logs.length !== 1 || (logs[0] as { backend: string }).backend !== db.dialect)
       return fail("targets", `the receipt does not name this log (${db.dialect}) as its one log`);
     for (const t of stores) {
-      const given = options.stores?.find((a) => a.name === t.name);
+      const given = options.stores?.find((a) => a.name === t.name)?.adapter;
       if (given && given.capabilities.native_history !== t.native_history)
         return fail(
           "targets",
           `the store ${t.name} ${given.capabilities.native_history ? "keeps" : "keeps no"} history of its own, which the receipt states otherwise`,
+        );
+      if (given && sealsStore(given) !== t.sealed)
+        return fail(
+          "targets",
+          `the store ${t.name} is ${sealsStore(given) ? "" : "not "}sealed by Engram, which the receipt states otherwise`,
         );
     }
     push({ name: "targets", status: "ok" });
@@ -1173,20 +1347,31 @@ export async function verifyErasureReceipt(
 
     for (const t of stores) {
       const given = options.stores?.find((a) => a.name === t.name);
-      if (!given) {
+      if (!given?.adapter) {
         push({
           name: `store:${t.name}`,
           status: "unchecked",
-          detail: `the store ${t.name} was not given to the verifier, so it is not reread`,
+          detail:
+            given?.problem ??
+            `the store ${t.name} was not given to the verifier, so it is not reread`,
         });
         continue;
       }
-      const c = await storeCheck(db, given, t, ob, erased);
+      const c = await storeCheck(
+        db,
+        given as ReceiptStore & { adapter: Adapter },
+        t,
+        ob,
+        erased,
+        keyring,
+      );
       push(c);
       if (c.status === "fail") return out;
     }
 
-    if (p.shred?.state === "shredded") push(bytesCheck(p.shred, options.bytes));
+    const backend = (logs[0] as { backend: string }).backend;
+    if (p.erasure_mode === "redact") push(slackCheck(backend, options.bytes));
+    else if (p.shred?.state === "shredded") push(bytesCheck(p.shred, options.bytes));
   } catch (err) {
     return fail(
       "record",
@@ -1197,7 +1382,7 @@ export async function verifyErasureReceipt(
   if (!checks.some((c) => c.status === "unchecked")) out.verdict = "valid";
   else out.verdict = "unchecked";
   notes.push(
-    "valid means every check ran and agreed; what the receipt states it cannot prove is listed and reached by no check",
+    "valid means every check ran and agreed, the log's own bytes included: under redaction a SQLite log's file holds no slack and its write-ahead log is empty, and a Postgres log is never valid; what the receipt states it cannot prove (backups, a store's own files, copies outside the plane) is listed and reached by no check",
   );
   return out;
 }

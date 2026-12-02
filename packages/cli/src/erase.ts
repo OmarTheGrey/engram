@@ -10,18 +10,36 @@
 // a verifier trusts no one's answer about the log and the store it rereads.
 // Erase opens the workspace its flags name (the log must exist, a store is
 // required) and offboards as a user-sourced actor; the plane decides, and a
-// deny erases nothing. With --receipt it checks the chain first under the
-// signing key, so nothing is erased when no receipt could be issued; it reads
-// the person's wrapped data keys' digests before the offboarding shreds them.
-// Verify-receipt opens the log read only and the store with readOnlyStore,
-// reads a SQLite log's file and write-ahead log before opening it, and
-// appends nothing.
+// deny erases nothing. With --receipt it first checks, before anything is
+// erased, that the chain verifies (each checkpoint under the key it names, so
+// a rotated operator key is no refusal) and that the receipt's folder takes a
+// file; it reads the person's wrapped data keys' digests before the offboarding
+// shreds them, binds the store by its kind and canonical root (keyed under the
+// log's digest key), and writes the receipt to a temporary file renamed into
+// place. With --reclaim, on a SQLite log, it reclaims the log's slack
+// (secure_delete, VACUUM, a truncating checkpoint), without which a receipt
+// under redaction verifies unchecked (finding E9.14-5).
+// Verify-receipt reads a SQLite log's file and write-ahead log, then opens the
+// log read only, so no byte changes (finding E9.14-7); it opens the store with
+// readOnlyStore, and a root that does not exist or does not open is named,
+// never read as an empty store (E9.14-1). It appends nothing. It takes no key
+// provider yet: a log whose digest key is held wrapped (ADR 0051's provider,
+// card OKP) answers unchecked at the subject and the store's identity until
+// the provider is wired here (finding E9.14-10).
 //
 // Exit codes: erase 0 erased, 1 denied or an error; verify-receipt 0 valid,
 // 1 invalid or an error, 3 unchecked (what it could not check is named);
 // 2 is usage, for both.
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import {
+  existsSync,
+  readFileSync,
+  realpathSync,
+  renameSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
 import {
   type Adapter,
   type Checkpoint,
@@ -29,11 +47,14 @@ import {
   envelopeText,
   erasureReceipt,
   offboard,
+  openSqlite,
   PersonScope,
   Principal,
   RECEIPT_EXIT,
   type ReceiptStatement,
+  type ReceiptStore,
   type ReceiptVerification,
+  reclaimSqlite,
   Scope,
   scopeLevel,
   signErasureReceipt,
@@ -79,6 +100,42 @@ function handovers(values: readonly string[]): { scope: string; successor: strin
       throw new UsageError(`--handover ${h}: ${JSON.stringify(successor)} is not a principal`);
     return { scope, successor };
   });
+}
+
+/**
+ * A store's identity as a receipt binds it: its kind and its canonical root
+ * (the real path, case and links resolved), or undefined when the root does
+ * not exist. Keyed under the log's digest key in the receipt, never written.
+ */
+export function storeIdentity(kind: string, root: string): string | undefined {
+  try {
+    return `${kind}:${realpathSync.native(root)}`;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The receipt's file and its temporary sibling, after checking the folder
+ * takes a file: a usage error before anything is erased (finding E9.14-2).
+ */
+function receiptTarget(io: Io, path: string): { file: string; temp: string } {
+  const file = resolve(io.cwd, path);
+  const folder = dirname(file);
+  if (!existsSync(folder) || !statSync(folder).isDirectory())
+    throw new UsageError(
+      `--receipt ${path}: the folder ${folder} does not exist; nothing was erased`,
+    );
+  const temp = join(folder, `.${basename(file)}.${process.pid}.tmp`);
+  try {
+    writeFileSync(temp, "", { flag: "wx" });
+    rmSync(temp);
+  } catch {
+    throw new UsageError(
+      `--receipt ${path}: the folder ${folder} does not take a new file; nothing was erased`,
+    );
+  }
+  return { file, temp };
 }
 
 /** The receipt's summary, as both commands print it: counts, hashes and ids of keys only. */
@@ -155,6 +212,7 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
         `--key ${values.key} is not an Ed25519 private key in PEM: ${(e as Error).message}`,
       );
     }
+  const target = values.receipt === undefined ? undefined : receiptTarget(io, values.receipt);
   const actor = buildActor(values, values.owner, "user");
   const ws = openWorkspace({
     ...(values.db === undefined ? {} : { db: values.db }),
@@ -173,10 +231,16 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
   });
   try {
     const { db } = ws.open(true);
+    if (values.reclaim && db.dialect !== "sqlite")
+      throw new UsageError(
+        "--reclaim applies to a SQLite log; a Postgres log's pages are the server's",
+      );
     if (signer !== undefined) {
       // No receipt is issued over a log that does not verify: checked before
-      // anything is erased, under the signing key, as audit export checks.
-      const chain = verifyChain(db, { verify: signatureCheck, pin: signer.key });
+      // anything is erased. Each checkpoint counts under the key it names, so
+      // one signed before the operator key was rotated is no refusal
+      // (finding E9.14-6); the receipt's signature is the --key's.
+      const chain = verifyChain(db, { verify: signatureCheck });
       if (chain.first_break !== null)
         throw new Error(
           `the log does not verify (${chain.first_break.check}: ${chain.first_break.detail}); nothing was erased and no receipt is written`,
@@ -193,8 +257,11 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
       );
       return 1;
     }
+    let reclaimed: { truncated: boolean } | undefined;
+    if (values.reclaim) reclaimed = reclaimSqlite(db);
     let statement: ReceiptStatement | undefined;
-    if (signer !== undefined && values.receipt !== undefined) {
+    if (signer !== undefined && target !== undefined && ws.store !== null) {
+      const identity = storeIdentity(ws.store.name, ws.store.root);
       statement = erasureReceipt(db, {
         begin: (report.events[0] as { seq: number }).seq,
         report: (report.events.at(-1) as { seq: number }).seq,
@@ -202,14 +269,13 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
         policy: ws.policy,
         digest: ws.deps.digest as NonNullable<typeof ws.deps.digest>,
         adapter: ws.deps.adapter,
+        ...(identity === undefined ? {} : { storeIdentity: identity }),
         wrapped,
         verify: signatureCheck,
-        pin: signer.key,
       });
-      writeFileSync(
-        resolve(io.cwd, values.receipt),
-        envelopeText(signErasureReceipt(statement, signer)),
-      );
+      // Written whole or not at all: a temporary file renamed into place.
+      writeFileSync(target.temp, envelopeText(signErasureReceipt(statement, signer)));
+      renameSync(target.temp, target.file);
     }
     if (values.json) {
       // The events by seq, rule and decision: their bodies stay in the log.
@@ -221,9 +287,18 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
         policy_id: e.policy_id,
       }));
       io.out(
-        `${JSON.stringify({ ...report, events, receipt: values.receipt ?? null }, null, 2)}\n`,
+        `${JSON.stringify({ ...report, events, receipt: values.receipt ?? null, ...(reclaimed === undefined ? {} : { reclaimed }) }, null, 2)}\n`,
       );
-    } else io.out(erasedText(report, values.receipt, statement));
+    } else
+      io.out(
+        `${erasedText(report, values.receipt, statement)}${
+          reclaimed === undefined
+            ? ""
+            : reclaimed.truncated
+              ? "log reclaimed: secure_delete, VACUUM and a truncating checkpoint\n"
+              : "log reclaimed, but another connection kept the write-ahead log from being truncated: run again when it is closed\n"
+        }`,
+      );
     return 0;
   } finally {
     ws.close();
@@ -278,20 +353,35 @@ export async function verifyReceiptCommand(args: string[], io: Io): Promise<numb
   });
   const held = (values.checkpoint ?? []).map((c) => heldCheckpoint(io, c));
   const policy = loadPolicy(values.policy, io.cwd);
-  const stores: Adapter[] = [];
-  if (values.store !== undefined || values.root !== undefined)
-    stores.push(
-      openStore(
-        {
-          ...(values.store === undefined ? {} : { store: values.store }),
-          ...(values.root === undefined ? {} : { root: values.root }),
-          ...(values.owner === undefined ? {} : { owner: values.owner }),
-          // The store is reread, never written: a missing Letta folder is refused, not made.
-          readOnlyStore: true,
-        },
-        (p) => resolve(io.cwd, p),
-      ).adapter,
-    );
+  const stores: ReceiptStore[] = [];
+  if (values.store !== undefined || values.root !== undefined) {
+    const kind = values.store ?? "files";
+    if (values.root === undefined) throw new UsageError(`the ${kind} store needs --root`);
+    if (values.owner === undefined) throw new UsageError(`the ${kind} store needs --owner <id>`);
+    const root = resolve(io.cwd, values.root);
+    if (!existsSync(root))
+      stores.push({
+        name: kind,
+        problem: "the store root given does not exist, so it is not reread",
+      });
+    else {
+      let adapter: Adapter | undefined;
+      try {
+        adapter = openStore({ store: kind, root, owner: values.owner, readOnlyStore: true }, (p) =>
+          resolve(io.cwd, p),
+        ).adapter;
+      } catch (e) {
+        // A bad --store name is the flag's error; a root that does not open is unchecked.
+        if (e instanceof UsageError && /--store/.test(e.message)) throw e;
+      }
+      const identity = storeIdentity(kind, root);
+      stores.push(
+        adapter === undefined
+          ? { name: kind, problem: `the store root given does not open as a ${kind} store` }
+          : { name: kind, adapter, ...(identity === undefined ? {} : { identity }) },
+      );
+    }
+  }
   const target = dbTarget(values.db, io);
   const state = inspectLog(target);
   if (state.state === "absent") throw new Error(`no event log at ${target.label}`);
@@ -308,7 +398,11 @@ export async function verifyReceiptCommand(args: string[], io: Io): Promise<numb
           .filter((f) => existsSync(f.path))
           .map((f) => ({ name: f.name, bytes: new Uint8Array(readFileSync(f.path)) }))
       : [];
-  const db = openDb(target);
+  // Read only: neither a journal mode nor the last connection's checkpoint
+  // may change the bytes this verification read (finding E9.14-7).
+  const db =
+    target.backend === "sqlite" ? openSqlite(target.path, { readOnly: true }) : openDb(target);
+  if (db.dialect === "postgres") db.exec("SET SESSION CHARACTERISTICS AS TRANSACTION READ ONLY");
   try {
     const v = await verifyErasureReceipt(db, envelope, {
       policy,

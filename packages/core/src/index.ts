@@ -40,6 +40,7 @@ export * from "./lint.ts";
 export * from "./log/chain.ts";
 export * from "./log/merkle.ts";
 export * from "./log/redact.ts";
+export * from "./log/sqlite-bytes.ts";
 export * from "./log/verify.ts";
 export * from "./model.ts";
 export * from "./no-bypass.ts";
