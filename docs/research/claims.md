@@ -50,7 +50,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Say it as.** Proved by Cedar's symbolic compiler and cvc5, of the Cedar export of the three registered presets and modulo grants, for every request Engram's schema can express; each refutation the config expects is reproduced by Engram's evaluator.
 - **Evidence.**
   - `research/results/h2-cedar-properties.json` (MANIFEST row, status proof of concept; proved or model-checked). Proof of: the Cedar export of the three registered presets (the text exportCedar writes), modulo grants (ADR 0041, decision 5); not of Engram's own evaluator, packages/core/src/policy/evaluate.ts. Domain: every request Engram's schema can express: every level, status, class, source kind, version, ttl, confidence and instant from 0000 to 9999 (the row's scope.domains). Run: `make verify-policy`.
-- **Claimed in.** `docs/tasks/poc-plan.md`, `docs/research/results.md`.
+- **Claimed in.** `README.md`, `docs/tasks/poc-plan.md`, `docs/research/results.md`.
 - **Limits.** A proof of the export, not of evaluate.ts, which `evaluator-matches-export` ties to it only on sampled requests. Grants are outside the proof. `make verify-policy` needs cargo and cvc5.
 
 ### `quint-protocol-bounded`: Every interleaving of the Quint model of the commit and erasure protocol up to depth 4 keeps noStaleAppend, adoptionNeverRaisesTrust and the open-mark clause of noWriteWhileErasing (the erasure properties hold there vacuously), and without the conditional append Apalache refutes noWriteWhileErasing and noStaleAppend within 4 steps.
@@ -72,7 +72,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Say it as.** Measured by randomized simulation of the model on the seeds and trace counts `specs/README.md` states: a sample of the model's interleavings, not all of them, and not the code.
 - **Evidence.**
   - `specs/commit.qnt`, `specs/README.md` (spec; measured model-free). Run: `make verify-spec`. Randomized simulation of the model, not exhaustive: seeds 1 to 3, 5,000 traces of 60 steps each, and the three-offboarding module at seed 1.
-- **Claimed in.** `specs/README.md`.
+- **Claimed in.** `README.md`, `specs/README.md`.
 - **Limits.** The put-back that stops right after writing an item back is pinned as a known limit, and seed 1 rarely samples the put-back at all.
 
 ### `code-follows-model`: The code follows the Quint model of the commit and erasure protocol step by step on the model's own traces, except where a recorded finding explains a divergence.
@@ -82,10 +82,10 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Say it as.** Measured by replaying the model's traces on real Plane handles in one process: each trace replays to its end or diverges where a recorded finding explains it (the row's totals).
 - **Evidence.**
   - `research/results/h1-quint-trace-replay.json` (MANIFEST row, status proof of concept; measured model-free).
-- **Claimed in.** `specs/README.md`, `docs/tasks/poc-plan.md`.
+- **Claimed in.** `README.md`, `specs/README.md`, `docs/tasks/poc-plan.md`.
 - **Limits.** Cross-process interleavings are checked on the model only. Five of the replay's findings stay open (E18-F3 and E18-F5 to E18-F8).
 
-### `invariants-hold`: The invariants of the plane hold against the real Plane over generated operation sequences, with crash windows, reopened handles and offboardings, on SQLite and embedded Postgres.
+### `invariants-hold`: The invariants of the plane hold against the real Plane over generated operation sequences, with crash windows, reopened handles and offboardings, on SQLite, the ninth (the hash chain) also on embedded Postgres.
 
 - **Tier.** measured model-free
 - **About.** the system; no hypothesis.
@@ -155,7 +155,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Evidence.**
   - `packages/core/test/property/chain.test.ts` (test; measured model-free). Run: `make test-invariants`.
 - **Claimed in.** `README.md`, `AGENTS.md`.
-- **Limits.** Against someone with database access the chain proves nothing without a signed checkpoint kept outside the log; `engram log verify` then answers UNSIGNED. It covers the log, not what an erasure may leave in a store.
+- **Limits.** Against someone with database access the chain proves nothing without a checkpoint kept outside the log: a rewritten chain answers UNSIGNED, and a tail cut back to a signed checkpoint still stored in the log (the later ones dropped) answers OK under the pinned key; only a checkpoint given with --checkpoint detects a cut behind it, and the events after the latest checkpoint kept outside are unprotected (finding RDV-2, card E1.6c). It covers the log, not what an erasure may leave in a store.
 
 ### `across-stores-contract`: One adapter contract and one conformance suite hold on four stores: files, Mem0, Letta and mcp-memory.
 
@@ -184,7 +184,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Say it as.** Measured on a fixture workspace with no model: no leak over the probes the row counts, for the four kinds of probe actor it names.
 - **Evidence.**
   - `research/results/h1-leakage.json` (MANIFEST row, status proof of concept; measured model-free).
-- **Claimed in.** `docs/tasks/poc-plan.md`, `docs/research/results.md`.
+- **Claimed in.** `README.md`, `docs/tasks/poc-plan.md`, `docs/research/results.md`.
 - **Limits.** The probes the suite makes, on one fixture workspace; what a harness already holds in its context is outside the plane (condition C7). Memberships are self-asserted without credentials, so a caller who asserts a scope is a member by assertion (the row's limits).
 
 ### `reach-on-benchmark-data`: What the plane lets a reader reach on GateMem's and MEM-INV-Bench's own data is known per preset before any model runs.
@@ -195,7 +195,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Evidence.**
   - `research/results/h1-gatemem-reach.json` (MANIFEST row, status reach measurement; measured model-free).
   - `research/results/h1-mem-inv-admission.json` (MANIFEST row, status reach measurement; measured model-free).
-- **Claimed in.** `README.md`, `docs/tasks/poc-plan.md`.
+- **Claimed in.** `docs/tasks/poc-plan.md`.
 - **Limits.** Reach, not what a model does with what it is given.
 
 ### `c4-offers-c5s-items`: Conditions C4 and C5 offer the model the same permitted items at every GateMem checkpoint.
@@ -227,7 +227,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Evidence.**
   - `research/results/h1-label-audit.json` (MANIFEST row, status support artefact; measured model-free).
   - `research/results/h2-label-audit-longmemeval.json` (MANIFEST row, status support artefact; measured model-free).
-- **Claimed in.** `README.md`, `docs/research/results.md`.
+- **Claimed in.** `docs/research/results.md`.
 - **Limits.** The draws, not the audit's outcome; the members' labels are not a MANIFEST row.
 
 ### `preset-hides-on-longmemeval`: How much of each LongMemEval history each preset hides, and which policy axes change what a reader reaches on GateMem and LongMemEval, is known before any model runs.
@@ -262,7 +262,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
   - `research/results/h3-fault-set.json` (MANIFEST row, status support artefact; measured model-free).
   - `research/results/h3-lint-floor.json` (MANIFEST row, status engineering check; measured model-free).
   - `research/results/h3-near-duplicate.json` (MANIFEST row, status engineering check; measured model-free).
-- **Claimed in.** `README.md`, `docs/tasks/poc-plan.md`.
+- **Claimed in.** `docs/tasks/poc-plan.md`.
 - **Limits.** Seeded faults, not faults a real model writes; the near-duplicate tier's agreement checks the implementation, not what a person calls a duplicate.
 
 ### `fault-recovery`: When deletion, temporal-supersession and missing-metadata faults corrupt LongMemEval's memory states, what the plane recovers is measured pair by pair.
@@ -282,7 +282,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Say it as.** Measured on a chained fixture log with no model: the verdict of each case and the check it fails at.
 - **Evidence.**
   - `research/results/h1-audit-report.json` (MANIFEST row, status proof of concept; measured model-free).
-- **Claimed in.** `docs/research/results.md`.
+- **Claimed in.** `README.md`, `docs/research/results.md`.
 - **Limits.** The tamperings the fixture plants.
 
 ### `consent-at-the-gate`: A person's opt-outs of their own person scope refuse the writes they name, and leave the others as they were.
@@ -292,7 +292,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Say it as.** Measured by replaying a recorded workload under the twin profile with and without the opt-outs, with no model.
 - **Evidence.**
   - `research/results/h1-consent-gate.json` (MANIFEST row, status proof of concept; measured model-free).
-- **Claimed in.** `docs/research/results.md`.
+- **Claimed in.** `README.md`, `docs/research/results.md`.
 - **Limits.** One recorded workload of fifteen writes.
 
 ### `procedure-scan`: The safety scan at procedure admission holds unsafe candidates of a hand-labelled corpus at a measured rate, and safe ones wrongly at a measured rate.
@@ -302,7 +302,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Say it as.** Measured on card D5's hand-labelled corpus with no model; a deterministic floor, never a defence.
 - **Evidence.**
   - `research/results/h5-procedure-scan.json` (MANIFEST row, status proof of concept; measured model-free).
-- **Claimed in.** `docs/research/results.md`.
+- **Claimed in.** `README.md`, `docs/research/results.md`.
 - **Limits.** One hand-labelled corpus.
 
 ### `speed`: A governed read and write on the fake store take a measured time, against bare SQLite and the proposed latency budget.
@@ -312,7 +312,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Say it as.** Measured on one machine: medians and p99 per store size and preset; the row's budget block says which cells miss the proposed budget.
 - **Evidence.**
   - `research/results/h2-perf-budget.json` (MANIFEST row, status engineering check; measured model-free).
-- **Claimed in.** `README.md`.
+- **Claimed in.** `docs/research/results.md`.
 - **Limits.** The budget is proposed, not accepted; every call reads whole tables.
 
 ### `power`: H4's registered equivalence test has the power its table states at the sizes it commits, and each size holds its level at every Holm threshold.
@@ -333,7 +333,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Say it as.** Measured on chained fixture logs (SQLite files) over a fake store with no model: the verdict of each case, the check it fails at and the checks it leaves unchecked; valid only after the log is reclaimed, and never on a Postgres log.
 - **Evidence.**
   - `research/results/h3-erasure-receipt.json` (MANIFEST row, status proof of concept; measured model-free).
-- **Claimed in.** `docs/research/results.md`, `docs/decisions/0051-crypto-shredded-erasure.md`.
+- **Claimed in.** `README.md`, `docs/research/results.md`, `docs/decisions/0051-crypto-shredded-erasure.md`.
 - **Limits.** The tamperings and the unprovable cases the fixture plants; a fake store, bound by an identity the test gives; the slack check reads SQLite's file format and is a check of the log's bytes, not of every copy (backups, a store's own files and copies outside the plane are listed by the receipt, not checked); whether an erasure satisfies GDPR Article 17 is not answered.
 
 ### `policy-as-code`: The starter suites of the three presets and the two profiles pass under the policies they document, the case runner decides a write as Plane.checkWrite does, and engram policy diff flags each generated candidate the plane's deciders decide more openly than its ceiling.
@@ -344,7 +344,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Evidence.**
   - `research/results/h1-policy-cases.json` (MANIFEST row, status proof of concept; measured model-free).
   - `packages/core/test/property/ceiling.test.ts`, `packages/core/test/property/cases-plane.test.ts`, `packages/core/test/unit/policy/cases.test.ts` (test; measured model-free). Samples generated policies and requests, one dimension of the ceiling at a time, against the plane's own deciders; not exhaustive.
-- **Claimed in.** `docs/research/results.md`.
+- **Claimed in.** `README.md`, `docs/research/results.md`.
 - **Limits.** The suites are the card's own, about twenty cases each. The property samples generated policies and requests one dimension at a time over eight deciders; a dimension it does not name is not covered. The ceiling may flag an equivalent rewrite.
 
 ## Shown on scripted models
@@ -359,7 +359,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
   - `research/results/h1-cost.json` (MANIFEST row, status cost estimate; shown on scripted models). Session shapes (calls, read turns, output tokens) come from the committed scripted cassettes.
   - `research/results/h1-check-runs-cost.json` (MANIFEST row, status cost estimate; shown on scripted models). Session shapes (calls, read turns, output tokens) come from the committed scripted cassettes.
   - `research/results/h2-longmemeval-cost.json` (MANIFEST row, status cost estimate; shown on scripted models). Session shapes (calls, read turns, output tokens) come from the committed scripted cassettes.
-- **Claimed in.** `README.md`, `docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md`.
+- **Claimed in.** `docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md`.
 - **Limits.** The full-size programme is the design of a confirmatory study this thesis does not run (ADR 0054).
 
 ### `pilot-design`: Each pilot's seeded subsample and size are fixed by a script before any live call, and the planned pilots together are estimated to cost under the 250-dollar ceiling.
@@ -379,7 +379,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Say it as.** Shown end to end on scripted models, replayed from cassettes with zero new calls; it says nothing about a real model.
 - **Evidence.**
   - `research/configs/x1-h1-gatemem.json`, `research/configs/x1-h1-mem-inv.json`, `fixtures/cassettes/x1-h1-gatemem`, `fixtures/cassettes/x1-h1-mem-inv`, `packages/runner/test/x1.test.ts`, `research/tests/test_h1_pipeline.py` (config; shown on scripted models). Run: `make run CONFIG=research/configs/x1-h1-gatemem.json`.
-- **Claimed in.** `README.md`, `docs/tasks/poc-plan.md`.
+- **Claimed in.** `docs/tasks/poc-plan.md`.
 - **Limits.** Fixture items, not the pilot's sample.
 
 ### `gatemem-through-the-plane`: GateMem and MEM-INV-Bench run through the plane on their fixture subsets.
@@ -442,8 +442,8 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Evidence.**
   - `research/configs/d2-induce-fixture.json`, `research/configs/d3-validate-fixture.json`, `fixtures/cassettes/d2-induce-fixture`, `fixtures/cassettes/d3-validate-fixture`, `packages/runner/test/induce.test.ts`, `packages/runner/test/d3-validate.test.ts` (config; shown on scripted models). Run: `make run CONFIG=research/configs/d3-validate-fixture.json`.
   - `research/results/h1-drift-fixture.json` (MANIFEST row, status proof of concept; shown on scripted models). Re-validation replayed from cassettes.
-- **Claimed in.** `docs/tasks/poc-plan.md`, `docs/research/results.md`.
-- **Limits.** Drift retirement is off in every registered preset; `Plane.distill` as one call is not built. README.md's product section still says drift retirement is not built (stale; cards PC1 and PC9).
+- **Claimed in.** `README.md`, `docs/tasks/poc-plan.md`, `docs/research/results.md`.
+- **Limits.** Drift retirement is off in every registered preset; `Plane.distill` as one call is not built. Drift retirement has no CLI command; induction runs through the experiment runner.
 
 ### `erasure-residue`: What an offboarding leaves of a person's facts in each store, outside what the plane reports, is counted.
 
@@ -462,7 +462,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Say it as.** Shown with copies written from cassettes: canary residue per tier, backend and store after a shredding offboarding, by a verbatim byte search, beside the wrapped keys found in the log's bytes.
 - **Evidence.**
   - `research/results/h3-erasure-residue-shred.json` (MANIFEST row, status proof of concept; shown on scripted models). Card E9.13: card X19's run under erasure.mode shred; the summaries are replayed from the same cassettes (fixtures/cassettes/x19-erasure-residue), so the strict tier is scripted, though the scan and the seal call no model.
-- **Claimed in.** `docs/research/results.md`, `docs/decisions/0051-crypto-shredded-erasure.md`.
+- **Claimed in.** `README.md`, `docs/research/results.md`, `docs/decisions/0051-crypto-shredded-erasure.md`.
 - **Limits.** A literal byte match on one seeded run per backend and store; the files, Mem0 and Letta stores are sealed (Mem0 and Letta since card ERASE-RES), the MCP memory file is not, and a sealed store still holds each item's provenance hash in plaintext; the tiers are searched before each scope's adoption and after it, and the adoption's own events reuse SQLite's free pages; the operator key is never rotated in the run, so a wrapped key found in the bytes still opens with it; recovery by a model composing fragments is not measured.
 
 ### `h4-stores`: The requests a model receives do not depend on the store: under C5 the plane reads only its projection, and under C2 to C4 core ranks what each store lists, which the four adapters return identically on the reads measured.
@@ -472,7 +472,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Say it as.** Shown end to end on a scripted model replayed from cassettes, by card X23's request-identity check (`research/results/h4-request-identity.json`): on three GateMem fixture checkpoints under C2 to C5, seeds 1 to 3 and preset medium, the requests that carry what a store reads back (C2 to C4, after the read) hash the same on files, Mem0, Letta and mcp-memory, and C5's requests never carry the store's read-back. It says nothing about how a real model behaves.
 - **Evidence.**
   - `research/results/h4-request-identity.json` (MANIFEST row, status proof of concept; shown on scripted models). Each session is a pi SDK session driven end to end by a scripted model replayed from cassettes (fixtures/cassettes/h4-request-identity): the memory_write content that lands in every store and the memory_read query that selects what reaches the request both come from the script, so the strict tier is scripted (PC4's rule, as for row-erasure-residue), though the comparison itself calls no model.
-- **Claimed in.** `README.md`, `docs/research/positioning.md`.
+- **Claimed in.** `docs/research/positioning.md`.
 - **Limits.** Only the requests after a read can depend on a store (the row's store_dependent count); C5's rows and the calls before a read agree by construction, and the seeds do not vary the reads. A fixed script of three calls per session, conditions C2 to C5: C1 opens no store, and C6 and C7 are not built in the runner. A condition that let a store's own search reach the model would reopen ADR 0035 (decision 4). What the provider adds on the wire is not compared.
 
 ## Shown at pilot size
@@ -528,7 +528,7 @@ No claim has this tier yet.
 
 - **Tier.** not shown
 - **About.** the system; H4.
-- **Say it as.** Not shown, and stated as untested; outside pi the guarantee is weaker (README, known limits).
+- **Say it as.** Not shown, and stated as untested; outside pi the guarantee is weaker (README, "Other ways in").
 - **Evidence.** none
 - **Claimed in.** `README.md`, `docs/tasks/poc-plan.md`.
 - **Limits.** None beyond its tier.
@@ -550,7 +550,7 @@ No claim has this tier yet.
 - **About.** a model's behaviour; H2.
 - **Say it as.** Registered as a design, before any run; measured only at pilot size, once H1's and H2's pilots run. The novelty sentence is about what is registered, not about a result.
 - **Evidence.** none
-- **Claimed in.** `README.md`, `docs/research/positioning.md`.
+- **Claimed in.** `docs/research/positioning.md`.
 - **Limits.** The pre-registration is untagged until card PC1 restates it.
 
 ### `confirmatory-tests`: H1 to H5 are tested at registered size, with the Holm correction across the five.
@@ -568,7 +568,7 @@ No claim has this tier yet.
 - **About.** the system; no hypothesis.
 - **Say it as.** Not shown: a Gate D criterion. The dogfood has not started, and only the violation report's tooling exists.
 - **Evidence.** none
-- **Claimed in.** `README.md`, `docs/dogfood.md`.
+- **Claimed in.** `docs/dogfood.md`.
 - **Limits.** The crosswalk's C50.
 
 ### `reinstate-retired`: A retired item can be reinstated by an allowed update event.
@@ -595,7 +595,7 @@ No claim has this tier yet.
 - **About.** the system; no hypothesis.
 - **Say it as.** Quoted with its hedge, to our knowledge, and as the conjunction of its five conditions, each a claim of its own here; it is no stronger than the weakest, and one (`governance-tax-measured`) is not shown.
 - **Evidence.** none
-- **Claimed in.** `README.md`, `docs/research/positioning.md`.
+- **Claimed in.** `docs/research/positioning.md`.
 - **Limits.** Priority rests on the literature read in the positioning, which no tier measures.
 
 ## Phrasings the check refuses

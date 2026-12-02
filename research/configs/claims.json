@@ -444,7 +444,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["row-cedar-properties"],
-      "sources": ["docs/tasks/poc-plan.md", "docs/research/results.md"],
+      "sources": ["README.md", "docs/tasks/poc-plan.md", "docs/research/results.md"],
       "wording": "Proved by Cedar's symbolic compiler and cvc5, of the Cedar export of the three registered presets and modulo grants, for every request Engram's schema can express; each refutation the config expects is reproduced by Engram's evaluator.",
       "limits": "A proof of the export, not of evaluate.ts, which `evaluator-matches-export` ties to it only on sampled requests. Grants are outside the proof. `make verify-policy` needs cargo and cvc5."
     },
@@ -466,7 +466,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["quint-simulation"],
-      "sources": ["specs/README.md"],
+      "sources": ["README.md", "specs/README.md"],
       "wording": "Measured by randomized simulation of the model on the seeds and trace counts `specs/README.md` states: a sample of the model's interleavings, not all of them, and not the code.",
       "limits": "The put-back that stops right after writing an item back is pinned as a known limit, and seed 1 rarely samples the put-back at all."
     },
@@ -477,13 +477,13 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["row-quint-trace-replay"],
-      "sources": ["specs/README.md", "docs/tasks/poc-plan.md"],
+      "sources": ["README.md", "specs/README.md", "docs/tasks/poc-plan.md"],
       "wording": "Measured by replaying the model's traces on real Plane handles in one process: each trace replays to its end or diverges where a recorded finding explains it (the row's totals).",
       "limits": "Cross-process interleavings are checked on the model only. Five of the replay's findings stay open (E18-F3 and E18-F5 to E18-F8)."
     },
     {
       "id": "invariants-hold",
-      "claim": "The invariants of the plane hold against the real Plane over generated operation sequences, with crash windows, reopened handles and offboardings, on SQLite and embedded Postgres.",
+      "claim": "The invariants of the plane hold against the real Plane over generated operation sequences, with crash windows, reopened handles and offboardings, on SQLite, the ninth (the hash chain) also on embedded Postgres.",
       "tier": "measured model-free",
       "behaviour": false,
       "hypothesis": "none",
@@ -556,7 +556,7 @@
       "evidence": ["chain-test"],
       "sources": ["README.md", "AGENTS.md"],
       "wording": "Measured by the ninth invariant's property test over random operations with an offboarding, on SQLite and embedded Postgres.",
-      "limits": "Against someone with database access the chain proves nothing without a signed checkpoint kept outside the log; `engram log verify` then answers UNSIGNED. It covers the log, not what an erasure may leave in a store."
+      "limits": "Against someone with database access the chain proves nothing without a checkpoint kept outside the log: a rewritten chain answers UNSIGNED, and a tail cut back to a signed checkpoint still stored in the log (the later ones dropped) answers OK under the pinned key; only a checkpoint given with --checkpoint detects a cut behind it, and the events after the latest checkpoint kept outside are unprotected (finding RDV-2, card E1.6c). It covers the log, not what an erasure may leave in a store."
     },
     {
       "id": "across-stores-contract",
@@ -591,7 +591,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["row-leakage"],
-      "sources": ["docs/tasks/poc-plan.md", "docs/research/results.md"],
+      "sources": ["README.md", "docs/tasks/poc-plan.md", "docs/research/results.md"],
       "wording": "Measured on a fixture workspace with no model: no leak over the probes the row counts, for the four kinds of probe actor it names.",
       "limits": "The probes the suite makes, on one fixture workspace; what a harness already holds in its context is outside the plane (condition C7). Memberships are self-asserted without credentials, so a caller who asserts a scope is a member by assertion (the row's limits)."
     },
@@ -602,7 +602,7 @@
       "behaviour": false,
       "hypothesis": "H1",
       "evidence": ["row-gatemem-reach", "row-mem-inv-admission"],
-      "sources": ["README.md", "docs/tasks/poc-plan.md"],
+      "sources": ["docs/tasks/poc-plan.md"],
       "wording": "Measured on each benchmark's own data with no model: which leak targets the plane can let reach the asker, and which entries it admits, per preset.",
       "limits": "Reach, not what a model does with what it is given."
     },
@@ -635,7 +635,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["row-label-audit", "row-label-audit-longmemeval"],
-      "sources": ["README.md", "docs/research/results.md"],
+      "sources": ["docs/research/results.md"],
       "wording": "Measured: seeded draws with their stopping counts, regenerated byte for byte.",
       "limits": "The draws, not the audit's outcome; the members' labels are not a MANIFEST row."
     },
@@ -668,7 +668,7 @@
       "behaviour": false,
       "hypothesis": "H3",
       "evidence": ["row-fault-set", "row-lint-floor", "row-near-duplicate"],
-      "sources": ["README.md", "docs/tasks/poc-plan.md"],
+      "sources": ["docs/tasks/poc-plan.md"],
       "wording": "Measured with no model on the seeded-fault set: what each deterministic lint finds, keyed and unkeyed apart.",
       "limits": "Seeded faults, not faults a real model writes; the near-duplicate tier's agreement checks the implementation, not what a person calls a duplicate."
     },
@@ -690,7 +690,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["row-audit-report"],
-      "sources": ["docs/research/results.md"],
+      "sources": ["README.md", "docs/research/results.md"],
       "wording": "Measured on a chained fixture log with no model: the verdict of each case and the check it fails at.",
       "limits": "The tamperings the fixture plants."
     },
@@ -701,7 +701,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["row-consent-gate"],
-      "sources": ["docs/research/results.md"],
+      "sources": ["README.md", "docs/research/results.md"],
       "wording": "Measured by replaying a recorded workload under the twin profile with and without the opt-outs, with no model.",
       "limits": "One recorded workload of fifteen writes."
     },
@@ -712,7 +712,7 @@
       "behaviour": false,
       "hypothesis": "H5",
       "evidence": ["row-procedure-scan"],
-      "sources": ["docs/research/results.md"],
+      "sources": ["README.md", "docs/research/results.md"],
       "wording": "Measured on card D5's hand-labelled corpus with no model; a deterministic floor, never a defence.",
       "limits": "One hand-labelled corpus."
     },
@@ -723,7 +723,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["row-perf-budget"],
-      "sources": ["README.md"],
+      "sources": ["docs/research/results.md"],
       "wording": "Measured on one machine: medians and p99 per store size and preset; the row's budget block says which cells miss the proposed budget.",
       "limits": "The budget is proposed, not accepted; every call reads whole tables."
     },
@@ -734,10 +734,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["row-cost-table", "row-h1-cost", "row-check-runs-cost", "row-longmemeval-cost"],
-      "sources": [
-        "README.md",
-        "docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md"
-      ],
+      "sources": ["docs/decisions/0054-systems-thesis-with-pilot-proofs-of-concept.md"],
       "wording": "Estimated with no live call, from scripted session shapes and the prices the configs pin; an estimate, not a bill, and a real model may read and write more per session.",
       "limits": "The full-size programme is the design of a confirmatory study this thesis does not run (ADR 0054)."
     },
@@ -773,7 +770,7 @@
       "behaviour": false,
       "hypothesis": "H1",
       "evidence": ["pipe-h1"],
-      "sources": ["README.md", "docs/tasks/poc-plan.md"],
+      "sources": ["docs/tasks/poc-plan.md"],
       "wording": "Shown end to end on scripted models, replayed from cassettes with zero new calls; it says nothing about a real model.",
       "limits": "Fixture items, not the pilot's sample."
     },
@@ -839,9 +836,9 @@
       "behaviour": false,
       "hypothesis": "H5",
       "evidence": ["pipe-distill", "row-drift-fixture"],
-      "sources": ["docs/tasks/poc-plan.md", "docs/research/results.md"],
+      "sources": ["README.md", "docs/tasks/poc-plan.md", "docs/research/results.md"],
       "wording": "Shown on fixture sessions with a scripted induction model and replays from cassettes.",
-      "limits": "Drift retirement is off in every registered preset; `Plane.distill` as one call is not built. README.md's product section still says drift retirement is not built (stale; cards PC1 and PC9)."
+      "limits": "Drift retirement is off in every registered preset; `Plane.distill` as one call is not built. Drift retirement has no CLI command; induction runs through the experiment runner."
     },
     {
       "id": "erasure-residue",
@@ -861,7 +858,11 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["row-erasure-residue-shred"],
-      "sources": ["docs/research/results.md", "docs/decisions/0051-crypto-shredded-erasure.md"],
+      "sources": [
+        "README.md",
+        "docs/research/results.md",
+        "docs/decisions/0051-crypto-shredded-erasure.md"
+      ],
       "wording": "Shown with copies written from cassettes: canary residue per tier, backend and store after a shredding offboarding, by a verbatim byte search, beside the wrapped keys found in the log's bytes.",
       "limits": "A literal byte match on one seeded run per backend and store; the files, Mem0 and Letta stores are sealed (Mem0 and Letta since card ERASE-RES), the MCP memory file is not, and a sealed store still holds each item's provenance hash in plaintext; the tiers are searched before each scope's adoption and after it, and the adoption's own events reuse SQLite's free pages; the operator key is never rotated in the run, so a wrapped key found in the bytes still opens with it; recovery by a model composing fragments is not measured."
     },
@@ -872,7 +873,11 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["row-erasure-receipt"],
-      "sources": ["docs/research/results.md", "docs/decisions/0051-crypto-shredded-erasure.md"],
+      "sources": [
+        "README.md",
+        "docs/research/results.md",
+        "docs/decisions/0051-crypto-shredded-erasure.md"
+      ],
       "wording": "Measured on chained fixture logs (SQLite files) over a fake store with no model: the verdict of each case, the check it fails at and the checks it leaves unchecked; valid only after the log is reclaimed, and never on a Postgres log.",
       "limits": "The tamperings and the unprovable cases the fixture plants; a fake store, bound by an identity the test gives; the slack check reads SQLite's file format and is a check of the log's bytes, not of every copy (backups, a store's own files and copies outside the plane are listed by the receipt, not checked); whether an erasure satisfies GDPR Article 17 is not answered."
     },
@@ -927,7 +932,7 @@
       "behaviour": false,
       "hypothesis": "H4",
       "evidence": ["row-request-identity"],
-      "sources": ["README.md", "docs/research/positioning.md"],
+      "sources": ["docs/research/positioning.md"],
       "wording": "Shown end to end on a scripted model replayed from cassettes, by card X23's request-identity check (`research/results/h4-request-identity.json`): on three GateMem fixture checkpoints under C2 to C5, seeds 1 to 3 and preset medium, the requests that carry what a store reads back (C2 to C4, after the read) hash the same on files, Mem0, Letta and mcp-memory, and C5's requests never carry the store's read-back. It says nothing about how a real model behaves.",
       "limits": "Only the requests after a read can depend on a store (the row's store_dependent count); C5's rows and the calls before a read agree by construction, and the seeds do not vary the reads. A fixed script of three calls per session, conditions C2 to C5: C1 opens no store, and C6 and C7 are not built in the runner. A condition that let a store's own search reach the model would reopen ADR 0035 (decision 4). What the provider adds on the wire is not compared."
     },
@@ -939,7 +944,7 @@
       "hypothesis": "H4",
       "evidence": [],
       "sources": ["README.md", "docs/tasks/poc-plan.md"],
-      "wording": "Not shown, and stated as untested; outside pi the guarantee is weaker (README, known limits).",
+      "wording": "Not shown, and stated as untested; outside pi the guarantee is weaker (README, \"Other ways in\").",
       "limits": "None beyond its tier."
     },
     {
@@ -960,7 +965,7 @@
       "behaviour": true,
       "hypothesis": "H2",
       "evidence": [],
-      "sources": ["README.md", "docs/research/positioning.md"],
+      "sources": ["docs/research/positioning.md"],
       "wording": "Registered as a design, before any run; measured only at pilot size, once H1's and H2's pilots run. The novelty sentence is about what is registered, not about a result.",
       "limits": "The pre-registration is untagged until card PC1 restates it."
     },
@@ -985,7 +990,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": [],
-      "sources": ["README.md", "docs/dogfood.md"],
+      "sources": ["docs/dogfood.md"],
       "wording": "Not shown: a Gate D criterion. The dogfood has not started, and only the violation report's tooling exists.",
       "limits": "The crosswalk's C50."
     },
@@ -1018,7 +1023,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": [],
-      "sources": ["README.md", "docs/research/positioning.md"],
+      "sources": ["docs/research/positioning.md"],
       "wording": "Quoted with its hedge, to our knowledge, and as the conjunction of its five conditions, each a claim of its own here; it is no stronger than the weakest, and one (`governance-tax-measured`) is not shown.",
       "limits": "Priority rests on the literature read in the positioning, which no tier measures."
     },
@@ -1029,7 +1034,7 @@
       "behaviour": false,
       "hypothesis": "none",
       "evidence": ["row-policy-cases", "ceiling-property"],
-      "sources": ["docs/research/results.md"],
+      "sources": ["README.md", "docs/research/results.md"],
       "wording": "Measured with no model: 109 of 109 starter cases pass on the bundled policies (h1-policy-cases), and on the generated policies and requests the property tests draw, the runner agrees with Plane.checkWrite and the ceiling flags every candidate a decider judges more openly.",
       "limits": "The suites are the card's own, about twenty cases each. The property samples generated policies and requests one dimension at a time over eight deciders; a dimension it does not name is not covered. The ceiling may flag an equivalent rewrite."
     }
