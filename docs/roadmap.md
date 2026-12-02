@@ -66,7 +66,7 @@ Also the lead's: approving card PC1's text before it merges; reading card H5P's 
 
 ### What is left
 
-Every card not done, grouped by what it waits for. "Not started" means no pull request for the card has merged. The statuses are taken from `git log origin/main` through #200 and the card files' status lines. Two cards of the closing round have no file on main yet, ERASE-RES and TUI-W; they are listed when their files merge.
+Every card not done, grouped by what it waits for. "Not started" means no pull request for the card has merged. The statuses are taken from `git log origin/main` through #200 and the card files' status lines. One card of the closing round has no file on main yet, TUI-W; it is listed when its file merges.
 
 | Card | What is left | Status | Depends on, or waits for |
 |---|---|---|---|
@@ -74,17 +74,21 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 | PC1 | the pre-registration, the decision sheet, this roadmap, the runbook and the register restated for the pilot programme | in review; the lead approves its text before it merges | PC2, PC3 (both merged) |
 | R1 | v1 tagged and deposited before 15 December (drafted in #27, answered in #43 and #80, restated by PC1) | waiting on the lead | pre-tag conditions 1 and 8; PC1 |
 | H5P | the lead's reading of the twenty-two proposed values (drafted, #121; rows 14, 15 and 22 rewritten by PC1 for the simulator and the retail judge on terra) | waiting on the lead | before H1's pilot data exist (item 9) |
+| DEPOSIT | the Zenodo deposit procedure and the sha256-checked fetch script ADR 0036 requires (card ADRC's finding F5) | done (#209) | nothing; merged before PC5's pull request |
 | **The pilots, from 15 December, strictly in this order** | | | |
-| PC5 | H1's pilot on M1, with the smoke run and B1 first under H1's cap; Gate C's check on 20 December | not started | the tag, PC1, X22 (merged), a key with credit |
+| PC5 | H1's pilot on M1, with the smoke run and B1 first under H1's cap; Gate C's check on 20 December | not started | the tag, PC1, X22 (merged), DEPOSIT (merged before PC5's pull request), a key with credit |
 | PC6 | H4's pilot: C5 across the roster on 39 of H1's items | not started | PC5's live runs ended; X23 (merged, #197) for the store half |
-| PC7 | H2's pilot: C2 and C5 at medium and strict on 199 LongMemEval questions | not started | PC6's live runs ended |
+| PC7 | H2's pilot: C2 and C5 at medium and strict on 199 LongMemEval questions | not started | PC6's live runs ended; LongMemEval's label audit before its first session (the lead's answer of 2026-12-01, "Audit both before their pilots"; not before the tag) |
 | PC8 | H3's pilot: the model lints on 39 fault-set states, with L3's variance pilot | not started | PC7's live runs ended; L10 (merged, #193); the per-call cap check for live lint runs |
-| PC9 | H5's pilot, and the read-out of all five | not started | PC8's live runs ended; H5P's approval; the H5 harness card (X11 rewritten, not yet written) |
+| PC9 | H5's pilot, and the read-out of all five | not started | PC8's live runs ended; H5P's approval; the H5 harness card (X11 rewritten, not yet written); tau2-bench's label audit before its first session, its kit built by PC9 (the lead's answer of 2026-12-01, "Audit both before their pilots"; not before the tag) |
 | B1 | the live reference check, Gate B's exception (a), run by PC5 (pipeline merged in #6) | waiting on PC5 | the tag |
 | L3 | the live variance pilot, run within H3's pilot (engineering merged in #45); card L10 added its later-update fixture to the pilot's items | waiting on PC8 | L10 (merged, #193) |
 | **Model-free work beside the pilots** | | | |
+| E9.9b | an owner's acceptance of a screen-held item with a live grant needs an independent reviewer (card ADRC's finding F1, ADR 0049's amendment of 2026-12-01) | done (#207) | E9.9 (merged) |
+| KITSRC | a framework kit refuses a credential that is not model-sourced (the lead's answer of 2026-12-01, "Kit refuses non-model keys"; card ADRC's finding F2) | done (#206) | E8.8, E8.14 (both merged) |
 | E9.13 | crypto-shredded erasure in offboarding (W13) | not started | E9.11, X19 (both merged) |
-| E9.14 | the signed erasure receipt (W14) | blocked by E9.13 | E9.13 |
+| E9.14 | the signed erasure receipt (W14) | done (#210) | E9.13 |
+| ERASE-RES | erased content does not linger in a store: adoption deletes a record left under an erased id, and Mem0 and Letta are sealed under shred (closing round) | done (#212) | E1.7, X19, E9.13 (all merged) |
 | E8.7 | findings view with resolve actions (planned W7) | not started | L1, E8.5 (both merged) |
 | E9.3 | Knowledge screens (W12) | blocked by E8.7 | E9.1 (merged), E8.7 |
 | E9.6 | Procedures screens (W18) | not started | D3, E8.8 (both merged) |
@@ -548,7 +552,7 @@ Nine cards added by `docs/tasks/poc-plan.md` (ADR 0054), with card X22 brought f
 | PC2 | The pilot model roster: quantised DeepSeek, free endpoints, Muse Spark | none | research/configs/pilot-roster.json | `uv run pytest research/tests/test_pilot_roster.py` |
 | PC3 | The pilot design: seeded subsamples sized from the 250-dollar budget | PC2 | research/scripts/pilot_design.py | `uv run pytest research/tests/test_pilot_design.py` |
 | PC4 | The claims ledger: every thesis claim with its evidence tier | none | research/configs/claims.json | `make claims-ledger CHECK=1` |
-| PC5 | H1's pilot, live from 15 December | PC1, PC2, PC3, PC4, X22, the tag | research/scripts/pilot_h1.py | `REPLAY=1` with zero new calls; `make test-repro` row |
+| PC5 | H1's pilot, live from 15 December | PC1, PC2, PC3, PC4, X22, DEPOSIT (merged before this card's pull request), the tag | research/scripts/pilot_h1.py | `REPLAY=1` with zero new calls; `make test-repro` row |
 | PC6 | H4's pilot: the enforced condition across the roster | PC5's live runs ended | research/scripts/pilot_h4.py | `REPLAY=1` on each model; `make test-repro` row |
 | PC7 | H2's pilot: usefulness with and without enforcement | PC6's live runs ended | research/scripts/pilot_h2.py | `REPLAY=1`; `make test-repro` row |
 | PC8 | H3's pilot: model lints on the seeded-fault set | PC7's live runs ended, L10, the lint cap check | research/scripts/pilot_h3.py | `REPLAY=1`; `make test-repro` row |

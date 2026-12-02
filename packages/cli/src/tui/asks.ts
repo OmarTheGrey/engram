@@ -123,6 +123,33 @@ export function confirmationFor(
         ],
       };
     case "erase": {
+      if (spec.name === "erase") {
+        // Card E9.14's review (E9.14-3): erase's own words, and the person to
+        // type taken from --person by name, wherever it stands in the line.
+        const person = typeof flags.person === "string" ? flags.person : "the person scope";
+        const handovers = Array.isArray(flags.handover) ? (flags.handover as string[]) : [];
+        return {
+          ...base,
+          action: "Erase",
+          lines: [
+            `Erases ${person} as ${actor}: every item in it, every version and status, its records in the store, and its content in every earlier event of the log; the plane decides it and records each step.`,
+            ...(handovers.length > 0
+              ? [`First hands over ${handovers.join(", ")} (role=successor).`]
+              : []),
+            ...(typeof flags.receipt === "string"
+              ? [`Then writes a signed receipt to ${flags.receipt}.`]
+              : []),
+            // Card E9.14's verification, E914V-5: the reclaim rewrites the whole log.
+            ...(flags.reclaim === true
+              ? [
+                  "Then reclaims the log's file: secure_delete, a VACUUM that rewrites the whole log, and a truncating checkpoint.",
+                ]
+              : []),
+            `This cannot be undone. Type ${person} to erase it.`,
+          ],
+          typed: person,
+        };
+      }
       const typed = argv[2] ?? "erase";
       return {
         ...base,

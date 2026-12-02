@@ -14,10 +14,11 @@ Steps:
 2. `research/scripts/pilot_h2.py`: accuracy per condition and preset with Wilson intervals; C2 minus C5 with its paired BCa interval, as registered; C5's share of C2 as a plain quotient with no interval, since none is registered for a ratio; the two presets as two points of the frontier, with the registered thresholds (90 percent of C2's utility, 20 percent of C2's violations) drawn for the reader and no claim that a knee was found.
 3. The questions that lose an evidence turn to a preset's ttl (38 at medium on the full set) are reported apart, since their loss is known before any model runs.
 4. The MANIFEST row with status `pilot`, its register section, the claim's tier in the claims ledger, and the live cassettes deposited (ADR 0036).
+5. Before step 1, LongMemEval's label audit (the lead's answer of 2026-12-01 to card ADRC's question 3, "Audit both before their pilots"): the three members audit the 50 questions card RV8's kit draws (`research/scripts/label_audit_sample.py` with `research/configs/label-audit-longmemeval.json`, its fixed seed; the procedure `docs/research/label-audit.md`), an item rejected when at least two of the three reject it, the stop and its rule as for GateMem; the agreement script's result and any rejected items are written into the pre-registration's Benchmarks section, and the audit is added to `pilots.H2.preconditions` in `research/configs/pilot-design.json` (its MANIFEST row regenerated in the same PR). Whether the draw is stratified with at least 5 abstention questions (backlog, card RV8's follow-ups) is the lead's before it runs. Not needed before the tag.
 
 Files: research/configs/pilot-h2.json, research/scripts/pilot_h2.py, research/tests/test_pilot_h2.py, research/results/h2-pilot.json, research/results/MANIFEST.md, research/configs/results-register.json, research/configs/claims.json, docs/research/, docs/log/
 
-Depends on: PC6 (H4's live runs ended: the pilots run strictly in order H1, H4, H2, H3, H5, since card PC3's caps are cumulative in that order, and H2 run before or beside H4 would spend H4's room), PC5 (the harness shown live once), PC3.
+Depends on: LongMemEval's label audit (step 5), done before the first session. PC6 (H4's live runs ended: the pilots run strictly in order H1, H4, H2, H3, H5, since card PC3's caps are cumulative in that order, and H2 run before or beside H4 would spend H4's room), PC5 (the harness shown live once), PC3.
 
 Decision: whether the share allows the permissive preset as a third point; if not, it is named as not run.
 

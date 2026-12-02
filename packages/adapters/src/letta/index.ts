@@ -213,6 +213,20 @@ function titleOf(item: MemoryItem): string {
   return points.length > 60 ? `${points.slice(0, 60).join("").trimEnd()}...` : title;
 }
 
+/**
+ * Whether `item` matches `query` by the adapter's search rule: every
+ * whitespace-separated term of the query, lowercased, is a substring of the
+ * content's text (a JSON content's JSON), lowercased. The empty query matches
+ * every item. The sealing wrapper (./sealed.ts) matches opened content by it.
+ */
+export function matchesLettaQuery(item: MemoryItem, query: string): boolean {
+  const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
+  const text = (
+    typeof item.content === "string" ? item.content : JSON.stringify(item.content)
+  ).toLowerCase();
+  return terms.every((t) => text.includes(t));
+}
+
 /** Letta's `description`, also the item's index line: one line, well-formed. */
 const describe = (item: MemoryItem) =>
   `${titleOf(item)}; ${item.class} memory in ${item.scope}, version ${item.version}`;
@@ -664,13 +678,9 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
     },
     async search(query, scopeFilter) {
       if (scopeFilter.length === 0) return [];
-      const terms = query.toLowerCase().split(/\s+/).filter(Boolean);
-      return (await all()).filter((i) => {
-        const text = (
-          typeof i.content === "string" ? i.content : JSON.stringify(i.content)
-        ).toLowerCase();
-        return scopeFilter.includes(i.scope) && terms.every((t) => text.includes(t));
-      });
+      return (await all()).filter(
+        (i) => scopeFilter.includes(i.scope) && matchesLettaQuery(i, query),
+      );
     },
     async history(ref) {
       const id = keyOf(ref);

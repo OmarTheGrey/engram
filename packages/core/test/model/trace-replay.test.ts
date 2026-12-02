@@ -14,8 +14,8 @@
 //   the state the model says it reaches, with no erased content left in the
 //   store and no committed write losing its record.
 // - Each open finding is pinned by its scenario (specs/replay.qnt), at the
-//   step the code leaves the model; each finding card E1.7 closed (FIXED)
-//   replays its scenario to the end.
+//   step the code leaves the model; each finding cards E1.7 and ERASE-RES
+//   closed (FIXED) replays its scenario to the end.
 // - A trace edited to claim another state is refused at that step.
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -192,19 +192,17 @@ describe("the two gaps of card E1.5, as card E1.7 closed them", () => {
     expect(puts).toHaveLength(2);
   });
 
-  test("known limit: a put-back stopped after its write leaves b's erased content, which the code's adoption refuses without the model's purge (E18-F7)", async () => {
+  test("the put-back stopped after its write leaves b's erased content, and the next adoption refuses and purges it, as the model does (card ERASE-RES, E18-F7)", async () => {
     const t = load("putBackCrashReplayTest.itf.json.gz");
     const r = await replay(t);
-    // The code reaches the leftover the model states, every handle idle...
-    expect(r.mismatch?.step).toBe(29);
-    expect(r.mismatch?.what).toBe("whether handle h3 is inside a call");
-    // ...and leaves the model where it purges: the third erasure found no
-    // record at b's ref, so adoption refuses the record and keeps it.
-    expect(r.finding).toBe("E18-F7");
-    expect(r.final.proj.b?.live).toBe(false);
-    expect(r.final.store.b?.present).toBe(true);
+    expect(r.mismatch).toBeNull();
+    expect(r.steps).toBe(t.states.length - 1);
+    // The leftover the model states, reached and then purged.
     const leftover = modelState(t.states[28] as Record<string, ItfValue>);
-    expect(leftover.erasedContent.has(r.final.store.b?.content as number)).toBe(true);
+    expect(leftover.store.get("b")?.present).toBe(true);
+    expect(leftover.erasedContent.has(leftover.store.get("b")?.content as number)).toBe(true);
+    expect(r.final.proj.b?.live).toBe(false);
+    expect(r.final.store.b?.present).toBe(false);
   });
 
   test("a write under a swept id is refused, and adoption's purge deletes the record dropped in by hand", async () => {
@@ -224,12 +222,6 @@ describe("the findings of card E1.8, each pinned where the code leaves the model
     { file: "e18OwnBytesEditedTest", finding: "E18-F3", step: 7, what: "the projection of b" },
     { file: "e18VersionOnlyTest", finding: "E18-F5", step: 43, what: "the trail of decisions" },
     { file: "e18WithdrawnStillHeldTest", finding: "E18-F6", step: 19, what: "the projection of a" },
-    {
-      file: "e18NotFoundNoPurgeTest",
-      finding: "E18-F7",
-      step: 23,
-      what: "whether handle h3 is inside a call",
-    },
     {
       file: "e18ErasesWithdrawnTest",
       finding: "E18-F8",
@@ -270,7 +262,7 @@ describe("the findings of card E1.8, each pinned where the code leaves the model
     expect(attribute(m, [mark("E18-F6", 9, "a")], items)).toBe("E18-F6");
     expect(attribute(m, [mark("E18-F6", 11, "a")], items)).toBe("unexplained");
     expect(attribute(m, [mark("E18-F6", 9, "b")], items)).toBe("unexplained");
-    expect(attribute(m, [mark("E18-F7", 9, "a")], items)).toBe("unexplained");
+    expect(attribute(m, [mark("E18-F8", 9, "a")], items)).toBe("unexplained");
     expect(attribute(m, [mark("E18-F3", 3, "a"), mark("E18-F6", 8, "a")], items)).toBe("E18-F6");
     expect(kindOf("the trail of decisions")).toBe("trail");
     const t: Mismatch = {
@@ -283,11 +275,12 @@ describe("the findings of card E1.8, each pinned where the code leaves the model
   });
 });
 
-describe("the findings card E1.7 closed, each scenario replayed to its end", () => {
+describe("the findings cards E1.7 and ERASE-RES closed, each scenario replayed to its end", () => {
   const fixed: { file: string; finding: keyof typeof FIXED }[] = [
     { file: "e18RetractionWhileErasingTest", finding: "E18-F1" },
     { file: "e18ErasingRefusalFinalTest", finding: "E18-F2" },
     { file: "e18RepeatedPurgeTest", finding: "E18-F4" },
+    { file: "e18NotFoundNoPurgeTest", finding: "E18-F7" },
   ];
 
   test("every closed finding has its scenario, and none is still open", () => {

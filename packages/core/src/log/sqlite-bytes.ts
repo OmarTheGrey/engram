@@ -1,0 +1,143 @@
+// What a SQLite database file's own bytes may still hold that its rows do not
+// (card E9.14's fix pass, finding E9.14-5): a page on the freelist, a freed
+// block inside a b-tree page, fragmented bytes, or non-zero bytes in a page's
+// unallocated space are where an UPDATE or DELETE leaves the old cell's bytes
+// (card X19 measured erased content there, research/results/h3-erasure-residue.json).
+// A file with none of them, and an empty write-ahead log, holds no bytes but
+// its live cells: what `PRAGMA secure_delete = ON`, `VACUUM` and
+// `PRAGMA wal_checkpoint(TRUNCATE)` leave (measured by the receipt's tests;
+// VACUUM without secure_delete leaves non-zero slack in rebuilt pages). Pure: the caller reads the bytes; nothing here opens the database.
+//
+// The layout is SQLite's file format (https://www.sqlite.org/fileformat2.html):
+// the page size at offset 16 (1 meaning 65536), the freelist's page count at
+// offset 36, and per b-tree page a header (at offset 100 on page 1) of its
+// type (2, 5, 10 or 13), the first freeblock, the cell count, the start of
+// the cell content area (0 meaning 65536) and the fragmented byte count, then
+// the cell pointer array; the unallocated space lies between the array and the
+// content area. A freeblock whose body is all zero bytes (as `secure_delete`
+// leaves it) holds nothing and is not counted. Overflow, freelist and pointer-map pages are not b-tree pages
+// and are not read here (a file with a freelist already fails).
+//
+// What it does not read (card E9.14's verification, E914V-4): overflow pages,
+// freelist trunk and leaf pages reused as overflow pages, and pointer-map
+// pages are not b-tree pages, so old bytes left in the unused tail of a
+// reused overflow page are not seen. A search for such a file (a redacted row
+// spanning pages, its freed pages consumed by later writes; 300 seeded random
+// workloads at page sizes 512, 1024 and 4096) found none that scans clean
+// with a canary left: a reused page's leaf-side bytes trip the unallocated
+// check first. The receipt states the gap among what it cannot prove.
+import type { Db } from "../db/db.ts";
+
+/** What the scan found, by kind; `clean` only when every count is zero and the file is a SQLite database. */
+export interface SqliteSlack {
+  clean: boolean;
+  /** Why the bytes could not be read as a SQLite database, or null. */
+  unreadable: string | null;
+  pages: number;
+  freelist_pages: number;
+  /** B-tree pages with a freeblock holding a non-zero byte past its header. */
+  freeblock_pages: number;
+  /** B-tree pages with fragmented free bytes. */
+  fragmented_pages: number;
+  /** B-tree pages whose unallocated space holds a non-zero byte. */
+  dirty_unallocated_pages: number;
+  /** Bytes in the write-ahead log. */
+  wal_bytes: number;
+}
+
+const MAGIC = "SQLite format 3\u0000";
+const BTREE = new Set([2, 5, 10, 13]);
+
+/** The slack of a SQLite file and its write-ahead log (absent or empty when `wal` is undefined or zero bytes). */
+export function sqliteSlack(file: Uint8Array, wal?: Uint8Array): SqliteSlack {
+  const out: SqliteSlack = {
+    clean: false,
+    unreadable: null,
+    pages: 0,
+    freelist_pages: 0,
+    freeblock_pages: 0,
+    fragmented_pages: 0,
+    dirty_unallocated_pages: 0,
+    wal_bytes: wal?.byteLength ?? 0,
+  };
+  const b = Buffer.from(file.buffer, file.byteOffset, file.byteLength);
+  if (b.length < 100 || b.subarray(0, 16).toString("latin1") !== MAGIC) {
+    out.unreadable = "the file is not a SQLite database";
+    return out;
+  }
+  const raw = b.readUInt16BE(16);
+  const size = raw === 1 ? 65536 : raw;
+  if (size < 512 || (size & (size - 1)) !== 0 || b.length % size !== 0) {
+    out.unreadable = "the file's page size does not divide it";
+    return out;
+  }
+  const reserved = b[20] as number;
+  out.pages = b.length / size;
+  out.freelist_pages = b.readUInt32BE(36);
+  for (let page = 1; page <= out.pages; page++) {
+    const start = (page - 1) * size;
+    const h = start + (page === 1 ? 100 : 0);
+    const type = b[h] as number;
+    if (!BTREE.has(type)) continue;
+    const freeblock = b.readUInt16BE(h + 1);
+    const cells = b.readUInt16BE(h + 3);
+    const content = b.readUInt16BE(h + 5) || 65536;
+    const fragmented = b[h + 7] as number;
+    const header = type === 2 || type === 5 ? 12 : 8;
+    // A freeblock is slack only when it holds a non-zero byte after its
+    // four-byte header (next block, size): `secure_delete` zeroes the rest.
+    let fb = freeblock;
+    for (let hops = 0; fb !== 0 && hops < size / 4; hops++) {
+      if (fb < 4 || fb + 4 > size) {
+        out.freeblock_pages++;
+        break;
+      }
+      const next = b.readUInt16BE(start + fb);
+      const length = b.readUInt16BE(start + fb + 2);
+      const end = Math.min(start + fb + length, start + size);
+      let dirty = false;
+      for (let i = start + fb + 4; i < end; i++)
+        if (b[i] !== 0) {
+          dirty = true;
+          break;
+        }
+      if (dirty) {
+        out.freeblock_pages++;
+        break;
+      }
+      fb = next;
+    }
+    if (fragmented !== 0) out.fragmented_pages++;
+    const from = h + header + 2 * cells;
+    const to = Math.min(start + content, start + size - reserved);
+    for (let i = from; i < to; i++)
+      if (b[i] !== 0) {
+        out.dirty_unallocated_pages++;
+        break;
+      }
+  }
+  out.clean =
+    out.freelist_pages === 0 &&
+    out.freeblock_pages === 0 &&
+    out.fragmented_pages === 0 &&
+    out.dirty_unallocated_pages === 0 &&
+    out.wal_bytes === 0;
+  return out;
+}
+
+/**
+ * Reclaims a SQLite log's slack: `secure_delete` on, `VACUUM`, and a
+ * truncating checkpoint of the write-ahead log, so `sqliteSlack` of its bytes
+ * reads clean. Changes no row. `truncated` is false when another connection's
+ * snapshot kept the checkpoint from truncating the WAL. The caller runs it
+ * outside any transaction, on SQLite only.
+ */
+export function reclaimSqlite(db: Pick<Db, "dialect" | "exec" | "prepare">): {
+  truncated: boolean;
+} {
+  if (db.dialect !== "sqlite") throw new Error("reclaimSqlite: the log is not a SQLite file");
+  db.exec("PRAGMA secure_delete = ON");
+  db.exec("VACUUM");
+  const busy = Number(db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get()?.busy ?? 0);
+  return { truncated: busy === 0 };
+}

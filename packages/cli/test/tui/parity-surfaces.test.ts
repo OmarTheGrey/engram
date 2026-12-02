@@ -259,6 +259,9 @@ const NOT_CLIENT = [
   "audit verify",
   // Card E9.16.
   "audit ropa",
+  // Card E9.14.
+  "erase",
+  "verify-receipt",
 ];
 
 /** The hand-made screens' JSON view, by command: every one but those with none (export) or a second effect. */
@@ -273,7 +276,11 @@ describe("E8.15d parity: this part's commands", () => {
     const h = await startHarness({ cwd, home: cwd, given: {} });
     for (const name of MINE) {
       h.app.openCommand(command(name) as CommandSpec);
-      const form = name === "log checkpoint" || name === "audit export" || name === "audit ropa";
+      const form =
+        name === "log checkpoint" ||
+        name === "audit export" ||
+        name === "audit ropa" ||
+        name === "erase";
       expect(h.screen(), name).toBe(form ? "form" : "surface");
       h.app.pop();
     }
@@ -297,6 +304,26 @@ describe("E8.15d parity: this part's commands", () => {
       await button?.press(h.app);
       expect(h.screen(), id).toBe(kind);
       expect(h.app.top().title(h.app), id).toBe(title);
+      h.app.pop();
+    }
+    await h.quit();
+  });
+
+  it("reaches erase from the export screen and verify-receipt from the log verify screen (card E9.14)", async () => {
+    const cwd = await tempDir();
+    const h = await startHarness({ cwd, home: cwd, given: {} });
+    type Buttons = { buttons(): { id: string; press(c: typeof h.app): unknown }[] };
+    for (const [from, id, title, kind] of [
+      ["export", "button:erase", "Erase a person", "form"],
+      ["log verify", "button:verify-receipt", "Verify an erasure receipt", "surface"],
+    ] as const) {
+      h.app.openCommand(command(from) as CommandSpec);
+      const button = (h.app.top() as unknown as Buttons).buttons().find((b) => b.id === id);
+      expect(button, id).toBeDefined();
+      await button?.press(h.app);
+      expect(h.screen(), id).toBe(kind);
+      expect(h.app.top().title(h.app), id).toBe(title);
+      h.app.pop();
       h.app.pop();
     }
     await h.quit();

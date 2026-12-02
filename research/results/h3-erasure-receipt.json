@@ -1,0 +1,485 @@
+{
+  "card": "E9.14",
+  "cases": [
+    {
+      "case": "as issued, under redaction, the log reclaimed",
+      "checks_ok": 13,
+      "expected": {
+        "failed": null,
+        "unchecked": [],
+        "verdict": "valid"
+      },
+      "failed_at": null,
+      "unchecked": [],
+      "verdict": "valid"
+    },
+    {
+      "case": "as issued, under shred, the log's file and write-ahead log read",
+      "checks_ok": 14,
+      "expected": {
+        "failed": null,
+        "unchecked": [],
+        "verdict": "valid"
+      },
+      "failed_at": null,
+      "unchecked": [],
+      "verdict": "valid"
+    },
+    {
+      "case": "a later write after the receipt",
+      "checks_ok": 13,
+      "expected": {
+        "failed": null,
+        "unchecked": [],
+        "verdict": "valid"
+      },
+      "failed_at": null,
+      "unchecked": [],
+      "verdict": "valid"
+    },
+    {
+      "case": "no trusted key given",
+      "checks_ok": 12,
+      "expected": {
+        "failed": null,
+        "unchecked": [
+          "signature"
+        ],
+        "verdict": "unchecked"
+      },
+      "failed_at": null,
+      "unchecked": [
+        "signature"
+      ],
+      "verdict": "unchecked"
+    },
+    {
+      "case": "the store not given to the verifier",
+      "checks_ok": 12,
+      "expected": {
+        "failed": null,
+        "unchecked": [
+          "store:fake"
+        ],
+        "verdict": "unchecked"
+      },
+      "failed_at": null,
+      "unchecked": [
+        "store:fake"
+      ],
+      "verdict": "unchecked"
+    },
+    {
+      "case": "an empty store given in place of the store erased from",
+      "checks_ok": 12,
+      "expected": {
+        "failed": null,
+        "unchecked": [
+          "store:fake"
+        ],
+        "verdict": "unchecked"
+      },
+      "failed_at": null,
+      "unchecked": [
+        "store:fake"
+      ],
+      "verdict": "unchecked"
+    },
+    {
+      "case": "a store root that does not exist",
+      "checks_ok": 12,
+      "expected": {
+        "failed": null,
+        "unchecked": [
+          "store:fake"
+        ],
+        "verdict": "unchecked"
+      },
+      "failed_at": null,
+      "unchecked": [
+        "store:fake"
+      ],
+      "verdict": "unchecked"
+    },
+    {
+      "case": "a store that keeps a history of its own",
+      "checks_ok": 12,
+      "expected": {
+        "failed": null,
+        "unchecked": [
+          "store:fake"
+        ],
+        "verdict": "unchecked"
+      },
+      "failed_at": null,
+      "unchecked": [
+        "store:fake"
+      ],
+      "verdict": "unchecked"
+    },
+    {
+      "case": "a record left in a store that refuses the delete",
+      "checks_ok": 12,
+      "expected": {
+        "failed": null,
+        "unchecked": [
+          "store:fake"
+        ],
+        "verdict": "unchecked"
+      },
+      "failed_at": null,
+      "unchecked": [
+        "store:fake"
+      ],
+      "verdict": "unchecked"
+    },
+    {
+      "case": "a ref the erasure found empty",
+      "checks_ok": 12,
+      "expected": {
+        "failed": null,
+        "unchecked": [
+          "store:fake"
+        ],
+        "verdict": "unchecked"
+      },
+      "failed_at": null,
+      "unchecked": [
+        "store:fake"
+      ],
+      "verdict": "unchecked"
+    },
+    {
+      "case": "a record in the person scope the log does not account for",
+      "checks_ok": 12,
+      "expected": {
+        "failed": null,
+        "unchecked": [
+          "store:fake"
+        ],
+        "verdict": "unchecked"
+      },
+      "failed_at": null,
+      "unchecked": [
+        "store:fake"
+      ],
+      "verdict": "unchecked"
+    },
+    {
+      "case": "an item kept back by a store failure",
+      "checks_ok": 12,
+      "expected": {
+        "failed": null,
+        "unchecked": [
+          "complete"
+        ],
+        "verdict": "unchecked"
+      },
+      "failed_at": null,
+      "unchecked": [
+        "complete"
+      ],
+      "verdict": "unchecked"
+    },
+    {
+      "case": "under redaction, the log not reclaimed",
+      "checks_ok": 12,
+      "expected": {
+        "failed": null,
+        "unchecked": [
+          "bytes"
+        ],
+        "verdict": "unchecked"
+      },
+      "failed_at": null,
+      "unchecked": [
+        "bytes"
+      ],
+      "verdict": "unchecked"
+    },
+    {
+      "case": "under redaction, the log's pages not read",
+      "checks_ok": 12,
+      "expected": {
+        "failed": null,
+        "unchecked": [
+          "bytes"
+        ],
+        "verdict": "unchecked"
+      },
+      "failed_at": null,
+      "unchecked": [
+        "bytes"
+      ],
+      "verdict": "unchecked"
+    },
+    {
+      "case": "under shred, the log's pages not read",
+      "checks_ok": 13,
+      "expected": {
+        "failed": null,
+        "unchecked": [
+          "bytes"
+        ],
+        "verdict": "unchecked"
+      },
+      "failed_at": null,
+      "unchecked": [
+        "bytes"
+      ],
+      "verdict": "unchecked"
+    },
+    {
+      "case": "an edited receipt, not re-signed",
+      "checks_ok": 1,
+      "expected": {
+        "failed": "signature",
+        "unchecked": [],
+        "verdict": "invalid"
+      },
+      "failed_at": "signature",
+      "unchecked": [],
+      "verdict": "invalid"
+    },
+    {
+      "case": "a flipped hash in the receipt, re-signed with the operator's key",
+      "checks_ok": 7,
+      "expected": {
+        "failed": "record",
+        "unchecked": [],
+        "verdict": "invalid"
+      },
+      "failed_at": "record",
+      "unchecked": [],
+      "verdict": "invalid"
+    },
+    {
+      "case": "a flipped hash in the log's chain",
+      "checks_ok": 3,
+      "expected": {
+        "failed": "chain",
+        "unchecked": [],
+        "verdict": "invalid"
+      },
+      "failed_at": "chain",
+      "unchecked": [],
+      "verdict": "invalid"
+    },
+    {
+      "case": "the receipt re-signed under another key",
+      "checks_ok": 1,
+      "expected": {
+        "failed": "signature",
+        "unchecked": [],
+        "verdict": "invalid"
+      },
+      "failed_at": "signature",
+      "unchecked": [],
+      "verdict": "invalid"
+    },
+    {
+      "case": "another key trusted in place of the operator's",
+      "checks_ok": 1,
+      "expected": {
+        "failed": "signature",
+        "unchecked": [],
+        "verdict": "invalid"
+      },
+      "failed_at": "signature",
+      "unchecked": [],
+      "verdict": "invalid"
+    },
+    {
+      "case": "the log's tail truncated below the receipt's head",
+      "checks_ok": 4,
+      "expected": {
+        "failed": "head",
+        "unchecked": [],
+        "verdict": "invalid"
+      },
+      "failed_at": "head",
+      "unchecked": [],
+      "verdict": "invalid"
+    },
+    {
+      "case": "the log's tail truncated through the offboarding's manifest",
+      "checks_ok": 3,
+      "expected": {
+        "failed": "chain",
+        "unchecked": [],
+        "verdict": "invalid"
+      },
+      "failed_at": "chain",
+      "unchecked": [],
+      "verdict": "invalid"
+    },
+    {
+      "case": "a store target dropped from the receipt, re-signed with the operator's key",
+      "checks_ok": 8,
+      "expected": {
+        "failed": "targets",
+        "unchecked": [],
+        "verdict": "invalid"
+      },
+      "failed_at": "targets",
+      "unchecked": [],
+      "verdict": "invalid"
+    },
+    {
+      "case": "a store stated sealed that Engram does not seal, re-signed with the operator's key",
+      "checks_ok": 8,
+      "expected": {
+        "failed": "targets",
+        "unchecked": [],
+        "verdict": "invalid"
+      },
+      "failed_at": "targets",
+      "unchecked": [],
+      "verdict": "invalid"
+    },
+    {
+      "case": "a limit dropped from what it cannot prove, re-signed with the operator's key",
+      "checks_ok": 7,
+      "expected": {
+        "failed": "record",
+        "unchecked": [],
+        "verdict": "invalid"
+      },
+      "failed_at": "record",
+      "unchecked": [],
+      "verdict": "invalid"
+    },
+    {
+      "case": "another store of the same kind given to verify",
+      "checks_ok": 12,
+      "expected": {
+        "failed": null,
+        "unchecked": [
+          "store:fake"
+        ],
+        "verdict": "unchecked"
+      },
+      "failed_at": null,
+      "unchecked": [
+        "store:fake"
+      ],
+      "verdict": "unchecked"
+    },
+    {
+      "case": "an erased record written back into the store",
+      "checks_ok": 11,
+      "expected": {
+        "failed": "store:fake",
+        "unchecked": [],
+        "verdict": "invalid"
+      },
+      "failed_at": "store:fake",
+      "unchecked": [],
+      "verdict": "invalid"
+    },
+    {
+      "case": "an erased item put back in the projection",
+      "checks_ok": 10,
+      "expected": {
+        "failed": "log",
+        "unchecked": [],
+        "verdict": "invalid"
+      },
+      "failed_at": "log",
+      "unchecked": [],
+      "verdict": "invalid"
+    },
+    {
+      "case": "a shredded key's row restored as live",
+      "checks_ok": 11,
+      "expected": {
+        "failed": "keys",
+        "unchecked": [],
+        "verdict": "invalid"
+      },
+      "failed_at": "keys",
+      "unchecked": [],
+      "verdict": "invalid"
+    },
+    {
+      "case": "another policy given to verify",
+      "checks_ok": 7,
+      "expected": {
+        "failed": "record",
+        "unchecked": [],
+        "verdict": "invalid"
+      },
+      "failed_at": "record",
+      "unchecked": [],
+      "verdict": "invalid"
+    }
+  ],
+  "decides": false,
+  "envelope": {
+    "bytes": 5455,
+    "sha256": "54e30e4ef62337d5224a0233cac179299058fcb49629b7624a7f58ed9ea00d23"
+  },
+  "filed_under": "research/results/h3-* only because research/tests/test_prereg.py maps every MANIFEST file to one hypothesis's results glob, beside the erasure-residue rows; the result decides no hypothesis",
+  "hypothesis": "none",
+  "limits": [
+    "Fixture logs in SQLite files of five writes and one offboarding (three person items erased, one role item handed over, a team item kept) under the test policy, with a seeded salt source, a seeded digest key, a seeded key provider under shred and a fixed Ed25519 key, each reclaimed after its change unless the case says not; the core suite also runs the acceptance, tamper and structural cases on embedded Postgres, where under redaction the log's bytes are never read and the verdict is at best unchecked, which this record does not cover.",
+    "The store is the fake adapter, with and without a history of its own, bound by an identity the test gives; the CLI suite (packages/cli/test/erase.test.ts) runs the same commands over a real files store bound by its canonical root, including memories Engram did not write, which stay in the folder and leave the receipt unchecked.",
+    "The tamperings are those a person with database or store access and the code, but not the operator's key, can make, plus receipts re-signed by the key holder with a false count, root, target list or limit list; an operator who holds the key and rewrites the whole log before issuing is detected only by a checkpoint held outside the database (ADR 0038).",
+    "Valid means every check the verifier can run ran and agreed, the log's own bytes included: under redaction a SQLite file with no free page, freed cell, fragment or non-zero unallocated byte and an empty write-ahead log (packages/core/src/log/sqlite-bytes.ts), under shred a file and WAL without the shredded wrapped keys. What no check reaches (backups, a store's own files, pi session files, a provider's logs) is listed in the receipt as what it cannot prove and does not lower the verdict."
+  ],
+  "name": "erasure-receipt",
+  "receipt": {
+    "cannot_prove": 7,
+    "manifest": {
+      "erase": 3,
+      "redacted": 3
+    },
+    "results": {
+      "content_hashes_kept": 0,
+      "handed_over": 1,
+      "items_erased": 3,
+      "kept_back": 0,
+      "not_handed_over": 0,
+      "store": {
+        "deleted": 3,
+        "left_in_store": 0,
+        "no_record": 0,
+        "not_found": 0,
+        "shared_ref": 0
+      },
+      "swept": {
+        "deleted": 0,
+        "refused": 0
+      }
+    },
+    "targets": [
+      {
+        "backend": "sqlite",
+        "kind": "log",
+        "name": "log"
+      },
+      {
+        "identity": "hmac-sha256:d5c4bdee:b4ea35a415fe0b50d0708f0181fb7983ce6b9c093e37192913af5c6647cb5b5e",
+        "kind": "store",
+        "name": "fake",
+        "native_history": false,
+        "sealed": false
+      }
+    ]
+  },
+  "status": "proof of concept",
+  "suite": [
+    "packages/core/test/unit/receipt.test.ts"
+  ],
+  "suite_passed": true,
+  "totals": {
+    "cases": 30,
+    "matched": 30,
+    "tampering": 14,
+    "tampering_detected": 14,
+    "unprovable": 13,
+    "unprovable_unchecked": 13,
+    "valid": 3
+  },
+  "wording": "a signed, content-free receipt of an offboarding (an in-toto Statement in card E9.15's DSSE envelope) issued on chained SQLite fixture logs over a fake store bound by its identity, verified against the log, the log's own bytes and the store as issued, after a later write, where the verifier cannot prove the erasure, and under each tampering of the receipt, the log or the store: the verdict each case gives (valid, invalid or unchecked), the check it fails at, the checks it leaves unchecked, how many tamperings were detected, how many unprovable cases answered unchecked and never valid, and the sha256 of the envelope, fixed by the log, the clock and the key. A proof of concept on fixture logs with no model in the loop, never a hypothesis result"
+}

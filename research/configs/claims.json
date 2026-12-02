@@ -424,6 +424,11 @@
       "tier": "shown on scripted models",
       "note": "Card E9.13: card X19's run under erasure.mode shred; the summaries are replayed from the same cassettes (fixtures/cassettes/x19-erasure-residue), so the strict tier is scripted, though the scan and the seal call no model"
     },
+    "row-erasure-receipt": {
+      "kind": "row",
+      "paths": ["research/results/h3-erasure-receipt.json"],
+      "tier": "measured model-free"
+    },
     "row-request-identity": {
       "kind": "row",
       "paths": ["research/results/h4-request-identity.json"],
@@ -846,8 +851,8 @@
       "hypothesis": "none",
       "evidence": ["row-erasure-residue"],
       "sources": ["README.md", "docs/research/results.md"],
-      "wording": "Shown with copies written from cassettes: canary residue per store after offboarding, by a verbatim byte search.",
-      "limits": "A literal byte match; recovery of an erased fact by a model composing fragments is not measured."
+      "wording": "Shown with copies written from cassettes: canary residue per store after offboarding and one adoption of each person scope, by a verbatim byte search.",
+      "limits": "A literal byte match; recovery of an erased fact by a model composing fragments is not measured; a record whose store refuses the delete stays, and what a store engine keeps of a deleted record's bytes (free pages, git objects) is counted, not deleted; the tiers are searched before the adoption and after it, and the adoption's own events reuse SQLite's free pages, so its byte tiers after it read lower, which is not erasure."
     },
     {
       "id": "erasure-residue-shred",
@@ -858,7 +863,18 @@
       "evidence": ["row-erasure-residue-shred"],
       "sources": ["docs/research/results.md", "docs/decisions/0051-crypto-shredded-erasure.md"],
       "wording": "Shown with copies written from cassettes: canary residue per tier, backend and store after a shredding offboarding, by a verbatim byte search, beside the wrapped keys found in the log's bytes.",
-      "limits": "A literal byte match on one seeded run per backend and store; only the files store is sealed; the operator key is never rotated in the run, so a wrapped key found in the bytes still opens with it; recovery by a model composing fragments is not measured."
+      "limits": "A literal byte match on one seeded run per backend and store; the files, Mem0 and Letta stores are sealed (Mem0 and Letta since card ERASE-RES), the MCP memory file is not, and a sealed store still holds each item's provenance hash in plaintext; the tiers are searched before each scope's adoption and after it, and the adoption's own events reuse SQLite's free pages; the operator key is never rotated in the run, so a wrapped key found in the bytes still opens with it; recovery by a model composing fragments is not measured."
+    },
+    {
+      "id": "erasure-receipt",
+      "claim": "A signed, content-free receipt of an offboarding verifies valid against the log, the log's own bytes and the store it binds, answers unchecked where the erasure cannot be proved (another store, or the store moved, among them), and answers invalid on each tampering of the receipt, the log or the bound store.",
+      "tier": "measured model-free",
+      "behaviour": false,
+      "hypothesis": "none",
+      "evidence": ["row-erasure-receipt"],
+      "sources": ["docs/research/results.md", "docs/decisions/0051-crypto-shredded-erasure.md"],
+      "wording": "Measured on chained fixture logs (SQLite files) over a fake store with no model: the verdict of each case, the check it fails at and the checks it leaves unchecked; valid only after the log is reclaimed, and never on a Postgres log.",
+      "limits": "The tamperings and the unprovable cases the fixture plants; a fake store, bound by an identity the test gives; the slack check reads SQLite's file format and is a check of the log's bytes, not of every copy (backups, a store's own files and copies outside the plane are listed by the receipt, not checked); whether an erasure satisfies GDPR Article 17 is not answered."
     },
     {
       "id": "h1-behaviour",

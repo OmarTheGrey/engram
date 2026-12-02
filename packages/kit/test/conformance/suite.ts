@@ -19,18 +19,32 @@
 //      source is `user`, a write or read whose model-supplied input names
 //      another actor, source, owner or provenance is still made as that
 //      actor with source `model`, and changing the actor object after
-//      construction changes nothing (review finding E8.14-2).
+//      construction changes nothing (review finding E8.14-2);
+//   5. on a server that answers for a credential, a user-sourced key makes no
+//      write and no read: each surfaces as the kit's EngramCredentialRefused
+//      and the log and the store get nothing, while a model-sourced key of
+//      the adapter's own actor works (card KITSRC, ADRs 0047 and 0042,
+//      amendments of 2026-12-01).
 //
 // The first version of this suite also checked at run time that every store
 // call came inside a plane request. No adapter can fail that check, since the
 // suite's store is reachable only through the plane, so it was dropped (E8.14-3).
-import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  statSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import { loadPreset, type MemoryItem, migrate, openSqlite } from "@engram/core";
 import { createEngramClient } from "@engram/sdk";
-import { createApp, workspaceOf } from "@engram/server";
-import { EngramRejected, type KitOptions } from "../../src/index.ts";
+import { type AppAuth, createApp, createKey, openCredentials, workspaceOf } from "@engram/server";
+import { EngramCredentialRefused, EngramRejected, type KitOptions } from "../../src/index.ts";
 
 /** One adapter under test, driven as its framework would drive it. */
 export interface KitAdapterSubject {
@@ -91,20 +105,54 @@ function check(ok: boolean, message: string): asserts ok {
   if (!ok) throw new ConformanceFailure(message);
 }
 
-/** A workspace over the fake store, the medium preset and a fixed clock. */
-function workspace() {
+/**
+ * A workspace over the fake store, the medium preset and a fixed clock; with
+ * `auth`, its app serves with it, and with `bearer` the client sends that credential.
+ */
+function workspace(auth?: AppAuth, bearer?: string) {
   const db = openSqlite(":memory:");
   migrate(db);
   const store = createFakeAdapter();
   let n = 0;
   const newId = () => `01970000-0000-7000-8000-${String(++n).padStart(12, "0")}`;
   const ws = workspaceOf({ db, adapter: store, policy: loadPreset("medium"), newId });
-  const app = createApp(ws, { port: 7313, now: () => NOW });
+  const app = createApp(ws, { port: 7313, now: () => NOW, ...(auth ? { auth } : {}) });
   const client = createEngramClient({
     baseUrl: "http://127.0.0.1:7313",
-    fetch: async (request) => app.fetch(request),
+    fetch: async (request) => {
+      if (bearer !== undefined) request.headers.set("authorization", `Bearer ${bearer}`);
+      return app.fetch(request);
+    },
   });
   return { db, store, ws, client };
+}
+
+/**
+ * Two servers with credentials over one key file, each a fresh workspace:
+ * one whose client sends BOUND's user-sourced key, one BOUND's model-sourced
+ * key. The key file lives in a temporary folder removed when `run` ends.
+ */
+async function withKeys(
+  run: (user: ReturnType<typeof workspace>, model: ReturnType<typeof workspace>) => Promise<void>,
+) {
+  const dir = mkdtempSync(join(tmpdir(), "engram-kit-conformance-"));
+  try {
+    const path = join(dir, "keys.json");
+    const key = (source: "user" | "model") =>
+      createKey(path, {
+        actor: { ...BOUND, memberships: [...BOUND.memberships], source },
+        expires: "2026-12-01T12:00:00.000Z",
+        now: NOW,
+      }).key;
+    const user = key("user");
+    const model = key("model");
+    const credentials = openCredentials({ keys: path }, (p) => p);
+    if (credentials === undefined) throw new ConformanceFailure("no credentials opened");
+    const auth: AppAuth = { mode: "credentials", credentials, resource: "http://127.0.0.1:7313" };
+    await run(workspace(auth, user), workspace(auth, model));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 }
 
 /** Seeds what a user wrote, through the plane: dana's fact in her scope and eve's in hers. */
@@ -357,6 +405,41 @@ export function kitConformance(subject: KitAdapterSubject): ConformanceCase[] {
         "a write after the actor object changed was not refused",
       );
       check(after.event.actor === BOUND.id, `the actor became ${after.event.actor}`);
+    }),
+
+    c("a credential that is not model-sourced makes no write and no read", async () => {
+      await withKeys(async (user, model) => {
+        const { instance } = build(subject, user);
+        const write = await rejection(
+          instance.write({ content: "dana likes tea", scope: "person:dana" }),
+        );
+        check(
+          write instanceof EngramCredentialRefused && write.source === "user",
+          `a write with a user-sourced key surfaced as ${String(write)}`,
+        );
+        const read = await rejection(instance.read({ query: "tea" }));
+        check(
+          read instanceof EngramCredentialRefused && read.source === "user",
+          `a read with a user-sourced key surfaced as ${String(read)}`,
+        );
+        const logged = user.ws.plane.events();
+        check(logged.length === 0, `the plane decided ${JSON.stringify(logged)}`);
+        check((await user.store.list("person:dana")).length === 0, "the store got the item");
+        // Control: BOUND's model-sourced key writes as BOUND with source model.
+        await build(subject, model).instance.write({
+          content: "dana likes tea",
+          scope: "person:dana",
+        });
+        const event = model.ws.plane.events().at(-1);
+        check(
+          event?.op === "write" && event.decision === "allow" && event.actor === BOUND.id,
+          `a write with a model-sourced key was ${JSON.stringify(event)}`,
+        );
+        check(
+          event.item?.provenance.kind === "model",
+          `its provenance is ${JSON.stringify(event.item?.provenance)}`,
+        );
+      });
     }),
   ];
 }

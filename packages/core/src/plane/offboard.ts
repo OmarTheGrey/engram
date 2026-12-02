@@ -746,7 +746,11 @@ async function run(
   ).length;
   const not_reached = [
     "the log keeps each erased item's id, scope, owner, class, times and every decision made about it; its content, provenance ref and evidence hash are redacted",
-    ...(adapter.capabilities.native_history
+    // Under shred, a sealing store's own history is reported by the shred's
+    // line below instead (card ERASE-RES, review ERASE-RES-5): what it keeps
+    // no longer opens, so the advice to erase it there does not apply.
+    ...(adapter.capabilities.native_history &&
+    !(shredding(deps.policy) && keptBack.length === 0 && sealsStore(adapter))
       ? [
           `the store ${adapter.name} keeps a history of its own, which may still hold the erased items; erase them there`,
         ]
@@ -841,6 +845,13 @@ async function run(
         : [
             `the data key of ${person} is kept, since ${keptBack.length} item${keptBack.length === 1 ? " was" : "s were"} not erased; offboarding again erases ${keptBack.length === 1 ? "it" : "them"} and shreds the key`,
           ]),
+      // Card ERASE-RES: a sealing store with a history of its own (Letta's
+      // git) keeps every version it held of the erased items, sealed.
+      ...(shredNow && sealsStore(adapter) && adapter.capabilities.native_history
+        ? [
+            `the store ${adapter.name}'s own history holds the erased items' versions sealed under that key, so they no longer open; the plane does not rewrite that history`,
+          ]
+        : []),
       ...(sealsStore(adapter)
         ? []
         : [

@@ -95,6 +95,16 @@ export class ExportScreen extends SurfaceScreen {
           });
         },
       },
+      // Card E9.14: erasure, the subject access export's counterpart; its form
+      // asks for the person, and the router confirms before an erase runs.
+      {
+        id: "button:erase",
+        label: "Erase a person",
+        press: (c) =>
+          c.openCommand(spec("erase"), {
+            db: (this.form.get("db") as string | undefined) || undefined,
+          }),
+      },
     ];
   }
   protected override rich(_ctx: Ctx, width: number, result: RunResult): Row[] {
@@ -502,6 +512,12 @@ export class LogVerifyScreen extends SurfaceScreen {
         label: "Record of processing",
         press: (c) => c.openCommand(spec("audit ropa"), { db: db() }),
       },
+      {
+        // Card E9.14: a signed erasure receipt reread against this log.
+        id: "button:verify-receipt",
+        label: "Verify an erasure receipt",
+        press: (c) => c.openCommand(spec("verify-receipt"), { db: db() }),
+      },
     ];
   }
   protected override status(ctx: Ctx, result: RunResult): string {
@@ -624,6 +640,92 @@ export class AuditVerifyScreen extends SurfaceScreen {
   }
   protected override async jsonOf(ctx: Ctx, result: RunResult) {
     // Verifying reads the log only, so its --json view is a second verification.
+    return (await ctx.peek([...result.argv, "--json"])).out;
+  }
+  protected override keyHints(): string {
+    return "ctrl+s verify  v plain  J json";
+  }
+}
+
+const RECEIPT_VERDICT: Record<string, { kind: StatusKind; word: string; said: string }> = {
+  valid: {
+    kind: "ok",
+    word: "valid",
+    said: "signed by a trusted key; the log, its bytes and the store it binds agree",
+  },
+  invalid: {
+    kind: "fail",
+    word: "invalid",
+    said: "a check failed: the receipt, the log or the store says otherwise",
+  },
+  unchecked: {
+    kind: "warn",
+    word: "unchecked",
+    said: "nothing failed, but a check could not run or found what is left",
+  },
+};
+
+/**
+ * Verify an erasure receipt (card E9.14): the verdict, each check in order
+ * with its words, then the receipt's counts and what it cannot prove, as
+ * `engram verify-receipt` prints them. Nothing is decided here: the lines are
+ * the command's own.
+ */
+export class VerifyReceiptScreen extends SurfaceScreen {
+  override title(): string {
+    return "Verify an erasure receipt";
+  }
+  protected override top(): Row[] {
+    return [
+      { kind: "field", id: "receipt", label: "Receipt", hint: "the file engram erase wrote" },
+      { kind: "field", id: "key", label: "Trusted keys" },
+      { kind: "field", id: "db", label: "Log", hint: "read only; nothing is migrated" },
+      { kind: "field", id: "policy" },
+      { kind: "field", id: "store", label: "Store kind" },
+      { kind: "field", id: "root", label: "Store folder", hint: "reread, read only" },
+      { kind: "field", id: "owner" },
+      { kind: "field", id: "checkpoint", label: "Held checkpoints" },
+    ];
+  }
+  protected override buttons(): Button[] {
+    return [{ id: "button:run", label: "Verify", press: (c) => this.run(c) }];
+  }
+  protected override status(ctx: Ctx, result: RunResult): string {
+    const verdict = /^engram verify-receipt: (\w+)/.exec(clean(result.out))?.[1];
+    const v = verdict === undefined ? undefined : RECEIPT_VERDICT[verdict];
+    if (v === undefined) return super.status(ctx, result);
+    return ` ${ctx.theme.status(v.kind, v.word)}   exit ${result.code}  ${v.said}`;
+  }
+  protected override rich(ctx: Ctx, width: number, result: RunResult): Row[] {
+    const t = ctx.theme;
+    const kinds: Record<string, StatusKind> = { ok: "ok", fail: "fail", unchecked: "warn" };
+    const lines: string[] = [];
+    for (const l of clean(result.out).replace(/\n$/, "").split("\n").slice(1)) {
+      const check = /^ {2}(ok|fail|unchecked) +(.*)$/.exec(l);
+      if (check === null) lines.push(...para(l, width, "   "));
+      else {
+        const word = check[1] as string;
+        lines.push(
+          ...para(
+            `${t.status(kinds[word] as StatusKind, word.padEnd(9))}  ${check[2] ?? ""}`,
+            width,
+            "   ",
+          ),
+        );
+      }
+    }
+    if (clean(result.err) !== "") lines.push(...this.plainLines({ ...result, out: "" }, width));
+    lines.push(
+      "",
+      ...para(
+        "A receipt holds counts, hashes and key versions only, never content or names. Valid means every check ran and agreed; what no check reaches is listed under cannot prove.",
+        width,
+      ),
+    );
+    return [{ kind: "text", lines }];
+  }
+  protected override async jsonOf(ctx: Ctx, result: RunResult) {
+    // Verifying reads the log and the store only, so its --json view is a second verification.
     return (await ctx.peek([...result.argv, "--json"])).out;
   }
   protected override keyHints(): string {

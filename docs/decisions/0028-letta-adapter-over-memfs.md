@@ -33,6 +33,8 @@ Amendments made by card A2, 2026-10-29 (Gate B plan PR 2, branch `gb-pr2-letta`;
 
 Amendment made by card RV3, 2026-11-19 (repository review findings RV-ADP-3 and RV-ADP-5). Status: proposed, for the lead's acceptance.
 
+Accepted by the lead on 2026-12-01 ("Accept them all"; `docs/tasks/lead-decisions.md`, "The lead's answers, 2026-12-01", card ADRC's questions; `docs/log/2026-12-01-adrc-decision-lead-accepts-amendments.md`).
+
 - The two file stores now differ on the index. The files adapter no longer writes any line into Claude Code's MEMORY.md, because Claude Code loads that file into every session by itself (ADR 0013, amendment of card RV3). The Letta adapter keeps its `engram/MEMORY.md`, which Letta reads only when the agent opens it, and the root `MEMORY.md` gains only the line naming `engram/`. That index keeps one line per item, retired ones included, with the item's title: an agent that opens `engram/MEMORY.md` reads the titles of items the plane would filter. Not changed here; recorded as a finding of card RV3 and a backlog row.
 - `UnsafeLettaPathError` and `NotMemfsRepositoryError` are `NotDeletableError`s, so offboarding reports such a record as left in the store instead of keeping its item back on every rerun; `RepositoryBusyError` stays transient (backlog row "Letta delete refusals", closed).
 

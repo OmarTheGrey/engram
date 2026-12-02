@@ -39,3 +39,7 @@ Supersedes: ADR 0011's sentence "a changed environment hash retires them", and o
 - `docs/decisions/0011-one-lifecycle-replay-admission.md`, `docs/decisions/0026-promotion-corroboration-and-review.md`, `docs/decisions/0046-replay-validation-source.md`, `docs/decisions/0010-retention-retires.md`
 - `docs/readings/litreview/2605.19576-library-drift.md`, `docs/readings/litreview/2605.10990-skillguard-drift.md`
 - `docs/log/2026-11-28-e2-14-finding-drift-rule-for-d4.md`, `docs/tasks/D4.md`
+
+## Amendment (2026-12-01, card ADRC): the smoothed score, against ADR 0026
+
+ADR 0026's rejected alternative says a smoothed reliability score "belongs on the item (D4, a schema change) and lands with drift detection; k of n is the admission rule until then". Drift detection landed with card D4 without it: decision 3 above keeps the rate the re-validation's own, not smoothed and not stored. Decision 3 holds: the score did not land with drift detection and stays later work, as ADR 0011's smoothed rate does. ADR 0026's placement (on the item, by a schema change) stands as the target when it is built, and k of n stays the admission rule. Recorded by card ADRC (`docs/decisions/consistency.md`, pair D7); nothing new is decided.
