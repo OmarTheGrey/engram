@@ -103,7 +103,8 @@ def _record(
             "record_id": RECORD_ID,
             "doi": f"10.5281/zenodo.{RECORD_ID}",
         },
-        "license": "CC-BY-4.0",
+        "license": fc.LICENCE,
+        "third_party": fc.THIRD_PARTY,
         "archive": {"file": "run-a-cassettes.tar.gz", "sha256": _sha(payload)},
         "target": target,
         "files": dict(sorted(listed.items())),
@@ -415,6 +416,74 @@ def test_a_malformed_record_is_refused(tmp_path: Path, field: str, value: Any) -
     files = _files()
     record = _record(repo, _tar(files), _listed(files), **{field: value})
     _refused(record, repo, f"field '{field}'")
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("license", "<LICENCE>"),
+        ("license", "LICENCE-THE-LEAD-NAMES"),
+        ("license", "CC-BY-SA-4.0"),
+        ("third_party", None),
+        ("third_party", {"statement": "anything", "benchmarks": fc.BENCHMARK_LICENCES}),
+        ("third_party", {"statement": fc.THIRD_PARTY_STATEMENT, "benchmarks": {}}),
+        ("model", "scripted/scripted-1"),
+    ],
+)
+def test_a_production_record_carries_the_leads_licence_and_no_scripted_model(
+    tmp_path: Path, field: str, value: Any
+) -> None:
+    repo = _repo(tmp_path)
+    files = _files()
+    record = _record(repo, _tar(files), _listed(files), **{field: value})
+    # A scripted model's record would also name another target; give it its own.
+    if field == "model":
+        data = json.loads(record.read_text(encoding="utf-8"))
+        data["target"] = ".engram/runs/run-a-live/scripted/scripted-1/cassettes"
+        record.write_text(json.dumps(data), encoding="utf-8")
+    _refused(record, repo, f"field '{field}'")
+
+
+def test_a_sandbox_record_may_carry_any_licence_and_a_scripted_model(tmp_path: Path) -> None:
+    repo = _repo(tmp_path)
+    files = _files()
+    archive = _tar(files)
+    sandbox = {"environment": "sandbox", "record_id": "42", "doi": "10.5072/zenodo.42"}
+    target = ".engram/runs/run-a-live/scripted/scripted-1/cassettes"
+    record = _record(
+        repo,
+        archive,
+        _listed(files),
+        place=False,
+        zenodo=sandbox,
+        license="anything",
+        third_party=None,
+        model="scripted/scripted-1",
+        target=target,
+    )
+    fc.fetch(record, repo=repo, env={}, opener=_opener(archive, []))
+    assert fc.folder_differences(repo / target, _listed(files)) == []
+
+
+def test_the_benchmark_licences_are_those_pins_md_records() -> None:
+    pins = (REPO / "packages/bench/PINS.md").read_text(encoding="utf-8")
+    rows = {
+        line.split("|")[1].strip(): line.split("|")[5].strip()
+        for line in pins.splitlines()
+        if line.startswith("| ") and line.count("|") > 6
+    }
+    named = {
+        "gatemem": "GateMem",
+        "mem-inv-bench": "MEM-INV-Bench",
+        "longmemeval": "LongMemEval",
+        "merit": "MERIT",
+        "tau2": "tau2-bench",
+        "memoryagentbench": "MemoryAgentBench",
+    }
+    for key, name in named.items():
+        ours = fc.BENCHMARK_LICENCES[key].split(": ", 1)[1]
+        assert rows[name].startswith(ours.split(" (")[0].split(";")[0]), key
+    assert "CC-BY-4.0 (dataset card)" in rows["GateMem"]
 
 
 def test_a_record_naming_a_key_twice_is_refused(tmp_path: Path) -> None:
