@@ -415,12 +415,12 @@ forEachBackend((backend) => {
     });
   });
 
-  describe("the verdict rule (E1.6-4): OK only when a pinned signed checkpoint covers the whole chain", () => {
+  describe("the verdict rule (E1.6-4, narrowed by card E1.6c): OK only when a pinned signed checkpoint kept outside the log covers the whole chain", () => {
     test("OK when it does", () => {
       const db = open();
       appendEvent(db, event());
-      writeCheckpoint(db, AT, signer);
-      expect(verifyChain(db, pinned).verdict).toBe("OK");
+      const kept = writeCheckpoint(db, AT, signer);
+      expect(verifyChain(db, { ...pinned, held: [kept] }).verdict).toBe("OK");
     });
 
     test("A2: an entry after the latest checkpoint, even a rewritten one, is UNSIGNED", () => {

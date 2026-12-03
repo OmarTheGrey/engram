@@ -37,15 +37,24 @@
 // lists are not lists of seqs) fails the check that reads it; it never
 // throws (E1.6-6).
 //
-// The verdict (the lead's rule of the review fix pass, E1.6-4): FAILED when a
-// check fails; OK only when a signed checkpoint, verified under the pinned
-// public key, covers the whole chain; UNSIGNED for anything less: no
-// checkpoint, no key pinned, no signature check given, no signature that
-// counts, or entries after the latest signed checkpoint. What the design
-// cannot detect: without a checkpoint held outside the database, anyone with
-// database access can cut the tail or rewrite the whole chain (E1.6-7); the
-// verdict is then UNSIGNED, never OK. Signing and signature checks are
-// injected (the CLI holds the Ed25519 key), so core holds no key.
+// The verdict (the lead's rule of the review fix pass, E1.6-4, narrowed by
+// card E1.6c after finding RDV-2): FAILED when a check fails; OK only when a
+// checkpoint held outside the log (`held`, the CLI's --checkpoint), signed and
+// verified under the pinned public key, covers the whole chain; UNSIGNED for
+// anything less: no checkpoint, no key pinned, no signature check given, no
+// signature that counts, entries after the latest signed checkpoint, or a
+// signed checkpoint stored in the log at the head with none held outside it.
+// A stored checkpoint never makes OK: someone with database access can cut
+// the tail back to one, drop the later ones and reset the head row, and the
+// log then verifies with every check holding; only a held checkpoint beyond
+// the cut detects it. What the design cannot detect: without a checkpoint
+// held outside the database, anyone with database access can cut the tail or
+// rewrite the whole chain (E1.6-7); the verdict is then UNSIGNED, never OK.
+// The events after the latest held checkpoint are as unprotected, and are
+// UNSIGNED too. A caller that needs only "the chain is intact" reads
+// `first_break` (null when every check held), not the verdict. Signing and
+// signature checks are injected (the CLI holds the Ed25519 key), so core
+// holds no key.
 //
 // Ported in part from world-model-mcp (https://github.com/SaravananJaichandar/world-model-mcp,
 // commit c46462dbf816f6b5b95b3fd021629d513c4d23e9, world_model_server/etch_verify.py,
@@ -102,7 +111,11 @@ export interface Break {
 export interface ChainReport {
   verdict: Verdict;
   checks: Check[];
-  /** The first check that failed, with its chain position and event seq; null when none did. */
+  /**
+   * The first check that failed, with its chain position and event seq; null
+   * when none did: the chain is intact. What a caller that needs only that
+   * reads (an erasure's precheck, a receipt, an audit report), never `verdict`.
+   */
   first_break: Break | null;
   /** The log's id, from its genesis; null when there is none. */
   log: string | null;
@@ -162,7 +175,10 @@ export interface VerifyOptions {
   verify?: SignatureCheck;
   /** The operator's public key, pinned: a checkpoint signed under any other fails; without it the verdict is at best UNSIGNED. */
   pin?: string;
-  /** Checkpoints the operator kept outside the log; the log must extend each. */
+  /**
+   * Checkpoints the operator kept outside the log; the log must extend each.
+   * Only one of these, signed under `pin`, can make the verdict OK (card E1.6c).
+   */
   held?: Checkpoint[];
 }
 
@@ -657,7 +673,11 @@ function storedCheckpoints(db: Db): StoredCheckpoint[] {
 
 /** What the operator cannot get from the database alone. */
 const LIMIT =
-  "without a checkpoint held outside the database (log checkpoint --out, then --checkpoint), anyone with database access can cut the tail or rewrite the whole chain, and the verdict is then UNSIGNED, never OK";
+  "without a signed checkpoint held outside the database at the head (log checkpoint --out, then --checkpoint), anyone with database access can cut the tail or rewrite the whole chain, a cut back to a checkpoint stored in the log included, and the verdict is then UNSIGNED, never OK";
+
+/** Why a signed checkpoint stored in the log is not enough (card E1.6c, finding RDV-2). */
+const CUT =
+  "so the verdict is UNSIGNED: a tail cut back to a checkpoint stored in the log cannot be detected without one kept outside it; keep one at the head (log checkpoint --out) and give it (--checkpoint)";
 
 /**
  * Verifies the log's chain, its anchor, its commitments and its checkpoints,
@@ -709,28 +729,30 @@ export function verifyChain(db: Db, options: VerifyOptions = {}): ChainReport {
 
   const stored = storedCheckpoints(db);
   report.counts.checkpoints = stored.length;
-  const judged: { signed: boolean; size: number }[] = [];
+  const judged: { signed: boolean; size: number; held: boolean }[] = [];
   for (const c of stored) {
     const f = parseNote(c.note);
     if (!f || f.size !== c.size || f.root !== c.root || f.head !== c.head || f.at !== c.at)
       return fail("checkpoints", `checkpoint ${c.n}'s columns differ from its note`);
     const j = judge(c, `checkpoint ${c.n}`);
     if (typeof j === "string") return fail("checkpoints", j);
-    judged.push(j);
+    judged.push({ ...j, held: false });
   }
   w.checks.push({ name: "checkpoints", ok: true });
   for (const [i, c] of (options.held ?? []).entries()) {
     const j = judge(c, `the held checkpoint ${i + 1}`);
     if (typeof j === "string") return fail("held", j);
-    judged.push(j);
+    judged.push({ ...j, held: true });
   }
   if ((options.held ?? []).length > 0) w.checks.push({ name: "held", ok: true });
 
-  // OK only when a signed checkpoint under the pinned key covers the whole chain.
-  const signedSizes = judged.filter((j) => j.signed).map((j) => j.size);
-  const latestSigned = signedSizes.length > 0 ? Math.max(...signedSizes) : 0;
+  // OK only when a checkpoint held outside the log, signed under the pinned
+  // key, covers the whole chain (card E1.6c): a stored one can be cut back to.
+  const latest = (sizes: number[]) => (sizes.length > 0 ? Math.max(...sizes) : 0);
+  const latestSigned = latest(judged.filter((j) => j.signed).map((j) => j.size));
+  const latestHeld = latest(judged.filter((j) => j.signed && j.held).map((j) => j.size));
   const pinned = options.pin !== undefined && options.verify !== undefined;
-  report.verdict = pinned && latestSigned === size ? "OK" : "UNSIGNED";
+  report.verdict = pinned && latestHeld === size ? "OK" : "UNSIGNED";
   if (judged.length === 0) notes.push(`no checkpoint: nothing signs this log's head; ${LIMIT}`);
   if (options.verify === undefined)
     notes.push("no signature check was given, so no signature counts and the verdict is UNSIGNED");
@@ -743,6 +765,13 @@ export function verifyChain(db: Db, options: VerifyOptions = {}): ChainReport {
   if (latestSigned > 0 && latestSigned < size)
     notes.push(
       `${size - latestSigned} chain entries after the latest signed checkpoint are covered by no signature, so the verdict is UNSIGNED; sign a new checkpoint to cover them`,
+    );
+  const cut = latestSigned === size && latestHeld < size;
+  if (cut)
+    notes.push(
+      latestHeld === 0
+        ? `a signed checkpoint stored in the log covers the head, but no signed checkpoint kept outside the log was given, ${CUT}`
+        : `a signed checkpoint stored in the log covers the head, but ${size - latestHeld} chain entries after the latest checkpoint kept outside the log are covered by none of those, ${CUT}`,
     );
   if (w.counts.unchained > 0)
     notes.push(
@@ -757,7 +786,7 @@ export function verifyChain(db: Db, options: VerifyOptions = {}): ChainReport {
     notes.push(
       `the chain is at version ${w.version}, which chains no attestation; the next event a writer that keeps the chain appends moves it to version ${CHAIN_VERSION}`,
     );
-  if (judged.length > 0 && (options.held ?? []).length === 0) notes.push(LIMIT);
+  if (judged.length > 0 && (options.held ?? []).length === 0 && !cut) notes.push(LIMIT);
   notes.push(
     "the chain vouches for the log only: an erasure verified here may still have left content in a store (card E1.5, finding E1.5-1); the deletion report and the dogfood report are where that shows",
   );
