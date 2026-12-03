@@ -1,0 +1,189 @@
+// Layer 6 (docs/conventions/testing.md), card E8.10 in a real browser: the
+// inspector's diff screen at `#/diff`, on the diff fixture workspace
+// (fixtures/workspaces/diff/, team:core's known history). Dana compares
+// team:core between 2026-11-01 and now: two items added, two removed, one
+// changed (its content as a text diff), one unchanged; the note valid only
+// between the points and the held candidate are in no count, nor anything of
+// another scope. Her next visit starts from the time this one compared to.
+// A viewer whose level may not read the scope is refused. Comparing appends
+// no event. The controls are reached by their labels and roles.
+//
+// Chromium comes from `pnpm exec playwright install chromium`. Locally a
+// missing browser skips with the reason printed; under CI (CI set) it fails.
+import { type Browser, chromium, type Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  builtUi,
+  diffWorkspace,
+  type Listening,
+  listen,
+  UI_DIST,
+} from "../../packages/ui/test/workspace.ts";
+
+const id = (n: number) => `01950000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+
+async function launch(): Promise<{ browser: Browser } | { skip: string }> {
+  try {
+    return { browser: await chromium.launch() };
+  } catch (e) {
+    const reason = `Chromium is not available (${String(e).split("\n")[0]}); run pnpm exec playwright install chromium`;
+    if (process.env.CI) throw new Error(reason);
+    return { skip: reason };
+  }
+}
+
+const launched = await launch();
+const skip = "skip" in launched ? launched.skip : undefined;
+// Written to stderr directly: vitest drops console output of a file whose tests all skip.
+if (skip) process.stderr.write(`[e2e] scope diff skipped: ${skip}\n`);
+
+/** The counts the screen shows, by kind. */
+async function counts(page: Page) {
+  const out: Record<string, string | null> = {};
+  for (const k of ["added", "removed", "changed", "unchanged"])
+    out[k] = await page.getByTestId(`scope-diff-count-${k}`).getAttribute("data-count");
+  return out;
+}
+
+/** The entries the screen lists, as [change, id]. */
+const entries = (page: Page) =>
+  page
+    .getByTestId("scope-diff-entry")
+    .evaluateAll((rs) => rs.map((r) => [r.getAttribute("data-change"), r.getAttribute("data-id")]));
+
+describe.skipIf(skip !== undefined)("the inspector's diff screen", () => {
+  const browser = (launched as { browser: Browser }).browser;
+  let fixture: Awaited<ReturnType<typeof diffWorkspace>>;
+  let server: Listening;
+  let page: Page;
+  const failures: string[] = [];
+
+  /** Compares team:core from `from` (a UTC time) to now, through the form. */
+  async function compareFrom(from: string) {
+    await page.getByLabel("Scope", { exact: true }).selectOption("team:core");
+    const first = page.getByRole("group", { name: "From" });
+    await first.getByLabel("Kind").selectOption("at");
+    await first.getByLabel("Time (UTC)").fill(from);
+    await page.getByRole("button", { name: "Compare" }).click();
+    await expect
+      .poll(() => page.getByTestId("scope-diff-side-from").textContent())
+      .toContain(`at ${from}`);
+  }
+
+  beforeAll(async () => {
+    if (builtUi() === null)
+      throw new Error(`the inspector is not built in ${UI_DIST}; run make ui (make test-e2e does)`);
+    fixture = await diffWorkspace();
+    server = await listen(fixture.workspace, {
+      port: 0,
+      now: () => fixture.workload.now,
+      auth: { insecureLoopback: true },
+    });
+    page = await browser.newPage();
+    page.on("pageerror", (e) => failures.push(String(e)));
+    page.on("console", (m) => m.type() === "error" && failures.push(m.text()));
+  });
+
+  afterAll(async () => {
+    await browser.close();
+    await server?.close();
+  });
+
+  it("opens from the nav on a first visit: a day before now to now, nothing changed", async () => {
+    await page.goto(`${server.url}/`);
+    await page.getByTestId("nav-diff").click();
+    await page.getByTestId("scope-diff").waitFor();
+    // The viewer's first member scope is person:dana; team:core is chosen next.
+    await page.getByLabel("Scope", { exact: true }).selectOption("team:core");
+    await page.getByRole("button", { name: "Compare" }).click();
+    await expect
+      .poll(() => page.getByTestId("scope-diff-side-from").textContent())
+      .toContain("at 2026-11-04T12:00:00.000Z");
+    expect(await counts(page)).toEqual({ added: "0", removed: "0", changed: "0", unchanged: "4" });
+  });
+
+  it("counts two added, two removed and one changed item between 2026-11-01 and now", async () => {
+    const logged = fixture.workspace.plane.events().length;
+    await compareFrom("2026-11-01T00:00:00.000Z");
+    expect(await counts(page)).toEqual({ added: "2", removed: "2", changed: "1", unchanged: "1" });
+    expect(await entries(page)).toEqual([
+      ["added", id(5)],
+      ["added", id(9)],
+      ["removed", id(3)],
+      ["removed", id(4)],
+      ["changed", id(1)],
+    ]);
+    for (const [name, n] of [
+      ["Added (2)", 2],
+      ["Removed (2)", 2],
+      ["Changed (1)", 1],
+    ] as const)
+      expect(await page.getByRole("region", { name }).getByTestId("scope-diff-entry").count()).toBe(
+        n,
+      );
+    // Comparing appends nothing: the screen reads no lanes and records no read.
+    expect(fixture.workspace.plane.events()).toHaveLength(logged);
+  });
+
+  it("never counts an item the viewer could read at neither point, nor another scope's", async () => {
+    const shown = await entries(page);
+    for (const n of [2, 6, 7, 8, 10]) expect(shown.map(([, i]) => i)).not.toContain(id(n));
+    const text = (await page.getByTestId("scope-diff-answer").textContent()) ?? "";
+    for (const words of ["Hack week", "monorepo", "late on-call", "private note"])
+      expect(text).not.toContain(words);
+  });
+
+  it("shows the changed item's content as a text diff and its version as two values", async () => {
+    const changed = page.locator(`[data-testid="scope-diff-entry"][data-id="${id(1)}"]`);
+    // Marked word by word: "Friday" gone, "Monday, after the security review" come.
+    expect(await changed.getByTestId("diff-removed").allTextContents()).toEqual(["Friday"]);
+    expect((await changed.getByTestId("diff-added").allTextContents()).join("")).toContain(
+      "Monday, after the security review",
+    );
+    const version = changed.locator('[data-testid="scope-diff-field"][data-field="version"]');
+    expect(await version.locator("td").allTextContents()).toEqual(["1", "2"]);
+  });
+
+  it("names why a removed item went, and withholds its version closed now", async () => {
+    const retired = page.locator(`[data-testid="scope-diff-entry"][data-id="${id(3)}"]`);
+    expect(await retired.getByTestId("scope-diff-cause").textContent()).toBe(
+      "not active at the second point (a candidate, or retired)",
+    );
+    expect(await retired.getByTestId("scope-diff-withheld").count()).toBe(1);
+    expect(await retired.getByTestId("scope-diff-content").count()).toBe(0);
+    const added = page.locator(`[data-testid="scope-diff-entry"][data-id="${id(5)}"]`);
+    expect(await added.getByTestId("scope-diff-cause").textContent()).toBe(
+      "outside its validity window at the first point",
+    );
+    expect(await added.getByTestId("scope-diff-content").textContent()).toBe(
+      "Incidents go to the ops-fire channel.",
+    );
+  });
+
+  it("starts the next visit from the time the last one compared to", async () => {
+    await page.reload();
+    await page.getByTestId("scope-diff").waitFor();
+    await page.getByLabel("Scope", { exact: true }).selectOption("team:core");
+    const first = page.getByRole("group", { name: "From" });
+    expect(await first.getByLabel("Time (UTC)").inputValue()).toBe("2026-11-05T12:00:00.000Z");
+  });
+
+  it("refuses a viewer whose level may not read the scope", async () => {
+    await page.goto(`${server.url}/`);
+    await page.getByTestId("viewer-id").fill("team:ops");
+    await page.getByTestId("viewer-level").selectOption("team");
+    await page.getByTestId("viewer-memberships").fill("person:dana");
+    await page.getByTestId("viewer-apply").click();
+    await expect.poll(() => page.getByTestId("viewer-current").textContent()).toContain("team:ops");
+    await page.getByTestId("nav-diff").click();
+    await page.getByTestId("scope-diff-refused").waitFor();
+    expect(await page.getByTestId("scope-diff-refused").textContent()).toBe(
+      "team:ops cannot diff person:dana: the plane answers only for a scope its asker may read as a member",
+    );
+    expect(await page.getByTestId("scope-diff-entry").count()).toBe(0);
+  });
+
+  it("raised no error on the page", () => {
+    expect(failures).toEqual([]);
+  });
+});

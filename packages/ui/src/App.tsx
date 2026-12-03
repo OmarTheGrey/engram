@@ -31,8 +31,13 @@
 // with credentials the page sends the key it was given (credential.ts), in
 // memory only, and the viewer is the key's actor (GET /viewer); a call
 // answered 401 shows the key field.
+//
+// The diff screen (card E8.10): at `#/diff` (ScopeDiff.tsx), one of the
+// viewer's scopes at two points of the log, its added, removed and changed
+// items as core's scopeDiff gives them.
 
 import {
+  DIFF_HASH,
   EMPTY_DRAFT,
   type ExplainView,
   formatMemberships,
@@ -73,6 +78,7 @@ import {
 import { EventTable } from "./EventTable.tsx";
 import { EventDetail, Pair } from "./parts.tsx";
 import { Queue } from "./Queue.tsx";
+import { ScopeDiffScreen } from "./ScopeDiff.tsx";
 
 const ItemPage = lazy(() => import("./ItemPage.tsx"));
 
@@ -187,6 +193,9 @@ export function App({ client, credential }: { client: EngramClient; credential?:
           </a>{" "}
           <a href={QUEUE_HASH} data-testid="nav-queue">
             Approval queue
+          </a>{" "}
+          <a href={DIFF_HASH} data-testid="nav-diff">
+            Scope diff
           </a>
         </nav>
         {ready && <ViewerPicker viewer={viewer} onChange={chooseViewer} />}
@@ -218,45 +227,51 @@ export function App({ client, credential }: { client: EngramClient; credential?:
         </Suspense>
       )}
       {viewer !== null && hash === QUEUE_HASH && <Queue client={client} viewer={viewer} />}
-      {inspection !== null && route.page === "workspace" && hash !== QUEUE_HASH && (
-        <main>
-          <Lanes
-            lanes={inspection.lanes}
-            readId={inspection.read.event.id}
-            policy={inspection.read.policy}
-            outcome={outcome}
-            onGrant={(itemId, change) => {
-              if (viewer === null) return;
-              changeGrants(client, viewer, itemId, change)
-                .then((r) => {
-                  setOutcome(grantOutcome(itemId, r));
-                  setReload((n) => n + 1);
-                })
-                .catch((e) => setError(message(e)));
-            }}
-          />
-          <section className="timeline">
-            <h2>Timeline</h2>
-            <EventTable
-              events={inspection.events}
-              filter={filter}
-              onFilter={setFilter}
-              selected={selected}
-              onSelect={setSelected}
-            />
-          </section>
-          <aside>
-            {selected === null ? (
-              <p className="empty">Select an event to see its detail.</p>
-            ) : (
-              <>
-                <EventDetail event={selected} />
-                {explain !== null && <Explain view={explain} />}
-              </>
-            )}
-          </aside>
-        </main>
+      {viewer !== null && hash === DIFF_HASH && (
+        <ScopeDiffScreen key={viewer.id} client={client} viewer={viewer} />
       )}
+      {inspection !== null &&
+        route.page === "workspace" &&
+        hash !== QUEUE_HASH &&
+        hash !== DIFF_HASH && (
+          <main>
+            <Lanes
+              lanes={inspection.lanes}
+              readId={inspection.read.event.id}
+              policy={inspection.read.policy}
+              outcome={outcome}
+              onGrant={(itemId, change) => {
+                if (viewer === null) return;
+                changeGrants(client, viewer, itemId, change)
+                  .then((r) => {
+                    setOutcome(grantOutcome(itemId, r));
+                    setReload((n) => n + 1);
+                  })
+                  .catch((e) => setError(message(e)));
+              }}
+            />
+            <section className="timeline">
+              <h2>Timeline</h2>
+              <EventTable
+                events={inspection.events}
+                filter={filter}
+                onFilter={setFilter}
+                selected={selected}
+                onSelect={setSelected}
+              />
+            </section>
+            <aside>
+              {selected === null ? (
+                <p className="empty">Select an event to see its detail.</p>
+              ) : (
+                <>
+                  <EventDetail event={selected} />
+                  {explain !== null && <Explain view={explain} />}
+                </>
+              )}
+            </aside>
+          </main>
+        )}
     </div>
   );
 }

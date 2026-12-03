@@ -562,3 +562,54 @@ nav {
   padding: 0.5rem 1rem;
   margin: 0.5rem 0;
 }
+
+/* The diff screen (card E8.10). */
+.scope-diff-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+}
+.scope-diff-point {
+  border: 1px solid var(--line);
+  padding: 0.25rem 0.75rem 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.scope-diff-sides {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.2rem 1rem;
+}
+.scope-diff-section ul {
+  list-style: none;
+  padding: 0;
+}
+.scope-diff-section.added > h3 {
+  border-left: 4px solid var(--allow);
+  padding-left: 0.5rem;
+}
+.scope-diff-section.removed > h3 {
+  border-left: 4px solid var(--deny);
+  padding-left: 0.5rem;
+}
+.scope-diff-section.changed > h3 {
+  border-left: 4px solid var(--ask);
+  padding-left: 0.5rem;
+}
+.scope-diff-fields {
+  border-collapse: collapse;
+}
+/* Every cell of a changed item's field table, header or body. */
+.scope-diff-fields > * > tr > * {
+  border-bottom: 1px solid var(--line);
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
