@@ -11,6 +11,7 @@ import type { Actor } from "../../../src/actor.ts";
 import { itemById } from "../../../src/items.ts";
 import { findingsOf, listFindings, UnknownFindingError } from "../../../src/plane/findings.ts";
 import {
+  lineageOf,
   listConflicts,
   listSources,
   resolveConflict,
@@ -227,6 +228,16 @@ describe("sourceLineage: from a source to its items to the viewer's reads", () =
       (i) => i.item.id === id(5),
     );
     expect(revision?.supersedes).toEqual([id(1)]);
+  });
+
+  test("lineageOf lists only the viewer's own reads, whatever events it is handed", async () => {
+    const { env, reads } = await workspace();
+    // The raw log, not the viewer's events: ada's read is in it, and still not listed for omar.
+    const items = [A, B].map((i) => itemById(env.db, i.id) as MemoryItem);
+    const lineage = lineageOf(omar, DOC, items, env.plane.events());
+    const listed = lineage.items.flatMap((i) => i.reads.map((r) => r.event_id));
+    expect(listed).toContain(reads.omar.event.id);
+    expect(listed).not.toContain(reads.ada.event.id);
   });
 
   test("an empty ref, an invalid actor or time is refused", async () => {
