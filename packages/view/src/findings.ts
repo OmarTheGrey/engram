@@ -71,14 +71,14 @@ export const RESOLVE_ACTIONS: readonly { kind: ActionKind; label: string; note: 
   {
     kind: "add-provenance",
     label: "Add provenance",
-    note: "writes the item's next version with this provenance ref, attested by you",
+    note: "writes the item's next version with this provenance ref; its kind stays the less trusted of the item's and yours",
   },
 ];
 
 /**
- * The action the view puts first for a lint: the one that usually answers
- * it. Only an ordering hint; any action may be taken on any finding, and the
- * plane decides each.
+ * The action that usually answers a lint, which the view names beside the
+ * choices (review finding E8.7-2: nothing is preselected; the viewer picks).
+ * Any action may be taken on any finding, and the plane decides each.
  */
 export function suggestedAction(lintId: string): ActionKind {
   if (lintId === "scope-class-mismatch") return "edit-scope";
@@ -95,14 +95,15 @@ export function scopeChoices(viewer: Pick<Actor, "memberships">, finding: OpenFi
 
 /** What the resolve form holds for one finding. */
 export interface ResolveDraft {
-  kind: ActionKind;
+  /** Null until the viewer picks an action. */
+  kind: ActionKind | null;
   scope: string;
   ref: string;
   model: string;
   sessionEntryId: string;
 }
 
-export const emptyResolveDraft = (kind: ActionKind): ResolveDraft => ({
+export const emptyResolveDraft = (kind: ActionKind | null = null): ResolveDraft => ({
   kind,
   scope: "",
   ref: "",
@@ -110,20 +111,19 @@ export const emptyResolveDraft = (kind: ActionKind): ResolveDraft => ({
   sessionEntryId: "",
 });
 
-const SCOPE = /^(?:(?:person|role|team):[A-Za-z0-9._\-/]+|org)$/;
-
 /**
- * The action a draft names, or why it names none. Only the form is read: a
- * move names a scope, provenance names a ref. Whether the write lands is the
- * plane's decision, recorded as an event either way.
+ * The action a draft names, or why it names none. Only the form is read: an
+ * action is picked, a move names a scope, provenance names a ref. A scope's
+ * form is the schema's to check (the server answers 400 for a malformed one),
+ * so no copy of its pattern lives here (review finding E8.7-9). Whether the
+ * write lands is the plane's decision, recorded as an event either way.
  */
 export function actionFrom(draft: ResolveDraft): FindingAction | string {
+  if (draft.kind === null) return "choose an action: retire, move to scope or add provenance";
   if (draft.kind === "retire") return { kind: "retire" };
   if (draft.kind === "edit-scope") {
     const scope = draft.scope.trim();
     if (scope === "") return "name the scope to move the item to, such as person:dana";
-    if (!SCOPE.test(scope))
-      return `${scope} is not a scope: person:<id>, role:<id>, team:<id> or org`;
     return { kind: "edit-scope", scope };
   }
   const ref = draft.ref.trim();
@@ -166,4 +166,13 @@ export function findingSubject(f: OpenFinding): { text: string; readable: boolea
   return f.item === null
     ? { text: f.item_id, readable: false }
     : { text: contentText(f.item), readable: true };
+}
+
+/**
+ * What the view asks before a retire (review finding E8.7-10): the item by
+ * its id, its owner when the viewer may read it, and what the retire does.
+ */
+export function retireQuestion(f: OpenFinding): string {
+  const owner = f.item === null ? "its owner is not shown to you" : `owned by ${f.item.owner}`;
+  return `Retire item ${f.item_id} (${owner})? This writes its next version retired; reads stop returning it.`;
 }

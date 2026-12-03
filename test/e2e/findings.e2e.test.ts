@@ -107,12 +107,15 @@ describe.skipIf(skip !== undefined)("the inspector's findings view", () => {
       ["missing-provenance", "person:dana", AGENT, "true"],
     ]);
     expect(await page.getByTestId("findings-policy").textContent()).toBe("fixture.findings v2");
-    // Each finding's suggested action is checked first.
-    expect(await card(page, EPISODE).getByTestId("resolve-kind-edit-scope").isChecked()).toBe(true);
-    expect(await card(page, AGENT).getByTestId("resolve-kind-add-provenance").isChecked()).toBe(
-      true,
+    // Nothing is preselected (review finding E8.7-2): no action is checked,
+    // the button waits for a choice, and the note names the usual answer.
+    for (const item of [EPISODE, DUPLICATE, AGENT]) {
+      expect(await card(page, item).locator('input[type="radio"]:checked').count()).toBe(0);
+      expect(await card(page, item).getByTestId("resolve-submit").isDisabled()).toBe(true);
+    }
+    expect(await card(page, EPISODE).getByTestId("resolve-note").textContent()).toContain(
+      "move to scope usually answers this lint",
     );
-    expect(await card(page, DUPLICATE).getByTestId("resolve-kind-retire").isChecked()).toBe(true);
   });
 
   it("shows sam the team's findings only, and his move of dana's item is the plane's deny: the finding stays", async () => {
@@ -120,6 +123,7 @@ describe.skipIf(skip !== undefined)("the inspector's findings view", () => {
     await card(page, DUPLICATE).waitFor();
     expect((await listed(page)).map(([, , item]) => item)).toEqual([EPISODE, DUPLICATE]);
     const logged = fixture.workspace.plane.events().length;
+    await card(page, EPISODE).getByTestId("resolve-kind-edit-scope").check();
     await card(page, EPISODE).getByTestId("resolve-scope").selectOption("person:sam");
     await card(page, EPISODE).getByTestId("resolve-submit").click();
     const outcome = page.getByTestId("findings-outcome");
@@ -136,21 +140,34 @@ describe.skipIf(skip !== undefined)("the inspector's findings view", () => {
     await viewAs(page, "person:dana", "person:dana, team:core");
     await card(page, DUPLICATE).waitFor();
     const logged = fixture.workspace.plane.events().length;
+    const active = () =>
+      page.evaluate("document.activeElement && document.activeElement.dataset.testid");
+    // Space picks Retire; Tab moves from the action radios to the button; Enter asks first.
     await card(page, DUPLICATE).getByTestId("resolve-kind-retire").focus();
-    // Tab moves from the action radios to the submit button; Enter submits.
+    await page.keyboard.press("Space");
     await page.keyboard.press("Tab");
-    expect(
-      await page.evaluate("document.activeElement && document.activeElement.dataset.testid"),
-    ).toBe("resolve-submit");
+    expect(await active()).toBe("resolve-submit");
+    await page.keyboard.press("Enter");
+    // The question names the item and its owner and takes the focus (review finding E8.7-10).
+    const question = card(page, DUPLICATE).getByTestId("resolve-question");
+    await question.waitFor();
+    expect(await question.textContent()).toContain(
+      `Retire item ${DUPLICATE} (owned by person:sam)?`,
+    );
+    expect(await active()).toBe("resolve-confirm-yes");
+    // Keep it writes nothing; asking again and answering Retire it does.
+    await card(page, DUPLICATE).getByTestId("resolve-confirm-no").click();
+    expect(fixture.workspace.plane.events()).toHaveLength(logged);
+    await card(page, DUPLICATE).getByTestId("resolve-submit").click();
+    await card(page, DUPLICATE).getByTestId("resolve-confirm-yes").waitFor();
+    expect(await active()).toBe("resolve-confirm-yes");
     await page.keyboard.press("Enter");
     const outcome = page.getByTestId("findings-outcome");
     await expect.poll(() => outcome.getAttribute("data-finding")).not.toBeNull();
     await expect.poll(() => outcome.getAttribute("data-action")).toBe("retire");
     expect(await outcome.getAttribute("data-decision")).toBe("allow");
     // The decision takes the focus.
-    expect(
-      await page.evaluate("document.activeElement && document.activeElement.dataset.testid"),
-    ).toBe("findings-outcome");
+    expect(await active()).toBe("findings-outcome");
     expect(added(logged)).toEqual([["write", "allow", "person:dana", DUPLICATE]]);
     const [event] = fixture.workspace.plane.events().slice(logged);
     expect(event?.item).toMatchObject({ status: "retired", version: 2 });
@@ -160,6 +177,7 @@ describe.skipIf(skip !== undefined)("the inspector's findings view", () => {
 
   it("move to a scope: one write event the plane allows, the item in its new scope, the finding gone", async () => {
     const logged = fixture.workspace.plane.events().length;
+    await card(page, EPISODE).getByTestId("resolve-kind-edit-scope").check();
     await card(page, EPISODE).getByTestId("resolve-scope").selectOption("person:dana");
     await card(page, EPISODE).getByTestId("resolve-submit").click();
     const outcome = page.getByTestId("findings-outcome");
@@ -175,17 +193,25 @@ describe.skipIf(skip !== undefined)("the inspector's findings view", () => {
   it("add provenance: one write event the plane allows, the ref recorded, the finding gone", async () => {
     const logged = fixture.workspace.plane.events().length;
     // An empty ref is the form's problem, before any call.
+    await card(page, AGENT).getByTestId("resolve-kind-add-provenance").check();
     await card(page, AGENT).getByTestId("resolve-submit").click();
     await card(page, AGENT).getByTestId("resolve-problem").waitFor();
     expect(fixture.workspace.plane.events()).toHaveLength(logged);
     await card(page, AGENT).getByTestId("resolve-ref").fill("doc/build-notes");
+    await card(page, AGENT).getByTestId("resolve-model").fill("openai/gpt-6.1-terra");
     await card(page, AGENT).getByTestId("resolve-submit").click();
     const outcome = page.getByTestId("findings-outcome");
     await expect.poll(() => outcome.getAttribute("data-action")).toBe("add-provenance");
     expect(await outcome.getAttribute("data-decision")).toBe("allow");
     expect(added(logged)).toEqual([["write", "allow", "person:dana", AGENT]]);
     const [event] = fixture.workspace.plane.events().slice(logged);
-    expect(event?.item?.provenance).toMatchObject({ ref: "doc/build-notes", kind: "user" });
+    // The agent's note stays model-kind, now naming its model (review finding E8.7-4).
+    expect(event?.item?.provenance).toMatchObject({
+      ref: "doc/build-notes",
+      kind: "model",
+      model: "openai/gpt-6.1-terra",
+      actor: "person:dana",
+    });
     await page.getByTestId("findings-empty").waitFor();
     expect(await page.getByTestId("finding").count()).toBe(0);
   });

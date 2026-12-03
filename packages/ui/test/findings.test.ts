@@ -11,6 +11,7 @@ import {
   findingGroups,
   findingSubject,
   resolveOutcome,
+  retireQuestion,
   scopeChoices,
   suggestedAction,
 } from "@engram/view";
@@ -84,9 +85,15 @@ describe("the findings view's workspace", () => {
     });
     for (const r of [retired, moved, sourced])
       expect(r.event).toMatchObject({ op: "write", decision: "allow", actor: "person:dana" });
-    expect(retired.item).toMatchObject({ id: DUPLICATE, status: "retired", version: 2 });
+    // A retired version is withheld from the answer, as the read filter withholds it (E8.7-1).
+    expect(retired.item).toBeNull();
     expect(moved.item).toMatchObject({ id: EPISODE, scope: "person:dana", version: 2 });
-    expect(sourced.item?.provenance).toMatchObject({ ref: "doc/build-notes", kind: "user" });
+    // The agent's note stays model-kind, its provenance actor kept (E8.7-4).
+    expect(sourced.item?.provenance).toMatchObject({
+      ref: "doc/build-notes",
+      kind: "model",
+      actor: "person:dana",
+    });
     expect(
       workspace.plane
         .events()
@@ -166,7 +173,14 @@ describe("the findings view's logic", () => {
     });
     expect(actionFrom(draft({}))).toEqual({ kind: "retire" });
     expect(actionFrom(draft({ kind: "edit-scope" }))).toMatch(/name the scope/);
-    expect(actionFrom(draft({ kind: "edit-scope", scope: "nowhere" }))).toMatch(/not a scope/);
+    // The scope's form is the server's to check (E8.7-9): the draft passes it on.
+    expect(actionFrom(draft({ kind: "edit-scope", scope: "nowhere" }))).toEqual({
+      kind: "edit-scope",
+      scope: "nowhere",
+    });
+    // Nothing is preselected (E8.7-2).
+    expect(emptyResolveDraft().kind).toBeNull();
+    expect(actionFrom(emptyResolveDraft())).toMatch(/choose an action/);
     expect(actionFrom(draft({ kind: "edit-scope", scope: " person:dana " }))).toEqual({
       kind: "edit-scope",
       scope: "person:dana",
@@ -181,6 +195,12 @@ describe("the findings view's logic", () => {
 
   it("names a finding's item by its content only when the viewer may read it", () => {
     expect(findingSubject(finding({}))).toEqual({ text: ID(1), readable: false });
+    expect(retireQuestion(finding({}))).toBe(
+      `Retire item ${ID(1)} (its owner is not shown to you)? This writes its next version retired; reads stop returning it.`,
+    );
+    expect(
+      retireQuestion(finding({ item: { owner: "person:sam" } as OpenFinding["item"] })),
+    ).toContain("(owned by person:sam)");
     const item = { content: "The freeze starts on Friday." } as OpenFinding["item"];
     expect(findingSubject(finding({ item }))).toEqual({
       text: "The freeze starts on Friday.",

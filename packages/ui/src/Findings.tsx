@@ -21,6 +21,7 @@ import {
   type ResolveDraft,
   type ResolveOutcome,
   resolveOutcome,
+  retireQuestion,
   scopeChoices,
   suggestedAction,
 } from "@engram/view";
@@ -142,13 +143,20 @@ function Finding({
   viewer: Actor;
   onResolve: (findingId: string, action: FindingAction) => void;
 }) {
-  const [draft, setDraft] = useState<ResolveDraft>(() =>
-    emptyResolveDraft(suggestedAction(f.lint_id)),
-  );
+  // Nothing is preselected (review finding E8.7-2): the viewer picks.
+  const [draft, setDraft] = useState<ResolveDraft>(() => emptyResolveDraft());
   const [problem, setProblem] = useState<string | null>(null);
+  // A retire asks first, naming the item (review finding E8.7-10).
+  const [confirming, setConfirming] = useState(false);
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  // The question takes the focus, so the keyboard answers it next.
+  useEffect(() => {
+    if (confirming) confirmRef.current?.focus();
+  }, [confirming]);
   const subject = findingSubject(f);
   const choices = scopeChoices(viewer, f);
-  const chosen = RESOLVE_ACTIONS.find((a) => a.kind === draft.kind) ?? RESOLVE_ACTIONS[0];
+  const chosen = RESOLVE_ACTIONS.find((a) => a.kind === draft.kind);
+  const usually = RESOLVE_ACTIONS.find((a) => a.kind === suggestedAction(f.lint_id));
   const set = (key: keyof ResolveDraft) => (value: string) => setDraft({ ...draft, [key]: value });
   const field = (name: string) => `finding-${f.id}-${name}`;
   return (
@@ -183,6 +191,8 @@ function Finding({
           const action = actionFrom(draft);
           if (typeof action === "string") return setProblem(action);
           setProblem(null);
+          if (action.kind === "retire" && !confirming) return setConfirming(true);
+          setConfirming(false);
           onResolve(f.id, action);
         }}
       >
@@ -197,7 +207,10 @@ function Finding({
                   value={a.kind}
                   data-testid={`resolve-kind-${a.kind}`}
                   checked={draft.kind === a.kind}
-                  onChange={() => setDraft({ ...draft, kind: a.kind as ActionKind })}
+                  onChange={() => {
+                    setConfirming(false);
+                    setDraft({ ...draft, kind: a.kind as ActionKind });
+                  }}
                 />
                 {a.label}
               </label>
@@ -248,10 +261,29 @@ function Finding({
               </label>
             </>
           )}
-          <p className="muted">{chosen?.note}</p>
-          <button type="submit" data-testid="resolve-submit">
-            {chosen?.label}
-          </button>
+          <p className="muted" data-testid="resolve-note">
+            {chosen?.note ??
+              `Choose an action; ${usually?.label.toLowerCase()} usually answers this lint.`}
+          </p>
+          {confirming ? (
+            <span role="alertdialog" aria-label="Confirm the retire" data-testid="resolve-confirm">
+              <span data-testid="resolve-question">{retireQuestion(f)}</span>{" "}
+              <button type="submit" data-testid="resolve-confirm-yes" ref={confirmRef}>
+                Retire it
+              </button>{" "}
+              <button
+                type="button"
+                data-testid="resolve-confirm-no"
+                onClick={() => setConfirming(false)}
+              >
+                Keep it
+              </button>
+            </span>
+          ) : (
+            <button type="submit" data-testid="resolve-submit" disabled={draft.kind === null}>
+              {chosen?.label ?? "Resolve"}
+            </button>
+          )}
           {problem !== null && (
             <span className="error" role="alert" data-testid="resolve-problem">
               {problem}
