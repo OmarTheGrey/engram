@@ -166,7 +166,7 @@ export function evaluateGrantChange(
     if (rule !== null)
       return deny(
         GRANT_HELD_REVIEW_ID,
-        `item ${item.id} is active only through its owner's own acceptance (${PROMOTE_OWNER_PERSON_ID}), and ${rule === INJECTION_SCREEN_ID ? "the injection screen" : "the content guard"} would hold or refuse it (${rule}); a live grant would release it to others with nobody but its owner looking, so it needs a reviewer who does not own it: write the item again with the grant, which holds it as a candidate, and have a user-sourced member of ${item.scope} who does not own it promote it`,
+        `item ${item.id} is active only through its owner's own acceptance (${PROMOTE_OWNER_PERSON_ID}), and ${rule === INJECTION_SCREEN_ID ? "the injection screen would hold it" : "the content guard would hold or refuse it"} (${rule}); a live grant would release it to others with nobody but its owner looking, so it needs a reviewer who does not own it: write the item again with the grant, which holds it as a candidate, and have a user-sourced member of ${item.scope} who does not own it promote it`,
       );
   }
 
