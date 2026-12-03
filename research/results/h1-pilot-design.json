@@ -1273,7 +1273,6 @@
       "card": "PC9",
       "conditional": true,
       "conditional_on": [
-        "the lead's approval of card H5P's proposed values, which this sizing takes as drafted, the simulator excepted",
         "the H5 harness card H5P names (card X11 rewritten), which no runner config can be counted without"
       ],
       "conditions": [

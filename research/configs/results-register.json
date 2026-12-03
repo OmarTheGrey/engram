@@ -28,7 +28,7 @@
     {
       "id": "H5",
       "title": "H5. Governed procedural memory is net positive",
-      "needs": "H5's pilot (card PC9), last: tau2-bench airline under C1, C2 and C5 on M1, its replay at seeds 1 to 3, conditional on the lead's approval of card H5P's draft and on the H5 harness card, which is not written yet. No `research/results/h5-*` file exists."
+      "needs": "H5's pilot (card PC9), last: tau2-bench airline under C1, C2 and C5 on M1, its replay at seeds 1 to 3, conditional on the H5 harness card, which is not written yet; card H5P's draft was approved on 2026-12-03 by card LD3, the orchestrating session under the lead's instruction of that day. No `research/results/h5-*` file exists."
     },
     {
       "id": "none",
@@ -1052,7 +1052,7 @@
       "status": "cost estimate",
       "prereg": "## Models",
       "question": "How large can each of the five pilots of ADR 0054 be under the 250-dollar ceiling, which items does each draw, and how wide an interval can each size give?",
-      "note": "Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is funded from H1's share by the lead's answer of 2026-12-01 and stays conditional on card H5P. Each pilot's configs are capped at the running total of the planned high estimates in run order; H3 and H5 run live only once their runners count against the cap (`docs/log/2026-12-01-pc3b-measurement-pilot-design-split.md`).",
+      "note": "Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is funded from H1's share by the lead's answer of 2026-12-01 and stays conditional on the H5 harness card; card H5P's values were approved by card LD3 on 2026-12-03 (`docs/log/2026-12-03-ld3-measurement-pilot-design.md`). Each pilot's configs are capped at the running total of the planned high estimates in run order; H3 and H5 run live only once their runners count against the cap (`docs/log/2026-12-01-pc3b-measurement-pilot-design-split.md`).",
       "headline": [
         {
           "label": "all pilots, dollars, high",
