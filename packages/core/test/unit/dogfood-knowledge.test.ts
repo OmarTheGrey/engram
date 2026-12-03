@@ -601,6 +601,29 @@ describe("the oracle's landingProblem (card E9.17), case by case", () => {
     expect(landingProblem(knowledge(), DANA, candidate, activates, history)?.rule).toBe("review");
   });
 
+  test("a write never lands active in a review scope, whoever writes it", () => {
+    // Sam, a member of the team who neither owns the item nor wrote it before,
+    // would pass as a reviewer; a write is no promotion, so it is refused.
+    const direct = event({ actor: SAM.id, item: { ...candidate, status: "active" } });
+    expect(landingProblem(knowledge(), DECLARED(SAM), undefined, direct, [])?.why).toContain(
+      "a write left it active",
+    );
+  });
+
+  test("model content outside person scope, even where a policy's rule admits model", () => {
+    const loose = knowledge();
+    for (const r of loose.write) r.allowed_sources = [...r.allowed_sources, "model"];
+    const guess = event({
+      item: {
+        ...candidate,
+        provenance: { kind: "model", ref: "mcp", hash: sha("m"), actor: DANA.id },
+      },
+    });
+    const found = landingProblem(loose, DANA, undefined, guess, []);
+    expect(found?.rule).toBe("source");
+    expect(found?.why).toContain("outside person scope");
+  });
+
   test("the owner's acceptance in their own person scope (ADR 0049) is no review problem", () => {
     const person = knowledge();
     const rule = person.write.find((r) => r.scope === "person");
