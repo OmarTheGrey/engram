@@ -14,7 +14,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** Review findings E9.3-3, -6, -7 and -8: `proposal` is null unless the close was written; E8.7's three leftover "ADR XXXX" comments read ADR 0055; a lineage version carries its own provenance ref, labelled as another source's when it differs; a core test pins which versions omar, ada and the grantee eve are shown.
+**What.** Review findings E9.3-3, -6, -7 and -8: `proposal` is null unless the close was written; E8.7's three leftover "ADR 0058" comments read ADR 0055; a lineage version carries its own provenance ref, labelled as another source's when it differs; a core test pins which versions omar, ada and the grantee eve are shown.
 
 **Why.** Each was a statement the code or the label made that was not true in every case.
 

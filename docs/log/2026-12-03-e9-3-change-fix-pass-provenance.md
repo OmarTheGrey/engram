@@ -19,4 +19,4 @@ supersedes: none
 
 **Result.** A new test under a policy with review in team scope keeps kind document and actor person:omar on the held close and after another member's approval; it fails without the fix (mutant F1 killed). The inspector's fixture test asserts the same on the Knowledge profile.
 
-**Consequence.** ADR XXXX, decision 4, states it.
+**Consequence.** ADR 0058, decision 4, states it.

@@ -146,7 +146,7 @@ export function conflictView(c: OpenConflict): ConflictView {
 /**
  * What the view asks before a supersede: both items by id, what the write
  * does, and that the earlier item leaves every member's reads at once, held
- * close or not (ADR XXXX, Consequences; review finding E9.3-2).
+ * close or not (ADR 0058, Consequences; review finding E9.3-2).
  */
 export function supersedeQuestion(c: ConflictView): string {
   return `Supersede item ${c.other.id} by item ${c.flagged.id}? This writes ${c.other.id}'s next version with its validity ending at ${c.closeAt ?? "the later item's start"}. It leaves everyone's reads now; where its scope requires review, the close then waits for a reviewer, and an approval keeps it closed.`;

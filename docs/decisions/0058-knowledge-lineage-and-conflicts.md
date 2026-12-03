@@ -1,7 +1,7 @@
-# ADR XXXX: A source's lineage is shown under the timeline's rule, a conflict is settled by the earlier side's close through the write gate, and a pair finding closes on a change to either side
+# ADR 0058: A source's lineage is shown under the timeline's rule, a conflict is settled by the earlier side's close through the write gate, and a pair finding closes on a change to either side
 
-Status: proposed, 2026-12-03
-Deciders: drafted by card E9.3; for acceptance under the lead's delegation
+Status: accepted, 2026-12-03, by the orchestrating session under the lead's instruction of 2026-12-03 ("Take any decisions necessary to close open items to the best of your judgement and leave nothing to me") after the card's review and fix pass (`docs/log/2026-12-03-orch-e9-3-decision-accept-adr-0058.md`); the lead may overturn it
+Deciders: drafted by card E9.3; accepted by the orchestrating session under the lead's instruction of 2026-12-03
 Supersedes: nothing. It builds on ADR 0003 (the log is the source of truth), ADR 0004 (provenance), ADR 0005 (bi-temporal validity; updates supersede, never overwrite), ADR 0008 (lints as events), ADR 0009 (decision D5, what an answer reveals), ADR 0027 (the route table), ADR 0047 (the by-id rule for ids), ADR 0053 and ADR 0055 (findings as a projection, a resolve decided in its write-queue slot), and cards RD1, RD2, L6 and E2.15. It amends ADR 0055, decision 2, in a dated amendment section there (decision 5 below).
 
 ## Context

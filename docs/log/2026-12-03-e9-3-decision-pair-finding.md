@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** The other side is read from the evidence (`contradicts <id>`), so a redacted reason closes as before.
 
-**Consequence.** Consistency rows N16 to N19 record ADR XXXX against ADRs 0055, 0009, 0047 and 0005.
+**Consequence.** Consistency rows N16 to N19 record ADR 0058 against ADRs 0055, 0009, 0047 and 0005.

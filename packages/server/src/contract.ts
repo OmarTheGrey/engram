@@ -571,7 +571,7 @@ export const ResolveFindingResponse = z.strictObject({
   retention: z.array(MemoryEvent),
 });
 
-// The Knowledge screens (card E9.3, ADR XXXX): a source's lineage, from the
+// The Knowledge screens (card E9.3, ADR 0058): a source's lineage, from the
 // items whose provenance cites it to the reads that returned them, and the
 // open conflicts with their supersede resolution, all as the actor may see
 // them (plane/knowledge.ts).

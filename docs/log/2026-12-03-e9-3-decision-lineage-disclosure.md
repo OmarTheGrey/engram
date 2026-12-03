@@ -7,7 +7,7 @@ chapter: design
 pillar: govern
 hypothesis: none
 evidence:
-  - docs/decisions/XXXX-knowledge-lineage-and-conflicts.md
+  - docs/decisions/0058-knowledge-lineage-and-conflicts.md
   - packages/core/src/visible.ts
 supersedes: none
 ---

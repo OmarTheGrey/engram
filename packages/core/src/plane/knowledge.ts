@@ -1,4 +1,4 @@
-// The Knowledge screens (card E9.3, ADR XXXX): where an item came from, what
+// The Knowledge screens (card E9.3, ADR 0058): where an item came from, what
 // read it, and settling a conflict between two items. Nothing here is stored:
 // each answer is a projection over the log and the projection of items, as
 // the open findings are (ADR 0055), and the one write, a resolution, goes
