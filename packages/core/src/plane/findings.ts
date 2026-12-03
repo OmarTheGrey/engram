@@ -11,6 +11,11 @@
 // - a later allowed `lint` event of the same lint on the same item restates
 //   it: the earlier is closed as `restated`, and the later is the open one, so
 //   a lint run twice lists its finding once;
+// - a later run record (`engram/lint/run`, plane/lint.ts) over the finding's
+//   scope that names its lint clears it: the record precedes the run's own
+//   findings, so a finding the run still reports opens again as the run's,
+//   and one it no longer reports (its cause gone through another item or a
+//   policy change) stays closed;
 // - a later allowed `write`, `update`, `promote`, `retire` or `evict` naming
 //   the item answers every finding open on it, whatever the action: a
 //   finding is about the version the lint read, and any allowed change makes
@@ -18,43 +23,64 @@
 //   deny, an ask, a `gate` event or a read answers nothing.
 //
 // What a viewer is shown (`openFindings`): the open findings whose lint
-// event visibleEvents gives the viewer, so it sees a finding only where it
-// sees the lint event (a member of the linted scope whose level the read
-// matrix lets read it). Whether a finding is still open is judged over the
-// whole log: a move out of the scope is a write whose event names only the
-// scope it moves to, which a member of the old scope does not see, yet its
-// finding is closed for that member too. That tells the member only that the
-// item changed or left, which its own read already shows (the item is gone
-// from the scope, or changed in it); no field of the answering event is
-// shown. The item a finding names is shown, disclosed as every answer
-// discloses one (disclosedItem), only when the read filter would return it
-// to the viewer now; otherwise the finding carries its id alone.
+// event visibleEvents gives the viewer (a member of the linted scope whose
+// level the read matrix lets read it), each with its message and evidence
+// from the lint event as visibleEvents shows it. Whether a finding is still
+// open is judged over the whole log: a move out of the scope is a write whose
+// event names only the scope it moves to, which a member of the old scope
+// does not see, yet its finding is closed for that member too. What that
+// tells the member is that one item it already knows by id changed or left
+// its scope; for an item it may read, its own read shows as much, and for one
+// the read filter withholds (past its ttl or validity) it is that fact alone.
+// No field of the answering event is shown. The item a finding names is
+// shown, disclosed as every answer discloses one, only when the item rule of
+// visibleEvents (itemVisibleTo) admits it; otherwise its id alone.
 //
 // Resolving (`resolveFinding`): the actor names an open finding it may see
-// and one action; core builds the item's next version (same id, version plus
-// one, no store_ref) from the projection and writes it through Plane.write,
-// so the write gate decides it and the log records it with its reason and
-// policy id. Retire lands the version with status `retired` (the write path's
-// retire; the read filter returns only active items); edit scope moves it
-// to another scope (the gate lets only its owner, a member of both, do so);
-// add provenance sets its provenance ref, and its session entry id or model
-// when given, the hash then the strict content hash of the item the ref names
-// when the actor may read it. As on every write the plane sets the
-// provenance's kind and actor from the actor's source (ADR 0004, decision D4).
-// An id that names no open finding the actor may see is refused with
-// UnknownFindingError, one message for every such id.
+// and one action. Inside its write-queue slot (plannedWrite, plane/write.ts)
+// core reads the projection again: if the finding is no longer open, or its
+// item's head is no longer the version the lint read, the resolve is one deny
+// event under `engram/finding/stale` and the finding stays as it is;
+// otherwise core builds the item's next version (same id, version plus one;
+// the write path records the store's own ref) and the write gate decides it. Retire lands the version with
+// status `retired`, judged at the resolver's own source; edit scope moves it
+// to another scope and add provenance sets its ref (and its session entry id
+// or model when given, the hash then the strict content hash of the item the
+// ref names when the read filter admits it for the actor), both judged at the
+// less trusted of the item's kind and the resolver's source, so a model
+// item's move out of a person scope meets source isolation (ADR 0026). No
+// action changes the content, so each records the item's provenance actor and
+// the less trusted of its kind and the kind the gate judged (as a close keeps
+// the provenance, card E2.15, and ADR 0049, decision 4, never raises it). The
+// answer shows the item and the event's item only when the item rule of
+// visibleEvents admits them for the actor: core, not the actor, supplied the
+// content. An id that names no open finding the actor may see is refused
+// with UnknownFindingError, one message for every such id.
 import { z } from "zod";
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import { strictContentHash } from "../content-hash.ts";
 import type { Db } from "../db/db.ts";
 import { allEvents, currentItems } from "../events.ts";
+import { itemById } from "../items.ts";
 import { refItemId } from "../lint/det.ts";
 import { lintHead } from "../log/redact.ts";
-import type { Plane, WriteResult } from "../plane.ts";
+import type { PlaneDeps, WriteResult } from "../plane.ts";
 import { evaluateRead } from "../policy/evaluate.ts";
+import { leastTrusted } from "../policy/promotion.ts";
 import { Id, type MemoryEvent, type MemoryItem, type Policy, Scope } from "../schema.ts";
-import { disclosedItem, disclosedWrite, type EventView, visibleEvents } from "../visible.ts";
+import {
+  disclosedEvent,
+  disclosedItem,
+  type EventView,
+  itemVisibleTo,
+  visibleEvents,
+} from "../visible.ts";
+import { LINT_RUN_ID, lintRunIds } from "./lint.ts";
 import { accessTime } from "./read.ts";
+import { plannedWrite } from "./write.ts";
+
+/** The rule of a resolve refused in its slot: the finding closed, or its item changed, since it was listed. */
+export const FINDING_STALE_ID = "engram/finding/stale";
 
 /** The ops whose allowed event on a finding's item answers it: each makes a new version or retires the item. */
 export const FINDING_ANSWER_OPS: readonly MemoryEvent["op"][] = [
@@ -65,7 +91,7 @@ export const FINDING_ANSWER_OPS: readonly MemoryEvent["op"][] = [
   "evict",
 ];
 
-/** What closed a finding: the event that answered or restated it. */
+/** What closed a finding: the event that answered, restated or cleared it. */
 export interface FindingCloser {
   event_id: string;
   seq: number;
@@ -93,14 +119,20 @@ export interface ProjectedFinding {
   /** Who ran the lint. */
   linter: string;
   policy_id: string;
-  /** Open; answered by a later change to its item; or restated by a later finding of its lint on its item. */
-  state: "open" | "answered" | "restated";
-  /** The event that answered or restated it; null while it is open. */
+  /**
+   * Open; answered by a later change to its item; restated by a later finding
+   * of its lint on its item; or cleared by a later run of its lint over its
+   * scope that did not report it again.
+   */
+  state: "open" | "answered" | "restated" | "cleared";
+  /** The event that closed it; null while it is open. */
   closed_by: FindingCloser | null;
+  /** The item's version the lint read: the last allowed version before the lint event, or null. */
+  version: number | null;
 }
 
 /** An open finding as a viewer is shown it, with its item when the read filter returns it. */
-export interface OpenFinding extends Omit<ProjectedFinding, "state" | "closed_by"> {
+export interface OpenFinding extends Omit<ProjectedFinding, "state" | "closed_by" | "version"> {
   /** The item as the viewer is shown it now; null when the read filter would not return it. */
   item: MemoryItem | null;
 }
@@ -138,8 +170,8 @@ export interface FindingResolution extends WriteResult {
 
 /**
  * Resolving names an id that is no open finding the actor may see: unknown,
- * answered, restated or out of its sight, all alike. A surface reports it as
- * not found.
+ * answered, restated, cleared or out of its sight, all alike. A surface
+ * reports it as not found.
  */
 export class UnknownFindingError extends Error {
   readonly findingId: string;
@@ -184,9 +216,28 @@ const closer = (e: MemoryEvent): FindingCloser => ({
 export function findingsOf(events: readonly MemoryEvent[]): ProjectedFinding[] {
   const findings: ProjectedFinding[] = [];
   const openOn = new Map<string, ProjectedFinding[]>();
+  /** Each item's last allowed version, as the events so far carry it. */
+  const versions = new Map<string, number>();
+  const close = (f: ProjectedFinding, state: ProjectedFinding["state"], e: MemoryEvent) =>
+    Object.assign(f, { state, closed_by: closer(e) });
   const ordered = [...events].sort((a, b) => a.seq - b.seq);
   for (const e of ordered) {
-    if (e.item_id === null || e.decision !== "allow") continue;
+    if (e.decision !== "allow") continue;
+    if (e.item_id === null) {
+      const ran = e.op === "lint" && e.policy_id === LINT_RUN_ID ? lintRunIds(e.reason) : null;
+      if (ran === null) continue;
+      for (const [itemId, open] of openOn) {
+        const kept = open.filter((f) => {
+          if (f.scope !== e.scope_to || !ran.includes(f.lint_id)) return true;
+          close(f, "cleared", e);
+          return false;
+        });
+        if (kept.length === 0) openOn.delete(itemId);
+        else openOn.set(itemId, kept);
+      }
+      continue;
+    }
+    if (e.item) versions.set(e.item_id, e.item.version);
     const open = openOn.get(e.item_id) ?? [];
     if (e.op === "lint") {
       const lintId = lintIdOf(e.policy_id);
@@ -203,16 +254,17 @@ export function findingsOf(events: readonly MemoryEvent[]): ProjectedFinding[] {
         policy_id: e.policy_id,
         state: "open",
         closed_by: null,
+        version: versions.get(e.item_id) ?? null,
       };
       const kept: ProjectedFinding[] = [];
       for (const f of open)
-        if (f.lint_id === lintId) Object.assign(f, { state: "restated", closed_by: closer(e) });
+        if (f.lint_id === lintId) close(f, "restated", e);
         else kept.push(f);
       kept.push(finding);
       openOn.set(e.item_id, kept);
       findings.push(finding);
     } else if (FINDING_ANSWER_OPS.includes(e.op) && open.length > 0) {
-      for (const f of open) Object.assign(f, { state: "answered", closed_by: closer(e) });
+      for (const f of open) close(f, "answered", e);
       openOn.delete(e.item_id);
     }
   }
@@ -222,21 +274,28 @@ export function findingsOf(events: readonly MemoryEvent[]): ProjectedFinding[] {
 /**
  * The open findings `viewer` is shown, in the order they were found: those
  * whose lint event it may see (visibleEvents), open over the whole log, each
- * with its item when the read filter returns it at `view.at`.
+ * with the message and evidence of the lint event as it is shown, and with
+ * its item when the item rule of visibleEvents admits it at `view.at`.
  */
 export function openFindings(
   viewer: Actor,
   events: readonly MemoryEvent[],
   view: EventView,
 ): OpenFinding[] {
-  const seen = new Set(visibleEvents(viewer, events, view).map((e) => e.id));
+  const shown = new Map(visibleEvents(viewer, events, view).map((e) => [e.id, e]));
   return findingsOf(events).flatMap((f): OpenFinding[] => {
-    if (f.state !== "open" || !seen.has(f.id)) return [];
-    const { state: _s, closed_by: _c, ...rest } = f;
+    const lint = shown.get(f.id);
+    if (f.state !== "open" || lint === undefined) return [];
+    const { state: _s, closed_by: _c, version: _v, ...rest } = f;
     const item = view.current(f.item_id);
-    const readable =
-      item !== undefined && evaluateRead(view.policy, viewer, item, view.at).admitted;
-    return [{ ...rest, item: readable ? disclosedItem(viewer, item, view) : null }];
+    const visible = item !== undefined && itemVisibleTo(viewer, item, view);
+    return [
+      {
+        ...rest,
+        ...fromReason(lint.reason),
+        item: visible ? disclosedItem(viewer, item, view) : null,
+      },
+    ];
   });
 }
 
@@ -256,21 +315,33 @@ export function listFindings(
   return openFindings(actor, allEvents(deps.db), viewAt(deps.db, deps.policy, at));
 }
 
-/** The item's next version an action makes, from the projected item (see the module comment). */
+/**
+ * The item's next version an action makes, and the actor the gate judges it
+ * as (see the module comment).
+ */
 function nextVersion(
   actor: Actor,
   item: MemoryItem,
   action: FindingAction,
   view: EventView,
-): MemoryItem {
-  const base = { ...item, version: item.version + 1, store_ref: null };
-  if (action.kind === "retire") return { ...base, status: "retired" } as MemoryItem;
+): { next: MemoryItem; judgeAs: Actor } {
+  // The store_ref is left as the item has it: the write path never trusts a
+  // caller's ref and records the adapter's (plane/write.ts).
+  const base = { ...item, version: item.version + 1 };
+  // Move and provenance are judged at the less trusted of the item's kind and
+  // the resolver's source; retire at the resolver's own.
+  const lowered: Actor =
+    actor.source === undefined
+      ? actor
+      : { ...actor, source: leastTrusted([item.provenance.kind, actor.source]) };
+  if (action.kind === "retire")
+    return { next: { ...base, status: "retired" } as MemoryItem, judgeAs: actor };
   if (action.kind === "edit-scope") {
     if (action.scope === item.scope)
       throw new InvalidCallError(
         `resolve: the item is already in ${action.scope}; name the scope it moves to`,
       );
-    return { ...base, scope: action.scope } as MemoryItem;
+    return { next: { ...base, scope: action.scope } as MemoryItem, judgeAs: lowered };
   }
   const named = refItemId(action.ref);
   const source = named === null ? undefined : view.current(named);
@@ -283,19 +354,53 @@ function nextVersion(
     ...(action.session_entry_id === undefined ? {} : { session_entry_id: action.session_entry_id }),
     ...(action.model === undefined ? {} : { model: action.model }),
   };
-  return { ...base, provenance } as MemoryItem;
+  return { next: { ...base, provenance } as MemoryItem, judgeAs: lowered };
 }
 
 /**
- * Resolves the open finding `findingId` with `action` as `actor` at `at`: the
- * item's next version written through Plane.write, so the gate decides and
- * one event records it; answered as the actor is shown a write. An invalid
+ * How a resolve's version is recorded once the gate allows it: the
+ * provenance the next version carries (the item's, or its new ref), at the
+ * less trusted of the item's kind and the kind the gate judged, with the
+ * item's provenance actor: a resolve changes no content.
+ */
+function keptProvenance(item: MemoryItem, next: MemoryItem) {
+  return (judged: MemoryItem): [MemoryItem, string] => {
+    const kind = leastTrusted([item.provenance.kind, judged.provenance.kind]);
+    const provenance = { ...next.provenance, kind, actor: item.provenance.actor };
+    return [
+      { ...judged, provenance } as MemoryItem,
+      `provenance kept as item ${item.id} holds it (actor ${item.provenance.actor}) at kind ${kind}, the less trusted of the item's ${item.provenance.kind} and the ${judged.provenance.kind} the gate judged: resolving a finding changes no content (card E8.7)`,
+    ];
+  };
+}
+
+/** A write's answer as `actor` is shown it: its item and its events' items only where the item rule admits them. */
+function shownAnswer(actor: Actor, written: WriteResult, view: EventView): WriteResult {
+  const event = (e: MemoryEvent): MemoryEvent => {
+    if (!e.item || itemVisibleTo(actor, e.item, view)) return disclosedEvent(actor, e, view);
+    const { item: _withheld, ...rest } = e;
+    return disclosedEvent(actor, rest as MemoryEvent, view);
+  };
+  const { item } = written;
+  return {
+    item:
+      item !== null && itemVisibleTo(actor, item, view) ? disclosedItem(actor, item, view) : null,
+    event: event(written.event),
+    retention: written.retention.map(event),
+  };
+}
+
+/**
+ * Resolves the open finding `findingId` with `action` as `actor` at `at`: in
+ * its write-queue slot, the item's next version written through the write
+ * gate, or one deny event under FINDING_STALE_ID when the finding closed or
+ * its item changed since; answered as the actor is shown it. An invalid
  * actor, time, id or action is refused with InvalidCallError, and an id that
  * names no open finding the actor may see with UnknownFindingError, before
  * the log is touched.
  */
 export async function resolveFinding(
-  on: { plane: Pick<Plane, "write">; db: Db; policy: Policy },
+  deps: PlaneDeps,
   actor: Actor,
   findingId: string,
   action: FindingAction,
@@ -311,15 +416,39 @@ export async function resolveFinding(
     throw new InvalidCallError(
       `resolve: invalid action: ${parsed.error.issues.map((i) => `${i.path.join(".") || "action"}: ${i.message}`).join("; ")}`,
     );
-  const { db, policy, plane } = on;
-  const view = viewAt(db, policy, at);
-  const finding = openFindings(actor, allEvents(db), view).find((f) => f.id === findingId);
-  const item = finding && view.current(finding.item_id);
-  if (finding === undefined || item === undefined) throw new UnknownFindingError(findingId);
-  const written = await plane.write(actor, nextVersion(actor, item, parsed.data, view), at);
+  const { db, policy } = deps;
+  const listed = openFindings(actor, allEvents(db), viewAt(db, policy, at)).find(
+    (f) => f.id === findingId,
+  );
+  if (listed === undefined) throw new UnknownFindingError(findingId);
+  const written = await plannedWrite(deps, actor, at, () => {
+    // The slot's own reading: every write queued before this one has landed.
+    const events = allEvents(db);
+    const view = viewAt(db, policy, at);
+    const seen = visibleEvents(actor, events, view).some((e) => e.id === findingId);
+    const finding = findingsOf(events).find((f) => f.id === findingId);
+    const item = itemById(db, listed.item_id);
+    if (!seen || finding === undefined || item === undefined)
+      throw new UnknownFindingError(findingId);
+    const stale =
+      finding.state !== "open"
+        ? `finding ${findingId} was closed (${finding.state}) after it was listed`
+        : finding.version !== null && item.version !== finding.version
+          ? `finding ${findingId} was found on version ${finding.version} of item ${item.id}, which is now version ${item.version}`
+          : null;
+    if (stale !== null)
+      return {
+        item_id: item.id,
+        scope_to: item.scope,
+        reason: `${stale}: the resolve is refused and nothing is written; list the findings again (card E8.7)`,
+        policy_id: FINDING_STALE_ID,
+      };
+    const { next, judgeAs } = nextVersion(actor, item, parsed.data, view);
+    return { actor: judgeAs, item: next, recordAs: keptProvenance(item, next) };
+  });
   return {
     finding_id: findingId,
     action: parsed.data.kind,
-    ...disclosedWrite(actor, written, viewAt(db, policy, at)),
+    ...shownAnswer(actor, written, viewAt(db, policy, at)),
   };
 }

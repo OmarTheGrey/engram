@@ -76,6 +76,7 @@ describe("findingsOf: the projection", () => {
         policy_id: "test/lint/duplicate",
         state: "open",
         closed_by: null,
+        version: null,
       },
     ]);
   });
@@ -191,7 +192,7 @@ async function seeded() {
   const team = await plane.lint(omar, later(10), "team:platform");
   const own = await plane.lint(omar, later(10), "person:omar");
   const report = [...team.findings, ...own.findings];
-  const on = { plane, db, policy: after };
+  const on = { ...deps, policy: after };
   const findingOn = (n: number) => report.find((f) => f.item_id === id(n))?.id as string;
   return { db, plane, on, report, findingOn, policy: after };
 }
@@ -243,7 +244,10 @@ describe("listFindings and resolveFinding on the real plane", () => {
       policy_id: "test/write/team",
     });
     expect(done.event.reason.length).toBeGreaterThan(0);
-    expect(done.item).toMatchObject({ id: id(2), version: 2, status: "retired" });
+    // A retired version is not one the read filter returns: the answer withholds it (E8.7-1).
+    expect(done.item).toBeNull();
+    expect(done.event.item).toBeUndefined();
+    expect(itemById(on.db, id(2))).toMatchObject({ version: 2, status: "retired" });
     expect(
       plane
         .events()
@@ -286,8 +290,9 @@ describe("listFindings and resolveFinding on the real plane", () => {
       later(20),
     );
     expect(done.event).toMatchObject({ op: "write", decision: "allow" });
+    // The agent's item stays model-kind, its provenance actor kept (E8.7-4).
     expect(itemById(on.db, id(3))?.provenance).toEqual({
-      kind: "user",
+      kind: "model",
       ref: `item:${id(1)}`,
       hash: strictContentHash("deploys freeze on Fridays"),
       actor: "person:omar",

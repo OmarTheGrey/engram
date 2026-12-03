@@ -114,7 +114,10 @@ describe("POST /api/v1/findings/resolve (card E8.7)", () => {
     });
     expect(body.event.policy_id.length).toBeGreaterThan(0);
     expect(body.event.reason.length).toBeGreaterThan(0);
-    expect(body.item).toMatchObject({ version: 2, status: "retired" });
+    // The retired version is not one the read filter returns: withheld from the answer (E8.7-1).
+    expect(body.item).toBeNull();
+    expect(body.event.item).toBeUndefined();
+    expect(t.workspace.plane.events().at(-1)?.item).toMatchObject({ version: 2, status: "retired" });
     expect((await t.list(sam)).findings).toEqual([]);
   });
 

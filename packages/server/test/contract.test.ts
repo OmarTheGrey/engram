@@ -489,7 +489,16 @@ describe("the routes, through the generated client, on the fake store", () => {
     const report = C.LintResponse.parse(own.data);
     expect(report.decision).toBe("allow");
     expect(report.findings.map((f) => f.lint_id)).toEqual(["expired-validity"]);
+    // The route records the run first (card E8.7), then one event per finding.
     expect(report.events[0]).toMatchObject({
+      op: "lint",
+      item_id: null,
+      decision: "allow",
+      policy_id: "engram/lint/run",
+      ts: NOW,
+    });
+    expect(report.events[0]?.reason).toMatch(/^lint run over person:dana: /);
+    expect(report.events[1]).toMatchObject({
       op: "lint",
       ts: NOW,
       policy_id: "preset.medium/lint/expired-validity",
@@ -514,12 +523,18 @@ describe("the routes, through the generated client, on the fake store", () => {
       body: { actor: user, finding_id: finding?.id ?? "", action: { kind: "retire" } },
     });
     hit.add("resolveFinding");
-    expect(C.ResolveFindingResponse.parse(resolved.data).event).toMatchObject({
+    const answer = C.ResolveFindingResponse.parse(resolved.data);
+    expect(answer.event).toMatchObject({
       op: "write",
       decision: "allow",
       item_id: id(501),
       ts: NOW,
     });
+    // Core built that version from an item the read filter withholds: the
+    // answer carries neither it nor its content (review finding E8.7-1).
+    expect(answer.item).toBeNull();
+    expect(answer.event.item).toBeUndefined();
+    expect(JSON.stringify(resolved.data)).not.toContain("fact 1");
     const after = await client.POST("/api/v1/findings", { body: { actor: dana } });
     expect(C.FindingsResponse.parse(after.data).findings).toEqual([]);
   });

@@ -420,11 +420,14 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/lint",
     summary:
-      "Run the policy's enabled deterministic lints over one scope as a member of it; each finding is a lint event (card L1).",
+      "Run the policy's enabled deterministic lints over one scope as a member of it; each finding is a lint event (card L1), after one run record under engram/lint/run naming the scope and the lints that ran (card E8.7).",
     request: C.LintRequest,
     response: C.LintResponse,
     errors: [400],
-    handler: ({ workspace, body, now }) => workspace.plane.lint(body.actor, now(), body.scope),
+    // Every product surface lints through this route, so it records the run
+    // (card E8.7): the findings projection closes what a clean run no longer finds.
+    handler: ({ workspace, body, now }) =>
+      workspace.plane.lint(body.actor, now(), body.scope, { recordRun: true }),
   }),
   // Card E8.7: the findings view. Core projects the open findings from the
   // log (plane/findings.ts) and builds each resolve action's next version;
@@ -453,13 +456,7 @@ export const ROUTES: readonly Route[] = [
     response: C.ResolveFindingResponse,
     errors: [400, 404, 503],
     handler: ({ workspace, body, now }) =>
-      resolveFinding(
-        { plane: workspace.plane, db: workspace.deps.db, policy: workspace.policy },
-        body.actor,
-        body.finding_id,
-        body.action,
-        now(),
-      ),
+      resolveFinding(workspace.deps, body.actor, body.finding_id, body.action, now()),
   }),
   route<z.infer<typeof C.SimulateRequest>>({
     id: "simulate",
