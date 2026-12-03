@@ -720,7 +720,7 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
         );
       });
     },
-    // Card CDEL (ADR XXXX): under the lock, as every write and delete; the
+    // Card CDEL (ADR 0059): under the lock, as every write and delete; the
     // item file is moved aside by an atomic rename, the bytes moved are
     // judged, and their removal is one commit of the file and the index, as
     // a delete's. A file recreated after the rename stands (review finding

@@ -137,7 +137,7 @@ export type ReceiptTarget =
        */
       identity: string | null;
       /**
-       * Card CDEL (ADR XXXX): how adoption's purge of a record an erasure
+       * Card CDEL (ADR 0059): how adoption's purge of a record an erasure
        * left in this store deletes it, stated only when not in one step:
        * "best-effort", a conditional delete that compares and then deletes
        * (Mem0); "none", no conditional delete, so a re-read and then a

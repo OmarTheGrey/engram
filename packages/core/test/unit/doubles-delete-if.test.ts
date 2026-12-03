@@ -1,7 +1,7 @@
 // Card CDEL, review finding CDEL-1: a store double that changes `delete` (a
 // fault, a pause point, a scheduling point) and inherits the inner store's
 // `deleteIf` is bypassed by adoption's purge, which deletes through
-// `deleteIf` (ADR XXXX, decision 7). This scan holds every file of test
+// `deleteIf` (ADR 0059, decision 7). This scan holds every file of test
 // doubles in the repository to the rule: each override of `delete` is matched
 // by an override of `deleteIf` (a wrapper, or `deleteIf: undefined` for a
 // double that means the delete path). The stores themselves are outside it:

@@ -21,4 +21,4 @@ supersedes: none
 
 **Result.** The replay harness and failpoints fire the delete's points; V6 and V7 take the delete path explicitly (`deleteIf: undefined`); the residue check's moved and refusing views pass it through. No assertion of an earlier card changed; the registry entry "fake without search or history" became "fake without search, history or a conditional delete", and the one test naming it follows.
 
-**Consequence.** ADR XXXX, decision 7, states the rule for any new wrapper.
+**Consequence.** ADR 0059, decision 7, states the rule for any new wrapper.

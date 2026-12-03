@@ -143,7 +143,7 @@
 // re-keyed file, a copy), and the record under the erased id once the plane
 // holds that id again. Edited, it still adopts.
 //
-// Card CDEL (ADR XXXX). Every purge deletes through the store's conditional
+// Card CDEL (ADR 0059). Every purge deletes through the store's conditional
 // delete (Adapter.deleteIf) when it has one: the record goes only while it is
 // still the record the refusal judged, by its digest (recordDigest), so an
 // edit the person makes after the listing, up to the store's own compare, is
@@ -340,7 +340,7 @@ export async function adoptStoreItems(
     let checked = -1;
     let changed: boolean;
     if (conditional) {
-      // Card CDEL (ADR XXXX): the store deletes the record only while it is
+      // Card CDEL (ADR 0059): the store deletes the record only while it is
       // still the one the refusal judged, `item` as listed, in one step where
       // it can (capabilities.atomic_conditional_delete). So nothing is read
       // again here: the check under the lock covers the log (the item

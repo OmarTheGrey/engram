@@ -123,7 +123,7 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 | X12 | failure analysis (W20) | not started; its inputs X9 to X11 are not run, so it is rescoped on the pilots before it starts | the pilots |
 | X13 | the reproduction script from a fresh clone (W22) | not started | every pilot card |
 | RN2 | the durable runner behind `ENGRAM_RUNNER=durable` | done (#224): GateMem configs only | RN1 (merged, #7) |
-| CDEL | a conditional delete in the adapter contract: adoption's purge of an erased record deletes only the bytes it refused (round of 2026-12-03) | in review | ERASE-RES (merged) |
+| CDEL | a conditional delete in the adapter contract: adoption's purge of an erased record deletes only the bytes it refused (round of 2026-12-03) | done (#233) | ERASE-RES (merged) |
 | FLAKE, E1.6c, E9.9c | the rebuild property under load (#218); log verify answers OK only on a checkpoint kept outside the log (#219); a grant change on an owner-accepted held item refused (#220) (round of 2026-12-03) | done | none |
 | B2 | MPBench pin | backlogged by the lead on 2026-10-22; MEM-INV-Bench runs in its place (ADR 0029) | an MPBench release |
 | BF1 | MPBench fallback | backlogged by the lead on 2026-10-22; MEM-INV-Bench runs in its place (ADR 0029) | none |

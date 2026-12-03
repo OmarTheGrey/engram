@@ -21,7 +21,7 @@ export interface Capabilities {
   native_graph: boolean;
   /**
    * `deleteIf` compares and removes in one step against every writer the
-   * store serialises (card CDEL, ADR XXXX): its own lock, the lock a co-writer
+   * store serialises (card CDEL, ADR 0059): its own lock, the lock a co-writer
    * shares, or an atomic rename of the record aside. False when the store
    * offers no conditional delete, or offers one only as a compare and then a
    * delete with a window between them (Mem0, which has no conditional delete
@@ -39,7 +39,7 @@ export interface Capabilities {
 export type ConditionalDeleteOutcome = "deleted" | "changed" | "absent";
 
 /**
- * The digest a conditional delete compares (card CDEL, ADR XXXX): sha256 over
+ * The digest a conditional delete compares (card CDEL, ADR 0059): sha256 over
  * the canonical JSON (keys sorted at every depth) of the item as the
  * adapter's `read` returns it, store_ref included. Defined once, here, so the
  * plane and every adapter compute it alike; it hashes the item, never the
@@ -67,7 +67,7 @@ export interface Adapter {
   /**
    * Removes the record under `ref` only while it is still the record whose
    * `recordDigest` is `expected`, as `read` would return it now (card CDEL,
-   * ADR XXXX). "changed": the ref holds another record when the call returns
+   * ADR 0059). "changed": the ref holds another record when the call returns
    * (the expected one kept, or removed while a newer one was written there);
    * "absent": there was none. The digest compared is of the record as `list`
    * returns it too: a store whose `list` and `read` give one record

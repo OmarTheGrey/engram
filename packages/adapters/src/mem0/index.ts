@@ -279,7 +279,7 @@ export async function createMem0Adapter(options: Mem0AdapterOptions): Promise<Me
       });
     },
 
-    // Card CDEL (ADR XXXX), best effort: Mem0 has no conditional delete, so
+    // Card CDEL (ADR 0059), best effort: Mem0 has no conditional delete, so
     // this is Mem0's get, a compare, then Mem0's delete, run one at a time
     // with this adapter's writes and deletes. Another client of the same
     // Mem0 store (another adapter instance over one database file, Mem0's

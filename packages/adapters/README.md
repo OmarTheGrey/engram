@@ -4,7 +4,7 @@ One adapter per memory store, each implementing the one `Adapter` contract that 
 
 ## Rules
 
-- **One contract for every store** (ADR [0013](../../docs/decisions/0013-adapter-contract-and-conformance.md)). The contract is `Adapter` in `packages/core/src/adapter.ts`, re-exported from `src/contract.ts`: `read`, `write`, `delete`, `list`, and optionally `search`, `history`, `deleteIf` (a conditional delete, card CDEL, ADR XXXX), `diagnostics` and `derivedFields`, with capability flags (`native_validity`, `native_history`, `native_search`, `native_graph`, `atomic_conditional_delete`). A wrapper that changes `delete` changes `deleteIf` alike.
+- **One contract for every store** (ADR [0013](../../docs/decisions/0013-adapter-contract-and-conformance.md)). The contract is `Adapter` in `packages/core/src/adapter.ts`, re-exported from `src/contract.ts`: `read`, `write`, `delete`, `list`, and optionally `search`, `history`, `deleteIf` (a conditional delete, card CDEL, ADR 0059), `diagnostics` and `derivedFields`, with capability flags (`native_validity`, `native_history`, `native_search`, `native_graph`, `atomic_conditional_delete`). A wrapper that changes `delete` changes `deleteIf` alike.
 - **No adapter is called directly outside its own tests** (AGENTS.md rule 2). Everything else reaches a store through `Plane.read` and `Plane.write`.
 - **No store-specific branch in core.** A store that needs special handling gets it here, behind the contract.
 - **No conformance case is excluded for one adapter.** The registry has no skip list. A case is skipped only when the adapter lacks the optional method it needs or does not claim the capability it tests; a failing case is fixed, not excluded.

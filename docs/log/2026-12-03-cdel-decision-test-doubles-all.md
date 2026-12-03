@@ -21,4 +21,4 @@ supersedes: docs/log/2026-12-03-cdel-decision-test-doubles.md
 
 **Result.** The walk's double (a lead-owned file; only the double changed) passes the points the purge's read and delete passed before the card, in that order, so the scheduler's draws are unchanged. The runner's two stores that change what they read compare that view. The scan fails on the old walk ("1 delete, 0 deleteIf") and passes now.
 
-**Consequence.** ADR XXXX decision 7 corrected; PR.md asks for a second look at the walk.
+**Consequence.** ADR 0059 decision 7 corrected; PR.md asks for a second look at the walk.

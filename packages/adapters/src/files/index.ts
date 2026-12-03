@@ -637,7 +637,7 @@ export function createFilesAdapter(options: FilesAdapterOptions): FilesAdapter {
         }),
       );
     },
-    // Card CDEL (ADR XXXX): under the folder lock, as every write and delete,
+    // Card CDEL (ADR 0059): under the folder lock, as every write and delete,
     // and then by an atomic rename of the file aside, so the bytes judged
     // are the bytes removed: a writer that replaces or recreates the file
     // after the rename keeps its file, whether or not it takes the lock.

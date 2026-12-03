@@ -21,7 +21,7 @@
 // and Letta stores match terms over every record of the scopes searched,
 // by their own rule; Mem0 ranks them by the injected embedder.
 //
-// Conditional delete (card CDEL, ADR XXXX). The plane's expected digest is of
+// Conditional delete (card CDEL, ADR 0059). The plane's expected digest is of
 // the opened record, as the wrapper's read and list return it. The wrapper
 // reads the sealed record, checks that it opens to the expected one, and
 // passes the inner store's conditional delete the digest of the sealed

@@ -1,5 +1,5 @@
 // Card CDEL: an erasure receipt states, per store, when adoption's purge of a
-// record the erasure left there is not one step (ADR XXXX): a store whose
+// record the erasure left there is not one step (ADR 0059): a store whose
 // conditional delete compares and then deletes (best effort, as Mem0's), or
 // one with no conditional delete (a re-read, then a delete), gets a target
 // field and a limit naming the window; a store whose conditional delete is

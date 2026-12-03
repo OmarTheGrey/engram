@@ -1,7 +1,7 @@
-# ADR XXXX: A conditional delete in the adapter contract; adoption's purge deletes only the bytes it refused
+# ADR 0059: A conditional delete in the adapter contract; adoption's purge deletes only the bytes it refused
 
-Status: proposed, 2026-12-03
-Deciders: drafted by card CDEL; for acceptance under the lead's delegation
+Status: accepted, 2026-12-03, by the orchestrating session under the lead's instruction of 2026-12-03 ("Take any decisions necessary to close open items to the best of your judgement and leave nothing to me") after the card's review and fix pass (`docs/log/2026-12-03-orch-cdel-decision-accept-adr-0059.md`); the lead may overturn it
+Deciders: drafted by card CDEL; accepted by the orchestrating session under the lead's instruction of 2026-12-03
 Supersedes: nothing. It builds on ADR 0013 (the adapter contract with capability flags, the conformance suite) and ADR 0010 with card ERASE-RES's amendments of 2026-12-01 and 2026-12-02 (adoption purges a record an erasure left under an erased id; the purge re-reads before its delete), and on ADR 0051 (the sealing wrappers). It amends ADR 0013 (one optional method, one capability) and replaces, for a store that has the method, the re-read of ADR 0010's fix-pass bullet of 2026-12-02; both carry a dated amendment naming this ADR.
 
 ## Context

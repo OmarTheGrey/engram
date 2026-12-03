@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** Each double now wraps `deleteIf` with the same fault or point; all 14 pass, and the trace replay matches the committed traces again.
 
-**Consequence.** ADR XXXX, decision 7; the risk is written in the card.
+**Consequence.** ADR 0059, decision 7; the risk is written in the card.

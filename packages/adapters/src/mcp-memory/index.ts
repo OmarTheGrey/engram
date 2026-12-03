@@ -636,7 +636,7 @@ export function createMcpMemoryAdapter(options: McpMemoryAdapterOptions): McpMem
         }),
       );
     },
-    // Card CDEL (ADR XXXX): the compare and the rewrite run under the lock
+    // Card CDEL (ADR 0059): the compare and the rewrite run under the lock
     // the MCP memory server takes for its own writes, so neither the server
     // nor another Engram writer changes the file between them. A hand edit
     // of the file that takes no lock is lost there, as under every write.

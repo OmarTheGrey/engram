@@ -84,7 +84,7 @@ async function renameRetrying(from: string, to: string): Promise<void> {
 export const TOMBSTONE = /^\.(.+)\.\d+\.\d+\.engram-(del|gone)$/;
 
 /**
- * A conditional delete's first step (card CDEL, ADR XXXX): renames the file
+ * A conditional delete's first step (card CDEL, ADR 0059): renames the file
  * at `path` aside, in one atomic step, to a tombstone in the same folder, so
  * the bytes the caller then judges (`readTombstone`) are exactly the bytes
  * it removes. A writer that replaces the file by a rename, or creates it

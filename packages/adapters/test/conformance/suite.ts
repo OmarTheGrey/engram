@@ -17,7 +17,7 @@
 // promises: a store claiming native validity keeps every window it is given,
 // hides nothing for being outside it and derives none of it, and a claim of
 // native graph is refused while the contract has no method to show a graph.
-// The conditional delete (card CDEL, ADR XXXX) removes a record only while it
+// The conditional delete (card CDEL, ADR 0059) removes a record only while it
 // is the expected one, by the digest of the item as read or listed, and never
 // loses a version written while it runs.
 import { readFileSync } from "node:fs";

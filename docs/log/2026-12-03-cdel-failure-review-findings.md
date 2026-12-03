@@ -8,7 +8,7 @@ pillar: plane
 hypothesis: none
 evidence:
   - docs/tasks/CDEL.md
-  - docs/decisions/XXXX-conditional-delete.md
+  - docs/decisions/0059-conditional-delete.md
 supersedes: none
 ---
 

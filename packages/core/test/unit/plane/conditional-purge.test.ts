@@ -1,6 +1,6 @@
 // Card CDEL: adoption's purge deletes a leftover erased record only while the
 // store still holds the bytes the purge refused, through the contract's
-// conditional delete (Adapter.deleteIf, ADR XXXX), on two handles of one log
+// conditional delete (Adapter.deleteIf, ADR 0059), on two handles of one log
 // and one store, on SQLite and embedded Postgres.
 //
 // Card ERASE-RES left a window two store calls long between the purge's
