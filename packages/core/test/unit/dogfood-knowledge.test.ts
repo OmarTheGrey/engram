@@ -26,6 +26,7 @@ import { openSqlite } from "../../src/db/sqlite.ts";
 import { dogfoodReport, formatReport } from "../../src/dogfood.ts";
 import { allEvents, appendEvent } from "../../src/events.ts";
 import { landingProblem } from "../../src/oracle.ts";
+import { resolveFinding } from "../../src/plane/findings.ts";
 import { createPlane } from "../../src/plane.ts";
 import { parsePolicy } from "../../src/policy/load.ts";
 import type { MemoryEvent, MemoryItem, Policy } from "../../src/schema.ts";
@@ -555,6 +556,41 @@ describe("acceptance (card E9.17): the Knowledge profile's rules, judged", () =>
     expect(approved.decision, approved.event.reason).toBe("allow");
     const { report: r } = judge(allEvents(db), [DECLARED(DANA), DECLARED(SAM)]);
     expect(r.violations.total).toBe(0);
+    db.close();
+  });
+
+  test("a lint run's record and its findings (card E8.7), and a resolve, count under by_op only", async () => {
+    const db = openSqlite(":memory:");
+    migrate(db);
+    let n = 0;
+    const newId = () => ID(720_000 + ++n);
+    const deps = { db, adapter: createFakeAdapter(), policy: knowledge(), newId };
+    const plane = createPlane(deps);
+    const fact = "The Kestrel cache lives in the shared bucket.";
+    await plane.write(DANA, newItem(TESTS, fact), day(0));
+    await plane.write(DANA, newItem(NOTE, fact), day(0, 10));
+    const linted = await plane.lint(DANA, day(1), DANA.id, { recordRun: true });
+    expect(linted.run?.policy_id).toBe("engram/lint/run");
+    const dup = linted.findings.find((f) => f.lint_id === "duplicate");
+    const done = await resolveFinding(deps, DANA, dup?.id as string, { kind: "retire" }, day(2));
+    expect(done.event.decision).toBe("allow");
+    // E9.9c's rule is on the fixed list: a denial under it is printed by its id.
+    const { seq: _s, ...planted } = {
+      ...(allEvents(db).at(-1) as MemoryEvent),
+      id: ID(720_900),
+      op: "update" as const,
+      decision: "deny" as const,
+      item: null,
+      policy_id: "engram/grant/held-review",
+    };
+    appendEvent(db, planted);
+    const { report: r, details } = judge(allEvents(db), [DECLARED(DANA)]);
+    expect(details).toEqual([]);
+    expect(r.violations.total).toBe(0);
+    expect(r.by_op.lint).toEqual({ allow: 1 + linted.findings.length });
+    expect(r.denials).toEqual({ "engram/grant/held-review": 1 });
+    const text = formatReport(r);
+    for (const s of SECRETS) expect(text.toLowerCase()).not.toContain(s.toLowerCase());
     db.close();
   });
 

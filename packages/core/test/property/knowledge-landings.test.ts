@@ -1,7 +1,9 @@
 // Card E9.17's review fix pass (E917-2): the oracle's `landingProblem` and the
 // dogfood report pinned to the real Plane under the Knowledge profile. Over
 // generated sequences of writes, rewrites, moves, promotions with and without
-// review, grant changes and reads, by three actors with overlapping
+// review, grant changes, reads, lint runs with their run record (card E8.7,
+// `engram/lint/run`) and resolves of the findings they record (retire, a move
+// by `edit-scope`, a new provenance ref), by three actors with overlapping
 // memberships and every source:
 //
 // - the report judges every log the plane writes lawful: no landing, read or
@@ -10,7 +12,8 @@
 // - every write the plane refused for its source or class, flipped to allowed
 //   with the item asked for, is flagged by `landingProblem`;
 // - every write the plane stored as a candidate because its scope requires
-//   review, flipped to active, is flagged under review;
+//   review, a resolve's move among them, flipped to active, is flagged under
+//   review;
 // - every promotion the plane refused because its approver owns the item or
 //   wrote a version of it, flipped to allowed with the version it would have
 //   landed, is flagged under review.
@@ -29,6 +32,7 @@ import { openSqlite } from "../../src/db/sqlite.ts";
 import { dogfoodReport } from "../../src/dogfood.ts";
 import { allEvents } from "../../src/events.ts";
 import { type LandingRule, landingProblem, replayEvent } from "../../src/oracle.ts";
+import { type FindingAction, resolveFinding } from "../../src/plane/findings.ts";
 import { createPlane } from "../../src/plane.ts";
 import { parsePolicy } from "../../src/policy/load.ts";
 import type { MemoryEvent, MemoryItem, Policy } from "../../src/schema.ts";
@@ -77,7 +81,17 @@ type Step =
     }
   | { op: "promote"; who: number; id: number; target: (typeof TARGETS)[number]; review: boolean }
   | { op: "grant"; id: number; to: number }
-  | { op: "read"; who: number };
+  | { op: "read"; who: number }
+  | { op: "lint"; who: number; scope: "own" | "team:a" | "org" }
+  | { op: "resolve"; who: number; pick: number; action: number };
+
+/** The resolve actions a step picks from (card E8.7). */
+const ACTIONS: readonly FindingAction[] = [
+  { kind: "retire" },
+  { kind: "edit-scope", scope: "team:a" },
+  { kind: "edit-scope", scope: "org" },
+  { kind: "add-provenance", ref: "docs/architecture.md" },
+];
 
 const who = fc.integer({ min: 0, max: 2 });
 const id = fc.integer({ min: 1, max: 3 });
@@ -107,6 +121,23 @@ const arbStep: fc.Arbitrary<Step> = fc.oneof(
   },
   { weight: 1, arbitrary: fc.record({ op: fc.constant("grant" as const), id, to: who }) },
   { weight: 1, arbitrary: fc.record({ op: fc.constant("read" as const), who }) },
+  {
+    weight: 1,
+    arbitrary: fc.record({
+      op: fc.constant("lint" as const),
+      who,
+      scope: fc.constantFrom("own" as const, "own" as const, "team:a" as const, "org" as const),
+    }),
+  },
+  {
+    weight: 1,
+    arbitrary: fc.record({
+      op: fc.constant("resolve" as const),
+      who,
+      pick: fc.nat({ max: 5 }),
+      action: fc.integer({ min: 0, max: ACTIONS.length - 1 }),
+    }),
+  },
 );
 
 const SEEN = [
@@ -119,6 +150,9 @@ const SEEN = [
   "ownerRefused",
   "writerRefused",
   "grantsOnCandidates",
+  "lintRuns",
+  "resolvesAllowed",
+  "resolveMovesHeld",
 ] as const;
 type Seen = Record<(typeof SEEN)[number], number>;
 const level = (scope: string) => (scope === "org" ? "org" : scope.split(":")[0]);
@@ -130,17 +164,88 @@ async function run(steps: readonly Step[], seen: Seen): Promise<void> {
   migrate(db);
   let n = 0;
   const newId = () => `01995000-0000-7000-8000-${String(900_000 + ++n).padStart(12, "0")}`;
-  const plane = createPlane({ db, adapter: createFakeAdapter(), policy, newId });
+  const deps = { db, adapter: createFakeAdapter(), policy, newId };
+  const plane = createPlane(deps);
   const requiresReview = (scope: string) =>
     policy.write.find((r) => r.scope === level(scope))?.requires_review === true;
   const state = new Map<string, MemoryItem>();
-  let minute = 0;
   const flagged = (
     actor: Actor,
     before: MemoryItem | undefined,
     flipped: MemoryEvent,
     history: readonly MemoryEvent[],
   ): LandingRule | undefined => landingProblem(policy, actor, before, flipped, history)?.rule;
+  let minute = 0;
+  // A fixed preamble, so lint runs record findings to resolve: each actor's
+  // agent writes a note in its own person scope (missing provenance: model
+  // content naming no model), and Dana writes one fact twice (duplicate).
+  const note = (n: number, actor: Actor, content: string, kind: "model" | "user") =>
+    ({
+      id: itemId(n),
+      class: "semantic",
+      scope: actor.id,
+      owner: actor.id,
+      content,
+      provenance: { kind, ref: "r", hash: `sha256:${"0".repeat(64)}`, actor: actor.id },
+      confidence: 0.9,
+      valid_from: at(0),
+      valid_to: null,
+      ttl: null,
+      grants: [],
+      version: 1,
+      lineage: [],
+      status: "active",
+      store_ref: null,
+      schema_version: 1,
+    }) as MemoryItem;
+  for (const [i, actor] of ACTORS.entries()) {
+    const e = (
+      await plane.write(
+        { ...actor, source: "model" },
+        note(10 + i, actor, `a note ${i}`, "model"),
+        at(minute++),
+      )
+    ).event;
+    expect(e.decision, e.reason).toBe("allow");
+  }
+  const dana = { ...(ACTORS[0] as Actor), source: "user" as const };
+  for (const n of [20, 21])
+    expect(
+      (
+        await plane.write(
+          dana,
+          note(n, dana, "the cache lives in the bucket", "user"),
+          at(minute++),
+        )
+      ).event.decision,
+    ).toBe("allow");
+  // Dana lints her scope (a run record and its findings) and resolves the
+  // duplicate by moving one copy into the team, which its review rule holds.
+  const linted = await plane.lint(dana, at(minute++), dana.id, { recordRun: true });
+  expect(linted.run?.policy_id).toBe("engram/lint/run");
+  const dup = linted.findings.find((f) => f.lint_id === "duplicate");
+  expect(dup, "a duplicate finding").toBeDefined();
+  const before = allEvents(db);
+  const moved = (
+    await resolveFinding(
+      deps,
+      dana,
+      dup?.id as string,
+      { kind: "edit-scope", scope: "team:a" },
+      at(minute++),
+    )
+  ).event;
+  const held = allEvents(db).find((x) => x.id === moved.id);
+  expect(held?.item?.status, moved.reason).toBe("candidate");
+  const flipMove = {
+    ...(held as MemoryEvent),
+    item: { ...(held?.item as MemoryItem), status: "active" as const },
+  };
+  const prior =
+    before.filter((x) => x.item_id === dup?.item_id && x.item).at(-1)?.item ?? undefined;
+  expect(flagged(dana, prior, flipMove, before)).toBe("review");
+  seen.resolveMovesHeld++;
+  for (const e of allEvents(db)) replayEvent(state, e);
 
   for (const step of steps) {
     const history = allEvents(db);
@@ -246,6 +351,40 @@ async function run(steps: readonly Step[], seen: Seen): Promise<void> {
         t,
       );
       if (e.decision === "allow" && item.status === "candidate") seen.grantsOnCandidates++;
+    } else if (step.op === "lint") {
+      const actor = { ...(ACTORS[step.who] as Actor), source: "user" as const };
+      const scope = step.scope === "own" ? actor.id : step.scope;
+      const report = await plane.lint(actor, t, scope, { recordRun: true });
+      if (report.run !== undefined) seen.lintRuns++;
+    } else if (step.op === "resolve") {
+      const actor = { ...(ACTORS[step.who] as Actor), source: "user" as const };
+      const findings = history.filter(
+        (e) => e.op === "lint" && e.decision === "allow" && e.item_id !== null,
+      );
+      const finding = findings[step.pick % Math.max(findings.length, 1)];
+      if (finding === undefined) continue;
+      const existing = state.get(finding.item_id as string);
+      let e: MemoryEvent;
+      try {
+        e = (
+          await resolveFinding(deps, actor, finding.id, ACTIONS[step.action] as FindingAction, t)
+        ).event;
+      } catch {
+        // An unknown, unseen or closed finding refuses with no event.
+        continue;
+      }
+      if (e.decision === "allow") seen.resolvesAllowed++;
+      // A move the target's review rule holds as a candidate, flipped to active.
+      const full = allEvents(db).find((x) => x.id === e.id);
+      if (
+        full?.decision === "allow" &&
+        full.item?.status === "candidate" &&
+        full.reason.includes("requires review")
+      ) {
+        const flip = { ...full, item: { ...full.item, status: "active" as const } };
+        expect(flagged(actor, existing, flip, history), full.reason).toBe("review");
+        seen.resolveMovesHeld++;
+      }
     } else {
       await plane.read({ ...(ACTORS[step.who] as Actor), source: "user" }, { at: t });
     }

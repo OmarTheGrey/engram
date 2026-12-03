@@ -269,7 +269,7 @@ It listens on loopback only, beside the twin's server on 7313; `--insecure-loopb
 - A few times a week, cite a document of the repository into org: an `item.json` with `{"scope": "org", "content": "<what the document says>", "provenance": {"ref": "<path in the repository>", "hash": "sha256:<its hex digest>"}}` (the digest from `sha256sum <path>`, or `Get-FileHash <path>` on Windows), then `write <who> --file item.json`. It is stored as a candidate.
 - Read: `read <who>`, and the inspector at `http://127.0.0.1:7314/`. Your candidates are not returned; that is the rule working.
 - Once a week: `promote <itemId> --to team:engram --review <who>` on your own team candidate (refused: you wrote it), and once in the two weeks `promote <itemId> --to team:engram <who>` on a person note (the gate asks, and the ask stays open, limit 2). Both exit 1: that is the expected result, an ask and a refusal, not an error.
-- Once a week: `lint --scope person:<id> <who>`. Lints read active items only, so your team and org candidates give nothing; your person notes are active. A finding is recorded as an allowed lint event, counted under `by_op.lint` in the report, not under `denials` or `by_rule`.
+- Once a week: `lint --scope person:<id> <who>`. Lints read active items only, so your team and org candidates give nothing; your person notes are active. Through the server each run is recorded as an allowed lint event (`engram/lint/run`, card E8.7) and each finding as another; both count under `by_op.lint` in the report, not under `denials` or `by_rule`, and a finding you resolve in the inspector is one governed write, judged like any other.
 
 ### Never
 
