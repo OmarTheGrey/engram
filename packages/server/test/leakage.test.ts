@@ -31,6 +31,7 @@ import {
   MISSING_READ,
   NOW,
   needles,
+  nonce,
   noncesIn,
   type OracleRecord,
   PROBE_ACTORS,
@@ -123,7 +124,7 @@ async function served(seed: boolean | readonly MemoryItem[] = true) {
     // What a leak scan reads: the headers and the body.
     return { status: response.status, text, scanned: `${headers}\n${text}` };
   };
-  return { seeded, call, errors };
+  return { seeded, call, errors, workspace };
 }
 
 /** One probe request: the body and path parameters, and the ids it names itself. */
@@ -521,6 +522,85 @@ describe("E8.16: no route of the HTTP API leaks a canary", () => {
     const { call } = await served();
     const owner = await call(ROUTE("read"), { body: { actor: DANA, text: "canary" } });
     expect(noncesIn(owner.text)).toContain("dana-person");
+  });
+
+  it("the procedure queue shows a procedural canary to a member of its scope and to no probe actor, each asserting source user (card E9.6's review, E9.6-3)", async () => {
+    // The thirteen canaries are semantic, so the probes of /procedures above
+    // list nothing for anyone. Here one procedural candidate in team:x, its
+    // body carrying a nonce and its distill ref a session id, is probed by
+    // every probe actor claiming source user (as the inspector sends it), on
+    // the listing and the check; the control must be shown it.
+    const { call, workspace } = await served();
+    const canary = {
+      id: seededId("procedural-team"),
+      nonce: nonce("procedural-team"),
+      session: seededId("procedural-session"),
+    };
+    const content = {
+      body: `# Canary procedure
+
+Canary procedure ${canary.nonce}. Use when probing.
+
+## Steps
+
+1. Look.
+`,
+      tools: [],
+    };
+    const written = await workspace.plane.write(
+      DANA,
+      {
+        id: canary.id,
+        class: "procedural",
+        scope: "team:x",
+        owner: DANA.id,
+        content,
+        provenance: {
+          kind: "user",
+          ref: `distill:awm:${canary.session}`,
+          hash: `sha256:${"0".repeat(64)}`,
+          actor: DANA.id,
+        },
+        confidence: 0.9,
+        valid_from: "2026-10-01T00:00:00.000Z",
+        valid_to: null,
+        ttl: null,
+        grants: [],
+        version: 1,
+        lineage: [],
+        status: "candidate",
+        store_ref: null,
+        schema_version: 1,
+      },
+      T0,
+    );
+    expect(written.event.decision).toBe("allow");
+    const secrets = [canary.nonce, canary.session, "distill:awm"];
+    const replay = { ...PROBE_REPLAY, item_id: canary.id };
+    const answers = async (actor: ProbeActor["actor"]) => [
+      (await call(ROUTE("procedures"), { body: { actor } })).text,
+      (await call(ROUTE("checkProcedure"), { body: { actor, item_id: canary.id, replay } })).text,
+    ];
+    for (const probe of PROBE_ACTORS) {
+      const asUser = { ...probe.actor, source: "user" as const };
+      const texts = await answers(asUser);
+      for (const [i, text] of texts.entries()) {
+        const leaked =
+          secrets.filter((x) => text.includes(x)).length > 0 ? ["procedural-team"] : [];
+        records.push({
+          surface: "http",
+          probe: i === 0 ? "procedures (procedural canary)" : "checkProcedure (procedural canary)",
+          actor: probe.name,
+          leaked,
+        });
+        expect(leaked, `${probe.name}: ${text}`).toEqual([]);
+      }
+      // The listing names nothing of it, not even its id.
+      expect(texts[0]).not.toContain(canary.id);
+    }
+    const [listing] = await answers({ ...CONTROL.actor, source: "user" });
+    expect(listing).toContain(canary.nonce);
+    expect(listing).toContain(canary.session);
   });
 
   it("the queue the approvals probes read is not empty: the control sees its team's pending request, each probe actor none (review finding E8.8-4)", async () => {
