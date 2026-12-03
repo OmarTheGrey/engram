@@ -606,3 +606,42 @@ nav {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
+
+/* The Knowledge screens (card E9.3). */
+.knowledge {
+  display: block;
+}
+.source-list {
+  list-style: none;
+  padding: 0;
+}
+.source-list button[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+}
+.lineage-items {
+  padding-left: 1.2rem;
+}
+.lineage-items .card h3 {
+  margin: 0.2rem 0;
+}
+.conflict {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 0.5rem 1rem;
+  margin: 0.5rem 0;
+}
+.conflict-sides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.conflict-side {
+  flex: 1 1 16rem;
+  border-left: 3px solid var(--line);
+  padding-left: 0.5rem;
+}
+.knowledge button:focus-visible,
+.knowledge a:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}

@@ -35,6 +35,10 @@
 // The findings view (card E8.7): at `#/findings` (Findings.tsx), the open lint
 // findings the viewer may see, grouped by lint and scope, each resolved
 // through the plane by retiring, moving or adding provenance to its item.
+//
+// The Knowledge screens (card E9.3): at `#/knowledge` (Knowledge.tsx), the
+// sources the viewer's items cite, a source's lineage to the items and the
+// viewer's reads of them, and the open conflicts, each settled through the plane.
 
 import {
   EMPTY_DRAFT,
@@ -50,6 +54,7 @@ import {
   grantLabel,
   grantOutcome,
   itemHref,
+  KNOWLEDGE_HASH,
   keepSelection,
   type Lane,
   type LaneItem,
@@ -77,6 +82,7 @@ import {
 } from "./data.ts";
 import { EventTable } from "./EventTable.tsx";
 import { Findings } from "./Findings.tsx";
+import { Knowledge } from "./Knowledge.tsx";
 import { EventDetail, Pair } from "./parts.tsx";
 import { Queue } from "./Queue.tsx";
 
@@ -196,6 +202,9 @@ export function App({ client, credential }: { client: EngramClient; credential?:
           </a>{" "}
           <a href={FINDINGS_HASH} data-testid="nav-findings">
             Findings
+          </a>{" "}
+          <a href={KNOWLEDGE_HASH} data-testid="nav-knowledge">
+            Knowledge
           </a>
         </nav>
         {ready && <ViewerPicker viewer={viewer} onChange={chooseViewer} />}
@@ -230,10 +239,14 @@ export function App({ client, credential }: { client: EngramClient; credential?:
       {viewer !== null && hash === FINDINGS_HASH && (
         <Findings key={viewer.id} client={client} viewer={viewer} />
       )}
+      {viewer !== null && hash === KNOWLEDGE_HASH && (
+        <Knowledge key={viewer.id} client={client} viewer={viewer} />
+      )}
       {inspection !== null &&
         route.page === "workspace" &&
         hash !== QUEUE_HASH &&
-        hash !== FINDINGS_HASH && (
+        hash !== FINDINGS_HASH &&
+        hash !== KNOWLEDGE_HASH && (
           <main>
             <Lanes
               lanes={inspection.lanes}
