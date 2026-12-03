@@ -209,6 +209,20 @@ describe("sourceLineage: from a source to its items to the viewer's reads", () =
     expect(sourceLineage(env.deps, stranger, DOC, AT)).toEqual({ ref: DOC, hashes: [], items: [] });
   });
 
+  test("a version is listed only where the viewer's events carry it (review finding E9.3-8)", async () => {
+    const { env } = await workspace();
+    const versions = (actor: Actor, n: number) =>
+      sourceLineage(env.deps, actor, DOC, AT)
+        .items.find((i) => i.item.id === id(n))
+        ?.versions.map((v) => [v.op, v.version, v.actor, v.ref, v.hash]);
+    // omar sees the write of his own note, in his person scope.
+    expect(versions(omar, 7)).toEqual([["write", 1, "person:omar", DOC, hash(2)]]);
+    // eve reads the note through a grant, but its write event is in person:omar, which she cannot see.
+    expect(versions(eve, 7)).toEqual([]);
+    // A team item's write is a team event: both members see it.
+    expect(versions(ada, 1)).toEqual([["write", 1, "person:omar", DOC, hash(1)]]);
+  });
+
   test("an unknown ref and a ref only items out of sight cite answer alike", async () => {
     const { env } = await workspace();
     const blank = (ref: string) => ({ ref, hashes: [], items: [] });
@@ -301,6 +315,96 @@ describe("listConflicts and resolveConflict", () => {
     expect(sourceLineage(env.deps, omar, DOC, AT).items.map((i) => i.item.id)).not.toContain(id(1));
     // B is untouched.
     expect(itemById(env.db, id(2))).toMatchObject({ version: 1, valid_to: null });
+  });
+
+  test("under review in team scope, the held close keeps the earlier item's provenance, through its approval (review finding E9.3-1)", async () => {
+    const { env } = await workspace();
+    // The same log under a policy whose team rule requires review, as the Knowledge profile's does.
+    const base = policy();
+    const review: Policy = {
+      ...base,
+      write: base.write.map((r) => (r.scope === "team" ? { ...r, requires_review: true } : r)),
+    };
+    const deps = { ...env.deps, policy: review };
+    const [conflict] = listConflicts(deps, ada, AT);
+    const resolved = await resolveConflict(
+      deps,
+      ada,
+      conflict?.finding.id as string,
+      { kind: "supersede" },
+      AT,
+    );
+    expect(resolved.event).toMatchObject({ op: "write", decision: "allow", actor: "person:ada" });
+    expect(resolved.event.reason).toContain("provenance kept as item");
+    const held = itemById(env.db, id(1));
+    // Held for review, and still the document's, by omar: not ada's click at kind user.
+    expect(held).toMatchObject({ status: "candidate", valid_to: B.valid_from });
+    expect(held?.provenance).toMatchObject({
+      kind: "document",
+      actor: "person:omar",
+      hash: hash(1),
+    });
+    // ben, a member who neither owns the item nor wrote the close, approves it:
+    // active, closed, and still the document's, by omar.
+    const ben = member("ben", ["team:platform"]);
+    const approval = await createPlane(deps).promote(ben, id(1), "team:platform", AT, {
+      review: true,
+    });
+    expect(approval.event).toMatchObject({ op: "promote", decision: "allow" });
+    const approved = itemById(env.db, id(1));
+    expect(approved).toMatchObject({ status: "active", valid_to: B.valid_from });
+    expect(approved?.provenance).toMatchObject({ kind: "document", actor: "person:omar" });
+  });
+
+  test("a later write that moves the access time past the earlier side's ttl makes the resolve one stale deny", async () => {
+    // A expires on 2026-10-27, after the listing at AT and before the queued write's time.
+    const { env } = await workspace({ a: { ttl: 26 * 86_400 } });
+    const [conflict] = listConflicts(env.deps, omar, AT);
+    expect(conflict?.supersede).toMatchObject({ action: "close" });
+    const logged = env.plane.events().length;
+    const unrelated = env.plane.write(
+      omarDoc,
+      { ...OTHER, version: 2, content: "Deploys happen on Wednesdays." } as MemoryItem,
+      later(5),
+    );
+    const resolve = resolveConflict(
+      env.deps,
+      omar,
+      conflict?.finding.id as string,
+      { kind: "supersede" },
+      AT,
+    );
+    const [, resolved] = await Promise.all([unrelated, resolve]);
+    expect(
+      env.plane
+        .events()
+        .slice(logged)
+        .map((e) => [e.decision, e.policy_id]),
+    ).toEqual([
+      ["allow", "test/write/team"],
+      ["deny", "engram/finding/stale"],
+    ]);
+    expect(resolved.event.reason).toContain("is proposed to you any more");
+    expect(resolved.proposal).toBeNull();
+    expect(itemById(env.db, id(1))).toMatchObject({ version: 1, valid_to: null });
+  });
+
+  test("a close the gate denies answers its deny event with no proposal", async () => {
+    const { env } = await workspace();
+    // omar acting through a tool: the team rule does not allow source tool.
+    const tool: Actor = { ...omar, source: "tool" };
+    const [conflict] = listConflicts(env.deps, tool, AT);
+    const resolved = await resolveConflict(
+      env.deps,
+      tool,
+      conflict?.finding.id as string,
+      { kind: "supersede" },
+      AT,
+    );
+    expect(resolved.event).toMatchObject({ op: "write", decision: "deny", item_id: id(1) });
+    expect(resolved.proposal).toBeNull();
+    expect(itemById(env.db, id(1))).toMatchObject({ version: 1, valid_to: null });
+    expect(listConflicts(env.deps, omar, AT)).toHaveLength(1);
   });
 
   test("a change to a side queued before the resolve makes it one stale deny, and nothing is written", async () => {

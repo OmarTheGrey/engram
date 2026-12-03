@@ -322,7 +322,7 @@ export const LintResponse = z.strictObject({
   }),
 });
 
-// The findings view (card E8.7, ADR XXXX): the open lint findings an actor
+// The findings view (card E8.7, ADR 0055): the open lint findings an actor
 // may see, a projection over the log, and the three resolve actions, each one
 // governed write of the item's next version.
 export const FindingsRequest = z.strictObject({ actor: Actor });
@@ -416,7 +416,13 @@ export const LineageVersion = z
     actor: z.string(),
     version: z.int(),
     status: z.enum(["candidate", "active", "retired"]),
-    hash: z.string().meta({ description: "The source's hash this version records." }),
+    ref: z.string().meta({
+      description:
+        "The provenance ref this version cites: the source's, or another before a change of provenance.",
+    }),
+    hash: z
+      .string()
+      .meta({ description: "The hash this version's provenance records for its ref." }),
     valid_from: Timestamp,
     valid_to: Timestamp.nullable(),
   })
@@ -510,7 +516,7 @@ export const ResolveConflictResponse = z.strictObject({
   resolution: z.enum(["supersede"]),
   proposal: SupersessionProposal.nullable().meta({
     description:
-      "The close the resolve wrote, as it was proposed when it was decided; null when it was refused.",
+      "The close the resolve wrote, as it was proposed when it was decided; null when nothing was written: a stale refusal (engram/finding/stale) or the write gate's deny.",
   }),
   item: MemoryItem.nullable(),
   event: MemoryEvent,

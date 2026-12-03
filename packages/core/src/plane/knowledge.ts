@@ -53,6 +53,7 @@ import {
   conflictOther,
   FINDING_STALE_ID,
   findingsOf,
+  keptProvenance,
   type OpenFinding,
   openFindings,
   shownAnswer,
@@ -82,7 +83,9 @@ export interface LineageVersion {
   actor: string;
   version: number;
   status: MemoryItem["status"];
-  /** The source's hash this version records. */
+  /** The provenance ref this version cites: the source's, or another before a change of provenance. */
+  ref: string;
+  /** The hash this version's provenance records for its ref. */
   hash: string;
   valid_from: string;
   valid_to: string | null;
@@ -176,6 +179,7 @@ export function lineageOf(
                 actor: e.actor,
                 version: e.item.version,
                 status: e.item.status,
+                ref: e.item.provenance.ref,
                 hash: e.item.provenance.hash,
                 valid_from: e.item.valid_from,
                 valid_to: e.item.valid_to,
@@ -368,19 +372,20 @@ export async function resolveConflict(
     throw new InvalidCallError(
       `resolve: no close is proposed for ${listed.other.item_id} by ${listed.flagged.item_id}${listed.supersede === null ? "" : `: ${listed.supersede.reason}`}; settle it with one of the finding's resolve actions`,
     );
-  let proposal: SupersessionProposal | null = null;
+  let close: SupersessionProposal | undefined;
   const written = await plannedWrite(deps, actor, at, () => {
     // The slot's own reading: every write queued before this one has landed.
-    const events = allEvents(db);
+    // Any allowed change of either side has answered the finding by now (ADR
+    // 0055's amendment), so no version needs checking here; what can still
+    // change is the access time, which a later write moves on (accessTime),
+    // and with it what the read filter returns and whether L6 proposes a close.
     const slot = viewAt(db, policy, at);
-    const seen = visibleEvents(actor, events, slot).some((e) => e.id === findingId);
-    const finding = findingsOf(events).find((f) => f.id === findingId);
+    const finding = findingsOf(allEvents(db)).find((f) => f.id === findingId);
     const flagged = finding && itemById(db, finding.item_id);
+    if (finding === undefined || flagged === undefined) throw new UnknownFindingError(findingId);
     const other =
-      finding?.other_item_id === undefined ? undefined : itemById(db, finding.other_item_id);
-    if (!seen || finding === undefined || flagged === undefined)
-      throw new UnknownFindingError(findingId);
-    const close =
+      finding.other_item_id === undefined ? undefined : itemById(db, finding.other_item_id);
+    close =
       other === undefined ||
       !itemVisibleTo(actor, other, slot) ||
       !itemVisibleTo(actor, flagged, slot)
@@ -391,16 +396,11 @@ export async function resolveConflict(
     const stale =
       finding.state !== "open"
         ? `finding ${findingId} was closed (${finding.state}) after it was listed`
-        : finding.version !== null && flagged.version !== finding.version
-          ? `finding ${findingId} was found on version ${finding.version} of item ${flagged.id}, which is now version ${flagged.version}`
-          : other !== undefined &&
-              finding.other_version != null &&
-              other.version !== finding.other_version
-            ? `finding ${findingId} was found on version ${finding.other_version} of item ${other.id}, which is now version ${other.version}`
-            : close === undefined || other === undefined
-              ? `no close of ${finding.other_item_id} by ${flagged.id} is proposed any more`
-              : null;
-    if (stale !== null || close === undefined || other === undefined)
+        : close === undefined || other === undefined
+          ? `no close of ${finding.other_item_id} by ${flagged.id} is proposed to you any more`
+          : null;
+    if (stale !== null || close === undefined || other === undefined) {
+      close = undefined;
       return {
         item_id: finding.other_item_id ?? flagged.id,
         // The finding's own scope, which the resolver may read (as card E8.7's stale deny).
@@ -408,14 +408,21 @@ export async function resolveConflict(
         reason: `${stale}: the resolve is refused and nothing is written; list the conflicts again (card E9.3)`,
         policy_id: FINDING_STALE_ID,
       };
-    proposal = close;
-    // A close keeps the item's provenance (card E2.15); the gate judges it at the resolver's own source, as card L6's.
-    return { actor, item: closedVersion(other, close) };
+    }
+    // The gate judges the close at the resolver's own source, as card L6's.
+    // It is recorded with the earlier item's provenance actor at the less
+    // trusted of its kind and the kind judged (card E8.7's keptProvenance),
+    // whatever status it lands with: a close held for review is otherwise
+    // recorded at the resolver's own provenance, and its approval would raise
+    // the item's trust and reattribute it (review finding E9.3-1).
+    const next = closedVersion(other, close);
+    return { actor, item: next, recordAs: keptProvenance(other, next) };
   });
   return {
     finding_id: findingId,
     resolution: parsed.data.kind,
-    proposal,
+    // Null when nothing was written: a stale refusal or the gate's deny.
+    proposal: written.event.decision === "allow" ? (close ?? null) : null,
     ...shownAnswer(actor, written, viewAt(db, policy, at)),
   };
 }

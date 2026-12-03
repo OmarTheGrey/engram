@@ -63,9 +63,15 @@ export interface LineageRow {
   reads: { eventId: string; label: string; byId: boolean }[];
 }
 
-/** A version as one line: its number, the event that made it and its window. */
-export function versionLabel(v: LineageVersion): string {
-  return `v${v.version}, ${v.op} by ${v.actor} at ${v.ts} (event ${v.seq}), ${v.status}, ${validityText(v)}, source ${shortHash(v.hash)}`;
+/**
+ * A version as one line: its number, the event that made it, its window,
+ * and what its provenance cites: this source's revision, or another ref a
+ * version before a change of provenance cited (review finding E9.3-7).
+ */
+export function versionLabel(v: LineageVersion, sourceRef: string): string {
+  const cites =
+    v.ref === sourceRef ? `source ${shortHash(v.hash)}` : `cited ${v.ref} at ${shortHash(v.hash)}`;
+  return `v${v.version}, ${v.op} by ${v.actor} at ${v.ts} (event ${v.seq}), ${v.status}, ${validityText(v)}, ${cites}`;
 }
 
 /** One of the viewer's reads as one line. */
@@ -87,7 +93,7 @@ export function lineageRows(lineage: LineageResponse): LineageRow[] {
     revision: lineage.hashes.indexOf(i.item.provenance.hash) + 1,
     revisions: lineage.hashes.length,
     hash: i.item.provenance.hash,
-    versions: i.versions.map((v) => ({ key: v.event_id, label: versionLabel(v) })),
+    versions: i.versions.map((v) => ({ key: v.event_id, label: versionLabel(v, lineage.ref) })),
     supersedes: i.supersedes.map(link),
     supersededBy: i.superseded_by.map(link),
     reads: i.reads.map((r) => ({ eventId: r.event_id, label: readLabel(r), byId: r.by_id })),
@@ -137,9 +143,13 @@ export function conflictView(c: OpenConflict): ConflictView {
   };
 }
 
-/** What the view asks before a supersede: both items by id and what the write does. */
+/**
+ * What the view asks before a supersede: both items by id, what the write
+ * does, and that the earlier item leaves every member's reads at once, held
+ * close or not (ADR XXXX, Consequences; review finding E9.3-2).
+ */
 export function supersedeQuestion(c: ConflictView): string {
-  return `Supersede item ${c.other.id} by item ${c.flagged.id}? This writes ${c.other.id}'s next version with its validity ending at ${c.closeAt ?? "the later item's start"}; reads after that stop returning it.`;
+  return `Supersede item ${c.other.id} by item ${c.flagged.id}? This writes ${c.other.id}'s next version with its validity ending at ${c.closeAt ?? "the later item's start"}. It leaves everyone's reads now; where its scope requires review, the close then waits for a reviewer, and an approval keeps it closed.`;
 }
 
 /** What the view asks before retiring the flagged item (card E8.7's retire). */

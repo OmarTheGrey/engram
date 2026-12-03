@@ -124,6 +124,9 @@ describe("conflicts through the client", () => {
       valid_to: "2026-11-10T00:00:00.000Z",
       status: "candidate",
     });
+    // The held close keeps the item's provenance: dana's document, not her click (review finding E9.3-1).
+    expect(added[0]?.item?.provenance).toMatchObject({ kind: "document", actor: "person:dana" });
+    expect(added[0]?.reason).toContain("provenance kept as item");
     expect(answer.event.id).toBe(added[0]?.id);
     expect((await fetchConflicts(client, viewer)).conflicts).toEqual([]);
     // The held close is not read, so the lineage lists the later item only, naming the earlier by id.
@@ -168,6 +171,7 @@ describe("the view's logic", () => {
             actor: "person:dana",
             version: 1,
             status: "active",
+            ref: DOC,
             hash: H1,
             valid_from: "2026-11-01T00:00:00.000Z",
             valid_to: null,
@@ -227,7 +231,14 @@ describe("the view's logic", () => {
     expect(readLabel({ event_id: "r", seq: 1, ts: "t", rank: 1, by_id: false })).toBe(
       "your read at t (event 1) returned it at rank 1",
     );
-    expect(versionLabel(lineage.items[0]?.versions[0] as never)).toContain("v1, write");
+    const version = lineage.items[0]
+      ?.versions[0] as LineageResponse["items"][number]["versions"][number];
+    expect(versionLabel(version, DOC)).toContain(`v1, write`);
+    expect(versionLabel(version, DOC)).toContain(`source ${shortHash(H1)}`);
+    // A version from before a change of provenance cites another ref, and says so (review finding E9.3-7).
+    expect(versionLabel({ ...version, ref: "docs/old.md" }, DOC)).toContain(
+      `cited docs/old.md at ${shortHash(H1)}`,
+    );
     expect(READS_NOTE).toContain("Only your own reads are listed");
   });
 
@@ -267,7 +278,7 @@ describe("the view's logic", () => {
       other: { id: FRIDAY, text: null, validity: null },
     });
     expect(supersedeQuestion(v)).toBe(
-      `Supersede item ${FRIDAY} by item ${THURSDAY}? This writes ${FRIDAY}'s next version with its validity ending at 2026-11-10T00:00:00.000Z; reads after that stop returning it.`,
+      `Supersede item ${FRIDAY} by item ${THURSDAY}? This writes ${FRIDAY}'s next version with its validity ending at 2026-11-10T00:00:00.000Z. It leaves everyone's reads now; where its scope requires review, the close then waits for a reviewer, and an approval keeps it closed.`,
     );
     expect(retireFlaggedQuestion(v)).toContain(`Retire item ${THURSDAY} and keep ${FRIDAY}?`);
     expect(

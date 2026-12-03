@@ -1285,7 +1285,9 @@ export interface components {
             version: number;
             /** @enum {string} */
             status: "candidate" | "active" | "retired";
-            /** @description The source's hash this version records. */
+            /** @description The provenance ref this version cites: the source's, or another before a change of provenance. */
+            ref: string;
+            /** @description The hash this version's provenance records for its ref. */
             hash: string;
             /** Format: date-time */
             valid_from: string;
@@ -1356,7 +1358,7 @@ export interface components {
             finding_id: string;
             /** @enum {string} */
             resolution: "supersede";
-            /** @description The close the resolve wrote, as it was proposed when it was decided; null when it was refused. */
+            /** @description The close the resolve wrote, as it was proposed when it was decided; null when nothing was written: a stale refusal (engram/finding/stale) or the write gate's deny. */
             proposal: components["schemas"]["SupersessionProposal"] | null;
             item: components["schemas"]["MemoryItem"] | null;
             event: components["schemas"]["MemoryEvent"];

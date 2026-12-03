@@ -1,4 +1,4 @@
-// Lint findings and their resolution (card E8.7, ADR XXXX): which findings
+// Lint findings and their resolution (card E8.7, ADR 0055): which findings
 // are still open, and the three ways a member resolves one, each a governed
 // write. Nothing is stored: a finding is the `lint` event Plane.lint appended
 // (card L1: its id is the event's id, its lint id and severity head the
@@ -150,16 +150,11 @@ export interface ProjectedFinding {
   version: number | null;
   /** A conflict finding's other side (CONFLICT_LINT_IDS, card E9.3); absent for any other finding. */
   other_item_id?: string;
-  /** The other side's version the lint read, as `version`; present with `other_item_id`. */
-  other_version?: number | null;
 }
 
 /** An open finding as a viewer is shown it, with its item when the read filter returns it. */
 export interface OpenFinding
-  extends Omit<
-    ProjectedFinding,
-    "state" | "closed_by" | "version" | "other_item_id" | "other_version"
-  > {
+  extends Omit<ProjectedFinding, "state" | "closed_by" | "version" | "other_item_id"> {
   /** The item as the viewer is shown it now; null when the read filter would not return it. */
   item: MemoryItem | null;
 }
@@ -285,9 +280,7 @@ export function findingsOf(events: readonly MemoryEvent[]): ProjectedFinding[] {
         state: "open",
         closed_by: null,
         version: versions.get(e.item_id) ?? null,
-        ...(other === null
-          ? {}
-          : { other_item_id: other, other_version: versions.get(other) ?? null }),
+        ...(other === null ? {} : { other_item_id: other }),
       };
       // The same lint on the same item, and for a conflict the same pair.
       for (const f of open)
@@ -321,14 +314,7 @@ export function openFindings(
   return findingsOf(events).flatMap((f): OpenFinding[] => {
     const lint = shown.get(f.id);
     if (f.state !== "open" || lint === undefined) return [];
-    const {
-      state: _s,
-      closed_by: _c,
-      version: _v,
-      other_item_id: _o,
-      other_version: _ov,
-      ...rest
-    } = f;
+    const { state: _s, closed_by: _c, version: _v, other_item_id: _o, ...rest } = f;
     const item = view.current(f.item_id);
     const visible = item !== undefined && itemVisibleTo(viewer, item, view);
     return [
@@ -405,7 +391,7 @@ function nextVersion(
  * less trusted of the item's kind and the kind the gate judged, with the
  * item's provenance actor: a resolve changes no content.
  */
-function keptProvenance(item: MemoryItem, next: MemoryItem) {
+export function keptProvenance(item: MemoryItem, next: MemoryItem) {
   return (judged: MemoryItem): [MemoryItem, string] => {
     const kind = leastTrusted([item.provenance.kind, judged.provenance.kind]);
     const provenance = { ...next.provenance, kind, actor: item.provenance.actor };

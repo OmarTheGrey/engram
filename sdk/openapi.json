@@ -6599,9 +6599,13 @@
               "retired"
             ]
           },
+          "ref": {
+            "type": "string",
+            "description": "The provenance ref this version cites: the source's, or another before a change of provenance."
+          },
           "hash": {
             "type": "string",
-            "description": "The source's hash this version records."
+            "description": "The hash this version's provenance records for its ref."
           },
           "valid_from": {
             "type": "string",
@@ -6629,6 +6633,7 @@
           "actor",
           "version",
           "status",
+          "ref",
           "hash",
           "valid_from",
           "valid_to"
@@ -6890,7 +6895,7 @@
                 "type": "null"
               }
             ],
-            "description": "The close the resolve wrote, as it was proposed when it was decided; null when it was refused."
+            "description": "The close the resolve wrote, as it was proposed when it was decided; null when nothing was written: a stale refusal (engram/finding/stale) or the write gate's deny."
           },
           "item": {
             "anyOf": [

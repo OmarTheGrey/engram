@@ -372,13 +372,13 @@ describe("findingsOf: a conflict finding is about a pair (card E9.3)", () => {
       `it contradicts ${id(other)}, an earlier active semantic item; evidence: contradicts ${id(other)}; model m, seed 1; reason: r`,
     );
 
-  test("it names its other side and the version the lint read of each", () => {
+  test("it names its other side, and the version the lint read of its own item", () => {
     const [f] = findingsOf([
       event(1, { item_id: id(1), item: item(1) }),
       event(2, { item_id: id(2), item: item(2, { version: 3 }) }),
       conflict(3, 2, 1),
     ]);
-    expect(f).toMatchObject({ item_id: id(2), version: 3, other_item_id: id(1), other_version: 1 });
+    expect(f).toMatchObject({ item_id: id(2), version: 3, other_item_id: id(1) });
     // Any other lint names no other side, whatever its evidence says.
     const [d] = findingsOf([lint(1, 1, "duplicate", `m; evidence: contradicts ${id(2)}`)]);
     expect(d).not.toHaveProperty("other_item_id");
@@ -423,6 +423,5 @@ describe("findingsOf: a conflict finding is about a pair (card E9.3)", () => {
     expect(shown).toMatchObject({ id: id(77), lint_id: "contradiction", item_id: id(2) });
     expect(shown?.evidence).toContain(`contradicts ${id(1)}`);
     expect(Object.keys(shown ?? {})).not.toContain("other_item_id");
-    expect(Object.keys(shown ?? {})).not.toContain("other_version");
   });
 });
