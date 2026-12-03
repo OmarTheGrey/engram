@@ -7,7 +7,7 @@ Two records, both counts only: no memory content, file name, path, item id or qu
 
 ## The twin dogfood (card E9.5)
 
-Status: the kit is ready (this procedure and `packages/core/scripts/dogfood-report.ts`). The two weeks have not started: they start on the lead's go, once the preconditions below hold.
+Status: the kit is ready (this procedure and `packages/core/scripts/dogfood-report.ts`). The go was given on 2026-12-03 by card LD3, the orchestrating session under the lead's instruction of that day, "Take any decisions necessary to close open items to the best of your judgement and leave nothing to me", and the twin profile's values were accepted with it (`docs/log/2026-12-03-ld3-decision-profiles-and-go.md`). The two weeks have not started: they start when the members run the kit, once each member's hook check has passed.
 
 Who: Omar, Mohamad and Shady, each on their own machine (`docs/log/2026-11-19-lead-decision-twin-dogfood.md`). Each member is `person:<id>`, with `<id>` one of `omar`, `mohamad`, `shady`.
 
@@ -15,10 +15,10 @@ What runs: `engram serve` under the twin profile (`packages/pi-package/profiles/
 
 ### When it starts
 
-On the lead's go, logged as a `milestone` entry naming the commit of main everyone starts from, once all three preconditions hold:
+On the go, given on 2026-12-03 (card LD3), logged as a `milestone` entry naming the commit of main everyone starts from on the day the members start, once all three preconditions hold:
 
 1. **Card E2.6 has merged.** It closes a race between two processes writing one log (ADR 0034, decision 5; ADR 0007, decision N2). Until it lands, a write from a second process can interleave with another and leave erased or ungranted content readable, which the report would count as a violation no member caused.
-2. **The lead has accepted the twin profile's values** (the review below, "The twin profile's values"). The profile says its floors, ttls, budgets and counts are proposed until they are reviewed for the dogfood.
+2. **The twin profile's values are accepted** (the review below, "The twin profile's values"). Met on 2026-12-03: accepted as listed by card LD3, under the lead's instruction of that day. The profile says its floors, ttls, budgets and counts are proposed until they are reviewed for the dogfood.
 3. **Each member's hook check has passed** ("Check the hook, once, before the start", below).
 - All three start the same day from that commit (`git rev-parse HEAD` prints it), and run for fourteen days.
 
@@ -116,7 +116,7 @@ Memory: remember and recall only through the Engram MCP tools (memory_write, mem
 
 Restart Claude Code and open `/memory`: auto memory must show as off. If a member keeps auto memory on, tell the team before the start: their `bypass_blocked` count then includes every memory Claude Code tried to save, and `MEMORY.md` reaches their sessions ungoverned.
 
-What stays outside the plane, auto memory off or on: what a session already holds in its context, and the transcripts (limit 7). Whether Gate D's "zero recorded violations" can stand while those paths are ungoverned is the lead's decision (`docs/log/2026-11-20-rv5-finding-native-memory-path.md`; backlog row "Claude Code's native memory path").
+What stays outside the plane, auto memory off or on: what a session already holds in its context, and the transcripts (limit 7). Whether Gate D's "zero recorded violations" can stand while those paths are ungoverned was answered under the lead's delegation on 2026-11-20 (`docs/tasks/lead-decisions.md`, item 33): it is measured on the plane, with auto memory off and these paths stated as outside it (`docs/log/2026-11-20-rv5-finding-native-memory-path.md`; backlog row "Claude Code's native memory path").
 
 ### Check the hook, once, before the start
 
@@ -201,7 +201,7 @@ Gate D also names the Knowledge profile's dogfood, which no card covers yet (`do
 
 ### The twin profile's values
 
-`packages/pi-package/profiles/twin.yaml` calls its floors, ttls, budgets and counts "proposed values, reviewed before the profile governs dogfood (card E9.5)". This is that review, against ADR 0021, ADR 0004, ADR 0025, ADR 0026, the medium preset (`packages/core/policies/medium.yaml`) and what two weeks of one member's use needs. It changes nothing: accepting the values is the lead's call, and precondition 2.
+`packages/pi-package/profiles/twin.yaml` calls its floors, ttls, budgets and counts "proposed values, reviewed before the profile governs dogfood (card E9.5)". This is that review, against ADR 0021, ADR 0004, ADR 0025, ADR 0026, the medium preset (`packages/core/policies/medium.yaml`) and what two weeks of one member's use needs. It changes nothing. Accepting the values was the lead's call and precondition 2; on 2026-12-03 card LD3 accepted every value as recommended below, under the lead's instruction of that day.
 
 | value | proposed | recommendation | why |
 |---|---|---|---|
