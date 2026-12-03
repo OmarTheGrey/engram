@@ -28,13 +28,25 @@
 // rewritten record deleted when the item is gone or being erased, the
 // projected item written back otherwise), and one deny event under
 // engram/grant/conflict is appended once it is.
+//
+// Card E9.9c: a change that adds a grant, under a policy with content guards
+// or the injection screen, also tells the gate which rule last made the item
+// active, read from its allowed events (`activatedBy`), so a held item its
+// owner accepted alone takes no live grant without a reviewer.
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import { isNotDeletable } from "../adapter.ts";
+import { parseEvent } from "../crypto/sealed.ts";
+import type { Db } from "../db/db.ts";
 import { appendEvent } from "../events.ts";
 import { itemById } from "../items.ts";
 import type { GrantResult, PlaneDeps } from "../plane.ts";
 import { readableScope, STORE_FAILURE_ID } from "../policy/evaluate.ts";
-import { evaluateGrantChange, GRANT_CONFLICT_ID, type GrantChange } from "../policy/grants.ts";
+import {
+  evaluateGrantChange,
+  GRANT_CONFLICT_ID,
+  type GrantChange,
+  type GrantContext,
+} from "../policy/grants.ts";
 import { Grant, Id, type MemoryItem, SCHEMA_VERSION } from "../schema.ts";
 import {
   basisNow,
@@ -73,6 +85,31 @@ function checkChange(change: unknown): GrantChange {
   return out;
 }
 
+/**
+ * The rule of the allowed event that last made item `id` active (its status
+ * changed to active from anything else, or it was first written active), or
+ * undefined: the item's allowed events in log order, as replay reads them
+ * (card E9.9c).
+ */
+export function activatedBy(db: Db, id: string): string | undefined {
+  const rows = db
+    .prepare("SELECT body FROM events WHERE item_id = ? AND decision = 'allow' ORDER BY seq")
+    .all(id);
+  let status: MemoryItem["status"] | undefined;
+  let rule: string | undefined;
+  for (const row of rows) {
+    const e = parseEvent(db, row.body);
+    if (e.op === "retire" || e.op === "evict") {
+      status = "retired";
+      continue;
+    }
+    if (!e.item || e.item.id !== id) continue;
+    if (e.item.status === "active" && status !== "active") rule = e.policy_id;
+    status = e.item.status;
+  }
+  return status === "active" ? rule : undefined;
+}
+
 async function decideAndCommit(
   deps: PlaneDeps,
   actor: Actor,
@@ -84,7 +121,13 @@ async function decideAndCommit(
   // The head before the projection is read (commit.ts).
   const basis = basisNow(db, [itemId], []);
   const item = itemById(db, itemId);
-  const d = evaluateGrantChange(policy, actor, itemId, item, change, at);
+  // Read only when it can matter: the change adds a grant and the policy has
+  // content guards (the injection screen among them).
+  const context: GrantContext =
+    item && (change.add?.length ?? 0) > 0 && policy.content_guards
+      ? { activatedBy: activatedBy(db, itemId) }
+      : {};
+  const d = evaluateGrantChange(policy, actor, itemId, item, change, at, context);
   const scope = d.visible && item ? item.scope : null;
   const common = {
     ts: at,
