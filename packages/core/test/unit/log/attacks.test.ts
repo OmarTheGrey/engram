@@ -426,29 +426,33 @@ forEachBackend((backend) => {
     test("A2: an entry after the latest checkpoint, even a rewritten one, is UNSIGNED", () => {
       const db = open();
       appendEvent(db, event());
-      writeCheckpoint(db, AT, signer);
+      // Kept outside too, so the test turns on the entries after it (E1.6c-3).
+      const first = writeCheckpoint(db, AT, signer);
       appendEvent(db, event());
       const b = body(db, 1);
       setBody(db, 1, { ...b, reason: "rewritten" });
       rehash(db, 2);
-      const r = verifyChain(db, pinned);
+      const r = verifyChain(db, { ...pinned, held: [first] });
       expect(r.verdict).toBe("UNSIGNED");
       expect(r.notes.join(" ")).toMatch(/1 chain entries after the latest signed checkpoint/);
+      expect(r.notes.join(" ")).toMatch(/never one at the head alone/);
     });
 
     test("A3: the newest checkpoint row deleted after an edit between the two is UNSIGNED", () => {
       const db = open();
       appendEvent(db, event());
-      writeCheckpoint(db, AT, signer);
+      // Kept outside too, so the test turns on the edit behind the deleted one (E1.6c-3).
+      const first = writeCheckpoint(db, AT, signer);
+      const kept = { ...pinned, held: [first] };
       appendEvent(db, event());
       appendEvent(db, event());
       writeCheckpoint(db, "2026-10-25T13:00:00Z", signer);
       const b = body(db, 1);
       setBody(db, 1, { ...b, policy_id: "forged" });
       rehash(db, 2);
-      expect(verifyChain(db, pinned).verdict).toBe("FAILED");
+      expect(verifyChain(db, kept).verdict).toBe("FAILED");
       db.prepare("DELETE FROM chain_checkpoints WHERE n = 1").run();
-      expect(verifyChain(db, pinned).verdict).toBe("UNSIGNED");
+      expect(verifyChain(db, kept).verdict).toBe("UNSIGNED");
     });
 
     test("A4: a history re-signed with another key is UNSIGNED unpinned, FAILED pinned", () => {
@@ -518,6 +522,44 @@ forEachBackend((backend) => {
       expect(against.verdict).toBe("FAILED");
       expect(against.first_break?.check).toBe("held");
       expect(against.first_break?.detail).toMatch(/its tail was cut/);
+    });
+
+    test("the stated trust assumption (E1.6c-1): a stored checkpoint copied out of the log after a cut and given as held makes OK", () => {
+      // The verifier cannot tell a checkpoint kept outside from one read out
+      // of the database: OK is only as good as where the held checkpoint came
+      // from, which AGENTS.md, the help, the ADR and the ledger state.
+      const db = open();
+      appendEvent(db, event());
+      const first = writeCheckpoint(db, AT, signer);
+      appendEvent(db, event());
+      writeCheckpoint(db, "2026-10-25T13:00:00Z", signer);
+      cutBackTo(db, first.size);
+      const row = db.prepare("SELECT note, key, signature FROM chain_checkpoints ORDER BY n").get();
+      const copied = {
+        note: String(row?.note),
+        key: String(row?.key),
+        signature: String(row?.signature),
+      };
+      expect(verifyChain(db, { ...pinned, held: [copied] }).verdict).toBe("OK");
+    });
+
+    test("on a cut log the note's next step refuses: log checkpoint given the later checkpoint kept outside signs nothing (E1.6c-2)", () => {
+      const db = open();
+      appendEvent(db, event());
+      const first = writeCheckpoint(db, AT, signer);
+      appendEvent(db, event());
+      const kept = writeCheckpoint(db, "2026-10-25T13:00:00Z", signer);
+      cutBackTo(db, first.size);
+      const r = verifyChain(db, pinned);
+      expect(r.verdict).toBe("UNSIGNED");
+      expect(r.notes.join(" ")).toMatch(
+        /give that one to log checkpoint --checkpoint too, which refuses a log cut or rewritten behind it/,
+      );
+      const before = db.prepare("SELECT count(*) AS n FROM chain_checkpoints").get()?.n;
+      expect(() =>
+        writeCheckpoint(db, "2026-10-26T13:00:00Z", signer, { ...pinned, held: [kept] }),
+      ).toThrow(/does not verify .*its tail was cut/);
+      expect(db.prepare("SELECT count(*) AS n FROM chain_checkpoints").get()?.n).toBe(before);
     });
 
     test("a signed checkpoint stored in the log at the head is UNSIGNED without one kept outside", () => {

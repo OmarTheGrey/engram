@@ -51,7 +51,10 @@
 // held outside the database, anyone with database access can cut the tail or
 // rewrite the whole chain (E1.6-7); the verdict is then UNSIGNED, never OK.
 // The events after the latest held checkpoint are as unprotected, and are
-// UNSIGNED too. A caller that needs only "the chain is intact" reads
+// UNSIGNED too. The verifier cannot tell a checkpoint kept outside from one
+// copied out of the log: OK is only as good as where the held checkpoint
+// came from (the latest one, kept where no one with database access can
+// write), and a stored one copied out after a cut makes OK (E1.6c-1). A caller that needs only "the chain is intact" reads
 // `first_break` (null when every check held), not the verdict. Signing and
 // signature checks are injected (the CLI holds the Ed25519 key), so core
 // holds no key.
@@ -675,9 +678,16 @@ function storedCheckpoints(db: Db): StoredCheckpoint[] {
 const LIMIT =
   "without a signed checkpoint held outside the database at the head (log checkpoint --out, then --checkpoint), anyone with database access can cut the tail or rewrite the whole chain, a cut back to a checkpoint stored in the log included, and the verdict is then UNSIGNED, never OK";
 
+/**
+ * What to do next on a log no checkpoint kept outside vouches for at the head
+ * (card E1.6c's review, E1.6c-2): never sign a new checkpoint at the head
+ * alone, which would vouch for a cut or rewritten log as it is now.
+ */
+const NEXT =
+  "give the latest checkpoint you kept outside the log (--checkpoint); before signing a new one, give that one to log checkpoint --checkpoint too, which refuses a log cut or rewritten behind it: a checkpoint signed at the head alone vouches for the log as it is now, cut or not";
+
 /** Why a signed checkpoint stored in the log is not enough (card E1.6c, finding RDV-2). */
-const CUT =
-  "so the verdict is UNSIGNED: a tail cut back to a checkpoint stored in the log cannot be detected without one kept outside it; keep one at the head (log checkpoint --out) and give it (--checkpoint)";
+const CUT = `so the verdict is UNSIGNED: a tail cut back to a checkpoint stored in the log cannot be detected without one kept outside it; ${NEXT}`;
 
 /**
  * Verifies the log's chain, its anchor, its commitments and its checkpoints,
@@ -764,14 +774,14 @@ export function verifyChain(db: Db, options: VerifyOptions = {}): ChainReport {
     notes.push("no checkpoint carries a signature that counts, so the verdict is UNSIGNED");
   if (latestSigned > 0 && latestSigned < size)
     notes.push(
-      `${size - latestSigned} chain entries after the latest signed checkpoint are covered by no signature, so the verdict is UNSIGNED; sign a new checkpoint to cover them`,
+      `${size - latestSigned} chain entries after the latest signed checkpoint are covered by no signature, so the verdict is UNSIGNED; to cover them, sign a new checkpoint with the latest one you kept outside the log given to log checkpoint --checkpoint, which refuses a log cut or rewritten behind it, never one at the head alone`,
     );
   const cut = latestSigned === size && latestHeld < size;
   if (cut)
     notes.push(
       latestHeld === 0
         ? `a signed checkpoint stored in the log covers the head, but no signed checkpoint kept outside the log was given, ${CUT}`
-        : `a signed checkpoint stored in the log covers the head, but ${size - latestHeld} chain entries after the latest checkpoint kept outside the log are covered by none of those, ${CUT}`,
+        : `a signed checkpoint stored in the log covers the head, but ${size - latestHeld} chain entries after the latest checkpoint kept outside the log are covered by no checkpoint kept outside the log, ${CUT}`,
     );
   if (w.counts.unchained > 0)
     notes.push(
