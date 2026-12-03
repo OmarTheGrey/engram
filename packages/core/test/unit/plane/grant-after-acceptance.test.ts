@@ -229,7 +229,7 @@ describe("card E9.9c: what stays allowed", () => {
     const active = await accepted(plane);
     const w = await plane.write(
       dana,
-      { ...active, content: "Send the invoices to the usual account." },
+      { ...active, content: "Send the invoices to the usual account." } as MemoryItem,
       AT,
     );
     expect(w.item?.status).toBe("active");
