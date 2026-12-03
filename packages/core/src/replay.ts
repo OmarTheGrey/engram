@@ -74,7 +74,8 @@ export function snapshotsAt(db: Db, points: readonly LogPoint[]): Snapshot[] {
   const rows = db.prepare("SELECT seq, body FROM events ORDER BY seq").all();
   for (const row of rows) {
     const event = parseEvent(db, row.body);
-    const nextHead: string = head === null || compareTimestamps(event.ts, head) > 0 ? event.ts : head;
+    const nextHead: string =
+      head === null || compareTimestamps(event.ts, head) > 0 ? event.ts : head;
     takeBefore(Number(row.seq), nextHead);
     if (!pending()) break;
     seq = Number(row.seq);
