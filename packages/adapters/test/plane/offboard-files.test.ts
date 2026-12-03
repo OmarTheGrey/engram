@@ -218,6 +218,11 @@ describe("offboarding a person whose memory is an adopted Claude Code folder", (
       if (ref.key === first?.store_ref?.key) throw new Error("disk unavailable");
       return remove(ref);
     };
+    const removeIf = adapter.deleteIf.bind(adapter);
+    adapter.deleteIf = async (ref, expected) => {
+      if (ref.key === first?.store_ref?.key) throw new Error("disk unavailable");
+      return removeIf(ref, expected);
+    };
     const report = await offboard(deps, dana, LEAVE, LATER);
     expect(report.erased.items).not.toContain(first?.id);
     expect(report.erased.store_failures.map((f) => f.items)).toEqual([[first?.id]]);

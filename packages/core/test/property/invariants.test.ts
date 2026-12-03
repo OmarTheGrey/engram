@@ -3705,6 +3705,22 @@ async function twoHandleWalk(
         }
         await pass(`${name} deleted ${ref.key}`);
       },
+      // Card CDEL: adoption's purge deletes conditionally. It passes the points
+      // the purge's read and delete passed before that card, in that order, so
+      // the scheduler's draws are the ones it made then, and fails as a delete
+      // does; the fake's compare and removal are one step.
+      deleteIf: async (ref: { adapter: string; key: string }, expected: string) => {
+        await pass(`${name} read ${ref.key}`);
+        await pass(`${name} delete ${ref.key}`);
+        failRepair();
+        const done = await (store.deleteIf as NonNullable<Adapter["deleteIf"]>)(ref, expected);
+        if (plan.crash === "offboard-erase") {
+          plan.crash = "none";
+          plan.failTransaction = true;
+        }
+        await pass(`${name} deleted ${ref.key}`);
+        return done;
+      },
       list: async (scope: string) => {
         await pass(`${name} list ${scope}`);
         if (plan.crash === "offboard-list") {

@@ -11,7 +11,7 @@ import { rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type Adapter, createFakeAdapter } from "@engram/adapters";
-import { type MemoryItem, queryTerms, rankForRead, termShareOf } from "@engram/core";
+import { type MemoryItem, queryTerms, rankForRead, recordDigest, termShareOf } from "@engram/core";
 import { memoryCache } from "@engram/model";
 import { afterAll, describe, expect, test } from "vitest";
 import {
@@ -65,6 +65,13 @@ function newlineStore(inner: Adapter): Adapter {
       return i && back(i);
     },
     delete: (ref) => inner.delete(ref),
+    // Card CDEL: the record compared is the one this store reads back.
+    deleteIf: async (ref, expected) => {
+      const i = await inner.read(ref);
+      if (i === undefined) return "absent";
+      if (recordDigest(back(i)) !== expected) return "changed";
+      return (inner.deleteIf as NonNullable<Adapter["deleteIf"]>)(ref, recordDigest(i));
+    },
     list: async (scope) => (await inner.list(scope)).map(back),
   };
 }
@@ -92,6 +99,13 @@ function tiedStore(inner: Adapter, reverse: boolean, seen: MemoryItem[][]): Adap
       return i && back(i);
     },
     delete: (ref) => inner.delete(ref),
+    // Card CDEL: the record compared is the one this store reads back.
+    deleteIf: async (ref, expected) => {
+      const i = await inner.read(ref);
+      if (i === undefined) return "absent";
+      if (recordDigest(back(i)) !== expected) return "changed";
+      return (inner.deleteIf as NonNullable<Adapter["deleteIf"]>)(ref, recordDigest(i));
+    },
     list: async (scope) => {
       const items = (await inner.list(scope)).map(back);
       seen.push(items);

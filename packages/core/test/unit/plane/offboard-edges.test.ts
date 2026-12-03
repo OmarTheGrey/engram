@@ -274,6 +274,13 @@ function failingDeletes(adapter: Adapter, refused: (ref: StoreRef) => boolean) {
     if (state.down && refused(ref)) throw new Error("store offline");
     return remove(ref);
   };
+  // Card CDEL: a conditional delete fails alike.
+  const removeIf = adapter.deleteIf?.bind(adapter);
+  if (removeIf)
+    adapter.deleteIf = async (ref, expected) => {
+      if (state.down && refused(ref)) throw new Error("store offline");
+      return removeIf(ref, expected);
+    };
   return state;
 }
 
@@ -452,6 +459,13 @@ function readOnlyDeletes(adapter: Adapter, refused: (ref: StoreRef) => boolean) 
     if (refused(ref)) throw new NotDeletableError(`${ref.key} is read-only to the plane`);
     return remove(ref);
   };
+  // Card CDEL: a conditional delete is refused alike.
+  const removeIf = adapter.deleteIf?.bind(adapter);
+  if (removeIf)
+    adapter.deleteIf = async (ref, expected) => {
+      if (refused(ref)) throw new NotDeletableError(`${ref.key} is read-only to the plane`);
+      return removeIf(ref, expected);
+    };
 }
 
 describe("a store that refuses the plane's delete for good", () => {

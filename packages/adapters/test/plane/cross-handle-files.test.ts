@@ -88,6 +88,12 @@ function pausable(store: Adapter) {
       await store.delete(ref);
       await at("delete:after");
     },
+    // Card CDEL: the purge's conditional delete stops after its removal too.
+    deleteIf: async (ref: StoreRef, expected: string) => {
+      const done = await (store.deleteIf as NonNullable<Adapter["deleteIf"]>)(ref, expected);
+      await at("delete:after");
+      return done;
+    },
   });
   const pause = (key: "write:before" | "delete:after") => {
     let arrive = () => {};

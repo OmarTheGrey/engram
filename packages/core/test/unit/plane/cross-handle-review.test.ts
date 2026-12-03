@@ -100,6 +100,13 @@ function pausable(store: Adapter) {
       await store.delete(ref);
       await at("delete", "after");
     },
+    // Card CDEL: the purge's conditional delete stops at the delete's points.
+    deleteIf: async (ref: StoreRef, expected: string) => {
+      await at("delete", "before");
+      const done = await (store.deleteIf as NonNullable<Adapter["deleteIf"]>)(ref, expected);
+      await at("delete", "after");
+      return done;
+    },
     list: async (scope: string) => {
       await at("list", "before");
       const listed = await store.list(scope);
@@ -279,6 +286,14 @@ function steerable(inner: Adapter) {
         throw new Error("simulated crash at a store delete");
       }
       return inner.delete(ref);
+    },
+    // Card CDEL: the purge's conditional delete crashes as a delete does.
+    deleteIf: async (ref: StoreRef, expected: string) => {
+      if (failDelete > 0) {
+        failDelete--;
+        throw new Error("simulated crash at a store delete");
+      }
+      return (inner.deleteIf as NonNullable<Adapter["deleteIf"]>)(ref, expected);
     },
   });
   return {

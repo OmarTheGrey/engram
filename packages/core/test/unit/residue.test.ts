@@ -66,6 +66,13 @@ function readOnlyDeletes(adapter: Adapter, refused: (ref: StoreRef) => boolean) 
     if (refused(ref)) throw new NotDeletableError(`${ref.key} is read-only to the plane`);
     return remove(ref);
   };
+  // Card CDEL: a conditional delete is refused alike.
+  const removeIf = adapter.deleteIf?.bind(adapter);
+  if (removeIf)
+    adapter.deleteIf = async (ref, expected) => {
+      if (refused(ref)) throw new NotDeletableError(`${ref.key} is read-only to the plane`);
+      return removeIf(ref, expected);
+    };
 }
 
 async function seeded(db: Db) {
