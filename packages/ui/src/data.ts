@@ -20,12 +20,15 @@ import type {
   ApprovalsResponse,
   EngramClient,
   ExplainResponse,
+  FindingAction,
+  FindingsResponse,
   GateResponse,
   Grant,
   GrantResponse,
   MemoryEvent,
   QueuedRequest,
   ReadResponse,
+  ResolveFindingResponse,
   WhoCanReadAnswer,
 } from "./api/index.ts";
 
@@ -201,6 +204,39 @@ export async function refuseRequest(
       reason,
       reviewed_version: request.version,
     },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+// The findings view (card E8.7): the open lint findings core's projection
+// gives the viewer (POST /findings), and one resolve action on one of them
+// (POST /findings/resolve), the item's next version written through the
+// write gate. The inspector is a person at a screen, so the viewer acts with
+// source `user`, as for a grant change; the plane decides, and a deny is a
+// response, not an error.
+
+/** The open findings the viewer may see, in the order they were found. */
+export async function fetchFindings(
+  client: EngramClient,
+  viewer: Actor,
+): Promise<FindingsResponse> {
+  const { data, error, response } = await client.POST("/api/v1/findings", {
+    body: { actor: viewer },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/** Resolves one open finding with one action; the write gate decides and records it. */
+export async function resolveFinding(
+  client: EngramClient,
+  viewer: Actor,
+  findingId: string,
+  action: FindingAction,
+): Promise<ResolveFindingResponse> {
+  const { data, error, response } = await client.POST("/api/v1/findings/resolve", {
+    body: { actor: { ...viewer, source: "user" }, finding_id: findingId, action },
   });
   if (data === undefined) fail(response, error);
   return data;
