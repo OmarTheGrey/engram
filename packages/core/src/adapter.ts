@@ -3,6 +3,8 @@
 // adapter (AGENTS.md rule 2), and a store's special needs stay behind this
 // contract rather than branching in packages/core. It lives in core because
 // the Plane calls it; packages/adapters implements it and re-exports it.
+import { createHash } from "node:crypto";
+import { canonicalJson } from "./model.ts";
 import type { MemoryItem } from "./schema.ts";
 
 /** Where an item's bytes live. Opaque to the plane: it stores and returns refs, never builds them. */
@@ -17,6 +19,34 @@ export interface Capabilities {
   native_history: boolean;
   native_search: boolean;
   native_graph: boolean;
+  /**
+   * `deleteIf` compares and removes in one step against every writer the
+   * store serialises (card CDEL, ADR XXXX): its own lock, the lock a co-writer
+   * shares, or an atomic rename of the record aside. False when the store
+   * offers no conditional delete, or offers one only as a compare and then a
+   * delete with a window between them (Mem0, which has no conditional delete
+   * of its own): a writer that changes the record inside that window loses
+   * its change. Adoption's purge uses `deleteIf` either way.
+   */
+  atomic_conditional_delete: boolean;
+}
+
+/**
+ * What a conditional delete did (Adapter.deleteIf): removed the record,
+ * found a record under the ref that is not the expected one and kept it, or
+ * found no record there.
+ */
+export type ConditionalDeleteOutcome = "deleted" | "changed" | "absent";
+
+/**
+ * The digest a conditional delete compares (card CDEL, ADR XXXX): sha256 over
+ * the canonical JSON (keys sorted at every depth) of the item as the
+ * adapter's `read` returns it, store_ref included. Defined once, here, so the
+ * plane and every adapter compute it alike; it hashes the item, never the
+ * store's bytes, so two encodings of one item are one record to it.
+ */
+export function recordDigest(item: MemoryItem): string {
+  return `sha256:${createHash("sha256").update(canonicalJson(item)).digest("hex")}`;
 }
 
 export interface Adapter {
@@ -34,6 +64,17 @@ export interface Adapter {
    * NotDeletableError; any other error is taken as transient.
    */
   delete(ref: StoreRef): Promise<void>;
+  /**
+   * Removes the record under `ref` only while it is still the record whose
+   * `recordDigest` is `expected`, as `read` would return it now (card CDEL,
+   * ADR XXXX). "changed" keeps the record; "absent" means there was none.
+   * Refuses a foreign ref, and throws a NotDeletableError where `delete`
+   * would, both before comparing. `capabilities.atomic_conditional_delete`
+   * says whether the compare and the removal are one step. A wrapper that
+   * changes `delete` (a fault double, a sealing wrapper) must change
+   * `deleteIf` alike, or drop it, or it bypasses its own change.
+   */
+  deleteIf?(ref: StoreRef, expected: string): Promise<ConditionalDeleteOutcome>;
   /** Every item stored in exactly this scope. */
   list(scope: string): Promise<MemoryItem[]>;
   /** Items matching `query`, never outside `scopeFilter`. */

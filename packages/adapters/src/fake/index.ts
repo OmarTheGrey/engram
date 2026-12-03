@@ -1,7 +1,7 @@
 // A complete in-memory adapter (testing convention, "Fakes, not mocks"). Every
 // test above layer 1 that needs a store uses it unless it is about a real
 // store. It passes the whole conformance suite.
-import type { MemoryItem } from "@engram/core";
+import { type MemoryItem, recordDigest } from "@engram/core";
 import { type Adapter, ForeignRefError, type StoreRef } from "../contract.ts";
 
 export interface FakeAdapterOptions {
@@ -10,6 +10,12 @@ export interface FakeAdapterOptions {
   search?: boolean;
   /** Offer history (every version per key). Default true. */
   history?: boolean;
+  /**
+   * Offer a conditional delete (card CDEL), atomic since the compare and the
+   * removal run in one synchronous step. Default true; false is a store with
+   * no conditional delete, whose purge falls back to a re-read.
+   */
+  deleteIf?: boolean;
 }
 
 const contentText = (item: MemoryItem) =>
@@ -19,6 +25,7 @@ export function createFakeAdapter(options: FakeAdapterOptions = {}): Adapter {
   const name = options.name ?? "fake";
   const withSearch = options.search ?? true;
   const withHistory = options.history ?? true;
+  const withDeleteIf = options.deleteIf ?? true;
   const live = new Map<string, MemoryItem>();
   const versions = new Map<string, MemoryItem[]>();
 
@@ -34,6 +41,7 @@ export function createFakeAdapter(options: FakeAdapterOptions = {}): Adapter {
       native_history: withHistory,
       native_search: withSearch,
       native_graph: false,
+      atomic_conditional_delete: withDeleteIf,
     },
     async write(item) {
       const ref: StoreRef = { adapter: name, key: item.id };
@@ -64,6 +72,16 @@ export function createFakeAdapter(options: FakeAdapterOptions = {}): Adapter {
         .filter((i) => scopeFilter.includes(i.scope))
         .filter((i) => terms.every((t) => contentText(i).includes(t)))
         .map((i) => structuredClone(i));
+    };
+  }
+  if (withDeleteIf) {
+    adapter.deleteIf = async (ref, expected) => {
+      const key = keyOf(ref);
+      const item = live.get(key);
+      if (!item) return "absent";
+      if (recordDigest(item) !== expected) return "changed";
+      live.delete(key);
+      return "deleted";
     };
   }
   if (withHistory) {

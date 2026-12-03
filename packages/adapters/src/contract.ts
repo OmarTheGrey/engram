@@ -3,7 +3,9 @@
 export {
   type Adapter,
   type Capabilities,
+  type ConditionalDeleteOutcome,
   ForeignRefError,
+  recordDigest,
   type StoreDiagnostic,
   type StoreRef,
 } from "@engram/core";
