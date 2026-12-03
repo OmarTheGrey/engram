@@ -1,6 +1,6 @@
 # RN2 Durable runner behind a flag
 
-Status: blocked on branch a4-rn2 (2026-12-03), before any code: `@earendil-works/pi-durable` is not in the workspace (no `package.json` names it, `pnpm-lock.yaml` holds no entry, `docs/deps.md` has no row), so the card cannot be built without adding a pin, which waits for the orchestrator's go-ahead (`docs/log/2026-12-03-rn2-finding-pi-durable-not-pinned.md`). Restated from the code on main at `de4349ff` (`docs/log/2026-12-03-rn2-decision-card-restated.md`).
+Status: done on branch a4-rn2, awaiting review. Paths: `packages/runner/src/durable/run.ts`, `packages/runner/src/run.ts` (the flag, `runnerMode`, `durableWidth`, the shared `planSessions`, `sessionRunner` and `finishConfig`), `packages/runner/src/journal.ts` (`DURABLE_DIR`), `packages/runner/scripts/run.ts`, `packages/runner/test/durable.test.ts`, `packages/runner/test/durable-imports.ts`, `packages/runner/package.json`, `pnpm-lock.yaml`, `docs/deps.md`, `docs/decisions/XXXX-durable-runner-tasks-and-record-of-truth.md`. Blocked on 2026-12-03 until the orchestrator pinned pi-durable 1.3.0 under the lead's delegation (`docs/log/2026-12-03-rn2-decision-pin-pi-durable.md`). Restated from the code on main at `de4349ff` (`docs/log/2026-12-03-rn2-decision-card-restated.md`).
 
 Added by ADR 0001; experimental upstream. Listed as gap F14 in `docs/decisions/consistency.md` (ADR 0001 decisions 6 and 7 describe the flag; only a comment in `packages/runner/src/run.ts` exists).
 
