@@ -10,9 +10,11 @@
 //    when the item is in the scope at `to`, admitted to the viewer at `to`'s
 //    time, and not so at `from`; removed the other way; changed when both
 //    and a compared field differs. This file's oracle is independent of
-//    snapshotsAt (review finding E8.10-2): it cuts the log from the events
-//    visibleEvents gives the viewer, with its own running head, folds the
-//    prefix with itemsAt (card E1.3), and filters with evaluateRead.
+//    snapshotsAt and of visible.ts (review finding E8.10-2, verification V-1):
+//    it decides itself which events the viewer sees (naming team:a or team:c,
+//    or moving an item out of one, its previous version found by itemsAt),
+//    cuts the log by them with its own running head, folds the prefix with
+//    itemsAt (card E1.3), and filters with evaluateRead.
 // 2. Each side's seq and time are the oracle's: -1 or a seq of an event the
 //    viewer sees, and the point's own time, now, or such an event's ts
 //    (review finding E8.10-1). A from that lies after to is refused.
@@ -108,6 +110,8 @@ async function written(steps: Step[]) {
   let latest = "";
   let backdated = 0;
   let moved = 0;
+  let movedOut = 0;
+  let second = 0;
   for (const s of steps) {
     const before = held.get(s.n);
     const version = (before?.version ?? 0) + 1;
@@ -132,31 +136,54 @@ async function written(steps: Step[]) {
     if (event.decision !== "allow") continue;
     if (latest !== "" && compareTimestamps(at, latest) < 0) backdated++;
     if (before !== undefined && before.scope !== s.scope) moved++;
+    if (before !== undefined && mine(before.scope) && !mine(s.scope)) movedOut++;
+    if (s.scope === "team:c") second++;
     if (latest === "" || compareTimestamps(at, latest) > 0) latest = at;
     held.set(s.n, { version, scope: s.scope });
   }
-  return { db, policy, backdated, moved };
+  return { db, policy, backdated, moved, movedOut, second };
 }
 
 interface OracleSide {
   seq: number;
   at: string;
   readable: Map<string, MemoryItem>;
+  /** The last seq folded, of any event: differs from `seq` when an event the viewer does not see was folded. */
+  fold: number;
+}
+
+/** The scopes the member reads. */
+const mine = (scope: string | null) => scope === "team:a" || scope === "team:c";
+
+/**
+ * The events the member sees, by this file's own rule (verification V-1): an
+ * event naming team:a or team:c, or an allowed write carrying an item out of
+ * one of them, its previous version found by itemsAt just before the event.
+ */
+function seenByMember(db: Db): Set<number> {
+  const out = new Set<number>();
+  for (const e of allEvents(db)) {
+    if (mine(e.scope_from) || mine(e.scope_to)) {
+      out.add(e.seq);
+      continue;
+    }
+    if (e.decision !== "allow" || !e.item) continue;
+    const before = itemsAt(db, e.seq - 1).find((i) => i.id === e.item_id);
+    if (before !== undefined && mine(before.scope) && before.scope !== e.item.scope) out.add(e.seq);
+  }
+  return out;
 }
 
 /**
- * This file's oracle for one point, independent of snapshotsAt: the events
- * the viewer sees, from visibleEvents; for a seq, the log to it, reported at
+ * This file's oracle for one point, independent of snapshotsAt and of
+ * visible.ts: the events the viewer sees, by seenByMember; for a seq, the log to it, reported at
  * the last such event and its running head; for a time, the log up to the
  * first such event whose running head passes it; the prefix folded by itemsAt
  * and filtered by evaluateRead at the side's time.
  */
 function oracle(db: Db, policy: ReturnType<typeof testPolicy>, point: DiffPoint): OracleSide {
   const all = allEvents(db);
-  const items = new Map(currentItems(db).map((i) => [i.id, i]));
-  const seen = new Set(
-    visibleEvents(member, all, { policy, at: NOW, current: (i) => items.get(i) }).map((e) => e.seq),
-  );
+  const seen = seenByMember(db);
   let seq = -1;
   let head: string | null = null;
   let fold = all.length === 0 ? -1 : (all[all.length - 1]?.seq as number);
@@ -180,7 +207,7 @@ function oracle(db: Db, policy: ReturnType<typeof testPolicy>, point: DiffPoint)
       .filter((i) => i.scope === "team:a" && evaluateRead(policy, member, i, at).admitted)
       .map((i) => [i.id, i]),
   );
-  return { seq, at, readable };
+  return { seq, at, readable, fold };
 }
 
 /** Whether the oracle's sides say `from` lies after `to`, as the diff refuses it. */
@@ -198,6 +225,10 @@ describe("scopeDiff over generated histories (card E8.10)", () => {
     let changed = 0;
     let backdated = 0;
     let moved = 0;
+    let movedOut = 0;
+    let second = 0;
+    let hiddenFolded = 0;
+    let timed = 0;
     await fc.assert(
       fc.asyncProperty(
         fc.array(arbStep, { minLength: 1, maxLength: 14 }),
@@ -208,6 +239,8 @@ describe("scopeDiff over generated histories (card E8.10)", () => {
           const { db, policy } = w;
           backdated += w.backdated;
           moved += w.moved;
+          movedOut += w.movedOut;
+          second += w.second;
           const last = lastSeq(db);
           const clip = (x: DiffPoint): DiffPoint =>
             "seq" in x ? { seq: Math.min(x.seq, last) } : x;
@@ -224,6 +257,8 @@ describe("scopeDiff over generated histories (card E8.10)", () => {
           const d = ask();
           expect(d.answered).toBe(true);
           answered++;
+          if ("at" in from || "at" in to) timed++;
+          for (const side of [sideA, sideB]) if (side.fold !== side.seq) hiddenFolded++;
           // 2. Each side's seq and time are the oracle's, from events the viewer sees.
           expect([d.from?.seq, d.from?.at]).toEqual([sideA.seq, sideA.at]);
           expect([d.to?.seq, d.to?.at]).toEqual([sideB.seq, sideB.at]);
@@ -280,5 +315,12 @@ describe("scopeDiff over generated histories (card E8.10)", () => {
     expect(withheld).toBeGreaterThan(0);
     expect(backdated).toBeGreaterThan(0);
     expect(moved).toBeGreaterThan(0);
+    // Moves out of the member's scopes into one it does not read (V-1), items
+    // in its second scope (E8.10-3), sides whose fold holds an event it does
+    // not see (E8.10-1), and time points answered (verification V-5).
+    expect(movedOut).toBeGreaterThan(0);
+    expect(second).toBeGreaterThan(0);
+    expect(hiddenFolded).toBeGreaterThan(0);
+    expect(timed).toBeGreaterThan(0);
   }, 120_000);
 });
