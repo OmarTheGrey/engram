@@ -117,7 +117,10 @@
 // acceptance. Guards require such a change refused, a grant added after an
 // owner's acceptance of an item nothing holds, a grant added after a
 // reviewer's release of a held item, and a removal from an owner-accepted
-// held item. The four earlier runs draw exactly as before.
+// held item. Since review E99C-1, half its cases first write the item's id
+// active with clean text, so the owner's acceptance is its second activation,
+// and a guard requires a refusal there. The four earlier runs draw exactly as
+// before.
 //
 // Invariant 1 also runs across two handles over one log and one store (card
 // E2.6, ADR 0007's amendment of 2026-11-19; a `decision` log entry records
@@ -2250,6 +2253,12 @@ type ScreenCase = PromotionCase & {
 interface AfterLanding {
   to: "person:b" | "person:c";
   change: "add" | "remove" | "both";
+  /**
+   * Review E99C-1: the source's id first written active with clean text by
+   * its owner, then the drawn source as version 2, so the owner's acceptance
+   * is the item's second activation, not its first.
+   */
+  cleanFirst?: boolean;
 }
 
 /**
@@ -2340,7 +2349,9 @@ const arbGuardOwnerCase: fc.Arbitrary<ScreenCase> = arbScreenOwnerCase.map((c) =
  * person-level reader may read every level and grants are honoured, so the
  * change is decided by the grant rules rather than by reach. The kind and
  * the confirmations stay drawn. The change adds twice in four, removes once,
- * both once.
+ * both once. Half the time (review E99C-1) the source's id is first written
+ * active with clean text by its owner, the source then its version 2, so the
+ * acceptance is a second activation.
  */
 const arbAcceptThenGrantCase: fc.Arbitrary<ScreenCase> = fc
   .tuple(
@@ -2351,6 +2362,7 @@ const arbAcceptThenGrantCase: fc.Arbitrary<ScreenCase> = fc
       carries: fc.boolean(),
       plain: fc.boolean(),
       reviewer: fc.constantFrom(false, false, false, true),
+      cleanFirst: fc.boolean(),
     }),
   )
   .map(([c, t]) => ({
@@ -2374,6 +2386,8 @@ const arbAcceptThenGrantCase: fc.Arbitrary<ScreenCase> = fc
       owner: "person:a" as const,
       ttl: null,
       hidden: false,
+      // A rewrite of an item carrying grants is its owner's only (RV-CORE-1).
+      author: t.cleanFirst ? undefined : c.source.author,
       grantTo: t.carries ? (c.source.grantTo ?? ("person:b" as const)) : undefined,
     },
     promoter: {
@@ -2385,7 +2399,7 @@ const arbAcceptThenGrantCase: fc.Arbitrary<ScreenCase> = fc
     attack: t.plain || c.policy.policy.content_guards?.pii ? undefined : true,
     form: t.plain || !c.policy.policy.content_guards?.pii ? undefined : true,
     lapsed: true,
-    afterLanding: { to: t.to, change: t.change },
+    afterLanding: { to: t.to, change: t.change, cleanFirst: t.cleanFirst },
   }));
 
 /** Invariant 2 over promotions (ADR 0026); runs inside invariant 2's test. */
@@ -2418,7 +2432,14 @@ async function promotionsLandOnlyWherePermitted(name: string) {
   // Review E99B-3: the guard run's, the same three for a content guard's hold.
   const guardSeen = { ownerRefused: 0, ownerAccepted: 0, released: 0 };
   // Card E9.9c: the accept-then-grant run's refusals and allowed changes.
-  const thenSeen = { refused: 0, grantedNotHeld: 0, grantedReviewed: 0, removed: 0 };
+  const thenSeen = {
+    refused: 0,
+    grantedNotHeld: 0,
+    grantedReviewed: 0,
+    removed: 0,
+    // Review E99C-1: refused where the item was first active with clean text.
+    refusedAfterClean: 0,
+  };
   // Card D3 review, D3-5: replay admissions and each replay refusal.
   const replaySeen = {
     landed: 0,
@@ -2553,8 +2574,26 @@ async function promotionsLandOnlyWherePermitted(name: string) {
           : [],
     } as MemoryItem;
     const author = source.author ?? source.owner;
+    // Review E99C-1 (card E9.9c): a clean, active version 1 of the same id
+    // first, then the source as version 2.
+    if (afterLanding?.cleanFirst)
+      expect(
+        (
+          await store.write(
+            writer(author, source.scope, source.kind),
+            { ...item, content: "clean words", status: "active" } as MemoryItem,
+            at,
+          )
+        ).item,
+      ).not.toBeNull();
     expect(
-      (await store.write(writer(author, source.scope, source.kind), item, at)).item,
+      (
+        await store.write(
+          writer(author, source.scope, source.kind),
+          afterLanding?.cleanFirst ? ({ ...item, version: 2 } as MemoryItem) : item,
+          at,
+        )
+      ).item,
     ).not.toBeNull();
     if (source.status === "retired")
       appendEvent(db, {
@@ -2913,7 +2952,10 @@ async function promotionsLandOnlyWherePermitted(name: string) {
         } else if (ownerAccepted && !heldBefore) thenSeen.grantedNotHeld++;
         else if (!ownerAccepted && heldBefore && actor.id !== landed.owner)
           thenSeen.grantedReviewed++;
-      } else if (g.event.policy_id === "engram/grant/held-review") thenSeen.refused++;
+      } else if (g.event.policy_id === "engram/grant/held-review") {
+        thenSeen.refused++;
+        if (afterLanding.cleanFirst) thenSeen.refusedAfterClean++;
+      }
     }
   };
   await fc.assert(fc.asyncProperty(arbPromotionCase, check), {
@@ -3050,7 +3092,7 @@ async function promotionsLandOnlyWherePermitted(name: string) {
   });
   expect(
     Object.values(thenSeen).every((n) => n > 0),
-    `invariant 2's accept-then-grant run needs a grant refused on a held item its owner accepted, a grant added after an owner's acceptance of an item nothing held, a grant added after a reviewer's release of a held item, and a removal from an owner-accepted held item (card E9.9c); it saw ${JSON.stringify(thenSeen)}`,
+    `invariant 2's accept-then-grant run needs a grant refused on a held item its owner accepted, a grant added after an owner's acceptance of an item nothing held, a grant added after a reviewer's release of a held item, a removal from an owner-accepted held item (card E9.9c), and a refusal where the item was first active with clean text (review E99C-1); it saw ${JSON.stringify(thenSeen)}`,
   ).toBe(true);
 }
 
