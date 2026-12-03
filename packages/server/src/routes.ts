@@ -21,16 +21,21 @@ import {
   currentItems,
   eventById,
   itemById,
+  listConflicts,
   listFindings,
+  listSources,
   type MemoryItem,
   planSupersession,
   policyDiff,
   procedureQueue,
   REPLAY_THRESHOLD,
   readerCounts,
+  resolveConflict,
   resolveFinding,
   runCaseSuite,
+  scopeDiff,
   servedImport,
+  sourceLineage,
   syncBeforeRead,
   visibleEvents,
   writeClosures,
@@ -428,13 +433,15 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/events",
     summary:
-      "The events the actor may see: those naming a member scope the read matrix lets its level read, and those it made that name no scope; each item shown only if the read filter would return it (visibleEvents).",
+      "The events the actor may see: those naming a member scope the read matrix lets its level read, those it made that name no scope, and a write moving an item out of such a scope, shown as a move out without its target, item or reason when the actor may not read where it went (card E8.10); each item shown only if the read filter would return it (visibleEvents).",
     request: C.EventsRequest,
     response: C.EventsResponse,
     errors: [400],
     handler: async ({ workspace, body, now }) => {
       const after = body.after ?? -1;
-      const events = workspace.plane.events().filter((e) => e.seq > after);
+      // The whole log, so a move out of a scope is found from the item's
+      // earlier version (visible.ts, moveSources); the page is cut after.
+      const events = workspace.plane.events();
       const items = new Map(currentItems(workspace.deps.db).map((i) => [i.id, i]));
       const view = {
         policy: workspace.policy,
@@ -442,8 +449,30 @@ export const ROUTES: readonly Route[] = [
         at: accessTime(workspace.deps.db, now()),
         current: (id: string) => items.get(id),
       };
-      return { events: visibleEvents(body.actor, events, view) };
+      return { events: visibleEvents(body.actor, events, view).filter((e) => e.seq > after) };
     },
+  }),
+  route<z.infer<typeof C.DiffRequest>>({
+    id: "scopeDiff",
+    method: "post",
+    path: "/diff",
+    summary:
+      "The diff of one scope between two points of the log, each an event seq or a time (card E8.10, core's scopeDiff): the items the actor could read at one point and not the other, and how those it could read at both changed, each version shown only as the timeline would show it now. Omitted, `from` is a day before the server's clock and `to` is the clock. Answered only for an actor who may read the scope as a member; anyone else gets one refusal whatever the scope holds. A point after the clock or past the last event is 400. Appends no event.",
+    request: C.DiffRequest,
+    response: C.ScopeDiff,
+    errors: [400],
+    handler: async ({ workspace, body, now }) =>
+      scopeDiff(
+        workspace.deps.db,
+        workspace.policy,
+        body.actor,
+        {
+          scope: body.scope,
+          ...(body.from === undefined ? {} : { from: body.from }),
+          ...(body.to === undefined ? {} : { to: body.to }),
+        },
+        now(),
+      ),
   }),
   route<z.infer<typeof C.ExportRequest>>({
     id: "export",
@@ -546,6 +575,61 @@ export const ROUTES: readonly Route[] = [
     errors: [400, 404, 503],
     handler: ({ workspace, body, now }) =>
       resolveFinding(workspace.deps, body.actor, body.finding_id, body.action, now()),
+  }),
+  // Card E9.3: the Knowledge screens. Core projects a source's lineage and the
+  // open conflicts from the log as the actor may see them
+  // (plane/knowledge.ts); a supersede resolution is the earlier side's close,
+  // which the gate decides.
+  route<z.infer<typeof C.SourcesRequest>>({
+    id: "sources",
+    method: "post",
+    path: "/knowledge/sources",
+    summary:
+      "The sources the actor is shown items of at the server's clock (card E9.3): each provenance ref the items the read filter returns to it cite, with their kinds, hashes and count. Decides nothing; appends no event.",
+    request: C.SourcesRequest,
+    response: C.SourcesResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) => ({
+      sources: listSources(workspace.deps, body.actor, now()),
+    }),
+  }),
+  route<z.infer<typeof C.LineageRequest>>({
+    id: "lineage",
+    method: "post",
+    path: "/knowledge/lineage",
+    summary:
+      "A source's lineage at the server's clock (card E9.3): the items whose provenance cites the ref that the read filter returns to the actor, their versions on events it may see, their supersession links, and its own reads of each, never another actor's. Decides nothing; appends no event.",
+    request: C.LineageRequest,
+    response: C.LineageResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) =>
+      sourceLineage(workspace.deps, body.actor, body.ref, now()),
+  }),
+  route<z.infer<typeof C.ConflictsRequest>>({
+    id: "conflicts",
+    method: "post",
+    path: "/knowledge/conflicts",
+    summary:
+      "The open contradiction findings between two items the actor may see (card E9.3, over card E8.7's projection), each side as the read filter shows it, with card L6's proposal for the flagged item over the other. Decides nothing; appends no event.",
+    request: C.ConflictsRequest,
+    response: C.ConflictsResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) => ({
+      conflicts: listConflicts(workspace.deps, body.actor, now()),
+      policy: policyLabel(workspace),
+    }),
+  }),
+  route<z.infer<typeof C.ResolveConflictRequest>>({
+    id: "resolveConflict",
+    method: "post",
+    path: "/knowledge/conflicts/resolve",
+    summary:
+      "Resolve an open conflict by superseding its earlier side (card E9.3): the earlier item's close, its valid_to set to the flagged item's valid_from (card L6), written through the write gate; 200 with the decision's event. An id that names no open finding the actor may see answers 404, alike for every such id.",
+    request: C.ResolveConflictRequest,
+    response: C.ResolveConflictResponse,
+    errors: [400, 404, 503],
+    handler: ({ workspace, body, now }) =>
+      resolveConflict(workspace.deps, body.actor, body.finding_id, body.resolution, now()),
   }),
   route<z.infer<typeof C.SimulateRequest>>({
     id: "simulate",

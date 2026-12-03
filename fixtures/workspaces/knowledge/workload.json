@@ -1,0 +1,173 @@
+{
+  "description": "The Knowledge screens' fixture workspace (card E9.3), under the Knowledge profile itself (packages/pi-package/profiles/knowledge.yaml). dana writes three items from one document, docs/release-policy.md: the freeze on Friday from its first revision, the freeze on Thursday from its second (a revision whose lineage names the first), and a note in her own person scope. sam writes one item from another document. Team items land as candidates and each is approved by the other member (ADR 0026). dana and sam each read the release freeze, then dana lints team:core with a scripted judge that finds Friday and Thursday contradict: one open conflict. Run through the generated client in process by packages/ui/test/workspace.ts; event ids come from a counter and every call names its time.",
+  "now": "2026-11-20T12:00:00.000Z",
+  "viewer": "dana",
+  "lint_model": {
+    "model": "fixture/scripted-judge",
+    "seed": 1,
+    "contradictions": [
+      [
+        "The release freeze starts on Friday.",
+        "The release freeze starts on Thursday."
+      ]
+    ]
+  },
+  "actors": {
+    "dana": {
+      "id": "person:dana",
+      "level": "person",
+      "memberships": [
+        "person:dana",
+        "team:core"
+      ],
+      "source": "user"
+    },
+    "danaDoc": {
+      "id": "person:dana",
+      "level": "person",
+      "memberships": [
+        "person:dana",
+        "team:core"
+      ],
+      "source": "document"
+    },
+    "sam": {
+      "id": "person:sam",
+      "level": "person",
+      "memberships": [
+        "person:sam",
+        "team:core"
+      ],
+      "source": "user"
+    },
+    "samDoc": {
+      "id": "person:sam",
+      "level": "person",
+      "memberships": [
+        "person:sam",
+        "team:core"
+      ],
+      "source": "document"
+    },
+    "eve": {
+      "id": "person:eve",
+      "level": "person",
+      "memberships": [
+        "person:eve"
+      ],
+      "source": "user"
+    }
+  },
+  "steps": [
+    {
+      "op": "write",
+      "as": "danaDoc",
+      "at": "2026-11-20T09:00:00.000Z",
+      "item": {
+        "id": "019b0000-0000-7000-8000-000000000001",
+        "scope": "team:core",
+        "content": "The release freeze starts on Friday.",
+        "provenance": {
+          "kind": "document",
+          "ref": "docs/release-policy.md",
+          "hash": "sha256:1111111111111111111111111111111111111111111111111111111111111111",
+          "actor": "person:dana"
+        },
+        "valid_from": "2026-11-01T00:00:00.000Z"
+      }
+    },
+    {
+      "op": "write",
+      "as": "danaDoc",
+      "at": "2026-11-20T09:10:00.000Z",
+      "item": {
+        "id": "019b0000-0000-7000-8000-000000000002",
+        "scope": "team:core",
+        "content": "The release freeze starts on Thursday.",
+        "provenance": {
+          "kind": "document",
+          "ref": "docs/release-policy.md",
+          "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+          "actor": "person:dana"
+        },
+        "valid_from": "2026-11-10T00:00:00.000Z",
+        "lineage": [
+          "019b0000-0000-7000-8000-000000000001"
+        ]
+      }
+    },
+    {
+      "op": "write",
+      "as": "danaDoc",
+      "at": "2026-11-20T09:20:00.000Z",
+      "item": {
+        "id": "019b0000-0000-7000-8000-000000000003",
+        "scope": "person:dana",
+        "content": "My checklist for the release freeze.",
+        "provenance": {
+          "kind": "document",
+          "ref": "docs/release-policy.md",
+          "hash": "sha256:2222222222222222222222222222222222222222222222222222222222222222",
+          "actor": "person:dana"
+        },
+        "valid_from": "2026-11-10T00:00:00.000Z"
+      }
+    },
+    {
+      "op": "write",
+      "as": "samDoc",
+      "at": "2026-11-20T09:30:00.000Z",
+      "item": {
+        "id": "019b0000-0000-7000-8000-000000000004",
+        "scope": "team:core",
+        "content": "The on-call rotation changes every Monday.",
+        "provenance": {
+          "kind": "document",
+          "ref": "docs/on-call.md",
+          "hash": "sha256:3333333333333333333333333333333333333333333333333333333333333333",
+          "actor": "person:sam"
+        },
+        "valid_from": "2026-11-01T00:00:00.000Z"
+      }
+    },
+    {
+      "op": "approve",
+      "as": "sam",
+      "at": "2026-11-20T09:40:00.000Z",
+      "item_id": "019b0000-0000-7000-8000-000000000001",
+      "to": "team:core"
+    },
+    {
+      "op": "approve",
+      "as": "sam",
+      "at": "2026-11-20T09:41:00.000Z",
+      "item_id": "019b0000-0000-7000-8000-000000000002",
+      "to": "team:core"
+    },
+    {
+      "op": "approve",
+      "as": "dana",
+      "at": "2026-11-20T09:42:00.000Z",
+      "item_id": "019b0000-0000-7000-8000-000000000004",
+      "to": "team:core"
+    },
+    {
+      "op": "read",
+      "as": "dana",
+      "at": "2026-11-20T10:00:00.000Z",
+      "text": "release freeze"
+    },
+    {
+      "op": "read",
+      "as": "sam",
+      "at": "2026-11-20T10:01:00.000Z",
+      "text": "release freeze"
+    },
+    {
+      "op": "lint",
+      "as": "dana",
+      "at": "2026-11-20T10:05:00.000Z",
+      "scope": "team:core"
+    }
+  ]
+}

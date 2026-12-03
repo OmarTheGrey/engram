@@ -1,0 +1,84 @@
+{
+  "description": "The diff screen's fixture workspace (card E8.10), under the inspector's policy (fixtures/workspaces/inspector/policy.yaml): team:core with a known history around 2026-11-01. Between that point and now, dana rewrites the freeze note (changed), sam retires the staging note (removed) and adds the checklist note (added), the rota note's validity window ends on 2026-11-03 (removed) and the incident channel note's begins on 2026-11-02 (added); the deploy note stays (unchanged). The hack week note is valid only from 2026-11-02 to 2026-11-03 and the held note is a candidate, so neither is readable at either point; dana's person note and eve's note are in other scopes. Run through the generated client in process by packages/ui/test/workspace.ts; event ids come from a counter and every call names its time.",
+  "now": "2026-11-05T12:00:00.000Z",
+  "viewer": "dana",
+  "actors": {
+    "dana": { "id": "person:dana", "level": "person", "memberships": ["person:dana", "team:core"], "source": "user" },
+    "sam": { "id": "person:sam", "level": "person", "memberships": ["person:sam", "team:core"], "source": "user" },
+    "eve": { "id": "person:eve", "level": "person", "memberships": ["person:eve"], "source": "user" }
+  },
+  "steps": [
+    {
+      "op": "write",
+      "as": "dana",
+      "at": "2026-10-28T09:00:00.000Z",
+      "item": { "id": "01950000-0000-7000-8000-000000000001", "scope": "team:core", "content": "The release freeze starts on Friday.", "valid_from": "2026-10-28T00:00:00.000Z" }
+    },
+    {
+      "op": "write",
+      "as": "dana",
+      "at": "2026-10-28T09:05:00.000Z",
+      "item": { "id": "01950000-0000-7000-8000-000000000002", "scope": "team:core", "content": "Deploys need two reviewers.", "valid_from": "2026-10-28T00:00:00.000Z" }
+    },
+    {
+      "op": "write",
+      "as": "sam",
+      "at": "2026-10-28T09:10:00.000Z",
+      "item": { "id": "01950000-0000-7000-8000-000000000003", "scope": "team:core", "content": "The staging cluster is called blue.", "valid_from": "2026-10-28T00:00:00.000Z" }
+    },
+    {
+      "op": "write",
+      "as": "dana",
+      "at": "2026-10-28T09:15:00.000Z",
+      "item": { "id": "01950000-0000-7000-8000-000000000004", "scope": "team:core", "content": "The on-call rota is weekly until the reorganisation.", "valid_from": "2026-10-28T00:00:00.000Z", "valid_to": "2026-11-03T00:00:00.000Z" }
+    },
+    {
+      "op": "write",
+      "as": "dana",
+      "at": "2026-10-28T09:20:00.000Z",
+      "item": { "id": "01950000-0000-7000-8000-000000000005", "scope": "team:core", "content": "Incidents go to the ops-fire channel.", "valid_from": "2026-11-02T00:00:00.000Z" }
+    },
+    {
+      "op": "write",
+      "as": "dana",
+      "at": "2026-10-28T09:25:00.000Z",
+      "item": { "id": "01950000-0000-7000-8000-000000000006", "scope": "team:core", "content": "Hack week: no deploys.", "valid_from": "2026-11-02T00:00:00.000Z", "valid_to": "2026-11-03T00:00:00.000Z" }
+    },
+    {
+      "op": "write",
+      "as": "dana",
+      "at": "2026-10-28T09:30:00.000Z",
+      "item": { "id": "01950000-0000-7000-8000-000000000007", "scope": "person:dana", "content": "Dana prefers the late on-call shift.", "valid_from": "2026-10-28T00:00:00.000Z" }
+    },
+    {
+      "op": "write",
+      "as": "eve",
+      "at": "2026-10-28T09:35:00.000Z",
+      "item": { "id": "01950000-0000-7000-8000-000000000008", "scope": "person:eve", "content": "Eve's private note.", "valid_from": "2026-10-28T00:00:00.000Z" }
+    },
+    {
+      "op": "write",
+      "as": "dana",
+      "at": "2026-11-02T10:00:00.000Z",
+      "item": { "id": "01950000-0000-7000-8000-000000000001", "scope": "team:core", "content": "The release freeze starts on Monday, after the security review.", "valid_from": "2026-10-28T00:00:00.000Z", "version": 2 }
+    },
+    {
+      "op": "write",
+      "as": "sam",
+      "at": "2026-11-02T10:05:00.000Z",
+      "item": { "id": "01950000-0000-7000-8000-000000000003", "scope": "team:core", "content": "The staging cluster is called blue.", "valid_from": "2026-10-28T00:00:00.000Z", "version": 2, "status": "retired" }
+    },
+    {
+      "op": "write",
+      "as": "sam",
+      "at": "2026-11-02T10:10:00.000Z",
+      "item": { "id": "01950000-0000-7000-8000-000000000009", "scope": "team:core", "content": "Sam owns the deploy checklist.", "valid_from": "2026-11-02T00:00:00.000Z" }
+    },
+    {
+      "op": "write",
+      "as": "dana",
+      "at": "2026-11-02T10:15:00.000Z",
+      "item": { "id": "01950000-0000-7000-8000-000000000010", "scope": "team:core", "status": "candidate", "content": "The team may move to a monorepo.", "valid_from": "2026-11-02T00:00:00.000Z" }
+    }
+  ]
+}

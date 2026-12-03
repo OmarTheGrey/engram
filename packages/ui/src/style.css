@@ -563,6 +563,68 @@ nav {
   margin: 0.5rem 0;
 }
 
+/* The diff screen (card E8.10). */
+.scope-diff-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: flex-end;
+}
+.scope-diff-point {
+  border: 1px solid var(--line);
+  padding: 0.25rem 0.75rem 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.scope-diff-sides {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 0.2rem 1rem;
+}
+.scope-diff-section ul {
+  list-style: none;
+  padding: 0;
+}
+.scope-diff-section.added > h3 {
+  border-left: 4px solid var(--allow);
+  padding-left: 0.5rem;
+}
+.scope-diff-section.removed > h3 {
+  border-left: 4px solid var(--deny);
+  padding-left: 0.5rem;
+}
+.scope-diff-section.changed > h3 {
+  border-left: 4px solid var(--ask);
+  padding-left: 0.5rem;
+}
+.scope-diff-fields {
+  border-collapse: collapse;
+}
+/* Every cell of a changed item's field table, header or body. */
+.scope-diff-fields > * > tr > * {
+  border-bottom: 1px solid var(--line);
+  padding: 0.25rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+select:focus-visible,
+input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+/* Text for assistive technology only: read in a control's name, not shown. */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
 /* The Procedures screens (card E9.6). */
 .procedures {
   display: block;
@@ -632,6 +694,45 @@ nav {
 .resolve input:focus-visible,
 .resolve select:focus-visible,
 .outcome:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+/* The Knowledge screens (card E9.3). */
+.knowledge {
+  display: block;
+}
+.source-list {
+  list-style: none;
+  padding: 0;
+}
+.source-list button[aria-pressed="true"] {
+  outline: 2px solid var(--accent);
+}
+.lineage-items {
+  padding-left: 1.2rem;
+}
+.lineage-items .card h3 {
+  margin: 0.2rem 0;
+}
+.conflict {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 0.5rem 1rem;
+  margin: 0.5rem 0;
+}
+.conflict-sides {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+.conflict-side {
+  flex: 1 1 16rem;
+  border-left: 3px solid var(--line);
+  padding-left: 0.5rem;
+}
+.knowledge button:focus-visible,
+.knowledge a:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }

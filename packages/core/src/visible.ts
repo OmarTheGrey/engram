@@ -20,7 +20,18 @@
 // scope was known. A promotion refused for an item the promoter cannot access
 // withholds its source scope and keeps its target. An event leaving a member
 // scope (a promotion out of it, the retire that supersedes the source) is
-// shown to that scope's members: it changed an item they could see.
+// shown to that scope's members: it changed an item they could see. So is a
+// write that moves an item out of a scope (card E8.10's verification, V-1):
+// its event records `scope_from: null`, so the scope it left is derived from
+// the item's previous version among the events given (moveSources), and a
+// member of that scope who may not read the new one is shown only that the
+// item moved out (movedOutEvent): its id, the mover, the time and the scope
+// it left, under a fixed rule id and reason (MOVED_OUT_ID), never the write's
+// own rule id (which can name a content guard's verdict on the moved version,
+// or the level of the scope it went to; second verification of card E8.10,
+// V2-1), its reason, the scope it went to or its item.
+// A caller that passes a slice of the log misses a move whose previous version
+// lies before the slice, and so shows it to fewer viewers, never more.
 //
 // What of each event (review finding R3-4): membership decides which events
 // show, but an event's `item`, the full item state an allowed write or
@@ -65,6 +76,7 @@
 // would be named to no one.
 // The log is unchanged: only what an answer shows is narrowed.
 import type { Actor } from "./actor.ts";
+import { erases } from "./events.ts";
 import { ADOPT_NARROWED_ID } from "./plane/commit.ts";
 import { shownReadReason } from "./plane/read-reason.ts";
 import {
@@ -316,15 +328,90 @@ function withheldSuccessor(viewer: Actor, event: MemoryEvent, view: EventView): 
   return !successorShown(viewer, event, event.item_id, view);
 }
 
-/** Whether `viewer` may see `event` at all under `policy` (see the module comment). */
-export function eventVisibleTo(viewer: Actor, event: MemoryEvent, policy: Policy) {
-  const reads = (scope: string | null) => scope !== null && readableScope(policy, viewer, scope);
-  if (reads(event.scope_from) || reads(event.scope_to)) return true;
+/**
+ * A tracker of moves out, fed the log's events in order: for each event, the
+ * scope it moves an item out of, or undefined. An allowed event carrying an
+ * item into a scope other than its previous version's moves it out of that
+ * scope, unless the event already names it as its `scope_from` (a promotion
+ * out does). An erasure forgets the item.
+ */
+function moveTracker(): (event: MemoryEvent) => string | undefined {
+  const scopeOf = new Map<string, string>();
+  return (e) => {
+    if (e.decision !== "allow" || e.item_id === null) return undefined;
+    if (erases(e)) {
+      scopeOf.delete(e.item_id);
+      return undefined;
+    }
+    if (!e.item || e.item.id !== e.item_id) return undefined;
+    const before = scopeOf.get(e.item_id);
+    scopeOf.set(e.item_id, e.item.scope);
+    return before !== undefined && before !== e.item.scope && e.scope_from !== before
+      ? before
+      : undefined;
+  };
+}
+
+/** The scope each move out among `events` left, by event id (see the module comment and moveTracker). */
+export function moveSources(events: readonly MemoryEvent[]): Map<string, string> {
+  const track = moveTracker();
+  const out = new Map<string, string>();
+  for (const e of events) {
+    const left = track(e);
+    if (left !== undefined) out.set(e.id, left);
+  }
+  return out;
+}
+
+/**
+ * eventVisibleTo with moves out, as a predicate to be called once per event
+ * of the log in seq order (card E8.10's diff cuts its points by it, so it
+ * counts exactly the events visibleEvents shows).
+ */
+export function visibleInLogOrder(viewer: Actor, policy: Policy): (event: MemoryEvent) => boolean {
+  const track = moveTracker();
+  return (e) => eventVisibleTo(viewer, e, policy, track(e));
+}
+
+/** Whether `viewer` may see `event` at all under `policy` (see the module comment); `movedFrom` is the scope a move out left (moveSources). */
+export function eventVisibleTo(
+  viewer: Actor,
+  event: MemoryEvent,
+  policy: Policy,
+  movedFrom?: string,
+) {
+  const reads = (scope: string | null | undefined) =>
+    scope !== null && scope !== undefined && readableScope(policy, viewer, scope);
+  if (reads(event.scope_from) || reads(event.scope_to) || reads(movedFrom)) return true;
   // The maker sees its own event only when the event names no scope (a read,
   // a bypass, a schema deny): a role context under the person's own id is the
   // same maker, and must not see the person scope's events (review finding
   // RV7-R2 of PR #61).
   return event.actor === viewer.id && event.scope_from === null && event.scope_to === null;
+}
+
+/** The rule id a move out is shown under, in place of the write's own (V2-1). */
+export const MOVED_OUT_ID = "engram/timeline/moved-out";
+
+/** The reason a move out is shown with: fixed words, nothing of the write's own reason. */
+export const movedOutReason = (actor: string, itemId: string | null, left: string) =>
+  `${actor} moved item ${itemId} out of ${left} into a scope you may not read`;
+
+/**
+ * A move out of `left` as a member of `left` who may not read the item's new
+ * scope is shown it: the item's id, the mover, the time and the decision, with
+ * `left` as its source, no target and no item, under MOVED_OUT_ID and
+ * movedOutReason (card E8.10's verifications, V-1 and V2-1).
+ */
+export function movedOutEvent(event: MemoryEvent, left: string): MemoryEvent {
+  const { item: _withheld, ...rest } = event;
+  return {
+    ...rest,
+    scope_from: left,
+    scope_to: null,
+    policy_id: MOVED_OUT_ID,
+    reason: movedOutReason(event.actor, event.item_id, left),
+  };
 }
 
 /** Whether the read filter would return `item` to `viewer` at `view.at`, as carried and as it stands now. */
@@ -356,9 +443,16 @@ export function visibleEvents(
   events: readonly MemoryEvent[],
   view: EventView,
 ): MemoryEvent[] {
+  const moves = moveSources(events);
+  const reads = (scope: string | null) =>
+    scope !== null && readableScope(view.policy, viewer, scope);
   return events
-    .filter((event) => eventVisibleTo(viewer, event, view.policy))
+    .filter((event) => eventVisibleTo(viewer, event, view.policy, moves.get(event.id)))
     .map((event) => {
+      const left = moves.get(event.id);
+      // Seen only as a move out of a scope the viewer reads (V-1).
+      if (left !== undefined && !reads(event.scope_from) && !reads(event.scope_to))
+        return movedOutEvent(event, left);
       if (!event.item || itemVisibleTo(viewer, event.item, view))
         return disclosedEvent(viewer, event, view);
       const { item: _withheld, ...rest } = event;

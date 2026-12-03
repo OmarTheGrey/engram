@@ -62,7 +62,8 @@ Every ADR, 0001 to 0033, is accepted by the lead, and the lead is its decider. A
 | 0054 | A systems thesis with pilot-size proofs of concept; the full benchmark programme is not run | accepted, 2026-11-29: the lead's five answers, carried out under the delegation (`docs/tasks/poc-plan.md`) |
 | 0055 | Open lint findings are a projection over the log; each resolve is a governed write that never raises provenance | accepted under the lead's instruction of 2026-12-03 (card E8.7) |
 | 0056 | The durable runner: one Pi Durable task per session, the results file is the record of truth, and every session not yet paid passes the width window and its own spend check | accepted under the lead's instruction of 2026-12-03 (card RN2) |
-| XXXX | A conditional delete in the adapter contract; adoption's purge deletes only the bytes it refused | proposed, 2026-12-03 (card CDEL); for acceptance under the lead's delegation |
+| 0057 | The scope diff: each side is what the read filter admits to a member at that point, cut by the events its timeline shows; a move out shows to the scope it left | accepted under the lead's instruction of 2026-12-03 (card E8.10) |
+| 0058 | Knowledge lineage and conflicts: a source's items, versions and the viewer's own reads; a conflict settled by the earlier side's close, keeping its provenance | accepted under the lead's instruction of 2026-12-03 (card E9.3) |
 
 ---
 

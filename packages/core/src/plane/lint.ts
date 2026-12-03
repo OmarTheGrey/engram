@@ -39,7 +39,7 @@
 // its own PR, AGENTS.md rule 5), so the event carries them in `reason`, and
 // its policy_id is `<policy>/lint/<lint_id>`. A finding's id is its event's id.
 //
-// A run record (card E8.7, ADR XXXX): with `recordRun`, an allowed lint also
+// A run record (card E8.7, ADR 0055): with `recordRun`, an allowed lint also
 // appends, before its findings and in the same transaction, one `lint` event
 // with no item under `engram/lint/run` naming the scope and the lints that
 // ran, so a clean run leaves a trace and the findings projection

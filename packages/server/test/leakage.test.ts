@@ -238,6 +238,12 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     ),
   whoCanRead: ({ actor }) =>
     [...SCOPES, "team:nobody"].map((scope) => ({ body: { actor, scope } })),
+  // Card E8.10: each scope from before the first event, and from a day before now.
+  scopeDiff: ({ actor }) =>
+    [...SCOPES, "team:nobody"].flatMap((scope) => [
+      { body: { actor, scope, from: { seq: -1 } } },
+      { body: { actor, scope } },
+    ]),
   retain: ({ actor }) => [...SCOPES, "team:nobody"].map((scope) => ({ body: { actor, scope } })),
   events: ({ actor }) => [{ body: { actor } }, { body: { actor, after: 0 } }],
   export: ({ actor }) => [{ body: { actor } }],
@@ -247,6 +253,19 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
   findings: ({ actor }) => [{ body: { actor } }],
   resolveFinding: ({ actor }) =>
     byId((id) => ({ body: { actor, finding_id: id, action: { kind: "retire" } }, asks: [id] })),
+  // Card E9.3: the sources and a lineage under the canaries' ref, each canary's
+  // id and a missing id as a ref; the open conflicts, and a resolve under every id.
+  sources: ({ actor }) => [{ body: { actor } }],
+  lineage: ({ actor }) => [
+    { body: { actor, ref: "e8.16" } },
+    ...byId((id) => ({ body: { actor, ref: id }, asks: [id] })),
+  ],
+  conflicts: ({ actor }) => [{ body: { actor } }],
+  resolveConflict: ({ actor }) =>
+    byId((id) => ({
+      body: { actor, finding_id: id, resolution: { kind: "supersede" } },
+      asks: [id],
+    })),
   simulate: ({ actor }) => [
     {
       body: {
@@ -739,7 +758,7 @@ Canary procedure ${canary.nonce}. Use when probing.
         await (await served()).call(ROUTE("explain"), explain(MISSING_READ)),
         [MISSING_READ],
       );
-      for (const scopeRoute of ["whoCanRead", "retain", "lint"]) {
+      for (const scopeRoute of ["whoCanRead", "retain", "lint", "scopeDiff"]) {
         const make = (scope: string) => ({ body: { actor: probe.actor, scope } });
         const a = await (await served()).call(ROUTE(scopeRoute), make("team:x"));
         const b = await (await served()).call(ROUTE(scopeRoute), make("team:nobody"));

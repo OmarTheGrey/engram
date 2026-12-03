@@ -3,7 +3,9 @@
 // both show, from what the API returned to the viewer. It decides no policy
 // (AGENTS.md rule 1) and imports only the generated client's types, so a
 // package that depends on it gains no React, xyflow, dagre or tanstack.
+export * from "./diff.ts";
 export * from "./findings.ts";
+export * from "./knowledge.ts";
 export * from "./procedures.ts";
 export * from "./provenance.ts";
 export * from "./view.ts";

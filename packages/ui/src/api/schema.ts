@@ -315,8 +315,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The events the actor may see: those naming a member scope the read matrix lets its level read, and those it made that name no scope; each item shown only if the read filter would return it (visibleEvents). */
+        /** The events the actor may see: those naming a member scope the read matrix lets its level read, those it made that name no scope, and a write moving an item out of such a scope, shown as a move out without its target, item or reason when the actor may not read where it went (card E8.10); each item shown only if the read filter would return it (visibleEvents). */
         post: operations["events"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The diff of one scope between two points of the log, each an event seq or a time (card E8.10, core's scopeDiff): the items the actor could read at one point and not the other, and how those it could read at both changed, each version shown only as the timeline would show it now. Omitted, `from` is a day before the server's clock and `to` is the clock. Answered only for an actor who may read the scope as a member; anyone else gets one refusal whatever the scope holds. A point after the clock or past the last event is 400. Appends no event. */
+        post: operations["scopeDiff"];
         delete?: never;
         options?: never;
         head?: never;
@@ -436,6 +453,74 @@ export interface paths {
         put?: never;
         /** Resolve an open finding (card E8.7): retire its item, move it to another scope, or set its provenance ref, each the item's next version written through the write gate; 200 with the decision's event. An id that names no open finding the actor may see answers 404, alike for every such id. */
         post: operations["resolveFinding"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/sources": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The sources the actor is shown items of at the server's clock (card E9.3): each provenance ref the items the read filter returns to it cite, with their kinds, hashes and count. Decides nothing; appends no event. */
+        post: operations["sources"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/lineage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A source's lineage at the server's clock (card E9.3): the items whose provenance cites the ref that the read filter returns to the actor, their versions on events it may see, their supersession links, and its own reads of each, never another actor's. Decides nothing; appends no event. */
+        post: operations["lineage"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/conflicts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The open contradiction findings between two items the actor may see (card E9.3, over card E8.7's projection), each side as the read filter shows it, with card L6's proposal for the flagged item over the other. Decides nothing; appends no event. */
+        post: operations["conflicts"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/knowledge/conflicts/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve an open conflict by superseding its earlier side (card E9.3): the earlier item's close, its valid_to set to the flagged item's valid_from (card L6), written through the write gate; 200 with the decision's event. An id that names no open finding the actor may see answers 404, alike for every such id. */
+        post: operations["resolveConflict"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1292,6 +1377,77 @@ export interface components {
              */
             at?: string;
         };
+        /** @description A point in the log: after an event seq, or at a time. */
+        DiffPoint: {
+            /** @description After this event seq; -1 is before the first event. */
+            seq: number;
+        } | {
+            /**
+             * Format: date-time
+             * @description At this time, UTC ISO 8601: the log up to the first event the viewer's timeline shows whose running head (the highest ts among those events so far) passes it.
+             */
+            at: string;
+        };
+        /** @description One side of a scope diff, as resolved. */
+        DiffSide: {
+            /** @description The point as asked, or as defaulted. */
+            point: components["schemas"]["DiffPoint"];
+            /** @description The last event the side folds that the viewer's timeline shows; -1 when none. Events of scopes the viewer may not read are folded but never reported. */
+            seq: number;
+            /**
+             * Format: date-time
+             * @description The time the side is judged at (status, ttl, validity): a time point's own time, a seq point's head (the highest ts among the folded events the viewer's timeline shows), or now when it folds none.
+             */
+            at: string;
+            /** @description How many items of the scope the viewer could read at this point. */
+            items: number;
+        };
+        /** @description One item of a scope diff. */
+        DiffEntry: {
+            /** Format: uuid */
+            item_id: string;
+            /** @enum {string} */
+            change: "added" | "removed" | "changed";
+            /** @description The version at `from` as the viewer is shown it; null when the item was not readable there or the version is withheld. */
+            before: components["schemas"]["MemoryItem"] | null;
+            /** @description The version at `to` as the viewer is shown it; null when the item is not readable there or the version is withheld. */
+            after: components["schemas"]["MemoryItem"] | null;
+            /** @description The sides whose version the viewer is not shown now: the timeline would not show it (it is retired, past its ttl, outside its validity window or out of the scope now). */
+            withheld: ("before" | "after")[];
+            /** @description Added: why the item was not readable at `from`; removed: why not at `to` (absent from the log, erased, moved out of the scope, or the read filter's check); null for a changed item. */
+            cause: ("absent" | "erased" | "moved" | "not-active" | "expired" | "outside-validity") | null;
+            /** @description A changed item's fields that differ between the two versions shown; empty when either is withheld. */
+            fields: ("content" | "status" | "valid_from" | "valid_to" | "ttl" | "confidence" | "class" | "owner" | "grants" | "lineage" | "provenance" | "version")[];
+        };
+        DiffCounts: {
+            added: number;
+            removed: number;
+            changed: number;
+            unchanged: number;
+        };
+        /** @description The diff of one scope between two points of the log (card E8.10): the items the viewer could read at one point and not the other, and how those it could read at both changed, each version shown only as the timeline would show it now. Answered only for a viewer who may read the scope as a member; appends no event. */
+        ScopeDiff: {
+            /** @description False when the plane refuses to answer; every other field is then empty. */
+            answered: boolean;
+            /** @description The scope asked about, as given. */
+            scope: string;
+            /** @description Why the plane answered as it did, or refused. */
+            reason: string;
+            from: components["schemas"]["DiffSide"] | null;
+            to: components["schemas"]["DiffSide"] | null;
+            counts: components["schemas"]["DiffCounts"];
+            /** @description Added, then removed, then changed items, each in item id order. */
+            entries: components["schemas"]["DiffEntry"][];
+        };
+        DiffRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description The scope to diff, one the actor may read as a member. */
+            scope: string;
+            /** @description The earlier point; a day before the server's clock when omitted. */
+            from?: components["schemas"]["DiffPoint"];
+            /** @description The later point; the server's clock when omitted. */
+            to?: components["schemas"]["DiffPoint"];
+        };
         EventsRequest: {
             actor: components["schemas"]["Actor"];
             /** @description Only events with a seq above this one. */
@@ -1415,6 +1571,118 @@ export interface components {
             finding_id: string;
             /** @enum {string} */
             action: "retire" | "edit-scope" | "add-provenance";
+            item: components["schemas"]["MemoryItem"] | null;
+            event: components["schemas"]["MemoryEvent"];
+            retention: components["schemas"]["MemoryEvent"][];
+        };
+        SourcesRequest: {
+            actor: components["schemas"]["Actor"];
+        };
+        /** @description One source the actor is shown items of (card E9.3). */
+        SourceSummary: {
+            /** @description The provenance ref: a document's path or any ref a write cited. */
+            ref: string;
+            /** @description The provenance kinds of the items shown that cite it, sorted. */
+            kinds: string[];
+            /** @description The hashes those items record for it, distinct and sorted: its revisions. */
+            hashes: string[];
+            /** @description How many items the actor is shown now cite it. */
+            items: number;
+        };
+        SourcesResponse: {
+            sources: components["schemas"]["SourceSummary"][];
+        };
+        LineageRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description The source's ref, as POST /knowledge/sources lists it. */
+            ref: string;
+        };
+        /** @description One version of an item, from an event the actor may see that carries it. */
+        LineageVersion: {
+            event_id: string;
+            seq: number;
+            /** Format: date-time */
+            ts: string;
+            op: string;
+            actor: string;
+            version: number;
+            /** @enum {string} */
+            status: "candidate" | "active" | "retired";
+            /** @description The provenance ref this version cites: the source's, or another before a change of provenance. */
+            ref: string;
+            /** @description The hash this version's provenance records for its ref. */
+            hash: string;
+            /** Format: date-time */
+            valid_from: string;
+            valid_to: string | null;
+        };
+        /** @description One of the actor's own reads that returned the item; no one else's read is shown. */
+        LineageRead: {
+            event_id: string;
+            seq: number;
+            /** Format: date-time */
+            ts: string;
+            /** @description The item's place in the read's answer, from 1. */
+            rank: number;
+            /** @description Whether the read named the item by id (card E8.14). */
+            by_id: boolean;
+        };
+        /** @description An item derived from the source, as the actor is shown it (card E9.3). */
+        LineageItem: {
+            item: components["schemas"]["MemoryItem"];
+            versions: components["schemas"]["LineageVersion"][];
+            /** @description The ids it supersedes, as the item's disclosed lineage names them. */
+            supersedes: string[];
+            /** @description The items the actor is shown whose lineage names it. */
+            superseded_by: string[];
+            reads: components["schemas"]["LineageRead"][];
+        };
+        /** @description A source's lineage (card E9.3): the items whose provenance cites it that the read filter returns to the actor now, each with its versions on events it may see, its supersession links between ids it is shown, and its own reads of it. An unknown ref and one only items out of its sight cite answer alike. */
+        LineageResponse: {
+            ref: string;
+            hashes: string[];
+            items: components["schemas"]["LineageItem"][];
+        };
+        ConflictsRequest: {
+            actor: components["schemas"]["Actor"];
+        };
+        ConflictSide: {
+            item_id: string;
+            /** @description The item as the actor is shown it now; null when the read filter would not return it. */
+            item: components["schemas"]["MemoryItem"] | null;
+        };
+        /** @description An open contradiction finding between two items, as the actor may see it (card E9.3). */
+        OpenConflict: {
+            finding: components["schemas"]["OpenFinding"];
+            /** @description The item the lint flagged, the later of the two. */
+            flagged: components["schemas"]["ConflictSide"];
+            /** @description The earlier item the finding's evidence names. */
+            other: components["schemas"]["ConflictSide"];
+            /** @description Card L6's proposal for the flagged item over the other when the actor is shown both: a close, or a review with its reason; null otherwise. */
+            supersede: components["schemas"]["SupersessionProposal"] | null;
+        };
+        ConflictsResponse: {
+            conflicts: components["schemas"]["OpenConflict"][];
+            /** @description The policy the workspace decides with: <id> v<version>. */
+            policy: string;
+        };
+        /** @description Supersede the earlier side by the flagged one (card L6): the earlier item's next version, its valid_to set to the flagged item's valid_from, written through the write gate. */
+        ConflictResolution: {
+            /** @constant */
+            kind: "supersede";
+        };
+        ResolveConflictRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description An open conflict's finding id, as POST /knowledge/conflicts lists it. */
+            finding_id: string;
+            resolution: components["schemas"]["ConflictResolution"];
+        };
+        ResolveConflictResponse: {
+            finding_id: string;
+            /** @enum {string} */
+            resolution: "supersede";
+            /** @description The close the resolve wrote, as it was proposed when it was decided; null when nothing was written: a stale refusal (engram/finding/stale) or the write gate's deny. */
+            proposal: components["schemas"]["SupersessionProposal"] | null;
             item: components["schemas"]["MemoryItem"] | null;
             event: components["schemas"]["MemoryEvent"];
             retention: components["schemas"]["MemoryEvent"][];
@@ -3535,6 +3803,93 @@ export interface operations {
             };
         };
     };
+    scopeDiff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiffRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeDiff"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     export: {
         parameters: {
             query?: never;
@@ -4046,6 +4401,363 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ResolveFindingResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    sources: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SourcesRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourcesResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    lineage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["LineageRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["LineageResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    conflicts: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConflictsRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConflictsResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    resolveConflict: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveConflictRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResolveConflictResponse"];
                 };
             };
             /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
