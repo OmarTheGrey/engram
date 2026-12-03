@@ -84,6 +84,8 @@ async function history() {
   await write(item(2, { content: "the freeze starts Monday", version: 2 }), T2);
   await write(item(3, { content: "the old runbook", version: 2, status: "retired" }), T2);
   await write(item(9, { content: "a new note" }), T2);
+  // In another scope the viewer reads: never in team:platform's diff (review finding E8.10-3).
+  await write(item(10, { scope: "person:omar", content: "omar's own note" }), T2);
   return { ...env, beforeA };
 }
 
@@ -143,6 +145,10 @@ describe("scopeDiff over a known history (card E8.10)", () => {
     expect(text).not.toContain("valid only between the points");
     expect(text).not.toContain("a team the viewer is not in");
     expect(text).not.toContain(id(7));
+    // In the viewer's own person scope, which it reads: not this scope's (finding E8.10-3).
+    expect(ids).not.toContain(id(10));
+    expect(text).not.toContain("omar's own note");
+    expect(d.to?.items).toBe(5);
     // Inside its window, the same item is added and then removed.
     const mid = diff(env, omar, { from: { at: A }, to: { at: "2026-10-17T00:00:00Z" } });
     expect(mid.entries.filter((e) => e.item_id === id(6)).map((e) => e.change)).toEqual(["added"]);
@@ -267,6 +273,20 @@ describe("scopeDiff over a known history (card E8.10)", () => {
     expect(() => diff(env, omar, { scope: "nowhere" })).toThrow(InvalidCallError);
   });
 
+  test("a from that lies after to is refused, by seq, by time and by the two resolved (finding E8.10-4)", async () => {
+    const env = await history();
+    expect(() => diff(env, omar, { from: { seq: 3 }, to: { seq: 1 } })).toThrow(/lies after/);
+    expect(() => diff(env, omar, { from: { at: B }, to: { at: A } })).toThrow(/lies after/);
+    // A time after the last event before A, against that event's seq.
+    expect(() => diff(env, omar, { from: { at: B }, to: { seq: env.beforeA } })).toThrow(
+      /lies after/,
+    );
+    expect(() => diff(env, omar, { from: { seq: env.beforeA }, to: { at: T1 } })).not.toThrow();
+    // The same points in order are answered; from seq -1 to any point too.
+    expect(diff(env, omar, { from: { at: A }, to: { at: B } }).answered).toBe(true);
+    expect(diff(env, omar, { from: { seq: -1 }, to: { at: T1 } }).answered).toBe(true);
+  });
+
   test("the diff appends no event", async () => {
     const env = await history();
     const before = lastSeq(env.db);
@@ -341,5 +361,82 @@ describe("changedFields", () => {
       "valid_to",
       "confidence",
     ]);
+  });
+});
+
+describe("a side's position and clock come only from events the viewer sees (finding E8.10-1)", () => {
+  const dana: Actor = {
+    id: "person:dana",
+    level: "person",
+    memberships: ["person:dana", "team:core"],
+    source: "user",
+  };
+  const eveW: Actor = { ...eve, memberships: ["person:eve"] };
+  const EVE_AT = "2026-10-21T13:37:42Z";
+
+  /** Dana writes in team:core at seq 0 and seq 2; eve, between them, in her own scope. */
+  async function interleaved() {
+    const env = fresh();
+    for (const [as, it, at] of [
+      [dana, item(1, { scope: "team:core", owner: dana.id }), "2026-10-20T09:00:00Z"],
+      [eveW, item(2, { scope: "person:eve", owner: eveW.id }), EVE_AT],
+      [dana, item(3, { scope: "team:core", owner: dana.id }), "2026-10-22T09:00:00Z"],
+    ] as const) {
+      const { event } = await env.plane.write(as, it, at);
+      expect(event.decision, event.reason).toBe("allow");
+    }
+    return env;
+  }
+  const core = (env: Awaited<ReturnType<typeof interleaved>>, q: object) =>
+    scopeDiff(env.db, env.policy, dana, { scope: "team:core", ...q }, NOW);
+
+  test("a seq naming another scope's event reports the viewer's last event before it, and its time", async () => {
+    const env = await interleaved();
+    const d = core(env, { from: { seq: 1 }, to: { seq: 2 } });
+    expect(d.from).toMatchObject({ point: { seq: 1 }, seq: 0, at: "2026-10-20T09:00:00Z" });
+    expect(d.to).toMatchObject({ seq: 2, at: "2026-10-22T09:00:00Z" });
+    expect(JSON.stringify(d)).not.toContain(EVE_AT);
+  });
+
+  test("stepping a time point across another scope's event changes nothing but the time asked", async () => {
+    const env = await interleaved();
+    const answers = new Set<string>();
+    for (const second of ["40", "41", "42", "43", "44"]) {
+      const at = `2026-10-21T13:37:${second}Z`;
+      const d = core(env, { from: { at }, to: { at: "2026-10-23T00:00:00Z" } });
+      expect(d.from?.seq).toBe(0);
+      answers.add(JSON.stringify(d).replaceAll(at, "<asked>"));
+    }
+    expect(answers.size).toBe(1);
+  });
+
+  test("every reported seq and time is a timeline event's, the point's own, or now", async () => {
+    const env = await interleaved();
+    const items = new Map(currentItems(env.db).map((i) => [i.id, i]));
+    const timeline = visibleEvents(dana, allEvents(env.db), {
+      policy: env.policy,
+      at: NOW,
+      current: (i) => items.get(i),
+    });
+    const seqs = new Set([-1, ...timeline.map((e) => e.seq)]);
+    const times = new Set([NOW, ...timeline.map((e) => e.ts)]);
+    const points = [{ seq: -1 }, { seq: 0 }, { seq: 1 }, { seq: 2 }, { at: EVE_AT }, { at: T1 }];
+    for (const from of points)
+      for (const to of points) {
+        let d: ReturnType<typeof scopeDiff>;
+        try {
+          d = core(env, { from, to });
+        } catch {
+          continue;
+        }
+        for (const [side, point] of [
+          [d.from, from],
+          [d.to, to],
+        ] as const) {
+          expect(seqs.has(side?.seq ?? -2)).toBe(true);
+          const own = "at" in point ? point.at : null;
+          expect(side?.at === own || times.has(side?.at ?? "")).toBe(true);
+        }
+      }
   });
 });

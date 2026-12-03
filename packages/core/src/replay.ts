@@ -5,7 +5,7 @@
 import { parseEvent } from "./crypto/sealed.ts";
 import type { Db } from "./db/db.ts";
 import { applyEvent, erases } from "./events.ts";
-import type { MemoryItem } from "./schema.ts";
+import type { MemoryEvent, MemoryItem } from "./schema.ts";
 import { compareTimestamps } from "./time.ts";
 
 /** Items as they stood after event `seq`, ordered by id like currentItems; empty before seq 0. */
@@ -39,13 +39,13 @@ export type LogPoint = { seq: number } | { at: string };
 
 /** The item set at one point, as itemsAt folds it, with what a diff needs beside it. */
 export interface Snapshot {
-  /** The last seq folded; -1 when no event was. */
+  /** The last seq folded among the events that count (see snapshotsAt); -1 when none was. */
   seq: number;
-  /** The highest event ts folded (the prefix's head); null when no event was. */
+  /** The highest ts among the folded events that count (the prefix's head); null when none was. */
   head: string | null;
   /** Every projected item by id, as itemsAt gives them. */
   items: ReadonlyMap<string, MemoryItem>;
-  /** The ids an erasure removed from the projection at or before `seq`. */
+  /** The ids an erasure removed from the projection in the prefix. */
   erased: ReadonlySet<string>;
 }
 
@@ -54,8 +54,20 @@ export interface Snapshot {
  * log (card E8.10): the same fold as itemsAt, so a seq point's items equal
  * itemsAt at that seq. A seq past the last event, or a time past the head,
  * folds the whole log.
+ *
+ * `counts` names the events a point's position and clock are read from
+ * (every event by default). The fold applies every event, but only one that
+ * counts moves a snapshot's `seq` and `head` or cuts a time point, so a
+ * caller that passes the events a viewer may see (card E8.10's review,
+ * finding E8.10-1) learns nothing of the others' times or places: a time
+ * point is taken before the first counted event whose running head passes
+ * it, and a seq point after the last event at or before its seq.
  */
-export function snapshotsAt(db: Db, points: readonly LogPoint[]): Snapshot[] {
+export function snapshotsAt(
+  db: Db,
+  points: readonly LogPoint[],
+  counts: (event: MemoryEvent) => boolean = () => true,
+): Snapshot[] {
   const state = new Map<string, MemoryItem>();
   const erased = new Set<string>();
   const out: (Snapshot | undefined)[] = points.map(() => undefined);
@@ -64,22 +76,32 @@ export function snapshotsAt(db: Db, points: readonly LogPoint[]): Snapshot[] {
   const take = () => ({ seq, head, items: new Map(state), erased: new Set(erased) });
   const pending = () => out.some((s) => s === undefined);
   // Each point is taken before the first event that would carry the log past it.
-  const takeBefore = (nextSeq: number, nextHead: string) => {
+  const takeBefore = (nextSeq: number, nextHead: string | null) => {
     for (const [i, point] of points.entries()) {
       if (out[i] !== undefined) continue;
-      const past = "seq" in point ? nextSeq > point.seq : compareTimestamps(nextHead, point.at) > 0;
+      const past =
+        "seq" in point
+          ? nextSeq > point.seq
+          : nextHead !== null && compareTimestamps(nextHead, point.at) > 0;
       if (past) out[i] = take();
     }
   };
   const rows = db.prepare("SELECT seq, body FROM events ORDER BY seq").all();
   for (const row of rows) {
     const event = parseEvent(db, row.body);
-    const nextHead: string =
-      head === null || compareTimestamps(event.ts, head) > 0 ? event.ts : head;
+    const counted = counts(event);
+    // An event that does not count moves no clock and cuts no time point.
+    const nextHead: string | null = !counted
+      ? null
+      : head === null || compareTimestamps(event.ts, head) > 0
+        ? event.ts
+        : head;
     takeBefore(Number(row.seq), nextHead);
     if (!pending()) break;
-    seq = Number(row.seq);
-    head = nextHead;
+    if (counted) {
+      seq = Number(row.seq);
+      head = nextHead;
+    }
     if (!event.item_id) continue;
     if (erases(event)) {
       state.delete(event.item_id);

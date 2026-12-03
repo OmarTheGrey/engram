@@ -5,14 +5,20 @@
 // screen (packages/ui/src/ScopeDiff.tsx, with packages/view/src/diff.ts)
 // only shows it.
 //
-// The two points. Each is an event seq or a time (replay.ts, LogPoint): a
-// seq is the log after that event, judged at the prefix's head (the highest
-// ts it holds, the log's clock at that seq); a time is the log's longest
-// prefix whose events all carry a ts at or before it, judged at that time.
-// Omitted, `from` is a day before now and `to` is now, where now is the
-// read's access time (read.ts, accessTime: the server's clock, never before
-// the log's head). A point after now, or a seq past the last event, is
-// refused before anything is read: the diff tells history, never a future.
+// The two points. Each is an event seq or a time (replay.ts, LogPoint).
+// Every position and clock a side reports is read from the events the viewer
+// may see (eventVisibleTo; review finding E8.10-1), never from another
+// scope's: a seq is the log after that event, reported as the last event at
+// or before it the viewer sees and judged at the highest ts among those (the
+// prefix's head as the viewer's timeline has it); a time is the log up to the
+// first event the viewer sees whose running head passes it, judged at that
+// time. The fold applies every event, but only the scope's events change its
+// items, and they are all the viewer's to see. Omitted, `from` is a day
+// before now and `to` is now, where now is the read's access time (read.ts,
+// accessTime: the server's clock, never before the log's head). A point after
+// now, a seq past the last event, or a `from` that lies after `to` (review
+// finding E8.10-4) is refused: the diff tells history, from the earlier point
+// to the later.
 //
 // Who may ask (the card's decision, docs/log/2026-12-03-e8-10-decision-*).
 // Only a viewer who may read the scope as a member (readableScope: a member
@@ -47,8 +53,11 @@
 // packages/core/test/property/diff.test.ts). A changed item lists the fields
 // that differ only when both its versions are shown.
 //
-// The diff decides nothing and changes nothing: it appends no event, as the
-// timeline (POST /events), who-can-read and explain-absent do not.
+// The diff changes nothing, and decides only what the timeline's rule
+// already decides (whether the viewer reads the scope as a member, and which
+// versions the read filter would show it now), which records no event either:
+// it appends no event, as the timeline (POST /events), who-can-read and
+// explain-absent do not (review finding E8.10-9).
 //
 // Cost: one pass over the log for both points (replay.ts, snapshotsAt),
 // linear in its events, then one read filter per item of the scope per side.
@@ -61,7 +70,7 @@ import { evaluateRead, readableScope } from "./policy/evaluate.ts";
 import { type Snapshot, snapshotsAt } from "./replay.ts";
 import { Id, MemoryItem, type Policy, Scope, Timestamp } from "./schema.ts";
 import { addSeconds, compareTimestamps } from "./time.ts";
-import { disclosedItem, type EventView, itemVisibleTo } from "./visible.ts";
+import { disclosedItem, type EventView, eventVisibleTo, itemVisibleTo } from "./visible.ts";
 
 /** A day, the default distance of `from` before now. */
 export const DIFF_DEFAULT_SECONDS = 86_400;
@@ -325,6 +334,12 @@ export function diffSides(
   };
 }
 
+const pointText = (p: DiffPoint) => ("seq" in p ? `seq ${p.seq}` : p.at);
+
+/** The words of a reversed diff's refusal. */
+const reversed = (from: DiffPoint, to: DiffPoint) =>
+  `scopeDiff: from (${pointText(from)}) lies after to (${pointText(to)}); a diff runs from the earlier point to the later`;
+
 /** The time a side is judged at: a time point's own; a seq point's head, or now before any event. */
 function judgedAt(point: DiffPoint, snapshot: Snapshot, now: string): string {
   if ("at" in point) return point.at;
@@ -366,6 +381,12 @@ export function scopeDiff(
     if ("at" in point && compareTimestamps(point.at, at) > 0)
       throw new InvalidCallError(`scopeDiff: ${point.at} is after now (${at})`);
   }
+  // A diff runs from the earlier point to the later (review finding E8.10-4).
+  if (
+    ("seq" in from && "seq" in to && from.seq > to.seq) ||
+    ("at" in from && "at" in to && compareTimestamps(from.at, to.at) > 0)
+  )
+    throw new InvalidCallError(reversed(from, to));
   if (!readableScope(policy, actor, scope))
     return {
       answered: false,
@@ -376,9 +397,18 @@ export function scopeDiff(
       counts: NO_COUNTS,
       entries: [],
     };
-  const [a, b] = snapshotsAt(db, [from, to]) as [Snapshot, Snapshot];
+  // Each side's position and clock come from the events the viewer may see
+  // (review finding E8.10-1): those of the scope, the only ones that change
+  // its items, and the viewer's own; never another scope's.
+  const [a, b] = snapshotsAt(db, [from, to], (e) => eventVisibleTo(actor, e, policy)) as [
+    Snapshot,
+    Snapshot,
+  ];
   const sideA: DiffSideState = { point: from, snapshot: a, at: judgedAt(from, a, at) };
   const sideB: DiffSideState = { point: to, snapshot: b, at: judgedAt(to, b, at) };
+  // A seq and a time, resolved: the first may not lie after the second.
+  if (a.seq > b.seq || (a.seq !== -1 && compareTimestamps(sideA.at, sideB.at) > 0))
+    throw new InvalidCallError(reversed(from, to));
   const items = new Map(currentItems(db).map((i) => [i.id, i]));
   const view: EventView = { policy, at, current: (id) => items.get(id) };
   const { counts, entries, readable } = diffSides(actor, scope, sideA, sideB, view);
