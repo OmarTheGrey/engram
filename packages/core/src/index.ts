@@ -19,6 +19,7 @@ export {
   rewritePlaceholders,
 } from "./db/postgres.ts";
 export { openSqlite } from "./db/sqlite.ts";
+export * from "./diff.ts";
 export * from "./discover.ts";
 export * from "./distill/drift.ts";
 export * from "./distill/episode.ts";
@@ -48,6 +49,7 @@ export * from "./no-bypass.ts";
 export { type ExportResult, exportReason, isExportEvent } from "./plane/export.ts";
 export * from "./plane/findings.ts";
 export * from "./plane/knowledge.ts";
+export * from "./plane/procedures.ts";
 export {
   matchesQuery,
   queryTerms,

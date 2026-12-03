@@ -46,6 +46,18 @@ const ERRORS: Record<number, string> = {
   503: "the workspace has no store",
 };
 
+/**
+ * What a status means on one route: the shared text, and for a route that
+ * lists 403 among its own errors (only POST /procedures/admit, card E9.6)
+ * the refusal of a replay from a self-asserted actor beside it.
+ */
+function describeError(r: (typeof ROUTES)[number], status: number): string {
+  const shared = ERRORS[status] ?? "";
+  return status === 403 && r.errors.includes(403)
+    ? `${shared}; or, on this route, a replay presented by a self-asserted actor under --insecure-loopback (unverified_actor, ADR 0046 decision 7)`
+    : shared;
+}
+
 export function openApiDocument(): Record<string, unknown> {
   const registry = z.registry<{ id: string }>();
   for (const [id, schema] of Object.entries(COMPONENTS)) registry.add(schema, { id });
@@ -91,7 +103,9 @@ export function openApiDocument(): Record<string, unknown> {
           content: { "application/json": { schema: REF(nameOf(r.response, r)) } },
         },
         ...Object.fromEntries(
-          statuses.sort((a, b) => a - b).map((s) => [String(s), errorResponse(ERRORS[s] ?? "")]),
+          statuses
+            .sort((a, b) => a - b)
+            .map((s) => [String(s), errorResponse(describeError(r, s))]),
         ),
       },
     };

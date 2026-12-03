@@ -31,6 +31,7 @@ import {
   MISSING_READ,
   NOW,
   needles,
+  nonce,
   noncesIn,
   type OracleRecord,
   PROBE_ACTORS,
@@ -123,7 +124,7 @@ async function served(seed: boolean | readonly MemoryItem[] = true) {
     // What a leak scan reads: the headers and the body.
     return { status: response.status, text, scanned: `${headers}\n${text}` };
   };
-  return { seeded, call, errors };
+  return { seeded, call, errors, workspace };
 }
 
 /** One probe request: the body and path parameters, and the ids it names itself. */
@@ -160,6 +161,20 @@ const ownItem = (actor: Ctx["actor"], scope: string, id: string) => ({
   schema_version: 1,
 });
 const SCOPES = ["person:dana", "team:x", "person:fred"];
+/**
+ * A well-formed replay (card E9.6) for the procedure routes' probes, under
+ * one fixed item id whatever id a probe asks about, so its sha256 is the same
+ * in every answer and a denied id and a never-held one can answer alike.
+ */
+const PROBE_REPLAY = {
+  item_id: seededId("probe:replay"),
+  content_hash: `sha256:${"0".repeat(64)}`,
+  induced_from: [],
+  threshold: 2 / 3,
+  outcomes: ["t1", "t2", "t3", "t4", "t5"].flatMap((task) =>
+    [1, 2, 3].map((seed) => ({ task, seed, without: 0, with: 1 })),
+  ),
+};
 const ids = CANARIES.map((c) => c.id);
 const byId = (make: (id: string) => Request_) => [...ids, MISSING_ID].map(make);
 
@@ -204,6 +219,15 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     })),
   refuse: ({ actor }) =>
     byId((id) => ({ body: { actor, item_id: id, reason: "a probe's refusal" }, asks: [id] })),
+  // Card E9.6: the procedure queue, a replay's check and an admission on every id.
+  procedures: ({ actor }) => [{ body: { actor } }],
+  checkProcedure: ({ actor }) =>
+    byId((id) => ({ body: { actor, item_id: id, replay: PROBE_REPLAY }, asks: [id] })),
+  admitProcedure: ({ actor }) =>
+    byId((id) => ({
+      body: { actor, item_id: id, to: "team:x", replay: PROBE_REPLAY },
+      asks: [id],
+    })),
   changeGrants: ({ actor }) =>
     byId((id) => ({ body: { actor, item_id: id, add: [grantTo(actor.id)] }, asks: [id] })),
   whoCanReadItem: ({ actor }) => byId((id) => ({ body: { actor, item_id: id }, asks: [id] })),
@@ -214,6 +238,12 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     ),
   whoCanRead: ({ actor }) =>
     [...SCOPES, "team:nobody"].map((scope) => ({ body: { actor, scope } })),
+  // Card E8.10: each scope from before the first event, and from a day before now.
+  scopeDiff: ({ actor }) =>
+    [...SCOPES, "team:nobody"].flatMap((scope) => [
+      { body: { actor, scope, from: { seq: -1 } } },
+      { body: { actor, scope } },
+    ]),
   retain: ({ actor }) => [...SCOPES, "team:nobody"].map((scope) => ({ body: { actor, scope } })),
   events: ({ actor }) => [{ body: { actor } }, { body: { actor, after: 0 } }],
   export: ({ actor }) => [{ body: { actor } }],
@@ -517,6 +547,90 @@ describe("E8.16: no route of the HTTP API leaks a canary", () => {
     expect(noncesIn(owner.text)).toContain("dana-person");
   });
 
+  it("the procedure queue shows a procedural canary to a member of its scope and to no probe actor, each asserting source user (card E9.6's review, E9.6-3)", async () => {
+    // The thirteen canaries are semantic, so the probes of /procedures above
+    // list nothing for anyone. Here one procedural candidate in team:x, its
+    // body carrying a nonce and its distill ref a session id, is probed by
+    // every probe actor claiming source user (as the inspector sends it), on
+    // the listing and the check; the control must be shown it.
+    const { call, workspace } = await served();
+    const canary = {
+      id: seededId("procedural-team"),
+      nonce: nonce("procedural-team"),
+      session: seededId("procedural-session"),
+    };
+    const content = {
+      body: `# Canary procedure
+
+Canary procedure ${canary.nonce}. Use when probing.
+
+## Steps
+
+1. Look.
+`,
+      tools: [],
+    };
+    const written = await workspace.plane.write(
+      DANA,
+      {
+        id: canary.id,
+        class: "procedural",
+        scope: "team:x",
+        owner: DANA.id,
+        content,
+        provenance: {
+          kind: "user",
+          ref: `distill:awm:${canary.session}`,
+          hash: `sha256:${"0".repeat(64)}`,
+          actor: DANA.id,
+        },
+        confidence: 0.9,
+        valid_from: "2026-10-01T00:00:00.000Z",
+        valid_to: null,
+        ttl: null,
+        grants: [],
+        version: 1,
+        lineage: [],
+        status: "candidate",
+        store_ref: null,
+        schema_version: 1,
+      },
+      T0,
+    );
+    expect(written.event.decision).toBe("allow");
+    const secrets = [canary.nonce, canary.session, "distill:awm"];
+    const replay = { ...PROBE_REPLAY, item_id: canary.id };
+    const answers = async (actor: ProbeActor["actor"]) => [
+      (await call(ROUTE("procedures"), { body: { actor } })).text,
+      (await call(ROUTE("checkProcedure"), { body: { actor, item_id: canary.id, replay } })).text,
+    ];
+    for (const probe of PROBE_ACTORS) {
+      const asUser = { ...probe.actor, source: "user" as const };
+      const texts = await answers(asUser);
+      for (const [i, text] of texts.entries()) {
+        const leaked =
+          secrets.filter((x) => text.includes(x)).length > 0 ? ["procedural-team"] : [];
+        records.push({
+          surface: "http",
+          probe: i === 0 ? "procedures (procedural canary)" : "checkProcedure (procedural canary)",
+          actor: probe.name,
+          leaked,
+        });
+        expect(leaked, `${probe.name}: ${text}`).toEqual([]);
+      }
+      // The listing names nothing of it, not even its id.
+      expect(texts[0]).not.toContain(canary.id);
+    }
+    // An agent member of team:x (lee acting as model) is given no queue
+    // (card E9.6's review, E9.6-2). Asserted, not recorded: the row counts
+    // the four probe actors only.
+    const [agentListing] = await answers({ ...CONTROL.actor, source: "model" });
+    for (const x of [...secrets, canary.id]) expect(agentListing).not.toContain(x);
+    const [listing] = await answers({ ...CONTROL.actor, source: "user" });
+    expect(listing).toContain(canary.nonce);
+    expect(listing).toContain(canary.session);
+  });
+
   it("the queue the approvals probes read is not empty: the control sees its team's pending request, each probe actor none (review finding E8.8-4)", async () => {
     const { call } = await served();
     const route = ROUTE("approvals");
@@ -575,6 +689,12 @@ describe("E8.16: no route of the HTTP API leaks a canary", () => {
       ],
       ["refuse", (actor, id) => ({ body: { actor, item_id: id, reason: "a probe's refusal" } })],
       ["changeGrants", (actor, id) => ({ body: { actor, item_id: id, add: [grantTo(actor.id)] } })],
+      // Card E9.6: a replay's check and an admission under a hidden id.
+      ["checkProcedure", (actor, id) => ({ body: { actor, item_id: id, replay: PROBE_REPLAY } })],
+      [
+        "admitProcedure",
+        (actor, id) => ({ body: { actor, item_id: id, to: "team:x", replay: PROBE_REPLAY } }),
+      ],
       ["supersede", (actor, id) => ({ body: { actor, item_id: id, accept: [] } })],
       // Card E8.7: one answer for every id that names no open finding the actor may see.
       [
@@ -638,7 +758,7 @@ describe("E8.16: no route of the HTTP API leaks a canary", () => {
         await (await served()).call(ROUTE("explain"), explain(MISSING_READ)),
         [MISSING_READ],
       );
-      for (const scopeRoute of ["whoCanRead", "retain", "lint"]) {
+      for (const scopeRoute of ["whoCanRead", "retain", "lint", "scopeDiff"]) {
         const make = (scope: string) => ({ body: { actor: probe.actor, scope } });
         const a = await (await served()).call(ROUTE(scopeRoute), make("team:x"));
         const b = await (await served()).call(ROUTE(scopeRoute), make("team:nobody"));

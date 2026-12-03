@@ -14,8 +14,10 @@ import {
   type Actor,
   acceptedClosures,
   accessTime,
+  admitProcedure,
   BUNDLE_FORMAT,
   BUNDLE_VERSION,
+  checkProcedure,
   currentItems,
   eventById,
   itemById,
@@ -25,10 +27,13 @@ import {
   type MemoryItem,
   planSupersession,
   policyDiff,
+  procedureQueue,
+  REPLAY_THRESHOLD,
   readerCounts,
   resolveConflict,
   resolveFinding,
   runCaseSuite,
+  scopeDiff,
   servedImport,
   sourceLineage,
   syncBeforeRead,
@@ -57,6 +62,28 @@ export interface RouteContext<Req> {
    * GET /viewer reads it (card E8.8): the inspector acts as its key's actor.
    */
   credentialActor?: Actor;
+  /**
+   * The request's actor is self-asserted: a served app under
+   * --insecure-loopback (ADR 0042's waiver). False on a server with
+   * credentials, where the actor is the credential's, and in process, where
+   * the caller is the operator's own process. A route that carries a replay
+   * refuses a self-asserted actor (ADR 0046, decision 7, as card E9.6 amends it).
+   */
+  selfAsserted?: boolean;
+}
+
+/**
+ * A replay presented by an actor nobody verified (ADR 0046, decision 7): the
+ * plane trusts a replay's presenter to be user-sourced, which a self-asserted
+ * actor only claims. app.ts answers it 403 `unverified_actor`.
+ */
+export class UnverifiedActorError extends Error {
+  constructor(what: string) {
+    super(
+      `${what} carries a replay, which the plane admits only from a verified user-sourced actor (ADR 0046, decision 7): this server takes actors as they assert themselves (--insecure-loopback); serve with --keys or --issuer, or present it in process`,
+    );
+    this.name = "UnverifiedActorError";
+  }
 }
 
 export interface Route<Req = unknown> {
@@ -287,6 +314,69 @@ export const ROUTES: readonly Route[] = [
         ...(body.reviewed_version === undefined ? {} : { reviewedVersion: body.reviewed_version }),
       }),
   }),
+  route<z.infer<typeof C.ProceduresRequest>>({
+    id: "procedures",
+    method: "post",
+    path: "/procedures",
+    summary:
+      "The procedure queue at the server's clock as the actor may see it (card E9.6, core's procedureQueue): for a user-sourced actor, every procedural item in a scope the read matrix lets it read as a member (any other actor gets none), in the order it was first written, with its admission and drift events (each with the counts and replay sha256 its reason records), its induction, the safety scan's verdict, the drift settings and its latest approval request. Decides nothing; appends no event.",
+    request: C.ProceduresRequest,
+    response: C.ProceduresResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) => {
+      const { replay_k, replay_n } = workspace.policy.promotion.procedural;
+      return {
+        procedures: await procedureQueue(workspace.deps, body.actor, now()),
+        rule: { replay_k, replay_n, threshold: REPLAY_THRESHOLD },
+        policy: policyLabel(workspace),
+      };
+    },
+  }),
+  route<z.infer<typeof C.CheckProcedureRequest>>({
+    id: "checkProcedure",
+    method: "post",
+    path: "/procedures/check",
+    summary:
+      "What a presented replay says of one procedural item now (card E9.6, core's checkProcedure): the validation record the plane counts from its outcomes, each held-out task's means, the visible events that judged the same replay, and the promotion gate's decision for the actor, with nothing stored and no event. A malformed replay is 400; an item the actor cannot access answers as an unknown id.",
+    request: C.CheckProcedureRequest,
+    response: C.ProcedureCheck,
+    errors: [400],
+    handler: async ({ workspace, body, now }) =>
+      checkProcedure(workspace.deps, body.actor, body.item_id, body.replay, now(), {
+        ...(body.review === undefined ? {} : { review: body.review }),
+        ...(body.release === undefined ? {} : { release: body.release }),
+      }),
+  }),
+  route<z.infer<typeof C.AdmitProcedureRequest>>({
+    id: "admitProcedure",
+    method: "post",
+    path: "/procedures/admit",
+    summary:
+      "Admit a procedural candidate (card E9.6, core's admitProcedure): Plane.promote into its own scope with the presented replay (any other scope, for an item the actor can reach, is 400), as a reviewer when `review` is set, pinned to the version reviewed when given; 200 with the decision. The promotion gate decides (ADR 0046): it checks the replay's form, binding and split and counts k of n itself, but cannot verify its rewards. Refused with 403 unverified_actor under --insecure-loopback, where the actor is self-asserted (ADR 0046, decision 7).",
+    request: C.AdmitProcedureRequest,
+    response: C.GateResponse,
+    errors: [400, 403, 503],
+    handler: ({ workspace, body, now, selfAsserted }) => {
+      if (selfAsserted === true) throw new UnverifiedActorError("POST /procedures/admit");
+      // Core admits in place only: another scope is 400 (E9.6-1).
+      return admitProcedure(
+        workspace.deps,
+        workspace.plane,
+        body.actor,
+        body.item_id,
+        body.to,
+        now(),
+        {
+          replay: body.replay,
+          review: body.review === true,
+          ...(body.reviewed_version === undefined
+            ? {}
+            : { reviewedVersion: body.reviewed_version }),
+          ...(body.release === undefined ? {} : { release: body.release }),
+        },
+      );
+    },
+  }),
   route<z.infer<typeof C.GrantRequest>>({
     id: "changeGrants",
     method: "post",
@@ -343,13 +433,15 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/events",
     summary:
-      "The events the actor may see: those naming a member scope the read matrix lets its level read, and those it made that name no scope; each item shown only if the read filter would return it (visibleEvents).",
+      "The events the actor may see: those naming a member scope the read matrix lets its level read, those it made that name no scope, and a write moving an item out of such a scope, shown as a move out without its target, item or reason when the actor may not read where it went (card E8.10); each item shown only if the read filter would return it (visibleEvents).",
     request: C.EventsRequest,
     response: C.EventsResponse,
     errors: [400],
     handler: async ({ workspace, body, now }) => {
       const after = body.after ?? -1;
-      const events = workspace.plane.events().filter((e) => e.seq > after);
+      // The whole log, so a move out of a scope is found from the item's
+      // earlier version (visible.ts, moveSources); the page is cut after.
+      const events = workspace.plane.events();
       const items = new Map(currentItems(workspace.deps.db).map((i) => [i.id, i]));
       const view = {
         policy: workspace.policy,
@@ -357,8 +449,30 @@ export const ROUTES: readonly Route[] = [
         at: accessTime(workspace.deps.db, now()),
         current: (id: string) => items.get(id),
       };
-      return { events: visibleEvents(body.actor, events, view) };
+      return { events: visibleEvents(body.actor, events, view).filter((e) => e.seq > after) };
     },
+  }),
+  route<z.infer<typeof C.DiffRequest>>({
+    id: "scopeDiff",
+    method: "post",
+    path: "/diff",
+    summary:
+      "The diff of one scope between two points of the log, each an event seq or a time (card E8.10, core's scopeDiff): the items the actor could read at one point and not the other, and how those it could read at both changed, each version shown only as the timeline would show it now. Omitted, `from` is a day before the server's clock and `to` is the clock. Answered only for an actor who may read the scope as a member; anyone else gets one refusal whatever the scope holds. A point after the clock or past the last event is 400. Appends no event.",
+    request: C.DiffRequest,
+    response: C.ScopeDiff,
+    errors: [400],
+    handler: async ({ workspace, body, now }) =>
+      scopeDiff(
+        workspace.deps.db,
+        workspace.policy,
+        body.actor,
+        {
+          scope: body.scope,
+          ...(body.from === undefined ? {} : { from: body.from }),
+          ...(body.to === undefined ? {} : { to: body.to }),
+        },
+        now(),
+      ),
   }),
   route<z.infer<typeof C.ExportRequest>>({
     id: "export",

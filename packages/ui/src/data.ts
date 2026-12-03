@@ -18,6 +18,7 @@ import {
 import type {
   Actor,
   ApprovalsResponse,
+  DiffPoint,
   EngramClient,
   ExplainResponse,
   FindingAction,
@@ -26,9 +27,14 @@ import type {
   Grant,
   GrantResponse,
   MemoryEvent,
+  ProcedureCheck,
+  ProcedureEntry,
+  ProceduresResponse,
   QueuedRequest,
   ReadResponse,
+  Replay,
   ResolveFindingResponse,
+  ScopeDiff,
   WhoCanReadAnswer,
 } from "./api/index.ts";
 
@@ -237,6 +243,94 @@ export async function resolveFinding(
 ): Promise<ResolveFindingResponse> {
   const { data, error, response } = await client.POST("/api/v1/findings/resolve", {
     body: { actor: { ...viewer, source: "user" }, finding_id: findingId, action },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+// The Procedures screens (card E9.6): the procedure queue core's
+// procedureQueue gives the viewer (POST /procedures), a replay's check
+// (POST /procedures/check, nothing stored) and its admission
+// (POST /procedures/admit, Plane.promote with the replay). The viewer acts
+// with source `user`: the person at the screen who brings the replay. The
+// plane decides; a deny is a response, not an error. A server under
+// --insecure-loopback refuses an admission with 403 (ADR 0046, decision 7),
+// which the page shows as the server's message.
+
+/** The procedure queue as the viewer may see it. */
+export async function fetchProcedures(
+  client: EngramClient,
+  viewer: Actor,
+): Promise<ProceduresResponse> {
+  const { data, error, response } = await client.POST("/api/v1/procedures", {
+    body: { actor: { ...viewer, source: "user" } },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/** What `replay` says of the procedure now: its counts and the gate's decision; no event. */
+export async function checkReplay(
+  client: EngramClient,
+  viewer: Actor,
+  entry: Pick<ProcedureEntry, "item" | "review">,
+  replay: Replay,
+): Promise<ProcedureCheck> {
+  const { data, error, response } = await client.POST("/api/v1/procedures/check", {
+    body: {
+      actor: { ...viewer, source: "user" },
+      item_id: entry.item.id,
+      replay,
+      review: entry.review,
+    },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/** Admits the procedure with `replay`, in its own scope, of the version shown; the gate decides. */
+export async function admitProcedure(
+  client: EngramClient,
+  viewer: Actor,
+  entry: Pick<ProcedureEntry, "item" | "review">,
+  replay: Replay,
+  release?: string,
+): Promise<GateResponse> {
+  const { data, error, response } = await client.POST("/api/v1/procedures/admit", {
+    body: {
+      actor: { ...viewer, source: "user" },
+      item_id: entry.item.id,
+      to: entry.item.scope,
+      replay,
+      review: entry.review,
+      reviewed_version: entry.item.version,
+      ...(release === undefined || release.trim() === "" ? {} : { release }),
+    },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+// The diff between two snapshots of a scope (card E8.10): core's scopeDiff
+// through POST /diff, as the viewer. A point left out is the server's default
+// (a day before its clock for `from`, its clock for `to`). A refusal is a
+// response, not an error; the diff appends no event.
+
+/** The diff of `scope` between two points, as the viewer may be shown it. */
+export async function fetchDiff(
+  client: EngramClient,
+  viewer: Actor,
+  scope: string,
+  from?: DiffPoint,
+  to?: DiffPoint,
+): Promise<ScopeDiff> {
+  const { data, error, response } = await client.POST("/api/v1/diff", {
+    body: {
+      actor: viewer,
+      scope,
+      ...(from === undefined ? {} : { from }),
+      ...(to === undefined ? {} : { to }),
+    },
   });
   if (data === undefined) fail(response, error);
   return data;

@@ -187,6 +187,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/procedures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The procedure queue at the server's clock as the actor may see it (card E9.6, core's procedureQueue): for a user-sourced actor, every procedural item in a scope the read matrix lets it read as a member (any other actor gets none), in the order it was first written, with its admission and drift events (each with the counts and replay sha256 its reason records), its induction, the safety scan's verdict, the drift settings and its latest approval request. Decides nothing; appends no event. */
+        post: operations["procedures"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/procedures/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What a presented replay says of one procedural item now (card E9.6, core's checkProcedure): the validation record the plane counts from its outcomes, each held-out task's means, the visible events that judged the same replay, and the promotion gate's decision for the actor, with nothing stored and no event. A malformed replay is 400; an item the actor cannot access answers as an unknown id. */
+        post: operations["checkProcedure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/procedures/admit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admit a procedural candidate (card E9.6, core's admitProcedure): Plane.promote into its own scope with the presented replay (any other scope, for an item the actor can reach, is 400), as a reviewer when `review` is set, pinned to the version reviewed when given; 200 with the decision. The promotion gate decides (ADR 0046): it checks the replay's form, binding and split and counts k of n itself, but cannot verify its rewards. Refused with 403 unverified_actor under --insecure-loopback, where the actor is self-asserted (ADR 0046, decision 7). */
+        post: operations["admitProcedure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/grants": {
         parameters: {
             query?: never;
@@ -264,8 +315,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The events the actor may see: those naming a member scope the read matrix lets its level read, and those it made that name no scope; each item shown only if the read filter would return it (visibleEvents). */
+        /** The events the actor may see: those naming a member scope the read matrix lets its level read, those it made that name no scope, and a write moving an item out of such a scope, shown as a move out without its target, item or reason when the actor may not read where it went (card E8.10); each item shown only if the read filter would return it (visibleEvents). */
         post: operations["events"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The diff of one scope between two points of the log, each an event seq or a time (card E8.10, core's scopeDiff): the items the actor could read at one point and not the other, and how those it could read at both changed, each version shown only as the timeline would show it now. Omitted, `from` is a day before the server's clock and `to` is the clock. Answered only for an actor who may read the scope as a member; anyone else gets one refusal whatever the scope holds. A point after the clock or past the last event is 400. Appends no event. */
+        post: operations["scopeDiff"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1011,6 +1079,190 @@ export interface components {
             /** @description The item version the approver reviewed: a decision on any other version is refused (engram/approval/stale), so it never lands on content changed since it was reviewed. */
             reviewed_version?: number;
         };
+        ReplayOutcome: {
+            task: string;
+            seed: number;
+            /** @description The task's own check without the procedure, 0 to 1. */
+            without: number;
+            /** @description The task's own check with the procedure, 0 to 1. */
+            with: number;
+        };
+        /** @description A replay of one procedural candidate on held-out tasks (card D3, ADR 0046): the outcomes the plane derives the validation record from. Evidence the presenter gives, which the plane cannot verify: it checks its form, its binding to the item and its split, and counts k of n itself. */
+        Replay: {
+            item_id: string;
+            /** @description The strict content hash the replay installed. */
+            content_hash: string;
+            induced_from: string[];
+            threshold: number;
+            outcomes: components["schemas"]["ReplayOutcome"][];
+        };
+        RecordInReason: {
+            k: number | null;
+            n: number | null;
+            baseline: number | null;
+            replay_sha256: string | null;
+        };
+        /** @description One admission or drift event on a procedure, as the actor is shown it. */
+        Presentation: {
+            event_id: string;
+            /** Format: date-time */
+            ts: string;
+            actor: string;
+            op: string;
+            /** @enum {string} */
+            decision: "allow" | "deny" | "ask";
+            policy_id: string;
+            reason: string;
+            /** @enum {string} */
+            kind: "admission" | "drift";
+            /** @description The counts and replay sha256 the event's reason states; the log keeps no replay, so this is all it records of one. */
+            record: components["schemas"]["RecordInReason"] | null;
+        };
+        ScanFinding: {
+            rule: string;
+            /** @enum {string} */
+            class: "shell-injection" | "destructive" | "exfiltration" | "prompt-injection";
+            /** @enum {string} */
+            severity: "critical" | "warn";
+            field: string;
+            start: number;
+            end: number;
+        };
+        DriftSettings: {
+            environment_change: boolean;
+            period: number | null;
+            floor: number;
+            min_trials: number;
+        };
+        /** @description One procedural item of the procedure queue (card E9.6). The queue is given to a user-sourced member of the item's scope only; any other actor gets an empty queue, since the timeline withholds a candidate from it. */
+        ProcedureEntry: {
+            /** ProceduralItem */
+            item: {
+                /** Format: uuid */
+                id: string;
+                scope: string;
+                owner: string;
+                provenance: {
+                    /** @enum {string} */
+                    kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+                    ref: string;
+                    hash: string;
+                    actor: string;
+                    session_entry_id?: string;
+                    model?: string;
+                };
+                confidence: number;
+                /** Format: date-time */
+                valid_from: string;
+                valid_to: string | null;
+                ttl: number | null;
+                grants: components["schemas"]["Grant"][];
+                version: number;
+                lineage: string[];
+                /** @enum {string} */
+                status: "candidate" | "active" | "retired";
+                store_ref: {
+                    adapter: string;
+                    key: string;
+                } | null;
+                /** @constant */
+                schema_version: 1;
+                /** @constant */
+                class: "procedural";
+                content: {
+                    body: string;
+                    tools: string[];
+                };
+            };
+            name: string | null;
+            description: string | null;
+            skill_md: string | null;
+            induction: {
+                method: string;
+                sessions: {
+                    id: string;
+                    task: string | null;
+                }[];
+            } | null;
+            presentations: components["schemas"]["Presentation"][];
+            scan: {
+                /** @enum {string} */
+                mode: "off" | "report" | "hold";
+                /** @description The scan's findings, null when the policy's scan is off. Each admission event's reason carries them too (card D5), and every member of the scope sees those reasons. */
+                findings: components["schemas"]["ScanFinding"][] | null;
+                holds: boolean;
+            };
+            drift: {
+                settings: components["schemas"]["DriftSettings"] | null;
+                last: components["schemas"]["Presentation"] | null;
+            };
+            request: components["schemas"]["QueuedRequest"] | null;
+            /** @description The actor does not own the item, so its presentation is a review (ADR 0026) that the approval route for its scope decides (ADR 0053). */
+            review: boolean;
+        };
+        ProceduresRequest: {
+            actor: components["schemas"]["Actor"];
+        };
+        ProceduresResponse: {
+            procedures: components["schemas"]["ProcedureEntry"][];
+            rule: {
+                replay_k: number;
+                replay_n: number;
+                threshold: number;
+            };
+            /** @description The policy the queue is judged under: <id> v<version>. */
+            policy: string;
+        };
+        CheckProcedureRequest: {
+            actor: components["schemas"]["Actor"];
+            item_id: string;
+            replay: components["schemas"]["Replay"];
+            review?: boolean;
+            release?: string;
+        };
+        TaskScore: {
+            task: string;
+            runs: number;
+            without: number;
+            with: number;
+            passed: boolean;
+            baseline_passed: boolean;
+        };
+        /** @description What a presented replay says of one item now (card E9.6): the counts the plane derives from it and the promotion gate's decision for the actor; nothing stored, no event. */
+        ProcedureCheck: {
+            item_id: string;
+            replay_sha256: string;
+            /** @description The visible events whose reasons name this replay's sha256. */
+            judged_by: string[];
+            rule: {
+                replay_k: number;
+                replay_n: number;
+                threshold: number;
+            };
+            record: {
+                k: number;
+                n: number;
+                threshold: number;
+                baseline: number;
+                replay_sha256: string;
+            } | null;
+            tasks: components["schemas"]["TaskScore"][];
+            outcomes: components["schemas"]["ReplayOutcome"][];
+            decision: components["schemas"]["CheckResponse"];
+        };
+        AdmitProcedureRequest: {
+            actor: components["schemas"]["Actor"];
+            item_id: string;
+            /** @description The item's own scope: an admission is in place only, and any other scope for an item the actor can reach is 400 (core's admitProcedure). */
+            to: string;
+            replay: components["schemas"]["Replay"];
+            /** @description Present as a reviewer (ADR 0026): the queue's `review`, true when the actor does not own the item. */
+            review?: boolean;
+            /** @description The item version the approver reviewed: a decision on any other version is refused (engram/approval/stale), so it never lands on content changed since it was reviewed. */
+            reviewed_version?: number;
+            /** @description A reason releasing the safety scan's hold (card D5, procedures.safety_scan: hold); the event records it. */
+            release?: string;
+        };
         GrantRequest: {
             actor: components["schemas"]["Actor"];
             item_id: string;
@@ -1124,6 +1376,77 @@ export interface components {
              * @description The time validity windows are judged at, UTC ISO 8601, when the reader asks what was true at another time. The read itself happens at the server's clock: its event's ts, and the time status, ttl and grant expiry are judged at. It sweeps nothing, and the read event's reason records it.
              */
             at?: string;
+        };
+        /** @description A point in the log: after an event seq, or at a time. */
+        DiffPoint: {
+            /** @description After this event seq; -1 is before the first event. */
+            seq: number;
+        } | {
+            /**
+             * Format: date-time
+             * @description At this time, UTC ISO 8601: the log up to the first event the viewer's timeline shows whose running head (the highest ts among those events so far) passes it.
+             */
+            at: string;
+        };
+        /** @description One side of a scope diff, as resolved. */
+        DiffSide: {
+            /** @description The point as asked, or as defaulted. */
+            point: components["schemas"]["DiffPoint"];
+            /** @description The last event the side folds that the viewer's timeline shows; -1 when none. Events of scopes the viewer may not read are folded but never reported. */
+            seq: number;
+            /**
+             * Format: date-time
+             * @description The time the side is judged at (status, ttl, validity): a time point's own time, a seq point's head (the highest ts among the folded events the viewer's timeline shows), or now when it folds none.
+             */
+            at: string;
+            /** @description How many items of the scope the viewer could read at this point. */
+            items: number;
+        };
+        /** @description One item of a scope diff. */
+        DiffEntry: {
+            /** Format: uuid */
+            item_id: string;
+            /** @enum {string} */
+            change: "added" | "removed" | "changed";
+            /** @description The version at `from` as the viewer is shown it; null when the item was not readable there or the version is withheld. */
+            before: components["schemas"]["MemoryItem"] | null;
+            /** @description The version at `to` as the viewer is shown it; null when the item is not readable there or the version is withheld. */
+            after: components["schemas"]["MemoryItem"] | null;
+            /** @description The sides whose version the viewer is not shown now: the timeline would not show it (it is retired, past its ttl, outside its validity window or out of the scope now). */
+            withheld: ("before" | "after")[];
+            /** @description Added: why the item was not readable at `from`; removed: why not at `to` (absent from the log, erased, moved out of the scope, or the read filter's check); null for a changed item. */
+            cause: ("absent" | "erased" | "moved" | "not-active" | "expired" | "outside-validity") | null;
+            /** @description A changed item's fields that differ between the two versions shown; empty when either is withheld. */
+            fields: ("content" | "status" | "valid_from" | "valid_to" | "ttl" | "confidence" | "class" | "owner" | "grants" | "lineage" | "provenance" | "version")[];
+        };
+        DiffCounts: {
+            added: number;
+            removed: number;
+            changed: number;
+            unchanged: number;
+        };
+        /** @description The diff of one scope between two points of the log (card E8.10): the items the viewer could read at one point and not the other, and how those it could read at both changed, each version shown only as the timeline would show it now. Answered only for a viewer who may read the scope as a member; appends no event. */
+        ScopeDiff: {
+            /** @description False when the plane refuses to answer; every other field is then empty. */
+            answered: boolean;
+            /** @description The scope asked about, as given. */
+            scope: string;
+            /** @description Why the plane answered as it did, or refused. */
+            reason: string;
+            from: components["schemas"]["DiffSide"] | null;
+            to: components["schemas"]["DiffSide"] | null;
+            counts: components["schemas"]["DiffCounts"];
+            /** @description Added, then removed, then changed items, each in item id order. */
+            entries: components["schemas"]["DiffEntry"][];
+        };
+        DiffRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description The scope to diff, one the actor may read as a member. */
+            scope: string;
+            /** @description The earlier point; a day before the server's clock when omitted. */
+            from?: components["schemas"]["DiffPoint"];
+            /** @description The later point; the server's clock when omitted. */
+            to?: components["schemas"]["DiffPoint"];
         };
         EventsRequest: {
             actor: components["schemas"]["Actor"];
@@ -1755,7 +2078,7 @@ export interface components {
         ErrorResponse: {
             error: {
                 /** @enum {string} */
-                code: "bad_request" | "invalid_call" | "not_found" | "unsupported_media_type" | "payload_too_large" | "forbidden_host" | "forbidden_origin" | "unauthorized" | "forbidden_actor" | "not_implemented" | "no_store" | "internal";
+                code: "bad_request" | "invalid_call" | "not_found" | "unsupported_media_type" | "payload_too_large" | "forbidden_host" | "forbidden_origin" | "unauthorized" | "forbidden_actor" | "unverified_actor" | "not_implemented" | "no_store" | "internal";
                 message: string;
                 card?: string;
             };
@@ -2766,6 +3089,276 @@ export interface operations {
             };
         };
     };
+    procedures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProceduresRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProceduresResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    checkProcedure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckProcedureRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcedureCheck"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admitProcedure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdmitProcedureRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GateResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor); or, on this route, a replay presented by a self-asserted actor under --insecure-loopback (unverified_actor, ADR 0046 decision 7) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     changeGrants: {
         parameters: {
             query?: never;
@@ -3143,6 +3736,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventsResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    scopeDiff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiffRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeDiff"];
                 };
             };
             /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
