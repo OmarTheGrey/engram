@@ -61,6 +61,7 @@ Every ADR, 0001 to 0033, is accepted by the lead, and the lead is its decider. A
 | 0053 | The approval queue is a projection over the log; a decided or expired request closes its item's version | accepted under the lead's delegation, 2026-11-29 (card E2.19) |
 | 0054 | A systems thesis with pilot-size proofs of concept; the full benchmark programme is not run | accepted, 2026-11-29: the lead's five answers, carried out under the delegation (`docs/tasks/poc-plan.md`) |
 | 0055 | Open lint findings are a projection over the log; each resolve is a governed write that never raises provenance | accepted under the lead's instruction of 2026-12-03 (card E8.7) |
+| 0056 | The durable runner: one Pi Durable task per session, the results file is the record of truth, and every session not yet paid passes the width window and its own spend check | accepted under the lead's instruction of 2026-12-03 (card RN2) |
 
 ---
 

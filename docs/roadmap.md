@@ -100,7 +100,7 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 | B8 | HaluMem harness | blocked: HaluMem is unregistered, CC-BY-NC-ND-4.0 (`docs/log/2026-11-19-lead-decision-halumem-unregistered.md`) | a decision to register it |
 | X12 | failure analysis (W20) | not started; its inputs X9 to X11 are not run, so it is rescoped on the pilots before it starts | the pilots |
 | X13 | the reproduction script from a fresh clone (W22) | not started | every pilot card |
-| RN2 | the durable runner behind `ENGRAM_RUNNER=durable` | not started; no week | RN1 (merged, #7) |
+| RN2 | the durable runner behind `ENGRAM_RUNNER=durable` | done (#224): GateMem configs only | RN1 (merged, #7) |
 | B2 | MPBench pin | backlogged by the lead on 2026-10-22; MEM-INV-Bench runs in its place (ADR 0029) | an MPBench release |
 | BF1 | MPBench fallback | backlogged by the lead on 2026-10-22; MEM-INV-Bench runs in its place (ADR 0029) | none |
 | **The confirmatory design, not run in this thesis (ADR 0054; `docs/tasks/poc-plan.md`, section 5)** | | | |
