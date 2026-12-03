@@ -18,7 +18,7 @@ Steps:
 4. AGENTS.md and CLAUDE.md: the `make run` line names `ENGRAM_RUNNER=durable`.
 5. A `change` entry; a `decision` per choice in Decision; a `failure` per failure met.
 
-Files: packages/runner/src/durable/ (new), packages/runner/src/run.ts (the flag's branch only), packages/runner/scripts/run.ts (the flag), packages/runner/test/durable.test.ts (new), packages/runner/package.json, pnpm-lock.yaml, docs/deps.md, packages/runner/README.md, AGENTS.md, CLAUDE.md, docs/log/
+Files: packages/runner/src/durable/ (new), packages/runner/src/run.ts (the flag, and the session loop split into `planSessions`, `sessionRunner`, `gatememSink` and `finishConfig` so both runners share it; the default runner drops a resumed folder's checkpoints), packages/runner/src/journal.ts (`DURABLE_DIR`, removed on a fresh start or a merge), packages/runner/scripts/run.ts (the flag, its refusals, suites checked first), packages/runner/test/durable.test.ts and durable-imports.ts (new), packages/runner/package.json, pnpm-lock.yaml, docs/deps.md, packages/runner/README.md, AGENTS.md, CLAUDE.md, docs/decisions/XXXX (new), docs/decisions/consistency.md (gap F14), docs/roadmap.md, docs/tasks/backlog.md, docs/log/
 
 Depends on: RN1 (merged, #7), RV1, RV6 and X22 (merged). Blocked on the pin of step 1.
 
