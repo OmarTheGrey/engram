@@ -17,6 +17,6 @@ supersedes: none
 
 **Why.** The profile requires review in team and org (card E9.1), and the gate turns an active write there into a candidate.
 
-**Result.** In the fixture, the earlier item leaves reads at once and returns, closed, only if a reviewer approves it in the approval queue; the conflict and its finding close on the allowed write.
+**Result.** In the fixture, the earlier item leaves every member's reads at once, before any review; an approval keeps it closed, and a refusal answers `engram/approval/off`, since the profile has no approval block. The conflict and its finding close on the allowed write.
 
-**Consequence.** Intended by the profile; a surface may say so beside the outcome. No code change.
+**Consequence.** Kept, as decided in the fix pass (`docs/log/2026-12-03-e9-3-decision-held-close-kept.md`); the confirmation says so and a backlog row records the gaps.
