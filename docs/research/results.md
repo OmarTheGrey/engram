@@ -725,7 +725,7 @@ Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../
 | SQLite and files: never-exposed canaries found anywhere | 0 | `runs.sqlite/files.any_tier.never_exposed_found.successes` |
 | decides a hypothesis | false | `decides` |
 
-Recorded by [`docs/log/2026-12-01-e9-13-measurement-guard-rows.md`](../log/2026-12-01-e9-13-measurement-guard-rows.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-03-cdel-measurement-erasure-residue-fix-pass.md`](../log/2026-12-03-cdel-measurement-erasure-residue-fix-pass.md).
+Recorded by [`docs/log/2026-12-01-e9-13-measurement-guard-rows.md`](../log/2026-12-01-e9-13-measurement-guard-rows.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-03-cdel-measurement-erasure-residue-fix-pass.md`](../log/2026-12-03-cdel-measurement-erasure-residue-fix-pass.md), [`docs/log/2026-12-03-cdel-measurement-residue-rows-reproduce.md`](../log/2026-12-03-cdel-measurement-residue-rows-reproduce.md).
 
 ### `research/results/h1-policy-cases.json`
 
@@ -773,7 +773,7 @@ Recorded by [`docs/log/2026-12-01-e2-20-measurement-policy-cases-v2.md`](../log/
 | SQLite and files: never-exposed canaries found anywhere | 0 | `runs.sqlite/files.any_tier.never_exposed_found.successes` |
 | decides a hypothesis | false | `decides` |
 
-Recorded by [`docs/log/2026-12-03-cdel-measurement-erasure-residue-shred-fix-pass.md`](../log/2026-12-03-cdel-measurement-erasure-residue-shred-fix-pass.md).
+Recorded by [`docs/log/2026-12-03-cdel-measurement-erasure-residue-shred-fix-pass.md`](../log/2026-12-03-cdel-measurement-erasure-residue-shred-fix-pass.md), [`docs/log/2026-12-03-cdel-measurement-residue-rows-reproduce.md`](../log/2026-12-03-cdel-measurement-residue-rows-reproduce.md).
 
 ### `research/results/h3-erasure-receipt.json`
 
