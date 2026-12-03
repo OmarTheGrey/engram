@@ -16,6 +16,7 @@ import {
 import { LINT_RUN_ID } from "../../../src/plane/lint.ts";
 import { type Actor, createPlane } from "../../../src/plane.ts";
 import type { MemoryEvent, MemoryItem, Policy } from "../../../src/schema.ts";
+import { reply, scriptedLintModel } from "../../fakes/lint-model.ts";
 import { AT, fresh, id, item, testPolicy } from "./helpers.ts";
 
 const user = (name: string, memberships: string[]): Actor => ({
@@ -380,5 +381,108 @@ describe("E8.7-5: the branches the mutation sweep found untested", () => {
     expect(after.version).toBe(before.version + 1);
     expect(after.store_ref).not.toBeNull();
     expect(w.adapter.writes).toBe(4);
+  });
+});
+
+describe("verification of the fix pass (verify-e8-7, V-1 to V-3)", () => {
+  test("V-1: a stale deny raced by the owner's move is recorded under the finding's scope, not the destination", async () => {
+    const w = workspace();
+    await w.write(omar, 1, { content: "same text" });
+    await w.write(omar, 2, { content: "same text" });
+    const [dup] = await w.lint(ada, later(10), "team:platform");
+    const held = itemById(w.db, id(2)) as MemoryItem;
+    const move = w.plane.write(
+      omar,
+      { ...held, version: 2, scope: "person:omar" } as MemoryItem,
+      later(20),
+    );
+    const resolve = resolveFinding(w.on, ada, dup?.id as string, { kind: "retire" }, later(20));
+    expect((await move).event.decision).toBe("allow");
+    const done = await resolve;
+    expect(done.event).toMatchObject({
+      decision: "deny",
+      policy_id: FINDING_STALE_ID,
+      scope_to: "team:platform",
+    });
+    expect(JSON.stringify(done)).not.toContain("person:omar");
+  });
+
+  test("V-2: a run record names no model lint when no lint model ran", async () => {
+    const policy: Policy = {
+      ...linting(),
+      lints: { enabled: ["duplicate", "contradiction", "unsupported-claim"], thresholds: {} },
+    };
+    const w = workspace(policy);
+    const report = await w.plane.lint(ada, later(10), "team:platform", { recordRun: true });
+    expect(report.run?.reason).toBe("lint run over team:platform: duplicate");
+  });
+
+  test("V-2: add provenance is judged at the less trusted kind: a model item where the policy no longer takes model is refused", async () => {
+    const w = workspace();
+    await w.write(omarAgent, 1, { scope: "person:omar", content: "an agent's note" });
+    const [missing] = await w.lint(omar, later(10), "person:omar");
+    const strict: Policy = {
+      ...linting(),
+      write: linting().write.map((r) =>
+        r.scope === "person"
+          ? { ...r, allowed_sources: ["user" as const, "document" as const] }
+          : r,
+      ),
+    };
+    const done = await resolveFinding(
+      { ...w.deps, policy: strict },
+      omar,
+      missing?.id as string,
+      { kind: "add-provenance", ref: "doc/notes", model: "openai/gpt-6.1-terra" },
+      later(20),
+    );
+    expect(done.event).toMatchObject({ decision: "deny", policy_id: "test/write/person" });
+    expect(itemById(w.db, id(1))?.version).toBe(1);
+  });
+
+  test("V-2: a user's retire of an agent's item records it model-kind, never more trusted", async () => {
+    const w = workspace();
+    await w.write(omarAgent, 1, { scope: "person:omar", content: "an agent's note" });
+    const [missing] = await w.lint(omar, later(10), "person:omar");
+    const done = await resolveFinding(
+      w.on,
+      omar,
+      missing?.id as string,
+      { kind: "retire" },
+      later(20),
+    );
+    expect(done.event.decision).toBe("allow");
+    expect(itemById(w.db, id(1))).toMatchObject({
+      status: "retired",
+      provenance: { kind: "model", actor: "person:omar" },
+    });
+  });
+
+  test("V-3: a model lint whose reply judged nothing leaves its earlier finding open; a judged pass clears it", async () => {
+    const policy: Policy = {
+      ...linting(),
+      lints: { enabled: ["contradiction"], thresholds: {} },
+    };
+    let answer = reply("contradiction", "different days");
+    const model = scriptedLintModel(() => answer);
+    const base = workspace(policy);
+    const plane = createPlane({
+      ...base.deps,
+      lintModel: { call: model.call, model: "scripted/lint", seed: 1 },
+    });
+    await base.write(omar, 1, { content: "The release freeze starts on Friday." });
+    await base.write(omar, 2, { content: "The release freeze starts on Monday." });
+    const lint = (at: string) => plane.lint(ada, at, "team:platform", { recordRun: true });
+    const first = await lint(later(10));
+    expect(first.findings.map((f) => f.lint_id)).toEqual(["contradiction"]);
+    answer = "not json";
+    const refused = await lint(later(11));
+    expect(refused.findings).toEqual([]);
+    expect(refused.run?.reason).toBe("lint run over team:platform: none");
+    expect(listFindings(base.on, ada, later(12)).map((f) => f.id)).toEqual([first.findings[0]?.id]);
+    answer = reply("consistent");
+    const passed = await lint(later(13));
+    expect(passed.run?.reason).toBe("lint run over team:platform: contradiction");
+    expect(listFindings(base.on, ada, later(14))).toEqual([]);
   });
 });

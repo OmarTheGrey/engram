@@ -360,12 +360,20 @@ async function run(
     found.push(...ran.findings.map((f) => ({ ...f, tier: "model" as const })));
   }
   // The lints that ran: the deterministic ones always, the NLI tier and the
-  // model ones only when they ran.
+  // model ones only when they ran, and a model lint only when every unit it
+  // sent was judged (a pass or a flag): a refused, malformed or ungrounded
+  // reply judged nothing, so the record must not clear that lint's earlier
+  // findings (card E8.7, verification V-3).
+  const unjudged = new Set(
+    (judgments ?? [])
+      .filter((j) => j.outcome !== "pass" && j.outcome !== "flag")
+      .map((j) => j.lint_id as string),
+  );
   const ran = policy.lints.enabled.filter(
     (id) =>
       isDeterministicLint(id) ||
       (id === NLI_LINT_ID && nli !== undefined) ||
-      (isModelLint(id) && judgments !== undefined),
+      (isModelLint(id) && judgments !== undefined && !unjudged.has(id)),
   );
   const committed = db.transaction(() => {
     const record = recordRun

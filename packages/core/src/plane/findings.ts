@@ -439,7 +439,9 @@ export async function resolveFinding(
     if (stale !== null)
       return {
         item_id: item.id,
-        scope_to: item.scope,
+        // The finding's own scope, which the resolver may read: the item's
+        // scope now may be the destination of a move it cannot see (V-1).
+        scope_to: finding.scope ?? item.scope,
         reason: `${stale}: the resolve is refused and nothing is written; list the findings again (card E8.7)`,
         policy_id: FINDING_STALE_ID,
       };
