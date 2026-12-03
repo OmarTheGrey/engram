@@ -196,7 +196,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The procedure queue at the server's clock as the actor may see it (card E9.6, core's procedureQueue): every procedural item in a scope the read matrix lets the actor read as a member, in the order it was first written, with its admission and drift events (each with the counts and replay sha256 its reason records), its induction, the safety scan's verdict, the drift settings and its latest approval request. The procedure's text goes to a user-sourced member only. Decides nothing; appends no event. */
+        /** The procedure queue at the server's clock as the actor may see it (card E9.6, core's procedureQueue): for a user-sourced actor, every procedural item in a scope the read matrix lets it read as a member (any other actor gets none), in the order it was first written, with its admission and drift events (each with the counts and replay sha256 its reason records), its induction, the safety scan's verdict, the drift settings and its latest approval request. Decides nothing; appends no event. */
         post: operations["procedures"];
         delete?: never;
         options?: never;
@@ -230,7 +230,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Admit a procedural candidate (card E9.6): Plane.promote into its scope with the presented replay, as a reviewer when `review` is set, pinned to the version reviewed when given; 200 with the decision. The promotion gate decides (ADR 0046): it checks the replay's form, binding and split and counts k of n itself, but cannot verify its rewards. Refused with 403 unverified_actor under --insecure-loopback, where the actor is self-asserted (ADR 0046, decision 7). */
+        /** Admit a procedural candidate (card E9.6, core's admitProcedure): Plane.promote into its own scope with the presented replay (any other scope, for an item the actor can reach, is 400), as a reviewer when `review` is set, pinned to the version reviewed when given; 200 with the decision. The promotion gate decides (ADR 0046): it checks the replay's form, binding and split and counts k of n itself, but cannot verify its rewards. Refused with 403 unverified_actor under --insecure-loopback, where the actor is self-asserted (ADR 0046, decision 7). */
         post: operations["admitProcedure"];
         delete?: never;
         options?: never;
@@ -1015,8 +1015,9 @@ export interface components {
             floor: number;
             min_trials: number;
         };
-        /** @description One procedural item of the procedure queue (card E9.6). */
+        /** @description One procedural item of the procedure queue (card E9.6). The queue is given to a user-sourced member of the item's scope only; any other actor gets an empty queue, since the timeline withholds a candidate from it. */
         ProcedureEntry: {
+            /** ProceduralItem */
             item: {
                 /** Format: uuid */
                 id: string;
@@ -1052,10 +1053,8 @@ export interface components {
                 content: {
                     body: string;
                     tools: string[];
-                } | null;
+                };
             };
-            /** @description The procedure's text is given to the actor: a user-sourced member of its scope, who could present its replay. Anyone else gets no content, name, SKILL.md or scan findings. */
-            disclosed: boolean;
             name: string | null;
             description: string | null;
             skill_md: string | null;
@@ -1070,8 +1069,9 @@ export interface components {
             scan: {
                 /** @enum {string} */
                 mode: "off" | "report" | "hold";
+                /** @description The scan's findings, null when the policy's scan is off. Each admission event's reason carries them too (card D5), and every member of the scope sees those reasons. */
                 findings: components["schemas"]["ScanFinding"][] | null;
-                holds: boolean | null;
+                holds: boolean;
             };
             drift: {
                 settings: components["schemas"]["DriftSettings"] | null;
@@ -1134,7 +1134,7 @@ export interface components {
         AdmitProcedureRequest: {
             actor: components["schemas"]["Actor"];
             item_id: string;
-            /** @description The item's own scope: an admission in place. */
+            /** @description The item's own scope: an admission is in place only, and any other scope for an item the actor can reach is 400 (core's admitProcedure). */
             to: string;
             replay: components["schemas"]["Replay"];
             /** @description Present as a reviewer (ADR 0026): the queue's `review`, true when the actor does not own the item. */
@@ -1768,7 +1768,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1864,7 +1864,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -1951,7 +1951,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2040,7 +2040,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2127,7 +2127,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2216,7 +2216,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2303,7 +2303,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2390,7 +2390,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2486,7 +2486,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2573,7 +2573,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2669,7 +2669,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2765,7 +2765,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2852,7 +2852,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -2939,7 +2939,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor); or, on this route, a replay presented by a self-asserted actor under --insecure-loopback (unverified_actor, ADR 0046 decision 7) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3035,7 +3035,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3131,7 +3131,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3218,7 +3218,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3305,7 +3305,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3392,7 +3392,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3479,7 +3479,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3553,7 +3553,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3622,7 +3622,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3709,7 +3709,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3796,7 +3796,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3883,7 +3883,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -3970,7 +3970,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4066,7 +4066,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4162,7 +4162,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4236,7 +4236,7 @@ export interface operations {
                     "application/json": components["schemas"]["ErrorResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;
@@ -4283,7 +4283,7 @@ export interface operations {
                     "application/json": components["schemas"]["HealthResponse"];
                 };
             };
-            /** @description the Host or Origin is not this server's, the credential's actor is not the request's (forbidden_actor), or a replay was presented by a self-asserted actor under --insecure-loopback (unverified_actor, card E9.6) */
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
             403: {
                 headers: {
                     [name: string]: unknown;

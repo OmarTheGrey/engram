@@ -3,18 +3,15 @@
 // card D3's replays) through the generated client in process, the viewer's
 // queue is the one core's procedureQueue gives it, with the counts each
 // presentation recorded; a replay file is read and checked with no event;
-// an admission is one promote event the gate decides. And the screens' view
-// logic (@engram/view's procedures.ts): the routes, the rows, the labels.
+// an admission is one promote event the gate decides; a reviewer the route
+// names admits as a reviewer, and an approver rejects through the queue's
+// refusal. The view logic alone is tested in packages/view/test/procedures.test.ts.
 import { readFileSync } from "node:fs";
 import {
   checkText,
   driftText,
   lastRecord,
-  PROCEDURES_HASH,
-  parseProceduresRoute,
-  parseReplay,
   procedureGroups,
-  procedureHref,
   procedureState,
   recordText,
   scanText,
@@ -22,8 +19,13 @@ import {
 } from "@engram/view";
 import { describe, expect, it } from "vitest";
 import type { Actor, Replay } from "../src/api/index.ts";
-import { admitProcedure, checkReplay, fetchProcedures } from "../src/data.ts";
-import { proceduresWorkspace, replayFile } from "./workspace.ts";
+import { admitProcedure, checkReplay, fetchProcedures, refuseRequest } from "../src/data.ts";
+import {
+  passingReplay,
+  proceduresReviewWorkspace,
+  proceduresWorkspace,
+  replayFile,
+} from "./workspace.ts";
 
 const PASSING = "edit-a-file-and-check-the-edit";
 const FAILING = "inspect-a-source-file-before-changing-it";
@@ -94,41 +96,76 @@ describe("the queue through the client", () => {
   });
 });
 
-describe("the screens' view logic", () => {
-  it("reads the pages from the location hash", () => {
-    expect(parseProceduresRoute(PROCEDURES_HASH)).toEqual({ page: "queue" });
-    expect(parseProceduresRoute(procedureHref("a b"))).toEqual({
-      page: "procedure",
-      itemId: "a b",
+describe("a reviewer the route names, through the client (E9.6-4)", () => {
+  const ITEM = (n: number) => `01980000-0000-7000-8000-0000000001${String(n).padStart(2, "0")}`;
+
+  it("ada admits omar's procedure as a reviewer, with one promote event the route allows", async () => {
+    const { client, viewer, workspace } = await proceduresReviewWorkspace();
+    const entries = (await fetchProcedures(client, viewer)).procedures;
+    const entry = entries.find((e) => e.item.id === ITEM(1));
+    if (entry === undefined) throw new Error("no procedure");
+    expect(entry.review).toBe(true);
+    expect(entry.request).toMatchObject({
+      state: "pending",
+      may_decide: true,
+      approvers: ["role:lead"],
     });
-    expect(parseProceduresRoute("#/queue")).toBeNull();
-    expect(parseProceduresRoute("#/procedures/%E0")).toBeNull();
+    const before = workspace.plane.events().length;
+    const admitted = await admitProcedure(client, viewer, entry, passingReplay(entry.item));
+    expect(admitted.event).toMatchObject({
+      op: "promote",
+      decision: "allow",
+      actor: "person:ada",
+      policy_id: "fixture.procedures-review/promotion/procedural",
+    });
+    expect(admitted.event.reason).toContain("approved by person:ada");
+    expect(workspace.plane.events()).toHaveLength(before + 1);
   });
 
-  it("reads a replay file, or says why it holds none", () => {
-    expect(parseReplay("{")).toBe("the file is not JSON");
-    expect(parseReplay("[]")).toBe("the file holds no replay object");
-    expect(parseReplay("{}")).toBe("the file holds no replay: it needs item_id and outcomes");
-    expect(parseReplay(JSON.stringify(replay(PASSING)))).toEqual(replay(PASSING));
+  it("ada rejects one through its request: one retire event under engram/approval/refused", async () => {
+    const { client, viewer, workspace } = await proceduresReviewWorkspace();
+    const entry = (await fetchProcedures(client, viewer)).procedures.find(
+      (e) => e.item.id === ITEM(2),
+    );
+    if (entry?.request == null) throw new Error("no request");
+    const before = workspace.plane.events().length;
+    const refused = await refuseRequest(client, viewer, entry.request, "it hides a flaky test");
+    expect(refused.event).toMatchObject({
+      op: "retire",
+      decision: "allow",
+      policy_id: "engram/approval/refused",
+    });
+    expect(workspace.plane.events()).toHaveLength(before + 1);
+    const after = (await fetchProcedures(client, viewer)).procedures.find(
+      (e) => e.item.id === ITEM(2),
+    );
+    expect(after?.item.status).toBe("retired");
   });
 
-  it("labels a withheld scan and a scan that holds", () => {
-    expect(scanText({ mode: "off", findings: null, holds: null })).toBe(
-      "the safety scan is off under this policy",
+  it("the held one is admitted only with a release reason", async () => {
+    const { client, viewer } = await proceduresReviewWorkspace();
+    const entry = (await fetchProcedures(client, viewer)).procedures.find(
+      (e) => e.item.id === ITEM(3),
     );
-    expect(scanText({ mode: "hold", findings: null, holds: null })).toContain(
-      "its findings are shown to the procedure's reviewers",
-    );
-    const finding = {
-      rule: "fetch-pipe-shell",
-      class: "shell-injection" as const,
-      severity: "critical" as const,
-      field: "body",
-      start: 1,
-      end: 9,
-    };
-    expect(scanText({ mode: "hold", findings: [finding], holds: true })).toBe(
+    if (entry === undefined) throw new Error("no procedure");
+    expect(entry.scan.holds).toBe(true);
+    expect(scanText(entry.scan)).toBe(
       "the safety scan (hold) finds 1 critical and 0 warning; under hold it is not admitted until released with a reason",
     );
+    const held = await admitProcedure(client, viewer, entry, passingReplay(entry.item));
+    expect(held.event).toMatchObject({
+      op: "gate",
+      decision: "ask",
+      policy_id: "engram/promote/safety-scan",
+    });
+    const released = await admitProcedure(
+      client,
+      viewer,
+      entry,
+      passingReplay(entry.item),
+      "the installer is our own, pinned",
+    );
+    expect(released.event).toMatchObject({ op: "promote", decision: "allow" });
+    expect(released.event.reason).toContain("the installer is our own, pinned");
   });
 });

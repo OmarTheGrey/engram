@@ -66,12 +66,10 @@ export function recordText(p: Presentation | null, rule: ProceduresResponse["rul
 /** The safety scan's verdict as one line (card D5). */
 export function scanText(scan: ProcedureEntry["scan"]): string {
   if (scan.mode === "off") return "the safety scan is off under this policy";
-  if (scan.findings === null)
-    return `the safety scan reports (${scan.mode}); its findings are shown to the procedure's reviewers`;
+  if (scan.findings === null) return `the safety scan (${scan.mode}) has not scanned it`;
   if (scan.findings.length === 0) return `the safety scan (${scan.mode}) finds nothing`;
   const critical = scan.findings.filter((f) => f.severity === "critical").length;
-  const held =
-    scan.holds === true ? "; under hold it is not admitted until released with a reason" : "";
+  const held = scan.holds ? "; under hold it is not admitted until released with a reason" : "";
   return `the safety scan (${scan.mode}) finds ${critical} critical and ${scan.findings.length - critical} warning${held}`;
 }
 
@@ -166,4 +164,4 @@ export function checkText(check: ProcedureCheck): string {
 
 /** What the screens say of a replay's evidence, so no one reads the counts as the plane's own measurement. */
 export const REPLAY_TRUST_NOTE =
-  "The outcomes are the presenter's evidence, as the runner recorded them. The plane checks the replay's form, that it names this item and its content, and that it runs no task the procedure was induced from, and it counts k of n itself; it cannot verify the rewards (ADR 0046).";
+  "The outcomes are the presenter's evidence, as the runner recorded them. The plane checks the replay's form, that it names this item and its content, that it runs no task the procedure was induced from and exactly replay_n held-out tasks, and it counts k of n itself; it cannot verify the rewards, nor tell whether the held-out tasks are the config's seeded draw (ADR 0046, decisions 2 and 8).";

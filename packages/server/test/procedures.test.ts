@@ -3,8 +3,12 @@
 // POST /procedures lists what a member may see, with the counts each
 // presentation's reason recorded; POST /procedures/check counts a replay and
 // gives the gate's decision with no event; POST /procedures/admit presents it
-// to Plane.promote, so the gate decides and the decision is one promote
-// event. A self-asserted actor (--insecure-loopback) is refused a replay
+// to Plane.promote, in place only, so the gate decides and the decision is
+// one promote event. On the review fixture (fixtures/workspaces/
+// procedures-review/: team scope held for review, routed to role:lead, the
+// safety scan holding), a reviewer the route names admits, the owner may not
+// review their own, a stale version and a held procedure without a release
+// are refused (card E9.6's review, E9.6-1 and E9.6-4). A self-asserted actor (--insecure-loopback) is refused a replay
 // with 403 and no event (ADR 0046, decision 7); a credential's actor
 // presents it.
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
@@ -18,7 +22,9 @@ import {
   openSqlite,
   PROMOTE_NO_EVIDENCE_ID,
   parsePolicy,
+  REPLAY_THRESHOLD,
   replayDigest,
+  strictContentHash,
 } from "@engram/core";
 import { afterAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
@@ -296,5 +302,150 @@ describe("POST /procedures/admit: the gate decides, one promote event", () => {
     );
     expect(status).toBe(200);
     expect(C.GateResponse.parse(body).event).toMatchObject({ op: "promote", decision: "allow" });
+  });
+});
+
+describe("E9.6-1: an admission is in place only", () => {
+  it("another scope is 400 with no event, and nothing lands there", async () => {
+    const { post, workspace } = await served();
+    const before = workspace.plane.events().length;
+    const { status, body } = await post("/procedures/admit", {
+      actor: fixture,
+      item_id: ID(PASSING),
+      to: "team:platform",
+      replay: replayOf(PASSING),
+    });
+    expect(status).toBe(400);
+    expect(C.ErrorResponse.parse(body).error.message).toContain("admitted in place");
+    expect(workspace.plane.events()).toHaveLength(before);
+    expect(workspace.plane.events().some((e) => e.scope_to === "team:platform")).toBe(false);
+  });
+});
+
+const REVIEW = join(import.meta.dirname, "../../../fixtures/workspaces/procedures-review");
+const reviewWorkload = JSON.parse(readFileSync(join(REVIEW, "workload.json"), "utf8")) as Workload;
+const [ada, omar, bob] = ["ada", "omar", "bob"].map((n) => reviewWorkload.actors[n] as Actor) as [
+  Actor,
+  Actor,
+  Actor,
+];
+const itemOf = (n: number) => {
+  const step = reviewWorkload.steps[n - 1];
+  if (step?.op !== "write") throw new Error("no write");
+  return step.item;
+};
+/** A replay passing 5 of 5 for an item with no distill ref. */
+const passing = (item: { id: string; content: MemoryItem["content"] }) => ({
+  item_id: item.id,
+  content_hash: strictContentHash(item.content),
+  induced_from: [],
+  threshold: REPLAY_THRESHOLD,
+  outcomes: ["t1", "t2", "t3", "t4", "t5"].flatMap((task) =>
+    [1, 2, 3].map((seed) => ({ task, seed, without: 0, with: 1 })),
+  ),
+});
+
+/** The review fixture, its writes made in process, served by an app in process. */
+async function reviewServed() {
+  const db = openSqlite(":memory:");
+  migrate(db);
+  let n = 0;
+  const workspace = workspaceOf({
+    db,
+    adapter: createFakeAdapter(),
+    policy: parsePolicy(readFileSync(join(REVIEW, "policy.yaml"), "utf8"), "policy.yaml"),
+    newId: () => `01940000-0000-7000-8000-2${String(++n).padStart(11, "0")}`,
+  });
+  for (const step of reviewWorkload.steps) {
+    if (step.op !== "write") continue;
+    const item = {
+      confidence: 0.9,
+      owner: "person:omar",
+      valid_to: null,
+      ttl: null,
+      grants: [],
+      version: 1,
+      lineage: [],
+      store_ref: null,
+      schema_version: 1,
+      ...step.item,
+    } as MemoryItem;
+    const { event } = await workspace.plane.write(omar, item, step.at);
+    if (event.decision !== "allow") throw new Error(event.reason);
+  }
+  const app = createApp(workspace, { port: PORT, now: () => reviewWorkload.now });
+  const admit = async (body: Record<string, unknown>) => {
+    const r = await app.fetch(
+      new Request(`${BASE}${API_PREFIX}/procedures/admit`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+    );
+    return C.GateResponse.parse(await r.json());
+  };
+  return { workspace, admit };
+}
+
+describe("E9.6-4: a reviewer the route names, a release and a pinned version, through the route", () => {
+  const one = itemOf(1);
+  const base = { item_id: one.id, to: "team:platform", replay: passing(one) };
+
+  it("ada, whom the route names, admits omar's procedure as a reviewer", async () => {
+    const { admit } = await reviewServed();
+    const answer = await admit({ ...base, actor: ada, review: true });
+    expect(answer.event).toMatchObject({
+      op: "promote",
+      decision: "allow",
+      actor: "person:ada",
+      policy_id: "fixture.procedures-review/promotion/procedural",
+    });
+    expect(answer.event.reason).toContain("approved by person:ada");
+  });
+
+  it("without review, ada's presentation only asks, as the scope requires review", async () => {
+    const { admit } = await reviewServed();
+    const answer = await admit({ ...base, actor: ada });
+    expect(answer.event).toMatchObject({ op: "gate", decision: "ask" });
+  });
+
+  it("the owner may not review their own procedure; bob, off the route, may not approve it", async () => {
+    const { admit } = await reviewServed();
+    expect((await admit({ ...base, actor: omar, review: true })).event.policy_id).toBe(
+      "engram/promote/reviewer",
+    );
+    expect((await admit({ ...base, actor: bob, review: true })).event.policy_id).toBe(
+      "engram/approval/route",
+    );
+  });
+
+  it("a stale reviewed_version is refused under engram/approval/stale", async () => {
+    const { admit } = await reviewServed();
+    const answer = await admit({ ...base, actor: ada, review: true, reviewed_version: 2 });
+    expect(answer.event).toMatchObject({
+      op: "promote",
+      decision: "deny",
+      policy_id: "engram/approval/stale",
+    });
+  });
+
+  it("a held procedure is admitted only with a release reason, which the event records", async () => {
+    const { admit } = await reviewServed();
+    const held = itemOf(3);
+    const body = {
+      actor: ada,
+      item_id: held.id,
+      to: "team:platform",
+      replay: passing(held),
+      review: true,
+    };
+    expect((await admit(body)).event).toMatchObject({
+      op: "gate",
+      decision: "ask",
+      policy_id: "engram/promote/safety-scan",
+    });
+    const released = await admit({ ...body, release: "the installer is our own, pinned" });
+    expect(released.event).toMatchObject({ op: "promote", decision: "allow" });
+    expect(released.event.reason).toContain("the installer is our own, pinned");
   });
 });

@@ -309,18 +309,12 @@ export const DriftSettings = z.strictObject({
   min_trials: z.number(),
 });
 
-/** The procedural variant of MemoryItem, its content nullable when withheld. */
-const ProcedureItem = MemoryItem.options[0]
-  .omit({ content: true })
-  .extend({ content: MemoryItem.options[0].shape.content.nullable() });
+/** The procedural variant of MemoryItem. */
+const ProcedureItem = MemoryItem.options[0];
 
 export const ProcedureEntry = z
   .strictObject({
     item: ProcedureItem,
-    disclosed: z.boolean().meta({
-      description:
-        "The procedure's text is given to the actor: a user-sourced member of its scope, who could present its replay. Anyone else gets no content, name, SKILL.md or scan findings.",
-    }),
     name: z.string().nullable(),
     description: z.string().nullable(),
     skill_md: z.string().nullable(),
@@ -333,8 +327,11 @@ export const ProcedureEntry = z
     presentations: z.array(Presentation),
     scan: z.strictObject({
       mode: z.enum(["off", "report", "hold"]),
-      findings: z.array(ScanFinding).nullable(),
-      holds: z.boolean().nullable(),
+      findings: z.array(ScanFinding).nullable().meta({
+        description:
+          "The scan's findings, null when the policy's scan is off. Each admission event's reason carries them too (card D5), and every member of the scope sees those reasons.",
+      }),
+      holds: z.boolean(),
     }),
     drift: z.strictObject({ settings: DriftSettings.nullable(), last: Presentation.nullable() }),
     request: QueuedRequest.nullable(),
@@ -343,7 +340,10 @@ export const ProcedureEntry = z
         "The actor does not own the item, so its presentation is a review (ADR 0026) that the approval route for its scope decides (ADR 0053).",
     }),
   })
-  .meta({ description: "One procedural item of the procedure queue (card E9.6)." });
+  .meta({
+    description:
+      "One procedural item of the procedure queue (card E9.6). The queue is given to a user-sourced member of the item's scope only; any other actor gets an empty queue, since the timeline withholds a candidate from it.",
+  });
 
 export const ProceduresRequest = z.strictObject({ actor: Actor });
 
@@ -407,7 +407,10 @@ export const ProcedureCheck = z
 export const AdmitProcedureRequest = z.strictObject({
   actor: Actor,
   item_id: z.string(),
-  to: z.string().meta({ description: "The item's own scope: an admission in place." }),
+  to: z.string().meta({
+    description:
+      "The item's own scope: an admission is in place only, and any other scope for an item the actor can reach is 400 (core's admitProcedure).",
+  }),
   replay: Replay,
   review: z.boolean().optional().meta({
     description:

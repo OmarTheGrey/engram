@@ -1,10 +1,11 @@
 // The procedure queue (card E9.6): what the inspector's Procedures screens
 // show, pure over the log and the projection, appending no event, as
-// Plane.approvals is. Two functions, called by the server's routes:
+// Plane.approvals is, and the admission they make. Three functions, called by
+// the server's routes:
 //
-// - procedureQueue: every procedural item in a scope the actor may read as a
-//   member (the read matrix, readableScope, as Plane.approvals lists
-//   requests), in the order they were first written, each with what the log
+// - procedureQueue: for a user-sourced actor, every procedural item in a
+//   scope it may read as a member (the read matrix, readableScope, as
+//   Plane.approvals lists requests), in the order they were first written, each with what the log
 //   records of it: its presentations (the promote and gate events on it, and
 //   the drift events of card D4), each with the counts and replay sha256 its
 //   reason states (recordInReason); its induction (the sessions of its
@@ -18,15 +19,21 @@
 //   events whose reasons name it, and the promotion gate's decision for the
 //   actor (promotionDecision), with nothing stored and no event, as
 //   Plane.checkWrite is for a write.
+// - admitProcedure: Plane.promote with a presented replay, in place only:
+//   into the item's own scope (card E9.6's review, E9.6-1). A widening is
+//   not an admission, and no surface carries a replay for one.
 //
 // Disclosure (card E9.6's decision, the E8.8 finding "approver-blind"): the
 // read filter withholds a candidate, so no read shows a procedure before it
-// is admitted, and an approver could not see what they admit. Here a
-// procedure's text (its SKILL.md, its title and the scan's findings) is
-// given to a user-sourced member of its scope only: someone the promotion
-// gate would let present its replay (ADR 0046, decision 4, and ADR 0026's
-// membership rule). An agent, or anyone acting with another source, gets
-// the entry without the text, as the read filter would give it nothing.
+// is admitted, and an approver could not see what they admit. The queue
+// gives a procedure, its text and its metadata (provenance, distill ref,
+// sessions and tasks, confidence, validity), to a user-sourced member of its
+// scope only: someone the promotion gate would let present its replay (ADR
+// 0046, decision 4, and ADR 0026's membership rule). An agent, or anyone
+// acting with another source, gets an empty queue: the timeline withholds a
+// candidate's item from it (visible.ts, R3-4), and so does this (E9.6-2).
+// The scan's findings are given with the rest; each admission event's reason
+// already carries them to every member of the scope (scanNote, card D5).
 //
 // The log keeps no replay (ADR 0046, Consequences): the counts and sha256 a
 // reason records are all the queue can show of a past presentation. The
@@ -51,9 +58,14 @@ import {
 import { allEvents, currentItems } from "../events.ts";
 import { itemById } from "../items.ts";
 import { type ScanFinding, scanProcedure } from "../lint/procedural.ts";
-import type { PlaneDeps, PromoteOptions } from "../plane.ts";
+import type { GateResult, Plane, PlaneDeps, PromoteOptions } from "../plane.ts";
 import { readableScope } from "../policy/evaluate.ts";
-import { PROMOTE_MEMBERSHIP_ID, type RecordInReason, recordInReason } from "../policy/promotion.ts";
+import {
+  canReach,
+  PROMOTE_MEMBERSHIP_ID,
+  type RecordInReason,
+  recordInReason,
+} from "../policy/promotion.ts";
 import { Id, type MemoryEvent, type MemoryItem, type ProceduralContent } from "../schema.ts";
 import { disclosedItem, type EventView, visibleEvents } from "../visible.ts";
 import { approvals, type QueuedRequest } from "./approvals.ts";
@@ -77,31 +89,26 @@ export interface Presentation {
   record: RecordInReason | null;
 }
 
-/** A procedural item whose content (its procedure) may be withheld. */
+/** A procedural item. */
 export type ProcedureItem = Omit<Extract<MemoryItem, { class: "procedural" }>, "content"> & {
-  content: z.infer<typeof ProceduralContent> | null;
+  content: z.infer<typeof ProceduralContent>;
 };
 
 /** One procedural item in the queue, as one actor may see it. */
 export interface ProcedureEntry {
-  /**
-   * The item as visibleEvents and disclosedItem give it (grants and lineage
-   * narrowed), with its content only when `disclosed`; otherwise null.
-   */
+  /** The item as disclosedItem gives it (grants and lineage narrowed). */
   item: ProcedureItem;
-  /** Its procedure text is given to this actor: a user-sourced member of its scope. */
-  disclosed: boolean;
-  /** Its skill name and description (SKILL.md's frontmatter), when disclosed and well formed. */
+  /** Its skill name and description (SKILL.md's frontmatter), when its content is well formed. */
   name: string | null;
   description: string | null;
-  /** The procedure as a harness loads it (toSkillMd), when disclosed and well formed. */
+  /** The procedure as a harness loads it (toSkillMd), when its content is well formed. */
   skill_md: string | null;
   /** The induction its distill ref names: the method, the sessions and each session's task, null when the plane holds no index naming it. */
   induction: { method: string; sessions: { id: string; task: string | null }[] } | null;
   /** Its admission and drift events, in log order. */
   presentations: Presentation[];
-  /** The safety scan (card D5) under the policy: its mode, and when disclosed the findings and whether a hold applies. */
-  scan: { mode: "off" | "report" | "hold"; findings: ScanFinding[] | null; holds: boolean | null };
+  /** The safety scan (card D5) under the policy: its mode, its findings (null when off) and whether a hold applies. */
+  scan: { mode: "off" | "report" | "hold"; findings: ScanFinding[] | null; holds: boolean };
   /** Drift (card D4): the policy's settings (null when off) and the last drift event on the item. */
   drift: { settings: DriftSettings | null; last: Presentation | null };
   /** The latest approval request on it, of any version, as Plane.approvals gives it. */
@@ -117,7 +124,7 @@ export interface ProcedureEntry {
 /** The policy's safety scan mode, off when absent. */
 const scanMode = (deps: PlaneDeps) => deps.policy.procedures?.safety_scan ?? "off";
 
-/** Whether `actor` is given a procedure's text: a user-sourced member of its scope. */
+/** Whether `actor` is given a procedure in the queue: a user-sourced member who may read its scope. */
 export const procedureDisclosed = (deps: PlaneDeps, actor: Actor, item: MemoryItem) =>
   actor.source === "user" && readableScope(deps.policy, actor, item.scope);
 
@@ -159,7 +166,8 @@ function skillOf(item: MemoryItem) {
 /**
  * The procedure queue at `at` as `actor` may see it (see the header): every
  * procedural item, of any status, in a scope the actor may read as a member,
- * in the order it was first written. Decides nothing; appends no event.
+ * in the order it was first written, for a user-sourced actor; empty for any
+ * other. Decides nothing; appends no event.
  */
 export async function procedureQueue(
   deps: PlaneDeps,
@@ -172,7 +180,7 @@ export async function procedureQueue(
   const events = allEvents(deps.db);
   const shown = visibleEvents(actor, events, view);
   const procedures = currentItems(deps.db).filter(
-    (i) => i.class === "procedural" && readableScope(policy, actor, i.scope),
+    (i) => i.class === "procedural" && procedureDisclosed(deps, actor, i),
   );
   const firstSeq = new Map<string, number>();
   for (const e of events)
@@ -182,20 +190,15 @@ export async function procedureQueue(
   const mode = scanMode(deps);
   const drift = driftSettings(policy);
   return procedures.map((item): ProcedureEntry => {
-    const disclosed = procedureDisclosed(deps, actor, item);
     const shownItem = disclosedItem(actor, item, view);
     const ref = parseDistillRef(item.provenance.ref);
     const presentations = shown
       .filter((e) => e.item_id === item.id && (e.op === "promote" || e.op === "gate" || isDrift(e)))
       .map(presentation);
-    const findings = disclosed && mode !== "off" ? scanProcedure(item.content) : null;
+    const findings = mode !== "off" ? scanProcedure(item.content) : null;
     return {
-      item: {
-        ...(shownItem as Extract<MemoryItem, { class: "procedural" }>),
-        content: disclosed ? (item.content as z.infer<typeof ProceduralContent>) : null,
-      },
-      disclosed,
-      ...(disclosed ? skillOf(item) : { name: null, description: null, skill_md: null }),
+      item: shownItem as ProcedureItem,
+      ...skillOf(item),
       induction:
         ref === null
           ? null
@@ -210,10 +213,7 @@ export async function procedureQueue(
       scan: {
         mode,
         findings,
-        holds:
-          findings === null
-            ? null
-            : mode === "hold" && findings.some((f) => f.severity === "critical"),
+        holds: mode === "hold" && (findings ?? []).some((f) => f.severity === "critical"),
       },
       drift: {
         settings: drift,
@@ -278,13 +278,12 @@ export function checkProcedure(
     item === undefined
       ? opaque
       : promotionDecision(deps, actor, item, item.scope, at, { ...options, replay });
-  // An item the actor cannot reach is told nothing of, so no event is named either.
-  const reached = decided.policy_id !== PROMOTE_MEMBERSHIP_ID || decided.reason !== opaque.reason;
-  const judged = reached
-    ? visibleEvents(actor, allEvents(deps.db), eventView(deps, at))
-        .filter((e) => e.item_id === itemId && e.reason.includes(digest))
-        .map((e) => e.id)
-    : [];
+  // No guard on reach is needed: visibleEvents shows the actor only the
+  // events of scopes it reads as a member (and its own), so an item it
+  // cannot reach names none here (card E9.6's review, E9.6-9).
+  const judged = visibleEvents(actor, allEvents(deps.db), eventView(deps, at))
+    .filter((e) => e.item_id === itemId && e.reason.includes(digest))
+    .map((e) => e.id);
   return {
     item_id: itemId,
     replay_sha256: digest,
@@ -295,4 +294,33 @@ export function checkProcedure(
     outcomes: [...replay.outcomes],
     decision: { decision: decided.decision, policy_id: decided.policy_id, reason: decided.reason },
   };
+}
+
+/**
+ * The admission of a procedural candidate with a presented replay
+ * (POST /procedures/admit): Plane.promote into `to`, which must be the
+ * item's own scope (card E9.6's review, E9.6-1). For an item the actor can
+ * reach, any other `to` is refused with InvalidCallError before the log is
+ * touched; an unknown id, or one the actor cannot reach, goes to the plane,
+ * which refuses it as it refuses any promotion of it, so a widening and an
+ * admission of a hidden item answer alike.
+ */
+export async function admitProcedure(
+  deps: PlaneDeps,
+  plane: Pick<Plane, "promote">,
+  actor: Actor,
+  itemId: string,
+  to: string,
+  at: string,
+  options: Pick<PromoteOptions, "replay" | "review" | "reviewedVersion" | "release">,
+): Promise<GateResult> {
+  checkCall(actor, at, "admitProcedure");
+  if (options.replay === undefined)
+    throw new InvalidCallError("Plane.admitProcedure: an admission presents a replay");
+  const item = Id.safeParse(itemId).success ? itemById(deps.db, itemId) : undefined;
+  if (item !== undefined && canReach(deps.policy, actor, item, at) && to !== item.scope)
+    throw new InvalidCallError(
+      `Plane.admitProcedure: a procedure is admitted in place, into its own scope ${item.scope}, not ${to}; a widening is not an admission`,
+    );
+  return plane.promote(actor, itemId, to, at, options);
 }

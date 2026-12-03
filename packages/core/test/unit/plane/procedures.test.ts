@@ -18,7 +18,7 @@ import {
   type ReplayEvidence,
   replayDigest,
 } from "../../../src/distill/validate.ts";
-import { checkProcedure, procedureQueue } from "../../../src/plane/procedures.ts";
+import { admitProcedure, checkProcedure, procedureQueue } from "../../../src/plane/procedures.ts";
 import { type Actor, createPlane, InvalidCallError, type PlaneDeps } from "../../../src/plane.ts";
 import {
   APPROVAL_ROUTE_ID,
@@ -109,7 +109,7 @@ describe("recordInReason reads back what recordText writes", () => {
 });
 
 describe("the procedure queue", () => {
-  test("lists a member's procedures with the counts each presentation recorded, text to a user-sourced member only", async () => {
+  test("lists a user-sourced member's procedures with the counts each presentation recorded", async () => {
     const { deps, plane } = workspace();
     await plane.write(omar, skill(1, "team:platform"), AT);
     await plane.write(omar, skill(2, "team:platform"), AT);
@@ -120,9 +120,9 @@ describe("the procedure queue", () => {
     const before = plane.events().length;
 
     const queue = await procedureQueue(deps, omar, AT);
-    expect(queue.map((e) => [e.item.id, e.item.status, e.disclosed, e.review])).toEqual([
-      [id(1), "candidate", true, false],
-      [id(2), "candidate", true, false],
+    expect(queue.map((e) => [e.item.id, e.item.status, e.review])).toEqual([
+      [id(1), "candidate", false],
+      [id(2), "candidate", false],
     ]);
     const [first, second] = queue;
     expect(first?.name).toBe("look-the-order-up-first");
@@ -144,22 +144,27 @@ describe("the procedure queue", () => {
       kind: "admission",
       record: { k: 2, n: 5, baseline: 1, replay_sha256: replayDigest(failing) },
     });
-    expect(first?.scan).toEqual({ mode: "off", findings: null, holds: null });
+    expect(first?.scan).toEqual({ mode: "off", findings: null, holds: false });
     expect(first?.drift).toEqual({ settings: null, last: null });
     // A projection: nothing is appended.
     expect(plane.events()).toHaveLength(before);
 
     // A reviewer who does not own it presents as a reviewer.
     expect((await procedureQueue(deps, ada, AT)).map((e) => e.review)).toEqual([true, true]);
-    // An agent sees the entry, never the procedure's text.
-    const seen = await procedureQueue(deps, agent, AT);
-    expect(seen.map((e) => [e.disclosed, e.item.content, e.skill_md, e.name])).toEqual([
-      [false, null, null, null],
-      [false, null, null, null],
-    ]);
-    expect(JSON.stringify(seen)).not.toContain("Look the order up");
     // An outsider sees nothing.
     expect(await procedureQueue(deps, eve, AT)).toEqual([]);
+  });
+
+  test("an agent member is given nothing the timeline withholds from it: no entry, no distill ref, session or task (E9.6-2)", async () => {
+    const { deps, plane } = workspace();
+    await plane.write(omar, skill(1, "team:platform"), AT);
+    const seen = JSON.stringify(await procedureQueue(deps, agent, AT));
+    expect(seen).toBe("[]");
+    for (const secret of ["distill:", "s1", "t1", "Look the order up", id(1)])
+      expect(seen).not.toContain(secret);
+    // The timeline shows the agent the candidate's write event with no item.
+    const timeline = plane.events().filter((e) => e.item_id === id(1));
+    expect(timeline.length).toBeGreaterThan(0);
   });
 
   test("the scan's verdict and the drift settings come from the policy", async () => {
@@ -175,6 +180,40 @@ describe("the procedure queue", () => {
     await plane.write(omar, skill(1, "team:platform"), AT);
     const [entry] = await procedureQueue(deps, omar, AT);
     expect(entry?.scan).toEqual({ mode: "hold", findings: [], holds: false });
+  });
+
+  test("a drift retirement is a drift presentation and the entry's last drift event (E9.6-8)", async () => {
+    const base = testPolicy();
+    const { deps, plane } = workspace({
+      ...base,
+      lints: {
+        enabled: [],
+        thresholds: { "replay-drift.success-floor": 0.7, "replay-drift.min-trials": 10 },
+      },
+      procedures: { drift: { environment_change: "on" } },
+    });
+    await plane.write(omar, skill(1, "team:platform"), AT);
+    const admitted = await plane.promote(omar, id(1), "team:platform", AT, {
+      replay: replay(1, 5),
+    });
+    expect(admitted.decision).toBe("allow");
+    const drifted = await plane.revalidate(omar, id(1), AT, {
+      replay: replay(1, 0),
+      environment: { validated: `sha256:${"a".repeat(64)}`, current: `sha256:${"b".repeat(64)}` },
+    });
+    expect(drifted.outcome).toBe("retired");
+    const [entry] = await procedureQueue(deps, omar, AT);
+    expect(entry?.item.status).toBe("retired");
+    expect(entry?.presentations.map((p) => [p.op, p.decision, p.kind])).toEqual([
+      ["promote", "allow", "admission"],
+      ["retire", "allow", "drift"],
+    ]);
+    expect(entry?.drift.last).toMatchObject({
+      event_id: drifted.event.id,
+      op: "retire",
+      decision: "allow",
+      policy_id: "test/drift/environment-changed",
+    });
     expect(entry?.drift.settings).toMatchObject({ environment_change: true, period: null });
   });
 });
@@ -238,6 +277,39 @@ describe("the check of a presented replay", () => {
     expect(() => checkProcedure(deps, omar, "not-an-id", replay(1, 4), AT)).toThrow(
       InvalidCallError,
     );
+  });
+});
+
+describe("admitProcedure admits in place only (E9.6-1)", () => {
+  test("a widening is refused before the log is touched; an admission in place reaches the gate", async () => {
+    const { deps, plane } = workspace();
+    await plane.write(omar, skill(1, "person:omar"), AT);
+    const before = plane.events().length;
+    await expect(
+      admitProcedure(deps, plane, omar, id(1), "team:platform", AT, { replay: replay(1, 4) }),
+    ).rejects.toThrow(InvalidCallError);
+    expect(plane.events()).toHaveLength(before);
+    const admitted = await admitProcedure(deps, plane, omar, id(1), "person:omar", AT, {
+      replay: replay(1, 4),
+    });
+    expect(admitted.event).toMatchObject({
+      op: "promote",
+      decision: "allow",
+      scope_to: "person:omar",
+    });
+  });
+
+  test("an item the actor cannot reach answers as an unknown id, whatever scope it names", async () => {
+    const { deps, plane } = workspace();
+    await plane.write(omar, skill(1, "team:platform"), AT);
+    const hidden = await admitProcedure(deps, plane, eve, id(1), "person:eve", AT, {
+      replay: replay(1, 4),
+    });
+    const missing = await admitProcedure(deps, plane, eve, id(77), "person:eve", AT, {
+      replay: { ...replay(1, 4), item_id: id(77) },
+    });
+    expect(hidden.event.policy_id).toBe(PROMOTE_MEMBERSHIP_ID);
+    expect(hidden.event.reason.replace(id(1), "x")).toBe(missing.event.reason.replace(id(77), "x"));
   });
 });
 

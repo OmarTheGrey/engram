@@ -9,7 +9,15 @@
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createFakeAdapter } from "@engram/adapters";
-import { currentItems, migrate, openSqlite, parsePolicy, visibleEvents } from "@engram/core";
+import {
+  currentItems,
+  migrate,
+  openSqlite,
+  parsePolicy,
+  REPLAY_THRESHOLD,
+  strictContentHash,
+  visibleEvents,
+} from "@engram/core";
 import { createApp, workspaceOf } from "@engram/server";
 import { type Actor, createEngramClient, type ReadResponse } from "../src/api/index.ts";
 
@@ -37,6 +45,9 @@ export const APPROVALS_DIR = fileURLToPath(
 );
 export const PROCEDURES_DIR = fileURLToPath(
   new URL("../../../fixtures/workspaces/procedures/", import.meta.url),
+);
+export const PROCEDURES_REVIEW_DIR = fileURLToPath(
+  new URL("../../../fixtures/workspaces/procedures-review/", import.meta.url),
 );
 export const TWIN_PROFILE = fileURLToPath(
   new URL("../../pi-package/profiles/twin.yaml", import.meta.url),
@@ -121,6 +132,34 @@ export const proceduresWorkspace = () =>
       ),
     ),
   });
+
+/**
+ * The procedures screens' review fixture (card E9.6's review, E9.6-4): three
+ * procedures omar wrote into team:platform, held for review and routed to
+ * role:lead, the third held by the safety scan; ada reviews them.
+ */
+export const proceduresReviewWorkspace = () =>
+  fixtureWorkspace(PROCEDURES_REVIEW_DIR, `${PROCEDURES_REVIEW_DIR}policy.yaml`);
+
+/**
+ * A replay that passes 5 of 5 held-out tasks for an item induced from no
+ * recorded session, made from its content (the review fixture's items carry
+ * no distill ref, so their replays name no induction task).
+ */
+export function passingReplay(item: {
+  id: string;
+  content: Parameters<typeof strictContentHash>[0];
+}) {
+  return {
+    item_id: item.id,
+    content_hash: strictContentHash(item.content),
+    induced_from: [] as string[],
+    threshold: REPLAY_THRESHOLD,
+    outcomes: ["t1", "t2", "t3", "t4", "t5"].flatMap((task) =>
+      [1, 2, 3].map((seed) => ({ task, seed, without: 0, with: 1 })),
+    ),
+  };
+}
 
 /** A replay file of the procedures fixture, by its path under the fixture's folder. */
 export const replayFile = (path: string) => `${PROCEDURES_DIR}${path}`;

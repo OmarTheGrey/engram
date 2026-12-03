@@ -124,6 +124,7 @@ function OutcomeLine({ outcome: { itemId, answer } }: { outcome: Outcome }) {
   return (
     <p
       className={`outcome decision-${answer.decision}`}
+      role="status"
       data-testid="procedure-outcome"
       data-item={itemId}
       data-op={e.op}
@@ -180,6 +181,10 @@ function ProcedureTable({
 }) {
   return (
     <table className="procedures-table" data-testid={testId}>
+      <caption className="muted">
+        Each procedure, its state and scope, what it was induced from, the validation record the log
+        holds, the safety scan and its approval request.
+      </caption>
       <thead>
         <tr>
           <th>Procedure</th>
@@ -302,9 +307,7 @@ function ProcedurePage({
       <h3>The procedure</h3>
       {entry.skill_md === null ? (
         <p className="muted" data-testid="procedure-withheld">
-          {entry.disclosed
-            ? "Its content does not make a well-formed SKILL.md."
-            : "Its text is shown only to a user-sourced member of its scope, who could present its replay."}
+          Its content does not make a well-formed SKILL.md.
         </p>
       ) : (
         <pre className="skill" data-testid="procedure-skill">
@@ -338,6 +341,9 @@ function ProcedurePage({
         </p>
       ) : (
         <table className="presentations">
+          <caption className="muted">
+            Every admission and drift event on it, as the log records them.
+          </caption>
           <thead>
             <tr>
               <th>When</th>
@@ -446,7 +452,12 @@ function Admission({
           type="file"
           accept="application/json,.json"
           data-testid="replay-file"
-          onChange={(e) => void load(e.target.files?.[0])}
+          onChange={(e) => {
+            const file = e.target.files?.[0];
+            // Cleared, so choosing the same file again reads it again (review E9.6-11).
+            e.target.value = "";
+            void load(file);
+          }}
         />
       </label>
       {problem !== null && (
@@ -471,6 +482,9 @@ function Admission({
               : `: the log already judged it, in event${check.judged_by.length === 1 ? "" : "s"} ${check.judged_by.join(", ")}.`}
           </p>
           <table className="replay-table">
+            <caption className="muted">
+              The replay's held-out tasks, as the plane scored them.
+            </caption>
             <thead>
               <tr>
                 <th>Held-out task</th>
@@ -541,12 +555,14 @@ function Admission({
             onReject(entry, reason);
           }}
         >
-          <input
-            data-testid="procedure-reason"
-            placeholder="why you reject it"
-            value={reason}
-            onChange={(e) => setReason(e.target.value)}
-          />
+          <label>
+            Why you reject it
+            <input
+              data-testid="procedure-reason"
+              value={reason}
+              onChange={(e) => setReason(e.target.value)}
+            />
+          </label>
           <button type="submit" data-testid="procedure-reject" disabled={reason.trim() === ""}>
             Reject
           </button>
@@ -554,7 +570,9 @@ function Admission({
       ) : (
         <p className="muted" data-testid="procedure-no-reject">
           Rejecting is an approver's refusal of its request (ADR 0053), which you may not give here:
-          {request === null ? " it has no open request." : " the policy does not name you for it."}
+          {request === null
+            ? " it has no request."
+            : " its request is closed, or the policy does not let you decide it."}
         </p>
       )}
     </section>

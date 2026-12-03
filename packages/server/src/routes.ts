@@ -14,6 +14,7 @@ import {
   type Actor,
   acceptedClosures,
   accessTime,
+  admitProcedure,
   BUNDLE_FORMAT,
   BUNDLE_VERSION,
   checkProcedure,
@@ -311,7 +312,7 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/procedures",
     summary:
-      "The procedure queue at the server's clock as the actor may see it (card E9.6, core's procedureQueue): every procedural item in a scope the read matrix lets the actor read as a member, in the order it was first written, with its admission and drift events (each with the counts and replay sha256 its reason records), its induction, the safety scan's verdict, the drift settings and its latest approval request. The procedure's text goes to a user-sourced member only. Decides nothing; appends no event.",
+      "The procedure queue at the server's clock as the actor may see it (card E9.6, core's procedureQueue): for a user-sourced actor, every procedural item in a scope the read matrix lets it read as a member (any other actor gets none), in the order it was first written, with its admission and drift events (each with the counts and replay sha256 its reason records), its induction, the safety scan's verdict, the drift settings and its latest approval request. Decides nothing; appends no event.",
     request: C.ProceduresRequest,
     response: C.ProceduresResponse,
     errors: [400],
@@ -344,18 +345,29 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/procedures/admit",
     summary:
-      "Admit a procedural candidate (card E9.6): Plane.promote into its scope with the presented replay, as a reviewer when `review` is set, pinned to the version reviewed when given; 200 with the decision. The promotion gate decides (ADR 0046): it checks the replay's form, binding and split and counts k of n itself, but cannot verify its rewards. Refused with 403 unverified_actor under --insecure-loopback, where the actor is self-asserted (ADR 0046, decision 7).",
+      "Admit a procedural candidate (card E9.6, core's admitProcedure): Plane.promote into its own scope with the presented replay (any other scope, for an item the actor can reach, is 400), as a reviewer when `review` is set, pinned to the version reviewed when given; 200 with the decision. The promotion gate decides (ADR 0046): it checks the replay's form, binding and split and counts k of n itself, but cannot verify its rewards. Refused with 403 unverified_actor under --insecure-loopback, where the actor is self-asserted (ADR 0046, decision 7).",
     request: C.AdmitProcedureRequest,
     response: C.GateResponse,
     errors: [400, 403, 503],
     handler: ({ workspace, body, now, selfAsserted }) => {
       if (selfAsserted === true) throw new UnverifiedActorError("POST /procedures/admit");
-      return workspace.plane.promote(body.actor, body.item_id, body.to, now(), {
-        replay: body.replay,
-        review: body.review === true,
-        ...(body.reviewed_version === undefined ? {} : { reviewedVersion: body.reviewed_version }),
-        ...(body.release === undefined ? {} : { release: body.release }),
-      });
+      // Core admits in place only: another scope is 400 (E9.6-1).
+      return admitProcedure(
+        workspace.deps,
+        workspace.plane,
+        body.actor,
+        body.item_id,
+        body.to,
+        now(),
+        {
+          replay: body.replay,
+          review: body.review === true,
+          ...(body.reviewed_version === undefined
+            ? {}
+            : { reviewedVersion: body.reviewed_version }),
+          ...(body.release === undefined ? {} : { release: body.release }),
+        },
+      );
     },
   }),
   route<z.infer<typeof C.GrantRequest>>({
