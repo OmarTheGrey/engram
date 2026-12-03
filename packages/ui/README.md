@@ -51,5 +51,5 @@ make test-e2e                          # runs make ui itself, then the inspector
 
 ## What is next
 
-- Open roadmap cards, not started: E8.10 (a diff between two snapshots of a scope) and E9.3 (Knowledge screens). Done: E8.7 (lint findings with resolve actions, #221) and E9.6 (Procedures screens, #227).
+- Open roadmap cards, in review: E8.10 (a diff between two snapshots of a scope) and E9.3 (Knowledge screens). Done: E8.7 (lint findings with resolve actions, #221) and E9.6 (Procedures screens, #227).
 - From the second absorb plan ([`docs/tasks/absorb-plan-2.md`](../../docs/tasks/absorb-plan-2.md)), none merged yet: E8.8, rewritten to carry approvals on every surface and the inspector's queue, after the approval queue in core (E2.19); and E2.17, why an item was not returned (the first rule that excluded it).
