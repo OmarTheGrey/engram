@@ -15,7 +15,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** The unregistered proof-of-concept row `research/results/h1-leakage.json` (card E8.16) moved: the HTTP suite now probes the four Knowledge routes, `sources` and `conflicts` (listings), `lineage` (the canaries' ref, every canary id and the never-held id as a ref) and `resolveConflict` (every canary id and the never-held id). A proof of concept on a fixture workspace with no model, never a hypothesis result.
+**What.** The unregistered proof-of-concept row `research/results/h1-leakage.json` (card E8.16) moved: the HTTP suite now probes the four Knowledge routes, `sources` and `conflicts` (listings), `lineage` (the canaries' ref, every canary id and the never-held id as a ref) and `resolveConflict` (every canary id and the never-held id). A proof of concept on fixtures, never a hypothesis result.
 
 **Why.** The suite's coverage check fails a route with neither a probe nor an exemption.
 
