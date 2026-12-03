@@ -338,7 +338,7 @@ The decisive line of each ADR, read on main after #202. "holds" means the code d
 | 0046 | `REPLAY_THRESHOLD`, `REPLAY_SEEDS` (`packages/core/src/distill/validate.ts`) | holds |
 | 0047 | the by-id filter (`packages/core/src/plane/read.ts`); `listScopes`; the kit's `source: "model"` | holds in process; on a credentialed server see F2 |
 | 0048 | the NLI revision and runtime (`packages/model/src/nli.ts`) | holds |
-| 0049 | `ownCandidate`, the non-user refusal, the held-item check (`packages/core/src/policy/promotion.ts`) | holds for guard and screen holds since card E9.9b (F1); a grant added after an acceptance is not checked (card E9.9c, backlog) |
+| 0049 | `ownCandidate`, the non-user refusal, the held-item check (`packages/core/src/policy/promotion.ts`); the grant change's hold check (`evaluateGrantChange`, `packages/core/src/policy/grants.ts`) | holds for guard and screen holds since card E9.9b (F1), and for a grant added after the owner's acceptance since card E9.9c (`engram/grant/held-review`; ADR 0049's amendment of 2026-12-03, proposed) |
 | 0050 | `revalidationDue`, `judgeDrift` (`packages/core/src/distill/drift.ts`) | holds |
 | 0051 | migration 7 `data_keys`; `shredDataKeys` (`packages/core/src/crypto/keys.ts`); sealing by card E9.13 (`packages/core/src/crypto/seal.ts`) | holds |
 | 0052 | `words()` with NFKC (`packages/core/src/policy/consent.ts`) | holds; the version wording is AM2 |
@@ -351,7 +351,7 @@ Each has a `finding` entry under `docs/log/2026-12-01-adrc-finding-*.md` and a r
 
 | id | ADR | what differs | fix by |
 |---|---|---|---|
-| F1 | 0049 decision 5 | the owner accepts a screen-held `tool` or `document` item that carries a live grant, with no independent reviewer (`packages/core/src/policy/promotion.ts`: the live-grant check reads guard holds only) | closed by card E9.9b (`docs/tasks/E9.9b.md`; ADR 0049's amendment of 2026-12-02); the reverse order, a grant added after the owner's acceptance, is card E9.9c on the backlog |
+| F1 | 0049 decision 5 | the owner accepts a screen-held `tool` or `document` item that carries a live grant, with no independent reviewer (`packages/core/src/policy/promotion.ts`: the live-grant check reads guard holds only) | closed by card E9.9b (`docs/tasks/E9.9b.md`; ADR 0049's amendment of 2026-12-02); the reverse order, a grant added after the owner's acceptance, closed by card E9.9c (`docs/tasks/E9.9c.md`; ADR 0049's amendment of 2026-12-03, proposed) |
 | F2 | 0047 decision 6, 0042 decision 4 | a kit given a user-sourced key writes as `user`: the server replaces the kit's `model` with the credential's source (`packages/server/src/auth.ts`); `packages/kit/README.md` says the kit forces `model` "either way"; the kit has no check like the MCP server's `modelSourced` | card KITSRC (`docs/tasks/KITSRC.md`) |
 | F3 | 0005 decision | "Reads default to the latest valid version": the read path keeps every version whose window is open, so a superseded version whose `valid_to` was never closed is returned beside its successor (`packages/core/src/plane/read.ts` filters by window, not lineage) | answered ("Amend the wording now"): ADR 0005 amended on 2026-12-01; a supersession filter at read after the pilots, a follow-up of card L6 |
 | F4 | 0014 decision | "MCP tools that reach a store are wrapped": only the reference memory server's three delete tools are denied (`packages/core/src/no-bypass.ts`, "A partial layer, not the fix") | a follow-up of card A6 |
