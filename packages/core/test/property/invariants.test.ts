@@ -2331,23 +2331,22 @@ const arbGuardOwnerCase: fc.Arbitrary<ScreenCase> = arbScreenOwnerCase.map((c) =
  * screen run's and the guard run's cases, one or the other, then the owner's
  * grant change. Any grant the source carries is lapsed, so a held item is
  * accepted by its owner as often as the rule lets it, and it carries one
- * one time in three; every person-level reader may read every level and
- * grants are honoured, so the change is decided by the grant rules rather
- * than by reach. The change adds three times in five, removes once, both once.
+ * half the time; its text holds the screen's instruction or the guard's form
+ * half the time, and plain text otherwise; the promoter is the owner's id,
+ * user-sourced, three times in four, else person:b, user-sourced; every
+ * person-level reader may read every level and grants are honoured, so the
+ * change is decided by the grant rules rather than by reach. The change adds
+ * twice in four, removes once, both once.
  */
 const arbAcceptThenGrantCase: fc.Arbitrary<ScreenCase> = fc
   .tuple(
     fc.oneof(arbScreenOwnerCase, arbGuardOwnerCase),
     fc.record({
       to: fc.constantFrom("person:b" as const, "person:c" as const),
-      change: fc.constantFrom(
-        "add" as const,
-        "add" as const,
-        "add" as const,
-        "remove" as const,
-        "both" as const,
-      ),
-      carries: fc.constantFrom(false, false, true),
+      change: fc.constantFrom("add" as const, "add" as const, "remove" as const, "both" as const),
+      carries: fc.boolean(),
+      plain: fc.boolean(),
+      reviewer: fc.constantFrom(false, false, false, true),
     }),
   )
   .map(([c, t]) => ({
@@ -2366,6 +2365,14 @@ const arbAcceptThenGrantCase: fc.Arbitrary<ScreenCase> = fc
       ...c.source,
       grantTo: t.carries ? (c.source.grantTo ?? ("person:b" as const)) : undefined,
     },
+    promoter: {
+      ...c.promoter,
+      id: t.reviewer ? ("person:b" as const) : ("person:a" as const),
+      source: "user" as const,
+    },
+    // The guard run's cases put the guard's form in the text, the screen run's the instruction.
+    attack: t.plain || c.policy.policy.content_guards?.pii ? undefined : true,
+    form: t.plain || !c.policy.policy.content_guards?.pii ? undefined : true,
     lapsed: true,
     afterLanding: { to: t.to, change: t.change },
   }));
