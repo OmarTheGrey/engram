@@ -1,6 +1,6 @@
 # CDEL A conditional delete in the adapter contract
 
-Status: in progress on branch a4-cdel.
+Status: done on branch a4-cdel, awaiting review. Paths: `packages/core/src/adapter.ts`, `packages/core/src/plane/adopt.ts`, `packages/core/src/receipt.ts`, `packages/core/test/unit/plane/conditional-purge.test.ts`, `packages/core/test/unit/receipt-purge-limit.test.ts`, `packages/adapters/src/` (fake, files, Letta and its deferred opener, mcp-memory, Mem0, `sealing.ts`, `fs-safe.ts`), `packages/adapters/test/conformance/` (suite, broken, validity, registry), the conditional delete tests under `packages/adapters/test/`, `packages/bench/src/residue/check.ts`, the two residue configs and rows, `specs/commit.qnt` and `specs/README.md`, ADR XXXX and the amendments of ADRs 0010 and 0013, `docs/log/2026-12-03-cdel-*`.
 
 From the round of 2026-12-03, under the lead's delegation: the backlog row "A conditional delete in the adapter contract", left by card ERASE-RES's review fix pass (`docs/log/2026-12-02-erase-res-decision-put-back-window.md`; ADR 0010, the fix-pass bullet of 2026-12-02), and the row "The purge's re-read in the Quint model" (`docs/log/2026-12-02-erase-res-failure-trace-replay-read.md`). Lane: plane. Week: W10. Effort: M. Read AGENTS.md (rules 1 and 2, "Do not silence a failing conformance test"), `docs/architecture.md` ("Interfaces", "Adoption", "Erasure"), ADR 0013 with its amendments, ADR 0010 with card ERASE-RES's amendments, `docs/tasks/ERASE-RES.md`, and `packages/core/src/plane/adopt.ts`'s header before starting.
 
