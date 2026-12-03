@@ -43,7 +43,7 @@ Cards X2, X3 and X5 to X11 are the design of a confirmatory study that this thes
 
 ## Where things stand, 2026-12-03
 
-Written on Thursday 3 December, in week 9 (30 November to 6 December), by card LD3, from `git log origin/main` through #223, the card files under `docs/tasks/` and the log. The sections after this one are the plan; this section and its table are the state. The state of 2026-12-01 it replaces is in this file's history.
+Written on Thursday 3 December, in week 9 (30 November to 6 December), by card LD3, from `git log origin/main` through #224, the card files under `docs/tasks/` and the log. The sections after this one are the plan; this section and its table are the state. The state of 2026-12-01 it replaces is in this file's history.
 
 **The instruction of 2026-12-03.** The lead wrote on 2026-12-03: "Take any decisions necessary to close open items to the best of your judgement and leave nothing to me". Under it the orchestrating session closed every item the record still left to the lead, in twelve decisions (`docs/tasks/lead-decisions.md`, "Closed by the orchestrating session under the lead's instruction of 2026-12-03"; card LD3; one `decision` entry each, `docs/log/2026-12-03-ld3-decision-*.md`). They are the session's decisions under that instruction, not answers of the lead's own:
 
@@ -69,7 +69,7 @@ Written on Thursday 3 December, in week 9 (30 November to 6 December), by card L
 
 **The gates.** The project is in phase 2, "First result", between Gate B and Gate C. Gate A passed with two exceptions, declared on 2026-10-29 by the orchestrating session (`docs/log/2026-10-29-gate-a-milestone-corrected.md`) and confirmed on 2026-12-03 (`docs/log/2026-12-03-ld3-milestone-gate-a-confirmed.md`). Gate B passed with exceptions (a) and (c), declared on 2026-12-03 (`docs/log/2026-12-03-ld3-milestone-gate-b-declared.md`): B1, exception (a), and the smoke run's C5 sessions on M1, exception (c), run after the tag as the first steps of H1's pilot (pre-tag condition 4 as restated; card PC5). Gate C is at the end of week 11, 20 December 2026, on H1's pilot table.
 
-**Merged since 2026-12-01.** TMPLEAK, no session run leaves a folder in the temporary folder (#201); PC1, the pre-registration restated for the pilot programme (#202); E9.13, crypto-shredded erasure (#203); ADRC, the decision records made consistent (#205); KITSRC (#206); E9.9b (#207); DEPOSIT, the Zenodo deposit procedure and fetch script (#209); E9.14, the signed erasure receipt (#210); ERASE-RES (#212); OKP, the operator key file (#214); TUI-W, every command reachable in the terminal interface (#215); RDV, the README and the TUI video (#216); and the full `make test-repro` on main, in which all 40 results reproduced (#217). Then this round's ten cards: FLAKE (#218), E1.6c (#219), E9.9c (#220), E8.7 (#221) and E9.17, the Knowledge dogfood kit (#223), merged; CDEL, RN2, E9.6, E8.10 and E9.3 in review. Pull requests #204, #208, #211, #213 and #222 named squash commits in the MANIFEST or measurement entries after their cards.
+**Merged since 2026-12-01.** TMPLEAK, no session run leaves a folder in the temporary folder (#201); PC1, the pre-registration restated for the pilot programme (#202); E9.13, crypto-shredded erasure (#203); ADRC, the decision records made consistent (#205); KITSRC (#206); E9.9b (#207); DEPOSIT, the Zenodo deposit procedure and fetch script (#209); E9.14, the signed erasure receipt (#210); ERASE-RES (#212); OKP, the operator key file (#214); TUI-W, every command reachable in the terminal interface (#215); RDV, the README and the TUI video (#216); and the full `make test-repro` on main, in which all 40 results reproduced (#217). Then this round's ten cards: FLAKE (#218), E1.6c (#219), E9.9c (#220), E8.7 (#221), E9.17, the Knowledge dogfood kit (#223), and RN2, the durable runner (#224), merged; CDEL, E9.6, E8.10 and E9.3 in review. Pull requests #204, #208, #211, #213 and #222 named squash commits in the MANIFEST or measurement entries after their cards.
 
 **Results.** `research/results/MANIFEST.md` has 40 rows; none is a test of a hypothesis and none is a pilot yet (`docs/research/results.md`, generated). The claims ledger, `docs/research/claims.md`, gives every claim its evidence tier. The last full `make test-repro` is of 2026-12-02 (`docs/log/2026-12-02-orch-repro-milestone-all-results-reproduce.md`); card LD3 reran alone the two support rows it moved, `h1-pilot-design` (H5's condition on card H5P removed) and `h1-crosswalk` (claim C50's gap), each by one line.
 
@@ -88,7 +88,7 @@ Written on Thursday 3 December, in week 9 (30 November to 6 December), by card L
 
 ### What is left
 
-Every card not done, grouped by what it waits for. "Not started" means no pull request for the card has merged. The statuses are taken from `git log origin/main` through #223 and the card files' status lines, on 2026-12-03 (card LD3); "in review" means the card's branch is built and under review.
+Every card not done, grouped by what it waits for. "Not started" means no pull request for the card has merged. The statuses are taken from `git log origin/main` through #224 and the card files' status lines, on 2026-12-03 (card LD3); "in review" means the card's branch is built and under review.
 
 | Card | What is left | Status | Depends on, or waits for |
 |---|---|---|---|
@@ -122,7 +122,7 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 | B8 | HaluMem harness | blocked: HaluMem is unregistered, CC-BY-NC-ND-4.0 (`docs/log/2026-11-19-lead-decision-halumem-unregistered.md`) | a decision to register it |
 | X12 | failure analysis (W20) | not started; its inputs X9 to X11 are not run, so it is rescoped on the pilots before it starts | the pilots |
 | X13 | the reproduction script from a fresh clone (W22) | not started | every pilot card |
-| RN2 | the durable runner behind `ENGRAM_RUNNER=durable` | in review | RN1 (merged, #7) |
+| RN2 | the durable runner behind `ENGRAM_RUNNER=durable` | done (#224): GateMem configs only | RN1 (merged, #7) |
 | CDEL | a conditional delete in the adapter contract: adoption's purge of an erased record deletes only the bytes it refused (round of 2026-12-03) | in review | ERASE-RES (merged) |
 | FLAKE, E1.6c, E9.9c | the rebuild property under load (#218); log verify answers OK only on a checkpoint kept outside the log (#219); a grant change on an owner-accepted held item refused (#220) (round of 2026-12-03) | done | none |
 | B2 | MPBench pin | backlogged by the lead on 2026-10-22; MEM-INV-Bench runs in its place (ADR 0029) | an MPBench release |

@@ -17,6 +17,6 @@ supersedes: none
 
 **Why.** Card LD3 closed every open item under the lead's instruction of 2026-12-03, "Take any decisions necessary to close open items to the best of your judgement and leave nothing to me".
 
-**Result.** The section lists the merges through #223, this round's ten cards (five merged, five in review), the twelve decisions and the four steps only people can do: the label audits, the Zenodo login, an API key with credit, and the dogfood runs. "What is left" marks PC1, E9.13 and E8.7 done, H5P decided, B9 withdrawn and E9.5's go given.
+**Result.** The section lists the merges through #224, this round's ten cards (six merged, four in review), the twelve decisions and the four steps only people can do: the label audits, the Zenodo login, an API key with credit, and the dogfood runs. "What is left" marks PC1, E9.13 and E8.7 done, H5P decided, B9 withdrawn and E9.5's go given.
 
 **Consequence.** The next refresh follows the tag.
