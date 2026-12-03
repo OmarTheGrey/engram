@@ -440,3 +440,144 @@ describe("a side's position and clock come only from events the viewer sees (fin
       }
   });
 });
+
+describe("a write that moves an item out of the scope (verification V-1)", () => {
+  const owner: Actor = {
+    id: "person:dana",
+    level: "person",
+    memberships: ["person:dana", "team:core", "team:b"],
+    source: "user",
+  };
+  const frank: Actor = {
+    id: "person:frank",
+    level: "person",
+    memberships: ["person:frank", "team:core"],
+    source: "user",
+  };
+  const NOW_V = "2026-10-26T00:00:00Z";
+
+  /** Dana writes item 1 into team:core, then moves it to team:b, which frank does not read. */
+  async function moved(times: string[]) {
+    const env = fresh();
+    const steps = [
+      item(1, { scope: "team:core", owner: owner.id, content: "the moved note" }),
+      item(1, { scope: "team:b", owner: owner.id, content: "the moved note", version: 2 }),
+    ];
+    for (const [i, it] of steps.entries()) {
+      const { event } = await env.plane.write(owner, it, times[i] as string);
+      expect(event.decision, event.reason).toBe("allow");
+    }
+    return env;
+  }
+
+  test("the review's frank example: the default diff removes the moved item, cause moved", async () => {
+    const env = await moved(["2026-10-24T00:00:00Z", "2026-10-25T12:00:00Z"]);
+    const d = scopeDiff(env.db, env.policy, frank, { scope: "team:core" }, NOW_V);
+    expect(d.from).toMatchObject({ point: { at: "2026-10-25T00:00:00Z" }, items: 1 });
+    expect(d.to?.items).toBe(0);
+    expect(kinds(d)).toEqual([["removed", id(1), "moved", ["before"]]]);
+    // The move is frank's to see, so its seq and time are reported; never team:b.
+    expect(d.to).toMatchObject({ seq: 1, at: NOW_V });
+    expect(JSON.stringify(d)).not.toContain("team:b");
+  });
+
+  test("two sides reporting the same seq hold the same items around the move", async () => {
+    const env = fresh();
+    for (const [it, at] of [
+      [item(1, { scope: "team:core", owner: owner.id }), "2026-10-20T09:00:00Z"],
+      [item(1, { scope: "team:b", owner: owner.id, version: 2 }), "2026-10-21T13:37:42Z"],
+      [item(2, { scope: "team:core", owner: owner.id }), "2026-10-22T09:00:00Z"],
+    ] as const) {
+      const { event } = await env.plane.write(owner, it, at);
+      expect(event.decision, event.reason).toBe("allow");
+    }
+    const ask = (from: object, to: object) =>
+      scopeDiff(env.db, env.policy, frank, { scope: "team:core", from, to }, NOW_V);
+    const bySeq = ask({ seq: 0 }, { seq: 2 });
+    const byTime = ask({ at: "2026-10-20T12:00:00Z" }, { seq: 2 });
+    expect(bySeq.from?.seq).toBe(0);
+    expect(byTime.from?.seq).toBe(0);
+    expect([bySeq.from?.items, byTime.from?.items]).toEqual([1, 1]);
+    expect(kinds(byTime)).toEqual(kinds(bySeq));
+    // Between two times before the move, nothing changed.
+    expect(ask({ seq: 0 }, { at: "2026-10-20T12:00:00Z" }).counts).toEqual({
+      added: 0,
+      removed: 0,
+      changed: 0,
+      unchanged: 1,
+    });
+  });
+
+  test("frank's timeline shows the move out without its target, item or reason; dana's shows it whole", async () => {
+    const env = await moved(["2026-10-24T00:00:00Z", "2026-10-25T12:00:00Z"]);
+    const items = new Map(currentItems(env.db).map((i) => [i.id, i]));
+    const view = { policy: env.policy, at: NOW_V, current: (i: string) => items.get(i) };
+    const frankSees = visibleEvents(frank, allEvents(env.db), view);
+    expect(frankSees.map((e) => e.seq)).toEqual([0, 1]);
+    const move = frankSees[1];
+    expect(move).toMatchObject({ item_id: id(1), scope_from: "team:core", scope_to: null });
+    expect(move?.item).toBeUndefined();
+    expect(JSON.stringify(move)).not.toContain("team:b");
+    const danaSees = visibleEvents(owner, allEvents(env.db), view);
+    expect(danaSees[1]).toMatchObject({ scope_to: "team:b" });
+    // Not a member of team:core: no move is shown.
+    expect(visibleEvents(eve, allEvents(env.db), view)).toEqual([]);
+  });
+});
+
+describe("a time point is cut only by events the viewer sees (verification V-5)", () => {
+  const dana: Actor = {
+    id: "person:dana",
+    level: "person",
+    memberships: ["person:dana", "team:core"],
+    source: "user",
+  };
+  test("an invisible event with a later ts, appended before a backdated visible one, does not cut", async () => {
+    const env = fresh();
+    for (const [as, it, at] of [
+      [eve, item(1, { scope: "person:eve", owner: eve.id }), "2026-10-22T00:00:00Z"],
+      [dana, item(2, { scope: "team:core", owner: dana.id }), "2026-10-21T00:00:00Z"],
+    ] as const) {
+      const { event } = await env.plane.write(as, it, at);
+      expect(event.decision, event.reason).toBe("allow");
+    }
+    const d = scopeDiff(
+      env.db,
+      env.policy,
+      dana,
+      { scope: "team:core", from: { seq: -1 }, to: { at: "2026-10-21T12:00:00Z" } },
+      NOW,
+    );
+    expect(d.to).toMatchObject({ seq: 1, items: 1 });
+    expect(kinds(d)).toEqual([["added", id(2), "absent", []]]);
+  });
+});
+
+describe("a resolved reversal at one judged time (verification V-6)", () => {
+  const dana: Actor = {
+    id: "person:dana",
+    level: "person",
+    memberships: ["person:dana", "team:core"],
+    source: "user",
+  };
+  test("is refused by seq when both sides are judged at the same time", async () => {
+    const env = fresh();
+    for (const [it, at] of [
+      [item(1, { scope: "team:core", owner: dana.id }), "2026-10-22T00:00:00Z"],
+      [item(2, { scope: "team:core", owner: dana.id }), "2026-10-21T00:00:00Z"],
+    ] as const) {
+      const { event } = await env.plane.write(dana, it, at);
+      expect(event.decision, event.reason).toBe("allow");
+    }
+    // from: both events (head 10-22T00); to: seq 0 (head 10-22T00). Same time, from later.
+    expect(() =>
+      scopeDiff(
+        env.db,
+        env.policy,
+        dana,
+        { scope: "team:core", from: { at: "2026-10-22T00:00:00Z" }, to: { seq: 0 } },
+        NOW,
+      ),
+    ).toThrow(/lies after/);
+  });
+});

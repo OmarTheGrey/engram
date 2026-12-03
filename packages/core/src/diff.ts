@@ -7,13 +7,16 @@
 //
 // The two points. Each is an event seq or a time (replay.ts, LogPoint).
 // Every position and clock a side reports is read from the events the viewer
-// may see (eventVisibleTo; review finding E8.10-1), never from another
+// may see, as the timeline shows them (visibleInLogOrder: eventVisibleTo with
+// a write that moves an item out of a scope shown to that scope's members;
+// review finding E8.10-1, verification V-1), never from another
 // scope's: a seq is the log after that event, reported as the last event at
 // or before it the viewer sees and judged at the highest ts among those (the
 // prefix's head as the viewer's timeline has it); a time is the log up to the
 // first event the viewer sees whose running head passes it, judged at that
 // time. The fold applies every event, but only the scope's events change its
-// items, and they are all the viewer's to see. Omitted, `from` is a day
+// items (a write into it, out of it, a retire, an erasure), and the timeline
+// shows a member every one of them. Omitted, `from` is a day
 // before now and `to` is now, where now is the read's access time (read.ts,
 // accessTime: the server's clock, never before the log's head). A point after
 // now, a seq past the last event, or a `from` that lies after `to` (review
@@ -70,7 +73,7 @@ import { evaluateRead, readableScope } from "./policy/evaluate.ts";
 import { type Snapshot, snapshotsAt } from "./replay.ts";
 import { Id, MemoryItem, type Policy, Scope, Timestamp } from "./schema.ts";
 import { addSeconds, compareTimestamps } from "./time.ts";
-import { disclosedItem, type EventView, eventVisibleTo, itemVisibleTo } from "./visible.ts";
+import { disclosedItem, type EventView, itemVisibleTo, visibleInLogOrder } from "./visible.ts";
 
 /** A day, the default distance of `from` before now. */
 export const DIFF_DEFAULT_SECONDS = 86_400;
@@ -400,7 +403,8 @@ export function scopeDiff(
   // Each side's position and clock come from the events the viewer may see
   // (review finding E8.10-1): those of the scope, the only ones that change
   // its items, and the viewer's own; never another scope's.
-  const [a, b] = snapshotsAt(db, [from, to], (e) => eventVisibleTo(actor, e, policy)) as [
+  // A move out of the scope counts too (verification V-1): the timeline shows it.
+  const [a, b] = snapshotsAt(db, [from, to], visibleInLogOrder(actor, policy)) as [
     Snapshot,
     Snapshot,
   ];

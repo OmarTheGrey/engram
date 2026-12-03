@@ -344,7 +344,9 @@ export const ROUTES: readonly Route[] = [
     errors: [400],
     handler: async ({ workspace, body, now }) => {
       const after = body.after ?? -1;
-      const events = workspace.plane.events().filter((e) => e.seq > after);
+      // The whole log, so a move out of a scope is found from the item's
+      // earlier version (visible.ts, moveSources); the page is cut after.
+      const events = workspace.plane.events();
       const items = new Map(currentItems(workspace.deps.db).map((i) => [i.id, i]));
       const view = {
         policy: workspace.policy,
@@ -352,7 +354,7 @@ export const ROUTES: readonly Route[] = [
         at: accessTime(workspace.deps.db, now()),
         current: (id: string) => items.get(id),
       };
-      return { events: visibleEvents(body.actor, events, view) };
+      return { events: visibleEvents(body.actor, events, view).filter((e) => e.seq > after) };
     },
   }),
   route<z.infer<typeof C.DiffRequest>>({
