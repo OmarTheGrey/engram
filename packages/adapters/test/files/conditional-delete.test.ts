@@ -171,4 +171,73 @@ describe("card CDEL: the files adapter's conditional delete", () => {
     expect(await sealed.deleteIf?.(ref, recordDigest(now))).toBe("deleted");
     expect(await inner.read(ref)).toBeUndefined();
   });
+
+  test("a writer that recreates the file after the rename keeps it, and the answer is changed", async () => {
+    const root = await tempDir();
+    let recreate: (() => Promise<void>) | undefined;
+    const adapter = createFilesAdapter({
+      root,
+      owner: "alice",
+      afterMoveAside: () => recreate?.() ?? Promise.resolve(),
+    });
+    const ref = await adapter.write(note(1, "Alice's sister is Mira."));
+    const digest = recordDigest((await adapter.read(ref)) as MemoryItem);
+    const path = join(root, ref.key);
+    const text = await readFile(path, "utf8");
+    recreate = async () => {
+      await writeFile(
+        path,
+        text.replaceAll("Alice's sister is Mira.", "Written again by Claude Code."),
+      );
+    };
+    expect(await adapter.deleteIf(ref, digest)).toBe("changed");
+    expect((await adapter.read(ref))?.content).toBe("Written again by Claude Code.");
+    expect(await leftovers(root)).toEqual([]);
+  });
+
+  test("a tombstone judged gone is removed by recovery, never put back (CDEL-5)", async () => {
+    const root = await tempDir();
+    const first = createFilesAdapter({ root, owner: "alice" });
+    const ref = await first.write(note(1, "Judged, then the process stopped."));
+    const bytes = await readFile(join(root, ref.key));
+    await rm(join(root, ref.key));
+    await writeFile(join(root, `.${ref.key}.4242.10.engram-gone`), bytes);
+    const next = createFilesAdapter({ root, owner: "alice" });
+    await next.write(note(2, "Another item."));
+    expect(await next.read(ref)).toBeUndefined();
+    expect(await leftovers(root)).toEqual([]);
+  });
+
+  test("a long-lived instance recovers a tombstone another process left after its first call (CDEL-6)", async () => {
+    const root = await tempDir();
+    const adapter = createFilesAdapter({ root, owner: "alice" });
+    const ref = await adapter.write(note(1, "Moved aside by another process."));
+    const bytes = await readFile(join(root, ref.key));
+    await rm(join(root, ref.key));
+    await writeFile(join(root, `.${ref.key}.4243.1.engram-del`), bytes);
+    await adapter.write(note(2, "Another item."));
+    expect((await adapter.read(ref))?.content).toBe("Moved aside by another process.");
+    expect(await leftovers(root)).toEqual([]);
+  });
+
+  test("without hard links the put-back copies exclusively: never over a newer file, and back when the path is free (CDEL-7)", async () => {
+    const root = await tempDir();
+    const noLinks = {
+      link: async () => {
+        throw Object.assign(new Error("no hard links here"), { code: "EPERM" });
+      },
+    };
+    const path = join(root, "a.md");
+    const tomb = join(root, ".a.md.4242.11.engram-del");
+    await writeFile(tomb, "older");
+    await writeFile(path, "newer");
+    await restoreTombstone(tomb, path, noLinks);
+    expect(await readFile(path, "utf8")).toBe("newer");
+    const free = join(root, "b.md");
+    const tombB = join(root, ".b.md.4242.12.engram-del");
+    await writeFile(tombB, "put back");
+    await restoreTombstone(tombB, free, noLinks);
+    expect(await readFile(free, "utf8")).toBe("put back");
+    expect(await leftovers(root)).toEqual([]);
+  });
 });

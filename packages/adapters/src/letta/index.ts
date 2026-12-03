@@ -81,7 +81,9 @@ import {
   atomicWrite,
   isMissing,
   isRecord,
+  markGone,
   moveAside,
+  present,
   readTombstone,
   recoverTombstones,
   restoreTombstone,
@@ -125,6 +127,12 @@ export interface LettaAdapterOptions {
    * stage a writer that ignores the lock there (card CDEL).
    */
   beforeMoveAside?: () => Promise<void>;
+  /**
+   * Test seam, never set in production: runs inside `deleteIf` just after it
+   * moved the file aside, so a test can stage a writer that recreates the
+   * file there (review finding CDEL-2).
+   */
+  afterMoveAside?: () => Promise<void>;
 }
 
 export interface LettaAdapter extends Adapter {
@@ -368,16 +376,13 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
     staleMs: LETTA_LOCK_STALE_MS,
     seams: options.lockSeams,
   });
-  /** Whether this instance has put back tombstones a stopped conditional delete left (card CDEL). */
-  let recovered = false;
   const exclusive = <T>(fn: () => Promise<T>) =>
     serial(() =>
       lock(async () => {
-        if (!recovered) {
-          // Under the lock every conditional delete holds, so none is live.
-          await recoverTombstones(dir, (base) => FILE_RE.test(base));
-          recovered = true;
-        }
+        // What a stopped conditional delete left (card CDEL), on every locked
+        // call (review finding CDEL-6): under the lock every conditional
+        // delete holds, so none is live.
+        await recoverTombstones(dir, (base) => FILE_RE.test(base));
         return fn();
       }),
     );
@@ -718,11 +723,14 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
     // Card CDEL (ADR XXXX): under the lock, as every write and delete; the
     // item file is moved aside by an atomic rename, the bytes moved are
     // judged, and their removal is one commit of the file and the index, as
-    // a delete's. A writer that replaces or recreates the file after the
-    // rename keeps its file (a commit of exactly that path then holds its
-    // bytes, not a removal); on a failed commit the moved file is put back,
-    // never over a newer one. What remains: a writer that opened the file
-    // before the rename and writes into it in place after its bytes were read.
+    // a delete's. A file recreated after the rename stands (review finding
+    // CDEL-2): found before the commit, nothing is committed; recreated
+    // while git commits (git takes the path from the working tree, so the
+    // commit named a delete then holds the new bytes), found after it, and
+    // the index line is committed back. Either way the answer is "changed".
+    // On a refused commit the moved file is put back, never over a newer
+    // one. What remains: a writer that opened the file before the rename and
+    // writes into it in place after its bytes were read.
     async deleteIf(ref, expected) {
       const id = keyOf(ref);
       return exclusive(async (): Promise<ConditionalDeleteOutcome> => {
@@ -742,11 +750,17 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
         await options.beforeMoveAside?.();
         const tomb = await moveAside(path, dir, `${id}.md`);
         if (tomb === undefined) return "absent";
+        await options.afterMoveAside?.();
         const moved = await readTombstone(tomb).catch(() => undefined);
-        if (moved === undefined || !judged(moved.bytes)) {
+        // Not the judged record, or a file recreated since the rename: the
+        // file at the path stands, and nothing is committed.
+        if (moved === undefined || !judged(moved.bytes) || (await present(path))) {
           await restoreTombstone(tomb, path);
           return "changed";
         }
+        // Judged: marked gone, so a stop before the commit is never put
+        // back (review finding CDEL-5); on a refused commit it is.
+        const gone = await markGone(tomb);
         try {
           const previousIndex = await readRegular(indexPath, INDEX_KEY);
           const nextIndex = withIndexLine(previousIndex?.toString("utf8"), id, undefined);
@@ -758,11 +772,35 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
             `engram: delete ${id}`,
           );
         } catch (e) {
-          await restoreTombstone(tomb, path);
+          await restoreTombstone(gone, path);
           throw e;
         }
-        await rm(tomb, { force: true, maxRetries: 10, retryDelay: 10 });
-        return "deleted";
+        await rm(gone, { force: true, maxRetries: 10, retryDelay: 10 }).catch(() => undefined);
+        const [held] = await headBlobs([key]);
+        if (held === undefined) return "deleted";
+        // Git committed a file recreated during its commit: it stands, and
+        // the index line it lost is committed back.
+        let restored: MemoryItem | undefined;
+        try {
+          restored = parseItem(held.toString("utf8"), id);
+        } catch {
+          restored = undefined;
+        }
+        if (restored) {
+          const index = await readRegular(indexPath, INDEX_KEY);
+          await commitChanges(
+            [
+              {
+                key: INDEX_KEY,
+                path: indexPath,
+                next: withIndexLine(index?.toString("utf8"), id, indexLine(restored)),
+                previous: index,
+              },
+            ],
+            `engram: list ${id} again, written while it was deleted`,
+          );
+        }
+        return "changed";
       });
     },
     async list(scope) {

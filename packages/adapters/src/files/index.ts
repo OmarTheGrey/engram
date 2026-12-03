@@ -72,7 +72,9 @@ import {
   atomicWrite,
   isMissing,
   isRecord,
+  markGone,
   moveAside,
+  present,
   readTombstone,
   recoverTombstones,
   restoreTombstone,
@@ -111,6 +113,12 @@ export interface FilesAdapterOptions {
    * stage a writer that ignores the lock there (card CDEL).
    */
   beforeMoveAside?: () => Promise<void>;
+  /**
+   * Test seam, never set in production: runs inside `deleteIf` just after it
+   * moved the file aside, so a test can stage a writer that recreates the
+   * file there (review finding CDEL-2).
+   */
+  afterMoveAside?: () => Promise<void>;
 }
 
 /** See `FilesAdapterOptions.lockSeams`. */
@@ -389,11 +397,13 @@ export function createFilesAdapter(options: FilesAdapterOptions): FilesAdapter {
         // present now belongs to a writer that crashed (RV-ADP-10).
         for (const e of await entries())
           if (e.isFile() && TEMP.test(e.name)) await rm(join(root, e.name), { force: true });
-        // A record a conditional delete moved aside and never judged (card
-        // CDEL): its writer stopped in between, so it goes back.
-        await recoverTombstones(root, isMemoryFile);
         swept = true;
       }
+      // What a stopped conditional delete left (card CDEL): a record moved
+      // aside and never judged goes back, one judged gone is removed. On
+      // every locked call, so a long-lived instance (engram serve, mcp)
+      // recovers another process's leftovers too (review finding CDEL-6).
+      await recoverTombstones(root, isMemoryFile);
       return fn();
     });
   };
@@ -638,6 +648,7 @@ export function createFilesAdapter(options: FilesAdapterOptions): FilesAdapter {
           const path = join(root, key);
           const tomb = await moveAside(path, root, key);
           if (tomb === undefined) return "absent";
+          await options.afterMoveAside?.();
           let same = false;
           try {
             const moved = await readTombstone(tomb);
@@ -650,8 +661,13 @@ export function createFilesAdapter(options: FilesAdapterOptions): FilesAdapter {
             await restoreTombstone(tomb, path);
             return "changed";
           }
-          await rm(tomb, { force: true, maxRetries: 10, retryDelay: 10 });
-          return "deleted";
+          // Judged: marked gone first, so a stop before the removal is never
+          // put back (review finding CDEL-5).
+          await rm(await markGone(tomb), { force: true, maxRetries: 10, retryDelay: 10 });
+          // A writer recreated the file after the rename: the judged bytes are
+          // gone, but the ref holds another record, which stands and which the
+          // next adoption judges (review finding CDEL-2).
+          return (await present(path)) ? "changed" : "deleted";
         }),
       );
     },

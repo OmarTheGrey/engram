@@ -9,12 +9,13 @@ import { readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { type MemoryItem, recordDigest } from "@engram/core";
 import { describe, expect, test } from "vitest";
+import { type GitOptions, runGit } from "../../src/letta/git.ts";
 import { createLettaAdapter } from "../../src/letta/index.ts";
 import { commits, freshLettaRepo, gitOut, item, status, touched } from "./helpers.ts";
 
 const engramDir = (root: string) => join(root, "engram");
 const tombstones = async (root: string) =>
-  (await readdir(engramDir(root))).filter((f) => f.endsWith(".engram-del"));
+  (await readdir(engramDir(root))).filter((f) => /\.engram-(del|gone)$/.test(f));
 
 describe("card CDEL: the Letta adapter's conditional delete", () => {
   test("an unchanged record goes in one commit of the file and the index, as a delete's", async () => {
@@ -89,5 +90,98 @@ describe("card CDEL: the Letta adapter's conditional delete", () => {
     expect((await next.read(ref))?.content).toBe("Fact number 1.");
     expect(await tombstones(root)).toEqual([]);
     expect(await status(root)).toEqual([]);
+  });
+
+  /** A repository with item 1, and the recreated text a staged writer puts at its path. */
+  async function recreating() {
+    const root = await freshLettaRepo();
+    const first = await createLettaAdapter({ root });
+    const ref = await first.write(item(1));
+    const path = join(root, ref.key);
+    const text = (await readFile(path, "utf8")).replaceAll(
+      "Fact number 1.",
+      "Written again by Letta's agent.",
+    );
+    const digest = recordDigest((await first.read(ref)) as MemoryItem);
+    return { root, ref, path, text, digest };
+  }
+  const indexNames = async (root: string, n: number) =>
+    (await readFile(join(engramDir(root), "MEMORY.md"), "utf8")).includes(`${item(n).id}.md`);
+
+  test("a file recreated after the rename stands: changed, nothing committed, the index line kept (CDEL-2)", async () => {
+    const env = await recreating();
+    const adapter = await createLettaAdapter({
+      root: env.root,
+      afterMoveAside: () => writeFile(env.path, env.text),
+    });
+    const before = await commits(env.root);
+    expect(await adapter.deleteIf(env.ref, env.digest)).toBe("changed");
+    expect((await adapter.read(env.ref))?.content).toBe("Written again by Letta's agent.");
+    expect(await commits(env.root)).toEqual(before);
+    expect(await indexNames(env.root, 1)).toBe(true);
+    expect(await tombstones(env.root)).toEqual([]);
+  });
+
+  test("a file recreated while the removal is committed stands: changed, and its index line is committed back (CDEL-2)", async () => {
+    const env = await recreating();
+    let armed = false;
+    const adapter = await createLettaAdapter({
+      root: env.root,
+      afterMoveAside: async () => {
+        armed = true;
+      },
+      // The writer lands once the commit has begun, after the check before it.
+      gitRunner: async (args: readonly string[], options: GitOptions) => {
+        if (armed && args.includes("cat-file")) {
+          armed = false;
+          await writeFile(env.path, env.text);
+        }
+        return runGit(args, options);
+      },
+    });
+    expect(await adapter.deleteIf(env.ref, env.digest)).toBe("changed");
+    expect((await adapter.read(env.ref))?.content).toBe("Written again by Letta's agent.");
+    expect(await gitOut(env.root, "show", `HEAD:${env.ref.key}`)).toContain(
+      "Written again by Letta's agent.",
+    );
+    expect(await indexNames(env.root, 1)).toBe(true);
+    expect(await status(env.root)).toEqual([]);
+    expect(await tombstones(env.root)).toEqual([]);
+  });
+
+  test("a refused commit never puts the moved file back over one recreated meanwhile (CDEL-2)", async () => {
+    const env = await recreating();
+    let armed = false;
+    const adapter = await createLettaAdapter({
+      root: env.root,
+      afterMoveAside: async () => {
+        armed = true;
+      },
+      gitRunner: async (args: readonly string[], options: GitOptions) => {
+        if (armed && args.includes("cat-file")) {
+          armed = false;
+          await writeFile(env.path, env.text);
+        }
+        if (args.includes("commit"))
+          return { code: 1, stdout: Buffer.alloc(0), stderr: "simulated commit failure" };
+        return runGit(args, options);
+      },
+    });
+    await expect(adapter.deleteIf(env.ref, env.digest)).rejects.toThrow(/simulated commit failure/);
+    expect(await readFile(env.path, "utf8")).toBe(env.text);
+    expect(await tombstones(env.root)).toEqual([]);
+  });
+
+  test("a tombstone judged gone is removed by recovery, never put back (CDEL-5)", async () => {
+    const root = await freshLettaRepo();
+    const first = await createLettaAdapter({ root });
+    const ref = await first.write(item(1));
+    const path = join(root, ref.key);
+    const bytes = await readFile(path);
+    await rm(path);
+    await writeFile(join(engramDir(root), `.${item(1).id}.md.4242.10.engram-gone`), bytes);
+    await first.write(item(2));
+    expect(await first.read(ref)).toBeUndefined();
+    expect(await tombstones(root)).toEqual([]);
   });
 });

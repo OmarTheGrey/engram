@@ -67,7 +67,11 @@ export interface Adapter {
   /**
    * Removes the record under `ref` only while it is still the record whose
    * `recordDigest` is `expected`, as `read` would return it now (card CDEL,
-   * ADR XXXX). "changed" keeps the record; "absent" means there was none.
+   * ADR XXXX). "changed": the ref holds another record when the call returns
+   * (the expected one kept, or removed while a newer one was written there);
+   * "absent": there was none. The digest compared is of the record as `list`
+   * returns it too: a store whose `list` and `read` give one record
+   * differently never matches (the purge records that once).
    * Refuses a foreign ref, and throws a NotDeletableError where `delete`
    * would, both before comparing. `capabilities.atomic_conditional_delete`
    * says whether the compare and the removal are one step. A wrapper that
