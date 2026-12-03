@@ -542,7 +542,7 @@ No claim has this tier yet.
   - `research/configs/d2-induce-fixture.json`, `research/configs/d3-validate-fixture.json`, `fixtures/cassettes/d2-induce-fixture`, `fixtures/cassettes/d3-validate-fixture`, `packages/runner/test/induce.test.ts`, `packages/runner/test/d3-validate.test.ts` (config; shown on scripted models). Run: `make run CONFIG=research/configs/d3-validate-fixture.json`.
   - `research/results/h5-procedure-scan.json` (MANIFEST row, status proof of concept; measured model-free).
 - **Claimed in.** `README.md`, `docs/research/preregistration.md`.
-- **Limits.** H5's prerequisites are proposed, not registered (card H5P).
+- **Limits.** H5's prerequisites (card H5P) were approved on 2026-12-03 by card LD3, the orchestrating session under the lead's instruction of that day; H5's registered fields stay as the confirmatory design's.
 
 ### `governance-tax-measured`: The governance tax, what enforcement costs against asking the model to behave, is measured as the pre-registration designs it.
 

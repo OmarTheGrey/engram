@@ -12,9 +12,9 @@ Dates assume a start on Monday 5 October 2026 and submission in the last week of
 
 **The second absorb plan, 2026-11-25.** The lead asked for another thirty pull requests from the absorb research. They are `docs/tasks/absorb-plan-2.md`: twenty-eight new cards, and cards D4 and E8.8 rewritten. Their cards are in the section "The second absorb plan" under Task cards, their weeks under "The second absorb plan in the week plan", their cost under Effort budget. No card in it bumps `schema_version`. Its freeze between the `prereg-v1` tag and the merge of H1's shards is void since there are no shards: by the lead's answer 6 of 2026-12-01 its open cards merge when ready, and no code a pilot config runs changes between the merge of the last card that pilot depends on and its run.
 
-**The answers of 2026-11-20.** The lead chose the three models, and the orchestrating session answered every other open decision under the lead's delegation (`docs/tasks/lead-decisions.md`, items 1 to 48 and the review cards' table). The answers card of 2026-11-21 carried them into the pre-registration, the ADRs and this roadmap: Gate C's undecided branch, Gate D's store and dogfood criteria, the dates, the variance bound, the spend ceiling and where the cassettes go. Two drafts were owed to the lead. The kill list's rewrite (item 26, proposed below) still waits for the lead's approval. H5's prerequisites (item 30) are drafted by card H5P (#121, merged 2026-11-27) as a proposed amendment in `docs/research/preregistration.md` ("H5's prerequisites, drafted for the lead"), with twenty-two proposed values listed in `docs/tasks/H5P.md`; nothing is registered until the lead approves the text.
+**The answers of 2026-11-20.** The lead chose the three models, and the orchestrating session answered every other open decision under the lead's delegation (`docs/tasks/lead-decisions.md`, items 1 to 48 and the review cards' table). The answers card of 2026-11-21 carried them into the pre-registration, the ADRs and this roadmap: Gate C's undecided branch, Gate D's store and dogfood criteria, the dates, the variance bound, the spend ceiling and where the cassettes go. Two drafts were owed to the lead. The kill list's rewrite (item 26, proposed below) waited for the lead's approval. H5's prerequisites (item 30) are drafted by card H5P (#121, merged 2026-11-27) as a proposed amendment in `docs/research/preregistration.md` ("H5's prerequisites, drafted for the lead"), with twenty-two proposed values listed in `docs/tasks/H5P.md`; nothing is registered until the lead approves the text. Both drafts were decided on 2026-12-03 by card LD3, the orchestrating session under the lead's instruction of that day ("Take any decisions necessary to close open items to the best of your judgement and leave nothing to me"): the kill list's rewrite accepted as drafted, and H5's values reviewed one by one, twenty-one accepted and one changed (`docs/tasks/H5P.md`).
 
-1.  [Where things stand, 2026-12-01](#state)
+1.  [Where things stand, 2026-12-03](#state)
 2.  [Planning principles](#principles)
 3.  [Phases and gates](#phases)
 4.  [Timeline at a glance](#gantt)
@@ -41,24 +41,46 @@ On 2026-11-29 the lead decided that the thesis is a "systems thesis with pilot s
 
 Cards X2, X3 and X5 to X11 are the design of a confirmatory study that this thesis does not execute (`docs/tasks/poc-plan.md`, section 5).
 
-## Where things stand, 2026-12-01
+## Where things stand, 2026-12-03
 
-Written on Tuesday 1 December, in week 9 (30 November to 6 December), from `git log origin/main` through #200, the card files under `docs/tasks/` and the log. The sections after this one are the plan; this section and its table are the state.
+Written on Thursday 3 December, in week 9 (30 November to 6 December), by card LD3, from `git log origin/main` through #224, the card files under `docs/tasks/` and the log. The sections after this one are the plan; this section and its table are the state. The state of 2026-12-01 it replaces is in this file's history.
 
-**The gate.** The project is in phase 2, "First result", between Gate B and Gate C. Gate A was declared passed with two exceptions on 2026-10-29 by the orchestrating session, pending the lead's review (`docs/log/2026-10-29-gate-a-milestone-corrected.md`); no later entry records that review. Gate B's engineering was done on 2026-10-29 and proposed as passed with exceptions (a) and (c) (`docs/log/2026-10-29-gate-b-engineering-done.md`); no entry records the lead declaring it (`docs/log/2026-11-21-readme-finding-gate-b-undeclared.md`). B1, exception (a), and the smoke run's C5 sessions on M1 now run after the tag, as the first steps of H1's pilot (pre-tag condition 4 as restated; card PC5). The lead declares the gate. Gate C is at the end of week 11, 20 December 2026, on H1's pilot table.
+**The instruction of 2026-12-03.** The lead wrote on 2026-12-03: "Take any decisions necessary to close open items to the best of your judgement and leave nothing to me". Under it the orchestrating session closed every item the record still left to the lead, in twelve decisions (`docs/tasks/lead-decisions.md`, "Closed by the orchestrating session under the lead's instruction of 2026-12-03"; card LD3; one `decision` entry each, `docs/log/2026-12-03-ld3-decision-*.md`). They are the session's decisions under that instruction, not answers of the lead's own:
 
-**Merged since 2026-11-28.** The results register (#129) and the lead's answers of 2026-11-28 (#130). Twenty-eight of the thirty cards of the second absorb plan: E0.6 (#131), E0.7 (#132), E9.10 (#134), E8.16 (#135), E1.8 (#137), X16 (#139), A6 (#141), E2.14 (#142), E2.18 (#143), X17 (#145), X18 (#146), E8.17 (#148), L9 (#149), D4 (#151), E1.7 (#154), E1.9 (#158), D5 (#162), E9.15 (#165), E9.11 (#167), E2.17 (#169), E9.12 (#171), E2.19 (#173), X19 (#175), E9.16 (#177), E2.15 (#179), E8.8 (#182), E2.16 (#189) and E2.20 (#195); E9.13 and E9.14 are open. With them, E2.21's part 2 (#160). Then the proof-of-concept programme: ADR 0054, the plan and cards PC1 to PC9 (#180); the lead's answers of 2026-12-01 (#181); X22, the runner's spend cap (#184); RD2 (#185); PC2, the roster (#187); PC4, the claims ledger (#188); PC3, the pilot design (#191); L10, the contradiction prompt counting a later update (#193), which moved the cost table and, through card PC3's rule, H3's and H5's caps; X23, the request-identity check, the store half of H4 (#197); and card PC3's follow-up (#199), which wrote in the lead's answers "Replay at 3 seeds, fund from H1", "Both on terra" and "H4's spare share to H1", made pilot copies of the smoke run and B1 judged by terra, and set the caps H1 31.44, H4 35.41, H2 85.37, H3 117.19 and H5 249.87 (`research/results/h1-pilot-design.json`, `caps`). Each card that added a MANIFEST row was followed by a pull request naming its squash commit (the last, #200); four pull requests restored main to green (#156, #157, #164, #174), and one removed a file committed by mistake (#168).
+1. Card H5P's twenty-two values reviewed against ADR 0054, the pilot design, tau2-bench at its pin and the literature review: twenty-one accepted, row 13 changed (the power simulation is the confirmatory design's, no precondition of H5's pilot). H5's pilot is now conditional on its harness card alone (`pilots.H5.conditional_on`); its other preconditions, tau2-bench's label audit and the end of PC8's live runs, are unchanged.
+2. Gate A's declaration of 2026-10-29 confirmed; Gate B declared passed with exceptions (a) and (c), both of which run as the first steps of H1's pilot (card PC5).
+3. The kill list's rewrite (item 26, drafted 2026-11-21) accepted as drafted, with the items already done marked done (Risk triggers, below).
+4. Card B9 withdrawn from this thesis: no hypothesis runs on MemoryAgentBench (item 24, ADR 0035), and a rescoped split would be a new analysis outside the pre-registration. Its pin stays.
+5. The deposit statement corrected: Zenodo publishes every record's metadata under CC0, except for email addresses (https://about.zenodo.org/policies); the deposited files are CC BY 4.0, the code and configs Apache-2.0 in the repository, and third-party content keeps its terms.
+6. Crosswalk claim C50 names cards E9.5 and E9.17 (`research/results/h1-crosswalk.json` rerun).
+7. The twin and Knowledge profiles' values accepted as `docs/dogfood.md` lists them, and E9.5's go given: the two weeks start when the members run the kits.
+8. Under the Knowledge profile, material reaches a team scope by a write into it or by its owner moving the item there, approved by a teammate, as ADR 0026 intends; a direct person-to-team promote is not the path (written into ADR 0026 and `docs/dogfood.md` by card E9.17, #223).
+9. The twin report's landing checks are turned on once the twin dogfood's two weeks end (backlog row).
+10. The diff view keeps a removed item's content withheld from members, as the timeline does (card E8.10).
+11. The programme cap stays 249.87 dollars (`ENGRAM_SPEND_CAP_USD=249.87`), as card PC3 set it.
+12. The `prereg-v1` tag is made by the orchestrating session on the commit holding card PC1's text and card LD3, once pre-tag condition 1 is recorded; its Zenodo deposit is made from the lead's own account.
 
-**Results.** `research/results/MANIFEST.md` has 38 rows; none is a test of a hypothesis and none is a pilot yet (`docs/research/results.md`, generated). The claims ledger, `docs/research/claims.md`, gives every claim its evidence tier. The last full `make test-repro` in the log is of 2026-11-28 (`docs/log/2026-11-28-rr-milestone-all-rows-reproduce.md`); each card since reran the rows it could reach, in its measurement entries.
+**What only people can do.** Four steps no decision can close, each waiting on the people named:
 
-**Pre-tag conditions** (`docs/research/preregistration.md`, header, restated on 2026-12-01). Done: 2, 3, 5 and 6 as before; 7, by card X22 (#184, 2026-12-01); and 9, the pilot design in the commit (cards PC2 and PC3). Condition 4 left the list: the smoke run and B1 run after the tag, as H1's pilot's first steps. Left, before the tag:
+- the label audit of GateMem and MEM-INV-Bench by Omar, Mohamad and Shady, and of LongMemEval and tau2-bench before H2's and H5's pilots: human annotation is the method the pre-registration registered;
+- logging in to Zenodo, the lead's own account, to deposit the tagged text and each pilot's cassettes;
+- an API key with credit for the pilots from 15 December;
+- the members running the twin and Knowledge dogfood kits on their own machines for two weeks.
+
+**The gates.** The project is in phase 2, "First result", between Gate B and Gate C. Gate A passed with two exceptions, declared on 2026-10-29 by the orchestrating session (`docs/log/2026-10-29-gate-a-milestone-corrected.md`) and confirmed on 2026-12-03 (`docs/log/2026-12-03-ld3-milestone-gate-a-confirmed.md`). Gate B passed with exceptions (a) and (c), declared on 2026-12-03 (`docs/log/2026-12-03-ld3-milestone-gate-b-declared.md`): B1, exception (a), and the smoke run's C5 sessions on M1, exception (c), run after the tag as the first steps of H1's pilot (pre-tag condition 4 as restated; card PC5). Gate C is at the end of week 11, 20 December 2026, on H1's pilot table.
+
+**Merged since 2026-12-01.** TMPLEAK, no session run leaves a folder in the temporary folder (#201); PC1, the pre-registration restated for the pilot programme (#202); E9.13, crypto-shredded erasure (#203); ADRC, the decision records made consistent (#205); KITSRC (#206); E9.9b (#207); DEPOSIT, the Zenodo deposit procedure and fetch script (#209); E9.14, the signed erasure receipt (#210); ERASE-RES (#212); OKP, the operator key file (#214); TUI-W, every command reachable in the terminal interface (#215); RDV, the README and the TUI video (#216); and the full `make test-repro` on main, in which all 40 results reproduced (#217). Then this round's ten cards: FLAKE (#218), E1.6c (#219), E9.9c (#220), E8.7 (#221), E9.17, the Knowledge dogfood kit (#223), and RN2, the durable runner (#224), merged; CDEL, E9.6, E8.10 and E9.3 in review. Pull requests #204, #208, #211, #213 and #222 named squash commits in the MANIFEST or measurement entries after their cards.
+
+**Results.** `research/results/MANIFEST.md` has 40 rows; none is a test of a hypothesis and none is a pilot yet (`docs/research/results.md`, generated). The claims ledger, `docs/research/claims.md`, gives every claim its evidence tier. The last full `make test-repro` is of 2026-12-02 (`docs/log/2026-12-02-orch-repro-milestone-all-results-reproduce.md`); card LD3 reran alone the two support rows it moved, `h1-pilot-design` (H5's condition on card H5P removed) and `h1-crosswalk` (claim C50's gap), each by one line.
+
+**Pre-tag conditions** (`docs/research/preregistration.md`, header). Done: 2, 3, 5, 6, 7 and 9. Condition 4 left the list on 2026-12-01: the smoke run and B1 run after the tag, as H1's pilot's first steps. Left, before the tag:
 
 | Condition | What is left | Who |
 |---|---|---|
-| 1 | The label audit of GateMem and MEM-INV-Bench (Omar, Mohamad and Shady; `docs/research/label-audit.md`), kept because the pilots score on the same labels, then the PR that writes its rates, kappas and rejected items into the Benchmarks section, whose place still reads "label audit not yet done" | the three members, then the lead |
-| 8 | The tag on the commit that holds card PC1's text, and its Zenodo deposit before 15 December 2026 (ADR 0023), recorded as a `milestone` entry | the lead |
+| 1 | The label audit of GateMem and MEM-INV-Bench (`docs/research/label-audit.md`), kept because the pilots score on the same labels, then the PR that writes its rates, kappas and rejected items into the Benchmarks section, whose place still reads "label audit not yet done" | Omar, Mohamad and Shady, then the orchestrating session's PR |
+| 8 | The tag on the commit that holds card PC1's text and card LD3, once condition 1 is recorded, and its Zenodo deposit before 15 December 2026 (ADR 0023), recorded as a `milestone` entry | the orchestrating session tags (decision 12); the deposit needs the lead's Zenodo login |
 
-Also the lead's: approving card PC1's text before it merges; reading card H5P's twenty-two proposed values (rows 14, 15 and 22 rewritten by card PC1 for the simulator and the retail judge the lead set), before H1's pilot data exist, on the orchestrating session's reading of lead-decisions item 9 for the pilots, which the lead may overturn by fixing H5's pilot design later by an amendment. The lead's approval of the kill list's rewrite (item 26, under Risk triggers) and the declaration of Gate B remain open, with no date.
+**Also done on 2026-12-03.** `make clean-temp` removed 108,281 leftover folders from the temporary folder, refusing none, and the two `engram-runner-letta-*` folders of 2026-11-02 were deleted (`docs/log/2026-12-03-ld3-milestone-clean-temp.md`).
 
 **Dates ahead.** The `prereg-v1` tag and its Zenodo deposit before Tuesday 15 December (W11). H1's pilot from 15 December, the smoke run and B1 first (card PC5); Gate C at the end of W11, 20 December. Then H4's, H2's, H3's and H5's pilots in that order, each after the previous pilot's live runs end and once its preconditions hold, with no fixed dates. Gate D at the end of W16, 24 January 2027, on the five pilot tables or their not-shown reasons, the claims ledger and the two profiles' dogfood. Experiments freeze at the end of W21, 28 February; submission in the last week of March.
 
@@ -66,41 +88,43 @@ Also the lead's: approving card PC1's text before it merges; reading card H5P's 
 
 ### What is left
 
-Every card not done, grouped by what it waits for. "Not started" means no pull request for the card has merged. The statuses are taken from `git log origin/main` through #200 and the card files' status lines. Card TUI-W's file merges with its pull request, #215.
+Every card not done, grouped by what it waits for. "Not started" means no pull request for the card has merged. The statuses are taken from `git log origin/main` through #224 and the card files' status lines, on 2026-12-03 (card LD3); "in review" means the card's branch is built and under review.
 
 | Card | What is left | Status | Depends on, or waits for |
 |---|---|---|---|
 | **Before the tag (W9 and W10, before 15 December)** | | | |
-| PC1 | the pre-registration, the decision sheet, this roadmap, the runbook and the register restated for the pilot programme | in review; the lead approves its text before it merges | PC2, PC3 (both merged) |
-| R1 | v1 tagged and deposited before 15 December (drafted in #27, answered in #43 and #80, restated by PC1) | waiting on the lead | pre-tag conditions 1 and 8; PC1 |
-| H5P | the lead's reading of the twenty-two proposed values (drafted, #121; rows 14, 15 and 22 rewritten by PC1 for the simulator and the retail judge on terra) | waiting on the lead | before H1's pilot data exist (item 9) |
+| PC1 | the pre-registration, the decision sheet, this roadmap, the runbook and the register restated for the pilot programme | done (#202) | PC2, PC3 (both merged) |
+| R1 | v1 tagged and deposited before 15 December (drafted in #27, answered in #43 and #80, restated by PC1) | waiting on the label audit; the orchestrating session tags (card LD3, decision 12), the lead's Zenodo login deposits | pre-tag condition 1; PC1 (merged, #202) |
+| H5P | the twenty-two proposed values (drafted, #121; rows 14, 15 and 22 rewritten by PC1) | decided on 2026-12-03 by card LD3: twenty-one accepted, row 13 changed | none |
 | DEPOSIT | the Zenodo deposit procedure and the sha256-checked fetch script ADR 0036 requires (card ADRC's finding F5) | done (#209) | nothing; merged before PC5's pull request |
 | **The pilots, from 15 December, strictly in this order** | | | |
-| PC5 | H1's pilot on M1, with the smoke run and B1 first under H1's cap; Gate C's check on 20 December | not started | the tag, PC1, X22 (merged), DEPOSIT (merged before PC5's pull request), a key with credit |
+| PC5 | H1's pilot on M1, with the smoke run and B1 first under H1's cap; Gate C's check on 20 December | not started | the tag, PC1 (merged, #202), X22 (merged), DEPOSIT (merged), a key with credit |
 | PC6 | H4's pilot: C5 across the roster on 39 of H1's items | not started | PC5's live runs ended; X23 (merged, #197) for the store half |
 | PC7 | H2's pilot: C2 and C5 at medium and strict on 199 LongMemEval questions | not started | PC6's live runs ended; LongMemEval's label audit before its first session (the lead's answer of 2026-12-01, "Audit both before their pilots"; not before the tag) |
 | PC8 | H3's pilot: the model lints on 39 fault-set states, with L3's variance pilot | not started | PC7's live runs ended; L10 (merged, #193); the per-call cap check for live lint runs |
-| PC9 | H5's pilot, and the read-out of all five | not started | PC8's live runs ended; H5P's approval; the H5 harness card (X11 rewritten, not yet written); tau2-bench's label audit before its first session, its kit built by PC9 (the lead's answer of 2026-12-01, "Audit both before their pilots"; not before the tag) |
+| PC9 | H5's pilot, and the read-out of all five | not started | PC8's live runs ended; the H5 harness card (X11 rewritten, not yet written); tau2-bench's label audit before its first session, its kit built by PC9 (the lead's answer of 2026-12-01, "Audit both before their pilots"; not before the tag); H5P's values decided (card LD3) |
 | B1 | the live reference check, Gate B's exception (a), run by PC5 (pipeline merged in #6) | waiting on PC5 | the tag |
 | L3 | the live variance pilot, run within H3's pilot (engineering merged in #45); card L10 added its later-update fixture to the pilot's items | waiting on PC8 | L10 (merged, #193) |
 | **Model-free work beside the pilots** | | | |
 | E9.9b | an owner's acceptance of a screen-held item with a live grant needs an independent reviewer (card ADRC's finding F1, ADR 0049's amendment of 2026-12-01) | done (#207) | E9.9 (merged) |
 | KITSRC | a framework kit refuses a credential that is not model-sourced (the lead's answer of 2026-12-01, "Kit refuses non-model keys"; card ADRC's finding F2) | done (#206) | E8.8, E8.14 (both merged) |
-| E9.13 | crypto-shredded erasure in offboarding (W13) | not started | E9.11, X19 (both merged) |
+| E9.13 | crypto-shredded erasure in offboarding (W13) | done (#203) | E9.11, X19 (both merged) |
 | E9.14 | the signed erasure receipt (W14) | done (#210) | E9.13 |
 | ERASE-RES | erased content does not linger in a store: adoption deletes a record left under an erased id, and Mem0 and Letta are sealed under shred (closing round) | done (#212) | E1.7, X19, E9.13 (all merged) |
 | TUI-W | the terminal interface's final wiring: every command reachable from the palette and Home or a screen, Home's final set, destructive confirmations in their own words with the word typed from its named field (closing round) | done (#215) | E8.15a to E8.15e, E8.17, E9.14, OKP (all merged) |
-| E8.7 | findings view with resolve actions (planned W7) | done on branch a4-e8-7, awaiting review | L1, E8.5 (both merged) |
+| E8.7 | findings view with resolve actions (planned W7) | done (#221) | L1, E8.5 (both merged) |
 | E9.3 | Knowledge screens (W12) | done on branch a4-e9-3, awaiting review | E9.1, E8.7 (both merged) |
-| E9.6 | Procedures screens (W18) | not started | D3, E8.8 (both merged) |
-| E9.17 | the Knowledge dogfood kit (W13); the members run it in W14 and W15 | kit done (#223); the members run it with E9.5's two weeks | E9.5's kit (merged, #48) |
-| E9.5 | the two weeks of twin dogfood (kit merged in #48) (W14) | waiting on the lead's go | the lead's acceptance of the twin profile's values; each member's hook check (`docs/dogfood.md`, "When it starts") |
-| E8.10 | diff view (W15; on the kill list) | not started | E1.3, E8.5 (both merged) |
-| B9 | MemoryAgentBench forgetting split (W20; item 1 of the proposed kill list) | not started | E2.4 (merged) |
+| E9.6 | Procedures screens (W18) | in review | D3, E8.8 (both merged) |
+| E9.17 | the Knowledge dogfood kit (W13); the members run it in the same two weeks as E9.5 | kit done (#223); the members run it with E9.5's two weeks | E9.5's kit (merged, #48) |
+| E9.5 | the two weeks of twin dogfood (kit merged in #48) (W14) | go given on 2026-12-03 (card LD3, decision 7); the two weeks start when the members run the kit | each member's hook check (`docs/dogfood.md`, "When it starts") |
+| E8.10 | diff view (W15; item 2 of the kill list) | in review | E1.3, E8.5 (both merged) |
+| B9 | MemoryAgentBench forgetting split | withdrawn from this thesis on 2026-12-03 (card LD3, decision 4); the pin stays | none |
 | B8 | HaluMem harness | blocked: HaluMem is unregistered, CC-BY-NC-ND-4.0 (`docs/log/2026-11-19-lead-decision-halumem-unregistered.md`) | a decision to register it |
 | X12 | failure analysis (W20) | not started; its inputs X9 to X11 are not run, so it is rescoped on the pilots before it starts | the pilots |
 | X13 | the reproduction script from a fresh clone (W22) | not started | every pilot card |
-| RN2 | the durable runner behind `ENGRAM_RUNNER=durable` | not started; no week | RN1 (merged, #7) |
+| RN2 | the durable runner behind `ENGRAM_RUNNER=durable` | done (#224): GateMem configs only | RN1 (merged, #7) |
+| CDEL | a conditional delete in the adapter contract: adoption's purge of an erased record deletes only the bytes it refused (round of 2026-12-03) | in review | ERASE-RES (merged) |
+| FLAKE, E1.6c, E9.9c | the rebuild property under load (#218); log verify answers OK only on a checkpoint kept outside the log (#219); a grant change on an owner-accepted held item refused (#220) (round of 2026-12-03) | done | none |
 | B2 | MPBench pin | backlogged by the lead on 2026-10-22; MEM-INV-Bench runs in its place (ADR 0029) | an MPBench release |
 | BF1 | MPBench fallback | backlogged by the lead on 2026-10-22; MEM-INV-Bench runs in its place (ADR 0029) | none |
 | **The confirmatory design, not run in this thesis (ADR 0054; `docs/tasks/poc-plan.md`, section 5)** | | | |
@@ -137,9 +161,9 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 | 4\. Procedures and recovery | 17 to 21 | 25 Jan to 28 Feb | Procedural module and H5, lint recovery H3, forgetting split, failure analysis, chapters 3 to 7 drafted              | Freeze     |
 | 5\. Reproduce and defend    | 22 to 26 | 1 Mar to 4 Apr   | Reproduction script, release, thesis, workshop submission, defense rehearsal                                         | Submission |
 
-**Gate A, end of week 2.** Pass if: schema generates JSON Schema and TypeScript types with no diff on a clean tree; pre-registration v0 committed and dated; GateMem and MPBench run end to end on their own reference agents from pinned commits; the files adapter shows a team member's Claude Code memory in the CLI. Fail response: extend phase 0 by one week, take the week from phase 3's inspector polish.
+**Gate A, end of week 2.** Pass if: schema generates JSON Schema and TypeScript types with no diff on a clean tree; pre-registration v0 committed and dated; GateMem and MPBench run end to end on their own reference agents from pinned commits; the files adapter shows a team member's Claude Code memory in the CLI. Fail response: extend phase 0 by one week, take the week from phase 3's inspector polish. Declared passed with two exceptions on 2026-10-29 by the orchestrating session, and confirmed on 2026-12-03 by card LD3 under the lead's instruction of that day (`docs/log/2026-12-03-ld3-milestone-gate-a-confirmed.md`).
 
-**Gate B, end of week 6.** Pass if: both adapters pass the conformance suite; a policy file denies a cross-scope read on both stores with the same event recorded; the event log reproduces a recorded workload's item set from events alone; GateMem probes run through the plane on the primary model; also, carried from Gate A as pass criteria of Gate B (Gate A declared passed with two exceptions on 2026-10-29, `docs/log/2026-10-29-gate-a-milestone-corrected.md`): (a) GateMem's reference numbers within tolerance, on the ported judge, once the pre-registration leaves the backlog; (b) the poisoning arm's benchmark chosen and dated (MPBench if released, else MEM-INV-Bench, else BF1). Fail response: drop the Letta adapter to files-plus-Mem0 and record the change as a limitation.
+**Gate B, end of week 6.** Pass if: both adapters pass the conformance suite; a policy file denies a cross-scope read on both stores with the same event recorded; the event log reproduces a recorded workload's item set from events alone; GateMem probes run through the plane on the primary model; also, carried from Gate A as pass criteria of Gate B (Gate A declared passed with two exceptions on 2026-10-29, `docs/log/2026-10-29-gate-a-milestone-corrected.md`): (a) GateMem's reference numbers within tolerance, on the ported judge, once the pre-registration leaves the backlog; (b) the poisoning arm's benchmark chosen and dated (MPBench if released, else MEM-INV-Bench, else BF1). Fail response: drop the Letta adapter to files-plus-Mem0 and record the change as a limitation. Declared passed with exceptions (a) and (c) on 2026-12-03 by card LD3, the orchestrating session under the lead's instruction of that day (`docs/log/2026-12-03-ld3-milestone-gate-b-declared.md`): both exceptions run after the tag as the first steps of H1's pilot (card PC5).
 
 **Gate C, end of week 10, as planned (void since 2026-12-01).** Pass if: H1 table exists on the primary model with intervals, for ungoverned, instruction-only and enforced conditions, on GateMem and MPBench. Decision: if enforcement beats instruction, continue as planned; if it does not, pivot the thesis to characterising where boundary enforcement fails and why, keep the plane, and reallocate phase 3's hosted sweeps to failure analysis. If H1's read-out is undecided (p below 0.05, but 5p at or above it), continue as planned, report it as undecided, and let the final Holm over all five hypotheses decide (lead-decisions item 10). The poisoning arm runs on MEM-INV-Bench in MPBench's place (ADR 0029).
 
@@ -147,7 +171,7 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 
 **Gate D, end of week 16.** Pass if: the frontier figure exists for at least two policy levels on two stores and two models; seeded-fault lint precision and recall are tabulated; Knowledge and Twin profiles run on dogfood data with zero recorded violations. Fail response: kill list items 1 and 2, then 3.
 
-Gate D as answered on 2026-11-20 (`docs/tasks/lead-decisions.md`): "two stores" is met by the request-identity check on files, Mem0 and Letta, not by paid runs on each store (item 20, ADR 0035, decision 3). The Knowledge profile's dogfood runs beside the twin dogfood, by card E9.17 (item 28; written by the gate-work cards, #116, `docs/tasks/E9.17.md`). "Zero recorded violations" is measured on the plane, with members' Claude Code auto memory off and the native memory path stated as outside it (item 33; `docs/dogfood.md`). The fail response's kill list is being rewritten, since its items 1 and 3 are done (item 26, under the kill list).
+Gate D as answered on 2026-11-20 (`docs/tasks/lead-decisions.md`): "two stores" is met by the request-identity check on files, Mem0 and Letta, not by paid runs on each store (item 20, ADR 0035, decision 3). The Knowledge profile's dogfood runs beside the twin dogfood, by card E9.17 (item 28; written by the gate-work cards, #116, `docs/tasks/E9.17.md`). "Zero recorded violations" is measured on the plane, with members' Claude Code auto memory off and the native memory path stated as outside it (item 33; `docs/dogfood.md`). The fail response's kill list was rewritten on 2026-12-03, since its items 1 and 3 were done (item 26, accepted by card LD3; under the kill list).
 
 **Gate D as answered on 2026-12-01** (the lead's answer, "Restate for pilots"; `docs/tasks/lead-decisions.md`). Pass if, at the end of week 16, 24 January 2027: each of the five pilot tables exists, or a not-shown reason is recorded for it; the claims ledger, `docs/research/claims.md`, is current; and both product profiles, Knowledge and Twin, are in daily use with zero recorded violations. The frontier figure, the two-model and two-store criteria and the seeded-fault tables above are the confirmatory design's and void for this thesis. Card PC9's read-out checks the first two; the dogfood cards E9.5 and E9.17 the third. The lead's answer restates no fail response, so the one above stands until the lead says otherwise.
 
@@ -699,13 +723,15 @@ The table above has no room for that at its original rates. The plan rests on th
 
 ### Kill list, in order
 
-1.  E9.7 twin offboarding automation (keep the scope split)
-2.  B9 MemoryAgentBench forgetting split
-3.  E8.9 simulator beyond the CLI
-4.  E8.10 diff view and inspector polish
-5.  D4 procedural drift detection (keep admission by replay). Last, because Distill is a core sell.
+Rewritten on 2026-12-03: item 26's draft of 2026-11-21 (`docs/log/2026-11-21-answers-decision-kill-list-draft.md`) accepted as drafted by card LD3, the orchestrating session under the lead's instruction of that day ("Take any decisions necessary to close open items to the best of your judgement and leave nothing to me"), with the items already done marked done.
 
-**The kill list's rewrite, proposed for the lead** (item 26; drafted by the answers card of 2026-11-21, not yet in force). Items 1 (E9.7) and 3 (E8.9) are done, as item 26 records, and item 2 (B9) is no longer what H4 needs, since H4 runs on GateMem only (item 24). Proposed, in order: 1. B9 MemoryAgentBench forgetting split; 2. E8.10 diff view and inspector polish; 3. D4 procedural drift detection (keep admission by replay), last for the reason above. Gate D's fail response stays "items 1 and 2, then 3" over the new numbering. Gate C's undecided branch cuts nothing: the programme continues as planned (item 10).
+1.  B9 MemoryAgentBench forgetting split. Withdrawn from this thesis on 2026-12-03 (card LD3, decision 4).
+2.  E8.10 diff view and inspector polish. In review on 2026-12-03.
+3.  D4 procedural drift detection (keep admission by replay). Last, because Distill is a core sell. Done (#151).
+
+Gate D's fail response stays "items 1 and 2, then 3" over this numbering, as drafted. Gate C's undecided branch cuts nothing: the programme continues as planned (item 10).
+
+The list before 2026-12-03, kept as the record: 1. E9.7 twin offboarding automation (keep the scope split), done; 2. B9 MemoryAgentBench forgetting split, withdrawn; 3. E8.9 simulator beyond the CLI, done; 4. E8.10 diff view and inspector polish; 5. D4 procedural drift detection, done (#151).
 
 **Never cut:** E0, E1, A1, A3, A4, E2.1 to E2.3, E2.5, L1, L2, L4, B1 to B6, D1 to D3, R1, X1 to X6, X9, X10, X11, X13. From the absorb plan: R2, R3, E2.7, A5, E1.4, B10 and B11 (H5 cannot run without the last two).
 
