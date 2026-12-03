@@ -11,7 +11,7 @@ evidence:
   - packages/runner/test/durable.test.ts
   - packages/runner/test/durable-imports.ts
   - research/configs/rn1-gatemem-probe.json
-  - docs/decisions/XXXX-durable-runner-tasks-and-record-of-truth.md
+  - docs/decisions/0056-durable-runner-tasks-and-record-of-truth.md
 supersedes: none
 ---
 

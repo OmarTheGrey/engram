@@ -7,7 +7,7 @@ chapter: design
 pillar: research
 hypothesis: none
 evidence:
-  - docs/decisions/XXXX-durable-runner-tasks-and-record-of-truth.md
+  - docs/decisions/0056-durable-runner-tasks-and-record-of-truth.md
   - packages/runner/src/durable/run.ts
   - packages/runner/test/durable.test.ts
 supersedes: docs/log/2026-12-03-rn2-decision-restart-reenters-window.md
@@ -19,4 +19,4 @@ supersedes: docs/log/2026-12-03-rn2-decision-restart-reenters-window.md
 
 **Result.** A width-3 run killed with two sessions checkpointed behind a slow first one, resumed under a ceiling with room for one paid session: both runners make 2 calls; the default runner writes 2 rows and stops, the durable runner 4 and stops with `checkpointed_rows: 2`, otherwise the same record.
 
-**Consequence.** ADR XXXX decisions 3 and 5, AGENTS.md and the tests' wording state it.
+**Consequence.** ADR 0056 decisions 3 and 5, AGENTS.md and the tests' wording state it.

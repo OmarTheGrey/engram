@@ -7,7 +7,7 @@ chapter: design
 pillar: research
 hypothesis: none
 evidence:
-  - docs/decisions/XXXX-durable-runner-tasks-and-record-of-truth.md
+  - docs/decisions/0056-durable-runner-tasks-and-record-of-truth.md
   - packages/runner/src/durable/run.ts
   - packages/runner/test/durable.test.ts
 supersedes: none
@@ -19,4 +19,4 @@ supersedes: none
 
 **Result.** A planted `pi.generation` task is refused ("holds an unfinished pi.generation task ... that would resume past the spend checks") with 0 provider calls and no row; the mutant that checks session tasks only fails that test.
 
-**Consequence.** ADR XXXX decision 5 names it.
+**Consequence.** ADR 0056 decision 5 names it.

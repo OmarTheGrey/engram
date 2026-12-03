@@ -7,7 +7,7 @@ chapter: design
 pillar: research
 hypothesis: none
 evidence:
-  - docs/decisions/XXXX-durable-runner-tasks-and-record-of-truth.md
+  - docs/decisions/0056-durable-runner-tasks-and-record-of-truth.md
   - packages/runner/src/durable/run.ts
   - packages/runner/src/spend-cap.ts
 supersedes: none
@@ -19,4 +19,4 @@ supersedes: none
 
 **Result.** The journal's checks run before every new task, and after a reopen every unfinished task passes them before scheduling starts (a planted pending task under a cap of 0.12 makes no call; the provider stays at 4 calls). Under a ceiling of 0.03 the durable run stops where the default runner stops: two sessions, four calls, 0.04 spent.
 
-**Consequence.** ADR XXXX, decisions 4 and 5; backlog row "Parallel live runs under a spend limit".
+**Consequence.** ADR 0056, decisions 4 and 5; backlog row "Parallel live runs under a spend limit".

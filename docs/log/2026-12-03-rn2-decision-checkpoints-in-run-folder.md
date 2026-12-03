@@ -7,7 +7,7 @@ chapter: design
 pillar: research
 hypothesis: none
 evidence:
-  - docs/decisions/XXXX-durable-runner-tasks-and-record-of-truth.md
+  - docs/decisions/0056-durable-runner-tasks-and-record-of-truth.md
   - packages/runner/src/journal.ts
 supersedes: none
 ---
@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** `RunJournal` removes `durable/` whenever it starts a folder afresh or merges into it (`DURABLE_DIR` in `journal.ts`), so a default run over an old durable folder cannot leave checkpoints a later resume would trust; checkpoints whose fingerprint differs from the folder's `run.json` are refused before any session runs (`durable.test.ts`, "checkpoints of another run").
 
-**Consequence.** ADR XXXX, decision 2.
+**Consequence.** ADR 0056, decision 2.

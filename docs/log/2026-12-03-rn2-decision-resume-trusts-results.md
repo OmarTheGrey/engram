@@ -7,7 +7,7 @@ chapter: design
 pillar: research
 hypothesis: none
 evidence:
-  - docs/decisions/XXXX-durable-runner-tasks-and-record-of-truth.md
+  - docs/decisions/0056-durable-runner-tasks-and-record-of-truth.md
   - packages/runner/test/durable.test.ts
 supersedes: none
 ---
@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** Rows are written to the journal in config order. A written session is never asked of the checkpoints; an unwritten one is taken from its completed task's outcome, rerun if its task is unfinished, and run afresh if its task failed or none exists. The test that cuts results.jsonl back to one row after a whole durable run resumes with 2 sessions from checkpoints, 0 run and 0 cache reads, and writes the default runner's bytes.
 
-**Consequence.** ADR XXXX, decision 3. The durable runner writes no result file the default runner does not.
+**Consequence.** ADR 0056, decision 3. The durable runner writes no result file the default runner does not.

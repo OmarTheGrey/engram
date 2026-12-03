@@ -7,7 +7,7 @@ chapter: design
 pillar: research
 hypothesis: none
 evidence:
-  - docs/decisions/XXXX-durable-runner-tasks-and-record-of-truth.md
+  - docs/decisions/0056-durable-runner-tasks-and-record-of-truth.md
   - packages/runner/src/durable/run.ts
   - packages/runner/test/durable.test.ts
 supersedes: docs/log/2026-12-03-rn2-decision-width-and-limits.md
@@ -19,4 +19,4 @@ supersedes: docs/log/2026-12-03-rn2-decision-width-and-limits.md
 
 **Result.** With three planted tasks, and after an unlimited width-4 run killed with three sessions open, resumed live under a ceiling and under the cap, the durable runner makes the same calls and stops as the default runner (`durable.test.ts`). A store holding a task that could resume is refused.
 
-**Consequence.** ADR XXXX, decisions 1, 3 and 5 amended; AGENTS.md's line corrected.
+**Consequence.** ADR 0056, decisions 1, 3 and 5 amended; AGENTS.md's line corrected.

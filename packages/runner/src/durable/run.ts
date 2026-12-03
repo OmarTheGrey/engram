@@ -1,4 +1,4 @@
-// The durable runner (card RN2, ADR 0001 decision 6, ADR XXXX): the same
+// The durable runner (card RN2, ADR 0001 decision 6, ADR 0056): the same
 // GateMem sessions as the default runner (run.ts), each one Pi Durable task,
 // checkpointed in the run's own folder and run several at once. Loaded only
 // by run.ts's dynamic import under ENGRAM_RUNNER=durable; nothing else in

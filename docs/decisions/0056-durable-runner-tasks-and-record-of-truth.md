@@ -1,7 +1,7 @@
-# ADR XXXX: The durable runner runs one Pi Durable task per session; results.jsonl stays the record a resume trusts
+# ADR 0056: The durable runner runs one Pi Durable task per session; results.jsonl stays the record a resume trusts
 
-Status: proposed, 2026-12-03
-Deciders: drafted by card RN2; for acceptance under the lead's delegation
+Status: accepted, 2026-12-03, by the orchestrating session under the lead's instruction of 2026-12-03 ("Take any decisions necessary to close open items to the best of your judgement and leave nothing to me") after the card's review and fix pass (`docs/log/2026-12-03-orch-rn2-decision-accept-adr-0056.md`); the lead may overturn it
+Deciders: drafted by card RN2; accepted by the orchestrating session under the lead's instruction of 2026-12-03
 Supersedes: nothing. It builds on ADR 0001 (decision 6: Pi Durable behind `ENGRAM_RUNNER=durable`, the default runner a plain queue over the SDK), ADR 0017 (every call cached, metered and seeded), and the runner's journal of cards RV1 (append as each session ends, `RESUME=1`, `run.json`'s fingerprint), RV6 (`run.lock`, shards) and X22 (the programme-wide spend cap); it amends none of them.
 
 ## Context

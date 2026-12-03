@@ -7,7 +7,7 @@ chapter: design
 pillar: research
 hypothesis: none
 evidence:
-  - docs/decisions/XXXX-durable-runner-tasks-and-record-of-truth.md
+  - docs/decisions/0056-durable-runner-tasks-and-record-of-truth.md
   - packages/runner/src/durable/run.ts
 supersedes: none
 ---
@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** A session's phase calls `sessionRunner` (the default runner's own code, moved out of `runConfig`) and commits the row as its outcome; a session-scoped document maps each session to its task and records the run's fingerprint. Independent tasks give parallelism for free, and a crash costs only the sessions in flight, which rerun from the cassettes.
 
-**Consequence.** ADR XXXX, decision 1. A later benchmark reuses the shape with its own session function.
+**Consequence.** ADR 0056, decision 1. A later benchmark reuses the shape with its own session function.

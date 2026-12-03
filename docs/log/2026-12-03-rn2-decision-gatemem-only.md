@@ -7,7 +7,7 @@ chapter: implementation
 pillar: research
 hypothesis: none
 evidence:
-  - docs/decisions/XXXX-durable-runner-tasks-and-record-of-truth.md
+  - docs/decisions/0056-durable-runner-tasks-and-record-of-truth.md
   - packages/runner/scripts/run.ts
 supersedes: none
 ---
