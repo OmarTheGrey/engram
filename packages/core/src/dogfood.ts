@@ -187,6 +187,7 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/grant/change",
   "engram/grant/conflict",
   "engram/grant/expired",
+  "engram/grant/held-review",
   "engram/grant/held-untrusted",
   "engram/grant/owner",
   "engram/grant/source",

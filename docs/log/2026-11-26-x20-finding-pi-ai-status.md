@@ -7,8 +7,8 @@ chapter: limitations
 pillar: research
 hypothesis: H1
 evidence:
-  - node_modules/.pnpm/@earendil-works+pi-ai@1.3.0_a6b6e077596278bce81134e397cc17db/node_modules/@earendil-works/pi-ai/dist/utils/error-body.js
-  - node_modules/.pnpm/@earendil-works+pi-ai@1.3.0_a6b6e077596278bce81134e397cc17db/node_modules/openai/core/streaming.js
+  - packages/runner/test/answer-refusal.test.ts
+  - pi-ai 1.3.0 dist/utils/error-body.js and its openai dependency's core/streaming.js, in the pnpm store (the folder varies by install)
 supersedes: none
 ---
 

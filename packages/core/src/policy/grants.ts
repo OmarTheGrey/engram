@@ -18,8 +18,10 @@
 //   engram/grant/conflict    the item changed or was erased on another handle of the log before the commit (plane/grants.ts)
 //   engram/write/grant       an added grant the write gate refuses (ADR 0021, decision D4), or of another class than the item's
 //   engram/write/grant-expiry-cap   an added grant expiring more than 365 days after `at`, under grants.expiry_cap (card E2.21)
+//   engram/grant/held-review an added live grant on an item active only through its owner's own acceptance that the content guards or the injection screen would hold (card E9.9c)
 import type { Actor } from "../actor.ts";
 import type { Grant, MemoryItem, Policy } from "../schema.ts";
+import { compareTimestamps } from "../time.ts";
 import {
   expiryCapOn,
   GRANT_EXPIRED_ID,
@@ -31,6 +33,9 @@ import {
   readableScope,
   sameGrant,
 } from "./evaluate.ts";
+import { INJECTION_SCREEN_ID, injectionHold } from "./injection-screen.ts";
+import { PROMOTE_OWNER_PERSON_ID } from "./promotion.ts";
+import { contentGuard } from "./secrets.ts";
 
 export {
   GRANT_EXPIRED_ID,
@@ -44,6 +49,31 @@ export {
 export const GRANT_CHANGE_ID = "engram/grant/change";
 export const GRANT_STATUS_ID = "engram/grant/status";
 export const GRANT_CONFLICT_ID = "engram/grant/conflict";
+export const GRANT_HELD_REVIEW_ID = "engram/grant/held-review";
+
+/**
+ * What the plane read from the log for a grant change (card E9.9c): the rule
+ * of the allowed event that last made the item active (its status changed to
+ * active from anything else), or undefined when no event did, or none is
+ * known.
+ */
+export interface GrantContext {
+  activatedBy?: string;
+}
+
+/**
+ * Card E9.9c: the rule that would hold or refuse `item` (the item as the
+ * grant change would leave it) at the content guards or the injection screen,
+ * judged as an acceptance judges it (`evaluateWrite` over the candidate: the
+ * guards see no active version before it, so they never skip it; the screen
+ * reads the item's kind under the policy's profile), or null.
+ */
+export function heldByGuards(policy: Policy, item: MemoryItem): string | null {
+  if (!policy.content_guards) return null;
+  const guarded = contentGuard(policy, item, undefined);
+  if (guarded) return guarded.policy_id;
+  return injectionHold(policy, item) === null ? null : INJECTION_SCREEN_ID;
+}
 
 /** What a grant change asks for: grants to add and grants to remove, each as the item carries it. */
 export interface GrantChange {
@@ -73,9 +103,13 @@ export interface GrantDecision {
  * the item's owner; the item is not retired; every removal names a grant the
  * item carries; every addition passes grantDefect (the write gate's grant
  * rule, the item's class, unexpired at `at`, within 365 days of `at` when
- * grants.expiry_cap is on, not on the item already). On
- * allow, the grants are the item's without the removed ones, then the added.
- * A grant authorises reads only, whatever its mode (ADR 0006, decision D4).
+ * grants.expiry_cap is on, not on the item already); and, when the change
+ * adds a grant live at `at` to an item whose last activation was its owner's
+ * own acceptance (`context.activatedBy`, ADR 0049), the content guards and
+ * the injection screen would not hold or refuse the item as it would stand
+ * (card E9.9c). On allow, the grants are the item's without the removed ones,
+ * then the added. A grant authorises reads only, whatever its mode (ADR
+ * 0006, decision D4). Removing grants is never refused by the hold rule.
  */
 export function evaluateGrantChange(
   policy: Policy,
@@ -84,6 +118,7 @@ export function evaluateGrantChange(
   item: MemoryItem | undefined,
   change: GrantChange,
   at: string,
+  context: GrantContext = {},
 ): GrantDecision {
   const deny = (policy_id: string, reason: string, visible = true): GrantDecision => ({
     decision: "deny",
@@ -117,6 +152,22 @@ export function evaluateGrantChange(
   for (const [i, g] of added.entries()) {
     const defect = grantDefect(g, item, [...kept, ...added.slice(0, i)], at, expiryCapOn(policy));
     if (defect) return deny(defect.policy_id, `add[${i}]: ${defect.problem}`);
+  }
+  // Card E9.9c (review E99B-1; ADR 0049, decision 5 and its amendments): a
+  // held item its owner accepted alone carried no live grant then, or the
+  // acceptance would have been refused. A live grant added now would release
+  // to the grantee content the guards or the screen held, with nobody but
+  // its owner looking, so it needs the independent reviewer the acceptance
+  // would have needed. The reason names the rule, never the content or a
+  // grantee (RD1).
+  const live = added.some((g) => g.expires === undefined || compareTimestamps(g.expires, at) > 0);
+  if (live && context.activatedBy === PROMOTE_OWNER_PERSON_ID) {
+    const rule = heldByGuards(policy, { ...item, grants: [...kept, ...added] });
+    if (rule !== null)
+      return deny(
+        GRANT_HELD_REVIEW_ID,
+        `item ${item.id} is active only through its owner's own acceptance (${PROMOTE_OWNER_PERSON_ID}), and ${rule === INJECTION_SCREEN_ID ? "the injection screen would hold it" : "the content guard would hold or refuse it"} (${rule}); a live grant would release it to others with nobody but its owner looking, so it needs a reviewer who does not own it: write the item again with the grant, which holds it as a candidate, and have a user-sourced member of ${item.scope} who does not own it promote it`,
+      );
   }
 
   const words = [
