@@ -225,6 +225,34 @@ export function recordText(v: ValidationRecord): string {
   return `${v.k} of ${v.n} held-out tasks pass with the procedure (a mean reward of at least ${t} over the seeds, and no lower than without it${base})`;
 }
 
+/** What a reason says of a replay: its counts as recordText writes them, and its sha256. */
+export interface RecordInReason {
+  k: number | null;
+  n: number | null;
+  /** How many of the n tasks reach the threshold without the procedure, when the reason says. */
+  baseline: number | null;
+  replay_sha256: string | null;
+}
+
+/**
+ * The replay a promotion's reason records (card E9.6): the counts in the
+ * words `recordText` writes them, and the sha256 `; replay <sha256>` names;
+ * null when the reason names neither. The log keeps no replay (ADR 0046,
+ * Consequences), so this is all a surface can show of one from the log.
+ */
+export function recordInReason(reason: string): RecordInReason | null {
+  const counts = /(\d+) of (\d+) held-out tasks pass with the procedure/.exec(reason);
+  const base = /; (\d+) of \d+ reach \S+ without it/.exec(reason);
+  const sha = /replay (sha256:[0-9a-f]{64})/.exec(reason);
+  if (counts === null && sha === null) return null;
+  return {
+    k: counts ? Number(counts[1]) : null,
+    n: counts ? Number(counts[2]) : null,
+    baseline: counts && base ? Number(base[1]) : null,
+    replay_sha256: sha ? (sha[1] as string) : null,
+  };
+}
+
 export interface PromotionEvidence {
   /**
    * Every allowed write, in log order, of an item in the promoted item's
