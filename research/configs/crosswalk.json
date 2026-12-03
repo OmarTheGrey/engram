@@ -1885,7 +1885,7 @@
       "source": "docs/dogfood.md (the twin dogfood); docs/roadmap.md (Gate D)",
       "invariant": null,
       "tests": [],
-      "gap": "the two weeks have not started (they wait for the lead's go), no member report is committed, and no card covers the Knowledge profile's dogfood",
+      "gap": "no dogfood report is committed: the twin dogfood (card E9.5) had its go on 2026-12-03 (card LD3) and its two weeks start when the members run its kit; the Knowledge dogfood (card E9.17, its kit merged in #223) runs in the same two weeks; the claim is evidenced by the members' committed reports, not by a test",
       "obligations": [
         {
           "id": "GDPR-32-1-d",

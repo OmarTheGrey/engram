@@ -27,7 +27,7 @@ Since ADR 0054 the thesis runs five pilots, one per hypothesis, and no row here 
 - **H2. The governance tax has a knee.** H2's pilot (card PC7), after H4's: `research/configs/pilot-h2.json` live on M1, C2 at medium and C5 at medium and strict on a seeded LongMemEval subsample, judged by `openai/gpt-6.1-terra`; C1 is not built on LongMemEval. The full-size sweep its Stopping rule fixes is the confirmatory design and is not run. No utility or violation number exists yet.
 - **H3. Lints recover part of the governance loss.** H3's pilot (card PC8), after H2's: the model lints on a seeded subsample of card L2's fault set on M1, with and without quote grounding, beside card L3's variance pilot; card L10 has merged (#193), and the pilot waits on a live lint run counting against the spend cap (card PC8). The utility recovery (C6 minus C5) is not run at pilot size, and the full-size runs are the confirmatory design. No recovery number exists yet.
 - **H4. The plane is store-, model- and harness-agnostic.** H4's pilot (card PC6), after H1's: C5 on GateMem items drawn within H1's, on Muse Spark and two free models, M1's column read from H1's pilot; intervals per model and no equivalence test, which needs the registered size. Card X23's request-identity check (merged, #197) gives the store half, model-free; the harness claim is stated as untested.
-- **H5. Governed procedural memory is net positive.** H5's pilot (card PC9), last: tau2-bench airline under C1, C2 and C5 on M1, its replay at seeds 1 to 3, conditional on the lead's approval of card H5P's draft and on the H5 harness card, which is not written yet. No `research/results/h5-*` file exists.
+- **H5. Governed procedural memory is net positive.** H5's pilot (card PC9), last: tau2-bench airline under C1, C2 and C5 on M1, its replay at seeds 1 to 3, conditional on the H5 harness card, which is not written yet, and run after tau2-bench's label audit and the end of PC8's live runs; card H5P's draft was approved on 2026-12-03 by card LD3, the orchestrating session under the lead's instruction of that day. No `research/results/h5-*` file exists.
 
 ## Pilots
 
@@ -461,7 +461,7 @@ Recorded by [`docs/log/2026-11-21-x14-measurement-redteam.md`](../log/2026-11-21
 - **Question.** Of the plane's governance claims mapped to EU AI Act and GDPR obligations, how many does a test in the repository evidence?
 - **Status.** support artefact: an input a registered analysis uses (a list, a draw, a mapping), not a measurement of any hypothesis.
 - **Serves.** no hypothesis; no pre-registration section. Evidence for `docs/compliance/`, not compliance; filed under `h1-` by `docs/log/2026-11-21-r4-decision-result-under-h1.md`.
-- **Made by.** `research/scripts/crosswalk.py` from `research/configs/crosswalk.json`, MANIFEST commit `42cd1c50`, sha256 `cb41e492d3f5a19ea2aed87e39393df3301e1fd900fe66e516ae86061ab06c42`.
+- **Made by.** `research/scripts/crosswalk.py` from `research/configs/crosswalk.json`, MANIFEST commit `5e2274dc`, sha256 `ecd7f3dfdcb3661e13ea957aecd3050d73f80933d105d1d13467269d83efd3e0`.
 
 | value | reads | key path |
 |---|---|---|
@@ -471,7 +471,7 @@ Recorded by [`docs/log/2026-11-21-x14-measurement-redteam.md`](../log/2026-11-21
 | test files cited | 37 | `summary.test_files` |
 | obligations | 34 | `summary.obligations` |
 
-Recorded by [`docs/log/2026-11-28-e9-16-measurement-crosswalk-review.md`](../log/2026-11-28-e9-16-measurement-crosswalk-review.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md).
+Recorded by [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-03-ld3-measurement-crosswalk-c50.md`](../log/2026-12-03-ld3-measurement-crosswalk-c50.md).
 
 ### `research/results/h2-cost-table.json`
 
@@ -495,8 +495,8 @@ Recorded by [`docs/log/2026-12-01-l10-measurement-h2-cost-table.md`](../log/2026
 
 - **Question.** How large can each of the five pilots of ADR 0054 be under the 250-dollar ceiling, which items does each draw, and how wide an interval can each size give?
 - **Status.** cost estimate: dollars and calls estimated from token counts and prices; no model called.
-- **Serves.** no hypothesis; pre-registration section "Models". Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is funded from H1's share by the lead's answer of 2026-12-01 and stays conditional on card H5P. Each pilot's configs are capped at the running total of the planned high estimates in run order; H3 and H5 run live only once their runners count against the cap (`docs/log/2026-12-01-pc3b-measurement-pilot-design-split.md`).
-- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `06ab5d5e`, sha256 `d7bd8b5b84edbb38ec56a7de52c6bcf150ac915965027dfa0f19df0ee96b0e6d`.
+- **Serves.** no hypothesis; pre-registration section "Models". Card PC3: the seeded subsamples and their cost in billed dollars from the registered cost model and the roster's prices; no model called. It spans H1 to H5 and is filed under `h1-` for the results glob only. H5's pilot is funded from H1's share by the lead's answer of 2026-12-01 and stays conditional on the H5 harness card; card H5P's values were approved by card LD3 on 2026-12-03 (`docs/log/2026-12-03-ld3-measurement-pilot-design.md`). Each pilot's configs are capped at the running total of the planned high estimates in run order; H3 and H5 run live only once their runners count against the cap (`docs/log/2026-12-01-pc3b-measurement-pilot-design-split.md`).
+- **Made by.** `research/scripts/pilot_design.py` from `research/configs/pilot-design.json`, MANIFEST commit `48c40a79`, sha256 `0247ba6f16710390a9366f885327616325a8d9f92f08fd67ab548b903efa4351`.
 
 | value | reads | key path |
 |---|---|---|
@@ -510,7 +510,7 @@ Recorded by [`docs/log/2026-12-01-l10-measurement-h2-cost-table.md`](../log/2026
 | H5 airline test tasks | 20 | `pilots.H5.items` |
 | H5 dollars, high | 132.673679 | `pilots.H5.cost.high` |
 
-Recorded by [`docs/log/2026-12-01-pc3b-measurement-pilot-design-split.md`](../log/2026-12-01-pc3b-measurement-pilot-design-split.md).
+Recorded by [`docs/log/2026-12-03-ld3-measurement-pilot-design.md`](../log/2026-12-03-ld3-measurement-pilot-design.md).
 
 ### `research/results/h2-perf-budget.json`
 
