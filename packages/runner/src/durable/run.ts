@@ -19,7 +19,12 @@
 //   written to it in the config's order, whatever order the tasks finish in,
 //   so its bytes, events.jsonl's and summary.json's are the default runner's.
 //   The checkpoints are trusted only for sessions results.jsonl does not hold:
-//   a finished task's row is written from its outcome, not run again.
+//   a finished task's row is written from its outcome, not run again, and
+//   without a spend check, since it was paid for and costs nothing more. So
+//   under a ceiling or the cap a durable resume can end with more rows than
+//   the default runner at the same spend (which would replay those sessions
+//   from the cassettes on its next resume); its stop record then counts them
+//   (`checkpointed_rows`).
 // - At most `width` sessions are in the window (running, or finished and not
 //   yet written): ENGRAM_RUNNER_WIDTH, default 4, at most 16. Before each new
 //   session the journal's checks run as in the default runner (the run's
@@ -219,10 +224,13 @@ export async function runDurable(
     // could resume would start the moment scheduling starts, all at once and
     // past both (review RN2-1). Checked here, before the first wait starts
     // the scheduler.
+    // Any live task, Pi Durable's built-in generation, tool and compaction
+    // tasks included: one the runner did not create abandon-on-restart could
+    // run once scheduling starts, outside the window and the ledger.
     for (const t of (await harness.inspect(ctx)).tasks) {
-      if (t.record.kind === SESSION_TASK && t.record.abandonOnRestart !== true) {
+      if (t.record.abandonOnRestart !== true) {
         throw new JournalMismatch(
-          `${dir} holds an unfinished session task (${t.record.id}) that would resume past the spend checks; start the folder afresh`,
+          `${dir} holds an unfinished ${t.record.kind} task (${t.record.id}) that would resume past the spend checks; start the folder afresh`,
         );
       }
     }
@@ -279,6 +287,11 @@ export async function runDurable(
       window.push({ planned: p, id, task, checkpointed: false });
     }
     while (window.length > 0) await drain();
+    // A stop says how many of its rows were written from checkpoints without
+    // a check, so a record with more rows than the default runner's names why.
+    if (sink.stopped !== undefined && report.checkpointed > 0) {
+      sink.stopped = { ...sink.stopped, checkpointed_rows: report.checkpointed };
+    }
   } finally {
     await harness.close(ctx);
   }

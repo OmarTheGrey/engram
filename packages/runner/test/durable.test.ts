@@ -20,7 +20,13 @@ import { tmpdir } from "node:os";
 import { join, relative, resolve } from "node:path";
 import { BACKGROUND_CONTEXT } from "@earendil-works/chord/context";
 import { createModels } from "@earendil-works/pi-ai";
-import { createRegistry, defineExtension, defineTask, Harness } from "@earendil-works/pi-durable";
+import {
+  createRegistry,
+  defineExtension,
+  defineTask,
+  GenerationTask,
+  Harness,
+} from "@earendil-works/pi-durable";
 import { openNodeSqliteStorage } from "@earendil-works/pi-durable/storage/sqlite/node";
 import { type CacheStore, fileCache } from "@engram/model";
 import { afterAll, describe, expect, test } from "vitest";
@@ -713,7 +719,9 @@ describe("a restart never starts a session past the window or its check (review 
       }
     }
     const [plain, durable] = out as [(typeof out)[0], (typeof out)[0]];
-    // The durable runner starts exactly the sessions the default runner starts, at the same spend, and stops where it stops.
+    // With no finished checkpoint to write (checkpointed 0, asserted below), the durable runner starts exactly
+    // the sessions the default runner starts, at the same spend, and stops where it stops. Rows an earlier
+    // invocation finished and paid for are written without a check: see the test of checkpointed_rows.
     expect(durable.result.stopped).toEqual(plain.result.stopped);
     expect(durable.result.sessions).toBe(plain.result.sessions);
     expect(durable.calls).toBe(plain.calls);
@@ -971,5 +979,104 @@ describe("a restart never starts a session past the window or its check (review 
     }
     expect(existsSync(join(dir, DURABLE_DIR))).toBe(false);
     expectSameFiles(dir, ref);
+  }, 120_000);
+  test("a store holding any task that could resume, a built-in generation task included, is refused before anything is scheduled", async () => {
+    const config = live({ ...one, spend_ceiling_usd: 0.015 });
+    const dir = join(fresh(), "run-live");
+    journalFor(dir, config).close();
+    mkdirSync(join(dir, DURABLE_DIR), { recursive: true });
+    const harness = await Harness.open(
+      await openNodeSqliteStorage(join(dir, DURABLE_DIR, STORE_FILE)),
+      { models: createModels(), registry: createRegistry() },
+      BACKGROUND_CONTEXT,
+    );
+    try {
+      const root = await harness.root(BACKGROUND_CONTEXT);
+      await root.commit(
+        (tx) => tx.createTask(GenerationTask, {}, { ownership: { kind: "conversation" } }),
+        BACKGROUND_CONTEXT,
+      );
+    } finally {
+      await harness.close(BACKGROUND_CONTEXT);
+    }
+    const provider = fauxLive({ cost: 0.01 });
+    const journal = journalFor(dir, config, true);
+    try {
+      await expect(
+        runDurable(config, { ...liveOptions(config, provider.models, {}), journal }),
+      ).rejects.toThrow(/unfinished pi\.generation task .* would resume past the spend checks/);
+    } finally {
+      journal.close();
+    }
+    expect(provider.state.calls).toBe(0);
+    expect(lines(dir, RESULTS_FILE)).toBe(0);
+  }, 120_000);
+
+  test("rows an earlier run finished and paid for are written without a check: under a limit a durable resume can end with more rows than the default runner, at the same spend, and its stop counts them", async () => {
+    const six = { ...one, seeds: [1, 2] };
+    // An unlimited width-3 run whose first session is slow: the second and
+    // third finish and are checkpointed, then the process dies as the first
+    // row is written.
+    const killed = join(fresh(), "run-live");
+    {
+      const config = live(six);
+      const provider = fauxLive({ cost: 0.01 });
+      let opened = 0;
+      const openStore = async (name: StoreName) => {
+        if (opened++ === 0) await new Promise((r) => setTimeout(r, 1000));
+        return realOpenStore(name);
+      };
+      const journal = journalFor(killed, config);
+      try {
+        await expect(
+          runDurable(
+            config,
+            {
+              ...liveOptions(config, provider.models, {}),
+              journal,
+              openStore,
+              onRow: () => {
+                throw new Error("the machine went away");
+              },
+            },
+            { width: 3 },
+          ),
+        ).rejects.toThrow(/went away/);
+      } finally {
+        journal.close();
+      }
+      expect(provider.state.calls).toBe(6);
+    }
+    // Room for one more paid session under the ceiling, as the folder's ledger stands.
+    const ceiling = Math.round((spentIn(killed) + 0.01) * 1e6) / 1e6;
+    const runs = [] as { result: Awaited<ReturnType<typeof runConfig>>; calls: number }[];
+    for (const durable of [false, true]) {
+      const config = live({ ...six, spend_ceiling_usd: ceiling });
+      const dir = join(fresh(), "run-live");
+      copyOf(killed, durable)(dir);
+      const provider = fauxLive({ cost: 0.01 });
+      const journal = journalFor(dir, config, true);
+      try {
+        const options = { ...liveOptions(config, provider.models, {}), journal };
+        const result = durable
+          ? await runDurable(config, options, { width: 4 })
+          : await runConfig(config, options);
+        runs.push({ result, calls: provider.state.calls });
+      } finally {
+        journal.close();
+      }
+    }
+    const [plain, durable] = runs as [(typeof runs)[0], (typeof runs)[0]];
+    // The same spend: one paid session each.
+    expect(plain.calls).toBe(2);
+    expect(durable.calls).toBe(2);
+    // The default runner: the written row and one paid session, then the stop.
+    expect(plain.result.sessions).toBe(2);
+    expect(plain.result.stopped).toMatchObject({ reason: "spend ceiling" });
+    expect(plain.result.stopped?.checkpointed_rows).toBeUndefined();
+    // The durable runner: the written row, the two checkpointed rows without a check, one paid session, then the same stop, counting them.
+    expect(durable.result.durable).toEqual({ width: 1, checkpointed: 2, ran: 1 });
+    expect(durable.result.sessions).toBe(4);
+    expect(durable.result.stopped).toEqual({ ...plain.result.stopped, checkpointed_rows: 2 });
   }, 120_000);
 });

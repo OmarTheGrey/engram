@@ -384,6 +384,11 @@ function journalLines(result: {
         ]
       : []),
     ...(result.stopped?.reason === "spend cap" ? [capLine(result.stopped, result.sessions)] : []),
+    ...(result.stopped?.checkpointed_rows === undefined
+      ? []
+      : [
+          `of those sessions, ${result.stopped.checkpointed_rows} were written from durable checkpoints an earlier invocation had finished and paid for, without a spend check (card RN2)`,
+        ]),
   ];
 }
 

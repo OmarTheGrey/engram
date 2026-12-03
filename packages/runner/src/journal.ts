@@ -720,6 +720,12 @@ export interface CeilingStop {
   provider: string;
   spent_usd: number;
   ceiling_usd: number;
+  /**
+   * A durable run's (card RN2): the rows this invocation wrote from sessions
+   * an earlier one had finished and paid for, without a check; absent when
+   * none, so the record is then the default runner's.
+   */
+  checkpointed_rows?: number;
 }
 
 /**
