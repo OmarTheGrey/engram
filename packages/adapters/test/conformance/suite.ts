@@ -17,8 +17,11 @@
 // promises: a store claiming native validity keeps every window it is given,
 // hides nothing for being outside it and derives none of it, and a claim of
 // native graph is refused while the contract has no method to show a graph.
+// The conditional delete (card CDEL, ADR XXXX) removes a record only while it
+// is the expected one, by the digest of the item as read or listed, and never
+// loses a version written while it runs.
 import { readFileSync } from "node:fs";
-import { MemoryItem } from "@engram/core";
+import { MemoryItem, recordDigest } from "@engram/core";
 import { beforeEach, describe, expect, test } from "vitest";
 import type { Adapter, Capabilities, StoreRef } from "../../src/contract.ts";
 
@@ -103,7 +106,7 @@ export type Factory = () => Adapter | Promise<Adapter>;
 export interface ConformanceCase {
   group: string;
   name: string;
-  needs?: "search" | "history";
+  needs?: "search" | "history" | "deleteIf";
   claims?: keyof Capabilities;
   run(adapter: Adapter): Promise<void> | void;
 }
@@ -268,6 +271,106 @@ export const CASES: ConformanceCase[] = [
       const ref = await adapter.write(BASE);
       await adapter.delete(ref);
       await expect(adapter.delete(ref)).resolves.toBeUndefined();
+    },
+  },
+  {
+    group: "conditional delete (when supported)",
+    name: "a capability claiming an atomic conditional delete has a deleteIf method",
+    run(adapter) {
+      if (adapter.capabilities.atomic_conditional_delete)
+        expect(adapter.deleteIf).toBeTypeOf("function");
+    },
+  },
+  {
+    group: "conditional delete (when supported)",
+    name: "deletes the record while it is the expected one, and its neighbour stays",
+    needs: "deleteIf",
+    async run(adapter) {
+      const written = await writeCorpus(adapter);
+      const gone = written.get(BASE.id) as MemoryItem;
+      const ref = gone.store_ref as StoreRef;
+      const read = (await adapter.read(ref)) as MemoryItem;
+      expect(await adapter.deleteIf?.(ref, recordDigest(read))).toBe("deleted");
+      expect(await adapter.read(ref)).toBeUndefined();
+      const left = [...written.values()].filter((i) => i.scope === BASE.scope && i.id !== BASE.id);
+      expect((await adapter.list(BASE.scope)).sort(byId)).toEqual(left.sort(byId));
+    },
+  },
+  {
+    // The plane's purge passes the digest of the record as the store listed
+    // it, so a list and a read of one record must digest alike.
+    group: "conditional delete (when supported)",
+    name: "deletes by the digest of the record as list returns it",
+    needs: "deleteIf",
+    async run(adapter) {
+      const ref = await adapter.write(BASE);
+      const listed = (await adapter.list(BASE.scope)).find((i) => i.id === BASE.id) as MemoryItem;
+      expect(await adapter.deleteIf?.(ref, recordDigest(listed))).toBe("deleted");
+      expect(await adapter.list(BASE.scope)).toEqual([]);
+    },
+  },
+  {
+    group: "conditional delete (when supported)",
+    name: "keeps a record that is no longer the expected one, and says it changed",
+    needs: "deleteIf",
+    async run(adapter) {
+      const ref = await adapter.write(BASE);
+      const before = recordDigest((await adapter.read(ref)) as MemoryItem);
+      const next: MemoryItem = { ...BASE, version: 2, content: "Deploys moved to Wednesdays." };
+      await adapter.write(next);
+      expect(await adapter.deleteIf?.(ref, before)).toBe("changed");
+      expect(await adapter.read(ref)).toEqual(stored(next, ref));
+    },
+  },
+  {
+    group: "conditional delete (when supported)",
+    name: "a ref holding no record is absent, not an error",
+    needs: "deleteIf",
+    async run(adapter) {
+      const ref = await adapter.write(BASE);
+      const digest = recordDigest((await adapter.read(ref)) as MemoryItem);
+      await adapter.delete(ref);
+      expect(await adapter.deleteIf?.(ref, digest)).toBe("absent");
+    },
+  },
+  {
+    group: "conditional delete (when supported)",
+    name: "refuses a ref from another adapter with a rejected promise and deletes nothing",
+    needs: "deleteIf",
+    async run(adapter) {
+      const ref = await adapter.write(BASE);
+      const digest = recordDigest((await adapter.read(ref)) as MemoryItem);
+      const deleteIf = adapter.deleteIf as NonNullable<Adapter["deleteIf"]>;
+      await expectRejected(() => deleteIf.call(adapter, foreign(adapter, ref), digest));
+      expect(await adapter.read(ref)).toEqual(stored(BASE, ref));
+    },
+  },
+  {
+    // Either the conditional delete runs first, and the write stores the new
+    // version afterwards, or the write runs first, and the conditional delete
+    // finds the record changed: the new version survives in both orders.
+    group: "conditional delete (when supported)",
+    name: "a conditional delete racing a write of a new version never loses that version",
+    needs: "deleteIf",
+    async run(adapter) {
+      const deleteIf = adapter.deleteIf as NonNullable<Adapter["deleteIf"]>;
+      for (const deleteFirst of [true, false]) {
+        const ref = await adapter.write(BASE);
+        const digest = recordDigest((await adapter.read(ref)) as MemoryItem);
+        const next: MemoryItem = {
+          ...BASE,
+          version: 2,
+          content: `Raced, delete first ${deleteFirst}.`,
+        };
+        const removing = () => deleteIf.call(adapter, ref, digest);
+        const writing = () => adapter.write(next);
+        await (deleteFirst
+          ? Promise.all([removing(), writing()])
+          : Promise.all([writing(), removing()]));
+        const held = (await adapter.list(BASE.scope)).filter((i) => i.id === BASE.id);
+        expect(held.map((i) => i.content)).toEqual([next.content]);
+        await adapter.delete(held[0]?.store_ref as StoreRef);
+      }
     },
   },
   {

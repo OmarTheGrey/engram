@@ -54,5 +54,14 @@ export function createValidityAdapter(options: { name?: string } = {}): Adapter 
   if (search)
     adapter.search = async (query, scopes) => (await search(query, scopes)).map(withWindow);
   if (history) adapter.history = (ref) => history(ref);
+  // The fake keeps the whole item, window included, so its digest is this
+  // store's; its conditional delete is one step (card CDEL).
+  const deleteIf = inner.deleteIf?.bind(inner);
+  if (deleteIf)
+    adapter.deleteIf = async (ref, expected) => {
+      const done = await deleteIf(ref, expected);
+      if (done === "deleted") windows.delete(ref.key);
+      return done;
+    };
   return adapter;
 }

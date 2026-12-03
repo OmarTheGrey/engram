@@ -58,11 +58,25 @@ import {
   type MemoryItem,
   MemoryItem as MemoryItemSchema,
   NotDeletableError,
+  recordDigest,
   Scope,
 } from "@engram/core";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
-import { type Adapter, ForeignRefError, type StoreRef } from "../contract.ts";
-import { atomicWrite, isMissing, isRecord } from "../fs-safe.ts";
+import {
+  type Adapter,
+  type ConditionalDeleteOutcome,
+  ForeignRefError,
+  type StoreRef,
+} from "../contract.ts";
+import {
+  atomicWrite,
+  isMissing,
+  isRecord,
+  moveAside,
+  readTombstone,
+  recoverTombstones,
+  restoreTombstone,
+} from "../fs-safe.ts";
 import { createStoreLock, LOCK_STALE_MS, LOCK_WAIT_MS, type LockSeams } from "../lock.ts";
 
 export { LOCK_STALE_MS };
@@ -91,6 +105,12 @@ export interface FilesAdapterOptions {
    * breaking one lock) deterministically.
    */
   lockSeams?: FilesLockSeams;
+  /**
+   * Test seam, never set in production: runs inside `deleteIf` after its
+   * compare under the lock and before it moves the file aside, so a test can
+   * stage a writer that ignores the lock there (card CDEL).
+   */
+  beforeMoveAside?: () => Promise<void>;
 }
 
 /** See `FilesAdapterOptions.lockSeams`. */
@@ -111,6 +131,8 @@ export interface FilesAdapter extends Adapter {
    * as the latest list, search or read of its key found it; otherwise none.
    */
   derivedFields(item: MemoryItem): (keyof MemoryItem)[];
+  /** The conditional delete (card CDEL): under the folder lock, by an atomic rename aside. */
+  deleteIf(ref: StoreRef, expected: string): Promise<ConditionalDeleteOutcome>;
 }
 
 /**
@@ -367,6 +389,9 @@ export function createFilesAdapter(options: FilesAdapterOptions): FilesAdapter {
         // present now belongs to a writer that crashed (RV-ADP-10).
         for (const e of await entries())
           if (e.isFile() && TEMP.test(e.name)) await rm(join(root, e.name), { force: true });
+        // A record a conditional delete moved aside and never judged (card
+        // CDEL): its writer stopped in between, so it goes back.
+        await recoverTombstones(root, isMemoryFile);
         swept = true;
       }
       return fn();
@@ -485,6 +510,11 @@ export function createFilesAdapter(options: FilesAdapterOptions): FilesAdapter {
     } finally {
       await handle.close();
     }
+    return parseFile(key, bytes, mtime);
+  }
+
+  /** One memory file's bytes as the item it holds; throws when they hold none. */
+  function parseFile(key: string, bytes: Buffer, mtime: Date): Loaded {
     const { front, body } = splitFrontmatter(bytes.toString("utf8"));
     let meta: unknown;
     try {
@@ -538,6 +568,7 @@ export function createFilesAdapter(options: FilesAdapterOptions): FilesAdapter {
       // A folder searches nothing itself; `search` below is the adapter's own scan.
       native_search: false,
       native_graph: false,
+      atomic_conditional_delete: true,
     },
     diagnostics: () => lastDiagnostics.map((d) => ({ ...d })),
     derivedFields: (item) =>
@@ -586,6 +617,41 @@ export function createFilesAdapter(options: FilesAdapterOptions): FilesAdapter {
           if (!loaded) return;
           if (!loaded.engram) throw new ReadOnlyItemError(key);
           await rm(join(root, key), { force: true, maxRetries: 10, retryDelay: 10 });
+        }),
+      );
+    },
+    // Card CDEL (ADR XXXX): under the folder lock, as every write and delete,
+    // and then by an atomic rename of the file aside, so the bytes judged
+    // are the bytes removed: a writer that replaces or recreates the file
+    // after the rename keeps its file, whether or not it takes the lock.
+    // What remains: a writer that opened the file before the rename and
+    // writes into it in place after its bytes were read (microseconds).
+    async deleteIf(ref, expected) {
+      const key = keyOf(ref);
+      return serial(() =>
+        locked(async () => {
+          const loaded = await load(key);
+          if (!loaded) return "absent";
+          if (!loaded.engram) throw new ReadOnlyItemError(key);
+          if (recordDigest(loaded.item) !== expected) return "changed";
+          await options.beforeMoveAside?.();
+          const path = join(root, key);
+          const tomb = await moveAside(path, root, key);
+          if (tomb === undefined) return "absent";
+          let same = false;
+          try {
+            const moved = await readTombstone(tomb);
+            const again = moved ? parseFile(key, moved.bytes, moved.stats.mtime) : undefined;
+            same = again?.engram === true && recordDigest(again.item) === expected;
+          } catch {
+            same = false;
+          }
+          if (!same) {
+            await restoreTombstone(tomb, path);
+            return "changed";
+          }
+          await rm(tomb, { force: true, maxRetries: 10, retryDelay: 10 });
+          return "deleted";
         }),
       );
     },

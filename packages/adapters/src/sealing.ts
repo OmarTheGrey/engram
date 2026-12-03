@@ -21,6 +21,17 @@
 // and Letta stores match terms over every record of the scopes searched,
 // by their own rule; Mem0 ranks them by the injected embedder.
 //
+// Conditional delete (card CDEL, ADR XXXX). The plane's expected digest is of
+// the opened record, as the wrapper's read and list return it. The wrapper
+// reads the sealed record, checks that it opens to the expected one, and
+// passes the inner store's conditional delete the digest of the sealed
+// record, so the inner store's compare, atomic where the inner store's is,
+// judges the sealed bytes. Core's seal is deterministic (crypto/seal.ts, a
+// synthetic IV over the key, the plaintext and its associated data): the
+// same item rewritten under the same key seals to the same bytes and is the
+// same record; any other rewrite, or one under another key version, seals to
+// other bytes and is refused. The capability is the inner store's.
+//
 // A sealed store is readable only through the plane: another client of the
 // store (Claude Code over the files folder, Letta's agent over its MemFS
 // repository, Mem0's own search) sees ciphertext in a person scope.
@@ -30,6 +41,8 @@ import {
   type MemoryItem,
   markSealingStore,
   openFromStore,
+  recordDigest,
+  type StoreRef,
   sealForStore,
 } from "@engram/core";
 
@@ -46,6 +59,7 @@ export function sealAdapter(inner: Adapter, db: Db, search?: SealedSearch): Adap
   const history = inner.history?.bind(inner);
   const diagnostics = inner.diagnostics?.bind(inner);
   const derivedFields = inner.derivedFields?.bind(inner);
+  const deleteIf = inner.deleteIf?.bind(inner);
   const adapter: Adapter = {
     name: inner.name,
     capabilities: inner.capabilities,
@@ -55,6 +69,16 @@ export function sealAdapter(inner: Adapter, db: Db, search?: SealedSearch): Adap
       return record === undefined ? undefined : opened(record);
     },
     delete: (ref) => inner.delete(ref),
+    ...(deleteIf
+      ? {
+          deleteIf: async (ref: StoreRef, expected: string) => {
+            const record = await inner.read(ref);
+            if (record === undefined) return "absent";
+            if (recordDigest(opened(record)) !== expected) return "changed";
+            return deleteIf(ref, recordDigest(record));
+          },
+        }
+      : {}),
     list: async (scope) => (await inner.list(scope)).map(opened),
     ...(search
       ? {

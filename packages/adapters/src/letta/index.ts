@@ -67,11 +67,26 @@ import {
   type MemoryItem,
   MemoryItem as MemoryItemSchema,
   NotDeletableError,
+  recordDigest,
   type StoreDiagnostic,
 } from "@engram/core";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
-import { type Adapter, ForeignRefError, type StoreRef } from "../contract.ts";
-import { atomicWrite, isMissing, isRecord, sleep } from "../fs-safe.ts";
+import {
+  type Adapter,
+  type ConditionalDeleteOutcome,
+  ForeignRefError,
+  type StoreRef,
+} from "../contract.ts";
+import {
+  atomicWrite,
+  isMissing,
+  isRecord,
+  moveAside,
+  readTombstone,
+  recoverTombstones,
+  restoreTombstone,
+  sleep,
+} from "../fs-safe.ts";
 import { createStoreLock, LOCK_WAIT_MS, type LockSeams } from "../lock.ts";
 import { GIT_TIMEOUT_MS, type GitOptions, type GitResult, git, runGit } from "./git.ts";
 
@@ -104,6 +119,12 @@ export interface LettaAdapterOptions {
    * Default `runGit`.
    */
   gitRunner?: (args: readonly string[], options: GitOptions) => Promise<GitResult>;
+  /**
+   * Test seam, never set in production: runs inside `deleteIf` after its
+   * compare under the lock and before it moves the file aside, so a test can
+   * stage a writer that ignores the lock there (card CDEL).
+   */
+  beforeMoveAside?: () => Promise<void>;
 }
 
 export interface LettaAdapter extends Adapter {
@@ -114,6 +135,8 @@ export interface LettaAdapter extends Adapter {
   search(query: string, scopeFilter: readonly string[]): Promise<MemoryItem[]>;
   /** Every committed version of the item, oldest first, from git. */
   history(ref: StoreRef): Promise<MemoryItem[]>;
+  /** The conditional delete (card CDEL): under the lock, by an atomic rename aside, in one commit. */
+  deleteIf(ref: StoreRef, expected: string): Promise<ConditionalDeleteOutcome>;
 }
 
 /**
@@ -345,7 +368,19 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
     staleMs: LETTA_LOCK_STALE_MS,
     seams: options.lockSeams,
   });
-  const exclusive = <T>(fn: () => Promise<T>) => serial(() => lock(fn));
+  /** Whether this instance has put back tombstones a stopped conditional delete left (card CDEL). */
+  let recovered = false;
+  const exclusive = <T>(fn: () => Promise<T>) =>
+    serial(() =>
+      lock(async () => {
+        if (!recovered) {
+          // Under the lock every conditional delete holds, so none is live.
+          await recoverTombstones(dir, (base) => FILE_RE.test(base));
+          recovered = true;
+        }
+        return fn();
+      }),
+    );
 
   const keyOf = (ref: StoreRef): string => {
     if (ref.adapter !== name) throw new ForeignRefError(name, ref);
@@ -508,12 +543,18 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
     return blobs;
   }
 
-  /** One file a commit changes: its next bytes (undefined: removed) and its bytes before. */
+  /**
+   * One file a commit changes: its next bytes (undefined: removed) and its
+   * bytes before. `aside`: the caller already moved the file aside (a
+   * conditional delete), so the working tree is left as it is, and on a
+   * failure the caller puts the file back.
+   */
   interface Change {
     key: string;
     path: string;
     next: string | undefined;
     previous: Buffer | undefined;
+    aside?: boolean;
   }
 
   const putFile = async (c: Change, bytes: string | Buffer | undefined) => {
@@ -539,14 +580,14 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
       return c.next === undefined ? h === undefined : h?.toString("utf8") === c.next;
     };
     if (changes.every((_, i) => same(i))) {
-      for (const c of changes) await putFile(c, c.next);
+      for (const c of changes) if (!c.aside) await putFile(c, c.next);
       return false;
     }
     // A path HEAD lacks and the change removes was never committed: nothing to commit for it.
     const paths = changes.filter((c, i) => c.next !== undefined || head[i] !== undefined);
     const fresh = changes.filter((c, i) => c.next !== undefined && head[i] === undefined);
     try {
-      for (const c of changes) await putFile(c, c.next);
+      for (const c of changes) if (!c.aside) await putFile(c, c.next);
       if (fresh.length > 0)
         await g(["add", "--intent-to-add", "--force", "--", ...fresh.map((c) => c.key)]);
       // `cannot lock ref 'HEAD'`: another commit moved HEAD between this
@@ -567,7 +608,7 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
       return true;
     } catch (e) {
       try {
-        for (const c of changes) await putFile(c, c.previous);
+        for (const c of changes) if (!c.aside) await putFile(c, c.previous);
         await g(["reset", "--quiet", "--", ...paths.map((c) => c.key)]);
       } catch (undo) {
         throw new Error(
@@ -623,6 +664,7 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
       // MemFS searches nothing itself; `search` below is the adapter's own scan.
       native_search: false,
       native_graph: false,
+      atomic_conditional_delete: true,
     },
     diagnostics: () => lastDiagnostics.map((d) => ({ ...d })),
     write(item) {
@@ -671,6 +713,56 @@ export async function createLettaAdapter(options: LettaAdapterOptions): Promise<
           ],
           `engram: delete ${id}`,
         );
+      });
+    },
+    // Card CDEL (ADR XXXX): under the lock, as every write and delete; the
+    // item file is moved aside by an atomic rename, the bytes moved are
+    // judged, and their removal is one commit of the file and the index, as
+    // a delete's. A writer that replaces or recreates the file after the
+    // rename keeps its file (a commit of exactly that path then holds its
+    // bytes, not a removal); on a failed commit the moved file is put back,
+    // never over a newer one. What remains: a writer that opened the file
+    // before the rename and writes into it in place after its bytes were read.
+    async deleteIf(ref, expected) {
+      const id = keyOf(ref);
+      return exclusive(async (): Promise<ConditionalDeleteOutcome> => {
+        if (!(await checkDir())) return "absent";
+        const key = `${DIR}/${id}.md`;
+        const path = join(dir, `${id}.md`);
+        const judged = (bytes: Buffer) => {
+          try {
+            return recordDigest(parseItem(bytes.toString("utf8"), id)) === expected;
+          } catch {
+            return false;
+          }
+        };
+        const previous = await readRegular(path, key);
+        if (previous === undefined) return "absent";
+        if (!judged(previous)) return "changed";
+        await options.beforeMoveAside?.();
+        const tomb = await moveAside(path, dir, `${id}.md`);
+        if (tomb === undefined) return "absent";
+        const moved = await readTombstone(tomb).catch(() => undefined);
+        if (moved === undefined || !judged(moved.bytes)) {
+          await restoreTombstone(tomb, path);
+          return "changed";
+        }
+        try {
+          const previousIndex = await readRegular(indexPath, INDEX_KEY);
+          const nextIndex = withIndexLine(previousIndex?.toString("utf8"), id, undefined);
+          await commitChanges(
+            [
+              { key, path, next: undefined, previous: moved.bytes, aside: true },
+              { key: INDEX_KEY, path: indexPath, next: nextIndex, previous: previousIndex },
+            ],
+            `engram: delete ${id}`,
+          );
+        } catch (e) {
+          await restoreTombstone(tomb, path);
+          throw e;
+        }
+        await rm(tomb, { force: true, maxRetries: 10, retryDelay: 10 });
+        return "deleted";
       });
     },
     async list(scope) {

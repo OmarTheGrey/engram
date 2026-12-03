@@ -66,9 +66,16 @@ import {
   type MemoryItem,
   MemoryItem as MemoryItemSchema,
   NotDeletableError,
+  recordDigest,
   Scope,
 } from "@engram/core";
-import { type Adapter, ForeignRefError, type StoreDiagnostic, type StoreRef } from "../contract.ts";
+import {
+  type Adapter,
+  type ConditionalDeleteOutcome,
+  ForeignRefError,
+  type StoreDiagnostic,
+  type StoreRef,
+} from "../contract.ts";
 import { atomicWrite, isMissing, isRecord } from "../fs-safe.ts";
 import { createStoreLock, LOCK_WAIT_MS, type LockSeams } from "../lock.ts";
 
@@ -100,6 +107,8 @@ export interface McpMemoryAdapter extends Adapter {
   diagnostics(): StoreDiagnostic[];
   /** `["valid_from"]` for an imported record whose valid_from is the file's modification time. */
   derivedFields(item: MemoryItem): (keyof MemoryItem)[];
+  /** The conditional delete (card CDEL): under the lock the MCP memory server shares. */
+  deleteIf(ref: StoreRef, expected: string): Promise<ConditionalDeleteOutcome>;
 }
 
 /** A ref key that names no record this adapter can hold. Refused on every attempt. */
@@ -507,6 +516,33 @@ export function createMcpMemoryAdapter(options: McpMemoryAdapterOptions): McpMem
     await atomicWrite(file, dir, base, Buffer.concat(parts), mode);
   }
 
+  /**
+   * Removes item `id`'s lines and saves the file, unless it holds none: a
+   * line a client added observations or fields to keeps them, only the
+   * item's `engram` member leaving. Called under the lock.
+   */
+  async function removeItem(
+    graph: Graph & { mode: number | undefined },
+    id: string,
+  ): Promise<void> {
+    let changed = false;
+    const kept: Line[] = [];
+    for (const line of graph.lines) {
+      if (!((line.kind === "item" || line.kind === "copy") && line.id === id)) {
+        kept.push(line);
+        continue;
+      }
+      changed = true;
+      // Observations a client added and its own fields are records of
+      // their own: only the item leaves, as its `engram` member.
+      if (holdsOthers(line.record)) {
+        const { engram: _item, ...rest } = line.record;
+        kept.push({ text: JSON.stringify(rest), kind: "kept" });
+      }
+    }
+    if (changed) await save(kept, graph);
+  }
+
   /** The line of an imported record or a foreign entity an item's write or delete would collide with. */
   function collision(graph: Graph, id: string): string | undefined {
     const own = `${NAME_PREFIX}${id}`;
@@ -531,6 +567,7 @@ export function createMcpMemoryAdapter(options: McpMemoryAdapterOptions): McpMem
       // The server's search_nodes is outside the plane; `search` below is the adapter's own scan.
       native_search: false,
       native_graph: false,
+      atomic_conditional_delete: true,
     },
     diagnostics: () => lastDiagnostics.map((d) => ({ ...d })),
     derivedFields: (item) =>
@@ -595,24 +632,25 @@ export function createMcpMemoryAdapter(options: McpMemoryAdapterOptions): McpMem
               throw new ReadOnlyRecordError(`the record ${key}`);
             return;
           }
-          const id = key.slice("item/".length);
-          let changed = false;
-          const kept: Line[] = [];
-          for (const line of graph.lines) {
-            if (!((line.kind === "item" || line.kind === "copy") && line.id === id)) {
-              kept.push(line);
-              continue;
-            }
-            changed = true;
-            // Observations a client added and its own fields are records of
-            // their own: only the item leaves, as its `engram` member.
-            if (holdsOthers(line.record)) {
-              const { engram: _item, ...rest } = line.record;
-              kept.push({ text: JSON.stringify(rest), kind: "kept" });
-            }
-          }
-          if (!changed) return;
-          await save(kept, graph);
+          await removeItem(graph, key.slice("item/".length));
+        }),
+      );
+    },
+    // Card CDEL (ADR XXXX): the compare and the rewrite run under the lock
+    // the MCP memory server takes for its own writes, so neither the server
+    // nor another Engram writer changes the file between them. A hand edit
+    // of the file that takes no lock is lost there, as under every write.
+    async deleteIf(ref, expected) {
+      const key = keyOf(ref);
+      return serial(() =>
+        locked(async (): Promise<ConditionalDeleteOutcome> => {
+          const graph = await loadGraph();
+          const current = itemsOf(graph).find((i) => i.store_ref?.key === key);
+          if (current === undefined) return "absent";
+          if (!key.startsWith("item/")) throw new ReadOnlyRecordError(`the record ${key}`);
+          if (recordDigest(current) !== expected) return "changed";
+          await removeItem(graph, key.slice("item/".length));
+          return "deleted";
         }),
       );
     },
