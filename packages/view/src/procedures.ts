@@ -65,12 +65,14 @@ export function recordText(p: Presentation | null, rule: ProceduresResponse["rul
 
 /** The safety scan's verdict as one line (card D5). */
 export function scanText(scan: ProcedureEntry["scan"]): string {
-  if (scan.mode === "off") return "the safety scan is off under this policy";
-  if (scan.findings === null) return `the safety scan (${scan.mode}) has not scanned it`;
-  if (scan.findings.length === 0) return `the safety scan (${scan.mode}) finds nothing`;
-  const critical = scan.findings.filter((f) => f.severity === "critical").length;
+  // Core gives findings whenever the scan is on, so null means off.
+  if (scan.mode === "off" || scan.findings === null)
+    return "the safety scan is off under this policy";
+  const { findings } = scan;
+  if (findings.length === 0) return `the safety scan (${scan.mode}) finds nothing`;
+  const critical = findings.filter((f) => f.severity === "critical").length;
   const held = scan.holds ? "; under hold it is not admitted until released with a reason" : "";
-  return `the safety scan (${scan.mode}) finds ${critical} critical and ${scan.findings.length - critical} warning${held}`;
+  return `the safety scan (${scan.mode}) finds ${critical} critical and ${findings.length - critical} warning${held}`;
 }
 
 /** One finding of the scan: `critical shell-injection (fetch-pipe-shell) in body at 12 to 58`. */

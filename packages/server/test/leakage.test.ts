@@ -602,6 +602,11 @@ Canary procedure ${canary.nonce}. Use when probing.
       // The listing names nothing of it, not even its id.
       expect(texts[0]).not.toContain(canary.id);
     }
+    // An agent member of team:x (lee acting as model) is given no queue
+    // (card E9.6's review, E9.6-2). Asserted, not recorded: the row counts
+    // the four probe actors only.
+    const [agentListing] = await answers({ ...CONTROL.actor, source: "model" });
+    for (const x of [...secrets, canary.id]) expect(agentListing).not.toContain(x);
     const [listing] = await answers({ ...CONTROL.actor, source: "user" });
     expect(listing).toContain(canary.nonce);
     expect(listing).toContain(canary.session);

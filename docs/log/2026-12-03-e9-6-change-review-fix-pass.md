@@ -20,6 +20,6 @@ supersedes: none
 
 **Why.** Review of 2026-12-03, `scratchpad/review-e9-6.md`.
 
-**Result.** Each fix has a test that fails without it: mutants B, C, D, K (route and client pass-throughs), H (drift presentations), the in-place check, the agent filter and the scope filter (the leak suite) are killed. Core 12, server route 13, UI 6, view 8 and e2e 6 tests pass.
+**Result.** Each fix has a test that fails without it: the route's pass-throughs (B, C, D), the client's `review` on admission (K2), drift presentations (H), the in-place check, the agent filter and the scope filter (the leak suite) are killed. The client's `review` on the check (K1) is killed in Chromium only; the client's `reviewed_version` (K3) survived until the last pass added its UI test. Core 12, server route 13, UI 7, view 8 and e2e 6 tests pass.
 
 **Consequence.** `h1-leakage` moved again (`measurement-leakage-row-fix-pass`).

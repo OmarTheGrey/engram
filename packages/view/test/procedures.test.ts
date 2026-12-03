@@ -44,12 +44,12 @@ describe("the screens' view logic", () => {
     expect(parseReplay(JSON.stringify(replay(PASSING)))).toEqual(replay(PASSING));
   });
 
-  it("labels a withheld scan and a scan that holds", () => {
+  it("labels a scan that is off, one that finds nothing and one that holds", () => {
     expect(scanText({ mode: "off", findings: null, holds: false })).toBe(
       "the safety scan is off under this policy",
     );
-    expect(scanText({ mode: "hold", findings: null, holds: false })).toBe(
-      "the safety scan (hold) has not scanned it",
+    expect(scanText({ mode: "report", findings: [], holds: false })).toBe(
+      "the safety scan (report) finds nothing",
     );
     const finding = {
       rule: "fetch-pipe-shell",

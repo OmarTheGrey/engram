@@ -142,6 +142,24 @@ describe("a reviewer the route names, through the client (E9.6-4)", () => {
     expect(after?.item.status).toBe("retired");
   });
 
+  it("the client pins the version shown: an entry older than the item is refused as stale", async () => {
+    const { client, viewer, workspace } = await proceduresReviewWorkspace();
+    const entry = (await fetchProcedures(client, viewer)).procedures.find(
+      (e) => e.item.id === ITEM(1),
+    );
+    if (entry === undefined) throw new Error("no procedure");
+    // The page showed version 2; the item is at version 1, so the plane must refuse the pin.
+    const shown = { ...entry, item: { ...entry.item, version: entry.item.version + 1 } };
+    const before = workspace.plane.events().length;
+    const refused = await admitProcedure(client, viewer, shown, passingReplay(entry.item));
+    expect(refused.event).toMatchObject({
+      op: "promote",
+      decision: "deny",
+      policy_id: "engram/approval/stale",
+    });
+    expect(workspace.plane.events()).toHaveLength(before + 1);
+  });
+
   it("the held one is admitted only with a release reason", async () => {
     const { client, viewer } = await proceduresReviewWorkspace();
     const entry = (await fetchProcedures(client, viewer)).procedures.find(
