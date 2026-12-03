@@ -10,14 +10,18 @@
 // - an allowed `lint` event naming an item opens a finding on it;
 // - a later allowed `lint` event of the same lint on the same item restates
 //   it: the earlier is closed as `restated`, and the later is the open one, so
-//   a lint run twice lists its finding once;
+//   a lint run twice lists its finding once; a contradiction finding is about
+//   a pair (its evidence's `contradicts <id>`, card E9.3), so only a later
+//   finding on the same pair restates it;
 // - a later run record (`engram/lint/run`, plane/lint.ts) over the finding's
 //   scope that names its lint clears it: the record precedes the run's own
 //   findings, so a finding the run still reports opens again as the run's,
 //   and one it no longer reports (its cause gone through another item or a
 //   policy change) stays closed;
 // - a later allowed `write`, `update`, `promote`, `retire` or `evict` naming
-//   the item answers every finding open on it, whatever the action: a
+//   the item answers every finding open on it, and every contradiction
+//   finding naming it as the other side of its pair (card E9.3, ADR 0055's
+//   amendment of 2026-12-03), whatever the action: a
 //   finding is about the version the lint read, and any allowed change makes
 //   a new version (or retires the item), which the next lint judges afresh. A
 //   deny, an ask, a `gate` event or a read answers nothing.
@@ -91,6 +95,21 @@ export const FINDING_ANSWER_OPS: readonly MemoryEvent["op"][] = [
   "evict",
 ];
 
+/**
+ * The lints whose finding is about a pair of items: the flagged item and the
+ * earlier one its evidence names first, `contradicts <id>` (lint/model.ts,
+ * lint/nli.ts). Card E9.3 lists them as conflicts.
+ */
+export const CONFLICT_LINT_IDS: readonly string[] = ["contradiction", "contradiction-nli"];
+
+const CONTRADICTS = /^contradicts ([^;\s]+)/;
+
+/** The other side of a conflict finding, from its evidence as shown; null for any other lint or evidence. */
+export function conflictOther(lintId: string, evidence: string): string | null {
+  if (!CONFLICT_LINT_IDS.includes(lintId)) return null;
+  return CONTRADICTS.exec(evidence)?.[1] ?? null;
+}
+
 /** What closed a finding: the event that answered, restated or cleared it. */
 export interface FindingCloser {
   event_id: string;
@@ -129,10 +148,18 @@ export interface ProjectedFinding {
   closed_by: FindingCloser | null;
   /** The item's version the lint read: the last allowed version before the lint event, or null. */
   version: number | null;
+  /** A conflict finding's other side (CONFLICT_LINT_IDS, card E9.3); absent for any other finding. */
+  other_item_id?: string;
+  /** The other side's version the lint read, as `version`; present with `other_item_id`. */
+  other_version?: number | null;
 }
 
 /** An open finding as a viewer is shown it, with its item when the read filter returns it. */
-export interface OpenFinding extends Omit<ProjectedFinding, "state" | "closed_by" | "version"> {
+export interface OpenFinding
+  extends Omit<
+    ProjectedFinding,
+    "state" | "closed_by" | "version" | "other_item_id" | "other_version"
+  > {
   /** The item as the viewer is shown it now; null when the read filter would not return it. */
   item: MemoryItem | null;
 }
@@ -215,39 +242,42 @@ const closer = (e: MemoryEvent): FindingCloser => ({
 /** Every finding the events record, in the order they were found, each with its state (see the module comment). */
 export function findingsOf(events: readonly MemoryEvent[]): ProjectedFinding[] {
   const findings: ProjectedFinding[] = [];
-  const openOn = new Map<string, ProjectedFinding[]>();
+  /** The open findings, by every item that answers them: their own, and a conflict's other side. */
+  const openOn = new Map<string, Set<ProjectedFinding>>();
+  const index = (f: ProjectedFinding) => {
+    for (const on of [f.item_id, f.other_item_id])
+      if (on !== undefined) openOn.set(on, (openOn.get(on) ?? new Set()).add(f));
+  };
   /** Each item's last allowed version, as the events so far carry it. */
   const versions = new Map<string, number>();
-  const close = (f: ProjectedFinding, state: ProjectedFinding["state"], e: MemoryEvent) =>
+  const close = (f: ProjectedFinding, state: ProjectedFinding["state"], e: MemoryEvent) => {
     Object.assign(f, { state, closed_by: closer(e) });
+    for (const on of [f.item_id, f.other_item_id]) if (on !== undefined) openOn.get(on)?.delete(f);
+  };
   const ordered = [...events].sort((a, b) => a.seq - b.seq);
   for (const e of ordered) {
     if (e.decision !== "allow") continue;
     if (e.item_id === null) {
       const ran = e.op === "lint" && e.policy_id === LINT_RUN_ID ? lintRunIds(e.reason) : null;
       if (ran === null) continue;
-      for (const [itemId, open] of openOn) {
-        const kept = open.filter((f) => {
-          if (f.scope !== e.scope_to || !ran.includes(f.lint_id)) return true;
-          close(f, "cleared", e);
-          return false;
-        });
-        if (kept.length === 0) openOn.delete(itemId);
-        else openOn.set(itemId, kept);
-      }
+      for (const open of openOn.values())
+        for (const f of [...open])
+          if (f.scope === e.scope_to && ran.includes(f.lint_id)) close(f, "cleared", e);
       continue;
     }
     if (e.item) versions.set(e.item_id, e.item.version);
-    const open = openOn.get(e.item_id) ?? [];
+    const open = [...(openOn.get(e.item_id) ?? [])];
     if (e.op === "lint") {
       const lintId = lintIdOf(e.policy_id);
       if (lintId === null) continue;
+      const fields = fromReason(e.reason);
+      const other = conflictOther(lintId, fields.evidence);
       const finding: ProjectedFinding = {
         id: e.id,
         seq: e.seq,
         ts: e.ts,
         lint_id: lintId,
-        ...fromReason(e.reason),
+        ...fields,
         item_id: e.item_id,
         scope: e.scope_to,
         linter: e.actor,
@@ -255,17 +285,22 @@ export function findingsOf(events: readonly MemoryEvent[]): ProjectedFinding[] {
         state: "open",
         closed_by: null,
         version: versions.get(e.item_id) ?? null,
+        ...(other === null
+          ? {}
+          : { other_item_id: other, other_version: versions.get(other) ?? null }),
       };
-      const kept: ProjectedFinding[] = [];
+      // The same lint on the same item, and for a conflict the same pair.
       for (const f of open)
-        if (f.lint_id === lintId) close(f, "restated", e);
-        else kept.push(f);
-      kept.push(finding);
-      openOn.set(e.item_id, kept);
+        if (
+          f.item_id === e.item_id &&
+          f.lint_id === lintId &&
+          f.other_item_id === finding.other_item_id
+        )
+          close(f, "restated", e);
+      index(finding);
       findings.push(finding);
-    } else if (FINDING_ANSWER_OPS.includes(e.op) && open.length > 0) {
+    } else if (FINDING_ANSWER_OPS.includes(e.op)) {
       for (const f of open) close(f, "answered", e);
-      openOn.delete(e.item_id);
     }
   }
   return findings;
@@ -286,7 +321,14 @@ export function openFindings(
   return findingsOf(events).flatMap((f): OpenFinding[] => {
     const lint = shown.get(f.id);
     if (f.state !== "open" || lint === undefined) return [];
-    const { state: _s, closed_by: _c, version: _v, ...rest } = f;
+    const {
+      state: _s,
+      closed_by: _c,
+      version: _v,
+      other_item_id: _o,
+      other_version: _ov,
+      ...rest
+    } = f;
     const item = view.current(f.item_id);
     const visible = item !== undefined && itemVisibleTo(viewer, item, view);
     return [
@@ -300,7 +342,7 @@ export function openFindings(
 }
 
 /** The view a call at `at` judges by: the policy, the log's access time and the projection now. */
-function viewAt(db: Db, policy: Policy, at: string): EventView {
+export function viewAt(db: Db, policy: Policy, at: string): EventView {
   const items = new Map(currentItems(db).map((i) => [i.id, i]));
   return { policy, at: accessTime(db, at), current: (id) => items.get(id) };
 }
@@ -375,7 +417,7 @@ function keptProvenance(item: MemoryItem, next: MemoryItem) {
 }
 
 /** A write's answer as `actor` is shown it: its item and its events' items only where the item rule admits them. */
-function shownAnswer(actor: Actor, written: WriteResult, view: EventView): WriteResult {
+export function shownAnswer(actor: Actor, written: WriteResult, view: EventView): WriteResult {
   const event = (e: MemoryEvent): MemoryEvent => {
     if (!e.item || itemVisibleTo(actor, e.item, view)) return disclosedEvent(actor, e, view);
     const { item: _withheld, ...rest } = e;

@@ -7,6 +7,7 @@
 // item's next version. Real Plane over the fake adapter.
 import { describe, expect, test } from "vitest";
 import { strictContentHash } from "../../../src/content-hash.ts";
+import { appendEvent } from "../../../src/events.ts";
 import { itemById } from "../../../src/items.ts";
 import {
   findingsOf,
@@ -355,5 +356,73 @@ describe("listFindings and resolveFinding on the real plane", () => {
       await expect(resolveFinding(on, actor, findingId, action as never, at)).rejects.toThrow(
         InvalidCallError,
       );
+  });
+});
+
+// Card E9.3, ADR 0055's amendment of 2026-12-03: a contradiction finding is
+// about a pair, the flagged item and the earlier one its evidence names
+// first; a change to either side answers it, and only a later finding on the
+// same pair restates it.
+describe("findingsOf: a conflict finding is about a pair (card E9.3)", () => {
+  const conflict = (seq: number, item: number, other: number, lintId = "contradiction") =>
+    lint(
+      seq,
+      item,
+      lintId,
+      `it contradicts ${id(other)}, an earlier active semantic item; evidence: contradicts ${id(other)}; model m, seed 1; reason: r`,
+    );
+
+  test("it names its other side and the version the lint read of each", () => {
+    const [f] = findingsOf([
+      event(1, { item_id: id(1), item: item(1) }),
+      event(2, { item_id: id(2), item: item(2, { version: 3 }) }),
+      conflict(3, 2, 1),
+    ]);
+    expect(f).toMatchObject({ item_id: id(2), version: 3, other_item_id: id(1), other_version: 1 });
+    // Any other lint names no other side, whatever its evidence says.
+    const [d] = findingsOf([lint(1, 1, "duplicate", `m; evidence: contradicts ${id(2)}`)]);
+    expect(d).not.toHaveProperty("other_item_id");
+  });
+
+  test("an allowed change to the other side answers it, as one to its own item does", () => {
+    for (const lintId of ["contradiction", "contradiction-nli"]) {
+      const found = findingsOf([conflict(1, 2, 1, lintId), event(2, { item_id: id(1) })]);
+      expect(found.map((f) => [f.state, f.closed_by?.event_id])).toEqual([["answered", id(2)]]);
+    }
+    // A deny on the other side answers nothing.
+    const kept = findingsOf([conflict(1, 2, 1), event(2, { item_id: id(1), decision: "deny" })]);
+    expect(kept.map((f) => f.state)).toEqual(["open"]);
+  });
+
+  test("a later finding on another pair of the same item does not restate it; one on the same pair does", () => {
+    const found = findingsOf([conflict(1, 3, 1), conflict(2, 3, 2), conflict(3, 3, 1)]);
+    expect(found.map((f) => [f.id, f.state, f.closed_by?.event_id ?? null])).toEqual([
+      [id(1), "restated", id(3)],
+      [id(2), "open", null],
+      [id(3), "open", null],
+    ]);
+  });
+
+  test("a run record of its lint over its scope clears it once, with each side indexed", () => {
+    const run = event(2, {
+      op: "lint",
+      item_id: null,
+      reason: "lint run over team:platform: contradiction",
+      policy_id: "engram/lint/run",
+    });
+    const found = findingsOf([conflict(1, 2, 1), run, event(3, { item_id: id(1) })]);
+    expect(found.map((f) => [f.state, f.closed_by?.event_id])).toEqual([["cleared", id(2)]]);
+  });
+
+  test("the open list keeps its shape: the other side is in the evidence, not a field", async () => {
+    const env = fresh(testPolicy());
+    for (const n of [1, 2]) await env.plane.write(omar, item(n), AT);
+    const { seq: _seq, ...lintEvent } = conflict(0, 2, 1);
+    appendEvent(env.db, { ...lintEvent, id: id(77), ts: AT });
+    const [shown] = listFindings(env.deps, omar, AT);
+    expect(shown).toMatchObject({ id: id(77), lint_id: "contradiction", item_id: id(2) });
+    expect(shown?.evidence).toContain(`contradicts ${id(1)}`);
+    expect(Object.keys(shown ?? {})).not.toContain("other_item_id");
+    expect(Object.keys(shown ?? {})).not.toContain("other_version");
   });
 });
