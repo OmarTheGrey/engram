@@ -654,12 +654,19 @@ module commit {
   }
 
   // adopt.ts purgeOutcome: the refused record deleted, after the deny is
-  // committed, outside any transaction.
+  // committed, outside any transaction, through the store's conditional
+  // delete (card CDEL, Adapter.deleteIf): only while the store still holds
+  // the record the refusal judged, the listing's. A record changed since (an
+  // outside edit) is kept, and the next adoption judges it.
   action adoptPurge(h: str): bool = {
     val p = pc.get(h)
+    val judged = p.listing.get(p.iid)
+    val now = store.get(p.iid)
+    val unchanged = now.present and now.content == judged.content and now.kind == judged.kind
+                    and now.meta == judged.meta
     all {
       p.tag == "adoptPurge",
-      store' = store.set(p.iid, ABSENT),
+      store' = if (unchanged) store.set(p.iid, ABSENT) else store,
       pc' = pc.set(h, { ...p, tag: "adopt" }),
       log' = log, nextContent' = nextContent, keepGhosts,
       lastAction' = act("adoptPurge", h, p.iid),
@@ -997,6 +1004,38 @@ module good {
       .expect(all {
         not(proj.get("b").live),
         not(store.get("b").present),
+        safety,
+      })
+
+  // Card CDEL: the purge deletes only the record its refusal judged. An
+  // outside edit made under the erased id between the refusal and the purge
+  // is kept (before the card, the purge deleted it with no event naming
+  // it); the next adoption refuses it in its turn, so every record a purge
+  // deletes is one a refusal in the log judged.
+  run purgeKeepsEditTest =
+    init
+      .then(decide("h1", "a", USER)).then(storeWrite("h1")).then(commit("h1"))
+      .then(obBegin("h2")).then(obDelete("h2", "a")).then(obErase("h2"))
+      .then(obSweepList("h2")).then(obReport("h2"))
+      .then(outsideEdit("a", USER))
+      .then(adoptList("h3")).then(adoptOne("h3", "a"))
+      .expect(pc.get("h3").tag == "adoptPurge")
+      .then(outsideEdit("a", USER))
+      .then(adoptPurge("h3"))
+      .expect(all {
+        store.get("a").present,
+        store.get("a").content == nextContent - 1,
+        safety,
+      })
+      .then(adoptDone("h3"))
+      .then(adoptList("h3")).then(adoptOne("h3", "a"))
+      .expect(all {
+        log[log.length() - 1].rule == ADOPT_ERASED,
+        pc.get("h3").tag == "adoptPurge",
+      })
+      .then(adoptPurge("h3"))
+      .expect(all {
+        not(store.get("a").present),
         safety,
       })
 }

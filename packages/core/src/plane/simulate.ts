@@ -53,6 +53,7 @@ function scratchStore(): Adapter {
       native_history: false,
       native_search: false,
       native_graph: false,
+      atomic_conditional_delete: false,
     },
     async write(item) {
       const ref: StoreRef = { adapter: SIMULATION_STORE, key: item.id };

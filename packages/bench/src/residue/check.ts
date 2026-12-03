@@ -371,6 +371,17 @@ function refusingDelete(adapter: Adapter, refused: () => StoreRef | undefined): 
         throw new NotDeletableError(`${ref.key} is read-only to the plane`);
       return adapter.delete(ref);
     },
+    // Card CDEL: adoption's purge deletes conditionally, and is refused alike.
+    ...(adapter.deleteIf
+      ? {
+          async deleteIf(ref: StoreRef, expected: string) {
+            const r = refused();
+            if (r && r.adapter === ref.adapter && r.key === ref.key)
+              throw new NotDeletableError(`${ref.key} is read-only to the plane`);
+            return (adapter.deleteIf as NonNullable<Adapter["deleteIf"]>)(ref, expected);
+          },
+        }
+      : {}),
   };
 }
 
@@ -396,6 +407,15 @@ function movedRecord(adapter: Adapter, moved: () => StoreRef | undefined): Adapt
       : {}),
     read: async (ref) => (at(ref) ? undefined : adapter.read(ref)),
     delete: async (ref) => (at(ref) ? undefined : adapter.delete(ref)),
+    // Card CDEL: a conditional delete there finds nothing, as a read does.
+    ...(adapter.deleteIf
+      ? {
+          deleteIf: async (ref: StoreRef, expected: string) =>
+            at(ref)
+              ? ("absent" as const)
+              : (adapter.deleteIf as NonNullable<Adapter["deleteIf"]>)(ref, expected),
+        }
+      : {}),
   };
 }
 

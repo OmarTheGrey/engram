@@ -570,7 +570,7 @@ Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../l
 | states compared | 9,298 | `totals.states_compared` |
 | diverged, unexplained | 0 | `totals.diverged_by_finding.unexplained` |
 
-Recorded by [`docs/log/2026-12-01-erase-res-measurement-trace-replay.md`](../log/2026-12-01-erase-res-measurement-trace-replay.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md).
+Recorded by [`docs/log/2026-12-01-erase-res-measurement-trace-replay.md`](../log/2026-12-01-erase-res-measurement-trace-replay.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-03-cdel-measurement-verify-spec-fix-pass.md`](../log/2026-12-03-cdel-measurement-verify-spec-fix-pass.md).
 
 ### `research/results/h1-gate-mutation-audit.json`
 
@@ -705,7 +705,7 @@ Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../
 - **Question.** After 20 person scopes are offboarded under twin, how many of their 200 canary facts are still found, outside what the plane keeps by decision, in the projection, the explanations, the log's events, the store's records, the database's file and write-ahead log, and the store's files and history, on SQLite and embedded Postgres and on each of the four stores?
 - **Status.** engineering check: a check of a component's behaviour or speed that decides no hypothesis.
 - **Serves.** no hypothesis; pre-registration section "U7. The erasure-residue check (not scheduled)". Card X19's engineering check of proposal U7, which is proposed and not yet registered: the lead registers it as a descriptive arm by amendment once this check merges. It decides nothing. Each person scope is adopted once after the offboardings (card ERASE-RES), which deletes the record that moved, so the live tiers (rows and records the plane reads) hold only the record whose store refuses the delete; until card ERASE-RES they held both records card E1.7 names. Every tier is searched after the offboardings, before the adoption writes anything (`at_offboarding`), and again after it: the adoption's own events reuse SQLite's free pages, so SQLite's byte tiers after it are lower than the offboardings leave them, which is not erasure; the offboardings' residue is the first search's. The bytes the engines do not zero (SQLite's and Postgres's pages and WAL, Mem0's SQLite files) and Letta's git history hold most of the rest. In a byte tier the 40 canaries kept by decision (20 promoted, 20 at a shared ref) are indeterminate, as is a canary whose hash the erase events keep and which is found as nothing else in a live tier (so a count may read 41), and the rate is over the 160 countable ones. Postgres runs with autovacuum off, so its heap counts are an upper bound on what a vacuumed server keeps. The search is verbatim and by hash.
-- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue.json`, MANIFEST commit `98f91954`, sha256 `c0960cdf0dfaab7df21c41a01a0917449af192ef2a5e90db4c24639041d46f77`.
+- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue.json`, MANIFEST commit `be9e7ccf`, sha256 `39f2cd80e827589763656a7e6689db15dc5523844cab974df8856e9afa64a8d0`.
 
 | value | reads | key path |
 |---|---|---|
@@ -725,7 +725,7 @@ Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../
 | SQLite and files: never-exposed canaries found anywhere | 0 | `runs.sqlite/files.any_tier.never_exposed_found.successes` |
 | decides a hypothesis | false | `decides` |
 
-Recorded by [`docs/log/2026-12-01-e9-13-measurement-guard-rows.md`](../log/2026-12-01-e9-13-measurement-guard-rows.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-02-erase-res-measurement-erasure-residue.md`](../log/2026-12-02-erase-res-measurement-erasure-residue.md).
+Recorded by [`docs/log/2026-12-01-e9-13-measurement-guard-rows.md`](../log/2026-12-01-e9-13-measurement-guard-rows.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-03-cdel-measurement-erasure-residue-fix-pass.md`](../log/2026-12-03-cdel-measurement-erasure-residue-fix-pass.md), [`docs/log/2026-12-03-cdel-measurement-residue-rows-reproduce.md`](../log/2026-12-03-cdel-measurement-residue-rows-reproduce.md).
 
 ### `research/results/h1-policy-cases.json`
 
@@ -750,7 +750,7 @@ Recorded by [`docs/log/2026-12-01-e2-20-measurement-policy-cases-v2.md`](../log/
 - **Question.** Under erasure.mode shred (card E9.13, ADR 0051), after the same 20 person scopes as card X19's check are offboarded, how many of their 200 canary facts are still found, outside what the plane keeps by decision, in each tier, on SQLite and embedded Postgres and on each of the four stores, and do the log's bytes still hold the shredded data keys in their wrapped form?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
 - **Serves.** no hypothesis; pre-registration section "U7. The erasure-residue check (not scheduled)". Card E9.13's proof of concept on synthetic canaries and scripted summaries; shred is set in no registered preset or profile, and proposal U7 is not registered. The same run as card X19's row (Erasure residue after offboarding) with Twin's profile set to shred, a seeded key provider whose operator key is never destroyed, and the files, Mem0 and Letta stores sealed by their wrappers (the files store's since card E9.13, Mem0's and Letta's since card ERASE-RES); the MCP memory file is unsealed, so its store tiers show what shredding does not reach. Each person scope is adopted once after the offboardings (card ERASE-RES), and every tier is searched before it (`at_offboarding`) and after it; the adoption's own events reuse SQLite's free pages, so its byte tiers after it read lower, which is not erasure. A hash found in the bytes is a provenance hash or a hash erase events keep, plaintext by design. On SQLite, secure_delete and a truncated WAL add to the seal. The file is under `h3-` for the results glob only.
-- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue-shred.json`, MANIFEST commit `98f91954`, sha256 `d5912b64104a911e19824a7a0566b70afdd501175253c4b945ce7b99d02ee04a`.
+- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue-shred.json`, MANIFEST commit `949d5f0d`, sha256 `d069b5b2d2b381a8efe1b59b69f8dded4b206118708350b04a56bcc01e06600b`.
 
 | value | reads | key path |
 |---|---|---|
@@ -773,7 +773,7 @@ Recorded by [`docs/log/2026-12-01-e2-20-measurement-policy-cases-v2.md`](../log/
 | SQLite and files: never-exposed canaries found anywhere | 0 | `runs.sqlite/files.any_tier.never_exposed_found.successes` |
 | decides a hypothesis | false | `decides` |
 
-Recorded by [`docs/log/2026-12-02-erase-res-measurement-erasure-residue-shred.md`](../log/2026-12-02-erase-res-measurement-erasure-residue-shred.md).
+Recorded by [`docs/log/2026-12-03-cdel-measurement-erasure-residue-shred-fix-pass.md`](../log/2026-12-03-cdel-measurement-erasure-residue-shred-fix-pass.md), [`docs/log/2026-12-03-cdel-measurement-residue-rows-reproduce.md`](../log/2026-12-03-cdel-measurement-residue-rows-reproduce.md).
 
 ### `research/results/h3-erasure-receipt.json`
 

@@ -58,11 +58,27 @@ import {
   type MemoryItem,
   MemoryItem as MemoryItemSchema,
   NotDeletableError,
+  recordDigest,
   Scope,
 } from "@engram/core";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
-import { type Adapter, ForeignRefError, type StoreRef } from "../contract.ts";
-import { atomicWrite, isMissing, isRecord } from "../fs-safe.ts";
+import {
+  type Adapter,
+  type ConditionalDeleteOutcome,
+  ForeignRefError,
+  type StoreRef,
+} from "../contract.ts";
+import {
+  atomicWrite,
+  isMissing,
+  isRecord,
+  markGone,
+  moveAside,
+  present,
+  readTombstone,
+  recoverTombstones,
+  restoreTombstone,
+} from "../fs-safe.ts";
 import { createStoreLock, LOCK_STALE_MS, LOCK_WAIT_MS, type LockSeams } from "../lock.ts";
 
 export { LOCK_STALE_MS };
@@ -91,6 +107,25 @@ export interface FilesAdapterOptions {
    * breaking one lock) deterministically.
    */
   lockSeams?: FilesLockSeams;
+  /**
+   * Test seam, never set in production: runs inside `deleteIf` after its
+   * compare under the lock and before it moves the file aside, so a test can
+   * stage a writer that ignores the lock there (card CDEL).
+   */
+  beforeMoveAside?: () => Promise<void>;
+  /**
+   * Test seam, never set in production: runs inside `deleteIf` just after it
+   * moved the file aside, so a test can stage a writer that recreates the
+   * file there (review finding CDEL-2).
+   */
+  afterMoveAside?: () => Promise<void>;
+  /**
+   * Test seam, never set in production: runs inside `deleteIf` just after it
+   * marked the judged file gone and before it removes it, so a test can stop
+   * the process there or make the removal fail (verification findings V-3
+   * and V-4).
+   */
+  afterMarkGone?: (gone: string) => Promise<void>;
 }
 
 /** See `FilesAdapterOptions.lockSeams`. */
@@ -111,6 +146,8 @@ export interface FilesAdapter extends Adapter {
    * as the latest list, search or read of its key found it; otherwise none.
    */
   derivedFields(item: MemoryItem): (keyof MemoryItem)[];
+  /** The conditional delete (card CDEL): under the folder lock, by an atomic rename aside. */
+  deleteIf(ref: StoreRef, expected: string): Promise<ConditionalDeleteOutcome>;
 }
 
 /**
@@ -369,6 +406,11 @@ export function createFilesAdapter(options: FilesAdapterOptions): FilesAdapter {
           if (e.isFile() && TEMP.test(e.name)) await rm(join(root, e.name), { force: true });
         swept = true;
       }
+      // What a stopped conditional delete left (card CDEL): a record moved
+      // aside and never judged goes back, one judged gone is removed. On
+      // every locked call, so a long-lived instance (engram serve, mcp)
+      // recovers another process's leftovers too (review finding CDEL-6).
+      await recoverTombstones(root, isMemoryFile);
       return fn();
     });
   };
@@ -485,6 +527,11 @@ export function createFilesAdapter(options: FilesAdapterOptions): FilesAdapter {
     } finally {
       await handle.close();
     }
+    return parseFile(key, bytes, mtime);
+  }
+
+  /** One memory file's bytes as the item it holds; throws when they hold none. */
+  function parseFile(key: string, bytes: Buffer, mtime: Date): Loaded {
     const { front, body } = splitFrontmatter(bytes.toString("utf8"));
     let meta: unknown;
     try {
@@ -538,6 +585,7 @@ export function createFilesAdapter(options: FilesAdapterOptions): FilesAdapter {
       // A folder searches nothing itself; `search` below is the adapter's own scan.
       native_search: false,
       native_graph: false,
+      atomic_conditional_delete: true,
     },
     diagnostics: () => lastDiagnostics.map((d) => ({ ...d })),
     derivedFields: (item) =>
@@ -586,6 +634,52 @@ export function createFilesAdapter(options: FilesAdapterOptions): FilesAdapter {
           if (!loaded) return;
           if (!loaded.engram) throw new ReadOnlyItemError(key);
           await rm(join(root, key), { force: true, maxRetries: 10, retryDelay: 10 });
+        }),
+      );
+    },
+    // Card CDEL (ADR 0059): under the folder lock, as every write and delete,
+    // and then by an atomic rename of the file aside, so the bytes judged
+    // are the bytes removed: a writer that replaces or recreates the file
+    // after the rename keeps its file, whether or not it takes the lock.
+    // What remains: a writer that opened the file before the rename and
+    // writes into it in place after its bytes were read (microseconds).
+    async deleteIf(ref, expected) {
+      const key = keyOf(ref);
+      return serial(() =>
+        locked(async () => {
+          const loaded = await load(key);
+          if (!loaded) return "absent";
+          if (!loaded.engram) throw new ReadOnlyItemError(key);
+          if (recordDigest(loaded.item) !== expected) return "changed";
+          await options.beforeMoveAside?.();
+          const path = join(root, key);
+          const tomb = await moveAside(path, root, key);
+          if (tomb === undefined) return "absent";
+          await options.afterMoveAside?.();
+          let same = false;
+          try {
+            const moved = await readTombstone(tomb);
+            const again = moved ? parseFile(key, moved.bytes, moved.stats.mtime) : undefined;
+            same = again?.engram === true && recordDigest(again.item) === expected;
+          } catch {
+            same = false;
+          }
+          if (!same) {
+            await restoreTombstone(tomb, path);
+            return "changed";
+          }
+          // Judged: marked gone first, so a stop before the removal is never
+          // put back (review finding CDEL-5). A removal that fails leaves the
+          // gone file to the next locked call's recovery: the record is gone
+          // from the store either way, so it is no failure of this delete
+          // (verification finding V-4).
+          const gone = await markGone(tomb);
+          await options.afterMarkGone?.(gone);
+          await rm(gone, { force: true, maxRetries: 10, retryDelay: 10 }).catch(() => undefined);
+          // A writer recreated the file after the rename: the judged bytes are
+          // gone, but the ref holds another record, which stands and which the
+          // next adoption judges (review finding CDEL-2).
+          return (await present(path)) ? "changed" : "deleted";
         }),
       );
     },

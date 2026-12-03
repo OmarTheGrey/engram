@@ -617,6 +617,7 @@ export const NO_STORE: Adapter = {
     native_history: false,
     native_search: false,
     native_graph: false,
+    atomic_conditional_delete: false,
   },
   write: () => Promise.reject(new NoStoreError()),
   read: () => Promise.reject(new NoStoreError()),

@@ -108,6 +108,13 @@ function pausable(store: Adapter) {
       await store.delete(ref);
       await at("delete", "after");
     },
+    // Card CDEL: the purge's conditional delete stops at the delete's points.
+    deleteIf: async (ref: StoreRef, expected: string) => {
+      await at("delete", "before");
+      const done = await (store.deleteIf as NonNullable<Adapter["deleteIf"]>)(ref, expected);
+      await at("delete", "after");
+      return done;
+    },
     list: async (scope: string) => {
       await at("list", "before");
       const listed = await store.list(scope);

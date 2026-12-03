@@ -106,6 +106,13 @@ function pausable(store: Adapter) {
       await store.delete(ref);
       await at("delete", "after");
     },
+    // Card CDEL: the purge's conditional delete stops at the delete's points.
+    deleteIf: async (ref: StoreRef, expected: string) => {
+      await at("delete", "before");
+      const done = await (store.deleteIf as NonNullable<Adapter["deleteIf"]>)(ref, expected);
+      await at("delete", "after");
+      return done;
+    },
     list: async (scope: string) => {
       await at("list", "before");
       const listed = await store.list(scope);
@@ -285,6 +292,14 @@ function steerable(inner: Adapter) {
         throw new Error("simulated crash at a store delete");
       }
       return inner.delete(ref);
+    },
+    // Card CDEL: the purge's conditional delete crashes as a delete does.
+    deleteIf: async (ref: StoreRef, expected: string) => {
+      if (failDelete > 0) {
+        failDelete--;
+        throw new Error("simulated crash at a store delete");
+      }
+      return (inner.deleteIf as NonNullable<Adapter["deleteIf"]>)(ref, expected);
     },
   });
   return {
@@ -492,7 +507,10 @@ forEachBackend((backend) => {
       } as MemoryItem);
       let mode: "transient" | "ok" | "always" = "transient";
       const inner = env.depsMine.adapter;
+      // The delete path: a store with no conditional delete (card CDEL), so
+      // the purge's failures are the delete's.
       const adapter: Adapter = Object.assign(Object.create(inner) as Adapter, {
+        deleteIf: undefined,
         delete: async (ref: StoreRef) => {
           if (mode === "transient") {
             mode = "ok";
@@ -537,7 +555,9 @@ forEachBackend((backend) => {
         content: "leftover",
         store_ref: null,
       } as MemoryItem);
+      // The delete path: a store with no conditional delete (card CDEL).
       const adapter: Adapter = Object.assign(Object.create(env.depsMine.adapter) as Adapter, {
+        deleteIf: undefined,
         delete: async () => {
           throw new NotDeletableError("read-only memory file");
         },
@@ -977,6 +997,13 @@ forEachBackend((backend) => {
         delete: async (ref: StoreRef) => {
           if (ref.key === id(9)) throw new NotDeletableError("read-only memory file");
           return env.depsTheirs.adapter.delete(ref);
+        },
+        deleteIf: async (ref: StoreRef, expected: string) => {
+          if (ref.key === id(9)) throw new NotDeletableError("read-only memory file");
+          return (env.depsTheirs.adapter.deleteIf as NonNullable<Adapter["deleteIf"]>)(
+            ref,
+            expected,
+          );
         },
       });
       await offboard({ ...env.depsTheirs, adapter }, hr, { person: "person:dana", roles: [] }, AT);

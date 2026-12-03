@@ -44,9 +44,14 @@
 // History is not offered: Mem0's history table records memory text only, not
 // the metadata that carries the MemoryItem, so it cannot return versions.
 import "./telemetry-off.ts";
-import type { MemoryItem } from "@engram/core";
+import { type MemoryItem, recordDigest } from "@engram/core";
 import type { MemoryItem as Mem0Record, Memory } from "mem0ai/oss";
-import { type Adapter, ForeignRefError, type StoreRef } from "../contract.ts";
+import {
+  type Adapter,
+  type ConditionalDeleteOutcome,
+  ForeignRefError,
+  type StoreRef,
+} from "../contract.ts";
 import type { Embedder } from "../embedder.ts";
 
 export interface Mem0AdapterOptions {
@@ -181,6 +186,8 @@ export interface Mem0Adapter extends Adapter {
   readonly searchTopK: number;
   /** Lowest semantic similarity a search keeps, 0 to 1. */
   readonly searchThreshold: number;
+  /** The conditional delete (card CDEL), best effort: Mem0 has none of its own. */
+  deleteIf(ref: StoreRef, expected: string): Promise<ConditionalDeleteOutcome>;
 }
 
 export async function createMem0Adapter(options: Mem0AdapterOptions): Promise<Mem0Adapter> {
@@ -230,6 +237,9 @@ export async function createMem0Adapter(options: Mem0AdapterOptions): Promise<Me
       native_history: false,
       native_search: true,
       native_graph: false,
+      // Mem0 has no conditional delete: `deleteIf` below compares, then
+      // deletes, a window between its two calls (card CDEL).
+      atomic_conditional_delete: false,
     },
 
     write(item) {
@@ -266,6 +276,24 @@ export async function createMem0Adapter(options: Mem0AdapterOptions): Promise<Me
       return serial(async () => {
         const record = await memory.get(key);
         if (ours(record)) await memory.delete(record.id);
+      });
+    },
+
+    // Card CDEL (ADR 0059), best effort: Mem0 has no conditional delete, so
+    // this is Mem0's get, a compare, then Mem0's delete, run one at a time
+    // with this adapter's writes and deletes. Another client of the same
+    // Mem0 store (another adapter instance over one database file, Mem0's
+    // own API) that updates the memory between the get and the delete loses
+    // that update: the window capabilities.atomic_conditional_delete names.
+    async deleteIf(ref, expected) {
+      const key = keyOf(ref);
+      return serial(async (): Promise<ConditionalDeleteOutcome> => {
+        const record = await memory.get(key);
+        const current = ours(record) ? toItem(record, ref) : undefined;
+        if (current === undefined) return "absent";
+        if (recordDigest(current) !== expected) return "changed";
+        await memory.delete(key);
+        return "deleted";
       });
     },
 

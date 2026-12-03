@@ -265,6 +265,10 @@ function failingFor(key: string): Adapter {
       if (ref.key === key) throw new Error("the store timed out");
       return inner.delete(ref);
     },
+    deleteIf: async (ref: StoreRef, expected: string) => {
+      if (ref.key === key) throw new Error("the store timed out");
+      return (inner.deleteIf as NonNullable<Adapter["deleteIf"]>)(ref, expected);
+    },
   };
 }
 
@@ -480,6 +484,11 @@ forEachBackend((backend) => {
           if (ref.key === id(2))
             throw new NotDeletableError(`${ref.key} is read-only to the plane`);
           return inner.delete(ref);
+        },
+        deleteIf: async (ref: StoreRef, expected: string) => {
+          if (ref.key === id(2))
+            throw new NotDeletableError(`${ref.key} is read-only to the plane`);
+          return (inner.deleteIf as NonNullable<Adapter["deleteIf"]>)(ref, expected);
         },
       };
       const f = await receipted(backend.open(), { adapter: refusing });
@@ -1128,6 +1137,10 @@ const CASES: Case[] = [
           delete: async (ref: StoreRef) => {
             if (ref.key === id(2)) throw new NotDeletableError("read-only to the plane");
             return inner.delete(ref);
+          },
+          deleteIf: async (ref: StoreRef, expected: string) => {
+            if (ref.key === id(2)) throw new NotDeletableError("read-only to the plane");
+            return (inner.deleteIf as NonNullable<Adapter["deleteIf"]>)(ref, expected);
           },
         };
       })(),

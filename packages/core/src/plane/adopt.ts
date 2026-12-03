@@ -143,6 +143,16 @@
 // re-keyed file, a copy), and the record under the erased id once the plane
 // holds that id again. Edited, it still adopts.
 //
+// Card CDEL (ADR 0059). Every purge deletes through the store's conditional
+// delete (Adapter.deleteIf) when it has one: the record goes only while it is
+// still the record the refusal judged, by its digest (recordDigest), so an
+// edit the person makes after the listing, up to the store's own compare, is
+// kept and judged by the next adoption, and an edit another handle adopts
+// meanwhile stays in the store. A store whose compare and removal are not
+// one step (capabilities.atomic_conditional_delete false, Mem0) keeps a
+// window between them; a store with no conditional delete falls back to
+// ERASE-RES's re-read before the delete, whose window is two store calls.
+//
 // Retracted, with one retire event (policy_id engram/adopt/retract): a
 // projected item of this store and scope the store no longer lists, and a
 // projected item whose store version the gate just denied, unless that deny
@@ -158,7 +168,7 @@
 // anything else (an owner, eviction) is not brought back while the store has
 // it unchanged.
 import { type Actor, InvalidCallError } from "../actor.ts";
-import { isNotDeletable } from "../adapter.ts";
+import { isNotDeletable, recordDigest } from "../adapter.ts";
 import { mergingContentHash } from "../content-hash.ts";
 import { keepsDigestKey } from "../crypto/digest-key.ts";
 import { unopenedRecord } from "../crypto/sealed.ts";
@@ -255,6 +265,8 @@ export async function adoptStoreItems(
   // after it may postdate what the listing shows (card E2.6).
   const head = logHead(db);
   const listed = await adapter.list(scope);
+  /** The store's conditional delete (card CDEL), when it has one; else the purge re-reads. */
+  const conditional = adapter.deleteIf?.bind(adapter);
   /** The listing is older than a change the log holds for this item or its scope: leave it to the next. */
   const stale = (itemId: string, itemScope: string, since = head) =>
     touchedSince(db, itemId, since) || erasureBegunSince(db, itemScope, since);
@@ -272,6 +284,51 @@ export async function adoptStoreItems(
    * decided), nothing is deleted and false is returned: the record is left
    * to the next adoption, as a listing older than a change is.
    */
+  /**
+   * Review finding CDEL-11: the store answered "changed", yet holds what the
+   * refusal judged as the plane judges it (the same note: status and the
+   * fields the store derives aside). Either only those changed, which the
+   * next adoption purges, or the store gives the record differently to
+   * `list` and to `read`, so its conditional delete never matches and the
+   * record would stay with no event. One store-failure deny says so, once
+   * per record, as a failed delete's does; later adoptions try again.
+   */
+  const unmatched = async (
+    item: MemoryItem,
+    policy: string,
+    note: string,
+    previous: MemoryEvent | null | undefined,
+  ) => {
+    let fresh: MemoryItem | undefined;
+    try {
+      fresh = await adapter.read(item.store_ref as NonNullable<MemoryItem["store_ref"]>);
+    } catch {
+      return;
+    }
+    if (
+      fresh === undefined ||
+      recordDigest(fresh) === recordDigest(item) ||
+      adoptionNotes(fresh, adapter.derivedFields?.(fresh) ?? [], deps.digest).record !== note
+    )
+      return;
+    const reason = `${prefix}the store's conditional delete found the record refused under ${policy} changed, though it holds what was refused but for its status or a field the store derives; a store that lists and reads a record differently never matches, so the record stays refused, and later adoptions try again${note}`;
+    if (reason === previous?.reason) return;
+    await inWriteQueue(db, () =>
+      appendEvent(db, {
+        id: newId(),
+        ts: at,
+        op: "write",
+        item_id: item.id,
+        actor: adopter.id,
+        scope_from: null,
+        scope_to: item.scope,
+        decision: "deny",
+        reason,
+        policy_id: STORE_FAILURE_ID,
+        schema_version: 1,
+      }),
+    );
+  };
   const purgeOutcome = async (
     item: MemoryItem,
     policy: string,
@@ -280,34 +337,63 @@ export async function adoptStoreItems(
     since: number,
   ): Promise<boolean> => {
     const ref = item.store_ref as NonNullable<MemoryItem["store_ref"]>;
-    // Card ERASE-RES (review finding ERASE-RES-1): the record as the store
-    // holds it now, read just before the delete. It is deleted only while it
-    // is still the bytes the refusal judged and still owed (erasedRefusal,
-    // purge): an edit the person made since the listing, or the plane
-    // holding the id or the ref again, leaves it to the next adoption, which
-    // adopts an edited record. A record already gone is deleted as before
-    // (a no-op), so a retry still records its outcome.
-    let fresh: MemoryItem | undefined;
-    try {
-      fresh = await adapter.read(ref);
-    } catch {
-      return false;
-    }
-    const owed = (record: MemoryItem) =>
-      adoptionNotes(record, adapter.derivedFields?.(record) ?? [], deps.digest).record === note &&
-      erasedRefusal(deps, record, scopeErased)?.purge === true;
     let checked = -1;
-    const changed = await inWriteQueue(db, () =>
-      db.transaction(() => {
-        checked = logHead(db);
-        return stale(item.id, item.scope, since) || (fresh !== undefined && !owed(fresh));
-      }),
-    );
+    let changed: boolean;
+    if (conditional) {
+      // Card CDEL (ADR 0059): the store deletes the record only while it is
+      // still the one the refusal judged, `item` as listed, in one step where
+      // it can (capabilities.atomic_conditional_delete). So nothing is read
+      // again here: the check under the lock covers the log (the item
+      // changed, an erasure of its scope begun, the plane holding the id or
+      // the ref again), and the conditional delete covers the store.
+      changed = await inWriteQueue(db, () =>
+        db.transaction(() => {
+          checked = logHead(db);
+          return (
+            stale(item.id, item.scope, since) ||
+            erasedRefusal(deps, item, scopeErased)?.purge !== true
+          );
+        }),
+      );
+    } else {
+      // Card ERASE-RES (review finding ERASE-RES-1), for a store with no
+      // conditional delete: the record as the store holds it now, read just
+      // before the delete. It is deleted only while it is still the bytes the
+      // refusal judged and still owed (erasedRefusal, purge): an edit the
+      // person made since the listing, or the plane holding the id or the ref
+      // again, leaves it to the next adoption, which adopts an edited record.
+      // A record already gone is deleted as before (a no-op), so a retry
+      // still records its outcome. An edit made between this read and the
+      // delete is deleted with no event: the window card CDEL names.
+      let fresh: MemoryItem | undefined;
+      try {
+        fresh = await adapter.read(ref);
+      } catch {
+        return false;
+      }
+      const owed = (record: MemoryItem) =>
+        adoptionNotes(record, adapter.derivedFields?.(record) ?? [], deps.digest).record === note &&
+        erasedRefusal(deps, record, scopeErased)?.purge === true;
+      changed = await inWriteQueue(db, () =>
+        db.transaction(() => {
+          checked = logHead(db);
+          return stale(item.id, item.scope, since) || (fresh !== undefined && !owed(fresh));
+        }),
+      );
+    }
     if (changed) return false;
     let outcome: { reason: string; policy_id: string } | null = null;
     let deleted = false;
     try {
-      await adapter.delete(ref);
+      if (conditional) {
+        // "changed": the person edited the record since the listing, or
+        // another handle wrote it; the next adoption judges what is there.
+        // "absent": already gone, as a delete of a gone record is a no-op.
+        if ((await conditional(ref, recordDigest(item))) === "changed") {
+          await unmatched(item, policy, note, previous);
+          return false;
+        }
+      } else await adapter.delete(ref);
       deleted = true;
       if (previous?.policy_id === STORE_FAILURE_ID)
         outcome = {
@@ -323,11 +409,13 @@ export async function adoptStoreItems(
         policy_id: STORE_FAILURE_ID,
       };
     }
-    // A store deletes nothing conditionally: another handle may have adopted
-    // a record at this ref between the check and the delete. If the log now
-    // holds a change to the item since the check, the projected version is
-    // written back, as a stale writer's settle puts the plane's item back
-    // (plane/commit.ts), and the purge counts as left to the next adoption.
+    // Another handle may have adopted a record at this ref between the check
+    // and the delete. With no conditional delete that record is deleted; with
+    // one, only a record that came back to the refused bytes after such an
+    // adoption is. Either way, if the log now holds a change to the item
+    // since the check, the projected version is written back, as a stale
+    // writer's settle puts the plane's item back (plane/commit.ts), and the
+    // purge counts as left to the next adoption.
     if (deleted) {
       const back = await inWriteQueue(db, () =>
         db.transaction(() => {

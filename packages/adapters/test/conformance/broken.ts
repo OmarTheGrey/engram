@@ -7,7 +7,7 @@
 // The capability-honesty ones (card A5) are the validity double or the fake
 // claiming a capability they do not keep.
 import { isDeepStrictEqual } from "node:util";
-import type { MemoryItem } from "@engram/core";
+import { type MemoryItem, recordDigest } from "@engram/core";
 import type { Adapter, StoreRef } from "../../src/contract.ts";
 import { createFakeAdapter } from "../../src/fake/index.ts";
 import { createValidityAdapter } from "./validity.ts";
@@ -40,6 +40,9 @@ const outsideNow = (item: MemoryItem) => {
     (item.valid_to !== null && Date.parse(item.valid_to) <= now)
   );
 };
+
+/** A conditional delete case (card CDEL), by its `runCases` label. */
+const conditional = (name: string) => `conditional delete (when supported): ${name}`;
 
 /** A capability-honesty case, by its `runCases` label. */
 const honesty = (name: string) => `capability honesty: ${name}`;
@@ -228,6 +231,75 @@ export const BROKEN_ADAPTERS: BrokenAdapter[] = [
       delete: (ref) => inner.delete({ adapter: inner.name, key: ref.key }),
     })),
     fails: ["store_ref opacity: delete refuses a ref from another adapter and deletes nothing"],
+  },
+  {
+    name: "deletes conditionally whatever the expected digest",
+    factory: broken((inner) => ({
+      deleteIf: async (ref) => {
+        const had = await inner.read(ref);
+        await inner.delete(ref);
+        return had ? "deleted" : "absent";
+      },
+    })),
+    fails: [
+      conditional("keeps a record that is no longer the expected one, and says it changed"),
+      conditional("a conditional delete racing a write of a new version never loses that version"),
+    ],
+  },
+  {
+    name: "says it deleted conditionally and keeps the record",
+    factory: broken(() => ({ deleteIf: async () => "deleted" })),
+    fails: [
+      conditional("deletes the record while it is the expected one, and its neighbour stays"),
+      conditional("deletes by the digest of the record as list returns it"),
+      conditional("a ref holding no record is absent, not an error"),
+    ],
+  },
+  {
+    // Review finding CDEL-10: a store that cannot tell a gone record from a changed one.
+    name: "answers changed for a ref holding no record",
+    factory: broken((inner) => ({
+      deleteIf: async (ref, expected) =>
+        (await inner.read(ref)) === undefined
+          ? "changed"
+          : ((await inner.deleteIf?.(ref, expected)) ?? "absent"),
+    })),
+    fails: [conditional("a ref holding no record is absent, not an error")],
+  },
+  {
+    // A compare, then a delete in a later step: a write between them is lost.
+    name: "compares and deletes in two steps",
+    factory: broken((inner) => ({
+      deleteIf: async (ref, expected) => {
+        const current = await inner.read(ref);
+        if (!current) return "absent";
+        if (recordDigest(current) !== expected) return "changed";
+        await new Promise((r) => setTimeout(r, 0));
+        await inner.delete(ref);
+        return "deleted";
+      },
+    })),
+    fails: [
+      conditional("a conditional delete racing a write of a new version never loses that version"),
+    ],
+  },
+  {
+    name: "deletes conditionally under another adapter's ref",
+    factory: broken((inner) => ({
+      deleteIf: (ref, expected) =>
+        inner.deleteIf?.({ adapter: inner.name, key: ref.key }, expected) ??
+        Promise.resolve("absent"),
+    })),
+    fails: [
+      conditional("refuses a ref from another adapter with a rejected promise and deletes nothing"),
+    ],
+  },
+  {
+    name: "claims an atomic conditional delete without a deleteIf method",
+    factory: claiming({ atomic_conditional_delete: true }, { deleteIf: false }),
+    fails: [
+      conditional("a capability claiming an atomic conditional delete has a deleteIf method"),
+    ],
   },
   {
     name: "claims native validity and keeps the first window it was given",

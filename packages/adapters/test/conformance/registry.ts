@@ -68,8 +68,8 @@ export async function freshLettaRepo(): Promise<string> {
 export const ADAPTERS: RegisteredAdapter[] = [
   { name: "fake", factory: () => createFakeAdapter(), lexical: true },
   {
-    name: "fake without search or history",
-    factory: () => createFakeAdapter({ search: false, history: false }),
+    name: "fake without search, history or a conditional delete",
+    factory: () => createFakeAdapter({ search: false, history: false, deleteIf: false }),
     lexical: false,
   },
   {

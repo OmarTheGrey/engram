@@ -127,6 +127,8 @@ async function setup(options: { searchTopK?: number; searchThreshold?: number } 
   const moved: Adapter = Object.assign(Object.create(adapter) as Adapter, {
     read: async (r: StoreRef) => (hidden.has(r.key) ? undefined : adapter.read(r)),
     delete: async (r: StoreRef) => (hidden.has(r.key) ? undefined : adapter.delete(r)),
+    deleteIf: async (r: StoreRef, expected: string) =>
+      hidden.has(r.key) ? "absent" : adapter.deleteIf?.(r, expected),
   });
   let n = 0;
   const deps = {

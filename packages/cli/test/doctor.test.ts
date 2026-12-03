@@ -348,7 +348,10 @@ describe("engram doctor, each check red", () => {
       () => testId(970 + ++n),
       async (root) => {
         const letta = await createLettaAdapter({ root });
-        return Object.assign(Object.create(letta) as Adapter, { delete: async () => undefined });
+        return Object.assign(Object.create(letta) as Adapter, {
+          delete: async () => undefined,
+          deleteIf: async () => "deleted" as const,
+        });
       },
     );
     expect(status).toBe("fail");
@@ -376,7 +379,10 @@ describe("engram doctor, each check red", () => {
       () => testId(990 + ++n),
       (file) => {
         const inner = createMcpMemoryAdapter({ file, owner: "doctor" });
-        return Object.assign(Object.create(inner) as Adapter, { delete: async () => undefined });
+        return Object.assign(Object.create(inner) as Adapter, {
+          delete: async () => undefined,
+          deleteIf: async () => "deleted" as const,
+        });
       },
     );
     expect(status).toBe("fail");

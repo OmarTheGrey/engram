@@ -375,6 +375,10 @@ describe("the plane under erasure.mode shred", () => {
         if (failing) throw new Error("the store is down");
         return fake.delete(r);
       },
+      deleteIf: async (r, expected) => {
+        if (failing) throw new Error("the store is down");
+        return (fake.deleteIf as NonNullable<Adapter["deleteIf"]>)(r, expected);
+      },
     };
     const { deps, plane } = planeOn(db, shredPolicy(), flaky);
     await plane.write(alice, note(1, "kept back"), at(1));

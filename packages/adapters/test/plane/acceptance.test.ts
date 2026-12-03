@@ -165,7 +165,8 @@ describe("a text read on every store reaches the adapter and stays in the reader
       expect(result.items.map((i) => i.id)).toEqual([id(1)]);
       expect(result.explanations[0]?.score.components.relevance).toBe(1);
       expect(result.filtered).toBe(0);
-      if (name !== "fake without search or history") expect(searches).toEqual([["team:platform"]]);
+      if (name !== "fake without search, history or a conditional delete")
+        expect(searches).toEqual([["team:platform"]]);
       logs[name] = plane.events();
     }, 30_000);
   }
