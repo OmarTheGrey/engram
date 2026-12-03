@@ -177,8 +177,9 @@ visibleEvents(actor, events, view) -> MemoryEvent[]   pure, in core: events in t
                                                 an event's item only if the read filter would return it now
 scopeDiff(db, policy, actor, {scope, from?, to?}, now) -> ScopeDiff   a function of the log, in core (card E8.10): the items of one scope
                                                 a member could read at two points (each an event seq or a time; by default a day
-                                                before now and now), from one pass over the log (snapshotsAt, the projection rule
-                                                itemsAt folds), each side through the read filter at that point's time with today's
+                                                before now and now; from never after to), from one pass over the log (snapshotsAt,
+                                                the projection rule itemsAt folds), each side's seq, clock and time cut read only from
+                                                the events the viewer sees, each side through the read filter at that point's time with today's
                                                 actor and policy; added, removed and changed with their causes and changed fields;
                                                 a version shown only as the timeline would show it now (itemVisibleTo, disclosedItem);
                                                 anyone who may not read the scope as a member gets one refusal; appends no event
