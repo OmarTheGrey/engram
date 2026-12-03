@@ -769,8 +769,9 @@ function releaser(item: MemoryItem, target: string): string {
  * Whether a reviewer's approval could land the promotion `event` refused or
  * held, for a surface choosing whether to offer one (the TUI's handoff): not
  * for a hold of the safety scan, which a review alone only holds again; its
- * release needs the replay and a release reason (PromoteOptions), which no
- * surface carries yet (ADR 0046, decision 7). The decision lives here, not in
+ * release needs the replay and a release reason (PromoteOptions), which only
+ * the HTTP API's POST /procedures/admit carries, for a verified actor (ADR
+ * 0046, decision 7, as card E9.6 amends it). The decision lives here, not in
  * the TUI (AGENTS.md rule 1).
  */
 export function reviewCouldLand(event: Pick<MemoryEvent, "policy_id">): boolean {
