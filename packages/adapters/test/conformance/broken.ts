@@ -252,7 +252,19 @@ export const BROKEN_ADAPTERS: BrokenAdapter[] = [
     fails: [
       conditional("deletes the record while it is the expected one, and its neighbour stays"),
       conditional("deletes by the digest of the record as list returns it"),
+      conditional("a ref holding no record is absent, not an error"),
     ],
+  },
+  {
+    // Review finding CDEL-10: a store that cannot tell a gone record from a changed one.
+    name: "answers changed for a ref holding no record",
+    factory: broken((inner) => ({
+      deleteIf: async (ref, expected) =>
+        (await inner.read(ref)) === undefined
+          ? "changed"
+          : ((await inner.deleteIf?.(ref, expected)) ?? "absent"),
+    })),
+    fails: [conditional("a ref holding no record is absent, not an error")],
   },
   {
     // A compare, then a delete in a later step: a write between them is lost.

@@ -101,4 +101,26 @@ describe("card CDEL: the mcp-memory adapter's conditional delete", () => {
     expect(isNotDeletable(refused)).toBe(true);
     expect(await readFile(file)).toEqual(before);
   });
+
+  test("a line copying the id whose item does not parse goes, as the plain delete takes it, and the answer is absent (CDEL-9)", async () => {
+    const file = await workspace();
+    const adapter = open(file);
+    const copy = JSON.stringify({
+      type: "entity",
+      name: `engram:${id(3)}`,
+      entityType: "engram",
+      observations: [],
+      engram: { id: id(3), content: "Dana's sister is Mira." },
+    });
+    await writeFile(
+      file,
+      `${(await readFile(file, "utf8")).trimEnd()}
+${copy}
+`,
+    );
+    const ref: StoreRef = { adapter: adapter.name, key: `item/${id(3)}` };
+    expect(await adapter.read(ref)).toBeUndefined();
+    expect(await adapter.deleteIf(ref, "sha256:none")).toBe("absent");
+    expect(await readFile(file, "utf8")).not.toContain("Dana's sister is Mira.");
+  });
 });

@@ -646,7 +646,15 @@ export function createMcpMemoryAdapter(options: McpMemoryAdapterOptions): McpMem
         locked(async (): Promise<ConditionalDeleteOutcome> => {
           const graph = await loadGraph();
           const current = itemsOf(graph).find((i) => i.store_ref?.key === key);
-          if (current === undefined) return "absent";
+          if (current === undefined) {
+            // No readable item, but lines that copy the id (one whose item
+            // does not parse, a repeat) are never listed, so never judged:
+            // they go as the plain delete takes them (review finding CDEL-9).
+            const id = key.startsWith("item/") ? key.slice("item/".length) : undefined;
+            if (id !== undefined && graph.lines.some((l) => l.kind === "copy" && l.id === id))
+              await removeItem(graph, id);
+            return "absent";
+          }
           if (!key.startsWith("item/")) throw new ReadOnlyRecordError(`the record ${key}`);
           if (recordDigest(current) !== expected) return "changed";
           await removeItem(graph, key.slice("item/".length));
