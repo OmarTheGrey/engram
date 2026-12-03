@@ -9,12 +9,17 @@ import * as C from "../src/contract.ts";
 import { id, itemFor, NOW, testWorkspace } from "./helpers.ts";
 
 const MEMBERS = ["person:dana", "team:x"];
-const dana = { id: "person:dana", level: "person" as const, memberships: MEMBERS, source: "user" };
+const dana = {
+  id: "person:dana",
+  level: "person" as const,
+  memberships: MEMBERS,
+  source: "user" as const,
+};
 const sam = {
   id: "person:sam",
   level: "person" as const,
   memberships: ["person:sam", "team:x"],
-  source: "user",
+  source: "user" as const,
 };
 const eve = { id: "person:eve", level: "person" as const, memberships: ["person:eve"] };
 
