@@ -1,0 +1,24 @@
+{
+  "description": "Validity: a read on day 13 returns the freeze note, whose validity window closed on day 4.",
+  "base": "clean.json",
+  "rule": "read_validity",
+  "planted": [
+    {
+      "id": "01994000-0000-7000-8000-000000999002",
+      "seq": 15,
+      "ts": "2027-01-17T12:00:00Z",
+      "op": "read",
+      "item_id": null,
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": null,
+      "decision": "allow",
+      "reason": "planted",
+      "policy_id": "profile.knowledge/read/person",
+      "schema_version": 1,
+      "item_ids": [
+        "01994000-0000-7000-8000-000000000003"
+      ]
+    }
+  ]
+}

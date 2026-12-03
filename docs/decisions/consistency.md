@@ -299,7 +299,7 @@ The decisive line of each ADR, read on main after #202. "holds" means the code d
 
 | ADR | decisive code | |
 |---|---|---|
-| 0001 | four tools, the gate in `tool_call` (`packages/pi-extension/src/extension.ts`); core imports no pi package | holds; Pi Durable and the RPC live view are not built (F14) |
+| 0001 | four tools, the gate in `tool_call` (`packages/pi-extension/src/extension.ts`); core imports no pi package | holds; Pi Durable is built for GateMem session runs by card RN2 (ADR 0056); the RPC live view is not built (F14) |
 | 0002 | `SCHEMA_VERSION = 1` (`packages/core/src/schema.ts`); `NOT_BUILT_YET` is empty since card E9.13 (`packages/core/src/policy/options.ts`) | holds |
 | 0003 | append-only `events`, `BEGIN IMMEDIATE` (`packages/core/src/db/sqlite.ts`); per-user default log (`packages/server/src/workspace.ts`) | holds |
 | 0004 | the source overwrites the kind (`packages/core/src/plane/write.ts`) | holds, with behaviour no ADR records (F10) |
@@ -373,7 +373,7 @@ Each has a `finding` entry under `docs/log/2026-12-01-adrc-finding-*.md` and a r
 | F11 | 0008, card L3 amendment | with `lints.model.evidence` on, the request is a grounded prompt of 512 tokens and a quote schema, with an outcome `ungrounded` (`packages/core/src/lint/model.ts`), against "Requests are fixed" | an ADR 0008 amendment with card L9's follow-up; question 2 of the second absorb plan stays with the lead |
 | F12 | 0011 decision | "A human can reject, which narrows the trigger": not built, and no card owns it; `docs/architecture.md` says a rejection retires | a Distill lane card |
 | F13 | 0021 decision | "Twin bootstrapping from an interview is a prompt template in the pi package": `packages/pi-package/prompts/` holds only `engram.md` | the Twin lane, or an ADR 0021 amendment |
-| F14 | 0001 decisions 6 and 7 | Pi Durable "adopted ... behind `ENGRAM_RUNNER=durable`" and the inspector's live session view over pi's RPC mode are not built (card RN2 not started) | card RN2, or an ADR 0001 amendment |
+| F14 | 0001 decisions 6 and 7 | Pi Durable "adopted ... behind `ENGRAM_RUNNER=durable`" and the inspector's live session view over pi's RPC mode are not built (card RN2 not started); 2026-12-03: card RN2 builds the Pi Durable half for GateMem configs (ADR 0056), the live view stays open | card RN2, or an ADR 0001 amendment |
 | F15 | 0022 decision | "records every block as source `model`": over `--server`, the hook sends the bypass event with `ENGRAM_TOKEN`, whose source the server stamps, and has no `modelSourced` check (`packages/cli/src/hook.ts`; by reading) | a follow-up of card E8.17 |
 | F16 | 0035 amendments | `docs/tasks/poc-plan.md` calls card X23's check "model-free", and the pre-registration's H4 says "proven by a request-identity check" and "a proven property of the design", against 0035 and the claims ledger (shown on scripted models) | a follow-up of card PC4, before the tag |
 | F17 | 0015 decision | the pilot design (`research/results/h1-pilot-design.json`, cards PC7 and PC9) names no LongMemEval or tau2 label audit before H2's or H5's pilot, though 0015 and the pre-registration require one per benchmark before any run | answered ("Audit both before their pilots"): cards PC7 (step 5) and PC9 (step 6), before each pilot's first session |

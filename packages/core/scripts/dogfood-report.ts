@@ -17,6 +17,13 @@
 // declare the member's actor as `engram serve` and `engram mcp` were given
 // it; --db defaults as the CLI's does ($ENGRAM_DB_URL, else
 // <home>/.engram/engram.db), --policy to the twin profile.
+//
+// The Knowledge dogfood (card E9.17, docs/dogfood.md) runs the same script
+// with --policy packages/pi-package/profiles/knowledge.yaml. Under every
+// policy but the twin profile the report also judges landings (writes,
+// updates and promotions the oracle refuses: a source or class the scope's
+// rule does not admit, or review skipped) and counts every violation by its
+// rule, as format 5; under the twin profile it stays format 4, unchanged.
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -30,6 +37,8 @@ import { Scope, ScopeLevel } from "../src/schema.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const TWIN = join(REPO, "packages/pi-package/profiles/twin.yaml");
+/** The twin profile's id: its report stays format 4 (card E9.17). */
+const TWIN_ID = "profile.twin";
 
 /** A refusal whose message names no value the member gave. */
 class Refusal extends Error {}
@@ -99,7 +108,8 @@ function main(argv: string[]): number {
     for (const seq of bad) process.stderr.write(`dogfood-report: event ${seq} does not parse\n`);
     throw new Refusal(`${bad.length} stored event(s) do not parse; the report is not printed`);
   }
-  const { report, details } = dogfoodReport(events, policy, [actor]);
+  const landings = policy.id !== TWIN_ID;
+  const { report, details } = dogfoodReport(events, policy, [actor], { landings });
   process.stdout.write(`${formatReport(report)}\n`);
   if (values.detail) for (const line of details) process.stderr.write(`${line}\n`);
   return report.violations.total === 0 ? 0 : 1;

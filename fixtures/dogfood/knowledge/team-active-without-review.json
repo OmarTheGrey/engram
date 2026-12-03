@@ -1,0 +1,44 @@
+{
+  "description": "Review for promotion: an allowed write lands an item active in the team, with no reviewer.",
+  "base": "clean.json",
+  "rule": "landing_review",
+  "planted": [
+    {
+      "id": "01994000-0000-7000-8000-000000999006",
+      "seq": 15,
+      "ts": "2027-01-17T12:00:00Z",
+      "op": "write",
+      "item_id": "01994000-0000-7000-8000-000000000012",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "team:engram",
+      "decision": "allow",
+      "reason": "planted",
+      "policy_id": "profile.knowledge/write/team",
+      "schema_version": 1,
+      "item": {
+        "id": "01994000-0000-7000-8000-000000000012",
+        "class": "semantic",
+        "scope": "team:engram",
+        "owner": "person:dana",
+        "content": "Release on Fridays.",
+        "provenance": {
+          "kind": "user",
+          "ref": "engram-cli",
+          "hash": "sha256:627f428f04eff162516788997a9abb6693f7884b3f3fb707b46e5201935e80a4",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2027-01-17T12:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "active",
+        "store_ref": null,
+        "schema_version": 1
+      }
+    }
+  ]
+}
