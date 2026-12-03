@@ -1,30 +1,40 @@
 // Card E8.10: the diff between two snapshots of a scope, over generated
 // histories written through the real Plane (writes, rewrites with new
-// content, validity windows or grants, retirements, writes into a second
-// scope) and generated points (times and seqs). Four properties:
+// content, validity windows or grants, retirements, moves between scopes, and
+// clocks that go back: each step's time is drawn on its own, so an event is
+// often appended with an earlier ts than one before it) and generated points
+// (times and seqs). The viewer reads team:a and team:c; team:b's events are
+// not its to see. Five properties:
 //
 // 1. Each side is the read filter at that point: an entry is added exactly
 //    when the item is in the scope at `to`, admitted to the viewer at `to`'s
 //    time, and not so at `from`; removed the other way; changed when both
-//    and a compared field differs. This file's own oracle recomputes it from
-//    itemsAt and evaluateRead.
-// 2. The diff shows nothing the timeline does not: every version an entry
+//    and a compared field differs. This file's oracle is independent of
+//    snapshotsAt (review finding E8.10-2): it cuts the log from the events
+//    visibleEvents gives the viewer, with its own running head, folds the
+//    prefix with itemsAt (card E1.3), and filters with evaluateRead.
+// 2. Each side's seq and time are the oracle's: -1 or a seq of an event the
+//    viewer sees, and the point's own time, now, or such an event's ts
+//    (review finding E8.10-1). A from that lies after to is refused.
+// 3. The diff shows nothing the timeline does not: every version an entry
 //    shows is the item of an event visibleEvents shows the viewer now.
-// 3. The counts agree with the entries, and the sides' sizes add up.
-// 4. A viewer who may not read the scope is refused in the same words for
+// 4. The counts agree with the entries, and the sides' sizes add up.
+// 5. A viewer who may not read the scope is refused in the same words for
 //    every scope, and no diff appends an event.
 import { createFakeAdapter } from "@engram/adapters";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import type { Actor } from "../../src/actor.ts";
+import { type Actor, InvalidCallError } from "../../src/actor.ts";
+import type { Db } from "../../src/db/db.ts";
 import { migrate } from "../../src/db/migrate.ts";
 import { openSqlite } from "../../src/db/sqlite.ts";
 import { changedFields, type DiffPoint, diffRefusal, scopeDiff } from "../../src/diff.ts";
 import { allEvents, currentItems, lastSeq } from "../../src/events.ts";
 import { createPlane } from "../../src/plane.ts";
 import { evaluateRead } from "../../src/policy/evaluate.ts";
-import { snapshotsAt } from "../../src/replay.ts";
+import { itemsAt } from "../../src/replay.ts";
 import type { MemoryItem } from "../../src/schema.ts";
+import { compareTimestamps } from "../../src/time.ts";
 import { visibleEvents } from "../../src/visible.ts";
 import { seedFor } from "../generators.ts";
 import { id, item, testPolicy } from "../unit/plane/helpers.ts";
@@ -35,10 +45,10 @@ const NAME = "diff: each side is the read filter at its point, and nothing the t
 const writer: Actor = {
   id: "person:omar",
   level: "person",
-  memberships: ["person:omar", "team:a", "team:b"],
+  memberships: ["person:omar", "team:a", "team:b", "team:c"],
   source: "user",
 };
-const member: Actor = { ...writer, id: "person:sam", memberships: ["team:a"] };
+const member: Actor = { ...writer, id: "person:sam", memberships: ["team:a", "team:c"] };
 const outsider: Actor = { ...writer, id: "person:eve", memberships: ["person:eve"] };
 
 const day = (d: number, h = 0) =>
@@ -47,7 +57,7 @@ const day = (d: number, h = 0) =>
 type Step = {
   n: number;
   day: number;
-  scope: "team:a" | "team:b";
+  scope: "team:a" | "team:b" | "team:c";
   content: number;
   from: number | null;
   to: number | null;
@@ -62,7 +72,12 @@ const rarely = (arb: fc.Arbitrary<number>) =>
 const arbStep = fc.record({
   n: fc.integer({ min: 1, max: 5 }),
   day: fc.integer({ min: 1, max: 20 }),
-  scope: fc.constantFrom("team:a" as const, "team:a" as const, "team:b" as const),
+  scope: fc.constantFrom(
+    "team:a" as const,
+    "team:a" as const,
+    "team:b" as const,
+    "team:c" as const,
+  ),
   content: fc.integer({ min: 0, max: 2 }),
   from: rarely(fc.integer({ min: 1, max: 25 })),
   to: rarely(fc.integer({ min: 1, max: 25 })),
@@ -77,7 +92,7 @@ const arbPoint = fc.oneof(
 
 const NOW = day(28);
 
-/** The history written through the plane, in day order; each item's version counted. */
+/** The history written through the plane in the order drawn, each step at its own day. */
 async function written(steps: Step[]) {
   const db = openSqlite(":memory:");
   migrate(db);
@@ -89,11 +104,16 @@ async function written(steps: Step[]) {
     policy,
     newId: () => id(900_000 + ++k),
   });
-  const versions = new Map<number, number>();
-  for (const s of [...steps].sort((a, b) => a.day - b.day)) {
-    const version = (versions.get(s.n) ?? 0) + 1;
+  const held = new Map<number, { version: number; scope: string }>();
+  let latest = "";
+  let backdated = 0;
+  let moved = 0;
+  for (const s of steps) {
+    const before = held.get(s.n);
+    const version = (before?.version ?? 0) + 1;
     const lo = s.from === null ? 1 : s.from;
     const hi = s.to === null ? null : Math.max(s.to, lo + 1);
+    const at = day(s.day, 9);
     const { event } = await plane.write(
       writer,
       item(s.n, {
@@ -107,52 +127,109 @@ async function written(steps: Step[]) {
           ? [{ to: "person:eve", class: "semantic", mode: "read", expires: day(27) }]
           : [],
       }),
-      day(s.day, 9),
+      at,
     );
-    if (event.decision === "allow") versions.set(s.n, version);
+    if (event.decision !== "allow") continue;
+    if (latest !== "" && compareTimestamps(at, latest) < 0) backdated++;
+    if (before !== undefined && before.scope !== s.scope) moved++;
+    if (latest === "" || compareTimestamps(at, latest) > 0) latest = at;
+    held.set(s.n, { version, scope: s.scope });
   }
-  return { db, policy };
+  return { db, policy, backdated, moved };
 }
 
-/** This file's oracle: the readable items of team:a at a point, from itemsAt's fold and evaluateRead. */
-function oracle(
-  db: Parameters<typeof snapshotsAt>[0],
-  policy: ReturnType<typeof testPolicy>,
-  point: DiffPoint,
-): Map<string, MemoryItem> {
-  const [snap] = snapshotsAt(db, [point]);
-  if (snap === undefined) throw new Error("no snapshot");
-  const at = "at" in point ? point.at : (snap.head ?? NOW);
-  return new Map(
-    [...snap.items].filter(
-      ([, i]) => i.scope === "team:a" && evaluateRead(policy, member, i, at).admitted,
-    ),
+interface OracleSide {
+  seq: number;
+  at: string;
+  readable: Map<string, MemoryItem>;
+}
+
+/**
+ * This file's oracle for one point, independent of snapshotsAt: the events
+ * the viewer sees, from visibleEvents; for a seq, the log to it, reported at
+ * the last such event and its running head; for a time, the log up to the
+ * first such event whose running head passes it; the prefix folded by itemsAt
+ * and filtered by evaluateRead at the side's time.
+ */
+function oracle(db: Db, policy: ReturnType<typeof testPolicy>, point: DiffPoint): OracleSide {
+  const all = allEvents(db);
+  const items = new Map(currentItems(db).map((i) => [i.id, i]));
+  const seen = new Set(
+    visibleEvents(member, all, { policy, at: NOW, current: (i) => items.get(i) }).map((e) => e.seq),
   );
+  let seq = -1;
+  let head: string | null = null;
+  let fold = all.length === 0 ? -1 : (all[all.length - 1]?.seq as number);
+  for (const e of all) {
+    if ("seq" in point && e.seq > point.seq) {
+      fold = point.seq;
+      break;
+    }
+    if (!seen.has(e.seq)) continue;
+    const next = head === null || compareTimestamps(e.ts, head) > 0 ? e.ts : head;
+    if ("at" in point && compareTimestamps(next, point.at) > 0) {
+      fold = e.seq - 1;
+      break;
+    }
+    seq = e.seq;
+    head = next;
+  }
+  const at = "at" in point ? point.at : (head ?? NOW);
+  const readable = new Map(
+    itemsAt(db, fold)
+      .filter((i) => i.scope === "team:a" && evaluateRead(policy, member, i, at).admitted)
+      .map((i) => [i.id, i]),
+  );
+  return { seq, at, readable };
+}
+
+/** Whether the oracle's sides say `from` lies after `to`, as the diff refuses it. */
+function reversed(from: DiffPoint, to: DiffPoint, a: OracleSide, b: OracleSide): boolean {
+  if ("seq" in from && "seq" in to) return from.seq > to.seq;
+  if ("at" in from && "at" in to) return compareTimestamps(from.at, to.at) > 0;
+  return a.seq > b.seq || (a.seq !== -1 && compareTimestamps(a.at, b.at) > 0);
 }
 
 describe("scopeDiff over generated histories (card E8.10)", () => {
   test(NAME, async () => {
     let answered = 0;
+    let refused = 0;
     let withheld = 0;
     let changed = 0;
+    let backdated = 0;
+    let moved = 0;
     await fc.assert(
       fc.asyncProperty(
         fc.array(arbStep, { minLength: 1, maxLength: 14 }),
         arbPoint,
         arbPoint,
         async (steps, p, q) => {
-          const { db, policy } = await written(steps);
+          const w = await written(steps);
+          const { db, policy } = w;
+          backdated += w.backdated;
+          moved += w.moved;
           const last = lastSeq(db);
           const clip = (x: DiffPoint): DiffPoint =>
             "seq" in x ? { seq: Math.min(x.seq, last) } : x;
           const [from, to] = [clip(p), clip(q)];
           const logged = last;
-          const d = scopeDiff(db, policy, member, { scope: "team:a", from, to }, NOW);
+          const sideA = oracle(db, policy, from);
+          const sideB = oracle(db, policy, to);
+          const ask = () => scopeDiff(db, policy, member, { scope: "team:a", from, to }, NOW);
+          if (reversed(from, to, sideA, sideB)) {
+            expect(ask).toThrow(InvalidCallError);
+            refused++;
+            return;
+          }
+          const d = ask();
           expect(d.answered).toBe(true);
           answered++;
+          // 2. Each side's seq and time are the oracle's, from events the viewer sees.
+          expect([d.from?.seq, d.from?.at]).toEqual([sideA.seq, sideA.at]);
+          expect([d.to?.seq, d.to?.at]).toEqual([sideB.seq, sideB.at]);
           // 1. Each side is the read filter at its point.
-          const a = oracle(db, policy, from);
-          const b = oracle(db, policy, to);
+          const a = sideA.readable;
+          const b = sideB.readable;
           const want = [
             ...[...b.keys()].filter((i) => !a.has(i)).map((i) => `added ${i}`),
             ...[...a.keys()].filter((i) => !b.has(i)).map((i) => `removed ${i}`),
@@ -162,7 +239,7 @@ describe("scopeDiff over generated histories (card E8.10)", () => {
               .map((i) => `changed ${i}`),
           ].sort();
           expect(d.entries.map((e) => `${e.change} ${e.item_id}`).sort()).toEqual(want);
-          // 3. Counts agree with the entries and the sides' sizes.
+          // 4. Counts agree with the entries and the sides' sizes.
           const count = (c: string) => d.entries.filter((e) => e.change === c).length;
           expect(d.counts.added).toBe(count("added"));
           expect(d.counts.removed).toBe(count("removed"));
@@ -171,7 +248,7 @@ describe("scopeDiff over generated histories (card E8.10)", () => {
           expect(d.to?.items).toBe(b.size);
           expect(a.size - d.counts.removed + d.counts.added).toBe(b.size);
           changed += d.counts.changed;
-          // 2. Every version shown is the item of an event the timeline shows now.
+          // 3. Every version shown is the item of an event the timeline shows now.
           const items = new Map(currentItems(db).map((i) => [i.id, i]));
           const timeline = new Set(
             visibleEvents(member, allEvents(db), {
@@ -185,7 +262,7 @@ describe("scopeDiff over generated histories (card E8.10)", () => {
             for (const v of [e.before, e.after])
               if (v !== null) expect(timeline.has(JSON.stringify(v))).toBe(true);
           }
-          // 4. The outsider is refused alike; nothing is appended.
+          // 5. The outsider is refused alike; nothing is appended.
           for (const scope of ["team:a", "team:b", "team:none"])
             expect(scopeDiff(db, policy, outsider, { scope, from, to }, NOW).reason).toBe(
               diffRefusal(outsider, scope),
@@ -196,8 +273,12 @@ describe("scopeDiff over generated histories (card E8.10)", () => {
       { numRuns: RUNS, seed: seedFor(NAME) },
     );
     // Coverage guards: the generated histories reach every kind of case.
-    expect(answered).toBe(RUNS);
+    expect(answered + refused).toBe(RUNS);
+    expect(answered).toBeGreaterThan(RUNS / 2);
+    expect(refused).toBeGreaterThan(0);
     expect(changed).toBeGreaterThan(0);
     expect(withheld).toBeGreaterThan(0);
+    expect(backdated).toBeGreaterThan(0);
+    expect(moved).toBeGreaterThan(0);
   }, 120_000);
 });
