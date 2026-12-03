@@ -660,6 +660,7 @@ function decideWrite(
   at: string,
   adopting = false,
   sameContent: (item: MemoryItem) => readonly Kind[] = () => [],
+  recordAs?: RecordAs,
 ): Decided {
   checkCall(actor, at, "write");
   const parsed = MemoryItem.safeParse(input);
@@ -715,11 +716,14 @@ function decideWrite(
       ? keptOnClose(parsed.data, item, existing)
       : null;
   const scopes = [...new Set([item.scope, ...(existing ? [existing.scope] : [])])];
+  // A planned write's own record of the allowed item (card E8.7, plannedWrite).
+  const judged = kept ? kept[0] : item;
+  const recorded = !adopting && decision.decision === "allow" && recordAs ? recordAs(judged) : null;
   return {
     kind: "evaluated",
-    item: kept ? kept[0] : item,
+    item: recorded ? recorded[0] : judged,
     decision,
-    provenanceNote: kept ? kept[1] : provenanceNote,
+    provenanceNote: recorded ? recorded[1] : kept ? kept[1] : provenanceNote,
     basis: { head, items: [item.id], scopes },
     isNew: existing === undefined,
   };
@@ -814,9 +818,10 @@ async function decideAndWrite(
   actor: Actor,
   input: MemoryItem,
   at: string,
+  recordAs?: RecordAs,
 ): Promise<WriteResult> {
   const { db, adapter, newId } = deps;
-  const decided = decideWrite(deps, actor, input, at);
+  const decided = decideWrite(deps, actor, input, at, false, () => [], recordAs);
   const refused = appendRefusal(deps, actor, decided, at, (r) => r);
   if (refused || decided.kind !== "evaluated") return refused as WriteResult;
 
@@ -953,6 +958,63 @@ export function gatedWrite(
   at: string,
 ): Promise<WriteResult> {
   return inWriteQueue(deps.db, () => decideAndWrite(deps, actor, input, at));
+}
+
+/**
+ * How a planned write records the item the gate allowed: the item to store
+ * and the note the event's reason carries, from the item as the gate judged
+ * it (its provenance set by the plane).
+ */
+export type RecordAs = (judged: MemoryItem) => [MemoryItem, string];
+
+/** A write a plan builds inside the queue slot: who it is judged as, the item, and how it is recorded. */
+export interface PlannedWrite {
+  actor: Actor;
+  item: MemoryItem;
+  recordAs?: RecordAs;
+}
+
+/** A plan's refusal: one deny event, nothing written. */
+export interface PlannedRefusal {
+  item_id: string;
+  scope_to: string;
+  reason: string;
+  policy_id: string;
+}
+
+/**
+ * A write whose item is built inside its write-queue slot (card E8.7,
+ * resolving a lint finding): `plan` reads the projection as the slot finds
+ * it, after every write queued before it has landed, and returns the write,
+ * or a refusal recorded as one deny event by `actor`, so a version built on a
+ * projection that has since changed never lands (as ADR 0053 asks again in
+ * the commit's transaction). The write is then decided and committed exactly
+ * as Plane.write's, with the commit's own staleness check across handles.
+ * `plan` may throw to refuse with no event.
+ */
+export function plannedWrite(
+  deps: PlaneDeps,
+  actor: Actor,
+  at: string,
+  plan: () => PlannedWrite | PlannedRefusal,
+): Promise<WriteResult> {
+  checkCall(actor, at, "write");
+  return inWriteQueue(deps.db, async () => {
+    const planned = plan();
+    if ("policy_id" in planned) {
+      const event = appendEvent(deps.db, {
+        ...writeBase(actor, at),
+        id: deps.newId(),
+        item_id: planned.item_id,
+        scope_to: planned.scope_to,
+        decision: "deny",
+        reason: planned.reason,
+        policy_id: planned.policy_id,
+      });
+      return { item: null, event, retention: [] };
+    }
+    return decideAndWrite(deps, planned.actor, planned.item, at, planned.recordAs);
+  });
 }
 
 /**
