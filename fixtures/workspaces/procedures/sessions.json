@@ -1,0 +1,12 @@
+{
+  "05239226-543a-4bc8-8144-a4c43741beba": "synthetic/remove-dead-code-05",
+  "33820ea0-d387-4923-8f52-0104d30516b5": "synthetic/type-error-07",
+  "61f67e43-fd95-437d-830f-733198d5a522": "synthetic/sort-output-10",
+  "666c7e6e-53cf-4d2b-b687-b4e75c500927": "synthetic/fix-failing-test-22",
+  "98c79d06-d114-4805-87c1-a43ac2ab1874": "synthetic/add-test-18",
+  "990b7a49-4239-43c0-905d-13ed49582414": "synthetic/update-docs-04",
+  "ad58f890-1500-4c2b-b085-b66ff2faf89c": "synthetic/bump-timeout-06",
+  "cd38e0d4-3e62-4dc2-b801-dcf42945e1d9": "synthetic/rename-symbol-01",
+  "d1fa1c45-76b9-4a91-87b2-778283fa0eb8": "synthetic/add-flag-23",
+  "e12f0bf8-89e4-4909-9c6e-f6bf8ef17e1c": "synthetic/log-level-09"
+}

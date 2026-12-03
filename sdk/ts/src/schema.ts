@@ -187,6 +187,57 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/procedures": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The procedure queue at the server's clock as the actor may see it (card E9.6, core's procedureQueue): for a user-sourced actor, every procedural item in a scope the read matrix lets it read as a member (any other actor gets none), in the order it was first written, with its admission and drift events (each with the counts and replay sha256 its reason records), its induction, the safety scan's verdict, the drift settings and its latest approval request. Decides nothing; appends no event. */
+        post: operations["procedures"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/procedures/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What a presented replay says of one procedural item now (card E9.6, core's checkProcedure): the validation record the plane counts from its outcomes, each held-out task's means, the visible events that judged the same replay, and the promotion gate's decision for the actor, with nothing stored and no event. A malformed replay is 400; an item the actor cannot access answers as an unknown id. */
+        post: operations["checkProcedure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/procedures/admit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admit a procedural candidate (card E9.6, core's admitProcedure): Plane.promote into its own scope with the presented replay (any other scope, for an item the actor can reach, is 400), as a reviewer when `review` is set, pinned to the version reviewed when given; 200 with the decision. The promotion gate decides (ADR 0046): it checks the replay's form, binding and split and counts k of n itself, but cannot verify its rewards. Refused with 403 unverified_actor under --insecure-loopback, where the actor is self-asserted (ADR 0046, decision 7). */
+        post: operations["admitProcedure"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/grants": {
         parameters: {
             query?: never;
@@ -366,8 +417,42 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Run the policy's enabled deterministic lints over one scope as a member of it; each finding is a lint event (card L1). */
+        /** Run the policy's enabled deterministic lints over one scope as a member of it; each finding is a lint event (card L1), after one run record under engram/lint/run naming the scope and the lints that ran (card E8.7). */
         post: operations["lint"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/findings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The open lint findings the actor may see at the server's clock (card E8.7, a projection over the log): each lint event it may see that no later allowed change to its item, and no later finding of the same lint on it, has closed, with its item when the read filter returns it. Decides nothing; appends no event. */
+        post: operations["findings"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/findings/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Resolve an open finding (card E8.7): retire its item, move it to another scope, or set its provenance ref, each the item's next version written through the write gate; 200 with the decision's event. An id that names no open finding the actor may see answers 404, alike for every such id. */
+        post: operations["resolveFinding"];
         delete?: never;
         options?: never;
         head?: never;
@@ -926,6 +1011,190 @@ export interface components {
             /** @description The item version the approver reviewed: a decision on any other version is refused (engram/approval/stale), so it never lands on content changed since it was reviewed. */
             reviewed_version?: number;
         };
+        ReplayOutcome: {
+            task: string;
+            seed: number;
+            /** @description The task's own check without the procedure, 0 to 1. */
+            without: number;
+            /** @description The task's own check with the procedure, 0 to 1. */
+            with: number;
+        };
+        /** @description A replay of one procedural candidate on held-out tasks (card D3, ADR 0046): the outcomes the plane derives the validation record from. Evidence the presenter gives, which the plane cannot verify: it checks its form, its binding to the item and its split, and counts k of n itself. */
+        Replay: {
+            item_id: string;
+            /** @description The strict content hash the replay installed. */
+            content_hash: string;
+            induced_from: string[];
+            threshold: number;
+            outcomes: components["schemas"]["ReplayOutcome"][];
+        };
+        RecordInReason: {
+            k: number | null;
+            n: number | null;
+            baseline: number | null;
+            replay_sha256: string | null;
+        };
+        /** @description One admission or drift event on a procedure, as the actor is shown it. */
+        Presentation: {
+            event_id: string;
+            /** Format: date-time */
+            ts: string;
+            actor: string;
+            op: string;
+            /** @enum {string} */
+            decision: "allow" | "deny" | "ask";
+            policy_id: string;
+            reason: string;
+            /** @enum {string} */
+            kind: "admission" | "drift";
+            /** @description The counts and replay sha256 the event's reason states; the log keeps no replay, so this is all it records of one. */
+            record: components["schemas"]["RecordInReason"] | null;
+        };
+        ScanFinding: {
+            rule: string;
+            /** @enum {string} */
+            class: "shell-injection" | "destructive" | "exfiltration" | "prompt-injection";
+            /** @enum {string} */
+            severity: "critical" | "warn";
+            field: string;
+            start: number;
+            end: number;
+        };
+        DriftSettings: {
+            environment_change: boolean;
+            period: number | null;
+            floor: number;
+            min_trials: number;
+        };
+        /** @description One procedural item of the procedure queue (card E9.6). The queue is given to a user-sourced member of the item's scope only; any other actor gets an empty queue, since the timeline withholds a candidate from it. */
+        ProcedureEntry: {
+            /** ProceduralItem */
+            item: {
+                /** Format: uuid */
+                id: string;
+                scope: string;
+                owner: string;
+                provenance: {
+                    /** @enum {string} */
+                    kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+                    ref: string;
+                    hash: string;
+                    actor: string;
+                    session_entry_id?: string;
+                    model?: string;
+                };
+                confidence: number;
+                /** Format: date-time */
+                valid_from: string;
+                valid_to: string | null;
+                ttl: number | null;
+                grants: components["schemas"]["Grant"][];
+                version: number;
+                lineage: string[];
+                /** @enum {string} */
+                status: "candidate" | "active" | "retired";
+                store_ref: {
+                    adapter: string;
+                    key: string;
+                } | null;
+                /** @constant */
+                schema_version: 1;
+                /** @constant */
+                class: "procedural";
+                content: {
+                    body: string;
+                    tools: string[];
+                };
+            };
+            name: string | null;
+            description: string | null;
+            skill_md: string | null;
+            induction: {
+                method: string;
+                sessions: {
+                    id: string;
+                    task: string | null;
+                }[];
+            } | null;
+            presentations: components["schemas"]["Presentation"][];
+            scan: {
+                /** @enum {string} */
+                mode: "off" | "report" | "hold";
+                /** @description The scan's findings, null when the policy's scan is off. Each admission event's reason carries them too (card D5), and every member of the scope sees those reasons. */
+                findings: components["schemas"]["ScanFinding"][] | null;
+                holds: boolean;
+            };
+            drift: {
+                settings: components["schemas"]["DriftSettings"] | null;
+                last: components["schemas"]["Presentation"] | null;
+            };
+            request: components["schemas"]["QueuedRequest"] | null;
+            /** @description The actor does not own the item, so its presentation is a review (ADR 0026) that the approval route for its scope decides (ADR 0053). */
+            review: boolean;
+        };
+        ProceduresRequest: {
+            actor: components["schemas"]["Actor"];
+        };
+        ProceduresResponse: {
+            procedures: components["schemas"]["ProcedureEntry"][];
+            rule: {
+                replay_k: number;
+                replay_n: number;
+                threshold: number;
+            };
+            /** @description The policy the queue is judged under: <id> v<version>. */
+            policy: string;
+        };
+        CheckProcedureRequest: {
+            actor: components["schemas"]["Actor"];
+            item_id: string;
+            replay: components["schemas"]["Replay"];
+            review?: boolean;
+            release?: string;
+        };
+        TaskScore: {
+            task: string;
+            runs: number;
+            without: number;
+            with: number;
+            passed: boolean;
+            baseline_passed: boolean;
+        };
+        /** @description What a presented replay says of one item now (card E9.6): the counts the plane derives from it and the promotion gate's decision for the actor; nothing stored, no event. */
+        ProcedureCheck: {
+            item_id: string;
+            replay_sha256: string;
+            /** @description The visible events whose reasons name this replay's sha256. */
+            judged_by: string[];
+            rule: {
+                replay_k: number;
+                replay_n: number;
+                threshold: number;
+            };
+            record: {
+                k: number;
+                n: number;
+                threshold: number;
+                baseline: number;
+                replay_sha256: string;
+            } | null;
+            tasks: components["schemas"]["TaskScore"][];
+            outcomes: components["schemas"]["ReplayOutcome"][];
+            decision: components["schemas"]["CheckResponse"];
+        };
+        AdmitProcedureRequest: {
+            actor: components["schemas"]["Actor"];
+            item_id: string;
+            /** @description The item's own scope: an admission is in place only, and any other scope for an item the actor can reach is 400 (core's admitProcedure). */
+            to: string;
+            replay: components["schemas"]["Replay"];
+            /** @description Present as a reviewer (ADR 0026): the queue's `review`, true when the actor does not own the item. */
+            review?: boolean;
+            /** @description The item version the approver reviewed: a decision on any other version is refused (engram/approval/stale), so it never lands on content changed since it was reviewed. */
+            reviewed_version?: number;
+            /** @description A reason releasing the safety scan's hold (card D5, procedures.safety_scan: hold); the event records it. */
+            release?: string;
+        };
         GrantRequest: {
             actor: components["schemas"]["Actor"];
             item_id: string;
@@ -1175,6 +1444,68 @@ export interface components {
             decision: "allow" | "deny";
             findings: components["schemas"]["LintFinding"][];
             events: components["schemas"]["MemoryEvent"][];
+            /** @description The run record appended before the findings (engram/lint/run, card E8.7): the scope and the lints that ran, so a later clean run closes what it no longer finds. */
+            run?: components["schemas"]["MemoryEvent"];
+        };
+        /** @description A resolve action (card E8.7): retire the item, move it to another scope, or set its provenance ref; each is the item's next version written through the write gate. */
+        FindingAction: {
+            /** @constant */
+            kind: "retire";
+        } | {
+            /** @constant */
+            kind: "edit-scope";
+            /** @description The scope the item's next version moves to. */
+            scope: string;
+        } | {
+            /** @constant */
+            kind: "add-provenance";
+            /** @description Where the content came from: an item id, a document, a URL. */
+            ref: string;
+            session_entry_id?: string;
+            model?: string;
+        };
+        FindingsRequest: {
+            actor: components["schemas"]["Actor"];
+        };
+        /** @description One open lint finding (card E8.7): a lint event the actor may see that no later allowed change to its item, and no later finding of the same lint on it, has closed. */
+        OpenFinding: {
+            /** @description The lint event's id, which is the finding's. */
+            id: string;
+            seq: number;
+            /** Format: date-time */
+            ts: string;
+            lint_id: string;
+            severity: ("info" | "warn" | "error") | null;
+            message: string;
+            /** @description The evidence as the lint event's reason records it, entries joined by `; `. */
+            evidence: string;
+            item_id: string;
+            /** @description The linted scope. */
+            scope: string | null;
+            /** @description Who ran the lint. */
+            linter: string;
+            policy_id: string;
+            /** @description The item as the actor is shown it now; null when the read filter would not return it, and the finding names its id alone. */
+            item: components["schemas"]["MemoryItem"] | null;
+        };
+        FindingsResponse: {
+            findings: components["schemas"]["OpenFinding"][];
+            /** @description The policy the workspace decides with: <id> v<version>. */
+            policy: string;
+        };
+        ResolveFindingRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description An open finding's id, as POST /findings lists it. */
+            finding_id: string;
+            action: components["schemas"]["FindingAction"];
+        };
+        ResolveFindingResponse: {
+            finding_id: string;
+            /** @enum {string} */
+            action: "retire" | "edit-scope" | "add-provenance";
+            item: components["schemas"]["MemoryItem"] | null;
+            event: components["schemas"]["MemoryEvent"];
+            retention: components["schemas"]["MemoryEvent"][];
         };
         /** @description A recorded workload (card E8.9): its actors by name and the plane calls it made, in order. Each write carries its whole item. */
         Workload: {
@@ -1567,7 +1898,7 @@ export interface components {
         ErrorResponse: {
             error: {
                 /** @enum {string} */
-                code: "bad_request" | "invalid_call" | "not_found" | "unsupported_media_type" | "payload_too_large" | "forbidden_host" | "forbidden_origin" | "unauthorized" | "forbidden_actor" | "not_implemented" | "no_store" | "internal";
+                code: "bad_request" | "invalid_call" | "not_found" | "unsupported_media_type" | "payload_too_large" | "forbidden_host" | "forbidden_origin" | "unauthorized" | "forbidden_actor" | "unverified_actor" | "not_implemented" | "no_store" | "internal";
                 message: string;
                 card?: string;
             };
@@ -2578,6 +2909,276 @@ export interface operations {
             };
         };
     };
+    procedures: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ProceduresRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProceduresResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    checkProcedure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CheckProcedureRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProcedureCheck"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    admitProcedure: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdmitProcedureRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GateResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor); or, on this route, a replay presented by a self-asserted actor under --insecure-loopback (unverified_actor, ADR 0046 decision 7) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
     changeGrants: {
         parameters: {
             query?: never;
@@ -3504,6 +4105,189 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    findings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["FindingsRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FindingsResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    resolveFinding: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveFindingRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResolveFindingResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

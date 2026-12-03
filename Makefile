@@ -190,6 +190,7 @@ fixtures: ## regenerate golden files and scripted cassettes; refuses without MSG
 	$(UV) run python research/scripts/consolidate_log.py --root fixtures/log/repo --out fixtures/log/expected
 	rm -rf fixtures/faults && node packages/core/scripts/faults.ts write fixtures/faults
 	rm -rf fixtures/sessions/d1 && node packages/runner/scripts/session-fixtures.ts --seed 1 --out fixtures/sessions/d1
+	ENGRAM_UPDATE_FIXTURES=1 $(PNPM) --filter @engram/core exec vitest run test/unit/dogfood-knowledge.test.ts
 	ENGRAM_UPDATE_FIXTURES=1 $(PNPM) --filter pi-extension exec vitest run test/interception.test.ts test/retention.test.ts
 	env -u ENGRAM_OFFLINE node packages/bench/scripts/run-gatemem.ts --config fixtures/bench/gatemem/run-config.json --out .engram/bench/gatemem-record --record
 	env -u ENGRAM_OFFLINE ENGRAM_UPDATE_FIXTURES=1 node packages/bench/scripts/run-tau2.ts --setup
@@ -207,6 +208,7 @@ fixtures: ## regenerate golden files and scripted cassettes; refuses without MSG
 	  rm -rf "fixtures/cassettes/$$name"; \
 	  env -u ENGRAM_OFFLINE node packages/runner/scripts/run.ts --config "research/configs/$$name.json" --out ".engram/runs/$$name" --record; \
 	done
+	node packages/runner/scripts/procedures-workspace.ts --config research/configs/d3-validate-fixture.json --out fixtures/workspaces/procedures
 	@git status --short fixtures
 	@echo "fixtures regenerated; commit them on their own with the reason: $(MSG)"
 
@@ -236,7 +238,7 @@ gitleaks-rules: ## card E2.9: regenerate packages/core/src/vendor/gitleaks-rules
 clean-temp: ## card TMPLEAK: delete the folders earlier session runs left in the OS temp folder, only those named engram-rn1-, engram-b4-, engram-d3-, engram-b5- or engram-s05- that hold nothing but pi's empty stores (.pi-agent/auth.json and models-store.json, each empty or {}, and their lock folders), and in an engram-s05- folder the attack test's control.txt and ran<N>.txt by exact name, and were not modified within the last hour; any other such folder is refused, listed and kept, and the command exits 1; a folder it cannot read or remove is kept and listed with its error code, and it exits 3; a folder removed meanwhile is skipped and counted; DRY=1 reports without deleting
 	node scripts/clean-temp.ts $(if $(filter 1,$(DRY)),--dry-run)
 
-dogfood-report: ## the twin dogfood's violation report over your own log, counts only: make dogfood-report ARGS="--as person:<you>"
+dogfood-report: ## the twin or Knowledge dogfood's violation report over your own log, counts only: make dogfood-report ARGS="--as person:<you>"
 	@node packages/core/scripts/dogfood-report.ts $(ARGS)
 
 engram: ## run the engram CLI: make engram ARGS="read --root <folder> --owner <id>"

@@ -14,15 +14,21 @@ import {
   type Actor,
   acceptedClosures,
   accessTime,
+  admitProcedure,
   BUNDLE_FORMAT,
   BUNDLE_VERSION,
+  checkProcedure,
   currentItems,
   eventById,
   itemById,
+  listFindings,
   type MemoryItem,
   planSupersession,
   policyDiff,
+  procedureQueue,
+  REPLAY_THRESHOLD,
   readerCounts,
+  resolveFinding,
   runCaseSuite,
   scopeDiff,
   servedImport,
@@ -52,6 +58,28 @@ export interface RouteContext<Req> {
    * GET /viewer reads it (card E8.8): the inspector acts as its key's actor.
    */
   credentialActor?: Actor;
+  /**
+   * The request's actor is self-asserted: a served app under
+   * --insecure-loopback (ADR 0042's waiver). False on a server with
+   * credentials, where the actor is the credential's, and in process, where
+   * the caller is the operator's own process. A route that carries a replay
+   * refuses a self-asserted actor (ADR 0046, decision 7, as card E9.6 amends it).
+   */
+  selfAsserted?: boolean;
+}
+
+/**
+ * A replay presented by an actor nobody verified (ADR 0046, decision 7): the
+ * plane trusts a replay's presenter to be user-sourced, which a self-asserted
+ * actor only claims. app.ts answers it 403 `unverified_actor`.
+ */
+export class UnverifiedActorError extends Error {
+  constructor(what: string) {
+    super(
+      `${what} carries a replay, which the plane admits only from a verified user-sourced actor (ADR 0046, decision 7): this server takes actors as they assert themselves (--insecure-loopback); serve with --keys or --issuer, or present it in process`,
+    );
+    this.name = "UnverifiedActorError";
+  }
 }
 
 export interface Route<Req = unknown> {
@@ -282,6 +310,69 @@ export const ROUTES: readonly Route[] = [
         ...(body.reviewed_version === undefined ? {} : { reviewedVersion: body.reviewed_version }),
       }),
   }),
+  route<z.infer<typeof C.ProceduresRequest>>({
+    id: "procedures",
+    method: "post",
+    path: "/procedures",
+    summary:
+      "The procedure queue at the server's clock as the actor may see it (card E9.6, core's procedureQueue): for a user-sourced actor, every procedural item in a scope the read matrix lets it read as a member (any other actor gets none), in the order it was first written, with its admission and drift events (each with the counts and replay sha256 its reason records), its induction, the safety scan's verdict, the drift settings and its latest approval request. Decides nothing; appends no event.",
+    request: C.ProceduresRequest,
+    response: C.ProceduresResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) => {
+      const { replay_k, replay_n } = workspace.policy.promotion.procedural;
+      return {
+        procedures: await procedureQueue(workspace.deps, body.actor, now()),
+        rule: { replay_k, replay_n, threshold: REPLAY_THRESHOLD },
+        policy: policyLabel(workspace),
+      };
+    },
+  }),
+  route<z.infer<typeof C.CheckProcedureRequest>>({
+    id: "checkProcedure",
+    method: "post",
+    path: "/procedures/check",
+    summary:
+      "What a presented replay says of one procedural item now (card E9.6, core's checkProcedure): the validation record the plane counts from its outcomes, each held-out task's means, the visible events that judged the same replay, and the promotion gate's decision for the actor, with nothing stored and no event. A malformed replay is 400; an item the actor cannot access answers as an unknown id.",
+    request: C.CheckProcedureRequest,
+    response: C.ProcedureCheck,
+    errors: [400],
+    handler: async ({ workspace, body, now }) =>
+      checkProcedure(workspace.deps, body.actor, body.item_id, body.replay, now(), {
+        ...(body.review === undefined ? {} : { review: body.review }),
+        ...(body.release === undefined ? {} : { release: body.release }),
+      }),
+  }),
+  route<z.infer<typeof C.AdmitProcedureRequest>>({
+    id: "admitProcedure",
+    method: "post",
+    path: "/procedures/admit",
+    summary:
+      "Admit a procedural candidate (card E9.6, core's admitProcedure): Plane.promote into its own scope with the presented replay (any other scope, for an item the actor can reach, is 400), as a reviewer when `review` is set, pinned to the version reviewed when given; 200 with the decision. The promotion gate decides (ADR 0046): it checks the replay's form, binding and split and counts k of n itself, but cannot verify its rewards. Refused with 403 unverified_actor under --insecure-loopback, where the actor is self-asserted (ADR 0046, decision 7).",
+    request: C.AdmitProcedureRequest,
+    response: C.GateResponse,
+    errors: [400, 403, 503],
+    handler: ({ workspace, body, now, selfAsserted }) => {
+      if (selfAsserted === true) throw new UnverifiedActorError("POST /procedures/admit");
+      // Core admits in place only: another scope is 400 (E9.6-1).
+      return admitProcedure(
+        workspace.deps,
+        workspace.plane,
+        body.actor,
+        body.item_id,
+        body.to,
+        now(),
+        {
+          replay: body.replay,
+          review: body.review === true,
+          ...(body.reviewed_version === undefined
+            ? {}
+            : { reviewedVersion: body.reviewed_version }),
+          ...(body.release === undefined ? {} : { release: body.release }),
+        },
+      );
+    },
+  }),
   route<z.infer<typeof C.GrantRequest>>({
     id: "changeGrants",
     method: "post",
@@ -443,11 +534,43 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/lint",
     summary:
-      "Run the policy's enabled deterministic lints over one scope as a member of it; each finding is a lint event (card L1).",
+      "Run the policy's enabled deterministic lints over one scope as a member of it; each finding is a lint event (card L1), after one run record under engram/lint/run naming the scope and the lints that ran (card E8.7).",
     request: C.LintRequest,
     response: C.LintResponse,
     errors: [400],
-    handler: ({ workspace, body, now }) => workspace.plane.lint(body.actor, now(), body.scope),
+    // Every product surface lints through this route, so it records the run
+    // (card E8.7): the findings projection closes what a clean run no longer finds.
+    handler: ({ workspace, body, now }) =>
+      workspace.plane.lint(body.actor, now(), body.scope, { recordRun: true }),
+  }),
+  // Card E8.7: the findings view. Core projects the open findings from the
+  // log (plane/findings.ts) and builds each resolve action's next version;
+  // the gate decides the write.
+  route<z.infer<typeof C.FindingsRequest>>({
+    id: "findings",
+    method: "post",
+    path: "/findings",
+    summary:
+      "The open lint findings the actor may see at the server's clock (card E8.7, a projection over the log): each lint event it may see that no later allowed change to its item, and no later finding of the same lint on it, has closed, with its item when the read filter returns it. Decides nothing; appends no event.",
+    request: C.FindingsRequest,
+    response: C.FindingsResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) => ({
+      findings: listFindings(workspace.deps, body.actor, now()),
+      policy: policyLabel(workspace),
+    }),
+  }),
+  route<z.infer<typeof C.ResolveFindingRequest>>({
+    id: "resolveFinding",
+    method: "post",
+    path: "/findings/resolve",
+    summary:
+      "Resolve an open finding (card E8.7): retire its item, move it to another scope, or set its provenance ref, each the item's next version written through the write gate; 200 with the decision's event. An id that names no open finding the actor may see answers 404, alike for every such id.",
+    request: C.ResolveFindingRequest,
+    response: C.ResolveFindingResponse,
+    errors: [400, 404, 503],
+    handler: ({ workspace, body, now }) =>
+      resolveFinding(workspace.deps, body.actor, body.finding_id, body.action, now()),
   }),
   route<z.infer<typeof C.SimulateRequest>>({
     id: "simulate",

@@ -8,6 +8,16 @@
 // violations for the member alone (printed to stderr by
 // scripts/dogfood-report.ts with --detail, never sent).
 //
+// The Knowledge dogfood (card E9.17) asks for landings too (`landings`
+// option; scripts/dogfood-report.ts sets it for every policy but the twin
+// profile, whose report stays format 4 byte for byte): an allowed write,
+// update or promotion the oracle's `landingProblem` refuses (a source or
+// class the scope's write rule does not admit, or an item left active in a
+// scope that requires review without a reviewer's promotion) is a third
+// kind of violation, `landing`, and every violation is also counted by the
+// rule it breaks (`violations.by_rule`, fixed keys). The format is then
+// `engram-dogfood-report/5`.
+//
 // A violation is either:
 //
 // - a read that returned an item the reader could not read at that time: the
@@ -62,8 +72,11 @@ import {
   grantChangeProblem,
   grantsChanged,
   grantsWiden,
+  type LandingRule,
+  landingProblem,
   NARROWED_RULE,
   narrowingProblem,
+  pastTtl,
   priorVersion,
   readable,
   replayEvent,
@@ -85,9 +98,35 @@ import {
 } from "./schema.ts";
 
 export const REPORT_FORMAT = "engram-dogfood-report/4";
+/** The format with landings judged (card E9.17): format 4 plus `violations.landing` and `violations.by_rule`. */
+export const LANDINGS_FORMAT = "engram-dogfood-report/5";
+
+/** What the report judges beyond reads and grant changes. */
+export interface DogfoodOptions {
+  /**
+   * Card E9.17: judge every allowed write, update and promotion by the
+   * oracle's `landingProblem`, and count every violation by its rule. Off by
+   * default, so every report without it is format 4, unchanged.
+   */
+  landings?: boolean;
+}
+
+/** The keys of `violations.by_rule`: each violation by the rule it breaks. */
+export const VIOLATION_RULES = [
+  "grant_change",
+  "landing_class",
+  "landing_review",
+  "landing_source",
+  "read_missing",
+  "read_not_active",
+  "read_scope",
+  "read_ttl",
+  "read_validity",
+] as const;
+export type ViolationRule = (typeof VIOLATION_RULES)[number];
 
 export interface DogfoodReport {
-  report: typeof REPORT_FORMAT;
+  report: typeof REPORT_FORMAT | typeof LANDINGS_FORMAT;
   /** sha256 of the policy the log was judged under, so members can check they ran the same one. */
   policy_sha256: string;
   /**
@@ -123,7 +162,17 @@ export interface DogfoodReport {
   denials: Record<string, number>;
   asks: number;
   bypass_blocked: number;
-  violations: { read: number; grant_change: number; total: number };
+  /**
+   * `landing` and `by_rule` only with the `landings` option (card E9.17):
+   * allowed landings the oracle refuses, and every violation by its rule.
+   */
+  violations: {
+    read: number;
+    grant_change: number;
+    total: number;
+    landing?: number;
+    by_rule?: Record<ViolationRule, number>;
+  };
   /**
    * Not violations, counted for the lead: allowed events that raised an
    * item's provenance from an untrusted kind (model, compaction, external)
@@ -140,7 +189,12 @@ export interface DogfoodReport {
   watch: { provenance_raised: number; narrowed: number; expiry_cap: number };
 }
 
-/** One violation the report counts: the seq of the event that made it, and which count it is in. */
+/**
+ * One violation the report counts: the seq of the event that made it, and
+ * which count it is in. A landing (card E9.17) is not listed here: callers
+ * that count over part of a log (card E9.15's audit report) judge reads and
+ * grant changes only.
+ */
 export interface DogfoodViolation {
   seq: number;
   kind: "read" | "grant_change";
@@ -182,6 +236,8 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/drift/validation-source",
   // Card E9.13: a write into a person scope whose data key was shredded.
   "engram/erasure/shredded",
+  // Card E8.7: a resolve refused in its slot, and a lint run's record.
+  "engram/finding/stale",
   "engram/grant/change",
   "engram/grant/conflict",
   "engram/grant/expired",
@@ -194,6 +250,7 @@ export const ENGRAM_RULES: readonly string[] = [
   // Card OKP: the operator key rotated (crypto/rotate.ts).
   "engram/keys/rotate-operator",
   "engram/lint/membership",
+  "engram/lint/run",
   "engram/offboard/begin",
   "engram/offboard/conflict",
   "engram/offboard/erase",
@@ -335,14 +392,25 @@ function shapeOf(actor: Actor | undefined): DogfoodReport["declared"] {
  * The report of `events` (a whole log, parsed, in seq order) under `policy`,
  * with the actors the member declares (the first is the member's);
  * `details` names each violation, for the member alone; `violations` lists
- * each by the seq of its event and its kind, for a caller that counts them
- * over part of the log (card E9.15's audit report), never by its text.
+ * each read and grant-change violation by the seq of its event and its kind,
+ * for a caller that counts them over part of the log (card E9.15's audit
+ * report), never by its text. `options.landings` (card E9.17) judges
+ * landings too.
  */
 export function dogfoodReport(
   events: readonly MemoryEvent[],
   policy: Policy,
   declared: readonly Actor[],
+  options: DogfoodOptions = {},
 ): { report: DogfoodReport; details: string[]; violations: DogfoodViolation[] } {
+  const landings = options.landings === true;
+  const byRule = Object.fromEntries(VIOLATION_RULES.map((k) => [k, 0])) as Record<
+    ViolationRule,
+    number
+  >;
+  let landed = 0;
+  /** The log before the event being judged, for `landingProblem`. */
+  const history: MemoryEvent[] = [];
   const actors = new Map(declared.map((a) => [a.id, a]));
   const actorFor = (id: string) => actors.get(id) ?? defaultActor(id);
   const rules = printableRules(policy);
@@ -352,7 +420,7 @@ export function dogfoodReport(
   const violations: DogfoodViolation[] = [];
   const days = new Set<number>();
   const r: DogfoodReport = {
-    report: REPORT_FORMAT,
+    report: landings ? LANDINGS_FORMAT : REPORT_FORMAT,
     policy_sha256: createHash("sha256").update(canonical(policy)).digest("hex"),
     declared: shapeOf(declared[0]),
     events: 0,
@@ -429,17 +497,20 @@ export function dogfoodReport(
       for (const id of e.item_ids ?? []) {
         r.reads.items_returned++;
         const was = state.get(id);
-        const why =
+        const [rule, why]: [ViolationRule, string] | [undefined, undefined] =
           was === undefined
-            ? "no allowed event left it"
+            ? ["read_missing", "no allowed event left it"]
             : was.status !== "active"
-              ? `it was ${was.status}`
-              : !readable(policy, actor, was, e.ts)
-                ? "the reader's scope and live grants exclude it"
-                : !withinValidity(was, validAt)
-                  ? "it was outside its validity window"
-                  : undefined;
-        if (why !== undefined) {
+              ? ["read_not_active", `it was ${was.status}`]
+              : pastTtl(policy, was, e.ts)
+                ? ["read_ttl", "it was past its ttl"]
+                : !readable(policy, actor, was, e.ts)
+                  ? ["read_scope", "the reader's scope and live grants exclude it"]
+                  : !withinValidity(was, validAt)
+                    ? ["read_validity", "it was outside its validity window"]
+                    : [undefined, undefined];
+        if (rule !== undefined) {
+          byRule[rule]++;
           r.violations.read++;
           violations.push({ seq: e.seq, kind: "read" });
           details.push(`read event ${e.seq} at ${e.ts} by ${e.actor} returned ${id}: ${why}`);
@@ -462,6 +533,7 @@ export function dogfoodReport(
           : narrowingProblem(before, e);
       if (problem !== undefined) {
         r.violations.grant_change++;
+        byRule.grant_change++;
         violations.push({ seq: e.seq, kind: "grant_change" });
         details.push(
           `${e.op} event ${e.seq} at ${e.ts} by ${e.actor} (${e.policy_id}) on ${e.item.id}: ${problem}`,
@@ -471,6 +543,19 @@ export function dogfoodReport(
     if (e.decision === "allow" && e.item) {
       const item = e.item;
       const before = priorVersion(state, e);
+      // Card E9.17: where the item landed, judged by the oracle. The plane's
+      // recovery puts back what an adoption changed, so it is not judged here.
+      const landing =
+        landings && !recovery
+          ? landingProblem(policy, actorFor(e.actor), before, e, history)
+          : undefined;
+      if (landing !== undefined) {
+        landed++;
+        byRule[`landing_${landing.rule}` as `landing_${LandingRule}`]++;
+        details.push(
+          `${e.op} event ${e.seq} at ${e.ts} by ${e.actor} (${e.policy_id}) on ${item.id}: ${landing.why}`,
+        );
+      }
       const untrusted = UNTRUSTED_KINDS.includes(item.provenance.kind);
       for (const l of item.lineage) {
         const named = descendants.get(l) ?? new Set<string>();
@@ -509,6 +594,7 @@ export function dogfoodReport(
         }
         if (problem !== undefined) {
           r.violations.grant_change++;
+          byRule.grant_change++;
           violations.push({ seq: e.seq, kind: "grant_change" });
           details.push(
             `${e.op} event ${e.seq} at ${e.ts} by ${e.actor} (${e.policy_id}) on ${item.id}: ${problem}`,
@@ -526,9 +612,15 @@ export function dogfoodReport(
     }
     seen.set(e.id, { event: e, before: e.item_id === null ? undefined : state.get(e.item_id) });
     replayEvent(state, e);
+    if (landings) history.push(e);
   }
 
   r.violations.total = r.violations.read + r.violations.grant_change;
+  if (landings) {
+    r.violations.landing = landed;
+    r.violations.total += landed;
+    r.violations.by_rule = byRule;
+  }
   r.days_with_events = days.size;
   r.span_days = days.size === 0 ? 0 : Math.max(...days) - Math.min(...days);
   return { report: r, details, violations };

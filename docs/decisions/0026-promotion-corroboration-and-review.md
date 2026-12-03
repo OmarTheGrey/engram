@@ -68,3 +68,11 @@ Card E2.5's acceptance ("fixture promotes only after k; review path records appr
 - `docs/readings/litreview/2304.03442-generative-agents.md`, `docs/readings/litreview/2605.30771-eywa.md`
 - `docs/readings/litreview/2607.16621-msce.md`, `docs/readings/litreview/2606.08049-skillnb.md`
 - `docs/readings/litreview/2502.12110-a-mem.md`
+
+## Clarification (2026-12-03, card E9.17): how person knowledge reaches a team scope
+
+Status: accepted on 2026-12-03 by the orchestrating session under the lead's instruction of that day ("Take any decisions necessary to close open items to the best of your judgement and leave nothing to me"; `docs/log/2026-12-03-e9-17-decision-person-to-team-path.md`). It changes no rule of this ADR; it states a consequence the Knowledge dogfood met (review E917-4 of card E9.17).
+
+- **The decision stands as written.** A reviewer is a user-sourced member of the target who neither owns the item nor wrote a version of it, and the promoter is a member of the item's scope or its owner in their own person scope (P5-15: a grant never moves an item). A person scope has one member, its owner, so a `promote` from a person scope into a scope that requires review asks, and no one can ever approve it. That direct cross-scope promotion is not the path.
+- **The path.** Material reaches a team scope either by a write into it (a new item, a candidate there) or by its owner moving the item there: a rewrite of the same id into the team, which only the owner may make (`engram/write/move`, card RV7). The moved item keeps its id and history and lands as a candidate under the team's review rule; a teammate who is a member of the team and did not write it approves it in place. Both paths are pinned on the real Plane under the Knowledge profile (`packages/core/test/unit/dogfood-knowledge.test.ts`).
+- **Not changed.** The promotion gate's ask for a person-to-team widening still names a reviewer no one can be; correcting that text is a backlog row ("The ask reason for a widening out of a person scope"), not this clarification.

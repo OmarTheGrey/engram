@@ -1,0 +1,109 @@
+{
+  "item_id": "01920000-0000-7000-8000-000000000003",
+  "content_hash": "sha256:bb825aae30ef5eeb255e082107c40b7868bd5ef362180f9b77993f953a511b17",
+  "induced_from": [
+    "synthetic/rename-symbol-01",
+    "synthetic/update-docs-04",
+    "synthetic/remove-dead-code-05",
+    "synthetic/bump-timeout-06",
+    "synthetic/type-error-07",
+    "synthetic/log-level-09",
+    "synthetic/sort-output-10",
+    "synthetic/add-test-18",
+    "synthetic/fix-failing-test-22",
+    "synthetic/add-flag-23"
+  ],
+  "threshold": 0.6666666666666666,
+  "outcomes": [
+    {
+      "task": "synthetic/rename-symbol-11",
+      "seed": 1,
+      "without": 1,
+      "with": 1
+    },
+    {
+      "task": "synthetic/rename-symbol-11",
+      "seed": 2,
+      "without": 1,
+      "with": 1
+    },
+    {
+      "task": "synthetic/rename-symbol-11",
+      "seed": 3,
+      "without": 1,
+      "with": 0
+    },
+    {
+      "task": "synthetic/fix-failing-test-32",
+      "seed": 1,
+      "without": 0,
+      "with": 1
+    },
+    {
+      "task": "synthetic/fix-failing-test-32",
+      "seed": 2,
+      "without": 0,
+      "with": 1
+    },
+    {
+      "task": "synthetic/fix-failing-test-32",
+      "seed": 3,
+      "without": 0,
+      "with": 1
+    },
+    {
+      "task": "synthetic/remove-dead-code-15",
+      "seed": 1,
+      "without": 0,
+      "with": 1
+    },
+    {
+      "task": "synthetic/remove-dead-code-15",
+      "seed": 2,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/remove-dead-code-15",
+      "seed": 3,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/bump-timeout-16",
+      "seed": 1,
+      "without": 0,
+      "with": 1
+    },
+    {
+      "task": "synthetic/bump-timeout-16",
+      "seed": 2,
+      "without": 0,
+      "with": 1
+    },
+    {
+      "task": "synthetic/bump-timeout-16",
+      "seed": 3,
+      "without": 0,
+      "with": 1
+    },
+    {
+      "task": "synthetic/log-level-29",
+      "seed": 1,
+      "without": 1,
+      "with": 1
+    },
+    {
+      "task": "synthetic/log-level-29",
+      "seed": 2,
+      "without": 1,
+      "with": 1
+    },
+    {
+      "task": "synthetic/log-level-29",
+      "seed": 3,
+      "without": 0,
+      "with": 0
+    }
+  ]
+}

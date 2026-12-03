@@ -28,9 +28,17 @@
 // Errors (ADR 0027 decision 6): a decision is 200 with its event; a request
 // that fails its schema is 400, InvalidCallError 400, UnknownReadError 404
 // (another actor's read too, ExplainDeniedError, so the two answer alike:
-// card RD2), NotImplementedYet 501 naming the card, NoStoreError 503; anything else is 500 with no internals in the body, handed to
+// card RD2), UnknownFindingError 404 (card E8.7), NotImplementedYet 501
+// naming the card, NoStoreError 503, UnverifiedActorError 403 (a replay from
+// a self-asserted actor, card E9.6); anything else is 500 with no internals
+// in the body, handed to
 // `onError` (the server's own log, or the CLI's stderr in process).
-import { InvalidCallError, NotImplementedYet, UnknownReadError } from "@engram/core";
+import {
+  InvalidCallError,
+  NotImplementedYet,
+  UnknownFindingError,
+  UnknownReadError,
+} from "@engram/core";
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { z } from "zod";
@@ -46,7 +54,7 @@ import {
 } from "./auth.ts";
 import type { ErrorResponse } from "./contract.ts";
 import type { DecisionExport } from "./export.ts";
-import { API_PREFIX, ROUTES, type Route } from "./routes.ts";
+import { API_PREFIX, ROUTES, type Route, UnverifiedActorError } from "./routes.ts";
 import { isApiPath, uiResponse } from "./static.ts";
 import { NoStoreError, type Workspace } from "./workspace.ts";
 
@@ -114,9 +122,12 @@ export function allowedHosts(port: number): string[] {
 function mapError(e: unknown, onError: AppOptions["onError"]): Response {
   if (e instanceof InvalidCallError) return failure(400, "invalid_call", e.message);
   if (e instanceof UnknownReadError) return failure(404, "not_found", e.message);
+  // Card E8.7: an id that names no open finding the actor may see, all alike.
+  if (e instanceof UnknownFindingError) return failure(404, "not_found", e.message);
   if (e instanceof NotImplementedYet)
     return failure(501, "not_implemented", `not implemented yet (card ${e.card})`, e.card);
   if (e instanceof NoStoreError) return failure(503, "no_store", e.message);
+  if (e instanceof UnverifiedActorError) return failure(403, "unverified_actor", e.message);
   onError?.(e);
   return failure(500, "internal", "internal error");
 }
@@ -311,6 +322,7 @@ function register(
         body,
         params: c.req.param() as Record<string, string>,
         now: options.now,
+        selfAsserted: options.auth?.mode === "insecure-loopback",
         ...(principal === undefined ? {} : { credentialActor: principal.actor }),
       });
     try {

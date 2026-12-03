@@ -239,13 +239,14 @@ describe.skipIf(skip !== undefined)("the inspector's diff screen", () => {
       .poll(() => page.getByTestId("scope-diff-problem").textContent())
       .toContain("lies after");
     expect(await first.getByLabel("Time (UTC)").inputValue()).toBe(KEPT);
-    expect(await page.evaluate((k) => window.localStorage.getItem(k), VISIT_KEY)).toBe(KEPT);
+    expect(await page.evaluate(`window.localStorage.getItem(${JSON.stringify(VISIT_KEY)})`)).toBe(
+      KEPT,
+    );
   });
 
   it("forgets a kept visit the server refuses as after now, and compares from its default (V-2)", async () => {
     await page.evaluate(
-      (k) => window.localStorage.setItem(k, "2026-11-06T00:00:00.000Z"),
-      VISIT_KEY,
+      `window.localStorage.setItem(${JSON.stringify(VISIT_KEY)}, "2026-11-06T00:00:00.000Z")`,
     );
     // The arrival comparison is of the viewer's first scope; choose team:core's after.
     await page.reload();
@@ -256,7 +257,9 @@ describe.skipIf(skip !== undefined)("the inspector's diff screen", () => {
       .poll(() => page.getByTestId("scope-diff-side-from").textContent())
       .toContain("at 2026-11-04T12:00:00.000Z");
     // The refused visit is gone; the comparison up to now that replaced it is kept.
-    expect(await page.evaluate((k) => window.localStorage.getItem(k), VISIT_KEY)).toBe(KEPT);
+    expect(await page.evaluate(`window.localStorage.getItem(${JSON.stringify(VISIT_KEY)})`)).toBe(
+      KEPT,
+    );
     expect(await page.getByTestId("scope-diff-problem").count()).toBe(0);
   });
 

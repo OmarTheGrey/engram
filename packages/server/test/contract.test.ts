@@ -507,6 +507,16 @@ describe("the routes, through the generated client, on the fake store", () => {
     const report = C.LintResponse.parse(own.data);
     expect(report.decision).toBe("allow");
     expect(report.findings.map((f) => f.lint_id)).toEqual(["expired-validity"]);
+    // The route records the run before the findings (card E8.7), apart from their events.
+    expect(report.run).toMatchObject({
+      op: "lint",
+      item_id: null,
+      decision: "allow",
+      policy_id: "engram/lint/run",
+      ts: NOW,
+    });
+    expect(report.run?.reason).toMatch(/^lint run over person:dana: /);
+    expect(report.run?.seq).toBeLessThan(report.events[0]?.seq ?? 0);
     expect(report.events[0]).toMatchObject({
       op: "lint",
       ts: NOW,
@@ -514,6 +524,38 @@ describe("the routes, through the generated client, on the fake store", () => {
     });
     const other = await client.POST("/api/v1/lint", { body: { actor: dana, scope: "team:x" } });
     expect(C.LintResponse.parse(other.data)).toMatchObject({ decision: "deny", findings: [] });
+  });
+
+  it("findings and resolveFinding: the open finding listed, retired through the gate, then gone (card E8.7)", async () => {
+    const { client } = testWorkspace();
+    const user = { ...dana, source: "user" as const };
+    await client.POST("/api/v1/items", {
+      body: { actor: user, item: itemFor(1, { valid_to: "2026-10-02T00:00:00.000Z" }) },
+    });
+    await client.POST("/api/v1/lint", { body: { actor: dana, scope: "person:dana" } });
+    const listed = await client.POST("/api/v1/findings", { body: { actor: dana } });
+    hit.add("findings");
+    const [finding] = C.FindingsResponse.parse(listed.data).findings;
+    // Its validity ended, so the read filter does not return the item: its id alone.
+    expect(finding).toMatchObject({ lint_id: "expired-validity", item_id: id(501), item: null });
+    const resolved = await client.POST("/api/v1/findings/resolve", {
+      body: { actor: user, finding_id: finding?.id ?? "", action: { kind: "retire" } },
+    });
+    hit.add("resolveFinding");
+    const answer = C.ResolveFindingResponse.parse(resolved.data);
+    expect(answer.event).toMatchObject({
+      op: "write",
+      decision: "allow",
+      item_id: id(501),
+      ts: NOW,
+    });
+    // Core built that version from an item the read filter withholds: the
+    // answer carries neither it nor its content (review finding E8.7-1).
+    expect(answer.item).toBeNull();
+    expect(answer.event.item).toBeUndefined();
+    expect(JSON.stringify(resolved.data)).not.toContain("fact 1");
+    const after = await client.POST("/api/v1/findings", { body: { actor: dana } });
+    expect(C.FindingsResponse.parse(after.data).findings).toEqual([]);
   });
 
   it("export: the actor's bundle, its own scope's items with their events, one read event appended", async () => {
@@ -912,6 +954,45 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(C.GateResponse.parse(late.data).event.policy_id).toBe("engram/approval/expired");
     const after = await client.POST("/api/v1/approvals", { body: { actor: ada } });
     expect(C.ApprovalsResponse.parse(after.data).requests[0]?.state).toBe("expired");
+  });
+
+  it("procedures, checkProcedure and admitProcedure (card E9.6): an empty queue, and an unknown id refused as the gate refuses it", async () => {
+    const { client } = testWorkspace();
+    const user = { ...dana, source: "user" as const };
+    const queue = await client.POST("/api/v1/procedures", { body: { actor: user } });
+    hit.add("procedures");
+    expect(C.ProceduresResponse.parse(queue.data)).toEqual({
+      procedures: [],
+      rule: { replay_k: 4, replay_n: 5, threshold: 2 / 3 },
+      policy: "preset.medium v1",
+    });
+    const replay = {
+      item_id: id(999),
+      content_hash: `sha256:${"0".repeat(64)}`,
+      induced_from: [],
+      threshold: 2 / 3,
+      outcomes: ["t1", "t2", "t3", "t4", "t5"].flatMap((task) =>
+        [1, 2, 3].map((seed) => ({ task, seed, without: 0, with: 1 })),
+      ),
+    };
+    const check = await client.POST("/api/v1/procedures/check", {
+      body: { actor: user, item_id: id(999), replay },
+    });
+    hit.add("checkProcedure");
+    expect(C.ProcedureCheck.parse(check.data)).toMatchObject({
+      record: { k: 5, n: 5 },
+      decision: { decision: "deny", policy_id: "engram/promote/membership" },
+    });
+    const admit = await client.POST("/api/v1/procedures/admit", {
+      body: { actor: user, item_id: id(999), to: "person:dana", replay },
+    });
+    hit.add("admitProcedure");
+    expect(admit.response.status).toBe(200);
+    expect(C.GateResponse.parse(admit.data).event).toMatchObject({
+      op: "promote",
+      decision: "deny",
+      policy_id: "engram/promote/membership",
+    });
   });
 
   it("every route of the table was hit above", () => {

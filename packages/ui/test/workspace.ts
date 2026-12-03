@@ -6,10 +6,21 @@
 // client bound to the app in process. Event ids come from a counter, so the
 // log is the same on every run. The UI's tests and the layer 6 Playwright
 // tests (test/e2e/inspector.e2e.test.ts, test/e2e/twin.e2e.test.ts) share them.
+// The findings view's (card E8.7, fixtures/workspaces/findings/) runs its
+// writes under an earlier policy (`seed_policy`) and its lints under its own.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createFakeAdapter } from "@engram/adapters";
-import { currentItems, migrate, openSqlite, parsePolicy, visibleEvents } from "@engram/core";
+import {
+  currentItems,
+  migrate,
+  openSqlite,
+  type Policy,
+  parsePolicy,
+  REPLAY_THRESHOLD,
+  strictContentHash,
+  visibleEvents,
+} from "@engram/core";
 import { createApp, workspaceOf } from "@engram/server";
 import { type Actor, createEngramClient, type ReadResponse } from "../src/api/index.ts";
 
@@ -38,6 +49,15 @@ export const DIFF_DIR = fileURLToPath(
 export const APPROVALS_DIR = fileURLToPath(
   new URL("../../../fixtures/workspaces/approvals/", import.meta.url),
 );
+export const PROCEDURES_DIR = fileURLToPath(
+  new URL("../../../fixtures/workspaces/procedures/", import.meta.url),
+);
+export const PROCEDURES_REVIEW_DIR = fileURLToPath(
+  new URL("../../../fixtures/workspaces/procedures-review/", import.meta.url),
+);
+export const FINDINGS_DIR = fileURLToPath(
+  new URL("../../../fixtures/workspaces/findings/", import.meta.url),
+);
 export const TWIN_PROFILE = fileURLToPath(
   new URL("../../pi-package/profiles/twin.yaml", import.meta.url),
 );
@@ -48,13 +68,20 @@ type Step =
   | { op: "write"; as: string; at: string; item: Record<string, unknown> }
   | { op: "read"; as: string; at: string; text?: string }
   // Card E8.8: an approval attempted through POST /approvals/approve.
-  | { op: "approve"; as: string; at: string; item_id: string; to: string };
+  | { op: "approve"; as: string; at: string; item_id: string; to: string }
+  // Card E8.7: a lint through POST /lint, and the switch from the seed policy to the workspace's.
+  | { op: "lint"; as: string; at: string; scope: string }
+  | { op: "policy"; as: string; at: string }
+  // Card E9.6: a replay file presented through POST /procedures/admit, by the item's owner into its scope.
+  | { op: "present"; as: string; at: string; item_id: string; replay: string };
 
 export interface Workload {
   now: string;
   viewer: string;
   actors: Record<string, Actor>;
   steps: Step[];
+  /** A policy file beside the workload the steps before a `policy` step run under (card E8.7). */
+  seed_policy?: string;
 }
 
 export const workload = (dir = FIXTURE_DIR, file = "workload.json"): Workload =>
@@ -106,35 +133,100 @@ export const diffWorkspace = () => fixtureWorkspace(DIFF_DIR, `${FIXTURE_DIR}pol
 export const approvalsWorkspace = () =>
   fixtureWorkspace(APPROVALS_DIR, `${APPROVALS_DIR}policy.yaml`);
 
+/**
+ * The procedures screens' fixture workspace (card E9.6): card D2's candidates
+ * and card D3's replays, written by packages/runner/scripts/procedures-workspace.ts,
+ * under its own policy, with the session index the plane checks a replay's split with.
+ */
+export const proceduresWorkspace = () =>
+  fixtureWorkspace(PROCEDURES_DIR, `${PROCEDURES_DIR}policy.yaml`, "workload.json", {
+    distillTasks: new Map(
+      Object.entries(
+        JSON.parse(readFileSync(`${PROCEDURES_DIR}sessions.json`, "utf8")) as Record<
+          string,
+          string
+        >,
+      ),
+    ),
+  });
+
+/**
+ * The procedures screens' review fixture (card E9.6's review, E9.6-4): three
+ * procedures omar wrote into team:platform, held for review and routed to
+ * role:lead, the third held by the safety scan; ada reviews them.
+ */
+export const proceduresReviewWorkspace = () =>
+  fixtureWorkspace(PROCEDURES_REVIEW_DIR, `${PROCEDURES_REVIEW_DIR}policy.yaml`);
+
+/**
+ * A replay that passes 5 of 5 held-out tasks for an item induced from no
+ * recorded session, made from its content (the review fixture's items carry
+ * no distill ref, so their replays name no induction task).
+ */
+export function passingReplay(item: {
+  id: string;
+  content: Parameters<typeof strictContentHash>[0];
+}) {
+  return {
+    item_id: item.id,
+    content_hash: strictContentHash(item.content),
+    induced_from: [] as string[],
+    threshold: REPLAY_THRESHOLD,
+    outcomes: ["t1", "t2", "t3", "t4", "t5"].flatMap((task) =>
+      [1, 2, 3].map((seed) => ({ task, seed, without: 0, with: 1 })),
+    ),
+  };
+}
+
+/** A replay file of the procedures fixture, by its path under the fixture's folder. */
+export const replayFile = (path: string) => `${PROCEDURES_DIR}${path}`;
+
+/** The findings view's fixture workspace (card E8.7): seeded under seed-policy.yaml, linted under policy.yaml. */
+export const findingsWorkspace = () => fixtureWorkspace(FINDINGS_DIR, `${FINDINGS_DIR}policy.yaml`);
+
 /** The twin screens' fixture workspace (card E9.4), under the twin profile. */
 export const twinWorkspace = () => fixtureWorkspace(TWIN_DIR, TWIN_PROFILE);
 
 /** The workspace after a fixture's workload, with each read's response by actor name. */
-export async function fixtureWorkspace(dir: string, policyFile: string, file = "workload.json") {
+export async function fixtureWorkspace(
+  dir: string,
+  policyFile: string,
+  file = "workload.json",
+  extra: { distillTasks?: ReadonlyMap<string, string> } = {},
+) {
   const w = workload(dir, file);
-  const policy = parsePolicy(readFileSync(policyFile, "utf8"), policyFile);
+  const load = (path: string) => parsePolicy(readFileSync(path, "utf8"), path);
+  const policy = load(policyFile);
   const db = openSqlite(":memory:");
   migrate(db);
+  const adapter = createFakeAdapter();
   let n = 0;
+  const newId = () => `01940000-0000-7000-8000-1${String(++n).padStart(11, "0")}`;
   const viewer = w.actors[w.viewer] as Actor;
-  const workspace = workspaceOf(
-    {
-      db,
-      adapter: createFakeAdapter(),
-      policy,
-      newId: () => `01940000-0000-7000-8000-1${String(++n).padStart(11, "0")}`,
-    },
-    { viewer },
-  );
   // The server's clock, set to each step's time while the workload runs: a
   // request names no time of its own (card RV5, ADR 0027's amendment).
   let clock = w.now;
-  const app = createApp(workspace, { port: PORT, now: () => clock });
-  const client = clientOf(app);
+  /** The workspace over the one log and store under `p`, served in process. */
+  const serve = (p: Policy) => {
+    const workspace = workspaceOf(
+      {
+        db,
+        adapter,
+        policy: p,
+        newId,
+        ...(extra.distillTasks === undefined ? {} : { distillTasks: extra.distillTasks }),
+      },
+      { viewer },
+    );
+    const app = createApp(workspace, { port: PORT, now: () => clock });
+    return { workspace, app, client: clientOf(app) };
+  };
+  let served = serve(w.seed_policy === undefined ? policy : load(`${dir}${w.seed_policy}`));
   const reads = new Map<string, ReadResponse>();
   const decisions: string[] = [];
   for (const step of w.steps) {
     const actor = w.actors[step.as] as Actor;
+    const { client } = served;
     clock = step.at;
     if (step.op === "write") {
       const { data, error } = await client.POST("/api/v1/items", {
@@ -142,12 +234,29 @@ export async function fixtureWorkspace(dir: string, policyFile: string, file = "
       });
       if (data === undefined) throw new Error(`fixture write failed: ${JSON.stringify(error)}`);
       decisions.push(`${step.item.id} ${data.event.decision}`);
+    } else if (step.op === "present") {
+      // In process, so the actor is the operator's own (ADR 0046, decision 7).
+      const replay = JSON.parse(readFileSync(`${dir}${step.replay}`, "utf8"));
+      const { data, error } = await client.POST("/api/v1/procedures/admit", {
+        body: { actor, item_id: step.item_id, to: actor.id, replay },
+      });
+      if (data === undefined)
+        throw new Error(`fixture presentation failed: ${JSON.stringify(error)}`);
+      decisions.push(`${step.item_id} ${data.event.decision} ${data.event.policy_id}`);
     } else if (step.op === "approve") {
       const { data, error } = await client.POST("/api/v1/approvals/approve", {
         body: { actor, item_id: step.item_id, to: step.to },
       });
       if (data === undefined) throw new Error(`fixture approval failed: ${JSON.stringify(error)}`);
       decisions.push(`${step.item_id} ${data.event.decision} ${data.event.policy_id}`);
+    } else if (step.op === "lint") {
+      const { data, error } = await client.POST("/api/v1/lint", {
+        body: { actor, scope: step.scope },
+      });
+      if (data === undefined) throw new Error(`fixture lint failed: ${JSON.stringify(error)}`);
+      for (const f of data.findings) decisions.push(`${f.item_id} lint ${f.lint_id}`);
+    } else if (step.op === "policy") {
+      served = serve(policy);
     } else {
       const { data, error } = await client.POST("/api/v1/read", {
         body: { actor, ...(step.text ? { text: step.text } : {}) },
@@ -156,6 +265,8 @@ export async function fixtureWorkspace(dir: string, policyFile: string, file = "
       reads.set(step.as, data);
     }
   }
+  if (served.workspace.policy !== policy) served = serve(policy);
+  const { workspace, app, client } = served;
   clock = w.now;
   /**
    * The timeline core's visibleEvents gives `actor` over the log as it is now,
