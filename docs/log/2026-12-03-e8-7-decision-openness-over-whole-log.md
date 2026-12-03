@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** The answering event is never shown, only the finding's absence, which tells the member that the item changed or left; its own read of the scope already shows that. Cost if wrong: a member learns of a change to an item it read, a disclosure no larger than a read.
 
-**Consequence.** ADR XXXX, decision 3; a backlog row asks whether a moving write should name its source scope.
+**Consequence.** ADR 0055, decision 3; a backlog row asks whether a moving write should name its source scope.

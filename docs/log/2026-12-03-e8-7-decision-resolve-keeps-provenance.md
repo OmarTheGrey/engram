@@ -19,4 +19,4 @@ supersedes: docs/log/2026-12-03-e8-7-decision-core-builds-version.md
 
 **Result.** An agent's item stays model-kind on add provenance (the lint fires again unless the model is named); its move to a team is denied under `engram/write/source-isolation`; a non-owner's retire keeps the owner as provenance actor.
 
-**Consequence.** ADR XXXX decision 4; the e2e now names the model.
+**Consequence.** ADR 0055 decision 4; the e2e now names the model.

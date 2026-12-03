@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** Every surface that adds a resolve calls one function. Cost if wrong: a caller wanting a hash of its own cannot give one.
 
-**Consequence.** ADR XXXX, decision 4.
+**Consequence.** ADR 0055, decision 4.

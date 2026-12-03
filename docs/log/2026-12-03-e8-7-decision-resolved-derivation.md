@@ -8,7 +8,7 @@ pillar: govern
 hypothesis: none
 evidence:
   - packages/core/src/plane/findings.ts
-  - docs/decisions/XXXX-lint-findings-as-a-projection.md
+  - docs/decisions/0055-lint-findings-as-a-projection.md
 supersedes: none
 ---
 
@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** A refused resolve (a deny) leaves its finding open; a grant change also answers a finding, and the next lint restates it if it still holds. Cost if wrong: a finding can leave the list after an unrelated change until the scope is linted again.
 
-**Consequence.** ADR XXXX, decisions 1 and 2.
+**Consequence.** ADR 0055, decisions 1 and 2.

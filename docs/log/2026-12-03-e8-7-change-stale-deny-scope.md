@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** The race test (omar's move queued, then ada's retire) answers `scope_to: team:platform` and no `person:omar` anywhere; with the old scope the test fails. The resolver now sees its own deny on its timeline.
 
-**Consequence.** ADR XXXX decision 4 names it.
+**Consequence.** ADR 0055 decision 4 names it.

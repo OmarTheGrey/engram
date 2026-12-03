@@ -19,4 +19,4 @@ supersedes: docs/log/2026-12-03-e8-7-decision-resolved-derivation.md
 
 **Result.** A duplicate whose original was retired, and a class mismatch the relaxed policy no longer finds, clear on the next run; a run that reports it again keeps one open. Off unless asked: the registered research call sites never pass it, and h1-gate-mutation-audit and h1-leakage reran byte for byte.
 
-**Consequence.** ADR XXXX decision 2; the contract test now expects the record first.
+**Consequence.** ADR 0055 decision 2; the contract test now expects the record first.

@@ -8,7 +8,7 @@ pillar: plane
 hypothesis: none
 evidence:
   - packages/core/src/plane/lint.ts
-  - docs/decisions/XXXX-lint-findings-as-a-projection.md
+  - docs/decisions/0055-lint-findings-as-a-projection.md
   - packages/core/test/unit/plane/findings-review.test.ts
 supersedes: none
 ---
@@ -19,4 +19,4 @@ supersedes: none
 
 **Result.** The test flags a contradiction, then answers `not json`: the record names no lint and the finding stays open; a judged pass then clears it. Cost: one unjudged unit keeps every earlier finding of that lint over the scope open until a fully judged run.
 
-**Consequence.** ADR XXXX decision 2.
+**Consequence.** ADR 0055 decision 2.

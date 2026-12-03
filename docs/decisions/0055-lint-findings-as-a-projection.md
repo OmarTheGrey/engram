@@ -1,7 +1,7 @@
-# ADR XXXX: Open lint findings are a projection over the log; a later change to the item or a later run of the lint closes a finding, and each resolve action is a governed write of the item's next version that changes no provenance but to lower it
+# ADR 0055: Open lint findings are a projection over the log; a later change to the item or a later run of the lint closes a finding, and each resolve action is a governed write of the item's next version that changes no provenance but to lower it
 
-Status: proposed, 2026-12-03
-Deciders: drafted by card E8.7; for acceptance under the lead's delegation
+Status: accepted, 2026-12-03, by the orchestrating session under the lead's instruction of 2026-12-03 ("Take any decisions necessary to close open items to the best of your judgement and leave nothing to me") after the card's review and fix pass (`docs/log/2026-12-03-orch-e8-7-decision-accept-adr-0055.md`); the lead may overturn it
+Deciders: drafted by card E8.7; accepted by the orchestrating session under the lead's instruction of 2026-12-03
 Supersedes: nothing. It builds on ADR 0003 (the log is the source of truth), ADR 0008 (lints, each finding an event), ADR 0004 (decision D4: the plane sets provenance from the actor's source), ADR 0009 (decision D5, what an answer reveals), ADR 0026 (source isolation and promotion), ADR 0027 (the route table), ADR 0049 (decision 4: acceptance never raises trust or provenance) and ADR 0053 (the approval queue as a projection). It refines two: ADR 0008, whose lint run leaves no event when it finds nothing, gains an opt-in run record (decision 2); and ADR 0025's P4-3 bullet with ADR 0010's "items are retired by event", since a resolve's retire is a member's deliberate retire written as a status, which the retired-content rule does not count (decision 4, Consequences).
 
 ## Context

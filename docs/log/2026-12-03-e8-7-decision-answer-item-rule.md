@@ -19,4 +19,4 @@ supersedes: docs/log/2026-12-03-e8-7-decision-actions-without-content.md
 
 **Result.** The review's case (ttl ended, add provenance or retire by a non-owner member) answers `item: null`, no `event.item`, no content; the HTTP contract case asserts the same. Mutants removing either rule fail 2 tests each.
 
-**Consequence.** ADR XXXX decision 5.
+**Consequence.** ADR 0055 decision 5.

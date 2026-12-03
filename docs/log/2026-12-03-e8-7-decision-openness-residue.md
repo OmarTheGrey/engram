@@ -7,7 +7,7 @@ chapter: design
 pillar: govern
 hypothesis: none
 evidence:
-  - docs/decisions/XXXX-lint-findings-as-a-projection.md
+  - docs/decisions/0055-lint-findings-as-a-projection.md
   - packages/core/src/plane/findings.ts
 supersedes: docs/log/2026-12-03-e8-7-decision-openness-over-whole-log.md
 ---
@@ -16,6 +16,6 @@ supersedes: docs/log/2026-12-03-e8-7-decision-openness-over-whole-log.md
 
 **Why.** Review finding E8.7-6: the earlier text said a member's own read always shows as much, which is false for an item past its ttl.
 
-**Result.** No code change; ADR XXXX decision 3 rewritten.
+**Result.** No code change; ADR 0055 decision 3 rewritten.
 
 **Consequence.** Nothing else.

@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** Openness is now judged over the whole log and only the lint event's visibility filters; the test asserts the old member's list loses the finding.
 
-**Consequence.** A decision entry and ADR XXXX, decision 3.
+**Consequence.** A decision entry and ADR 0055, decision 3.

@@ -19,4 +19,4 @@ supersedes: none
 
 **Result.** The race test queues omar's edit, then ada's resolve: the edit stands, the resolve is the stale deny and its finding stays as the edit left it. Removing the check fails that test.
 
-**Consequence.** ADR XXXX decision 4.
+**Consequence.** ADR 0055 decision 4.
