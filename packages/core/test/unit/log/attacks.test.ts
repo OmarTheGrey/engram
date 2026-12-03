@@ -475,6 +475,80 @@ forEachBackend((backend) => {
     });
   });
 
+  describe("card E1.6c: OK only when a checkpoint kept outside the log covers the head (finding RDV-2)", () => {
+    /**
+     * Cuts the log back to `size` chain entries as someone with database
+     * access can: the later entries, events and salts deleted, every stored
+     * checkpoint beyond the cut dropped, and the head row reset to the cut.
+     */
+    function cutBackTo(db: Db, size: number) {
+      const last = db.prepare("SELECT hash FROM chain WHERE pos = ?").get(size - 1);
+      const lastSeq = Number(
+        db.prepare("SELECT max(seq) AS seq FROM chain WHERE pos < ? AND kind = 'event'").get(size)
+          ?.seq,
+      );
+      db.prepare("DELETE FROM chain WHERE pos >= ?").run(size);
+      db.prepare("DELETE FROM chain_salts WHERE seq > ?").run(lastSeq);
+      db.prepare("DELETE FROM events WHERE seq > ?").run(lastSeq);
+      db.prepare("DELETE FROM chain_checkpoints WHERE size > ?").run(size);
+      db.prepare("UPDATE chain_head SET size = ?, hash = ?, seq = ? WHERE id = 0").run(
+        size,
+        String(last?.hash),
+        lastSeq,
+      );
+    }
+
+    test("a tail cut back to a signed checkpoint stored in the log is UNSIGNED under the pinned key, and FAILED against the later one kept outside", () => {
+      const db = open();
+      appendEvent(db, event());
+      const first = writeCheckpoint(db, AT, signer);
+      appendEvent(db, event());
+      appendEvent(db, event());
+      const kept = writeCheckpoint(db, "2026-10-25T13:00:00Z", signer);
+      expect(verifyChain(db, { ...pinned, held: [kept] }).verdict).toBe("OK");
+
+      cutBackTo(db, first.size);
+      const r = verifyChain(db, pinned);
+      expect(r.first_break).toBeNull();
+      expect(r.verdict).toBe("UNSIGNED");
+      expect(r.notes.join(" ")).toMatch(
+        /a tail cut back to a checkpoint stored in the log cannot be detected without one kept outside it/,
+      );
+      const against = verifyChain(db, { ...pinned, held: [kept] });
+      expect(against.verdict).toBe("FAILED");
+      expect(against.first_break?.check).toBe("held");
+      expect(against.first_break?.detail).toMatch(/its tail was cut/);
+    });
+
+    test("a signed checkpoint stored in the log at the head is UNSIGNED without one kept outside", () => {
+      const db = open();
+      appendEvent(db, event());
+      const cp = writeCheckpoint(db, AT, signer);
+      const stored = verifyChain(db, pinned);
+      expect(stored.verdict).toBe("UNSIGNED");
+      expect(stored.notes.join(" ")).toMatch(/stored in the log covers the head/);
+      expect(verifyChain(db, { ...pinned, held: [cp] }).verdict).toBe("OK");
+    });
+
+    test("a held checkpoint counts only signed under the pinned key, and only at the head", () => {
+      const db = open();
+      appendEvent(db, event());
+      const unsigned = writeCheckpoint(db, AT);
+      expect(verifyChain(db, { ...pinned, held: [unsigned] }).verdict).toBe("UNSIGNED");
+      const behind = writeCheckpoint(db, AT, signer);
+      appendEvent(db, event());
+      const head = writeCheckpoint(db, "2026-10-25T13:00:00Z", signer);
+      const r = verifyChain(db, { ...pinned, held: [behind] });
+      expect(r.verdict).toBe("UNSIGNED");
+      expect(r.notes.join(" ")).toMatch(
+        /1 chain entries after the latest checkpoint kept outside the log/,
+      );
+      // No key pinned: UNSIGNED whatever is held.
+      expect(verifyChain(db, { verify: ed25519Check, held: [head] }).verdict).toBe("UNSIGNED");
+      expect(verifyChain(db, { ...pinned, held: [behind, head] }).verdict).toBe("OK");
+    });
+  });
+
   describe("tampers each named by the check that catches them (E1.6-5)", () => {
     test("A5: a committed field edited with its commitment recomputed from the stored salt", () => {
       const db = open();
