@@ -1,0 +1,100 @@
+{
+  "item_id": "01920000-0000-7000-8000-000000000007",
+  "content_hash": "sha256:e5d2e2ca5ad6509b4f2ba6d472166093ec0ac40a4fb82583072db2c9955c1aec",
+  "induced_from": [
+    "synthetic/rename-symbol-01"
+  ],
+  "threshold": 0.6666666666666666,
+  "outcomes": [
+    {
+      "task": "synthetic/fix-failing-test-32",
+      "seed": 1,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/fix-failing-test-32",
+      "seed": 2,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/fix-failing-test-32",
+      "seed": 3,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/remove-dead-code-15",
+      "seed": 1,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/remove-dead-code-15",
+      "seed": 2,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/remove-dead-code-15",
+      "seed": 3,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/bump-timeout-06",
+      "seed": 1,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/bump-timeout-06",
+      "seed": 2,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/bump-timeout-06",
+      "seed": 3,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/bump-timeout-16",
+      "seed": 1,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/bump-timeout-16",
+      "seed": 2,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/bump-timeout-16",
+      "seed": 3,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/log-level-29",
+      "seed": 1,
+      "without": 1,
+      "with": 0
+    },
+    {
+      "task": "synthetic/log-level-29",
+      "seed": 2,
+      "without": 1,
+      "with": 0
+    },
+    {
+      "task": "synthetic/log-level-29",
+      "seed": 3,
+      "without": 0,
+      "with": 0
+    }
+  ]
+}

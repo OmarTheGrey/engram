@@ -208,6 +208,7 @@ fixtures: ## regenerate golden files and scripted cassettes; refuses without MSG
 	  rm -rf "fixtures/cassettes/$$name"; \
 	  env -u ENGRAM_OFFLINE node packages/runner/scripts/run.ts --config "research/configs/$$name.json" --out ".engram/runs/$$name" --record; \
 	done
+	node packages/runner/scripts/procedures-workspace.ts --config research/configs/d3-validate-fixture.json --out fixtures/workspaces/procedures
 	@git status --short fixtures
 	@echo "fixtures regenerated; commit them on their own with the reason: $(MSG)"
 

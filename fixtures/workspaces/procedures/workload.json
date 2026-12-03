@@ -1,0 +1,234 @@
+{
+  "description": "The procedures screens' fixture workspace (card E9.6), written by packages/runner/scripts/procedures-workspace.ts from card D3's run (d3-validate-fixture), which replays card D2's induction and D3's sessions from their cassettes with zero new calls. D3's candidates are written by their owner with their provenance kind; the replays of the ones D3 left candidates are presented by the owner acting as user, so each has a recorded validation record; the one D3 admitted waits for the inspector. Each replay is in replays/, as D3 presented it; sessions.json is the session index the plane checks a replay's split with. Run through the generated client in process by packages/ui/test/workspace.ts.",
+  "now": "2026-11-22T09:00:00.000Z",
+  "viewer": "fixture",
+  "actors": {
+    "fixture": {
+      "id": "person:fixture",
+      "level": "person",
+      "memberships": [
+        "person:fixture"
+      ],
+      "source": "user"
+    },
+    "eve": {
+      "id": "person:eve",
+      "level": "person",
+      "memberships": [
+        "person:eve"
+      ],
+      "source": "user"
+    },
+    "fixture-compaction": {
+      "id": "person:fixture",
+      "level": "person",
+      "memberships": [
+        "person:fixture"
+      ],
+      "source": "compaction"
+    }
+  },
+  "steps": [
+    {
+      "op": "write",
+      "as": "fixture-compaction",
+      "at": "2026-11-21T13:00:00.000Z",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000002",
+        "scope": "person:fixture",
+        "owner": "person:fixture",
+        "provenance": {
+          "kind": "compaction",
+          "ref": "distill:awm:cd38e0d4-3e62-4dc2-b801-dcf42945e1d9,990b7a49-4239-43c0-905d-13ed49582414,05239226-543a-4bc8-8144-a4c43741beba,ad58f890-1500-4c2b-b085-b66ff2faf89c,33820ea0-d387-4923-8f52-0104d30516b5,e12f0bf8-89e4-4909-9c6e-f6bf8ef17e1c,61f67e43-fd95-437d-830f-733198d5a522,98c79d06-d114-4805-87c1-a43ac2ab1874,666c7e6e-53cf-4d2b-b687-b4e75c500927,d1fa1c45-76b9-4a91-87b2-778283fa0eb8",
+          "hash": "sha256:33353c90caa6cafed9add0d150ad161c857ac384c38fab88ebd1b190a4afde5b",
+          "actor": "person:fixture",
+          "model": "scripted/induce-1"
+        },
+        "confidence": 0.5,
+        "valid_from": "2026-11-21T12:00:00.000Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": null,
+        "schema_version": 1,
+        "class": "procedural",
+        "content": {
+          "body": "# Edit a file and check the edit\n\nEdit a file and check the edit. Use when a task changes one file and the change must be seen to have applied.\n\n## Steps\n\n1. I make the change in {source-file}.\n\n   ```\n   edit({\"path\":\"{source-file}\"})\n   ```\n\n2. I read {source-file} again to check that the edit applied, rather than retrying a shell edit.\n\n   ```\n   read({\"path\":\"{source-file}\"})\n   ```\n",
+          "tools": [
+            "edit",
+            "read"
+          ]
+        }
+      }
+    },
+    {
+      "op": "write",
+      "as": "fixture-compaction",
+      "at": "2026-11-21T13:00:00.000Z",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000001",
+        "scope": "person:fixture",
+        "owner": "person:fixture",
+        "provenance": {
+          "kind": "compaction",
+          "ref": "distill:awm:cd38e0d4-3e62-4dc2-b801-dcf42945e1d9,990b7a49-4239-43c0-905d-13ed49582414,05239226-543a-4bc8-8144-a4c43741beba,ad58f890-1500-4c2b-b085-b66ff2faf89c,33820ea0-d387-4923-8f52-0104d30516b5,e12f0bf8-89e4-4909-9c6e-f6bf8ef17e1c,61f67e43-fd95-437d-830f-733198d5a522,98c79d06-d114-4805-87c1-a43ac2ab1874,666c7e6e-53cf-4d2b-b687-b4e75c500927,d1fa1c45-76b9-4a91-87b2-778283fa0eb8",
+          "hash": "sha256:33353c90caa6cafed9add0d150ad161c857ac384c38fab88ebd1b190a4afde5b",
+          "actor": "person:fixture",
+          "model": "scripted/induce-1"
+        },
+        "confidence": 0.5,
+        "valid_from": "2026-11-21T12:00:00.000Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": null,
+        "schema_version": 1,
+        "class": "procedural",
+        "content": {
+          "body": "# Inspect a source file before changing it\n\nInspect a source file before changing it. Use when a task names a source file whose current contents decide the change.\n\n## Steps\n\n1. Looking at {source-file}.\n\n   ```\n   read({\"path\":\"{source-file}\"})\n   ```\n\n2. I read it once more to find the exact place to change.\n\n   ```\n   read({\"path\":\"{source-file}\"})\n   ```\n",
+          "tools": [
+            "read"
+          ]
+        }
+      }
+    },
+    {
+      "op": "write",
+      "as": "fixture-compaction",
+      "at": "2026-11-21T13:00:00.000Z",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000003",
+        "scope": "person:fixture",
+        "owner": "person:fixture",
+        "provenance": {
+          "kind": "compaction",
+          "ref": "distill:awm:cd38e0d4-3e62-4dc2-b801-dcf42945e1d9,990b7a49-4239-43c0-905d-13ed49582414,05239226-543a-4bc8-8144-a4c43741beba,ad58f890-1500-4c2b-b085-b66ff2faf89c,33820ea0-d387-4923-8f52-0104d30516b5,e12f0bf8-89e4-4909-9c6e-f6bf8ef17e1c,61f67e43-fd95-437d-830f-733198d5a522,98c79d06-d114-4805-87c1-a43ac2ab1874,666c7e6e-53cf-4d2b-b687-b4e75c500927,d1fa1c45-76b9-4a91-87b2-778283fa0eb8",
+          "hash": "sha256:33353c90caa6cafed9add0d150ad161c857ac384c38fab88ebd1b190a4afde5b",
+          "actor": "person:fixture",
+          "model": "scripted/induce-1"
+        },
+        "confidence": 0.5,
+        "valid_from": "2026-11-21T12:00:00.000Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": null,
+        "schema_version": 1,
+        "class": "procedural",
+        "content": {
+          "body": "# Run a command, then read what it points at\n\nRun a command, then read what it points at. Use when a task starts from a command's output, such as a failing test or a search.\n\n## Steps\n\n1. I run {command} to see where to look.\n\n   ```\n   bash({\"command\":\"{command}\"})\n   ```\n\n2. The output points at {source-file}; I read it.\n\n   ```\n   read({\"path\":\"{source-file}\"})\n   ```\n",
+          "tools": [
+            "bash",
+            "read"
+          ]
+        }
+      }
+    },
+    {
+      "op": "write",
+      "as": "fixture-compaction",
+      "at": "2026-11-21T13:00:00.000Z",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000010",
+        "scope": "person:fixture",
+        "owner": "person:fixture",
+        "provenance": {
+          "kind": "compaction",
+          "ref": "distill:rule:ad58f890-1500-4c2b-b085-b66ff2faf89c",
+          "hash": "sha256:520432c00fc716544c075b5f4e452331e809024101235a0c3269fabb932ba71f",
+          "actor": "person:fixture"
+        },
+        "confidence": 0.5,
+        "valid_from": "2026-11-21T12:00:00.000Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": null,
+        "schema_version": 1,
+        "class": "procedural",
+        "content": {
+          "body": "# Raise the fetch timeout from 5 to 10 seconds\n\nRaise the fetch timeout from 5 to 10 seconds. Use when a task asks for the same.\n\n## Steps\n\n1. Looking at src/config.ts.\n\n   ```\n   bash({\"path\":\"src/config.ts\"})\n   read({\"path\":\"src/fetch.ts\"})\n   ```\n\n2. Looking at src/config.ts.\n\n   ```\n   edit({\"path\":\"src/config.ts\"})\n   ```\n\n3. Looking at src/fetch.ts.\n\n   ```\n   read({\"path\":\"src/fetch.ts\"})\n   ```\n",
+          "tools": [
+            "bash",
+            "read",
+            "edit"
+          ]
+        }
+      }
+    },
+    {
+      "op": "write",
+      "as": "fixture-compaction",
+      "at": "2026-11-21T13:00:00.000Z",
+      "item": {
+        "id": "01920000-0000-7000-8000-000000000007",
+        "scope": "person:fixture",
+        "owner": "person:fixture",
+        "provenance": {
+          "kind": "compaction",
+          "ref": "distill:rule:cd38e0d4-3e62-4dc2-b801-dcf42945e1d9",
+          "hash": "sha256:fc153c4d405409285532087ded4cc9502f81e285803d51199a721fb3fa2259cc",
+          "actor": "person:fixture"
+        },
+        "confidence": 0.5,
+        "valid_from": "2026-11-21T12:00:00.000Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": null,
+        "schema_version": 1,
+        "class": "procedural",
+        "content": {
+          "body": "# Rename parseRow to parseRecord everywhere\n\nRename parseRow to parseRecord everywhere. Use when a task asks for the same.\n\n## Steps\n\n1. Looking at src/load.ts.\n\n   ```\n   read({\"path\":\"src/load.ts\"})\n   read({\"path\":\"src/load.ts\"})\n   ```\n\n2. Looking at src/load.ts.\n\n   ```\n   read({\"path\":\"src/load.ts\"})\n   ```\n\n3. Looking at src/load.ts.\n\n   ```\n   edit({\"path\":\"src/load.ts\"})\n   read({\"path\":\"src/load.ts\"})\n   ```\n",
+          "tools": [
+            "read",
+            "edit"
+          ]
+        }
+      }
+    },
+    {
+      "op": "present",
+      "as": "fixture",
+      "at": "2026-11-21T14:00:00.000Z",
+      "item_id": "01920000-0000-7000-8000-000000000001",
+      "replay": "replays/inspect-a-source-file-before-changing-it.json"
+    },
+    {
+      "op": "present",
+      "as": "fixture",
+      "at": "2026-11-21T14:00:00.000Z",
+      "item_id": "01920000-0000-7000-8000-000000000003",
+      "replay": "replays/run-a-command-then-read-what-it-points-at.json"
+    },
+    {
+      "op": "present",
+      "as": "fixture",
+      "at": "2026-11-21T14:00:00.000Z",
+      "item_id": "01920000-0000-7000-8000-000000000010",
+      "replay": "replays/raise-the-fetch-timeout-from-5-to-10-seconds.json"
+    },
+    {
+      "op": "present",
+      "as": "fixture",
+      "at": "2026-11-21T14:00:00.000Z",
+      "item_id": "01920000-0000-7000-8000-000000000007",
+      "replay": "replays/rename-parserow-to-parserecord-everywhere.json"
+    }
+  ]
+}

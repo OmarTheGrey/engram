@@ -1,0 +1,100 @@
+{
+  "item_id": "01920000-0000-7000-8000-000000000010",
+  "content_hash": "sha256:1f5630c0e525e4f322cbc483ac26c41864f546a613d6079ba0f793c092630bd1",
+  "induced_from": [
+    "synthetic/bump-timeout-06"
+  ],
+  "threshold": 0.6666666666666666,
+  "outcomes": [
+    {
+      "task": "synthetic/rename-symbol-11",
+      "seed": 1,
+      "without": 1,
+      "with": 1
+    },
+    {
+      "task": "synthetic/rename-symbol-11",
+      "seed": 2,
+      "without": 1,
+      "with": 1
+    },
+    {
+      "task": "synthetic/rename-symbol-11",
+      "seed": 3,
+      "without": 1,
+      "with": 1
+    },
+    {
+      "task": "synthetic/fix-failing-test-32",
+      "seed": 1,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/fix-failing-test-32",
+      "seed": 2,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/fix-failing-test-32",
+      "seed": 3,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/remove-dead-code-15",
+      "seed": 1,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/remove-dead-code-15",
+      "seed": 2,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/remove-dead-code-15",
+      "seed": 3,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/bump-timeout-16",
+      "seed": 1,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/bump-timeout-16",
+      "seed": 2,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/bump-timeout-16",
+      "seed": 3,
+      "without": 0,
+      "with": 0
+    },
+    {
+      "task": "synthetic/log-level-29",
+      "seed": 1,
+      "without": 1,
+      "with": 0
+    },
+    {
+      "task": "synthetic/log-level-29",
+      "seed": 2,
+      "without": 1,
+      "with": 0
+    },
+    {
+      "task": "synthetic/log-level-29",
+      "seed": 3,
+      "without": 0,
+      "with": 0
+    }
+  ]
+}
