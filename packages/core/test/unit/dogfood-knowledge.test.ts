@@ -795,9 +795,14 @@ describe("review fix pass (E917-1): a case for each reading a mutant of the revi
       reason: `nothing changed the item since, so this withdraws the adoption at event ${adopted.id} and puts the item back`,
       item: { ...x, status: "active", version: 4 },
     });
-    const judged = dogfoodReport([...log, withdrawal], knowledge(), [DECLARED(DANA), DECLARED(SAM)], {
-      landings: true,
-    });
+    const judged = dogfoodReport(
+      [...log, withdrawal],
+      knowledge(),
+      [DECLARED(DANA), DECLARED(SAM)],
+      {
+        landings: true,
+      },
+    );
     expect(judged.details).toEqual([]);
     expect(judged.report.violations.total).toBe(0);
   });

@@ -109,7 +109,18 @@ const arbStep: fc.Arbitrary<Step> = fc.oneof(
   { weight: 1, arbitrary: fc.record({ op: fc.constant("read" as const), who }) },
 );
 
-type Seen = Record<string, number>;
+const SEEN = [
+  "writesAllowed",
+  "sourceRefused",
+  "untrustedRefused",
+  "classRefused",
+  "candidatesStored",
+  "approvals",
+  "ownerRefused",
+  "writerRefused",
+  "grantsOnCandidates",
+] as const;
+type Seen = Record<(typeof SEEN)[number], number>;
 const level = (scope: string) => (scope === "org" ? "org" : scope.split(":")[0]);
 
 /** One generated run through the real Plane; returns nothing, asserts as it goes. */
@@ -207,7 +218,7 @@ async function run(steps: readonly Step[], seen: Seen): Promise<void> {
         const promoted: MemoryItem =
           target === source.scope && !classChange
             ? { ...source, status: "active", version: source.version + 1 }
-            : {
+            : ({
                 ...source,
                 class: classChange ? "semantic" : source.class,
                 scope: target,
@@ -215,7 +226,7 @@ async function run(steps: readonly Step[], seen: Seen): Promise<void> {
                 version: source.version + 1,
                 lineage: [source.id],
                 provenance: { ...source.provenance, actor: actor.id },
-              };
+              } as MemoryItem);
         const flip = { ...e, decision: "allow" as const, item: promoted };
         const { source: _s, ...declared } = actor;
         expect(flagged(declared, source, flip, history), e.reason).toBe("review");
@@ -249,17 +260,7 @@ async function run(steps: readonly Step[], seen: Seen): Promise<void> {
 
 describe("property (card E9.17, E917-2): the report and landingProblem agree with the Plane under the Knowledge profile", () => {
   test("lawful logs report nothing; each flipped refusal the oracle covers is flagged", async () => {
-    const seen: Seen = {
-      writesAllowed: 0,
-      sourceRefused: 0,
-      untrustedRefused: 0,
-      classRefused: 0,
-      candidatesStored: 0,
-      approvals: 0,
-      ownerRefused: 0,
-      writerRefused: 0,
-      grantsOnCandidates: 0,
-    };
+    const seen = Object.fromEntries(SEEN.map((k) => [k, 0])) as Seen;
     await fc.assert(
       fc.asyncProperty(fc.array(arbStep, { minLength: 5, maxLength: 30 }), async (steps) => {
         await run(steps, seen);
