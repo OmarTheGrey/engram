@@ -7,8 +7,9 @@
 // - One task per session (kind `engram.runner.session`): its input names the
 //   session, its one phase runs it through sessionRunner (the default
 //   runner's own code) and commits the row as the task's outcome. A crash
-//   mid-session leaves the task pending; the next invocation runs it again,
-//   its recorded calls from the cassettes, as the default runner reruns a
+//   mid-session leaves the task unfinished; it is created abandonOnRestart,
+//   so the next invocation's Harness aborts it without running its phase,
+//   and the session is run as a new one, as the default runner reruns a
 //   session it did not finish.
 // - The checkpoints are a SQLite file in `<out>/durable/` (journal.ts's
 //   DURABLE_DIR), never under ~/.engram. A session-scoped index document maps
@@ -22,9 +23,9 @@
 // - At most `width` sessions are in the window (running, or finished and not
 //   yet written): ENGRAM_RUNNER_WIDTH, default 4, at most 16. Before each new
 //   session the journal's checks run as in the default runner (the run's
-//   spend ceiling, card RV1; the programme's spend cap, card X22), and before
-//   any task runs after a reopen each unfinished one passes them too. A live
-//   run under a ceiling or a cap runs one session at a time: the cap's
+//   spend ceiling, card RV1; the programme's spend cap, card X22); no task
+//   starts any other way, a reopen included. A live run under a ceiling or
+//   a cap runs one session at a time: the cap's
 //   estimate is the ledger's growth between checks, which only a serial run
 //   keeps true, so the durable runner never passes a limit by more than the
 //   default runner does.
@@ -211,14 +212,20 @@ export async function runDurable(
       );
     }
 
-    // Before anything runs again, every unfinished task passes the checks the
-    // session it stands for would pass in the default runner.
-    const unfinished = new Set<number>();
+    // An unfinished task an earlier invocation left (killed mid-session) never
+    // runs its phase again: it was created abandonOnRestart, so the first
+    // scheduling pass of this Harness abort-marks it, and its session is run
+    // as a new one below, through the window and its own check. A task that
+    // could resume would start the moment scheduling starts, all at once and
+    // past both (review RN2-1). Checked here, before the first wait starts
+    // the scheduler.
     for (const t of (await harness.inspect(ctx)).tasks) {
-      if (t.record.kind === SESSION_TASK) unfinished.add(t.record.id);
+      if (t.record.kind === SESSION_TASK && t.record.abandonOnRestart !== true) {
+        throw new JournalMismatch(
+          `${dir} holds an unfinished session task (${t.record.id}) that would resume past the spend checks; start the folder afresh`,
+        );
+      }
     }
-    let stopped = false;
-    for (let i = 0; i < unfinished.size && !stopped; i++) stopped = !sink.proceed();
 
     const window: Slot[] = [];
     const drain = async () => {
@@ -240,42 +247,36 @@ export async function runDurable(
       while (window.length >= width) await drain();
     };
 
-    if (!stopped) {
-      for (const p of planned) {
-        if (sink.done(p.key)) continue;
-        const id = sessionId(p.key);
-        const known = index.tasks[id] as TaskId<SessionResult> | undefined;
-        const record: TaskRecord<JsonValue, JsonValue, SessionResult> | undefined =
-          known === undefined ? undefined : await harness.getTask(known, ctx);
-        const status = record?.state.status;
-        if (
-          record !== undefined &&
-          status === "terminal" &&
-          record.state.outcome?.status === "completed"
-        ) {
-          await room();
-          window.push({ planned: p, id, task: record.id, checkpointed: true });
-          continue;
-        }
-        if (record !== undefined && unfinished.has(record.id)) {
-          await room();
-          window.push({ planned: p, id, task: record.id, checkpointed: false });
-          continue;
-        }
-        // A new session, or one whose task failed or was aborted: checked, then a new task.
+    for (const p of planned) {
+      if (sink.done(p.key)) continue;
+      const id = sessionId(p.key);
+      const known = index.tasks[id] as TaskId<SessionResult> | undefined;
+      const record: TaskRecord<JsonValue, JsonValue, SessionResult> | undefined =
+        known === undefined ? undefined : await harness.getTask(known, ctx);
+      const status = record?.state.status;
+      if (
+        record !== undefined &&
+        status === "terminal" &&
+        record.state.outcome?.status === "completed"
+      ) {
         await room();
-        if (!sink.proceed()) break;
-        const task = await root.commit(async (tx) => {
-          const created = await tx.createTask(
-            Session,
-            { session: id },
-            { ownership: { kind: "conversation" } },
-          );
-          (await tx.doc(SessionIndex)).tasks[id] = created;
-          return created;
-        }, ctx);
-        window.push({ planned: p, id, task, checkpointed: false });
+        window.push({ planned: p, id, task: record.id, checkpointed: true });
+        continue;
       }
+      // A new session, or one whose task failed, was aborted or was left
+      // unfinished: room in the window, the check, then a new task.
+      await room();
+      if (!sink.proceed()) break;
+      const task = await root.commit(async (tx) => {
+        const created = await tx.createTask(
+          Session,
+          { session: id },
+          { ownership: { kind: "conversation" }, abandonOnRestart: true },
+        );
+        (await tx.doc(SessionIndex)).tasks[id] = created;
+        return created;
+      }, ctx);
+      window.push({ planned: p, id, task, checkpointed: false });
     }
     while (window.length > 0) await drain();
   } finally {

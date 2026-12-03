@@ -19,7 +19,7 @@
 // spend ledger is checked against the config's `spend_ceiling_usd`
 // (RV-EXP-4): a run that reaches it stops, and its summary is of the
 // sessions completed, marked `stopped`.
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Adapter } from "@engram/adapters";
 import { gatemem } from "@engram/bench";
@@ -38,6 +38,7 @@ import {
 import { type ProbeResult, probeContext, runProbe } from "./gatemem-probe.ts";
 import {
   callCounts,
+  DURABLE_DIR,
   RESULTS_FILE,
   type RunJournal,
   SessionSink,
@@ -298,6 +299,12 @@ export async function runConfig(
   if (runnerMode() === "durable") {
     const { runDurable } = await import("./durable/run.ts");
     return runDurable(config, options);
+  }
+  // A folder a durable run left, resumed here: this runner writes every
+  // unwritten session itself, so the durable checkpoints are dropped, and a
+  // later durable resume cannot find tasks for sessions now written (RN2-6).
+  if (options.journal && !options.journal.sealed) {
+    rmSync(join(options.journal.dir, DURABLE_DIR), { recursive: true, force: true });
   }
   const domains = gatemem.loadDataset(config.data);
   const sink = gatememSink(config, options);

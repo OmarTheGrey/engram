@@ -391,12 +391,27 @@ function journalLines(result: {
 const durableLine = (d: DurableReport, out: string) =>
   `durable runner: up to ${d.width} sessions at once, checkpoints in ${join(out, "durable")}; ${d.ran} sessions run, ${d.checkpointed} taken from checkpoints an earlier invocation finished`;
 
-/** Under ENGRAM_RUNNER=durable, what is not a GateMem session run is refused (card RN2). */
-function refuseDurable(what: string): Outcome {
-  console.error(
-    `run.ts: ${RUNNER_ENV}=durable runs GateMem configs' sessions; ${what} runs without it`,
-  );
-  return FAILED;
+/**
+ * Under ENGRAM_RUNNER=durable, why a config is not run (card RN2): only a
+ * GateMem session run is; undefined when it runs, or the flag is unset.
+ */
+function durableRefusal(path: string, flags: Flags): string | undefined {
+  if (runnerMode() !== "durable" || flags.count) return undefined;
+  const what =
+    isInduceConfig(path) || isReplayConfig(path) || isDriftConfig(path)
+      ? "a pipeline config of card D2, D3 or D4"
+      : isLongMemEvalConfig(path)
+        ? "a LongMemEval config"
+        : isLintConfig(path) || isFaultSetConfig(path)
+          ? "a lint config"
+          : isMemInvConfig(path)
+            ? "a MEM-INV-Bench config"
+            : flags.merge !== undefined
+              ? "MERGE=, which runs no session,"
+              : undefined;
+  return what === undefined
+    ? undefined
+    : `run.ts: ${RUNNER_ENV}=durable runs GateMem configs' sessions; ${what} runs without it (${path})`;
 }
 
 /** One GateMem session as it ends. */
@@ -845,13 +860,10 @@ async function runDrift(path: string, out: string, flags: Flags): Promise<Outcom
 
 /** Run, replay, record or count one config into `out`. */
 async function runOne(path: string, out: string, flags: Flags): Promise<Outcome> {
-  if (runnerMode() === "durable" && !flags.count) {
-    if (isInduceConfig(path) || isReplayConfig(path) || isDriftConfig(path))
-      return refuseDurable("a pipeline config of card D2, D3 or D4");
-    if (isLongMemEvalConfig(path)) return refuseDurable("a LongMemEval config");
-    if (isLintConfig(path) || isFaultSetConfig(path)) return refuseDurable("a lint config");
-    if (isMemInvConfig(path)) return refuseDurable("a MEM-INV-Bench config");
-    if (flags.merge !== undefined) return refuseDurable("MERGE=, which runs no session,");
+  const refused = durableRefusal(path, flags);
+  if (refused !== undefined) {
+    console.error(refused);
+    return FAILED;
   }
   if (isInduceConfig(path)) return runInduce(path, out, flags);
   if (isReplayConfig(path)) return runReplay(path, out, flags);
@@ -1080,6 +1092,13 @@ async function main(): Promise<number> {
       return 2;
     }
     const suite = readSuite(values.config);
+    // Under the flag every member is checked before any runs (review RN2-5).
+    const refusals = suite.members.flatMap((m) => durableRefusal(m, flags) ?? []);
+    if (refusals.length > 0) {
+      for (const r of refusals) console.error(r);
+      console.error(`run.ts: ${suite.name}: no member was run`);
+      return 2;
+    }
     let sessions = 0;
     const calls = { new: 0, cached: 0 };
     for (const member of suite.members) {

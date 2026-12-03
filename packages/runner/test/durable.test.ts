@@ -46,6 +46,7 @@ import {
   runnerMode,
 } from "../src/run.ts";
 import { CAP_ENV, LIST, type Ratios, SpendCap } from "../src/spend-cap.ts";
+import { openStore as realOpenStore, type StoreName } from "../src/stores.ts";
 import { FAUX_MODEL, fauxLive } from "./live-fakes.ts";
 import { B3, B4, EXAMPLE } from "./paths.ts";
 
@@ -312,6 +313,18 @@ describe("a forced restart of `make run` under ENGRAM_RUNNER=durable", () => {
     expect(wide.status).toBe(2);
     expect(wide.stderr).toContain("ENGRAM_RUNNER_WIDTH=17");
     expect(existsSync(out)).toBe(false);
+    // A suite with one member the flag does not run is refused before any member runs (review RN2-5).
+    const suiteOut = join(fresh(), "suite");
+    const suite = run(
+      ["--config", join(REPO, "research/configs/x1-h1-probe.json"), "--out", suiteOut],
+      {
+        ENGRAM_RUNNER: "durable",
+      },
+    );
+    expect(suite.status).toBe(2);
+    expect(suite.stderr).toContain("a MEM-INV-Bench config");
+    expect(suite.stderr).toContain("no member was run");
+    expect(existsSync(suiteOut)).toBe(false);
   }, 120_000);
 });
 
@@ -404,7 +417,7 @@ describe("the journal's checks hold on the durable runner", () => {
     expect(provider.state.calls).toBe(6);
   }, 120_000);
 
-  test("under the spend cap it pauses before the session that could cross it, as the default runner does, and runs nothing after a reopen until the check passes", async () => {
+  test("under the spend cap it pauses before the session that could cross it, as the default runner does, and a raised cap continues", async () => {
     // The faux model at 0.025 billed a call, 0.05 a session (spend-cap.test.ts).
     const ratios: Ratios = new Map([
       [
@@ -456,25 +469,6 @@ describe("the journal's checks hold on the durable runner", () => {
     expect(stopped.sessions).toBe(2);
     expect(provider.state.calls).toBe(4);
 
-    // An unfinished task in the checkpoints, as a crash during session 3
-    // leaves it, runs only once the check before it passes.
-    await plantPending(
-      dir,
-      sessionId({ item: `gatemem/${one.items[0]}`, condition: "C5", store: "fake", seed: 1 }),
-    );
-    const held = journalFor(dir, config, true, cap(dir, 0.12));
-    let again: Awaited<ReturnType<typeof runDurable>>;
-    try {
-      again = await runDurable(config, {
-        ...liveOptions(config, provider.models, {}),
-        journal: held,
-      });
-    } finally {
-      held.close();
-    }
-    expect(again.stopped).toMatchObject({ reason: "spend cap" });
-    expect(provider.state.calls).toBe(4);
-
     const raised = journalFor(dir, config, true, cap(dir, 1));
     let rest: Awaited<ReturnType<typeof runDurable>>;
     try {
@@ -493,11 +487,13 @@ describe("the journal's checks hold on the durable runner", () => {
 });
 
 /**
- * A pending session task in a run's checkpoints, created and never run: what
- * a process killed during that session leaves (the test opens the store as
- * the runner does, with a task of the same kind whose phase never runs).
+ * Pending session tasks in a run's checkpoints, created and never run: what a
+ * process killed while those sessions ran leaves (the test opens the store as
+ * the runner does, with a task of the same kind whose phase never runs here).
+ * `abandon` as the runner creates them; false is a store an earlier build of
+ * the runner wrote.
  */
-async function plantPending(dir: string, session: string): Promise<void> {
+async function plantPending(dir: string, sessions: string[], abandon = true): Promise<void> {
   const Stub = defineTask<{ session: string }, { phase: "run" }, { row: null }>({
     name: SESSION_TASK,
     version: 1,
@@ -511,6 +507,7 @@ async function plantPending(dir: string, session: string): Promise<void> {
   });
   const registry = createRegistry();
   registry.install(defineExtension({ name: "engram.runner", tasks: [Stub] }));
+  mkdirSync(join(dir, DURABLE_DIR), { recursive: true });
   const harness = await Harness.open(
     await openNodeSqliteStorage(join(dir, DURABLE_DIR, STORE_FILE)),
     { models: createModels(), registry },
@@ -519,8 +516,14 @@ async function plantPending(dir: string, session: string): Promise<void> {
   try {
     const root = await harness.root(BACKGROUND_CONTEXT);
     await root.commit(async (tx) => {
-      const id = await tx.createTask(Stub, { session }, { ownership: { kind: "conversation" } });
-      (await tx.doc(SessionIndex)).tasks[session] = id;
+      for (const session of sessions) {
+        const id = await tx.createTask(
+          Stub,
+          { session },
+          { ownership: { kind: "conversation" }, ...(abandon ? { abandonOnRestart: true } : {}) },
+        );
+        (await tx.doc(SessionIndex)).tasks[session] = id;
+      }
     }, BACKGROUND_CONTEXT);
   } finally {
     await harness.close(BACKGROUND_CONTEXT);
@@ -606,5 +609,367 @@ describe("the flag", () => {
     expect(flagged.sessions).toBe(3);
     expect(flagged.durable).toBe(true);
     expect(flagged.piDurable).toBeGreaterThan(0);
+  }, 120_000);
+});
+
+describe("a restart never starts a session past the window or its check (review RN2-1 to RN2-6)", () => {
+  const b3 = readRunnerConfig(B3);
+  const one = {
+    ...b3,
+    items: [b3.items[1] as string],
+    store: "fake" as const,
+    conditions: ["C2", "C3", "C5"] as Condition[],
+  };
+  const live = (config: typeof one) =>
+    liveConfig(config, {
+      model: FAUX_MODEL,
+      repo: REPO,
+      cassettes: join(fresh(), "cassettes"),
+      env: {},
+    });
+  const keys = (config: typeof one) =>
+    config.conditions.flatMap((condition) =>
+      config.seeds.map((seed) =>
+        sessionId({ item: `gatemem/${config.items[0]}`, condition, store: "fake", seed }),
+      ),
+    );
+  /** The faux model at 0.025 billed a call, 0.05 a two-call session (spend-cap.test.ts). */
+  const ratios: Ratios = new Map([
+    [
+      FAUX_MODEL,
+      new Map([
+        [
+          LIST,
+          {
+            catalogue: { input: 500, output: 1000, cache_read: 100 },
+            ratio: { input: 2, output: 3, cache_read: 4 },
+          },
+        ],
+      ]),
+    ],
+  ]);
+  const capOf = (dir: string, usd: number) =>
+    SpendCap.open({
+      cap: { usd, source: CAP_ENV },
+      root: fresh(),
+      config: "rn2",
+      dir,
+      models: [{ model: FAUX_MODEL }],
+      ratios,
+    });
+
+  /** The calls a paid provider had made when each session opened its store, and the sessions open at once at most. */
+  function watched(provider: ReturnType<typeof fauxLive>, hold = 0) {
+    const seen = { at: [] as number[], open: 0, most: 0 };
+    const openStore = async (name: StoreName) => {
+      seen.at.push(provider.state.calls);
+      seen.open++;
+      seen.most = Math.max(seen.most, seen.open);
+      try {
+        if (hold > 0) await new Promise((r) => setTimeout(r, hold));
+        return await realOpenStore(name);
+      } finally {
+        seen.open--;
+      }
+    };
+    return { seen, openStore };
+  }
+
+  /**
+   * The default runner and the durable one resumed over the same folder
+   * state (`prepare` writes it into both; the durable one also gets
+   * `plant`'s checkpoints), each with its own paid provider: what each spent
+   * and where each stopped.
+   */
+  async function both(
+    shared: ReturnType<typeof live>,
+    limit: { cap?: (dir: string) => SpendCap },
+    prepare: (dir: string) => Promise<void> | void,
+    plant: (dir: string) => Promise<void>,
+  ) {
+    const out = [] as {
+      result: Awaited<ReturnType<typeof runConfig>>;
+      calls: number;
+      at: number[];
+      dir: string;
+    }[];
+    for (const durable of [false, true]) {
+      // Each runner records into its own cassettes, as a new live run does; the fingerprint leaves them out.
+      const config = { ...shared, cassettes: join(fresh(), "cassettes") };
+      const dir = join(fresh(), "run-live");
+      await prepare(dir);
+      if (durable) await plant(dir);
+      const provider = fauxLive({ cost: 0.01 });
+      const { seen, openStore } = watched(provider);
+      const journal = journalFor(dir, config, true, limit.cap?.(dir));
+      try {
+        const options = { ...liveOptions(config, provider.models, {}), journal, openStore };
+        const result = durable
+          ? await runDurable(config, options, { width: 4 })
+          : await runConfig(config, options);
+        out.push({ result, calls: provider.state.calls, at: seen.at, dir });
+      } finally {
+        journal.close();
+      }
+    }
+    const [plain, durable] = out as [(typeof out)[0], (typeof out)[0]];
+    // The durable runner starts exactly the sessions the default runner starts, at the same spend, and stops where it stops.
+    expect(durable.result.stopped).toEqual(plain.result.stopped);
+    expect(durable.result.sessions).toBe(plain.result.sessions);
+    expect(durable.calls).toBe(plain.calls);
+    expect(durable.at).toEqual(plain.at);
+    expect(durable.result.durable).toMatchObject({ width: 1, checkpointed: 0 });
+    return { plain, durable };
+  }
+
+  const fresh3 = (config: ReturnType<typeof live>) => (dir: string) => {
+    journalFor(dir, config).close();
+  };
+
+  test("three unfinished tasks under a spend ceiling: one session, two calls, the default runner's stop", async () => {
+    const config = live({ ...one, spend_ceiling_usd: 0.015 });
+    const { plain } = await both(config, {}, fresh3(config), (dir) => plantPending(dir, keys(one)));
+    expect(plain.result.sessions).toBe(1);
+    expect(plain.calls).toBe(2);
+    expect(plain.result.stopped).toMatchObject({ reason: "spend ceiling", spent_usd: 0.02 });
+  }, 120_000);
+
+  test("three unfinished tasks under the spend cap: one session, two calls, the default runner's pause", async () => {
+    const config = live(one);
+    const { plain } = await both(
+      config,
+      { cap: (dir) => capOf(dir, 0.08) },
+      fresh3(config),
+      (dir) => plantPending(dir, keys(one)),
+    );
+    expect(plain.result.sessions).toBe(1);
+    expect(plain.calls).toBe(2);
+    expect(plain.result.stopped).toMatchObject({ reason: "spend cap", billed_usd: 0.05 });
+  }, 120_000);
+
+  test("a store whose unfinished tasks would resume is refused before any session runs", async () => {
+    const config = live({ ...one, spend_ceiling_usd: 0.015 });
+    const dir = join(fresh(), "run-live");
+    journalFor(dir, config).close();
+    await plantPending(dir, keys(one), false);
+    const provider = fauxLive({ cost: 0.01 });
+    const journal = journalFor(dir, config, true);
+    try {
+      await expect(
+        runDurable(config, { ...liveOptions(config, provider.models, {}), journal }),
+      ).rejects.toThrow(/would resume past the spend checks/);
+    } finally {
+      journal.close();
+    }
+    expect(provider.state.calls).toBe(0);
+  }, 120_000);
+
+  /**
+   * A durable run with no limit (a REPLAY=1, or a live run before a limit was
+   * set) at width 4, killed as its first row is written while three more
+   * sessions are open: their calls are spent and their tasks left unfinished.
+   */
+  async function killedUnlimited(config: ReturnType<typeof live>): Promise<string> {
+    const dir = join(fresh(), "run-live");
+    const provider = fauxLive({ cost: 0.01 });
+    let release = () => {};
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    let opened = 0;
+    const openStore = async (name: StoreName) => {
+      // The first session runs; the others wait until it is written.
+      if (opened++ > 0) await gate;
+      return realOpenStore(name);
+    };
+    const journal = journalFor(dir, config);
+    try {
+      await expect(
+        runDurable(
+          config,
+          {
+            ...liveOptions(config, provider.models, {}),
+            journal,
+            openStore,
+            onRow: () => {
+              release();
+              throw new Error("the machine went away");
+            },
+          },
+          { width: 4 },
+        ),
+      ).rejects.toThrow(/went away/);
+    } finally {
+      journal.close();
+    }
+    expect(lines(dir, RESULTS_FILE)).toBe(1);
+    return dir;
+  }
+
+  /** The killed run's folder without its checkpoints, for the default runner; with them, for the durable one. */
+  const copyOf = (from: string, withDurable: boolean) => (dir: string) => {
+    mkdirSync(dir, { recursive: true });
+    for (const f of readdirSync(from)) {
+      if (f === "run.lock" || (f === DURABLE_DIR && !withDurable)) continue;
+      if (f === DURABLE_DIR) {
+        mkdirSync(join(dir, f));
+        for (const g of readdirSync(join(from, f)))
+          writeFileSync(join(dir, f, g), readFileSync(join(from, f, g)));
+      } else writeFileSync(join(dir, f), readFileSync(join(from, f)));
+    }
+  };
+
+  const spentIn = (dir: string) =>
+    read(dir, "usage.jsonl")
+      .split("\n")
+      .filter(Boolean)
+      .reduce((sum, l) => sum + (JSON.parse(l).hit ? 0 : JSON.parse(l).cost_usd), 0);
+
+  test("REPLAY or an unlimited run killed mid-run, then LIVE RESUME=1 under a ceiling into the same folder: the default runner's sessions and stop", async () => {
+    const six = { ...one, seeds: [1, 2] };
+    const killed = await killedUnlimited(live(six));
+    // Room for one more session of 0.02 under the ceiling, as the folder's ledger stands.
+    const ceiling = Math.round((spentIn(killed) + 0.01) * 1e6) / 1e6;
+    const config = live({ ...six, spend_ceiling_usd: ceiling });
+    const { plain, durable } = await both(config, {}, copyOf(killed, false), async (dir) =>
+      copyOf(killed, true)(dir),
+    );
+    expect(plain.result.sessions).toBe(2);
+    expect(plain.calls).toBe(2);
+    expect(durable.result.durable).toEqual({ width: 1, checkpointed: 0, ran: 1 });
+  }, 120_000);
+
+  test("the same under the spend cap", async () => {
+    const six = { ...one, seeds: [1, 2] };
+    const killed = await killedUnlimited(live(six));
+    const config = live(six);
+    // The folder's own calls are imported into the spend root first; one session fits.
+    const billed = read(killed, "usage.jsonl").split("\n").filter(Boolean).length * 0.025;
+    const cap = Math.round((billed + billed * 1.1 + 0.001) * 1e6) / 1e6;
+    const { plain } = await both(
+      config,
+      { cap: (dir) => capOf(dir, cap) },
+      copyOf(killed, false),
+      async (dir) => copyOf(killed, true)(dir),
+    );
+    expect(plain.result.sessions).toBe(2);
+    expect(plain.calls).toBe(2);
+  }, 120_000);
+
+  const x1 = readRunnerConfig(join(REPO, "research/configs/x1-h1-gatemem.json"));
+  const x1Keys = () => {
+    const ids: string[] = [];
+    for (const item of x1.items as string[])
+      for (const condition of x1.conditions)
+        for (const seed of x1.seeds)
+          ids.push(
+            sessionId({
+              item: `gatemem/${item}`,
+              condition,
+              store: condition === "C1" ? "none" : "fake",
+              seed,
+            }),
+          );
+    return ids;
+  };
+
+  test("at width 2 no more than two sessions are open at once, and they do run two at once; sixteen unfinished tasks at width 1 run one at a time", async () => {
+    const { dir: ref } = await whole(x1, { offline: true });
+    const provider = fauxLive();
+    const at2 = watched(provider, 150);
+    const { dir: two } = await whole(x1, { offline: true, openStore: at2.openStore }, { width: 2 });
+    expect(at2.seen.most).toBe(2);
+    expectSameFiles(two, ref);
+
+    const dir = fresh();
+    journalFor(dir, x1).close();
+    await plantPending(dir, x1Keys().slice(0, 16));
+    const at1 = watched(provider, 150);
+    const journal = journalFor(dir, x1, true);
+    let result: Awaited<ReturnType<typeof runDurable>>;
+    try {
+      result = await runDurable(
+        x1,
+        { offline: true, journal, openStore: at1.openStore },
+        { width: 1 },
+      );
+    } finally {
+      journal.close();
+    }
+    expect(at1.seen.most).toBe(1);
+    expect(result.durable).toEqual({ width: 1, checkpointed: 0, ran: x1Keys().length });
+    expectSameFiles(dir, ref);
+  }, 240_000);
+
+  test("a failing session: the same error and rows as the default runner, and a resume runs it again", async () => {
+    const ref = await defaultRun();
+    /** The committed cassettes, missing the second session's first call (a miss offline is an error). */
+    const failing = () => {
+      const inner = fileCache(example.cassettes);
+      let gets = 0;
+      const cache: CacheStore = {
+        get: (k) => (++gets === 3 ? undefined : inner.get(k)),
+        set: (e) => inner.set(e),
+      };
+      return cache;
+    };
+    const errors: string[] = [];
+    const dirs: string[] = [];
+    for (const durable of [false, true]) {
+      const dir = fresh();
+      dirs.push(dir);
+      const journal = journalFor(dir, example);
+      try {
+        const options = { offline: true, journal, cache: failing() };
+        await (durable ? runDurable(example, options, { width: 1 }) : runConfig(example, options));
+        errors.push("no error");
+      } catch (e) {
+        errors.push((e as Error).message);
+      } finally {
+        journal.close();
+      }
+      expect(lines(dir, RESULTS_FILE)).toBe(1);
+    }
+    expect(errors[1]).toBe(errors[0]);
+    expect(errors[0]).not.toBe("no error");
+    const dir = dirs[1] as string;
+    const again = journalFor(dir, example, true);
+    let rest: Awaited<ReturnType<typeof runDurable>>;
+    try {
+      rest = await runDurable(example, { offline: true, journal: again }, { width: 1 });
+    } finally {
+      again.close();
+    }
+    expect(rest.durable).toEqual({ width: 1, checkpointed: 0, ran: 2 });
+    expectSameFiles(dir, ref);
+  }, 120_000);
+
+  test("the default runner resuming a durable folder drops its checkpoints", async () => {
+    const ref = await defaultRun();
+    const dir = fresh();
+    const first = journalFor(dir, example);
+    await expect(
+      runDurable(
+        example,
+        {
+          offline: true,
+          journal: first,
+          onRow: () => {
+            throw new Error("the machine went away");
+          },
+        },
+        { width: 3 },
+      ),
+    ).rejects.toThrow(/went away/);
+    first.close();
+    expect(existsSync(join(dir, DURABLE_DIR))).toBe(true);
+    const again = journalFor(dir, example, true);
+    try {
+      await runConfig(example, { offline: true, journal: again });
+    } finally {
+      again.close();
+    }
+    expect(existsSync(join(dir, DURABLE_DIR))).toBe(false);
+    expectSameFiles(dir, ref);
   }, 120_000);
 });
