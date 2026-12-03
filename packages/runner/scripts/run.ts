@@ -64,6 +64,13 @@
 // local model (fetched by sha256 into .engram/upstream when missing) and
 // records the score; its model calls still replay, every miss an error.
 // Without it every NLI miss is an error, so a replay computes no score.
+//
+// With ENGRAM_RUNNER=durable (card RN2, src/durable/run.ts) a GateMem
+// config's sessions run on Pi Durable: each one a task checkpointed in
+// --out/durable, up to ENGRAM_RUNNER_WIDTH at once (4 when unset; one at a
+// time for a live run under a ceiling or a cap), the rows written in the
+// config's order, so the files are the default runner's byte for byte. Any
+// other benchmark, and MERGE=, are refused under it, exit 2.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -154,7 +161,15 @@ import {
   writeDriftResult,
   writeReplayResult,
 } from "../src/replay-validate.ts";
-import { EVENTS_FILE, type RunnerOptions, runConfig } from "../src/run.ts";
+import {
+  type DurableReport,
+  durableWidth,
+  EVENTS_FILE,
+  RUNNER_ENV,
+  type RunnerOptions,
+  runConfig,
+  runnerMode,
+} from "../src/run.ts";
 import {
   openRunJournal,
   parseShard,
@@ -370,6 +385,18 @@ function journalLines(result: {
       : []),
     ...(result.stopped?.reason === "spend cap" ? [capLine(result.stopped, result.sessions)] : []),
   ];
+}
+
+/** What a durable run (card RN2) says it did. */
+const durableLine = (d: DurableReport, out: string) =>
+  `durable runner: up to ${d.width} sessions at once, checkpoints in ${join(out, "durable")}; ${d.ran} sessions run, ${d.checkpointed} taken from checkpoints an earlier invocation finished`;
+
+/** Under ENGRAM_RUNNER=durable, what is not a GateMem session run is refused (card RN2). */
+function refuseDurable(what: string): Outcome {
+  console.error(
+    `run.ts: ${RUNNER_ENV}=durable runs GateMem configs' sessions; ${what} runs without it`,
+  );
+  return FAILED;
 }
 
 /** One GateMem session as it ends. */
@@ -818,6 +845,14 @@ async function runDrift(path: string, out: string, flags: Flags): Promise<Outcom
 
 /** Run, replay, record or count one config into `out`. */
 async function runOne(path: string, out: string, flags: Flags): Promise<Outcome> {
+  if (runnerMode() === "durable" && !flags.count) {
+    if (isInduceConfig(path) || isReplayConfig(path) || isDriftConfig(path))
+      return refuseDurable("a pipeline config of card D2, D3 or D4");
+    if (isLongMemEvalConfig(path)) return refuseDurable("a LongMemEval config");
+    if (isLintConfig(path) || isFaultSetConfig(path)) return refuseDurable("a lint config");
+    if (isMemInvConfig(path)) return refuseDurable("a MEM-INV-Bench config");
+    if (flags.merge !== undefined) return refuseDurable("MERGE=, which runs no session,");
+  }
   if (isInduceConfig(path)) return runInduce(path, out, flags);
   if (isReplayConfig(path)) return runReplay(path, out, flags);
   if (isDriftConfig(path)) return runDrift(path, out, flags);
@@ -924,6 +959,7 @@ async function runOne(path: string, out: string, flags: Flags): Promise<Outcome>
     `model calls: ${result.calls.new} new, ${result.calls.cached} from cassettes${how}`,
     ...shardLines(flags, out),
     ...journalLines(flags.merge === undefined ? result : { ...result, resumed: 0 }),
+    ...(result.durable ? [durableLine(result.durable, out)] : []),
     runFooter(
       gm.kind,
       named,
@@ -1031,6 +1067,12 @@ async function main(): Promise<number> {
   }
   // A shard writes its own folder beside the merged one.
   const out = flags.shard ? shardDir(values.out, flags.shard) : values.out;
+  try {
+    if (runnerMode() === "durable") durableWidth();
+  } catch (e) {
+    console.error(`run.ts: ${(e as Error).message}`);
+    return 2;
+  }
   try {
     if (!isSuite(values.config)) return (await runOne(values.config, out, flags)).code;
     if (flags.shard || flags.merge !== undefined) {

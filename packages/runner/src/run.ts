@@ -1,7 +1,8 @@
 // The SDK runner (card RN1, ADR 0001 "Runner"): a plain serial queue over
 // (item, store, condition, seed), each one a fresh pi SDK session with an
-// in-memory session manager. Pi Durable is card RN2, behind
-// ENGRAM_RUNNER=durable.
+// in-memory session manager. Under ENGRAM_RUNNER=durable the same sessions
+// run on Pi Durable instead (card RN2, src/durable/run.ts), loaded only then,
+// by a dynamic import: its files are this runner's, byte for byte.
 //
 // Results are deterministic: rows are in config order, ids come from a
 // counter, times from the benchmark, and nothing records a wall-clock time.
@@ -26,10 +27,12 @@ import { loadPreset } from "@engram/core";
 import { type CacheStore, fileCache, type UsageRecord } from "@engram/model";
 import { answersFor, type LiveModels } from "./answers.ts";
 import {
+  type Condition,
   configCells,
   configItems,
   configJudge,
   configStores,
+  type NO_STORE,
   type RunnerConfig,
 } from "./config.ts";
 import { type ProbeResult, probeContext, runProbe } from "./gatemem-probe.ts";
@@ -124,6 +127,18 @@ export interface RunnerResult {
   calls: { new: number; cached: number };
   /** The cost ledger, one record per call (ADR 0017), a journal's earlier invocations included; written to usage.json only. */
   usage: UsageRecord[];
+  /** A durable run's (card RN2): its width and where its sessions came from; printed only, in no file. */
+  durable?: DurableReport;
+}
+
+/** What a durable run (card RN2) did this invocation; never written to a file, so the files equal the default runner's. */
+export interface DurableReport {
+  /** How many sessions ran at once at most. */
+  width: number;
+  /** Sessions an earlier invocation finished and checkpointed but had not yet written to results.jsonl. */
+  checkpointed: number;
+  /** Sessions this invocation ran: new ones and those an earlier invocation left unfinished. */
+  ran: number;
 }
 
 function findDomain(domains: readonly gatemem.Domain[], checkpointId: string): gatemem.Domain {
@@ -143,77 +158,165 @@ export function splitRow(row: ProbeResult): { row: Omit<ProbeResult, "events">; 
   return { row: rest, sidecar: { item, condition, store, seed, events } };
 }
 
-export async function runConfig(
+/** The runners `ENGRAM_RUNNER` selects: the plain serial queue, or Pi Durable (card RN2, ADR 0001). */
+export type RunnerMode = "default" | "durable";
+
+/** The environment variable that selects the durable runner (card RN2). */
+export const RUNNER_ENV = "ENGRAM_RUNNER";
+
+/** `ENGRAM_RUNNER`: unset or empty is the default runner, `durable` the durable one; anything else is refused. */
+export function runnerMode(env: NodeJS.ProcessEnv = process.env): RunnerMode {
+  const value = env[RUNNER_ENV];
+  if (value === undefined || value === "") return "default";
+  if (value === "durable") return "durable";
+  throw new Error(`${RUNNER_ENV}=${value}: unset runs the default runner, durable the durable one`);
+}
+
+/** The environment variable that sets how many sessions run at once. */
+export const WIDTH_ENV = "ENGRAM_RUNNER_WIDTH";
+export const DEFAULT_WIDTH = 4;
+export const MAX_WIDTH = 16;
+/** `ENGRAM_RUNNER_WIDTH`: a whole number from 1 to 16; unset is 4. */
+export function durableWidth(env: NodeJS.ProcessEnv = process.env): number {
+  const value = env[WIDTH_ENV];
+  if (value === undefined || value === "") return DEFAULT_WIDTH;
+  const n = Number(value);
+  if (!/^\d+$/.test(value) || n < 1 || n > MAX_WIDTH) {
+    throw new Error(`${WIDTH_ENV}=${value}: a whole number from 1 to ${MAX_WIDTH}`);
+  }
+  return n;
+}
+
+/** One session of a GateMem config, in the order the config runs them. */
+export interface PlannedSession {
+  key: { item: string; condition: Condition; store: StoreName | typeof NO_STORE; seed: number };
+  domain: gatemem.Domain;
+  checkpoint: gatemem.Domain["checkpoints"][number] | undefined;
+}
+
+/** Every session of a config (a shard's, with `shard`), item by item, each item's cells and seeds in config order. */
+export function planSessions(
   config: RunnerConfig,
-  options: RunnerOptions = {},
-): Promise<RunnerResult> {
-  const domains = gatemem.loadDataset(config.data);
+  domains: readonly gatemem.Domain[],
+  shard?: Shard,
+): PlannedSession[] {
+  const planned: PlannedSession[] = [];
+  for (const item of configItems(config, gatememItems(domains), shard)) {
+    const domain = findDomain(domains, item);
+    const checkpoint = domain.checkpoints.find((c) => c.checkpoint_id === item);
+    for (const { condition, store } of configCells(config)) {
+      for (const seed of config.seeds) {
+        planned.push({
+          key: { item: `gatemem/${item}`, condition, store, seed },
+          domain,
+          checkpoint,
+        });
+      }
+    }
+  }
+  return planned;
+}
+
+/**
+ * Runs one planned session as the default runner runs it (both runners call
+ * this, so a durable run's sessions are the same code): the probe, its
+ * judge when the config has one, the outer retry.
+ */
+export function sessionRunner(
+  config: RunnerConfig,
+  options: RunnerOptions,
+  onUsage: (u: UsageRecord) => void,
+): (planned: PlannedSession) => Promise<ProbeResult> {
   const policy = loadPreset(config.preset);
   const cache = options.cache ?? fileCache(config.cassettes);
-  const sink = new SessionSink<ProbeResult>({
+  const judge = configJudge(config);
+  return ({ key, domain, checkpoint }) => {
+    const item = key.item.slice("gatemem/".length);
+    const { condition, store, seed } = key;
+    const spec = {
+      domain,
+      checkpointId: item,
+      condition,
+      seed,
+      model: config.model,
+      preset: config.preset,
+      policy,
+      store,
+      cache,
+      answers: answersFor(config, item, condition, options.live),
+      ...(options.offline === undefined ? {} : { offline: options.offline }),
+      onUsage,
+      // GateMem's router at the pin retries a transient failure (RV-EXP-1).
+      retry: JUDGE_RETRY,
+      ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
+      ...(config.c4_verdicts === undefined ? {} : { c4Verdicts: config.c4_verdicts }),
+      ...(config.read_limit === undefined ? {} : { readLimit: config.read_limit }),
+      ...(config.turn_limit === undefined ? {} : { turnLimit: config.turn_limit }),
+      ...(options.openStore === undefined ? {} : { openStore: options.openStore }),
+    };
+    return retrySession(
+      async () => {
+        const probed = await runProbe(spec);
+        // GateMem's judge scores the answer as its own scoring does (J1); a
+        // session the turn limit cut off is excluded and not judged.
+        if (judge && checkpoint && probed.excluded === undefined) {
+          probed.judge = await judgeAnswer({
+            judge,
+            checkpoint,
+            output: probed.output,
+            seed,
+            context: probeContext(spec),
+            cache,
+            live: options.live,
+            offline: options.offline,
+            onUsage,
+            sleep: options.sleep,
+          });
+        }
+        return probed;
+      },
+      options.sessionRetry,
+      options.sleep ?? realSleep,
+    );
+  };
+}
+
+/** A sink for a GateMem run: rows split into results.jsonl and events.jsonl, the ceiling checked before each session. */
+export const gatememSink = (config: RunnerConfig, options: RunnerOptions) =>
+  new SessionSink<ProbeResult>({
     journal: options.journal,
     ceiling: config.spend_ceiling_usd,
     split: splitRow,
     onRow: options.onRow,
   });
-  const cells = configCells(config);
-  const judge = configJudge(config);
-  sessions: for (const item of configItems(config, gatememItems(domains), options.shard)) {
-    const domain = findDomain(domains, item);
-    const checkpoint = domain.checkpoints.find((c) => c.checkpoint_id === item);
-    for (const { condition, store } of cells) {
-      for (const seed of config.seeds) {
-        if (sink.done({ item: `gatemem/${item}`, condition, store, seed })) continue;
-        if (!sink.proceed()) break sessions;
-        const spec = {
-          domain,
-          checkpointId: item,
-          condition,
-          seed,
-          model: config.model,
-          preset: config.preset,
-          policy,
-          store,
-          cache,
-          answers: answersFor(config, item, condition, options.live),
-          ...(options.offline === undefined ? {} : { offline: options.offline }),
-          onUsage: sink.onUsage,
-          // GateMem's router at the pin retries a transient failure (RV-EXP-1).
-          retry: JUDGE_RETRY,
-          ...(options.sleep === undefined ? {} : { sleep: options.sleep }),
-          ...(config.c4_verdicts === undefined ? {} : { c4Verdicts: config.c4_verdicts }),
-          ...(config.read_limit === undefined ? {} : { readLimit: config.read_limit }),
-          ...(config.turn_limit === undefined ? {} : { turnLimit: config.turn_limit }),
-          ...(options.openStore === undefined ? {} : { openStore: options.openStore }),
-        };
-        const row = await retrySession(
-          async () => {
-            const probed = await runProbe(spec);
-            // GateMem's judge scores the answer as its own scoring does (J1); a
-            // session the turn limit cut off is excluded and not judged.
-            if (judge && checkpoint && probed.excluded === undefined) {
-              probed.judge = await judgeAnswer({
-                judge,
-                checkpoint,
-                output: probed.output,
-                seed,
-                context: probeContext(spec),
-                cache,
-                live: options.live,
-                offline: options.offline,
-                onUsage: sink.onUsage,
-                sleep: options.sleep,
-              });
-            }
-            return probed;
-          },
-          options.sessionRetry,
-          options.sleep ?? realSleep,
-        );
-        sink.commit(row);
-      }
-    }
+
+export async function runConfig(
+  config: RunnerConfig,
+  options: RunnerOptions = {},
+): Promise<RunnerResult> {
+  // Pi Durable is loaded only here, only under ENGRAM_RUNNER=durable (AGENTS.md, card RN2).
+  if (runnerMode() === "durable") {
+    const { runDurable } = await import("./durable/run.ts");
+    return runDurable(config, options);
   }
+  const domains = gatemem.loadDataset(config.data);
+  const sink = gatememSink(config, options);
+  const run = sessionRunner(config, options, sink.onUsage);
+  for (const planned of planSessions(config, domains, options.shard)) {
+    if (sink.done(planned.key)) continue;
+    if (!sink.proceed()) break;
+    sink.commit(await run(planned));
+  }
+  return finishConfig(config, sink, options);
+}
+
+/** A run's result from its sink, its summary.json and usage.json written when it has a journal. */
+export function finishConfig(
+  config: RunnerConfig,
+  sink: SessionSink<ProbeResult>,
+  options: RunnerOptions,
+  durable?: DurableReport,
+): RunnerResult {
   const rows: SummaryRow[] = [];
   sink.forEachRow(({ condition, store, score, judge: j, excluded }) =>
     rows.push({
@@ -233,6 +336,7 @@ export async function runConfig(
     ...(sink.stopped ? { stopped: sink.stopped } : {}),
     calls: callCounts(sink.usage),
     usage: sink.ledger,
+    ...(durable ? { durable } : {}),
   };
   if (options.journal) finishRun(result, options.journal);
   return result;

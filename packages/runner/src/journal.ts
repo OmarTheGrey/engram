@@ -73,6 +73,12 @@ export const SUMMARY_FILE = "summary.json";
 export const USAGE_FILE = "usage.json";
 /** Held in a run's folder while a process writes it (card RV6). */
 export const LOCK_FILE = "run.lock";
+/**
+ * The durable runner's checkpoints (card RN2), a folder in the run's: removed
+ * whenever the run's files are, so a checkpoint never outlives the results it
+ * was taken beside.
+ */
+export const DURABLE_DIR = "durable";
 
 const NEWLINE = 0x0a;
 const CHUNK = 1 << 20;
@@ -521,6 +527,7 @@ export class RunJournal {
     if (options.merge) {
       this.mergeWriting = true;
       for (const f of files) rmSync(join(dir, f), { force: true });
+      rmSync(join(dir, DURABLE_DIR), { recursive: true, force: true });
       const logs = [RESULTS_FILE, USAGE_LOG, ...(options.sidecar ? [options.sidecar] : [])];
       for (const f of logs) {
         concatenate(
@@ -548,6 +555,7 @@ export class RunJournal {
       );
     } else {
       for (const f of files) rmSync(join(dir, f), { force: true });
+      rmSync(join(dir, DURABLE_DIR), { recursive: true, force: true });
       writeFileSync(run, `${JSON.stringify(options.identity, null, 2)}\n`);
     }
     if (this.sealed) return;
