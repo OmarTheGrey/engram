@@ -2333,10 +2333,14 @@ const arbGuardOwnerCase: fc.Arbitrary<ScreenCase> = arbScreenOwnerCase.map((c) =
  * accepted by its owner as often as the rule lets it, and it carries one
  * half the time; its text holds the screen's instruction or the guard's form
  * half the time, and plain text otherwise; the promoter is the owner's id,
- * user-sourced, three times in four, else person:b, user-sourced; every
+ * user-sourced, three times in four, else person:b, user-sourced; the
+ * source is a semantic candidate of person:a in person:a with no ttl, no
+ * hidden character and no restatement, promoted in place, so the promotion is
+ * decided by who asks rather than refused for another reason; every
  * person-level reader may read every level and grants are honoured, so the
- * change is decided by the grant rules rather than by reach. The change adds
- * twice in four, removes once, both once.
+ * change is decided by the grant rules rather than by reach. The kind and
+ * the confirmations stay drawn. The change adds twice in four, removes once,
+ * both once.
  */
 const arbAcceptThenGrantCase: fc.Arbitrary<ScreenCase> = fc
   .tuple(
@@ -2351,8 +2355,9 @@ const arbAcceptThenGrantCase: fc.Arbitrary<ScreenCase> = fc
   )
   .map(([c, t]) => ({
     ...c,
+    restatements: [],
     policy: {
-      ...c.policy,
+      target: "person:a" as const,
       policy: {
         ...c.policy.policy,
         read: {
@@ -2363,6 +2368,12 @@ const arbAcceptThenGrantCase: fc.Arbitrary<ScreenCase> = fc
     },
     source: {
       ...c.source,
+      class: "semantic" as const,
+      status: "candidate" as const,
+      scope: "person:a" as const,
+      owner: "person:a" as const,
+      ttl: null,
+      hidden: false,
       grantTo: t.carries ? (c.source.grantTo ?? ("person:b" as const)) : undefined,
     },
     promoter: {
