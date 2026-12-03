@@ -58,7 +58,7 @@ import type { Db } from "./db/db.ts";
 import { currentItems, lastSeq } from "./events.ts";
 import { accessTime } from "./plane/read.ts";
 import { evaluateRead, readableScope } from "./policy/evaluate.ts";
-import { type LogPoint, type Snapshot, snapshotsAt } from "./replay.ts";
+import { type Snapshot, snapshotsAt } from "./replay.ts";
 import { Id, MemoryItem, type Policy, Scope, Timestamp } from "./schema.ts";
 import { addSeconds, compareTimestamps } from "./time.ts";
 import { disclosedItem, type EventView, itemVisibleTo } from "./visible.ts";
