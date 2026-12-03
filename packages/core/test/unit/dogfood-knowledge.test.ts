@@ -512,7 +512,7 @@ describe("acceptance (card E9.17): the Knowledge profile's rules, judged", () =>
     // Judged as the CLI builds an actor from --as alone, the teammate is no
     // member of the team or org, so neither approval stands.
     const narrow = judge(events, [declared[0] as Actor]).report.violations.by_rule;
-    expect(narrow.landing_review).toBe(2);
+    expect(narrow?.landing_review).toBe(2);
   });
 
   test.each(SEEDED)("%s: its one seeded violation, under its rule", (name) => {
