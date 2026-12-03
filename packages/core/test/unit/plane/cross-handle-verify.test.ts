@@ -492,7 +492,10 @@ forEachBackend((backend) => {
       } as MemoryItem);
       let mode: "transient" | "ok" | "always" = "transient";
       const inner = env.depsMine.adapter;
+      // The delete path: a store with no conditional delete (card CDEL), so
+      // the purge's failures are the delete's.
       const adapter: Adapter = Object.assign(Object.create(inner) as Adapter, {
+        deleteIf: undefined,
         delete: async (ref: StoreRef) => {
           if (mode === "transient") {
             mode = "ok";
@@ -537,7 +540,9 @@ forEachBackend((backend) => {
         content: "leftover",
         store_ref: null,
       } as MemoryItem);
+      // The delete path: a store with no conditional delete (card CDEL).
       const adapter: Adapter = Object.assign(Object.create(env.depsMine.adapter) as Adapter, {
+        deleteIf: undefined,
         delete: async () => {
           throw new NotDeletableError("read-only memory file");
         },

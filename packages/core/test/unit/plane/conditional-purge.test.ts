@@ -127,7 +127,12 @@ function setup(backend: Backend, conditional: boolean) {
   const b = pausable(store);
   let n = 0;
   const policy = twin();
-  const depsMine: PlaneDeps = { db: mine, adapter: a.adapter, policy, newId: () => id(800_000 + ++n) };
+  const depsMine: PlaneDeps = {
+    db: mine,
+    adapter: a.adapter,
+    policy,
+    newId: () => id(800_000 + ++n),
+  };
   const depsTheirs: PlaneDeps = {
     db: theirs,
     adapter: b.adapter,

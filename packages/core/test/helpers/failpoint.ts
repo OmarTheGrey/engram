@@ -262,6 +262,16 @@ export function failpoints(): Failpoints {
       await inner.delete(ref);
       await fire("store.delete:after", { ref });
     };
+    // Card CDEL: a conditional delete fires the delete's points; a fault
+    // that skips the delete skips it too, and the store says it deleted.
+    const deleteIf = inner.deleteIf?.bind(inner);
+    if (deleteIf)
+      wrapped.deleteIf = async (ref, expected) => {
+        if (await fire("store.delete:before", { ref })) return "deleted";
+        const done = await deleteIf(ref, expected);
+        await fire("store.delete:after", { ref });
+        return done;
+      };
     wrapped.read = async (ref) => {
       if (await fire("store.read:before", { ref })) return undefined;
       const got = await inner.read(ref);

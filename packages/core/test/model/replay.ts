@@ -498,6 +498,17 @@ export async function replay(trace: Trace): Promise<Replayed> {
       await store.delete(ref);
       await point("delete", "after", ref.key);
     };
+    // Card CDEL: adoption's purge deletes through the store's conditional
+    // delete, one store call at the same points as a delete, so a trace's
+    // adoptPurge maps to it as it mapped to the delete.
+    const deleteIf = store.deleteIf?.bind(store);
+    if (deleteIf)
+      adapter.deleteIf = async (ref, expected) => {
+        await point("delete", "before", ref.key);
+        const done = await deleteIf(ref, expected);
+        await point("delete", "after", ref.key);
+        return done;
+      };
     adapter.read = async (ref) => {
       if (h.adopting) {
         alive();
