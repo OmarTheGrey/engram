@@ -18,9 +18,9 @@ What needs the lead: a resolution that would change what a decision the lead mad
 
 | | count |
 |---|---|
-| pairs checked | 143 (nine added by card E8.7 for ADR 0055, rows N7 to N15) |
+| pairs checked | 144 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8) |
 | agree | 61 |
-| refine | 61 (stated 53, plain 8) |
+| refine | 62 (stated 54, plain 8) |
 | contradict | 21 |
 | contradictions resolved by an amendment | 20, by 17 amendments in 12 ADR files |
 | contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
@@ -61,6 +61,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | R5 | 0005, 0026 | a promotion retires the superseded source | refine, stated by 0026 | 0026 cites 0005 D1 |
 | R6 | 0005, 0025 | ttl never touches `valid_to` | agree | 0025 decision |
 | R7 | 0005, 0027 | the access clock is the server's and never before the log's head | agree | both amendments of card RV5; item 19 |
+| R8 | 0027, 0057 | a write moving an item out of a scope is on that scope's timeline, shown as a move out under a fixed rule id; the scope diff counts it | refine, stated | 0027 amendment of 2026-12-03 (card E8.10, V2-7); 0057 decision 3 and Consequences |
 
 ### E. Erasure and offboarding
 

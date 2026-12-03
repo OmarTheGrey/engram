@@ -38,8 +38,12 @@
 // The findings view (card E8.7): at `#/findings` (Findings.tsx), the open lint
 // findings the viewer may see, grouped by lint and scope, each resolved
 // through the plane by retiring, moving or adding provenance to its item.
+// The diff screen (card E8.10): at `#/diff` (ScopeDiff.tsx), one of the
+// viewer's scopes at two points of the log, its added, removed and changed
+// items as core's scopeDiff gives them.
 
 import {
+  DIFF_HASH,
   EMPTY_DRAFT,
   type ExplainView,
   FINDINGS_HASH,
@@ -85,6 +89,7 @@ import { Findings } from "./Findings.tsx";
 import { Procedures } from "./Procedures.tsx";
 import { EventDetail, Pair } from "./parts.tsx";
 import { Queue } from "./Queue.tsx";
+import { ScopeDiffScreen } from "./ScopeDiff.tsx";
 
 const ItemPage = lazy(() => import("./ItemPage.tsx"));
 
@@ -159,8 +164,12 @@ export function App({ client, credential }: { client: EngramClient; credential?:
     setViewer(next);
   };
 
+  // The diff screen shows no lanes, so arriving there reads none and records
+  // no read (card E8.10, review finding E8.10-6); leaving it reads them again.
+  const onDiff = hash === DIFF_HASH;
+
   useEffect(() => {
-    if (viewer === null) return;
+    if (viewer === null || onDiff) return;
     let live = true;
     // The read is again on every change of viewer and after every grant change.
     void reload;
@@ -176,7 +185,7 @@ export function App({ client, credential }: { client: EngramClient; credential?:
     return () => {
       live = false;
     };
-  }, [client, viewer, reload]);
+  }, [client, viewer, reload, onDiff]);
 
   useEffect(() => {
     setExplain(null);
@@ -206,6 +215,9 @@ export function App({ client, credential }: { client: EngramClient; credential?:
           </a>{" "}
           <a href={FINDINGS_HASH} data-testid="nav-findings">
             Findings
+          </a>{" "}
+          <a href={DIFF_HASH} data-testid="nav-diff">
+            Scope diff
           </a>
         </nav>
         {ready && <ViewerPicker viewer={viewer} onChange={chooseViewer} />}
@@ -243,9 +255,13 @@ export function App({ client, credential }: { client: EngramClient; credential?:
       {viewer !== null && hash === FINDINGS_HASH && (
         <Findings key={viewer.id} client={client} viewer={viewer} />
       )}
+      {viewer !== null && hash === DIFF_HASH && (
+        <ScopeDiffScreen key={viewer.id} client={client} viewer={viewer} />
+      )}
       {inspection !== null &&
         route.page === "workspace" &&
         hash !== QUEUE_HASH &&
+        hash !== DIFF_HASH &&
         hash !== FINDINGS_HASH &&
         procedures === null && (
           <main>

@@ -285,6 +285,7 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/retention/membership",
   "engram/retention/protected",
   "engram/retention/sweep",
+  "engram/timeline/moved-out",
   "engram/write/conflict",
   "engram/write/consent",
   "engram/write/content-size",

@@ -1966,7 +1966,7 @@
     "/api/v1/events": {
       "post": {
         "operationId": "events",
-        "summary": "The events the actor may see: those naming a member scope the read matrix lets its level read, and those it made that name no scope; each item shown only if the read filter would return it (visibleEvents).",
+        "summary": "The events the actor may see: those naming a member scope the read matrix lets its level read, those it made that name no scope, and a write moving an item out of such a scope, shown as a move out without its target, item or reason when the actor may not read where it went (card E8.10); each item shown only if the read filter would return it (visibleEvents).",
         "security": [
           {},
           {
@@ -1990,6 +1990,110 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/EventsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/diff": {
+      "post": {
+        "operationId": "scopeDiff",
+        "summary": "The diff of one scope between two points of the log, each an event seq or a time (card E8.10, core's scopeDiff): the items the actor could read at one point and not the other, and how those it could read at both changed, each version shown only as the timeline would show it now. Omitted, `from` is a day before the server's clock and `to` is the clock. Answered only for an actor who may read the scope as a member; anyone else gets one refusal whatever the scope holds. A point after the clock or past the last event is 400. Appends no event.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DiffRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScopeDiff"
                 }
               }
             }
@@ -6703,6 +6807,293 @@
         "required": [
           "actor",
           "item_id"
+        ],
+        "additionalProperties": false
+      },
+      "DiffPoint": {
+        "anyOf": [
+          {
+            "type": "object",
+            "properties": {
+              "seq": {
+                "type": "integer",
+                "minimum": -1,
+                "maximum": 9007199254740991,
+                "description": "After this event seq; -1 is before the first event."
+              }
+            },
+            "required": [
+              "seq"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "at": {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+                "description": "At this time, UTC ISO 8601: the log up to the first event the viewer's timeline shows whose running head (the highest ts among those events so far) passes it."
+              }
+            },
+            "required": [
+              "at"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "A point in the log: after an event seq, or at a time."
+      },
+      "DiffSide": {
+        "type": "object",
+        "properties": {
+          "point": {
+            "description": "The point as asked, or as defaulted.",
+            "$ref": "#/components/schemas/DiffPoint"
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": -9007199254740991,
+            "maximum": 9007199254740991,
+            "description": "The last event the side folds that the viewer's timeline shows; -1 when none. Events of scopes the viewer may not read are folded but never reported."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$",
+            "description": "The time the side is judged at (status, ttl, validity): a time point's own time, a seq point's head (the highest ts among the folded events the viewer's timeline shows), or now when it folds none."
+          },
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "How many items of the scope the viewer could read at this point."
+          }
+        },
+        "required": [
+          "point",
+          "seq",
+          "at",
+          "items"
+        ],
+        "additionalProperties": false,
+        "description": "One side of a scope diff, as resolved."
+      },
+      "DiffEntry": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+          },
+          "change": {
+            "type": "string",
+            "enum": [
+              "added",
+              "removed",
+              "changed"
+            ]
+          },
+          "before": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryItem"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version at `from` as the viewer is shown it; null when the item was not readable there or the version is withheld."
+          },
+          "after": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryItem"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The version at `to` as the viewer is shown it; null when the item is not readable there or the version is withheld."
+          },
+          "withheld": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "before",
+                "after"
+              ]
+            },
+            "description": "The sides whose version the viewer is not shown now: the timeline would not show it (it is retired, past its ttl, outside its validity window or out of the scope now)."
+          },
+          "cause": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "absent",
+                  "erased",
+                  "moved",
+                  "not-active",
+                  "expired",
+                  "outside-validity"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Added: why the item was not readable at `from`; removed: why not at `to` (absent from the log, erased, moved out of the scope, or the read filter's check); null for a changed item."
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "content",
+                "status",
+                "valid_from",
+                "valid_to",
+                "ttl",
+                "confidence",
+                "class",
+                "owner",
+                "grants",
+                "lineage",
+                "provenance",
+                "version"
+              ]
+            },
+            "description": "A changed item's fields that differ between the two versions shown; empty when either is withheld."
+          }
+        },
+        "required": [
+          "item_id",
+          "change",
+          "before",
+          "after",
+          "withheld",
+          "cause",
+          "fields"
+        ],
+        "additionalProperties": false,
+        "description": "One item of a scope diff."
+      },
+      "DiffCounts": {
+        "type": "object",
+        "properties": {
+          "added": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "removed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "changed": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "unchanged": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "added",
+          "removed",
+          "changed",
+          "unchanged"
+        ],
+        "additionalProperties": false
+      },
+      "ScopeDiff": {
+        "type": "object",
+        "properties": {
+          "answered": {
+            "type": "boolean",
+            "description": "False when the plane refuses to answer; every other field is then empty."
+          },
+          "scope": {
+            "type": "string",
+            "description": "The scope asked about, as given."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the plane answered as it did, or refused."
+          },
+          "from": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiffSide"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "to": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/DiffSide"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "counts": {
+            "$ref": "#/components/schemas/DiffCounts"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DiffEntry"
+            },
+            "description": "Added, then removed, then changed items, each in item id order."
+          }
+        },
+        "required": [
+          "answered",
+          "scope",
+          "reason",
+          "from",
+          "to",
+          "counts",
+          "entries"
+        ],
+        "additionalProperties": false,
+        "description": "The diff of one scope between two points of the log (card E8.10): the items the viewer could read at one point and not the other, and how those it could read at both changed, each version shown only as the timeline would show it now. Answered only for a viewer who may read the scope as a member; appends no event."
+      },
+      "DiffRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "scope": {
+            "type": "string",
+            "description": "The scope to diff, one the actor may read as a member."
+          },
+          "from": {
+            "description": "The earlier point; a day before the server's clock when omitted.",
+            "$ref": "#/components/schemas/DiffPoint"
+          },
+          "to": {
+            "description": "The later point; the server's clock when omitted.",
+            "$ref": "#/components/schemas/DiffPoint"
+          }
+        },
+        "required": [
+          "actor",
+          "scope"
         ],
         "additionalProperties": false
       },

@@ -43,6 +43,9 @@ export const FIXTURE_DIR = fileURLToPath(
 export const TWIN_DIR = fileURLToPath(
   new URL("../../../fixtures/workspaces/twin/", import.meta.url),
 );
+export const DIFF_DIR = fileURLToPath(
+  new URL("../../../fixtures/workspaces/diff/", import.meta.url),
+);
 export const APPROVALS_DIR = fileURLToPath(
   new URL("../../../fixtures/workspaces/approvals/", import.meta.url),
 );
@@ -122,6 +125,9 @@ export const inspectorWorkspace = () => fixtureWorkspace(FIXTURE_DIR, `${FIXTURE
  */
 export const provenanceWorkspace = () =>
   fixtureWorkspace(FIXTURE_DIR, `${FIXTURE_DIR}policy.yaml`, "provenance.json");
+
+/** The diff screen's fixture workspace (card E8.10): team:core's known history, under the inspector's policy. */
+export const diffWorkspace = () => fixtureWorkspace(DIFF_DIR, `${FIXTURE_DIR}policy.yaml`);
 
 /** The approval queue's fixture workspace (card E8.8), under its own routed policy. */
 export const approvalsWorkspace = () =>

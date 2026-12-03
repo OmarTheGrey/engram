@@ -315,8 +315,25 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The events the actor may see: those naming a member scope the read matrix lets its level read, and those it made that name no scope; each item shown only if the read filter would return it (visibleEvents). */
+        /** The events the actor may see: those naming a member scope the read matrix lets its level read, those it made that name no scope, and a write moving an item out of such a scope, shown as a move out without its target, item or reason when the actor may not read where it went (card E8.10); each item shown only if the read filter would return it (visibleEvents). */
         post: operations["events"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/diff": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The diff of one scope between two points of the log, each an event seq or a time (card E8.10, core's scopeDiff): the items the actor could read at one point and not the other, and how those it could read at both changed, each version shown only as the timeline would show it now. Omitted, `from` is a day before the server's clock and `to` is the clock. Answered only for an actor who may read the scope as a member; anyone else gets one refusal whatever the scope holds. A point after the clock or past the last event is 400. Appends no event. */
+        post: operations["scopeDiff"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1291,6 +1308,77 @@ export interface components {
              * @description The time validity windows are judged at, UTC ISO 8601, when the reader asks what was true at another time. The read itself happens at the server's clock: its event's ts, and the time status, ttl and grant expiry are judged at. It sweeps nothing, and the read event's reason records it.
              */
             at?: string;
+        };
+        /** @description A point in the log: after an event seq, or at a time. */
+        DiffPoint: {
+            /** @description After this event seq; -1 is before the first event. */
+            seq: number;
+        } | {
+            /**
+             * Format: date-time
+             * @description At this time, UTC ISO 8601: the log up to the first event the viewer's timeline shows whose running head (the highest ts among those events so far) passes it.
+             */
+            at: string;
+        };
+        /** @description One side of a scope diff, as resolved. */
+        DiffSide: {
+            /** @description The point as asked, or as defaulted. */
+            point: components["schemas"]["DiffPoint"];
+            /** @description The last event the side folds that the viewer's timeline shows; -1 when none. Events of scopes the viewer may not read are folded but never reported. */
+            seq: number;
+            /**
+             * Format: date-time
+             * @description The time the side is judged at (status, ttl, validity): a time point's own time, a seq point's head (the highest ts among the folded events the viewer's timeline shows), or now when it folds none.
+             */
+            at: string;
+            /** @description How many items of the scope the viewer could read at this point. */
+            items: number;
+        };
+        /** @description One item of a scope diff. */
+        DiffEntry: {
+            /** Format: uuid */
+            item_id: string;
+            /** @enum {string} */
+            change: "added" | "removed" | "changed";
+            /** @description The version at `from` as the viewer is shown it; null when the item was not readable there or the version is withheld. */
+            before: components["schemas"]["MemoryItem"] | null;
+            /** @description The version at `to` as the viewer is shown it; null when the item is not readable there or the version is withheld. */
+            after: components["schemas"]["MemoryItem"] | null;
+            /** @description The sides whose version the viewer is not shown now: the timeline would not show it (it is retired, past its ttl, outside its validity window or out of the scope now). */
+            withheld: ("before" | "after")[];
+            /** @description Added: why the item was not readable at `from`; removed: why not at `to` (absent from the log, erased, moved out of the scope, or the read filter's check); null for a changed item. */
+            cause: ("absent" | "erased" | "moved" | "not-active" | "expired" | "outside-validity") | null;
+            /** @description A changed item's fields that differ between the two versions shown; empty when either is withheld. */
+            fields: ("content" | "status" | "valid_from" | "valid_to" | "ttl" | "confidence" | "class" | "owner" | "grants" | "lineage" | "provenance" | "version")[];
+        };
+        DiffCounts: {
+            added: number;
+            removed: number;
+            changed: number;
+            unchanged: number;
+        };
+        /** @description The diff of one scope between two points of the log (card E8.10): the items the viewer could read at one point and not the other, and how those it could read at both changed, each version shown only as the timeline would show it now. Answered only for a viewer who may read the scope as a member; appends no event. */
+        ScopeDiff: {
+            /** @description False when the plane refuses to answer; every other field is then empty. */
+            answered: boolean;
+            /** @description The scope asked about, as given. */
+            scope: string;
+            /** @description Why the plane answered as it did, or refused. */
+            reason: string;
+            from: components["schemas"]["DiffSide"] | null;
+            to: components["schemas"]["DiffSide"] | null;
+            counts: components["schemas"]["DiffCounts"];
+            /** @description Added, then removed, then changed items, each in item id order. */
+            entries: components["schemas"]["DiffEntry"][];
+        };
+        DiffRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description The scope to diff, one the actor may read as a member. */
+            scope: string;
+            /** @description The earlier point; a day before the server's clock when omitted. */
+            from?: components["schemas"]["DiffPoint"];
+            /** @description The later point; the server's clock when omitted. */
+            to?: components["schemas"]["DiffPoint"];
         };
         EventsRequest: {
             actor: components["schemas"]["Actor"];
@@ -3468,6 +3556,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventsResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    scopeDiff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DiffRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ScopeDiff"];
                 };
             };
             /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */

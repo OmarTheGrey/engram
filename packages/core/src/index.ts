@@ -19,6 +19,7 @@ export {
   rewritePlaceholders,
 } from "./db/postgres.ts";
 export { openSqlite } from "./db/sqlite.ts";
+export * from "./diff.ts";
 export * from "./discover.ts";
 export * from "./distill/drift.ts";
 export * from "./distill/episode.ts";

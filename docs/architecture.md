@@ -176,7 +176,18 @@ Plane
 
 visibleEvents(actor, events, view) -> MemoryEvent[]   pure, in core: events in the actor's member scopes and events it
                                                 made; an event naming no scope (a read, a bypass) only its maker sees;
+                                                a write moving an item out of a scope (scope_from null, the scope it left
+                                                derived from the item's previous version) its members see, as a move out
+                                                without target, item or reason when they cannot read where it went (E8.10);
                                                 an event's item only if the read filter would return it now
+scopeDiff(db, policy, actor, {scope, from?, to?}, now) -> ScopeDiff   a function of the log, in core (card E8.10): the items of one scope
+                                                a member could read at two points (each an event seq or a time; by default a day
+                                                before now and now; from never after to), from one pass over the log (snapshotsAt,
+                                                the projection rule itemsAt folds), each side's seq, clock and time cut read only from
+                                                the events the viewer sees, each side through the read filter at that point's time with today's
+                                                actor and policy; added, removed and changed with their causes and changed fields;
+                                                a version shown only as the timeline would show it now (itemVisibleTo, disclosedItem);
+                                                anyone who may not read the scope as a member gets one refusal; appends no event
 
 Surfaces
   pi extension   tools memory_write, memory_read, memory_explain, memory_simulate; commands /engram explain | lint | simulate | policy
@@ -186,7 +197,7 @@ Surfaces
                  engram hook claude-code, a PreToolUse hook that blocks bypasses
   HTTP           packages/server, a Hono app over one route table (ADR 0027): /api/v1/items, /items/check, /read,
                  /read/{itemId}, /scopes, /explain/{readId}, /promote, /grants, /supersede (card L6), /retain, /events (visibleEvents),
-                 /policy, /lint, /findings and /findings/resolve (card E8.7), /simulate, /distill (501 naming `backlog`: no card implements it yet), /bypass, /viewer, /health;
+                 /policy, /lint, /findings and /findings/resolve (card E8.7), /simulate, /diff (card E8.10), /distill (501 naming `backlog`: no card implements it yet), /bypass, /viewer, /health;
                  a decision is 200 with its event;
                  a bearer API key or token, or --insecure-loopback (ADR 0042); RFC 9728 metadata at
                  /.well-known/oauth-protected-resource; each served event attested (event_attestations);
@@ -200,7 +211,9 @@ Surfaces
                  the twin screens (E9.4): lanes grouped into the viewer's person scope, its role scopes, team and org, and
                  what it reached through a grant, each item's grants, and a grants editor over /grants in member scopes;
                  the findings view at #/findings (E8.7): open lint findings grouped by lint and scope, each resolved by
-                 retiring, moving or adding provenance to its item, one governed write each; later live session via pi RPC
+                 retiring, moving or adding provenance to its item, one governed write each;
+                 the scope diff at #/diff (E8.10): one member scope at two points, its added, removed and changed items, content through the item page's text diff;
+                 later live session via pi RPC
 ```
 
 ## Repository layout

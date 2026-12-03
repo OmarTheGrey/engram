@@ -117,7 +117,7 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 | E9.6 | Procedures screens (W18) | done (#227) | D3, E8.8 (both merged) |
 | E9.17 | the Knowledge dogfood kit (W13); the members run it in the same two weeks as E9.5 | kit done (#223); the members run it with E9.5's two weeks | E9.5's kit (merged, #48) |
 | E9.5 | the two weeks of twin dogfood (kit merged in #48) (W14) | go given on 2026-12-03 (card LD3, decision 7); the two weeks start when the members run the kit | each member's hook check (`docs/dogfood.md`, "When it starts") |
-| E8.10 | diff view (W15; item 2 of the kill list) | in review | E1.3, E8.5 (both merged) |
+| E8.10 | diff view (W15; item 2 of the kill list) | done (#229) | E1.3, E8.5 (both merged) |
 | B9 | MemoryAgentBench forgetting split | withdrawn from this thesis on 2026-12-03 (card LD3, decision 4); the pin stays | none |
 | B8 | HaluMem harness | blocked: HaluMem is unregistered, CC-BY-NC-ND-4.0 (`docs/log/2026-11-19-lead-decision-halumem-unregistered.md`) | a decision to register it |
 | X12 | failure analysis (W20) | not started; its inputs X9 to X11 are not run, so it is rescoped on the pilots before it starts | the pilots |
