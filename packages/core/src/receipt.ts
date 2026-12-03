@@ -549,8 +549,8 @@ export function receiptLimits(
         target: t.name,
         what:
           t.conditional_delete === "best-effort"
-            ? "a record the erasure left in it is deleted by a later adoption only while it holds the bytes that adoption refused, but the store compares and then deletes in two calls: an edit another client makes between them is deleted with no event naming it (ADR XXXX)"
-            : "a record the erasure left in it is deleted by a later adoption, which reads it again and then deletes it, the store having no conditional delete: an edit made between the read and the delete is deleted with no event naming it (ADR XXXX)",
+            ? "a record the erasure left in it is deleted by a later adoption only while it holds the bytes that adoption refused, but the store compares and then deletes in two calls: an edit another client makes between them is deleted with no event naming it (card CDEL)"
+            : "a record the erasure left in it is deleted by a later adoption, which reads it again and then deletes it, the store having no conditional delete: an edit made between the read and the delete is deleted with no event naming it (card CDEL)",
       });
   }
   out.push(

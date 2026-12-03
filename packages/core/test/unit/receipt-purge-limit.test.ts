@@ -20,7 +20,7 @@ const db = () => {
 const storeOf = (targets: ReceiptTarget[]) =>
   targets.find((t) => t.kind === "store") as Extract<ReceiptTarget, { kind: "store" }>;
 const purgeLimits = (targets: ReceiptTarget[]) =>
-  receiptLimits(targets, "redact", null).filter((l) => l.what.includes("ADR XXXX"));
+  receiptLimits(targets, "redact", null).filter((l) => l.what.includes("(card CDEL)"));
 
 describe("card CDEL: the receipt names a store's purge window", () => {
   test("a store whose conditional delete is atomic: no field, no limit, as before", () => {
