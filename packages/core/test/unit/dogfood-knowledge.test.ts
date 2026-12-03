@@ -525,6 +525,27 @@ describe("acceptance (card E9.17): the Knowledge profile's rules, judged", () =>
     expect(details).toHaveLength(1);
   });
 
+  test("a promotion asked from a person scope into the team waits for good: no teammate may approve it", async () => {
+    // The procedure's reason to propose by writing into the team instead
+    // (docs/dogfood.md; the finding of card E9.17): a reviewer must be a
+    // member of the item's scope who does not own it, and a person scope
+    // has one member, its owner.
+    const db = openSqlite(":memory:");
+    migrate(db);
+    let n = 0;
+    const newId = () => ID(700_000 + ++n);
+    const plane = createPlane({ db, adapter: createFakeAdapter(), policy: knowledge(), newId });
+    await plane.write(DANA, newItem(TESTS, "Run the whole core project before reporting."), day(0));
+    expect((await plane.promote(DANA, TESTS, TEAM, day(0, 10))).decision).toBe("ask");
+    const bySam = await plane.promote(SAM, TESTS, TEAM, day(1), { review: true });
+    expect(bySam.decision).toBe("deny");
+    expect(bySam.event.policy_id).toBe("engram/promote/membership");
+    const byDana = await plane.promote(DANA, TESTS, TEAM, day(1, 10), { review: true });
+    expect(byDana.decision).toBe("deny");
+    expect(byDana.event.policy_id).toBe("engram/promote/reviewer");
+    db.close();
+  });
+
   test("without the landings option the report is the twin's format, unchanged", () => {
     const { events, declared } = eventsOf("clean.json");
     const { report: r } = dogfoodReport(events, knowledge(), declared);
