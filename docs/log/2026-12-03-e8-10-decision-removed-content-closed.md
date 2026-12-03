@@ -8,7 +8,7 @@ pillar: plane
 hypothesis: none
 evidence:
   - docs/tasks/backlog.md
-  - docs/decisions/XXXX-scope-diff-as-the-timeline-at-two-points.md
+  - docs/decisions/0057-scope-diff-as-the-timeline-at-two-points.md
 supersedes: none
 ---
 
@@ -16,6 +16,6 @@ supersedes: none
 
 **Why.** Recorded by the orchestrating session under the lead's instruction of 2026-12-03 ("Take any decisions necessary to close open items to the best of your judgement and leave nothing to me"). Showing it would widen finding R3-4's rule for one surface.
 
-**Result.** The row and ADR XXXX's consequences say so.
+**Result.** The row and ADR 0057's consequences say so.
 
 **Consequence.** No later card is asked to change it.

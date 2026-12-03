@@ -519,7 +519,7 @@ export const LintResponse = z.strictObject({
   }),
 });
 
-// The findings view (card E8.7, ADR XXXX): the open lint findings an actor
+// The findings view (card E8.7, ADR 0055): the open lint findings an actor
 // may see, a projection over the log, and the three resolve actions, each one
 // governed write of the item's next version.
 export const FindingsRequest = z.strictObject({ actor: Actor });

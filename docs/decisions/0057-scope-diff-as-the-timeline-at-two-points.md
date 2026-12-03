@@ -1,7 +1,7 @@
-# ADR XXXX: A scope diff is the read filter at two points, shown as the timeline shows; members of the scope only, no event
+# ADR 0057: A scope diff is the read filter at two points, shown as the timeline shows; members of the scope only, no event
 
-Status: proposed, 2026-12-03
-Deciders: drafted by card E8.10; for acceptance under the lead's delegation
+Status: accepted, 2026-12-03, by the orchestrating session under the lead's instruction of 2026-12-03 ("Take any decisions necessary to close open items to the best of your judgement and leave nothing to me") after the card's review and fix pass (`docs/log/2026-12-03-orch-e8-10-decision-accept-adr-0057.md`); the lead may overturn it
+Deciders: drafted by card E8.10; accepted by the orchestrating session under the lead's instruction of 2026-12-03
 Supersedes: nothing. It builds on ADR 0003 (the log is the source of truth; card E1.3's `itemsAt`), ADR 0005 (bi-temporal validity), ADR 0009 (decision D5, what a read reveals), ADR 0010 (erasure keeps ids, redacts content), ADR 0027 (the route table and its amendment of card RV5: a request names no time of its own) and ADR 0047 (the by-id rule), with cards RD1 and RD2 (`packages/core/src/visible.ts`); it amends none of them.
 
 ## Context

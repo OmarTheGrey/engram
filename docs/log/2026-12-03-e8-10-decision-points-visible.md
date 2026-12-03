@@ -8,7 +8,7 @@ pillar: plane
 hypothesis: none
 evidence:
   - packages/core/src/diff.ts
-  - docs/decisions/XXXX-scope-diff-as-the-timeline-at-two-points.md
+  - docs/decisions/0057-scope-diff-as-the-timeline-at-two-points.md
 supersedes: docs/log/2026-12-03-e8-10-decision-points.md
 ---
 
