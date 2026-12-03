@@ -128,7 +128,18 @@
 // any version its lineage reaches (ADR 0026). The log records an actor's id
 // and not its source, so the reviewer's source is not judged: a necessary
 // condition only. It is not read by `writeForbidden` or `promotionPermitted`,
-// so no invariant changes.
+// so no invariant changes. Its known gaps, each a refusal of the plane it
+// does not flag (test/property/knowledge-landings.test.ts drives the real
+// Plane under the Knowledge profile and pins the rest): an approver refused
+// only for its source; an approver refused as a confirmer, who restated the
+// content in the item's scope (ADR 0026, P5-16), since an in-place
+// promotion's lineage does not name the confirming item; and review in a
+// scope whose rule does not require it (under the Knowledge profile, person
+// outside ADR 0049's acceptance, and role), where the plane still needs a
+// reviewer for a candidate or a widening but `landingProblem` judges nothing.
+// The same card makes `grantChangeProblem` refuse a grant change only on a
+// retired item, as the plane does (`evaluateGrantChange`): a candidate's
+// grants may change, and the oracle had counted that as a violation.
 import type { Actor } from "./actor.ts";
 import { strictContentHash } from "./content-hash.ts";
 import type { Grant, MemoryEvent, MemoryItem, Policy } from "./schema.ts";
@@ -1030,7 +1041,8 @@ export function grantChangeProblem(
     return "a write the policy forbids";
   if (isGrantChange) {
     if (before === undefined) return "a grant change on an item no allowed event left";
-    if (before.status !== "active") return `a grant change on a ${before.status} item`;
+    // A candidate's grants may change, as the plane allows (card E9.17); only a retired item's may not.
+    if (before.status === "retired") return "a grant change on a retired item";
     if (!sameApartFromGrants(before, item)) return "a grant change that changes more than grants";
   }
   return undefined;

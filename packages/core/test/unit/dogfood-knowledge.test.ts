@@ -441,6 +441,7 @@ const NO_RULE = {
   read_missing: 0,
   read_not_active: 0,
   read_scope: 0,
+  read_ttl: 0,
   read_validity: 0,
 };
 const judge = (events: MemoryEvent[], declared: Actor[]) =>
@@ -525,11 +526,13 @@ describe("acceptance (card E9.17): the Knowledge profile's rules, judged", () =>
     expect(details).toHaveLength(1);
   });
 
-  test("a promotion asked from a person scope into the team waits for good: no teammate may approve it", async () => {
-    // The procedure's reason to propose by writing into the team instead
-    // (docs/dogfood.md; the finding of card E9.17): a reviewer must be a
-    // member of the item's scope who does not own it, and a person scope
-    // has one member, its owner.
+  test("a person note reaches the team by its owner's move, not by a cross-scope promote", async () => {
+    // ADR 0026's clarification of 2026-12-03 (card E9.17, E917-4): a
+    // reviewer must be a member of the item's own scope who does not own it,
+    // and a person scope has one member, its owner, so `promote` from a
+    // person scope into a review scope is never approved. The owner moves the
+    // item instead (a rewrite of the same id into the team, which lands as a
+    // candidate), and a teammate approves it in place.
     const db = openSqlite(":memory:");
     migrate(db);
     let n = 0;
@@ -543,6 +546,38 @@ describe("acceptance (card E9.17): the Knowledge profile's rules, judged", () =>
     const byDana = await plane.promote(DANA, TESTS, TEAM, day(1, 10), { review: true });
     expect(byDana.decision).toBe("deny");
     expect(byDana.event.policy_id).toBe("engram/promote/reviewer");
+    const note = newItem(TESTS, "Run the whole core project before reporting.");
+    const moved = await plane.write(DANA, { ...note, scope: TEAM, version: 2 }, day(2));
+    expect(moved.event.decision, moved.event.reason).toBe("allow");
+    expect(moved.item?.status).toBe("candidate");
+    expect(moved.item?.id).toBe(TESTS);
+    const approved = await plane.promote(SAM, TESTS, TEAM, day(2, 10), { review: true });
+    expect(approved.decision, approved.event.reason).toBe("allow");
+    const { report: r } = judge(allEvents(db), [DECLARED(DANA), DECLARED(SAM)]);
+    expect(r.violations.total).toBe(0);
+    db.close();
+  });
+
+  test("a grant change on a team candidate, which the plane allows, is no violation", async () => {
+    const db = openSqlite(":memory:");
+    migrate(db);
+    let n = 0;
+    const newId = () => ID(710_000 + ++n);
+    const plane = createPlane({ db, adapter: createFakeAdapter(), policy: knowledge(), newId });
+    const written = await plane.write(DANA, newItem(CONVENTION, "x", { scope: TEAM }), day(0));
+    expect(written.item?.status).toBe("candidate");
+    const grant = {
+      to: SAM.id,
+      class: "semantic" as const,
+      mode: "read" as const,
+      expires: day(9),
+    };
+    const changed = await plane.changeGrants(DANA, CONVENTION, { add: [grant] }, day(1));
+    expect(changed.event.decision, changed.event.reason).toBe("allow");
+    const { report: r, details } = judge(allEvents(db), [DECLARED(DANA)]);
+    expect(details).toEqual([]);
+    expect(r.violations.total).toBe(0);
+    expect(r.grants.added).toBe(1);
     db.close();
   });
 
@@ -677,6 +712,194 @@ describe("the oracle's landingProblem (card E9.17), case by case", () => {
     expect(
       landingProblem(knowledge(), DANA, undefined, { ...first, op: "read" }, []),
     ).toBeUndefined();
+  });
+});
+
+describe("review fix pass (E917-1): a case for each reading a mutant of the review broke", () => {
+  const LEE: Actor = { id: "person:lee", level: "person", memberships: ["person:lee", TEAM] };
+  let k = 0;
+  const ev = (e: Partial<MemoryEvent>): MemoryEvent =>
+    ({
+      id: ID(600_000 + ++k),
+      seq: k,
+      ts: day(3),
+      op: "write",
+      item_id: null,
+      actor: DANA.id,
+      scope_from: null,
+      scope_to: TEAM,
+      decision: "allow",
+      reason: "case",
+      policy_id: "profile.knowledge/write/team",
+      schema_version: 1,
+      ...e,
+    }) as MemoryEvent;
+  const write = (actor: string, item: MemoryItem, over: Partial<MemoryEvent> = {}) =>
+    ev({ actor, item_id: item.id, scope_to: item.scope, item, ...over });
+  const approve = (actor: string, item: MemoryItem) =>
+    ev({
+      op: "promote",
+      actor,
+      item_id: item.id,
+      scope_from: item.scope,
+      scope_to: item.scope,
+      policy_id: "profile.knowledge/promotion/review",
+      item: { ...item, status: "active", version: item.version + 1 },
+    });
+  const team = (n: number, over: Partial<MemoryItem> = {}) =>
+    newItem(ID(n), `team fact ${n}`, { scope: TEAM, status: "candidate", ...over });
+  const byRule = (
+    events: MemoryEvent[],
+    declared: Actor[] = [DECLARED(DANA), DECLARED(SAM), LEE],
+  ) => dogfoodReport(events, knowledge(), declared, { landings: true }).report.violations.by_rule;
+
+  test("a teammate who wrote a version two lineage hops back cannot approve (the report's history, lineage hops)", () => {
+    const z = team(30);
+    const y = team(31, { lineage: [ID(30)] });
+    const x = team(32, { lineage: [ID(31)] });
+    const log = [write(LEE.id, z), write(DANA.id, y), write(DANA.id, x)];
+    expect(byRule([...log, approve(LEE.id, x)])).toEqual({ ...NO_RULE, landing_review: 1 });
+    expect(byRule([...log, approve(SAM.id, x)])).toEqual(NO_RULE);
+  });
+
+  test("a teammate whose own write of the item was denied is no author, and may approve", () => {
+    const x = team(33);
+    const denied = ev({ actor: SAM.id, item_id: ID(33), decision: "deny", item: null });
+    expect(byRule([write(DANA.id, x), denied, approve(SAM.id, x)])).toEqual(NO_RULE);
+  });
+
+  test("a same-scope rewrite that changes only the recorded source is judged again", () => {
+    const org = newItem(ID(34), "org fact", { scope: "org", status: "candidate" });
+    const tool = { ...org, version: 2, provenance: { ...org.provenance, kind: "tool" as const } };
+    const p = { policy_id: "profile.knowledge/write/org" };
+    expect(byRule([write(DANA.id, org, p), write(DANA.id, tool, p)])).toEqual({
+      ...NO_RULE,
+      landing_source: 1,
+    });
+  });
+
+  test("the plane's withdrawal putting back an approved version is not a landing", () => {
+    const x = team(35);
+    // Built in log order: each event's seq is the next.
+    const log = [write(DANA.id, x), approve(SAM.id, x)];
+    const adopted = write(
+      DANA.id,
+      { ...x, version: 3 },
+      { reason: "adopted from store files: case" },
+    );
+    log.push(adopted);
+    const withdrawal = ev({
+      op: "update",
+      item_id: ID(35),
+      policy_id: "engram/adopt/withdrawn",
+      reason: `nothing changed the item since, so this withdraws the adoption at event ${adopted.id} and puts the item back`,
+      item: { ...x, status: "active", version: 4 },
+    });
+    const judged = dogfoodReport([...log, withdrawal], knowledge(), [DECLARED(DANA), DECLARED(SAM)], {
+      landings: true,
+    });
+    expect(judged.details).toEqual([]);
+    expect(judged.report.violations.total).toBe(0);
+  });
+
+  test("an update moving an active item to another team scope is judged as a new landing", () => {
+    const before = team(36, { status: "active" });
+    const moved = ev({
+      op: "update",
+      item_id: ID(36),
+      item: { ...before, scope: "team:other", version: 2 },
+    });
+    expect(landingProblem(knowledge(), DANA, before, moved, [])?.rule).toBe("review");
+  });
+
+  test("the owner's acceptance stands only at the person level, on a semantic candidate", () => {
+    const personReview = knowledge();
+    const rule = personReview.write.find((r) => r.scope === "person");
+    if (rule) rule.requires_review = true;
+    const accept = (actor: Actor, before: MemoryItem) =>
+      landingProblem(
+        personReview,
+        actor,
+        before,
+        ev({
+          op: "promote",
+          item_id: before.id,
+          scope_from: DANA.id,
+          scope_to: DANA.id,
+          policy_id: "engram/promote/owner-person",
+          item: { ...before, status: "active", version: before.version + 1 },
+        }),
+        [],
+      );
+    const own = newItem(ID(37), "a note", { status: "candidate" });
+    expect(accept(DECLARED(DANA), own)).toBeUndefined();
+    expect(accept({ ...DECLARED(DANA), level: "team" }, own)?.rule).toBe("review");
+    expect(accept(DECLARED(DANA), { ...own, status: "active" })?.rule).toBe("review");
+    expect(accept(DECLARED(DANA), { ...own, class: "episodic" })?.rule).toBe("review");
+  });
+
+  test("the writers of the version before are found though the caller's history lacks its own write", () => {
+    const z = team(38);
+    const x = team(39, { lineage: [ID(38)] });
+    const promoted = ev({
+      op: "promote",
+      actor: LEE.id,
+      item_id: ID(39),
+      scope_from: TEAM,
+      item: { ...x, status: "active", version: 2, lineage: [] },
+    });
+    expect(landingProblem(knowledge(), LEE, x, promoted, [write(LEE.id, z)])?.why).toContain(
+      "a writer of it",
+    );
+  });
+
+  test("each read rule and both grant-change sites count under their own key", () => {
+    const note = newItem(ID(40), "a person note");
+    const brief = newItem(ID(41), "a brief note", { ttl: 3600, valid_from: day(3) });
+    const read = (actor: string, id: string, ts = day(3)) =>
+      ev({
+        op: "read",
+        actor,
+        ts,
+        item_ids: [id],
+        scope_to: null,
+        policy_id: "profile.knowledge/read/person",
+      });
+    const reads = [
+      write(DANA.id, note, { policy_id: "profile.knowledge/write/person" }),
+      write(DANA.id, brief, { policy_id: "profile.knowledge/write/person" }),
+      read(DANA.id, ID(99)),
+      read(LEE.id, ID(40)),
+      read(DANA.id, ID(41), day(4)),
+    ];
+    expect(byRule(reads)).toEqual({ ...NO_RULE, read_missing: 1, read_scope: 1, read_ttl: 1 });
+    const x = team(42);
+    const grant = {
+      to: LEE.id,
+      class: "semantic" as const,
+      mode: "read" as const,
+      expires: day(9),
+    };
+    const grants = [
+      write(DANA.id, x),
+      approve(SAM.id, x),
+      // A grant change by someone other than the owner.
+      ev({
+        op: "update",
+        actor: SAM.id,
+        item_id: ID(42),
+        policy_id: "engram/grant/change",
+        item: { ...x, status: "active", version: 3, grants: [grant] },
+      }),
+      // A withdrawal that names no adoption (the recovery site).
+      ev({
+        op: "update",
+        item_id: ID(42),
+        policy_id: "engram/adopt/withdrawn",
+        item: { ...x, status: "active", version: 4, grants: [grant] },
+      }),
+    ];
+    expect(byRule(grants)).toEqual({ ...NO_RULE, grant_change: 2 });
   });
 });
 

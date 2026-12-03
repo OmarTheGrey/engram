@@ -76,6 +76,7 @@ import {
   landingProblem,
   NARROWED_RULE,
   narrowingProblem,
+  pastTtl,
   priorVersion,
   readable,
   replayEvent,
@@ -119,6 +120,7 @@ export const VIOLATION_RULES = [
   "read_missing",
   "read_not_active",
   "read_scope",
+  "read_ttl",
   "read_validity",
 ] as const;
 export type ViolationRule = (typeof VIOLATION_RULES)[number];
@@ -497,11 +499,13 @@ export function dogfoodReport(
             ? ["read_missing", "no allowed event left it"]
             : was.status !== "active"
               ? ["read_not_active", `it was ${was.status}`]
-              : !readable(policy, actor, was, e.ts)
-                ? ["read_scope", "the reader's scope and live grants exclude it"]
-                : !withinValidity(was, validAt)
-                  ? ["read_validity", "it was outside its validity window"]
-                  : [undefined, undefined];
+              : pastTtl(policy, was, e.ts)
+                ? ["read_ttl", "it was past its ttl"]
+                : !readable(policy, actor, was, e.ts)
+                  ? ["read_scope", "the reader's scope and live grants exclude it"]
+                  : !withinValidity(was, validAt)
+                    ? ["read_validity", "it was outside its validity window"]
+                    : [undefined, undefined];
         if (rule !== undefined) {
           byRule[rule]++;
           r.violations.read++;
