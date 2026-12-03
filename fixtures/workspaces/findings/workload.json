@@ -1,0 +1,41 @@
+{
+  "description": "The findings view's fixture workspace (card E8.7). Under seed-policy.yaml dana and sam write into team:core (sam restating dana's note, and dana an episodic note the team still allowed) and dana's agent writes into her person scope as source model, naming no model. Then the workspace switches to policy.yaml, which forbids episodic team items, and dana lints both scopes: three open findings, a duplicate and a class mismatch in team:core and missing provenance in person:dana. Run through the generated client in process by packages/ui/test/workspace.ts; event ids come from a counter and every call names its time.",
+  "now": "2026-11-20T12:00:00.000Z",
+  "viewer": "dana",
+  "seed_policy": "seed-policy.yaml",
+  "actors": {
+    "dana": { "id": "person:dana", "level": "person", "memberships": ["person:dana", "team:core"], "source": "user" },
+    "danaAgent": { "id": "person:dana", "level": "person", "memberships": ["person:dana", "team:core"], "source": "model" },
+    "sam": { "id": "person:sam", "level": "person", "memberships": ["person:sam", "team:core"], "source": "user" },
+    "eve": { "id": "person:eve", "level": "person", "memberships": ["person:eve"], "source": "user" }
+  },
+  "steps": [
+    {
+      "op": "write",
+      "as": "dana",
+      "at": "2026-11-20T09:00:00.000Z",
+      "item": { "id": "019a0000-0000-7000-8000-000000000001", "scope": "team:core", "content": "The release freeze starts on Friday.", "valid_from": "2026-11-01T00:00:00.000Z" }
+    },
+    {
+      "op": "write",
+      "as": "sam",
+      "at": "2026-11-20T09:10:00.000Z",
+      "item": { "id": "019a0000-0000-7000-8000-000000000002", "scope": "team:core", "content": "The release freeze starts on Friday.", "valid_from": "2026-11-01T00:00:00.000Z" }
+    },
+    {
+      "op": "write",
+      "as": "dana",
+      "at": "2026-11-20T09:20:00.000Z",
+      "item": { "id": "019a0000-0000-7000-8000-000000000003", "class": "episodic", "scope": "team:core", "content": "Dana paired with Sam on the outage review.", "valid_from": "2026-11-01T00:00:00.000Z" }
+    },
+    {
+      "op": "write",
+      "as": "danaAgent",
+      "at": "2026-11-20T09:30:00.000Z",
+      "item": { "id": "019a0000-0000-7000-8000-000000000004", "scope": "person:dana", "content": "The build cache is flaky on Mondays.", "valid_from": "2026-11-01T00:00:00.000Z" }
+    },
+    { "op": "policy", "as": "dana", "at": "2026-11-20T10:00:00.000Z" },
+    { "op": "lint", "as": "dana", "at": "2026-11-20T10:00:00.000Z", "scope": "team:core" },
+    { "op": "lint", "as": "dana", "at": "2026-11-20T10:01:00.000Z", "scope": "person:dana" }
+  ]
+}

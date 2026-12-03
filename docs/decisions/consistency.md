@@ -18,9 +18,9 @@ What needs the lead: a resolution that would change what a decision the lead mad
 
 | | count |
 |---|---|
-| pairs checked | 134 |
-| agree | 56 |
-| refine | 57 (stated 49, plain 8) |
+| pairs checked | 143 (nine added by card E8.7 for ADR 0055, rows N7 to N15) |
+| agree | 61 |
+| refine | 61 (stated 53, plain 8) |
 | contradict | 21 |
 | contradictions resolved by an amendment | 20, by 17 amendments in 12 ADR files |
 | contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
@@ -185,6 +185,15 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | N4 | 0017, 0048 | the NLI score's cache key carries no seed | refine, plain (the scorer draws nothing) | 0048 decision 4 |
 | N5 | 0018, 0026 | the strict form for duplicates and promotion | agree | 0018 card L1 amendment |
 | N6 | 0008, 0054 | H3's live run over all 500 questions, and the 0.05 fallback | **contradict** | 0008 items 47 and 58; 0054 decision 1. Resolved: AM9 |
+| N7 | 0008, 0055 | a lint run leaves a run record (`engram/lint/run`) when asked, off for the registered runs | refine, stated by 0055 | 0055 decision 2 and Supersedes line (card E8.7) |
+| N8 | 0003, 0055 | open findings are a projection, no table or flag | agree | 0055 decision 1 |
+| N9 | 0053, 0055 | the open list and the queue are both projections; a resolve is asked again in its write-queue slot | agree | 0055 decisions 1 and 4; 0053 decisions 1 and 5 |
+| N10 | 0004, 0055 | a resolve records the item's provenance actor and the less trusted kind, not the resolver's own (D4) | refine, stated by 0055 | 0055 decision 4, as a close keeps it (card E2.15) |
+| N11 | 0026, 0055 | a resolve's move is judged at the less trusted kind, so model content meets source isolation | agree | 0055 decision 4; 0026 source isolation |
+| N12 | 0049, 0055 | a content-unchanged transition never raises trust or provenance | agree | 0055 decision 4; 0049 decision 4 |
+| N13 | 0010, 0055 | a resolve's retire is a member's deliberate retire written as a status, not a retire event | refine, stated by 0055 | 0055 Supersedes line and Consequences; 0010 "items are retired by event" |
+| N14 | 0025, 0055 | P4-3: a written `retired` status does not count for the retired-content rule, including a resolve's retire | refine, stated by 0055 | 0055 Consequences; 0025 P4-3 bullet |
+| N15 | 0009, 0055 | a resolve's answer shows its item only where the read filter's item rule admits it | agree | 0055 decision 5; 0009 D5 |
 
 ### D. Distill and drift
 

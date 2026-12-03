@@ -15,6 +15,7 @@ import {
   CaseSuite,
   CONTRACTS,
   Explanation,
+  FindingAction,
   Grant,
   JsonValue,
   LintFinding,
@@ -314,6 +315,61 @@ export const LintResponse = z.strictObject({
   decision: z.enum(["allow", "deny"]),
   findings: z.array(LintFinding),
   events: z.array(MemoryEvent),
+  run: MemoryEvent.optional().meta({
+    description:
+      "The run record appended before the findings (engram/lint/run, card E8.7): the scope and the lints that ran, so a later clean run closes what it no longer finds.",
+  }),
+});
+
+// The findings view (card E8.7, ADR XXXX): the open lint findings an actor
+// may see, a projection over the log, and the three resolve actions, each one
+// governed write of the item's next version.
+export const FindingsRequest = z.strictObject({ actor: Actor });
+
+export const OpenFinding = z
+  .strictObject({
+    id: z.string().meta({ description: "The lint event's id, which is the finding's." }),
+    seq: z.int().nonnegative(),
+    ts: Timestamp,
+    lint_id: z.string(),
+    severity: z.enum(["info", "warn", "error"]).nullable(),
+    message: z.string(),
+    evidence: z.string().meta({
+      description: "The evidence as the lint event's reason records it, entries joined by `; `.",
+    }),
+    item_id: z.string(),
+    scope: z.string().nullable().meta({ description: "The linted scope." }),
+    linter: z.string().meta({ description: "Who ran the lint." }),
+    policy_id: z.string(),
+    item: MemoryItem.nullable().meta({
+      description:
+        "The item as the actor is shown it now; null when the read filter would not return it, and the finding names its id alone.",
+    }),
+  })
+  .meta({
+    description:
+      "One open lint finding (card E8.7): a lint event the actor may see that no later allowed change to its item, and no later finding of the same lint on it, has closed.",
+  });
+
+export const FindingsResponse = z.strictObject({
+  findings: z.array(OpenFinding),
+  policy: z
+    .string()
+    .meta({ description: "The policy the workspace decides with: <id> v<version>." }),
+});
+
+export const ResolveFindingRequest = z.strictObject({
+  actor: Actor,
+  finding_id: z.string().meta({ description: "An open finding's id, as POST /findings lists it." }),
+  action: FindingAction,
+});
+
+export const ResolveFindingResponse = z.strictObject({
+  finding_id: z.string(),
+  action: z.enum(["retire", "edit-scope", "add-provenance"]),
+  item: MemoryItem.nullable(),
+  event: MemoryEvent,
+  retention: z.array(MemoryEvent),
 });
 
 /** Core's simulator shapes (card E8.9), under their own component names. */
@@ -471,6 +527,12 @@ export const COMPONENTS = {
   ExportResponse,
   LintRequest,
   LintResponse,
+  FindingAction,
+  FindingsRequest,
+  OpenFinding,
+  FindingsResponse,
+  ResolveFindingRequest,
+  ResolveFindingResponse,
   Workload,
   SimulateRequest,
   SimReport,

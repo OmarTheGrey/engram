@@ -6,10 +6,19 @@
 // client bound to the app in process. Event ids come from a counter, so the
 // log is the same on every run. The UI's tests and the layer 6 Playwright
 // tests (test/e2e/inspector.e2e.test.ts, test/e2e/twin.e2e.test.ts) share them.
+// The findings view's (card E8.7, fixtures/workspaces/findings/) runs its
+// writes under an earlier policy (`seed_policy`) and its lints under its own.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createFakeAdapter } from "@engram/adapters";
-import { currentItems, migrate, openSqlite, parsePolicy, visibleEvents } from "@engram/core";
+import {
+  currentItems,
+  migrate,
+  openSqlite,
+  type Policy,
+  parsePolicy,
+  visibleEvents,
+} from "@engram/core";
 import { createApp, workspaceOf } from "@engram/server";
 import { type Actor, createEngramClient, type ReadResponse } from "../src/api/index.ts";
 
@@ -35,6 +44,9 @@ export const TWIN_DIR = fileURLToPath(
 export const APPROVALS_DIR = fileURLToPath(
   new URL("../../../fixtures/workspaces/approvals/", import.meta.url),
 );
+export const FINDINGS_DIR = fileURLToPath(
+  new URL("../../../fixtures/workspaces/findings/", import.meta.url),
+);
 export const TWIN_PROFILE = fileURLToPath(
   new URL("../../pi-package/profiles/twin.yaml", import.meta.url),
 );
@@ -45,13 +57,18 @@ type Step =
   | { op: "write"; as: string; at: string; item: Record<string, unknown> }
   | { op: "read"; as: string; at: string; text?: string }
   // Card E8.8: an approval attempted through POST /approvals/approve.
-  | { op: "approve"; as: string; at: string; item_id: string; to: string };
+  | { op: "approve"; as: string; at: string; item_id: string; to: string }
+  // Card E8.7: a lint through POST /lint, and the switch from the seed policy to the workspace's.
+  | { op: "lint"; as: string; at: string; scope: string }
+  | { op: "policy"; as: string; at: string };
 
 export interface Workload {
   now: string;
   viewer: string;
   actors: Record<string, Actor>;
   steps: Step[];
+  /** A policy file beside the workload the steps before a `policy` step run under (card E8.7). */
+  seed_policy?: string;
 }
 
 export const workload = (dir = FIXTURE_DIR, file = "workload.json"): Workload =>
@@ -100,35 +117,38 @@ export const provenanceWorkspace = () =>
 export const approvalsWorkspace = () =>
   fixtureWorkspace(APPROVALS_DIR, `${APPROVALS_DIR}policy.yaml`);
 
+/** The findings view's fixture workspace (card E8.7): seeded under seed-policy.yaml, linted under policy.yaml. */
+export const findingsWorkspace = () => fixtureWorkspace(FINDINGS_DIR, `${FINDINGS_DIR}policy.yaml`);
+
 /** The twin screens' fixture workspace (card E9.4), under the twin profile. */
 export const twinWorkspace = () => fixtureWorkspace(TWIN_DIR, TWIN_PROFILE);
 
 /** The workspace after a fixture's workload, with each read's response by actor name. */
 export async function fixtureWorkspace(dir: string, policyFile: string, file = "workload.json") {
   const w = workload(dir, file);
-  const policy = parsePolicy(readFileSync(policyFile, "utf8"), policyFile);
+  const load = (path: string) => parsePolicy(readFileSync(path, "utf8"), path);
+  const policy = load(policyFile);
   const db = openSqlite(":memory:");
   migrate(db);
+  const adapter = createFakeAdapter();
   let n = 0;
+  const newId = () => `01940000-0000-7000-8000-1${String(++n).padStart(11, "0")}`;
   const viewer = w.actors[w.viewer] as Actor;
-  const workspace = workspaceOf(
-    {
-      db,
-      adapter: createFakeAdapter(),
-      policy,
-      newId: () => `01940000-0000-7000-8000-1${String(++n).padStart(11, "0")}`,
-    },
-    { viewer },
-  );
   // The server's clock, set to each step's time while the workload runs: a
   // request names no time of its own (card RV5, ADR 0027's amendment).
   let clock = w.now;
-  const app = createApp(workspace, { port: PORT, now: () => clock });
-  const client = clientOf(app);
+  /** The workspace over the one log and store under `p`, served in process. */
+  const serve = (p: Policy) => {
+    const workspace = workspaceOf({ db, adapter, policy: p, newId }, { viewer });
+    const app = createApp(workspace, { port: PORT, now: () => clock });
+    return { workspace, app, client: clientOf(app) };
+  };
+  let served = serve(w.seed_policy === undefined ? policy : load(`${dir}${w.seed_policy}`));
   const reads = new Map<string, ReadResponse>();
   const decisions: string[] = [];
   for (const step of w.steps) {
     const actor = w.actors[step.as] as Actor;
+    const { client } = served;
     clock = step.at;
     if (step.op === "write") {
       const { data, error } = await client.POST("/api/v1/items", {
@@ -142,6 +162,14 @@ export async function fixtureWorkspace(dir: string, policyFile: string, file = "
       });
       if (data === undefined) throw new Error(`fixture approval failed: ${JSON.stringify(error)}`);
       decisions.push(`${step.item_id} ${data.event.decision} ${data.event.policy_id}`);
+    } else if (step.op === "lint") {
+      const { data, error } = await client.POST("/api/v1/lint", {
+        body: { actor, scope: step.scope },
+      });
+      if (data === undefined) throw new Error(`fixture lint failed: ${JSON.stringify(error)}`);
+      for (const f of data.findings) decisions.push(`${f.item_id} lint ${f.lint_id}`);
+    } else if (step.op === "policy") {
+      served = serve(policy);
     } else {
       const { data, error } = await client.POST("/api/v1/read", {
         body: { actor, ...(step.text ? { text: step.text } : {}) },
@@ -150,6 +178,8 @@ export async function fixtureWorkspace(dir: string, policyFile: string, file = "
       reads.set(step.as, data);
     }
   }
+  if (served.workspace.policy !== policy) served = serve(policy);
+  const { workspace, app, client } = served;
   clock = w.now;
   /**
    * The timeline core's visibleEvents gives `actor` over the log as it is now,
