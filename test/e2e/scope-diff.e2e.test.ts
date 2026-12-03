@@ -17,6 +17,7 @@ import {
   diffWorkspace,
   type Listening,
   listen,
+  longLogWorkspace,
   UI_DIST,
 } from "../../packages/ui/test/workspace.ts";
 
@@ -85,7 +86,7 @@ describe.skipIf(skip !== undefined)("the inspector's diff screen", () => {
   });
 
   afterAll(async () => {
-    await browser.close();
+    await page?.close();
     await server?.close();
   });
 
@@ -185,5 +186,75 @@ describe.skipIf(skip !== undefined)("the inspector's diff screen", () => {
 
   it("raised no error on the page", () => {
     expect(failures).toEqual([]);
+  });
+});
+
+/**
+ * How the diff scales (card E8.10): on card E8.11's 20,000-event log (200
+ * items written, the rest denied), the route folds the whole log once and
+ * the screen lists every item it added. Times are printed, as the item
+ * page's long log prints its own; the bounds are loose, for a shared machine.
+ */
+const LONG_LOG = 20_000;
+
+describe.skipIf(skip !== undefined)("the diff screen on a long log", () => {
+  const browser = (launched as { browser: Browser }).browser;
+  let fixture: Awaited<ReturnType<typeof longLogWorkspace>>;
+  let server: Listening;
+  let page: Page;
+
+  const timed = async <T>(what: string, work: () => Promise<T>) => {
+    const start = performance.now();
+    const out = await work();
+    const ms = Math.round(performance.now() - start);
+    process.stderr.write(`[e2e] scope diff, long log: ${what} in ${ms} ms
+`);
+    return { out, ms };
+  };
+
+  beforeAll(async () => {
+    if (builtUi() === null)
+      throw new Error(`the inspector is not built in ${UI_DIST}; run make ui (make test-e2e does)`);
+    fixture = await longLogWorkspace(LONG_LOG);
+    server = await listen(fixture.workspace, {
+      port: 0,
+      now: () => fixture.now,
+      auth: { insecureLoopback: true },
+    });
+    page = await browser.newPage();
+  }, 240_000);
+
+  afterAll(async () => {
+    await page?.close();
+    await server?.close();
+  });
+
+  it("folds the whole log once per call: every allowed team write added from before the first event", async () => {
+    const body = JSON.stringify({ actor: fixture.viewer, scope: "team:core", from: { seq: -1 } });
+    const call = () =>
+      fetch(`${server.url}/api/v1/diff`, {
+        method: "POST",
+        body,
+        headers: { "content-type": "application/json" },
+      }).then((r) => r.json() as Promise<{ counts: Record<string, number>; to: { seq: number } }>);
+    await call();
+    const { out, ms } = await timed("POST /diff, 200 items over 20,000 events", call);
+    expect(out.counts).toEqual({ added: 200, removed: 0, changed: 0, unchanged: 0 });
+    expect(out.to.seq).toBe(LONG_LOG - 1);
+    expect(ms).toBeLessThan(15_000);
+  });
+
+  it("lists every added item on the screen", async () => {
+    await page.goto(`${server.url}/#/diff`);
+    await page.getByTestId("scope-diff").waitFor();
+    await page.getByLabel("Scope", { exact: true }).selectOption("team:core");
+    const first = page.getByRole("group", { name: "From" });
+    await first.getByLabel("Kind").selectOption("seq");
+    await first.getByLabel("Seq").fill("-1");
+    const { ms } = await timed("the screen's compare, 200 rows", async () => {
+      await page.getByRole("button", { name: "Compare" }).click();
+      await expect.poll(() => page.getByTestId("scope-diff-entry").count()).toBe(200);
+    });
+    expect(ms).toBeLessThan(30_000);
   });
 });
