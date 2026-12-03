@@ -22,9 +22,11 @@
 //   wrapped each, with the sha256 of each wrapped key as it stood before the
 //   shred (so the verifier can find a copy in the log's bytes without the
 //   receipt holding one);
-// - its targets (the log and the store, with whether Engram seals the store
-//   and whether it keeps a history of its own) and, per target, what it
-//   cannot prove (ADR 0051's "What is not protected", stated per store).
+// - its targets (the log and the store, with whether Engram seals the store,
+//   whether it keeps a history of its own and, since card CDEL, whether
+//   adoption's purge of what an erasure left there is not one step) and, per
+//   target, what it cannot prove (ADR 0051's "What is not protected", stated
+//   per store).
 // Never content, an item id, an actor, a scope or a reason (AGENTS.md rule 12).
 //
 // Verification, in order; the first check that fails ends the walk, as
@@ -134,6 +136,14 @@ export type ReceiptTarget =
        * when the issuer was given none, and then no reread of it is valid.
        */
       identity: string | null;
+      /**
+       * Card CDEL (ADR XXXX): how adoption's purge of a record an erasure
+       * left in this store deletes it, stated only when not in one step:
+       * "best-effort", a conditional delete that compares and then deletes
+       * (Mem0); "none", no conditional delete, so a re-read and then a
+       * delete. Absent: atomic, as on every receipt before card CDEL.
+       */
+      conditional_delete?: "best-effort" | "none";
     };
 
 /** A wrapped data key's digest, read before the shred (wrappedKeyDigests): never the key. */
@@ -534,6 +544,14 @@ export function receiptLimits(
       target: t.name,
       what: "what the store keeps beyond the records it lists and reads (its own files, indexes, embeddings, caches) is not reread",
     });
+    if (t.conditional_delete !== undefined)
+      out.push({
+        target: t.name,
+        what:
+          t.conditional_delete === "best-effort"
+            ? "a record the erasure left in it is deleted by a later adoption only while it holds the bytes that adoption refused, but the store compares and then deletes in two calls: an edit another client makes between them is deleted with no event naming it (ADR XXXX)"
+            : "a record the erasure left in it is deleted by a later adoption, which reads it again and then deletes it, the store having no conditional delete: an edit made between the read and the delete is deleted with no event naming it (ADR XXXX)",
+      });
   }
   out.push(
     {
@@ -562,6 +580,9 @@ export function receiptTargets(
       sealed: sealsStore(adapter),
       native_history: adapter.capabilities.native_history,
       identity: identity === undefined ? null : receiptHash(identity.key, "store", identity.of),
+      ...(adapter.capabilities.atomic_conditional_delete
+        ? {}
+        : { conditional_delete: adapter.deleteIf ? "best-effort" : "none" }),
     },
   ];
 }
