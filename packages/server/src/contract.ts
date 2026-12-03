@@ -243,6 +243,183 @@ export const RefuseRequest = z.strictObject({
   reviewed_version: reviewedVersion,
 });
 
+// The procedure queue (card E9.6 over core's plane/procedures.ts): the
+// procedural items an actor may read as a member, each with what the log
+// records of its admission and drift, a presented replay's check, and its
+// admission through Plane.promote. The replay is the presenter's evidence
+// (ADR 0046): the plane checks its form, its binding to the item and its
+// split, and counts k of n itself, but cannot verify its rewards.
+export const ReplayOutcome = z.strictObject({
+  task: z.string(),
+  seed: z.int(),
+  without: z.number().meta({ description: "The task's own check without the procedure, 0 to 1." }),
+  with: z.number().meta({ description: "The task's own check with the procedure, 0 to 1." }),
+});
+
+export const Replay = z
+  .strictObject({
+    item_id: z.string(),
+    content_hash: z.string().meta({ description: "The strict content hash the replay installed." }),
+    induced_from: z.array(z.string()),
+    threshold: z.number(),
+    outcomes: z.array(ReplayOutcome),
+  })
+  .meta({
+    description:
+      "A replay of one procedural candidate on held-out tasks (card D3, ADR 0046): the outcomes the plane derives the validation record from. Evidence the presenter gives, which the plane cannot verify: it checks its form, its binding to the item and its split, and counts k of n itself.",
+  });
+
+export const RecordInReason = z.strictObject({
+  k: z.int().nullable(),
+  n: z.int().nullable(),
+  baseline: z.int().nullable(),
+  replay_sha256: z.string().nullable(),
+});
+
+export const Presentation = z
+  .strictObject({
+    event_id: z.string(),
+    ts: Timestamp,
+    actor: z.string(),
+    op: z.string(),
+    decision: z.enum(["allow", "deny", "ask"]),
+    policy_id: z.string(),
+    reason: z.string(),
+    kind: z.enum(["admission", "drift"]),
+    record: RecordInReason.nullable().meta({
+      description:
+        "The counts and replay sha256 the event's reason states; the log keeps no replay, so this is all it records of one.",
+    }),
+  })
+  .meta({ description: "One admission or drift event on a procedure, as the actor is shown it." });
+
+export const ScanFinding = z.strictObject({
+  rule: z.string(),
+  class: z.enum(["shell-injection", "destructive", "exfiltration", "prompt-injection"]),
+  severity: z.enum(["critical", "warn"]),
+  field: z.string(),
+  start: z.int(),
+  end: z.int(),
+});
+
+export const DriftSettings = z.strictObject({
+  environment_change: z.boolean(),
+  period: z.number().nullable(),
+  floor: z.number(),
+  min_trials: z.number(),
+});
+
+/** The procedural variant of MemoryItem, its content nullable when withheld. */
+const ProcedureItem = MemoryItem.options[0]
+  .omit({ content: true })
+  .extend({ content: MemoryItem.options[0].shape.content.nullable() });
+
+export const ProcedureEntry = z
+  .strictObject({
+    item: ProcedureItem,
+    disclosed: z.boolean().meta({
+      description:
+        "The procedure's text is given to the actor: a user-sourced member of its scope, who could present its replay. Anyone else gets no content, name, SKILL.md or scan findings.",
+    }),
+    name: z.string().nullable(),
+    description: z.string().nullable(),
+    skill_md: z.string().nullable(),
+    induction: z
+      .strictObject({
+        method: z.string(),
+        sessions: z.array(z.strictObject({ id: z.string(), task: z.string().nullable() })),
+      })
+      .nullable(),
+    presentations: z.array(Presentation),
+    scan: z.strictObject({
+      mode: z.enum(["off", "report", "hold"]),
+      findings: z.array(ScanFinding).nullable(),
+      holds: z.boolean().nullable(),
+    }),
+    drift: z.strictObject({ settings: DriftSettings.nullable(), last: Presentation.nullable() }),
+    request: QueuedRequest.nullable(),
+    review: z.boolean().meta({
+      description:
+        "The actor does not own the item, so its presentation is a review (ADR 0026) that the approval route for its scope decides (ADR 0053).",
+    }),
+  })
+  .meta({ description: "One procedural item of the procedure queue (card E9.6)." });
+
+export const ProceduresRequest = z.strictObject({ actor: Actor });
+
+const ReplayRule = z.strictObject({
+  replay_k: z.int(),
+  replay_n: z.int(),
+  threshold: z.number(),
+});
+
+export const ProceduresResponse = z.strictObject({
+  procedures: z.array(ProcedureEntry),
+  rule: ReplayRule,
+  policy: z
+    .string()
+    .meta({ description: "The policy the queue is judged under: <id> v<version>." }),
+});
+
+export const CheckProcedureRequest = z.strictObject({
+  actor: Actor,
+  item_id: z.string(),
+  replay: Replay,
+  review: z.boolean().optional(),
+  release: z.string().optional(),
+});
+
+export const TaskScore = z.strictObject({
+  task: z.string(),
+  runs: z.int(),
+  without: z.number(),
+  with: z.number(),
+  passed: z.boolean(),
+  baseline_passed: z.boolean(),
+});
+
+export const ProcedureCheck = z
+  .strictObject({
+    item_id: z.string(),
+    replay_sha256: z.string(),
+    judged_by: z.array(z.string()).meta({
+      description: "The visible events whose reasons name this replay's sha256.",
+    }),
+    rule: ReplayRule,
+    record: z
+      .strictObject({
+        k: z.int(),
+        n: z.int(),
+        threshold: z.number(),
+        baseline: z.int(),
+        replay_sha256: z.string(),
+      })
+      .nullable(),
+    tasks: z.array(TaskScore),
+    outcomes: z.array(ReplayOutcome),
+    decision: CheckResponse,
+  })
+  .meta({
+    description:
+      "What a presented replay says of one item now (card E9.6): the counts the plane derives from it and the promotion gate's decision for the actor; nothing stored, no event.",
+  });
+
+export const AdmitProcedureRequest = z.strictObject({
+  actor: Actor,
+  item_id: z.string(),
+  to: z.string().meta({ description: "The item's own scope: an admission in place." }),
+  replay: Replay,
+  review: z.boolean().optional().meta({
+    description:
+      "Present as a reviewer (ADR 0026): the queue's `review`, true when the actor does not own the item.",
+  }),
+  reviewed_version: reviewedVersion,
+  release: z.string().optional().meta({
+    description:
+      "A reason releasing the safety scan's hold (card D5, procedures.safety_scan: hold); the event records it.",
+  }),
+});
+
 export const GrantRequest = z.strictObject({
   actor: Actor,
   item_id: z.string(),
@@ -418,6 +595,7 @@ export const ErrorResponse = z.strictObject({
       "forbidden_origin",
       "unauthorized",
       "forbidden_actor",
+      "unverified_actor",
       "not_implemented",
       "no_store",
       "internal",
@@ -454,6 +632,19 @@ export const COMPONENTS = {
   ApprovalsResponse,
   ApproveRequest,
   RefuseRequest,
+  ReplayOutcome,
+  Replay,
+  RecordInReason,
+  Presentation,
+  ScanFinding,
+  DriftSettings,
+  ProcedureEntry,
+  ProceduresRequest,
+  ProceduresResponse,
+  CheckProcedureRequest,
+  TaskScore,
+  ProcedureCheck,
+  AdmitProcedureRequest,
   GrantRequest,
   GrantResponse,
   RetainRequest,

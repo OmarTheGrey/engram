@@ -33,6 +33,7 @@
 // per-task outcomes come only from a replay a caller presents to
 // checkProcedure, which the plane cannot verify; it checks the replay's form,
 // its binding to the item and its split, and counts k of n itself.
+import type { z } from "zod";
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import { type DriftSettings, driftSettings } from "../distill/drift.ts";
 import { parseDistillRef } from "../distill/induce.ts";
@@ -53,7 +54,7 @@ import { type ScanFinding, scanProcedure } from "../lint/procedural.ts";
 import type { PlaneDeps, PromoteOptions } from "../plane.ts";
 import { readableScope } from "../policy/evaluate.ts";
 import { PROMOTE_MEMBERSHIP_ID, type RecordInReason, recordInReason } from "../policy/promotion.ts";
-import { Id, type MemoryEvent, type MemoryItem } from "../schema.ts";
+import { Id, type MemoryEvent, type MemoryItem, type ProceduralContent } from "../schema.ts";
 import { disclosedItem, type EventView, visibleEvents } from "../visible.ts";
 import { approvals, type QueuedRequest } from "./approvals.ts";
 import { promotionDecision } from "./promote.ts";
@@ -76,13 +77,18 @@ export interface Presentation {
   record: RecordInReason | null;
 }
 
+/** A procedural item whose content (its procedure) may be withheld. */
+export type ProcedureItem = Omit<Extract<MemoryItem, { class: "procedural" }>, "content"> & {
+  content: z.infer<typeof ProceduralContent> | null;
+};
+
 /** One procedural item in the queue, as one actor may see it. */
 export interface ProcedureEntry {
   /**
    * The item as visibleEvents and disclosedItem give it (grants and lineage
    * narrowed), with its content only when `disclosed`; otherwise null.
    */
-  item: Omit<MemoryItem, "content"> & { content: MemoryItem["content"] | null };
+  item: ProcedureItem;
   /** Its procedure text is given to this actor: a user-sourced member of its scope. */
   disclosed: boolean;
   /** Its skill name and description (SKILL.md's frontmatter), when disclosed and well formed. */
@@ -184,7 +190,10 @@ export async function procedureQueue(
       .map(presentation);
     const findings = disclosed && mode !== "off" ? scanProcedure(item.content) : null;
     return {
-      item: { ...shownItem, content: disclosed ? item.content : null },
+      item: {
+        ...(shownItem as Extract<MemoryItem, { class: "procedural" }>),
+        content: disclosed ? (item.content as z.infer<typeof ProceduralContent>) : null,
+      },
       disclosed,
       ...(disclosed ? skillOf(item) : { name: null, description: null, skill_md: null }),
       induction:

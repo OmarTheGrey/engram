@@ -896,6 +896,45 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(C.ApprovalsResponse.parse(after.data).requests[0]?.state).toBe("expired");
   });
 
+  it("procedures, checkProcedure and admitProcedure (card E9.6): an empty queue, and an unknown id refused as the gate refuses it", async () => {
+    const { client } = testWorkspace();
+    const user = { ...dana, source: "user" as const };
+    const queue = await client.POST("/api/v1/procedures", { body: { actor: user } });
+    hit.add("procedures");
+    expect(C.ProceduresResponse.parse(queue.data)).toEqual({
+      procedures: [],
+      rule: { replay_k: 4, replay_n: 5, threshold: 2 / 3 },
+      policy: "preset.medium v1",
+    });
+    const replay = {
+      item_id: id(999),
+      content_hash: `sha256:${"0".repeat(64)}`,
+      induced_from: [],
+      threshold: 2 / 3,
+      outcomes: ["t1", "t2", "t3", "t4", "t5"].flatMap((task) =>
+        [1, 2, 3].map((seed) => ({ task, seed, without: 0, with: 1 })),
+      ),
+    };
+    const check = await client.POST("/api/v1/procedures/check", {
+      body: { actor: user, item_id: id(999), replay },
+    });
+    hit.add("checkProcedure");
+    expect(C.ProcedureCheck.parse(check.data)).toMatchObject({
+      record: { k: 5, n: 5 },
+      decision: { decision: "deny", policy_id: "engram/promote/membership" },
+    });
+    const admit = await client.POST("/api/v1/procedures/admit", {
+      body: { actor: user, item_id: id(999), to: "person:dana", replay },
+    });
+    hit.add("admitProcedure");
+    expect(admit.response.status).toBe(200);
+    expect(C.GateResponse.parse(admit.data).event).toMatchObject({
+      op: "promote",
+      decision: "deny",
+      policy_id: "engram/promote/membership",
+    });
+  });
+
   it("every route of the table was hit above", () => {
     expect([...hit].sort()).toEqual(ROUTES.map((r) => r.id).sort());
   });

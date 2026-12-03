@@ -16,12 +16,15 @@ import {
   accessTime,
   BUNDLE_FORMAT,
   BUNDLE_VERSION,
+  checkProcedure,
   currentItems,
   eventById,
   itemById,
   type MemoryItem,
   planSupersession,
   policyDiff,
+  procedureQueue,
+  REPLAY_THRESHOLD,
   readerCounts,
   runCaseSuite,
   servedImport,
@@ -51,6 +54,28 @@ export interface RouteContext<Req> {
    * GET /viewer reads it (card E8.8): the inspector acts as its key's actor.
    */
   credentialActor?: Actor;
+  /**
+   * The request's actor is self-asserted: a served app under
+   * --insecure-loopback (ADR 0042's waiver). False on a server with
+   * credentials, where the actor is the credential's, and in process, where
+   * the caller is the operator's own process. A route that carries a replay
+   * refuses a self-asserted actor (ADR 0046, decision 7, as card E9.6 amends it).
+   */
+  selfAsserted?: boolean;
+}
+
+/**
+ * A replay presented by an actor nobody verified (ADR 0046, decision 7): the
+ * plane trusts a replay's presenter to be user-sourced, which a self-asserted
+ * actor only claims. app.ts answers it 403 `unverified_actor`.
+ */
+export class UnverifiedActorError extends Error {
+  constructor(what: string) {
+    super(
+      `${what} carries a replay, which the plane admits only from a verified user-sourced actor (ADR 0046, decision 7): this server takes actors as they assert themselves (--insecure-loopback); serve with --keys or --issuer, or present it in process`,
+    );
+    this.name = "UnverifiedActorError";
+  }
 }
 
 export interface Route<Req = unknown> {
@@ -280,6 +305,58 @@ export const ROUTES: readonly Route[] = [
         ...(body.to === undefined ? {} : { target: body.to }),
         ...(body.reviewed_version === undefined ? {} : { reviewedVersion: body.reviewed_version }),
       }),
+  }),
+  route<z.infer<typeof C.ProceduresRequest>>({
+    id: "procedures",
+    method: "post",
+    path: "/procedures",
+    summary:
+      "The procedure queue at the server's clock as the actor may see it (card E9.6, core's procedureQueue): every procedural item in a scope the read matrix lets the actor read as a member, in the order it was first written, with its admission and drift events (each with the counts and replay sha256 its reason records), its induction, the safety scan's verdict, the drift settings and its latest approval request. The procedure's text goes to a user-sourced member only. Decides nothing; appends no event.",
+    request: C.ProceduresRequest,
+    response: C.ProceduresResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) => {
+      const { replay_k, replay_n } = workspace.policy.promotion.procedural;
+      return {
+        procedures: await procedureQueue(workspace.deps, body.actor, now()),
+        rule: { replay_k, replay_n, threshold: REPLAY_THRESHOLD },
+        policy: policyLabel(workspace),
+      };
+    },
+  }),
+  route<z.infer<typeof C.CheckProcedureRequest>>({
+    id: "checkProcedure",
+    method: "post",
+    path: "/procedures/check",
+    summary:
+      "What a presented replay says of one procedural item now (card E9.6, core's checkProcedure): the validation record the plane counts from its outcomes, each held-out task's means, the visible events that judged the same replay, and the promotion gate's decision for the actor, with nothing stored and no event. A malformed replay is 400; an item the actor cannot access answers as an unknown id.",
+    request: C.CheckProcedureRequest,
+    response: C.ProcedureCheck,
+    errors: [400],
+    handler: async ({ workspace, body, now }) =>
+      checkProcedure(workspace.deps, body.actor, body.item_id, body.replay, now(), {
+        ...(body.review === undefined ? {} : { review: body.review }),
+        ...(body.release === undefined ? {} : { release: body.release }),
+      }),
+  }),
+  route<z.infer<typeof C.AdmitProcedureRequest>>({
+    id: "admitProcedure",
+    method: "post",
+    path: "/procedures/admit",
+    summary:
+      "Admit a procedural candidate (card E9.6): Plane.promote into its scope with the presented replay, as a reviewer when `review` is set, pinned to the version reviewed when given; 200 with the decision. The promotion gate decides (ADR 0046): it checks the replay's form, binding and split and counts k of n itself, but cannot verify its rewards. Refused with 403 unverified_actor under --insecure-loopback, where the actor is self-asserted (ADR 0046, decision 7).",
+    request: C.AdmitProcedureRequest,
+    response: C.GateResponse,
+    errors: [400, 403, 503],
+    handler: ({ workspace, body, now, selfAsserted }) => {
+      if (selfAsserted === true) throw new UnverifiedActorError("POST /procedures/admit");
+      return workspace.plane.promote(body.actor, body.item_id, body.to, now(), {
+        replay: body.replay,
+        review: body.review === true,
+        ...(body.reviewed_version === undefined ? {} : { reviewedVersion: body.reviewed_version }),
+        ...(body.release === undefined ? {} : { release: body.release }),
+      });
+    },
   }),
   route<z.infer<typeof C.GrantRequest>>({
     id: "changeGrants",

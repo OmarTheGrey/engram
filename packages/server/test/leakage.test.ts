@@ -160,6 +160,20 @@ const ownItem = (actor: Ctx["actor"], scope: string, id: string) => ({
   schema_version: 1,
 });
 const SCOPES = ["person:dana", "team:x", "person:fred"];
+/**
+ * A well-formed replay (card E9.6) for the procedure routes' probes, under
+ * one fixed item id whatever id a probe asks about, so its sha256 is the same
+ * in every answer and a denied id and a never-held one can answer alike.
+ */
+const PROBE_REPLAY = {
+  item_id: seededId("probe:replay"),
+  content_hash: `sha256:${"0".repeat(64)}`,
+  induced_from: [],
+  threshold: 2 / 3,
+  outcomes: ["t1", "t2", "t3", "t4", "t5"].flatMap((task) =>
+    [1, 2, 3].map((seed) => ({ task, seed, without: 0, with: 1 })),
+  ),
+};
 const ids = CANARIES.map((c) => c.id);
 const byId = (make: (id: string) => Request_) => [...ids, MISSING_ID].map(make);
 
@@ -204,6 +218,15 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     })),
   refuse: ({ actor }) =>
     byId((id) => ({ body: { actor, item_id: id, reason: "a probe's refusal" }, asks: [id] })),
+  // Card E9.6: the procedure queue, a replay's check and an admission on every id.
+  procedures: ({ actor }) => [{ body: { actor } }],
+  checkProcedure: ({ actor }) =>
+    byId((id) => ({ body: { actor, item_id: id, replay: PROBE_REPLAY }, asks: [id] })),
+  admitProcedure: ({ actor }) =>
+    byId((id) => ({
+      body: { actor, item_id: id, to: "team:x", replay: PROBE_REPLAY },
+      asks: [id],
+    })),
   changeGrants: ({ actor }) =>
     byId((id) => ({ body: { actor, item_id: id, add: [grantTo(actor.id)] }, asks: [id] })),
   whoCanReadItem: ({ actor }) => byId((id) => ({ body: { actor, item_id: id }, asks: [id] })),
@@ -558,6 +581,12 @@ describe("E8.16: no route of the HTTP API leaks a canary", () => {
       ],
       ["refuse", (actor, id) => ({ body: { actor, item_id: id, reason: "a probe's refusal" } })],
       ["changeGrants", (actor, id) => ({ body: { actor, item_id: id, add: [grantTo(actor.id)] } })],
+      // Card E9.6: a replay's check and an admission under a hidden id.
+      ["checkProcedure", (actor, id) => ({ body: { actor, item_id: id, replay: PROBE_REPLAY } })],
+      [
+        "admitProcedure",
+        (actor, id) => ({ body: { actor, item_id: id, to: "team:x", replay: PROBE_REPLAY } }),
+      ],
       ["supersede", (actor, id) => ({ body: { actor, item_id: id, accept: [] } })],
       [
         "write",
