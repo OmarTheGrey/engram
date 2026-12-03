@@ -175,6 +175,13 @@ Plane
 visibleEvents(actor, events, view) -> MemoryEvent[]   pure, in core: events in the actor's member scopes and events it
                                                 made; an event naming no scope (a read, a bypass) only its maker sees;
                                                 an event's item only if the read filter would return it now
+scopeDiff(db, policy, actor, {scope, from?, to?}, now) -> ScopeDiff   a function of the log, in core (card E8.10): the items of one scope
+                                                a member could read at two points (each an event seq or a time; by default a day
+                                                before now and now), from one pass over the log (snapshotsAt, the projection rule
+                                                itemsAt folds), each side through the read filter at that point's time with today's
+                                                actor and policy; added, removed and changed with their causes and changed fields;
+                                                a version shown only as the timeline would show it now (itemVisibleTo, disclosedItem);
+                                                anyone who may not read the scope as a member gets one refusal; appends no event
 
 Surfaces
   pi extension   tools memory_write, memory_read, memory_explain, memory_simulate; commands /engram explain | lint | simulate | policy
@@ -184,7 +191,7 @@ Surfaces
                  engram hook claude-code, a PreToolUse hook that blocks bypasses
   HTTP           packages/server, a Hono app over one route table (ADR 0027): /api/v1/items, /items/check, /read,
                  /read/{itemId}, /scopes, /explain/{readId}, /promote, /grants, /supersede (card L6), /retain, /events (visibleEvents),
-                 /policy, /lint, /simulate, /distill (501 naming `backlog`: no card implements it yet), /bypass, /viewer, /health;
+                 /policy, /lint, /simulate, /diff (card E8.10), /distill (501 naming `backlog`: no card implements it yet), /bypass, /viewer, /health;
                  a decision is 200 with its event;
                  a bearer API key or token, or --insecure-loopback (ADR 0042); RFC 9728 metadata at
                  /.well-known/oauth-protected-resource; each served event attested (event_attestations);
@@ -197,7 +204,8 @@ Surfaces
   UI             inspector at / of engram serve, as one viewer: lanes by scope (a Plane.read), timeline (visibleEvents), explain with the read's counts (v0, E8.5 and E8.6);
                  the twin screens (E9.4): lanes grouped into the viewer's person scope, its role scopes, team and org, and
                  what it reached through a grant, each item's grants, and a grants editor over /grants in member scopes;
-                 later diff, findings, review queue, live session via pi RPC
+                 the scope diff at #/diff (E8.10): one member scope at two points, its added, removed and changed items, content through the item page's text diff;
+                 later findings, review queue, live session via pi RPC
 ```
 
 ## Repository layout
