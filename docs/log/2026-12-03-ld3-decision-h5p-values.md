@@ -18,7 +18,7 @@ supersedes: none
 
 **What.** Card H5P's twenty-two values are decided by the orchestrating session under the lead's instruction "Take any decisions necessary to close open items to the best of your judgement and leave nothing to me" (decision 1).
 
-**Why.** Each value was the lead's; no pilot data exist, so item 9 holds.
+**Why.** Each value was the lead's; item 9 holds.
 
 **Result.** Each value was checked against ADR 0054, the pilot design, tau2-bench at `fc0055dc` (splits, hashes, `max_steps`, temperatures) and the literature review. Verdicts, with reasons in `docs/tasks/H5P.md`:
 
@@ -47,6 +47,6 @@ supersedes: none
 |21|accepted|
 |22|accepted|
 
-Row 13 changed: the power simulation is the confirmatory design's, no precondition of H5's pilot. Row 4's task-id order is the split file's numeric order. Row 6 keeps 30 unread pilot sessions (finding entry).
+Row 13 changed: the power simulation is the confirmatory design's, no precondition of H5's pilot. Row 4's task-id order is the split file's numeric order. Row 6 keeps 30 unread pilot sessions (finding).
 
-**Consequence.** H5's pilot waits on the harness card alone; H5's registered fields stay unchanged.
+**Consequence.** H5's pilot waits on its harness card, tau2's label audit and PC8's runs ending; H5's fields stay.

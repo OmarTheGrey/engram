@@ -12,7 +12,7 @@ evidence:
   - research/results/MANIFEST.md
   - docs/compliance/README.md
   - "uv run python research/scripts/crosswalk.py --config research/configs/crosswalk.json --out research/results/h1-crosswalk.json --table docs/compliance/README.md"
-supersedes: none
+supersedes: docs/log/2026-11-28-e9-16-measurement-crosswalk-review.md
 ---
 
 **What.** MANIFEST row `research/results/h1-crosswalk.json` rerun alone after claim C50's gap was restated, decision 6 of card LD3 (the orchestrating session, under the lead's instruction of 2026-12-03).

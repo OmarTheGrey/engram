@@ -27,7 +27,7 @@ Since ADR 0054 the thesis runs five pilots, one per hypothesis, and no row here 
 - **H2. The governance tax has a knee.** H2's pilot (card PC7), after H4's: `research/configs/pilot-h2.json` live on M1, C2 at medium and C5 at medium and strict on a seeded LongMemEval subsample, judged by `openai/gpt-6.1-terra`; C1 is not built on LongMemEval. The full-size sweep its Stopping rule fixes is the confirmatory design and is not run. No utility or violation number exists yet.
 - **H3. Lints recover part of the governance loss.** H3's pilot (card PC8), after H2's: the model lints on a seeded subsample of card L2's fault set on M1, with and without quote grounding, beside card L3's variance pilot; card L10 has merged (#193), and the pilot waits on a live lint run counting against the spend cap (card PC8). The utility recovery (C6 minus C5) is not run at pilot size, and the full-size runs are the confirmatory design. No recovery number exists yet.
 - **H4. The plane is store-, model- and harness-agnostic.** H4's pilot (card PC6), after H1's: C5 on GateMem items drawn within H1's, on Muse Spark and two free models, M1's column read from H1's pilot; intervals per model and no equivalence test, which needs the registered size. Card X23's request-identity check (merged, #197) gives the store half, model-free; the harness claim is stated as untested.
-- **H5. Governed procedural memory is net positive.** H5's pilot (card PC9), last: tau2-bench airline under C1, C2 and C5 on M1, its replay at seeds 1 to 3, conditional on the H5 harness card, which is not written yet; card H5P's draft was approved on 2026-12-03 by card LD3, the orchestrating session under the lead's instruction of that day. No `research/results/h5-*` file exists.
+- **H5. Governed procedural memory is net positive.** H5's pilot (card PC9), last: tau2-bench airline under C1, C2 and C5 on M1, its replay at seeds 1 to 3, conditional on the H5 harness card, which is not written yet, and run after tau2-bench's label audit and the end of PC8's live runs; card H5P's draft was approved on 2026-12-03 by card LD3, the orchestrating session under the lead's instruction of that day. No `research/results/h5-*` file exists.
 
 ## Pilots
 
@@ -471,7 +471,7 @@ Recorded by [`docs/log/2026-11-21-x14-measurement-redteam.md`](../log/2026-11-21
 | test files cited | 37 | `summary.test_files` |
 | obligations | 34 | `summary.obligations` |
 
-Recorded by [`docs/log/2026-11-28-e9-16-measurement-crosswalk-review.md`](../log/2026-11-28-e9-16-measurement-crosswalk-review.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-03-ld3-measurement-crosswalk-c50.md`](../log/2026-12-03-ld3-measurement-crosswalk-c50.md).
+Recorded by [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-03-ld3-measurement-crosswalk-c50.md`](../log/2026-12-03-ld3-measurement-crosswalk-c50.md).
 
 ### `research/results/h2-cost-table.json`
 
