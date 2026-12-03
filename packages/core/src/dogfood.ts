@@ -182,6 +182,8 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/drift/validation-source",
   // Card E9.13: a write into a person scope whose data key was shredded.
   "engram/erasure/shredded",
+  // Card E8.7: a resolve refused in its slot, and a lint run's record.
+  "engram/finding/stale",
   "engram/grant/change",
   "engram/grant/conflict",
   "engram/grant/expired",
@@ -193,6 +195,7 @@ export const ENGRAM_RULES: readonly string[] = [
   // Card OKP: the operator key rotated (crypto/rotate.ts).
   "engram/keys/rotate-operator",
   "engram/lint/membership",
+  "engram/lint/run",
   "engram/offboard/begin",
   "engram/offboard/conflict",
   "engram/offboard/erase",
