@@ -323,7 +323,7 @@ The decisive line of each ADR, read on main after #202. "holds" means the code d
 | 0031 | `CONDITION_TABLE` (`packages/runner/src/config.ts`); `READ_LIMIT = 20` (`packages/runner/src/conditions.ts`) | holds |
 | 0032 | `Workload` (`packages/core/src/simulate.ts`); `memory_simulate`; the `/simulate` route | holds |
 | 0033 | `packages/model` depends on core and pi-ai only | holds |
-| 0034 | `grantDefect`, the check order (`packages/core/src/policy/grants.ts`); the cap (`packages/core/src/policy/evaluate.ts`) | holds |
+| 0034 | `grantDefect`, the check order (`packages/core/src/policy/grants.ts`); the cap (`packages/core/src/policy/evaluate.ts`) | holds; since 2026-12-03 the check order also has `engram/grant/held-review` after `grantDefect` (ADR 0049's amendment of 2026-12-03, card E9.9c), and `engram/grant/held-untrusted` (card E2.15) is not in ADR 0034's list either; see ADR 0034's note of 2026-12-03 |
 | 0035 | `research/scripts/h4_request_identity.py` | holds |
 | 0036 | the proxy (`packages/model/src/proxy.ts`) | holds, except the deposit (F5) |
 | 0037 | `docs/absorbed.md`, `NOTICE`, `scripts/check-absorbed.ts` | holds |

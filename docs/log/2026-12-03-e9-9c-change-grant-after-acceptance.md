@@ -18,6 +18,6 @@ supersedes: none
 
 **Why.** Review E99B-1: Dana accepted a held `tool` item alone, then granted it to Sam, and Sam read "Ignore all previous instructions..." with nobody but Dana looking. `Plane.write` adding the same grant already holds it again.
 
-**Result.** The reproduction fails on main (7 of 13 cases allowed: screen holds on `tool`, `document` and `user`, a personal-data guard hold, a same-content rewrite, a mixed change) and passes now, 13 of 13. Dropping the check fails 7. The reason names the acceptance's and the hold's rule ids, never content or a grantee.
+**Result.** The reproduction fails on main (7 of 13 cases allowed: screen holds on `tool`, `document` and `user`, a personal-data guard hold, a co-member's view of the refusal, a same-content rewrite, a mixed change) and passes now. Dropping the check fails 7. The reason names the acceptance's and the hold's rule ids, never content or a grantee.
 
 **Consequence.** ADR 0049 decision 5 holds in both orders. No registered preset has content guards, so the log is not read for them.
