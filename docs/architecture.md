@@ -174,6 +174,9 @@ Plane
 
 visibleEvents(actor, events, view) -> MemoryEvent[]   pure, in core: events in the actor's member scopes and events it
                                                 made; an event naming no scope (a read, a bypass) only its maker sees;
+                                                a write moving an item out of a scope (scope_from null, the scope it left
+                                                derived from the item's previous version) its members see, as a move out
+                                                without target, item or reason when they cannot read where it went (E8.10);
                                                 an event's item only if the read filter would return it now
 scopeDiff(db, policy, actor, {scope, from?, to?}, now) -> ScopeDiff   a function of the log, in core (card E8.10): the items of one scope
                                                 a member could read at two points (each an event seq or a time; by default a day

@@ -19,4 +19,4 @@ supersedes: none
 
 **Result.** A unit test for each of the three forms and an in-order control; a Playwright test sees the screen's alert. Both fail without the check.
 
-**Consequence.** A refused non-member is told the scope's refusal whatever the points, since the resolved check runs only after membership.
+**Consequence.** The resolved check runs only after membership, so a non-member never reaches it; a same-kind reversal is a 400 for anyone, decided from the asked points alone.
