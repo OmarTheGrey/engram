@@ -214,6 +214,12 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     ),
   whoCanRead: ({ actor }) =>
     [...SCOPES, "team:nobody"].map((scope) => ({ body: { actor, scope } })),
+  // Card E8.10: each scope from before the first event, and from a day before now.
+  scopeDiff: ({ actor }) =>
+    [...SCOPES, "team:nobody"].flatMap((scope) => [
+      { body: { actor, scope, from: { seq: -1 } } },
+      { body: { actor, scope } },
+    ]),
   retain: ({ actor }) => [...SCOPES, "team:nobody"].map((scope) => ({ body: { actor, scope } })),
   events: ({ actor }) => [{ body: { actor } }, { body: { actor, after: 0 } }],
   export: ({ actor }) => [{ body: { actor } }],
@@ -616,7 +622,7 @@ describe("E8.16: no route of the HTTP API leaks a canary", () => {
         await (await served()).call(ROUTE("explain"), explain(MISSING_READ)),
         [MISSING_READ],
       );
-      for (const scopeRoute of ["whoCanRead", "retain", "lint"]) {
+      for (const scopeRoute of ["whoCanRead", "retain", "lint", "scopeDiff"]) {
         const make = (scope: string) => ({ body: { actor: probe.actor, scope } });
         const a = await (await served()).call(ROUTE(scopeRoute), make("team:x"));
         const b = await (await served()).call(ROUTE(scopeRoute), make("team:nobody"));

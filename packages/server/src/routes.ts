@@ -24,6 +24,7 @@ import {
   policyDiff,
   readerCounts,
   runCaseSuite,
+  scopeDiff,
   servedImport,
   syncBeforeRead,
   visibleEvents,
@@ -353,6 +354,28 @@ export const ROUTES: readonly Route[] = [
       };
       return { events: visibleEvents(body.actor, events, view) };
     },
+  }),
+  route<z.infer<typeof C.DiffRequest>>({
+    id: "scopeDiff",
+    method: "post",
+    path: "/diff",
+    summary:
+      "The diff of one scope between two points of the log, each an event seq or a time (card E8.10, core's scopeDiff): the items the actor could read at one point and not the other, and how those it could read at both changed, each version shown only as the timeline would show it now. Omitted, `from` is a day before the server's clock and `to` is the clock. Answered only for an actor who may read the scope as a member; anyone else gets one refusal whatever the scope holds. A point after the clock or past the last event is 400. Appends no event.",
+    request: C.DiffRequest,
+    response: C.ScopeDiff,
+    errors: [400],
+    handler: async ({ workspace, body, now }) =>
+      scopeDiff(
+        workspace.deps.db,
+        workspace.policy,
+        body.actor,
+        {
+          scope: body.scope,
+          ...(body.from === undefined ? {} : { from: body.from }),
+          ...(body.to === undefined ? {} : { to: body.to }),
+        },
+        now(),
+      ),
   }),
   route<z.infer<typeof C.ExportRequest>>({
     id: "export",

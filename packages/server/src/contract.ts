@@ -14,6 +14,10 @@ import {
   CaseResult,
   CaseSuite,
   CONTRACTS,
+  DiffCounts,
+  DiffEntry,
+  DiffPoint,
+  DiffSide,
   Explanation,
   Grant,
   JsonValue,
@@ -26,6 +30,7 @@ import {
   ReadCounts,
   ReaderEntry,
   SCHEMA_VERSION,
+  ScopeDiff,
   SimReport,
   SupersessionChain,
   SupersessionProposal,
@@ -277,6 +282,19 @@ export const ExplainAbsentRequest = z.strictObject({
 });
 export const WhoCanReadScopeRequest = z.strictObject({ actor: Actor, scope: z.string() });
 
+/** The diff between two snapshots of a scope (card E8.10): core's answer, under its own name. */
+export { DiffCounts, DiffEntry, DiffPoint, DiffSide, ScopeDiff };
+export const DiffRequest = z.strictObject({
+  actor: Actor,
+  scope: z.string().meta({ description: "The scope to diff, one the actor may read as a member." }),
+  from: DiffPoint.optional().meta({
+    description: "The earlier point; a day before the server's clock when omitted.",
+  }),
+  to: DiffPoint.optional().meta({
+    description: "The later point; the server's clock when omitted.",
+  }),
+});
+
 export const EventsRequest = z.strictObject({
   actor: Actor,
   after: z.int().nonnegative().optional().meta({
@@ -463,6 +481,12 @@ export const COMPONENTS = {
   WhoCanReadScopeRequest,
   AbsenceExplanation,
   ExplainAbsentRequest,
+  DiffPoint,
+  DiffSide,
+  DiffEntry,
+  DiffCounts,
+  ScopeDiff,
+  DiffRequest,
   EventsRequest,
   EventsResponse,
   PolicyResponse,

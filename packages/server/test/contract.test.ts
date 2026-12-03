@@ -447,6 +447,24 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(workspace.plane.events().length).toBe(logged);
   });
 
+  it("scopeDiff: a member of the scope is answered with its counts; a non-member is refused (card E8.10)", async () => {
+    const { client } = testWorkspace();
+    await client.POST("/api/v1/items", {
+      body: { actor: { ...dana, source: "user" }, item: itemFor(1) },
+    });
+    const { data, response } = await client.POST("/api/v1/diff", {
+      body: { actor: dana, scope: "person:dana", from: { seq: -1 } },
+    });
+    hit.add("scopeDiff");
+    expect(response.status).toBe(200);
+    const body = C.ScopeDiff.parse(data);
+    expect(body.counts).toEqual({ added: 1, removed: 0, changed: 0, unchanged: 0 });
+    const refused = await client.POST("/api/v1/diff", {
+      body: { actor: eve, scope: "person:dana" },
+    });
+    expect(C.ScopeDiff.parse(refused.data).answered).toBe(false);
+  });
+
   it("whoCanRead: a member of the scope is answered by the read matrix; a non-member is refused", async () => {
     const { client } = testWorkspace();
     const { data, response } = await client.POST("/api/v1/who-can-read/scope", {
