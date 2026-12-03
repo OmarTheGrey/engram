@@ -17,15 +17,15 @@ Steps:
 5. Decision 4: card B9 withdrawn from this thesis; its card, the roadmap row and the pin's note say so; the pin stays.
 6. Decision 5: the deposit statement corrected for Zenodo's metadata licence (CC0, Zenodo's General Policies, https://about.zenodo.org/policies): `THIRD_PARTY_STATEMENT` in `research/scripts/fetch_cassettes.py`, its test, `docs/conventions/deposit.md` and the DEPOSIT row's reading in lead-decisions.
 7. Decision 6: crosswalk claim C50 names cards E9.17 and E9.5; the crosswalk row rerun alone, with its measurement entry, MANIFEST row, results register, results page and claims ledger.
-8. Decision 7: the twin profile's values accepted and E9.5's go given, written into `docs/dogfood.md` and card E9.5; the Knowledge profile's values accepted (their table is card E9.17's, in review).
-9. Decisions 8 and 10: rows only (card E9.17's branch writes decision 8 into ADR 0026 and `docs/dogfood.md`; card E8.10's branch closes decision 10's backlog row).
+8. Decision 7: the twin profile's values accepted and E9.5's go given, written into `docs/dogfood.md` and card E9.5; the Knowledge profile's values accepted (their table is card E9.17's, #223), written into `docs/dogfood.md` too.
+9. Decisions 8 and 10: rows only (card E9.17, merged in #223, wrote decision 8 into ADR 0026 and `docs/dogfood.md`; card E8.10's branch closes decision 10's backlog row).
 10. Decision 9: a backlog row for the twin report's landing checks, with its trigger. Decisions 11 and 12: rows, the pre-tag text naming who tags and whose login deposits.
 11. A `milestone` entry for `make clean-temp`'s run and the deletion of the two `engram-runner-letta-*` folders; the backlog row on those folders closed.
 12. The roadmap's "Where things stand" rewritten as of 2026-12-03, and its "What is left" statuses updated.
 
 Files: docs/tasks/LD3.md (new), docs/tasks/lead-decisions.md, docs/tasks/H5P.md, docs/tasks/PC9.md, docs/tasks/R1.md, docs/tasks/B9.md, docs/tasks/E9.5.md, docs/tasks/backlog.md, docs/research/preregistration.md (the H5P subsection, H5's pilot paragraph, the pre-tag text on who tags, a Versions row), docs/roadmap.md, docs/dogfood.md, docs/conventions/deposit.md, packages/bench/PINS.md (B9's note only), research/scripts/fetch_cassettes.py (the statement constant), research/tests/test_fetch_cassettes.py, research/configs/pilot-design.json (H5's `conditional_on`), research/configs/crosswalk.json (C50's gap), research/configs/results-register.json, research/configs/claims.json, research/results/h1-pilot-design.json, research/results/h1-crosswalk.json, docs/compliance/README.md (the crosswalk's table), research/results/MANIFEST.md, docs/research/results.md, docs/research/claims.md, docs/research/results.html, docs/log/
 
-Depends on: PC1 (merged, #202), DEPOSIT (merged, #209). Decisions 8 and 10 are carried out by cards E9.17 and E8.10, in review.
+Depends on: PC1 (merged, #202), DEPOSIT (merged, #209). Decision 8 was carried out by card E9.17 (#223), decision 10 by card E8.10, in review.
 
 Decision: each of the twelve decisions is the orchestrating session's under the instruction quoted above; how H5P's values are judged and which change; whether H5P's approval moves its text into H5's registered fields.
 

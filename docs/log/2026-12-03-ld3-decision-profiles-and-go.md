@@ -18,6 +18,6 @@ supersedes: none
 
 **Why.** Acceptance of the twin values was precondition 2 of the twin dogfood, and the go its start; the Knowledge values are card E9.17's precondition 2.
 
-**Result.** Every twin value is accepted as its row recommends; the Knowledge values' table is card E9.17's, in review, and is accepted as it lists them. Preconditions 1 and 2 hold; 3, each member's hook check, is the members'. `docs/dogfood.md` now cites item 33 where it called Gate D's native memory path the lead's decision.
+**Result.** Every twin value is accepted as its row recommends; the Knowledge values' table is card E9.17's (#223) and is accepted as it lists them. Preconditions 1 and 2 hold; 3, each member's hook check, is the members'. `docs/dogfood.md` now cites item 33 where it called Gate D's native memory path the lead's decision.
 
 **Consequence.** The two weeks start when the members run the kits, logged as a milestone that day.

@@ -16,6 +16,6 @@ supersedes: none
 
 **Why.** Card E9.17 found that a person-to-team promotion can never be approved: its reviewer must be a member of the person scope, whose one member is its owner.
 
-**Result.** As ADR 0026 intends, the move keeps the id and lands as a candidate, which a teammate who did not write it approves in place. Card E9.17's fix pass writes this into ADR 0026 and `docs/dogfood.md`; this card records the row.
+**Result.** As ADR 0026 intends, the move keeps the id and lands as a candidate, which a teammate who did not write it approves in place. Card E9.17 (#223) wrote this into ADR 0026 and `docs/dogfood.md`; this card records the row.
 
 **Consequence.** Card E9.17's backlog row asks for a clearer ask reason.
