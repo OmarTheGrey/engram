@@ -8,11 +8,16 @@
 // tests (test/e2e/inspector.e2e.test.ts, test/e2e/twin.e2e.test.ts) share them.
 // The findings view's (card E8.7, fixtures/workspaces/findings/) runs its
 // writes under an earlier policy (`seed_policy`) and its lints under its own.
+// The Knowledge screens' (card E9.3, fixtures/workspaces/knowledge/) runs
+// under the Knowledge profile with a scripted contradiction judge
+// (`lint_model`), a ModelCall in the manner of core's test fake, no model.
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createFakeAdapter } from "@engram/adapters";
 import {
   currentItems,
+  type ModelCall,
+  type ModelLintSetup,
   migrate,
   openSqlite,
   type Policy,
@@ -58,6 +63,12 @@ export const PROCEDURES_REVIEW_DIR = fileURLToPath(
 export const FINDINGS_DIR = fileURLToPath(
   new URL("../../../fixtures/workspaces/findings/", import.meta.url),
 );
+export const KNOWLEDGE_DIR = fileURLToPath(
+  new URL("../../../fixtures/workspaces/knowledge/", import.meta.url),
+);
+export const KNOWLEDGE_PROFILE = fileURLToPath(
+  new URL("../../pi-package/profiles/knowledge.yaml", import.meta.url),
+);
 export const TWIN_PROFILE = fileURLToPath(
   new URL("../../pi-package/profiles/twin.yaml", import.meta.url),
 );
@@ -82,6 +93,33 @@ export interface Workload {
   steps: Step[];
   /** A policy file beside the workload the steps before a `policy` step run under (card E8.7). */
   seed_policy?: string;
+  /**
+   * A scripted judge for the model lints (card E9.3): each pair of contents
+   * listed contradicts, every other pair is consistent and every claim
+   * supported. No model is called.
+   */
+  lint_model?: { model: string; seed: number; contradictions: [string, string][] };
+}
+
+/** The scripted judge a workload names: a ModelCall that answers from its table alone. */
+function scriptedJudge(spec: NonNullable<Workload["lint_model"]>): ModelLintSetup {
+  const contradicts = (a: unknown, b: unknown) =>
+    spec.contradictions.some(([x, y]) => (a === x && b === y) || (a === y && b === x));
+  const call: ModelCall = async (request) => {
+    const lint = (request.responseSchema?.name ?? "").replace(/^engram_lint_/, "");
+    const input = JSON.parse(request.messages.at(-1)?.content ?? "{}") as Record<string, unknown>;
+    const verdict =
+      lint === "contradiction"
+        ? contradicts(input.A, input.B)
+          ? "contradiction"
+          : "consistent"
+        : "supported";
+    return {
+      text: JSON.stringify({ verdict, reason: "the fixture's scripted judge" }),
+      usage: { input_tokens: 0, output_tokens: 0, cost_usd: 0 },
+    };
+  };
+  return { call, model: spec.model, seed: spec.seed };
 }
 
 export const workload = (dir = FIXTURE_DIR, file = "workload.json"): Workload =>
@@ -184,6 +222,9 @@ export const replayFile = (path: string) => `${PROCEDURES_DIR}${path}`;
 /** The findings view's fixture workspace (card E8.7): seeded under seed-policy.yaml, linted under policy.yaml. */
 export const findingsWorkspace = () => fixtureWorkspace(FINDINGS_DIR, `${FINDINGS_DIR}policy.yaml`);
 
+/** The Knowledge screens' fixture workspace (card E9.3), under the Knowledge profile. */
+export const knowledgeWorkspace = () => fixtureWorkspace(KNOWLEDGE_DIR, KNOWLEDGE_PROFILE);
+
 /** The twin screens' fixture workspace (card E9.4), under the twin profile. */
 export const twinWorkspace = () => fixtureWorkspace(TWIN_DIR, TWIN_PROFILE);
 
@@ -207,6 +248,7 @@ export async function fixtureWorkspace(
   // request names no time of its own (card RV5, ADR 0027's amendment).
   let clock = w.now;
   /** The workspace over the one log and store under `p`, served in process. */
+  const lintModel = w.lint_model === undefined ? undefined : scriptedJudge(w.lint_model);
   const serve = (p: Policy) => {
     const workspace = workspaceOf(
       {
@@ -214,6 +256,7 @@ export async function fixtureWorkspace(
         adapter,
         policy: p,
         newId,
+        ...(lintModel === undefined ? {} : { lintModel }),
         ...(extra.distillTasks === undefined ? {} : { distillTasks: extra.distillTasks }),
       },
       { viewer },

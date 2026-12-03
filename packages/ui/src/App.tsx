@@ -41,6 +41,10 @@
 // The diff screen (card E8.10): at `#/diff` (ScopeDiff.tsx), one of the
 // viewer's scopes at two points of the log, its added, removed and changed
 // items as core's scopeDiff gives them.
+//
+// The Knowledge screens (card E9.3): at `#/knowledge` (Knowledge.tsx), the
+// sources the viewer's items cite, a source's lineage to the items and the
+// viewer's reads of them, and the open conflicts, each settled through the plane.
 
 import {
   DIFF_HASH,
@@ -57,6 +61,7 @@ import {
   grantLabel,
   grantOutcome,
   itemHref,
+  KNOWLEDGE_HASH,
   keepSelection,
   type Lane,
   type LaneItem,
@@ -86,6 +91,7 @@ import {
 } from "./data.ts";
 import { EventTable } from "./EventTable.tsx";
 import { Findings } from "./Findings.tsx";
+import { Knowledge } from "./Knowledge.tsx";
 import { Procedures } from "./Procedures.tsx";
 import { EventDetail, Pair } from "./parts.tsx";
 import { Queue } from "./Queue.tsx";
@@ -218,6 +224,9 @@ export function App({ client, credential }: { client: EngramClient; credential?:
           </a>{" "}
           <a href={DIFF_HASH} data-testid="nav-diff">
             Scope diff
+          </a>{" "}
+          <a href={KNOWLEDGE_HASH} data-testid="nav-knowledge">
+            Knowledge
           </a>
         </nav>
         {ready && <ViewerPicker viewer={viewer} onChange={chooseViewer} />}
@@ -258,11 +267,15 @@ export function App({ client, credential }: { client: EngramClient; credential?:
       {viewer !== null && hash === DIFF_HASH && (
         <ScopeDiffScreen key={viewer.id} client={client} viewer={viewer} />
       )}
+      {viewer !== null && hash === KNOWLEDGE_HASH && (
+        <Knowledge key={viewer.id} client={client} viewer={viewer} />
+      )}
       {inspection !== null &&
         route.page === "workspace" &&
         hash !== QUEUE_HASH &&
         hash !== DIFF_HASH &&
         hash !== FINDINGS_HASH &&
+        hash !== KNOWLEDGE_HASH &&
         procedures === null && (
           <main>
             <Lanes

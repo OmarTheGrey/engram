@@ -48,7 +48,7 @@ export class ApiError extends Error {
   }
 }
 
-function fail(response: Response, error: unknown): never {
+export function fail(response: Response, error: unknown): never {
   const message =
     typeof error === "object" && error !== null && "error" in error
       ? String((error as { error: { message?: unknown } }).error.message)

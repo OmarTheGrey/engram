@@ -558,6 +558,77 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(C.FindingsResponse.parse(after.data).findings).toEqual([]);
   });
 
+  it("sources, lineage, conflicts and resolveConflict: a source to its item to the read, a conflict superseded (card E9.3)", async () => {
+    const { client, db } = testWorkspace();
+    const user = { ...dana, source: "user" as const };
+    const cite = (n: number) => ({
+      kind: "document" as const,
+      ref: "docs/policy.md",
+      hash: `sha256:${String(n).repeat(64)}`,
+      actor: dana.id,
+    });
+    await client.POST("/api/v1/items", {
+      body: { actor: user, item: itemFor(1, { provenance: cite(1) }) },
+    });
+    await client.POST("/api/v1/items", {
+      body: {
+        actor: user,
+        item: itemFor(2, { provenance: cite(2), valid_from: "2026-10-05T00:00:00.000Z" }),
+      },
+    });
+    const read = await client.POST("/api/v1/read", { body: { actor: dana, text: "fact" } });
+    const readId = C.ReadResponse.parse(read.data).event.id;
+    const sources = await client.POST("/api/v1/knowledge/sources", { body: { actor: dana } });
+    hit.add("sources");
+    expect(C.SourcesResponse.parse(sources.data).sources.map((s) => [s.ref, s.items])).toEqual([
+      ["docs/policy.md", 2],
+    ]);
+    const lineage = await client.POST("/api/v1/knowledge/lineage", {
+      body: { actor: dana, ref: "docs/policy.md" },
+    });
+    hit.add("lineage");
+    const items = C.LineageResponse.parse(lineage.data).items;
+    expect(items.map((i) => [i.item.id, i.reads.map((r) => r.event_id)])).toEqual([
+      [id(501), [readId]],
+      [id(502), [readId]],
+    ]);
+    // A contradiction finding as Plane.lint records one (card L3).
+    const finding = appendEvent(db, {
+      id: id(9001),
+      ts: NOW,
+      op: "lint",
+      item_id: id(502),
+      actor: dana.id,
+      scope_from: null,
+      scope_to: "person:dana",
+      decision: "allow",
+      reason: `contradiction (warn): it contradicts ${id(501)}; evidence: contradicts ${id(501)}; model m, seed 1; reason: r`,
+      policy_id: "preset.medium/lint/contradiction",
+      schema_version: 1,
+    });
+    const conflicts = await client.POST("/api/v1/knowledge/conflicts", { body: { actor: dana } });
+    hit.add("conflicts");
+    const [conflict] = C.ConflictsResponse.parse(conflicts.data).conflicts;
+    expect(conflict).toMatchObject({
+      finding: { id: finding.id },
+      flagged: { item_id: id(502) },
+      other: { item_id: id(501) },
+      supersede: { action: "close" },
+    });
+    const resolved = await client.POST("/api/v1/knowledge/conflicts/resolve", {
+      body: { actor: user, finding_id: finding.id, resolution: { kind: "supersede" } },
+    });
+    hit.add("resolveConflict");
+    expect(C.ResolveConflictResponse.parse(resolved.data).event).toMatchObject({
+      op: "write",
+      decision: "allow",
+      item_id: id(501),
+      ts: NOW,
+    });
+    const after = await client.POST("/api/v1/knowledge/conflicts", { body: { actor: dana } });
+    expect(C.ConflictsResponse.parse(after.data).conflicts).toEqual([]);
+  });
+
   it("export: the actor's bundle, its own scope's items with their events, one read event appended", async () => {
     const { client, workspace } = testWorkspace();
     await client.POST("/api/v1/items", {

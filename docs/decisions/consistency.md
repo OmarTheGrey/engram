@@ -18,9 +18,9 @@ What needs the lead: a resolution that would change what a decision the lead mad
 
 | | count |
 |---|---|
-| pairs checked | 144 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8) |
-| agree | 61 |
-| refine | 62 (stated 54, plain 8) |
+| pairs checked | 148 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19) |
+| agree | 64 |
+| refine | 63 (stated 55, plain 8) |
 | contradict | 21 |
 | contradictions resolved by an amendment | 20, by 17 amendments in 12 ADR files |
 | contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
@@ -195,6 +195,10 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | N13 | 0010, 0055 | a resolve's retire is a member's deliberate retire written as a status, not a retire event | refine, stated by 0055 | 0055 Supersedes line and Consequences; 0010 "items are retired by event" |
 | N14 | 0025, 0055 | P4-3: a written `retired` status does not count for the retired-content rule, including a resolve's retire | refine, stated by 0055 | 0055 Consequences; 0025 P4-3 bullet |
 | N15 | 0009, 0055 | a resolve's answer shows its item only where the read filter's item rule admits it | agree | 0055 decision 5; 0009 D5 |
+| N16 | 0055, 0058 | a pair finding closes on an allowed change to either side, and only a finding on the same pair restates it | refine, stated by 0058 | 0055 amendment of 2026-12-03; 0058 decision 5 (card E9.3) |
+| N17 | 0009, 0058 | the lineage panel lists only the viewer's own reads, and counts no other | agree | 0058 decision 2; 0009 D5; card RD2 |
+| N18 | 0047, 0058 | a source's items, versions and links are shown under the item rule and the by-id rule | agree | 0058 decision 2; 0047 decision 2; visible.ts |
+| N19 | 0005, 0058 | a conflict is settled by the earlier side's close, never by erasing it | agree | 0058 decision 4; 0005 (updates supersede, never overwrite); card L6 |
 
 ### D. Distill and drift
 

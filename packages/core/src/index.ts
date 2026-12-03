@@ -48,6 +48,7 @@ export * from "./model.ts";
 export * from "./no-bypass.ts";
 export { type ExportResult, exportReason, isExportEvent } from "./plane/export.ts";
 export * from "./plane/findings.ts";
+export * from "./plane/knowledge.ts";
 export * from "./plane/procedures.ts";
 export {
   matchesQuery,

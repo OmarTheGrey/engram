@@ -21,17 +21,21 @@ import {
   currentItems,
   eventById,
   itemById,
+  listConflicts,
   listFindings,
+  listSources,
   type MemoryItem,
   planSupersession,
   policyDiff,
   procedureQueue,
   REPLAY_THRESHOLD,
   readerCounts,
+  resolveConflict,
   resolveFinding,
   runCaseSuite,
   scopeDiff,
   servedImport,
+  sourceLineage,
   syncBeforeRead,
   visibleEvents,
   writeClosures,
@@ -571,6 +575,61 @@ export const ROUTES: readonly Route[] = [
     errors: [400, 404, 503],
     handler: ({ workspace, body, now }) =>
       resolveFinding(workspace.deps, body.actor, body.finding_id, body.action, now()),
+  }),
+  // Card E9.3: the Knowledge screens. Core projects a source's lineage and the
+  // open conflicts from the log as the actor may see them
+  // (plane/knowledge.ts); a supersede resolution is the earlier side's close,
+  // which the gate decides.
+  route<z.infer<typeof C.SourcesRequest>>({
+    id: "sources",
+    method: "post",
+    path: "/knowledge/sources",
+    summary:
+      "The sources the actor is shown items of at the server's clock (card E9.3): each provenance ref the items the read filter returns to it cite, with their kinds, hashes and count. Decides nothing; appends no event.",
+    request: C.SourcesRequest,
+    response: C.SourcesResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) => ({
+      sources: listSources(workspace.deps, body.actor, now()),
+    }),
+  }),
+  route<z.infer<typeof C.LineageRequest>>({
+    id: "lineage",
+    method: "post",
+    path: "/knowledge/lineage",
+    summary:
+      "A source's lineage at the server's clock (card E9.3): the items whose provenance cites the ref that the read filter returns to the actor, their versions on events it may see, their supersession links, and its own reads of each, never another actor's. Decides nothing; appends no event.",
+    request: C.LineageRequest,
+    response: C.LineageResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) =>
+      sourceLineage(workspace.deps, body.actor, body.ref, now()),
+  }),
+  route<z.infer<typeof C.ConflictsRequest>>({
+    id: "conflicts",
+    method: "post",
+    path: "/knowledge/conflicts",
+    summary:
+      "The open contradiction findings between two items the actor may see (card E9.3, over card E8.7's projection), each side as the read filter shows it, with card L6's proposal for the flagged item over the other. Decides nothing; appends no event.",
+    request: C.ConflictsRequest,
+    response: C.ConflictsResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) => ({
+      conflicts: listConflicts(workspace.deps, body.actor, now()),
+      policy: policyLabel(workspace),
+    }),
+  }),
+  route<z.infer<typeof C.ResolveConflictRequest>>({
+    id: "resolveConflict",
+    method: "post",
+    path: "/knowledge/conflicts/resolve",
+    summary:
+      "Resolve an open conflict by superseding its earlier side (card E9.3): the earlier item's close, its valid_to set to the flagged item's valid_from (card L6), written through the write gate; 200 with the decision's event. An id that names no open finding the actor may see answers 404, alike for every such id.",
+    request: C.ResolveConflictRequest,
+    response: C.ResolveConflictResponse,
+    errors: [400, 404, 503],
+    handler: ({ workspace, body, now }) =>
+      resolveConflict(workspace.deps, body.actor, body.finding_id, body.resolution, now()),
   }),
   route<z.infer<typeof C.SimulateRequest>>({
     id: "simulate",
