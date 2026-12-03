@@ -536,6 +536,17 @@ def test_a_production_record_carries_the_leads_licence_and_no_scripted_model(
     _refused(record, repo, f"field '{field}'")
 
 
+def test_the_statement_gives_the_files_cc_by_and_zenodos_metadata_cc0() -> None:
+    """Card LD3: Zenodo publishes every record's metadata under CC0 (its General Policies),
+    so the statement licenses the deposited files, not the metadata, and says so."""
+    statement = fc.THIRD_PARTY_STATEMENT
+    assert statement.startswith("CC-BY-4.0 covers this project's own material in the deposited files")
+    assert "metadata on Zenodo (its title, description, creators and keywords) is CC0" in statement
+    assert "https://about.zenodo.org/policies" in statement
+    assert "under its Apache-2.0 licence" in statement
+    assert "stay under their sources' licences and terms" in statement
+
+
 def test_a_sandbox_record_may_carry_any_licence_and_a_scripted_model(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     files = _files()

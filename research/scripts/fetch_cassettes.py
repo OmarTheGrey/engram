@@ -75,13 +75,20 @@ PROXY_BENCHMARKS = {"tau2", "merit"}
 # statement below, with the licence of its run's benchmark as
 # packages/bench/PINS.md records it. The code and configs a record names are
 # repository files under the repository's Apache-2.0 licence (ADR 0020), not
-# part of the deposit, and the statement says so.
+# part of the deposit, and the statement says so. Card LD3 (2026-12-03, the
+# orchestrating session under the lead's instruction of that day): Zenodo
+# publishes every record's metadata under CC0 ("Metadata is licensed under CC0,
+# except for email addresses", https://about.zenodo.org/policies), so the
+# statement says the licence covers the deposited files, and the metadata is CC0.
 LICENCE = "CC-BY-4.0"
 THIRD_PARTY_STATEMENT = (
-    "CC-BY-4.0 covers this project's own material in this deposit: the deposit record "
-    "and its file hashes, and the project's own prompts, tool definitions and context "
-    "fields inside the cassettes. The code and configs the record names are not part of "
-    "the deposit; they are in the project's repository under its Apache-2.0 licence. "
+    "CC-BY-4.0 covers this project's own material in the deposited files: the deposit "
+    "record and its file hashes, and the project's own prompts, tool definitions and "
+    "context fields inside the cassettes. The record's metadata on Zenodo (its title, "
+    "description, creators and keywords) is CC0, as Zenodo publishes every record's "
+    "metadata (Zenodo General Policies, https://about.zenodo.org/policies). The code and "
+    "configs the record names are not part of the deposit; they are in the project's "
+    "repository under its Apache-2.0 licence. "
     "Benchmark items, prompts ported from a benchmark, and model replies inside the "
     "cassettes are third-party content: they stay under their sources' licences and "
     "terms, each benchmark's licence as listed here, and each reply under the terms of "
