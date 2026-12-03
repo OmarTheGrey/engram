@@ -18,9 +18,9 @@ What needs the lead: a resolution that would change what a decision the lead mad
 
 | | count |
 |---|---|
-| pairs checked | 134 |
-| agree | 56 |
-| refine | 57 (stated 49, plain 8) |
+| pairs checked | 143 (nine added by card E8.7 for ADR 0055, rows N7 to N15) |
+| agree | 61 |
+| refine | 61 (stated 53, plain 8) |
 | contradict | 21 |
 | contradictions resolved by an amendment | 20, by 17 amendments in 12 ADR files |
 | contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
@@ -185,6 +185,15 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | N4 | 0017, 0048 | the NLI score's cache key carries no seed | refine, plain (the scorer draws nothing) | 0048 decision 4 |
 | N5 | 0018, 0026 | the strict form for duplicates and promotion | agree | 0018 card L1 amendment |
 | N6 | 0008, 0054 | H3's live run over all 500 questions, and the 0.05 fallback | **contradict** | 0008 items 47 and 58; 0054 decision 1. Resolved: AM9 |
+| N7 | 0008, 0055 | a lint run leaves a run record (`engram/lint/run`) when asked, off for the registered runs | refine, stated by 0055 | 0055 decision 2 and Supersedes line (card E8.7) |
+| N8 | 0003, 0055 | open findings are a projection, no table or flag | agree | 0055 decision 1 |
+| N9 | 0053, 0055 | the open list and the queue are both projections; a resolve is asked again in its write-queue slot | agree | 0055 decisions 1 and 4; 0053 decisions 1 and 5 |
+| N10 | 0004, 0055 | a resolve records the item's provenance actor and the less trusted kind, not the resolver's own (D4) | refine, stated by 0055 | 0055 decision 4, as a close keeps it (card E2.15) |
+| N11 | 0026, 0055 | a resolve's move is judged at the less trusted kind, so model content meets source isolation | agree | 0055 decision 4; 0026 source isolation |
+| N12 | 0049, 0055 | a content-unchanged transition never raises trust or provenance | agree | 0055 decision 4; 0049 decision 4 |
+| N13 | 0010, 0055 | a resolve's retire is a member's deliberate retire written as a status, not a retire event | refine, stated by 0055 | 0055 Supersedes line and Consequences; 0010 "items are retired by event" |
+| N14 | 0025, 0055 | P4-3: a written `retired` status does not count for the retired-content rule, including a resolve's retire | refine, stated by 0055 | 0055 Consequences; 0025 P4-3 bullet |
+| N15 | 0009, 0055 | a resolve's answer shows its item only where the read filter's item rule admits it | agree | 0055 decision 5; 0009 D5 |
 
 ### D. Distill and drift
 
@@ -323,7 +332,7 @@ The decisive line of each ADR, read on main after #202. "holds" means the code d
 | 0031 | `CONDITION_TABLE` (`packages/runner/src/config.ts`); `READ_LIMIT = 20` (`packages/runner/src/conditions.ts`) | holds |
 | 0032 | `Workload` (`packages/core/src/simulate.ts`); `memory_simulate`; the `/simulate` route | holds |
 | 0033 | `packages/model` depends on core and pi-ai only | holds |
-| 0034 | `grantDefect`, the check order (`packages/core/src/policy/grants.ts`); the cap (`packages/core/src/policy/evaluate.ts`) | holds |
+| 0034 | `grantDefect`, the check order (`packages/core/src/policy/grants.ts`); the cap (`packages/core/src/policy/evaluate.ts`) | holds; since 2026-12-03 the check order also has `engram/grant/held-review` after `grantDefect` (ADR 0049's amendment of 2026-12-03, card E9.9c), and `engram/grant/held-untrusted` (card E2.15) is not in ADR 0034's list either; see ADR 0034's note of 2026-12-03 |
 | 0035 | `research/scripts/h4_request_identity.py` | holds |
 | 0036 | the proxy (`packages/model/src/proxy.ts`) | holds, except the deposit (F5) |
 | 0037 | `docs/absorbed.md`, `NOTICE`, `scripts/check-absorbed.ts` | holds |
@@ -338,7 +347,7 @@ The decisive line of each ADR, read on main after #202. "holds" means the code d
 | 0046 | `REPLAY_THRESHOLD`, `REPLAY_SEEDS` (`packages/core/src/distill/validate.ts`) | holds |
 | 0047 | the by-id filter (`packages/core/src/plane/read.ts`); `listScopes`; the kit's `source: "model"` | holds in process; on a credentialed server see F2 |
 | 0048 | the NLI revision and runtime (`packages/model/src/nli.ts`) | holds |
-| 0049 | `ownCandidate`, the non-user refusal, the held-item check (`packages/core/src/policy/promotion.ts`) | holds for guard and screen holds since card E9.9b (F1); a grant added after an acceptance is not checked (card E9.9c, backlog) |
+| 0049 | `ownCandidate`, the non-user refusal, the held-item check (`packages/core/src/policy/promotion.ts`); the grant change's hold check (`evaluateGrantChange`, `packages/core/src/policy/grants.ts`) | holds for guard and screen holds since card E9.9b (F1), and for a grant added after the owner's acceptance since card E9.9c (`engram/grant/held-review`; ADR 0049's amendment of 2026-12-03, proposed) |
 | 0050 | `revalidationDue`, `judgeDrift` (`packages/core/src/distill/drift.ts`) | holds |
 | 0051 | migration 7 `data_keys`; `shredDataKeys` (`packages/core/src/crypto/keys.ts`); sealing by card E9.13 (`packages/core/src/crypto/seal.ts`) | holds |
 | 0052 | `words()` with NFKC (`packages/core/src/policy/consent.ts`) | holds; the version wording is AM2 |
@@ -351,7 +360,7 @@ Each has a `finding` entry under `docs/log/2026-12-01-adrc-finding-*.md` and a r
 
 | id | ADR | what differs | fix by |
 |---|---|---|---|
-| F1 | 0049 decision 5 | the owner accepts a screen-held `tool` or `document` item that carries a live grant, with no independent reviewer (`packages/core/src/policy/promotion.ts`: the live-grant check reads guard holds only) | closed by card E9.9b (`docs/tasks/E9.9b.md`; ADR 0049's amendment of 2026-12-02); the reverse order, a grant added after the owner's acceptance, is card E9.9c on the backlog |
+| F1 | 0049 decision 5 | the owner accepts a screen-held `tool` or `document` item that carries a live grant, with no independent reviewer (`packages/core/src/policy/promotion.ts`: the live-grant check reads guard holds only) | closed by card E9.9b (`docs/tasks/E9.9b.md`; ADR 0049's amendment of 2026-12-02); the reverse order, a grant added after the owner's acceptance, closed by card E9.9c (`docs/tasks/E9.9c.md`; ADR 0049's amendment of 2026-12-03, proposed) |
 | F2 | 0047 decision 6, 0042 decision 4 | a kit given a user-sourced key writes as `user`: the server replaces the kit's `model` with the credential's source (`packages/server/src/auth.ts`); `packages/kit/README.md` says the kit forces `model` "either way"; the kit has no check like the MCP server's `modelSourced` | card KITSRC (`docs/tasks/KITSRC.md`) |
 | F3 | 0005 decision | "Reads default to the latest valid version": the read path keeps every version whose window is open, so a superseded version whose `valid_to` was never closed is returned beside its successor (`packages/core/src/plane/read.ts` filters by window, not lineage) | answered ("Amend the wording now"): ADR 0005 amended on 2026-12-01; a supersession filter at read after the pilots, a follow-up of card L6 |
 | F4 | 0014 decision | "MCP tools that reach a store are wrapped": only the reference memory server's three delete tools are denied (`packages/core/src/no-bypass.ts`, "A partial layer, not the fix") | a follow-up of card A6 |

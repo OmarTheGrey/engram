@@ -6,9 +6,11 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, inject } from "vitest";
+import { sealingProvider } from "../../src/crypto/sealed.ts";
 import type { Db } from "../../src/db/db.ts";
 import { openPostgres, type PostgresOptions } from "../../src/db/postgres.ts";
 import { openSqlite } from "../../src/db/sqlite.ts";
+import { keepsChain } from "../../src/log/chain.ts";
 
 export interface Backend {
   name: "sqlite" | "postgres";
@@ -168,6 +170,85 @@ function postgresBackend(): Backend {
 }
 
 export const BACKENDS: Backend[] = [sqliteBackend, postgresBackend()];
+
+/** The tables of `db`'s log (its schema on Postgres), and which table each foreign key's table references. */
+function logTables(db: Db): { tables: string[]; references: [string, string][] } {
+  const name = (r: Record<string, unknown>, k: string) => String(r[k]);
+  if (db.dialect === "sqlite") {
+    return {
+      tables: db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+        .all()
+        .map((r) => name(r, "name")),
+      references: db
+        .prepare(
+          `SELECT m.name AS child, f."table" AS parent FROM sqlite_master m, pragma_foreign_key_list(m.name) f WHERE m.type = 'table'`,
+        )
+        .all()
+        .map((r) => [name(r, "child"), name(r, "parent")]),
+    };
+  }
+  return {
+    tables: db
+      .prepare(
+        "SELECT tablename AS name FROM pg_tables WHERE schemaname = current_schema() ORDER BY tablename",
+      )
+      .all()
+      .map((r) => name(r, "name")),
+    references: db
+      .prepare(
+        `SELECT ch.relname AS child, pa.relname AS parent FROM pg_constraint c
+           JOIN pg_class ch ON ch.oid = c.conrelid JOIN pg_class pa ON pa.oid = c.confrelid
+         WHERE c.contype = 'f' AND c.connamespace = current_schema()::regnamespace`,
+      )
+      .all()
+      .map((r) => [name(r, "child"), name(r, "parent")]),
+  };
+}
+
+/**
+ * Empties a migrated log for the next run of a property, leaving it as a
+ * freshly migrated one: every row of every table but `schema_migrations` is
+ * deleted, a table before any table it references, in one transaction.
+ * The tables are read from the catalogue once, when the emptier is made, so
+ * a table a later migration adds is emptied too. A property that opens and
+ * migrates a database per run pays, on Postgres, about 140 ms of DDL per run
+ * (card FLAKE: 94 ms to migrate, 44 ms to drop the schema); emptying costs one
+ * round trip.
+ *
+ * For a bare handle only: one that keeps no chain (keepChain), seals nothing
+ * (useSealing) and backs no Plane. Their per-handle state lives beside the
+ * Db, not in its tables, and survives the delete (a chain keeper then finds no
+ * head row, a sealer keeps data keys whose rows are gone). A handle that keeps
+ * the chain or seals is refused, when the emptier is made and each time it
+ * runs; a Plane's handle is not detected, so pass none.
+ */
+export function logEmptier(db: Db): () => void {
+  const refuse = () => {
+    if (keepsChain(db)) throw new Error("logEmptier: this handle keeps the chain (keepChain)");
+    if (sealingProvider(db)) throw new Error("logEmptier: this handle seals (useSealing)");
+  };
+  refuse();
+  const { tables, references } = logTables(db);
+  const left = new Set(tables.filter((t) => t !== "schema_migrations"));
+  const order: string[] = [];
+  while (left.size > 0) {
+    // A table no remaining table references (itself aside) can go now.
+    const free = [...left].filter(
+      (t) => !references.some(([child, parent]) => parent === t && child !== t && left.has(child)),
+    );
+    if (free.length === 0) throw new Error(`a foreign key cycle among ${[...left].join(", ")}`);
+    for (const t of free.sort()) {
+      order.push(t);
+      left.delete(t);
+    }
+  }
+  const sql = order.map((t) => `DELETE FROM ${t};`).join("\n");
+  return () => {
+    refuse();
+    db.transaction(() => db.exec(sql));
+  };
+}
 
 /**
  * Registers `suite` once per backend, as a describe block named after it; a

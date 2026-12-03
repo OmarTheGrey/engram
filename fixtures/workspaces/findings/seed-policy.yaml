@@ -1,0 +1,49 @@
+# The findings view's seed policy (card E8.7): policy.yaml beside it before
+# team scopes forbade episodic items. The workload's writes run under this
+# one; its lints run under policy.yaml.
+id: fixture.findings
+version: 1
+write:
+  - scope: person
+    allowed_sources: [user, document, tool, import, model, compaction]
+    confidence_floor: 0.3
+    forbidden_classes: []
+    requires_review: false
+  - scope: role
+    allowed_sources: [user, document, tool, import]
+    confidence_floor: 0.5
+    forbidden_classes: [episodic]
+    requires_review: false
+  - scope: team
+    allowed_sources: [user, document, tool, import]
+    confidence_floor: 0.6
+    forbidden_classes: []
+    requires_review: false
+  - scope: org
+    allowed_sources: [user, document, tool, import]
+    confidence_floor: 0.8
+    forbidden_classes: [episodic]
+    requires_review: true
+read:
+  matrix:
+    - reader: person
+      may_read: [person, role, team, org]
+    - reader: role
+      may_read: [person, role, team, org]
+    - reader: team
+      may_read: [role, team, org]
+    - reader: org
+      may_read: [team, org]
+  honour_grants: true
+retention: []
+promotion:
+  episodic_to_semantic:
+    confirmations: 3
+    or_review: true
+  procedural:
+    replay_k: 4
+    replay_n: 5
+lints:
+  enabled: [duplicate, missing-provenance, scope-class-mismatch]
+  thresholds: {}
+schema_version: 1

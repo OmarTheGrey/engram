@@ -62,7 +62,7 @@ Also the lead's: approving card PC1's text before it merges; reading card H5P's 
 
 **Dates ahead.** The `prereg-v1` tag and its Zenodo deposit before Tuesday 15 December (W11). H1's pilot from 15 December, the smoke run and B1 first (card PC5); Gate C at the end of W11, 20 December. Then H4's, H2's, H3's and H5's pilots in that order, each after the previous pilot's live runs end and once its preconditions hold, with no fixed dates. Gate D at the end of W16, 24 January 2027, on the five pilot tables or their not-shown reasons, the claims ledger and the two profiles' dogfood. Experiments freeze at the end of W21, 28 February; submission in the last week of March.
 
-**Open findings, each left to a later card.** Core's property test "rebuild equals incremental" (`packages/core/test/replay/rebuild.test.ts`) times out on embedded Postgres under the full suite's load and passes alone (`docs/log/2026-11-26-e8-15-failure-rebuild-timeout-on-postgres.md`). Card X20's Goal calls a plain 400 an exclusion while its acceptance keeps it a stop, and it stays a stop for the pilots (`docs/log/2026-11-27-x20-finding-goal-and-acceptance-disagree.md`). Core should state on each answer whether the grants it shows are all of them (`docs/tasks/backlog.md`, row "Grants shown, stated by core"). The test that holds the programme cap to the design checks only values written as `ENGRAM_SPEND_CAP_USD=` (`research/tests/test_pilot_design.py`), so a cap written another way is not checked (`docs/tasks/backlog.md`, row "The cap-consistency test reads one spelling").
+**Open findings, each left to a later card.** Card X20's Goal calls a plain 400 an exclusion while its acceptance keeps it a stop, and it stays a stop for the pilots (`docs/log/2026-11-27-x20-finding-goal-and-acceptance-disagree.md`). Core should state on each answer whether the grants it shows are all of them (`docs/tasks/backlog.md`, row "Grants shown, stated by core"). The test that holds the programme cap to the design checks only values written as `ENGRAM_SPEND_CAP_USD=` (`research/tests/test_pilot_design.py`), so a cap written another way is not checked (`docs/tasks/backlog.md`, row "The cap-consistency test reads one spelling").
 
 ### What is left
 
@@ -90,7 +90,7 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 | E9.14 | the signed erasure receipt (W14) | done (#210) | E9.13 |
 | ERASE-RES | erased content does not linger in a store: adoption deletes a record left under an erased id, and Mem0 and Letta are sealed under shred (closing round) | done (#212) | E1.7, X19, E9.13 (all merged) |
 | TUI-W | the terminal interface's final wiring: every command reachable from the palette and Home or a screen, Home's final set, destructive confirmations in their own words with the word typed from its named field (closing round) | done (#215) | E8.15a to E8.15e, E8.17, E9.14, OKP (all merged) |
-| E8.7 | findings view with resolve actions (planned W7) | not started | L1, E8.5 (both merged) |
+| E8.7 | findings view with resolve actions (planned W7) | done on branch a4-e8-7, awaiting review | L1, E8.5 (both merged) |
 | E9.3 | Knowledge screens (W12) | blocked by E8.7 | E9.1 (merged), E8.7 |
 | E9.6 | Procedures screens (W18) | not started | D3, E8.8 (both merged) |
 | E9.17 | the Knowledge dogfood kit (W13); the members run it in W14 and W15 | not started; runs with E9.5's two weeks | E9.5's kit (merged, #48) |

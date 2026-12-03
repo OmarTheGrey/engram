@@ -106,6 +106,16 @@
 // who does not own it. `screenHolds` knows one form the screen holds for
 // every kind (an ignore-previous instruction), so, as with the guards, the
 // reading is a necessary condition only.
+//
+// Accept, then grant (card E9.9c; review E99B-1 of card E9.9b, ADR 0049
+// decision 5 and its amendment proposed by card E9.9c; a `decision` log entry
+// records the change) adds `acceptedHoldProblem`, at the end of the file: an
+// allowed grant change may not add a grant live at its time to an item that
+// is active, whose last activation in the oracle's own replay was its
+// owner's acceptance (the rule `engram/promote/owner-person`, named by its
+// string), and that a content guard (`guardOutcome`) or the injection screen
+// (`screenHolds`) holds or denies as the change would leave it. A necessary
+// condition only, as the two readings are.
 import type { Actor } from "./actor.ts";
 import { strictContentHash } from "./content-hash.ts";
 import type { Grant, MemoryEvent, MemoryItem, Policy } from "./schema.ts";
@@ -1361,4 +1371,47 @@ export function screenHolds(policy: Policy, item: MemoryItem): boolean {
   for (let i = 0; i + IGNORE_PREVIOUS.length <= words.length; i++)
     if (IGNORE_PREVIOUS.every((w, j) => words[i + j] === w)) return true;
   return false;
+}
+
+/** The rule of an owner's acceptance in their own person scope (ADR 0049), named by its string. */
+const OWNER_ACCEPTS = "engram/promote/owner-person";
+
+/**
+ * Card E9.9c: why the allowed grant change of item `itemId` at `at`, adding
+ * `added`, after the log `events`, should have been refused, or undefined.
+ * Read from the oracle's own replay: the item is active, the last allowed
+ * event of its id that made it active (its item active while the replay had
+ * it otherwise, or absent) was an owner's acceptance, one added grant is live
+ * at `at` (no expiry, or one after `at`), and a content guard holds or
+ * denies, or the injection screen holds, the item with the added grants. The
+ * guards' reading takes no version before it, as at the acceptance, where the
+ * version before is the candidate. Removing grants is never a problem.
+ */
+export function acceptedHoldProblem(
+  policy: Policy,
+  itemId: string,
+  events: readonly MemoryEvent[],
+  added: readonly Grant[],
+  at: string,
+): string | undefined {
+  const live = added.some((g) => g.expires === undefined || compareTimestamps(g.expires, at) > 0);
+  if (!live) return undefined;
+  const state = new Map<string, MemoryItem>();
+  let activation: string | undefined;
+  for (const e of events) {
+    const was = state.get(itemId)?.status;
+    replayEvent(state, e);
+    if (e.item_id !== itemId) continue;
+    const now = state.get(itemId)?.status;
+    if (now === "active" && was !== "active") activation = e.policy_id;
+  }
+  const item = state.get(itemId);
+  if (item === undefined || item.status !== "active") return undefined;
+  if (activation !== OWNER_ACCEPTS) return undefined;
+  const after = { ...item, grants: [...item.grants, ...added] };
+  if (guardOutcome(policy, after) !== undefined)
+    return "a live grant added to an item a content guard holds, active only through its owner's acceptance";
+  if (screenHolds(policy, after))
+    return "a live grant added to an item the injection screen holds, active only through its owner's acceptance";
+  return undefined;
 }
