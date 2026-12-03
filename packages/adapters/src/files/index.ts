@@ -119,6 +119,13 @@ export interface FilesAdapterOptions {
    * file there (review finding CDEL-2).
    */
   afterMoveAside?: () => Promise<void>;
+  /**
+   * Test seam, never set in production: runs inside `deleteIf` just after it
+   * marked the judged file gone and before it removes it, so a test can stop
+   * the process there or make the removal fail (verification findings V-3
+   * and V-4).
+   */
+  afterMarkGone?: (gone: string) => Promise<void>;
 }
 
 /** See `FilesAdapterOptions.lockSeams`. */
@@ -662,8 +669,13 @@ export function createFilesAdapter(options: FilesAdapterOptions): FilesAdapter {
             return "changed";
           }
           // Judged: marked gone first, so a stop before the removal is never
-          // put back (review finding CDEL-5).
-          await rm(await markGone(tomb), { force: true, maxRetries: 10, retryDelay: 10 });
+          // put back (review finding CDEL-5). A removal that fails leaves the
+          // gone file to the next locked call's recovery: the record is gone
+          // from the store either way, so it is no failure of this delete
+          // (verification finding V-4).
+          const gone = await markGone(tomb);
+          await options.afterMarkGone?.(gone);
+          await rm(gone, { force: true, maxRetries: 10, retryDelay: 10 }).catch(() => undefined);
           // A writer recreated the file after the rename: the judged bytes are
           // gone, but the ref holds another record, which stands and which the
           // next adoption judges (review finding CDEL-2).

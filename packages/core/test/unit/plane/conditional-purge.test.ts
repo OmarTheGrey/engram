@@ -323,4 +323,25 @@ forEachBackend((backend) => {
       expect(allEvents(env.mine)).toHaveLength(n);
     });
   });
+
+  test("review V-5: a record that changed during the conditional delete and changed back before the purge reads it is no store failure", async () => {
+    const env = setup(backend, true);
+    await leftover(env);
+    const refused = (await env.store.read(ref(env))) as MemoryItem;
+    // The person edits the record while the store compares, and restores it after.
+    const flicker: Adapter = Object.assign(Object.create(env.store) as Adapter, {
+      deleteIf: async (r: StoreRef, expected: string) => {
+        await env.store.write(personItem(1, EDIT));
+        const done = await (env.store.deleteIf as NonNullable<Adapter["deleteIf"]>)(r, expected);
+        await env.store.write(refused);
+        return done;
+      },
+    });
+    const r = await adoptStoreItems({ ...env.depsMine, adapter: flicker }, dana, PERSON, LATER);
+    expect(r).toMatchObject({ denied: 1, deferred: 1 });
+    expect(eventsByItem(env.mine, id(1)).map((e) => e.policy_id)).not.toContain(STORE_FAILURE_ID);
+    // The next adoption deletes it.
+    await adoptStoreItems(env.depsMine, dana, PERSON, LATER);
+    expect(await env.store.read(ref(env))).toBeUndefined();
+  });
 });

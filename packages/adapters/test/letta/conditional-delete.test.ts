@@ -184,4 +184,27 @@ describe("card CDEL: the Letta adapter's conditional delete", () => {
     expect(await first.read(ref)).toBeUndefined();
     expect(await tombstones(root)).toEqual([]);
   });
+
+  test("a file recreated after git's commit returns stands: changed, and its index line is committed back (V-2)", async () => {
+    const env = await recreating();
+    let armed = false;
+    const adapter = await createLettaAdapter({
+      root: env.root,
+      afterMoveAside: async () => {
+        armed = true;
+      },
+      gitRunner: async (args: readonly string[], options: GitOptions) => {
+        const r = await runGit(args, options);
+        if (armed && args.includes("commit")) {
+          armed = false;
+          await writeFile(env.path, env.text);
+        }
+        return r;
+      },
+    });
+    expect(await adapter.deleteIf(env.ref, env.digest)).toBe("changed");
+    expect((await adapter.read(env.ref))?.content).toBe("Written again by Letta's agent.");
+    expect(await indexNames(env.root, 1)).toBe(true);
+    expect(await tombstones(env.root)).toEqual([]);
+  });
 });

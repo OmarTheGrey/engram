@@ -5,7 +5,7 @@
 // the file after the compare keeps its file. A tombstone a stopped process
 // left is put back, never over a newer file. Through the sealing wrapper the
 // inner store compares the sealed bytes.
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -239,5 +239,43 @@ describe("card CDEL: the files adapter's conditional delete", () => {
     await restoreTombstone(tombB, free, noLinks);
     expect(await readFile(free, "utf8")).toBe("put back");
     expect(await leftovers(root)).toEqual([]);
+  });
+
+  test("a stop between the judge and the removal is never put back: the judged file was marked gone (V-3)", async () => {
+    const root = await tempDir();
+    const adapter = createFilesAdapter({
+      root,
+      owner: "alice",
+      afterMarkGone: async () => {
+        throw new Error("the process stopped here");
+      },
+    });
+    const ref = await adapter.write(note(1, "Judged, then the process stopped."));
+    const digest = recordDigest((await adapter.read(ref)) as MemoryItem);
+    await expect(adapter.deleteIf(ref, digest)).rejects.toThrow(/the process stopped here/);
+    const next = createFilesAdapter({ root, owner: "alice" });
+    await next.write(note(2, "Another item."));
+    expect(await next.read(ref)).toBeUndefined();
+    expect(await leftovers(root)).toEqual([]);
+  });
+
+  test("a removal of the judged file that fails is no failure of the delete: the record is gone (V-4)", async () => {
+    const root = await tempDir();
+    const adapter = createFilesAdapter({
+      root,
+      owner: "alice",
+      // The gone file cannot be removed: a folder holding a file stands in its place.
+      afterMarkGone: async (gone) => {
+        await rm(gone);
+        await mkdir(gone);
+        await writeFile(join(gone, "held"), "x");
+      },
+    });
+    const ref = await adapter.write(note(1, "Judged, its removal refused."));
+    const digest = recordDigest((await adapter.read(ref)) as MemoryItem);
+    expect(await adapter.deleteIf(ref, digest)).toBe("deleted");
+    expect(await adapter.read(ref)).toBeUndefined();
+    for (const f of await leftovers(root))
+      await rm(join(root, f), { recursive: true, force: true });
   });
 });
