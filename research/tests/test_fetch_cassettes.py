@@ -540,7 +540,9 @@ def test_the_statement_gives_the_files_cc_by_and_zenodos_metadata_cc0() -> None:
     """Card LD3: Zenodo publishes every record's metadata under CC0 (its General Policies),
     so the statement licenses the deposited files, not the metadata, and says so."""
     statement = fc.THIRD_PARTY_STATEMENT
-    assert statement.startswith("CC-BY-4.0 covers this project's own material in the deposited files")
+    assert statement.startswith(
+        "CC-BY-4.0 covers this project's own material in the deposited files"
+    )
     assert "metadata on Zenodo (its title, description, creators and keywords) is CC0" in statement
     assert "https://about.zenodo.org/policies" in statement
     assert "under its Apache-2.0 licence" in statement
