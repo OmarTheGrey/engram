@@ -17,6 +17,8 @@ The inspector: a browser view of one workspace as one viewer, served by `engram 
 - **Who can read this** (card E2.13), on the item page: each reader with the rule or grant that admits them, as the plane answered; grant holders are named to the owner only.
 - **Explain**: for a read the viewer made, which items came back with their score components and admitting rule, and how many were filtered and why. Another actor's read shows its event and says only its reader may explain it.
 - **The grants editor**, in scopes the viewer is a member of: add or remove a grant; the plane decides, and the editor shows the decision with its rule and reason.
+- **The approval queue** (card E8.8), at `#/queue`: the requests the viewer may see, approved or rejected through the plane.
+- **The Procedures screens** (card E9.6), at `#/procedures` and `#/procedures/<id>`: the procedural candidates in the scopes a user-sourced viewer reads as a member, each with the validation record the log holds, the safety scan and drift; a procedure's SKILL.md, its sessions and its events; and its admission by the replay file the runner recorded, which the plane counts and the promotion gate decides (`POST /procedures/admit`, refused under `--insecure-loopback`).
 
 ## Main modules
 
@@ -49,5 +51,5 @@ make test-e2e                          # runs make ui itself, then the inspector
 
 ## What is next
 
-- Open roadmap cards, not started: E8.7 (lint findings with resolve actions), E8.10 (a diff between two snapshots of a scope), E9.3 (Knowledge screens) and E9.6 (Procedures screens).
+- Open roadmap cards, not started: E8.7 (lint findings with resolve actions), E8.10 (a diff between two snapshots of a scope), E9.3 (Knowledge screens); E9.6 (Procedures screens) is done on branch a4-e9-6.
 - From the second absorb plan ([`docs/tasks/absorb-plan-2.md`](../../docs/tasks/absorb-plan-2.md)), none merged yet: E8.8, rewritten to carry approvals on every surface and the inspector's queue, after the approval queue in core (E2.19); and E2.17, why an item was not returned (the first rule that excluded it).

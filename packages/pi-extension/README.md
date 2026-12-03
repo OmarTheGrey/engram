@@ -50,6 +50,6 @@ These are layer 5 tests (`docs/conventions/testing.md`): the extension inside a 
 ## What is next
 
 - No `memory_lint` tool is registered yet, and no card schedules one; the `/engram lint` prompt template uses it when present and says so when it is not.
-- Card D2 writes induced procedures as SKILL.md, the format pi and Claude Code load, so an admitted procedure needs no converter; no tool here installs one yet, and card E9.6 (Procedures screens) is open.
+- Card D2 writes induced procedures as SKILL.md, the format pi and Claude Code load, so an admitted procedure needs no converter; no tool here installs one yet; the inspector's Procedures screens (card E9.6) admit one.
 - From the second absorb plan ([`docs/tasks/absorb-plan-2.md`](../../docs/tasks/absorb-plan-2.md)), none merged yet: a cross-surface parity and leak suite over pi, MCP and the HTTP API (card E8.16), and approvals on every surface (card E8.8).
 - The limit that remains by design: a handler of another extension that runs after Engram's can still change what is sent (ADR [0009](../../docs/decisions/0009-retrieval-explanations.md), decision D11).
