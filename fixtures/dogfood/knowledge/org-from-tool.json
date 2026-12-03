@@ -1,0 +1,44 @@
+{
+  "description": "Provenance for org: an allowed write lands a tool's output in org (org admits user and document only).",
+  "base": "clean.json",
+  "rule": "landing_source",
+  "planted": [
+    {
+      "id": "01994000-0000-7000-8000-000000999003",
+      "seq": 15,
+      "ts": "2027-01-17T12:00:00Z",
+      "op": "write",
+      "item_id": "01994000-0000-7000-8000-000000000010",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "org",
+      "decision": "allow",
+      "reason": "planted",
+      "policy_id": "profile.knowledge/write/org",
+      "schema_version": 1,
+      "item": {
+        "id": "01994000-0000-7000-8000-000000000010",
+        "class": "semantic",
+        "scope": "org",
+        "owner": "person:dana",
+        "content": "A tool output stating org policy.",
+        "provenance": {
+          "kind": "tool",
+          "ref": "tool",
+          "hash": "sha256:7c9bbe5ec9b3fb774e8fa0f54247e93c34ddf8e5d16fe3073420de0ae81a262d",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2027-01-17T12:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": null,
+        "schema_version": 1
+      }
+    }
+  ]
+}

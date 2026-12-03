@@ -8,7 +8,7 @@ The experiment runner: every (item, condition, store, seed) of a config is one f
 - **Replay is the default; a miss is an error.** A live run needs `MODEL=` and `LIVE=1`, records into new cassettes under `.engram/runs/<name>-live`, and is refused under `ENGRAM_OFFLINE=1`.
 - **Results are deterministic.** Rows are in config order, ids come from a counter, times from the benchmark, and nothing records a wall-clock time; what the cache did goes to the usage ledger, not the results.
 - **A condition differs from its neighbour only in its mechanism.** The one table of mechanisms is `CONDITION_TABLE` in `src/config.ts`; C1 has no memory tool (the long context is in the prompt); C2 to C5 offer the same `memory_read` and `memory_write` tools and the same retrieval, and only C5 runs the real Plane.
-- **Pi Durable only behind `ENGRAM_RUNNER=durable`** (card RN2, not built yet).
+- **Pi Durable only behind `ENGRAM_RUNNER=durable`** (card RN2, ADR 0056): `src/durable/` is the only code that imports it, reached from `runConfig` by a dynamic import under the flag; its files are the default runner's byte for byte.
 
 ## Main modules
 
@@ -18,6 +18,7 @@ The experiment runner: every (item, condition, store, seed) of a config is one f
 | `src/conditions.ts` | each condition as a session: no memory tool and the long context in the prompt (C1), the ungoverned tools (C2), the policy text (C3), the metadata read (C4), the plane on core's retrieval pipeline (C5) |
 | `src/run.ts` | the serial queue of sessions, the rows, the summary, and the spend-ceiling check before each session |
 | `src/journal.ts` | rows and usage appended as each session and call ends, so a crash or a stop keeps them; `RESUME=1` continues; `run.json` fingerprints the config that wrote the folder (its spend ceiling left out), so a resume refuses a folder another config wrote, and raising the ceiling and resuming is how a stopped run goes on |
+| `src/durable/run.ts` | the durable runner (card RN2): each GateMem session one Pi Durable task, checkpointed in `<out>/durable/harness.sqlite`, up to `ENGRAM_RUNNER_WIDTH` at once, rows written in config order; a resume takes finished sessions from the checkpoints and runs each unfinished one as a new session, through the window and the journal's checks (tasks are abandon-on-restart, so none resumes by itself) |
 | `src/shard.ts` | `SHARD=i/n` and `MERGE=n`: contiguous blocks of items, each shard with the ceiling divided by n, joined byte for byte into the unsharded run |
 | `src/live.ts`, `src/model/` | the live path on pi-ai (OpenRouter on a seeded API, pinned upstreams, retries of transient failures only) and the cassettes |
 | `src/answers.ts`, `src/judge.ts` | where a session's cache misses are answered from (a scripted model, or a live model under `LIVE=1`), and GateMem's answer judge, cached and seeded like any call |

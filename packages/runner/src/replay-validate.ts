@@ -481,6 +481,8 @@ export interface ReplayCandidateResult {
   held_out: string[];
   record: ReplayRecord;
   tasks: TaskScore[];
+  /** The replay presented to Plane.promote, as the plane received it (card E9.6's fixture workspace). */
+  replay: ReplayEvidence;
   /** Core's admission, before Plane.promote, for the report; the event decides. */
   admission: { decision: "admit" | "refuse"; reason: string };
   event: Pick<MemoryEvent, "op" | "decision" | "policy_id" | "reason">;
@@ -727,6 +729,7 @@ export async function runReplayConfig(
         held_out: held,
         record: decided.record,
         tasks: decided.tasks,
+        replay,
         admission: { decision: decided.decision, reason: decided.reason },
         event: {
           op: promoted.event.op,

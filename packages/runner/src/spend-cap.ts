@@ -403,6 +403,8 @@ export interface CapStop {
   next_session_usd: number;
   cap_usd: number;
   source: CapSetting["source"];
+  /** A durable run's rows written from finished checkpoints without a check (card RN2; journal.ts's CeilingStop). */
+  checkpointed_rows?: number;
 }
 
 /** One line of a spend ledger under the spend root. */

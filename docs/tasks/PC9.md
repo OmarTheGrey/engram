@@ -1,6 +1,6 @@
 # PC9 H5's pilot, and the read-out of all five
 
-Status: planned, proof-of-concept programme (2026-11-29). H5's half waits on the lead's reading of card H5P's proposed values.
+Status: planned, proof-of-concept programme (2026-11-29). Card H5P's proposed values were approved on 2026-12-03 by card LD3, the orchestrating session under the lead's instruction of that day, "Take any decisions necessary to close open items to the best of your judgement and leave nothing to me" (`docs/tasks/H5P.md`, its verdict column; row 13 changed: the power simulation is no precondition of this pilot). Until 2026-12-03: H5's half waited on the lead's reading of card H5P's proposed values.
 
 Note of card PC1 (2026-12-01): Gate D is restated for the pilots by the lead's answer of 2026-12-01, "Restate for pilots" (`docs/tasks/lead-decisions.md`): at the end of week 16, 24 January 2027, each of the five pilot tables exists or a not-shown reason is recorded for it, the claims ledger is current, and both product profiles, Knowledge and Twin, are in daily use with zero recorded violations. This card's read-out checks the first two.
 
@@ -21,7 +21,7 @@ Steps:
 
 Files: research/configs/pilot-h5.json, research/scripts/pilot_h5.py, research/tests/test_pilot_h5.py, research/results/h5-pilot.json, research/results/MANIFEST.md, research/configs/results-register.json, research/configs/claims.json, README.md, docs/research/, research/thesis/drafts/, docs/log/
 
-Depends on: tau2-bench's label audit (step 6), done before the first session. PC8 (H3's live runs ended: the pilots run strictly in order H1, H4, H2, H3, H5, since card PC3's caps are cumulative in that order), and so PC5 to PC8; H5P's approval for H5's half; the H5 harness card that card H5P names as not yet written, whose tau2 path records every call into the spend root and checks H5's cap, 249.87, before any live call.
+Depends on: tau2-bench's label audit (step 6), done before the first session. PC8 (H3's live runs ended: the pilots run strictly in order H1, H4, H2, H3, H5, since card PC3's caps are cumulative in that order), and so PC5 to PC8; H5P's approval for H5's half (given on 2026-12-03 by card LD3); the H5 harness card that card H5P names as not yet written, whose tau2 path records every call into the spend root and checks H5's cap, 249.87, before any live call.
 
 Decision: whether tau2's audit draw must hold the 20 airline test tasks the pilot evaluates on, or draws from every airline task (step 6).
 

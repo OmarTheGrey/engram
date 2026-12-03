@@ -267,7 +267,6 @@
       "funded": true,
       "funded_by": "the lead's answer of 2026-12-01, \"Fund H5 from H1\": H5 takes part in the rebalancing rule like the other pilots (docs/log/2026-12-01-pc3-decision-lead-funds-h5.md)",
       "conditional_on": [
-        "the lead's approval of card H5P's proposed values, which this sizing takes as drafted, the simulator excepted",
         "the H5 harness card H5P names (card X11 rewritten), which no runner config can be counted without"
       ],
       "capped_by_runner": false,
@@ -292,7 +291,7 @@
       "replay_seeds_why": "the lead's answer of 2026-12-01, \"Replay at 3 seeds, fund from H1\": every candidate's replay, and the without-arm on the validation half, run at seeds 1, 2 and 3, the registered admission gate exactly (REPLAY_SEEDS in packages/core/src/distill/validate.ts), whatever seeds the evaluation runs; at one seed the plane would admit nothing and C5 would equal C1 (docs/log/2026-12-01-pc3b-decision-lead-replay-three-seeds.md)",
       "candidates_cap": 20,
       "replay_n": 5,
-      "proposed_from": "card H5P, except its simulator (row 14), which the lead replaced: rows 1 (the train halves), 3 (training trajectories under C1 at seed 1), 4 (one induction call per trajectory at most), 5 (at most 20 procedures), 6 (the replay's without-arm is the validation half under C1 at every seed), the replay's 5-task draw, and card PC9's airline only",
+      "proposed_from": "card H5P, its values approved on 2026-12-03 by card LD3 (the orchestrating session, under the lead's instruction of that day; docs/log/2026-12-03-ld3-decision-h5p-values.md), except its simulator (row 14), which the lead replaced: rows 1 (the train halves), 3 (training trajectories under C1 at seed 1), 4 (one induction call per trajectory at most), 5 (at most 20 procedures), 6 (the replay's without-arm is the validation half under C1 at every seed), the replay's 5-task draw, and card PC9's airline only",
       "runner_configs": [],
       "runner_configs_why": "tau2 runs through make bench (packages/bench/src/tau2/config.ts, a pipeline config with no count), not make run; the harness card writes H5's configs with a COUNT=1, and the drawn task ids here are what its evaluation config names"
     }

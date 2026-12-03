@@ -1,0 +1,47 @@
+{
+  "description": "Review for promotion: the member who wrote the team convention approves it herself, and it lands active.",
+  "base": "clean.json",
+  "rule": "landing_review",
+  "planted": [
+    {
+      "id": "01994000-0000-7000-8000-000000999005",
+      "seq": 15,
+      "ts": "2027-01-17T12:00:00Z",
+      "op": "promote",
+      "item_id": "01994000-0000-7000-8000-000000000004",
+      "actor": "person:dana",
+      "scope_from": "team:engram",
+      "scope_to": "team:engram",
+      "decision": "allow",
+      "reason": "planted",
+      "policy_id": "profile.knowledge/promotion/review",
+      "schema_version": 1,
+      "item": {
+        "id": "01994000-0000-7000-8000-000000000004",
+        "scope": "team:engram",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "user",
+          "ref": "engram-cli",
+          "hash": "sha256:9eedb5a6511a6403e45c035ce74c0ccc3c31174df373e01807c77bfe6410f836",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2027-01-04T08:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 2,
+        "lineage": [],
+        "status": "active",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01994000-0000-7000-8000-000000000004"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "Log entries use commas, never long dashes."
+      }
+    }
+  ]
+}

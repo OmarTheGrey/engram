@@ -32,6 +32,9 @@
 // memory only, and the viewer is the key's actor (GET /viewer); a call
 // answered 401 shows the key field.
 //
+// The Procedures screens (card E9.6): at `#/procedures` and
+// `#/procedures/<id>` (Procedures.tsx), the procedural candidates the viewer
+// may see with their validation records, and their admission through the plane.
 // The findings view (card E8.7): at `#/findings` (Findings.tsx), the open lint
 // findings the viewer may see, grouped by lint and scope, each resolved
 // through the plane by retiring, moving or adding provenance to its item.
@@ -56,6 +59,8 @@ import {
   LEVELS,
   laneGroups,
   NO_FILTER,
+  PROCEDURES_HASH,
+  parseProceduresRoute,
   parseRoute,
   type Route,
   reachText,
@@ -77,6 +82,7 @@ import {
 } from "./data.ts";
 import { EventTable } from "./EventTable.tsx";
 import { Findings } from "./Findings.tsx";
+import { Procedures } from "./Procedures.tsx";
 import { EventDetail, Pair } from "./parts.tsx";
 import { Queue } from "./Queue.tsx";
 
@@ -109,6 +115,7 @@ export function App({ client, credential }: { client: EngramClient; credential?:
   const [reload, setReload] = useState(0);
   const [outcome, setOutcome] = useState<GrantOutcome | null>(null);
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
+  const procedures = parseProceduresRoute(hash);
 
   useEffect(() => {
     const follow = () => {
@@ -194,6 +201,9 @@ export function App({ client, credential }: { client: EngramClient; credential?:
           <a href={QUEUE_HASH} data-testid="nav-queue">
             Approval queue
           </a>{" "}
+          <a href={PROCEDURES_HASH} data-testid="nav-procedures">
+            Procedures
+          </a>{" "}
           <a href={FINDINGS_HASH} data-testid="nav-findings">
             Findings
           </a>
@@ -227,13 +237,17 @@ export function App({ client, credential }: { client: EngramClient; credential?:
         </Suspense>
       )}
       {viewer !== null && hash === QUEUE_HASH && <Queue client={client} viewer={viewer} />}
+      {viewer !== null && procedures !== null && (
+        <Procedures client={client} viewer={viewer} route={procedures} />
+      )}
       {viewer !== null && hash === FINDINGS_HASH && (
         <Findings key={viewer.id} client={client} viewer={viewer} />
       )}
       {inspection !== null &&
         route.page === "workspace" &&
         hash !== QUEUE_HASH &&
-        hash !== FINDINGS_HASH && (
+        hash !== FINDINGS_HASH &&
+        procedures === null && (
           <main>
             <Lanes
               lanes={inspection.lanes}

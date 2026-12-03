@@ -956,7 +956,7 @@
       "evidence": ["pipe-distill", "row-procedure-scan"],
       "sources": ["README.md", "docs/research/preregistration.md"],
       "wording": "Not shown: H5's question, for its pilot (card PC9). The replay gate, the safety scan and drift run on fixtures.",
-      "limits": "H5's prerequisites are proposed, not registered (card H5P)."
+      "limits": "H5's prerequisites (card H5P) were approved on 2026-12-03 by card LD3, the orchestrating session under the lead's instruction of that day; H5's registered fields stay as the confirmatory design's."
     },
     {
       "id": "governance-tax-measured",
