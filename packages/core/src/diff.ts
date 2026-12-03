@@ -88,7 +88,7 @@ export const DiffPoint = z
     z.strictObject({
       at: Timestamp.meta({
         description:
-          "At this time, UTC ISO 8601: the log's longest prefix whose events all carry a ts at or before it.",
+          "At this time, UTC ISO 8601: the log up to the first event the viewer's timeline shows whose running head (the highest ts among those events so far) passes it.",
       }),
     }),
   ])
@@ -109,10 +109,13 @@ export type DiffQuery = z.infer<typeof DiffQuery>;
 export const DiffSide = z
   .strictObject({
     point: DiffPoint.meta({ description: "The point as asked, or as defaulted." }),
-    seq: z.int().meta({ description: "The last event seq the side folds; -1 when none." }),
+    seq: z.int().meta({
+      description:
+        "The last event the side folds that the viewer's timeline shows; -1 when none. Events of scopes the viewer may not read are folded but never reported.",
+    }),
     at: Timestamp.meta({
       description:
-        "The time the side is judged at (status, ttl, validity): a time point's own time, a seq point's head (the highest ts it folds), or now for an empty prefix.",
+        "The time the side is judged at (status, ttl, validity): a time point's own time, a seq point's head (the highest ts among the folded events the viewer's timeline shows), or now when it folds none.",
     }),
     items: z.int().nonnegative().meta({
       description: "How many items of the scope the viewer could read at this point.",

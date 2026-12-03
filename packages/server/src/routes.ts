@@ -338,7 +338,7 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/events",
     summary:
-      "The events the actor may see: those naming a member scope the read matrix lets its level read, and those it made that name no scope; each item shown only if the read filter would return it (visibleEvents).",
+      "The events the actor may see: those naming a member scope the read matrix lets its level read, those it made that name no scope, and a write moving an item out of such a scope, shown as a move out without its target, item or reason when the actor may not read where it went (card E8.10); each item shown only if the read filter would return it (visibleEvents).",
     request: C.EventsRequest,
     response: C.EventsResponse,
     errors: [400],

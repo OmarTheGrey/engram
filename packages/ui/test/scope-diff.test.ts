@@ -11,6 +11,7 @@ import {
   diffRow,
   diffSections,
   fieldText,
+  forgetsVisit,
   lastVisitKey,
   pointFrom,
   sideText,
@@ -200,5 +201,31 @@ describe("the diff screen's fix pass (review of card E8.10)", () => {
     };
     expect(fieldText(withModel, "provenance")).toContain("model openai/m1");
     expect(fieldText(withModel, "provenance")).toContain("session entry e7");
+  });
+});
+
+describe("a refused comparison and the kept visit (verification V-2)", () => {
+  const KEPT = "2026-11-05T12:00:00.000Z";
+  it("forgets the kept visit only when the server refuses it as after now, comparing to now", async () => {
+    const { client, viewer } = await diffWorkspace();
+    const refusal = async (from: { at: string }, to?: { at: string }) => {
+      try {
+        await fetchDiff(client, viewer, "team:core", from, to);
+      } catch (e) {
+        return e as { status: number; message: string };
+      }
+      throw new Error("not refused");
+    };
+    const later = "2026-11-06T00:00:00.000Z";
+    const afterNow = await refusal({ at: later });
+    expect(forgetsVisit(afterNow.status, afterNow.message, "at", later, "default", later)).toBe(
+      true,
+    );
+    const reversed = await refusal({ at: KEPT }, { at: "2026-11-05T00:00:00.000Z" });
+    expect(forgetsVisit(reversed.status, reversed.message, "at", KEPT, "at", KEPT)).toBe(false);
+    expect(forgetsVisit(400, `x ${KEPT} is after now`, "at", KEPT, "at", KEPT)).toBe(false);
+    expect(forgetsVisit(400, `x ${KEPT} is after now`, "at", "2026-11-01", "default", KEPT)).toBe(
+      false,
+    );
   });
 });

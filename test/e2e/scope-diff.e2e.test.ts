@@ -24,6 +24,9 @@ import {
 } from "../../packages/ui/test/workspace.ts";
 
 const id = (n: number) => `01950000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+/** Dana's kept visit to team:core's diff, as the screen keeps it, and its key. */
+const KEPT = "2026-11-05T12:00:00.000Z";
+const VISIT_KEY = "engram.diff.visit:person:dana:team:core";
 
 async function launch(): Promise<{ browser: Browser } | { skip: string }> {
   try {
@@ -219,6 +222,41 @@ describe.skipIf(skip !== undefined)("the inspector's diff screen", () => {
     await expect
       .poll(() => page.getByTestId("scope-diff-problem").textContent())
       .toContain("lies after");
+  });
+
+  it("a refused comparison from the kept visit is shown, and From and the kept visit stay (V-2)", async () => {
+    await page.reload();
+    await page.getByTestId("scope-diff").waitFor();
+    await page.getByLabel("Scope", { exact: true }).selectOption("team:core");
+    const first = page.getByRole("group", { name: "From" });
+    expect(await first.getByLabel("Time (UTC)").inputValue()).toBe(KEPT);
+    const second = page.getByRole("group", { name: "To" });
+    await second.getByLabel("Kind").selectOption("at");
+    await second.getByLabel("Time (UTC)").fill("2026-11-05T00:00:00.000Z");
+    refusedOnce = true;
+    await page.getByRole("button", { name: "Compare" }).click();
+    await expect
+      .poll(() => page.getByTestId("scope-diff-problem").textContent())
+      .toContain("lies after");
+    expect(await first.getByLabel("Time (UTC)").inputValue()).toBe(KEPT);
+    expect(await page.evaluate((k) => window.localStorage.getItem(k), VISIT_KEY)).toBe(KEPT);
+  });
+
+  it("forgets a kept visit the server refuses as after now, and compares from its default (V-2)", async () => {
+    await page.evaluate(
+      (k) => window.localStorage.setItem(k, "2026-11-06T00:00:00.000Z"),
+      VISIT_KEY,
+    );
+    // The arrival comparison is of the viewer's first scope; choose team:core's after.
+    await page.reload();
+    await page.getByTestId("scope-diff").waitFor();
+    await page.getByLabel("Scope", { exact: true }).selectOption("team:core");
+    await page.getByRole("button", { name: "Compare" }).click();
+    await expect
+      .poll(() => page.getByTestId("scope-diff-side-from").textContent())
+      .toContain("at 2026-11-04T12:00:00.000Z");
+    expect(await page.evaluate((k) => window.localStorage.getItem(k), VISIT_KEY)).toBeNull();
+    expect(await page.getByTestId("scope-diff-problem").count()).toBe(0);
   });
 
   it("refuses a viewer whose level may not read the scope", async () => {

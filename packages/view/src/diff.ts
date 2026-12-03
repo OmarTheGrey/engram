@@ -46,6 +46,30 @@ export function visitToRemember(toKind: PointKind, diff: ScopeDiff): string | nu
   return diff.to.at;
 }
 
+/**
+ * Whether a refused comparison means the kept visit should be forgotten: only
+ * when the server refused the kept visit itself as after now (its clock went
+ * back), the first point being that visit and the second the default. Any
+ * other refusal, a reversed comparison above all, keeps it (verification V-2).
+ */
+export function forgetsVisit(
+  status: number,
+  message: string,
+  fromKind: PointKind,
+  fromText: string,
+  toKind: PointKind,
+  kept: string | null,
+): boolean {
+  return (
+    status === 400 &&
+    kept !== null &&
+    fromKind === "at" &&
+    fromText === kept &&
+    toKind === "default" &&
+    message.includes(`${kept} is after now`)
+  );
+}
+
 /** A resolved side as one line: its point, the seq it folds, its time and its count. */
 export function sideText(side: DiffSide): string {
   const asked = "seq" in side.point ? `after seq ${side.point.seq}` : `at ${side.point.at}`;

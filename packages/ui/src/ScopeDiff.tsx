@@ -16,6 +16,7 @@ import {
   type DiffRow,
   type DiffSection,
   diffSections,
+  forgetsVisit,
   itemHref,
   type PointKind,
   pointFrom,
@@ -80,9 +81,14 @@ export function ScopeDiffScreen({
           if (visit !== null) writeVisit(storage, viewer.id, forScope, visit);
         })
         .catch((e) => {
-          // A kept visit the server refuses (a clock that went back): forget it, ask the default.
+          // A kept visit the server refuses as after now (a clock that went back):
+          // forget it, ask the default. Any other refusal is shown, and From and
+          // the kept visit stay as they were (verification V-2).
           const kept = readVisit(storage, viewer.id, forScope);
-          if (e instanceof ApiError && e.status === 400 && a.kind === "at" && a.text === kept) {
+          if (
+            e instanceof ApiError &&
+            forgetsVisit(e.status, e.message, a.kind, a.text, b.kind, kept)
+          ) {
             writeVisit(storage, viewer.id, forScope, null);
             setFrom(DEFAULT_DRAFT);
             compare(forScope, DEFAULT_DRAFT, b);

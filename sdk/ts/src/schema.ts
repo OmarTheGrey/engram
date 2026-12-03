@@ -264,7 +264,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The events the actor may see: those naming a member scope the read matrix lets its level read, and those it made that name no scope; each item shown only if the read filter would return it (visibleEvents). */
+        /** The events the actor may see: those naming a member scope the read matrix lets its level read, those it made that name no scope, and a write moving an item out of such a scope, shown as a move out without its target, item or reason when the actor may not read where it went (card E8.10); each item shown only if the read filter would return it (visibleEvents). */
         post: operations["events"];
         delete?: never;
         options?: never;
@@ -1047,7 +1047,7 @@ export interface components {
         } | {
             /**
              * Format: date-time
-             * @description At this time, UTC ISO 8601: the log's longest prefix whose events all carry a ts at or before it.
+             * @description At this time, UTC ISO 8601: the log up to the first event the viewer's timeline shows whose running head (the highest ts among those events so far) passes it.
              */
             at: string;
         };
@@ -1055,11 +1055,11 @@ export interface components {
         DiffSide: {
             /** @description The point as asked, or as defaulted. */
             point: components["schemas"]["DiffPoint"];
-            /** @description The last event seq the side folds; -1 when none. */
+            /** @description The last event the side folds that the viewer's timeline shows; -1 when none. Events of scopes the viewer may not read are folded but never reported. */
             seq: number;
             /**
              * Format: date-time
-             * @description The time the side is judged at (status, ttl, validity): a time point's own time, a seq point's head (the highest ts it folds), or now for an empty prefix.
+             * @description The time the side is judged at (status, ttl, validity): a time point's own time, a seq point's head (the highest ts among the folded events the viewer's timeline shows), or now when it folds none.
              */
             at: string;
             /** @description How many items of the scope the viewer could read at this point. */
