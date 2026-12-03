@@ -5,11 +5,16 @@ import fc from "fast-check";
 import { describe, expect, test } from "vitest";
 import type { Db } from "../../src/db/db.ts";
 import { migrate } from "../../src/db/migrate.ts";
-import { appendEvent, currentItems, type EventInput } from "../../src/events.ts";
+import {
+  appendEvent,
+  currentItems,
+  type EventInput,
+  lastSeq as headSeq,
+} from "../../src/events.ts";
 import { itemByStoreRef } from "../../src/items.ts";
 import { itemsAt } from "../../src/replay.ts";
 import type { MemoryItem } from "../../src/schema.ts";
-import { forEachBackend } from "../db/backends.ts";
+import { forEachBackend, logEmptier } from "../db/backends.ts";
 import { arbEventInput, arbId, STORE_REFS, seedFor } from "../generators.ts";
 
 const id = (n: number) => `01920000-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -269,11 +274,15 @@ forEachBackend((backend) => {
       const sequences = fc
         .uniqueArray(arbId, { minLength: 1, maxLength: 4 })
         .chain((ids) => fc.array(arbEventInput(ids), { maxLength: 25 }));
-      fc.assert(
-        fc.property(sequences, (events) => {
-          const db = backend.open();
-          try {
-            migrate(db);
+      // One database, migrated once and emptied before each run (card FLAKE).
+      const db = backend.open();
+      try {
+        migrate(db);
+        const empty = logEmptier(db);
+        fc.assert(
+          fc.property(sequences, (events) => {
+            empty();
+            expect([headSeq(db), currentItems(db)]).toEqual([-1, []]);
             const live = appendObserving(
               db,
               events.map((e, i) => ({
@@ -284,12 +293,12 @@ forEachBackend((backend) => {
             live.forEach((set, seq) => {
               expect(itemsAt(db, seq), `seq ${seq}`).toEqual(set);
             });
-          } finally {
-            db.close();
-          }
-        }),
-        { numRuns: backend.runs(300), seed: seedFor(NAME) },
-      );
+          }),
+          { numRuns: backend.runs(300), seed: seedFor(NAME) },
+        );
+      } finally {
+        db.close();
+      }
     });
 
     const REF_NAME =
@@ -322,11 +331,15 @@ forEachBackend((backend) => {
       );
       let shared = 0;
       let lineageDecided = 0;
-      fc.assert(
-        fc.property(sequences, (events) => {
-          const db = backend.open();
-          try {
-            migrate(db);
+      // One database, migrated once and emptied before each run (card FLAKE).
+      const db = backend.open();
+      try {
+        migrate(db);
+        const empty = logEmptier(db);
+        fc.assert(
+          fc.property(sequences, (events) => {
+            empty();
+            expect([headSeq(db), currentItems(db)]).toEqual([-1, []]);
             // The oracle, written from decision D1 and its round 2 refinement
             // without the projection: an item's seq is that of the last allowed
             // event that changed it; a holder is superseded when an active
@@ -372,12 +385,12 @@ forEachBackend((backend) => {
                 );
               }
             });
-          } finally {
-            db.close();
-          }
-        }),
-        { numRuns: backend.runs(200), seed: seedFor(REF_NAME) },
-      );
+          }),
+          { numRuns: backend.runs(200), seed: seedFor(REF_NAME) },
+        );
+      } finally {
+        db.close();
+      }
       // The generator must actually put several items under one ref, and
       // lineage must overrule seq often enough to test the refinement: in more
       // than one run in ten (20 of SQLite's 200; Postgres runs fewer).

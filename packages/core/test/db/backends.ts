@@ -169,6 +169,70 @@ function postgresBackend(): Backend {
 
 export const BACKENDS: Backend[] = [sqliteBackend, postgresBackend()];
 
+/** The tables of `db`'s log (its schema on Postgres), and which table each foreign key's table references. */
+function logTables(db: Db): { tables: string[]; references: [string, string][] } {
+  const name = (r: Record<string, unknown>, k: string) => String(r[k]);
+  if (db.dialect === "sqlite") {
+    return {
+      tables: db
+        .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")
+        .all()
+        .map((r) => name(r, "name")),
+      references: db
+        .prepare(
+          `SELECT m.name AS child, f."table" AS parent FROM sqlite_master m, pragma_foreign_key_list(m.name) f WHERE m.type = 'table'`,
+        )
+        .all()
+        .map((r) => [name(r, "child"), name(r, "parent")]),
+    };
+  }
+  return {
+    tables: db
+      .prepare(
+        "SELECT tablename AS name FROM pg_tables WHERE schemaname = current_schema() ORDER BY tablename",
+      )
+      .all()
+      .map((r) => name(r, "name")),
+    references: db
+      .prepare(
+        `SELECT ch.relname AS child, pa.relname AS parent FROM pg_constraint c
+           JOIN pg_class ch ON ch.oid = c.conrelid JOIN pg_class pa ON pa.oid = c.confrelid
+         WHERE c.contype = 'f' AND c.connamespace = current_schema()::regnamespace`,
+      )
+      .all()
+      .map((r) => [name(r, "child"), name(r, "parent")]),
+  };
+}
+
+/**
+ * Empties a migrated log for the next run of a property, leaving it as a
+ * freshly migrated one: every row of every table but `schema_migrations` is
+ * deleted, a table before any table it references, in one transaction.
+ * The tables are read from the catalogue once, when the emptier is made, so
+ * a table a later migration adds is emptied too. A property that opens and
+ * migrates a database per run pays, on Postgres, about 140 ms of DDL per run
+ * (card FLAKE: 94 ms to migrate, 44 ms to drop the schema); emptying costs one
+ * statement.
+ */
+export function logEmptier(db: Db): () => void {
+  const { tables, references } = logTables(db);
+  const left = new Set(tables.filter((t) => t !== "schema_migrations"));
+  const order: string[] = [];
+  while (left.size > 0) {
+    // A table no remaining table references (itself aside) can go now.
+    const free = [...left].filter(
+      (t) => !references.some(([child, parent]) => parent === t && child !== t && left.has(child)),
+    );
+    if (free.length === 0) throw new Error(`a foreign key cycle among ${[...left].join(", ")}`);
+    for (const t of free.sort()) {
+      order.push(t);
+      left.delete(t);
+    }
+  }
+  const sql = order.map((t) => `DELETE FROM ${t};`).join("\n");
+  return () => db.transaction(() => db.exec(sql));
+}
+
 /**
  * Registers `suite` once per backend, as a describe block named after it; a
  * skipped backend's block is skipped. Databases the suite leaves open are
