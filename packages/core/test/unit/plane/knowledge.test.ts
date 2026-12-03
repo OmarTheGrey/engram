@@ -299,7 +299,7 @@ describe("listConflicts and resolveConflict", () => {
     const logged = env.plane.events().length;
     const change = env.plane.write(
       ada,
-      { ...A, version: 2, content: "The freeze starts on Friday noon." },
+      { ...A, version: 2, content: "The freeze starts on Friday noon." } as MemoryItem,
       AT,
     );
     const resolve = resolveConflict(env.deps, omar, findingId, { kind: "supersede" }, AT);

@@ -14,6 +14,7 @@ import {
   CaseResult,
   CaseSuite,
   CONTRACTS,
+  ConflictResolution,
   Explanation,
   FindingAction,
   Grant,
@@ -372,6 +373,150 @@ export const ResolveFindingResponse = z.strictObject({
   retention: z.array(MemoryEvent),
 });
 
+// The Knowledge screens (card E9.3, ADR XXXX): a source's lineage, from the
+// items whose provenance cites it to the reads that returned them, and the
+// open conflicts with their supersede resolution, all as the actor may see
+// them (plane/knowledge.ts).
+export const SourcesRequest = z.strictObject({ actor: Actor });
+
+export const SourceSummary = z
+  .strictObject({
+    ref: z
+      .string()
+      .meta({ description: "The provenance ref: a document's path or any ref a write cited." }),
+    kinds: z.array(z.string()).meta({
+      description: "The provenance kinds of the items shown that cite it, sorted.",
+    }),
+    hashes: z.array(z.string()).meta({
+      description: "The hashes those items record for it, distinct and sorted: its revisions.",
+    }),
+    items: z
+      .int()
+      .nonnegative()
+      .meta({ description: "How many items the actor is shown now cite it." }),
+  })
+  .meta({ description: "One source the actor is shown items of (card E9.3)." });
+
+export const SourcesResponse = z.strictObject({ sources: z.array(SourceSummary) });
+
+export const LineageRequest = z.strictObject({
+  actor: Actor,
+  ref: z
+    .string()
+    .min(1)
+    .meta({ description: "The source's ref, as POST /knowledge/sources lists it." }),
+});
+
+export const LineageVersion = z
+  .strictObject({
+    event_id: z.string(),
+    seq: z.int().nonnegative(),
+    ts: Timestamp,
+    op: z.string(),
+    actor: z.string(),
+    version: z.int(),
+    status: z.enum(["candidate", "active", "retired"]),
+    hash: z.string().meta({ description: "The source's hash this version records." }),
+    valid_from: Timestamp,
+    valid_to: Timestamp.nullable(),
+  })
+  .meta({
+    description: "One version of an item, from an event the actor may see that carries it.",
+  });
+
+export const LineageRead = z
+  .strictObject({
+    event_id: z.string(),
+    seq: z.int().nonnegative(),
+    ts: Timestamp,
+    rank: z
+      .int()
+      .positive()
+      .meta({ description: "The item's place in the read's answer, from 1." }),
+    by_id: z.boolean().meta({ description: "Whether the read named the item by id (card E8.14)." }),
+  })
+  .meta({
+    description:
+      "One of the actor's own reads that returned the item; no one else's read is shown.",
+  });
+
+export const LineageItem = z
+  .strictObject({
+    item: MemoryItem,
+    versions: z.array(LineageVersion),
+    supersedes: z.array(z.string()).meta({
+      description: "The ids it supersedes, as the item's disclosed lineage names them.",
+    }),
+    superseded_by: z.array(z.string()).meta({
+      description: "The items the actor is shown whose lineage names it.",
+    }),
+    reads: z.array(LineageRead),
+  })
+  .meta({ description: "An item derived from the source, as the actor is shown it (card E9.3)." });
+
+export const LineageResponse = z
+  .strictObject({
+    ref: z.string(),
+    hashes: z.array(z.string()),
+    items: z.array(LineageItem),
+  })
+  .meta({
+    description:
+      "A source's lineage (card E9.3): the items whose provenance cites it that the read filter returns to the actor now, each with its versions on events it may see, its supersession links between ids it is shown, and its own reads of it. An unknown ref and one only items out of its sight cite answer alike.",
+  });
+
+export const ConflictsRequest = z.strictObject({ actor: Actor });
+
+export const ConflictSide = z.strictObject({
+  item_id: z.string(),
+  item: MemoryItem.nullable().meta({
+    description:
+      "The item as the actor is shown it now; null when the read filter would not return it.",
+  }),
+});
+
+export const OpenConflict = z
+  .strictObject({
+    finding: OpenFinding,
+    flagged: ConflictSide.meta({ description: "The item the lint flagged, the later of the two." }),
+    other: ConflictSide.meta({ description: "The earlier item the finding's evidence names." }),
+    supersede: SupersessionProposal.nullable().meta({
+      description:
+        "Card L6's proposal for the flagged item over the other when the actor is shown both: a close, or a review with its reason; null otherwise.",
+    }),
+  })
+  .meta({
+    description:
+      "An open contradiction finding between two items, as the actor may see it (card E9.3).",
+  });
+
+export const ConflictsResponse = z.strictObject({
+  conflicts: z.array(OpenConflict),
+  policy: z
+    .string()
+    .meta({ description: "The policy the workspace decides with: <id> v<version>." }),
+});
+
+export const ResolveConflictRequest = z.strictObject({
+  actor: Actor,
+  finding_id: z
+    .string()
+    .meta({ description: "An open conflict's finding id, as POST /knowledge/conflicts lists it." }),
+  resolution: ConflictResolution,
+});
+
+export const ResolveConflictResponse = z.strictObject({
+  finding_id: z.string(),
+  resolution: z.enum(["supersede"]),
+  proposal: SupersessionProposal.nullable().meta({
+    description:
+      "The close the resolve wrote, as it was proposed when it was decided; null when it was refused.",
+  }),
+  item: MemoryItem.nullable(),
+  event: MemoryEvent,
+  retention: z.array(MemoryEvent),
+});
+
 /** Core's simulator shapes (card E8.9), under their own component names. */
 export { SimReport, Workload };
 
@@ -533,6 +678,21 @@ export const COMPONENTS = {
   FindingsResponse,
   ResolveFindingRequest,
   ResolveFindingResponse,
+  SourcesRequest,
+  SourceSummary,
+  SourcesResponse,
+  LineageRequest,
+  LineageVersion,
+  LineageRead,
+  LineageItem,
+  LineageResponse,
+  ConflictsRequest,
+  ConflictSide,
+  OpenConflict,
+  ConflictsResponse,
+  ConflictResolution,
+  ResolveConflictRequest,
+  ResolveConflictResponse,
   Workload,
   SimulateRequest,
   SimReport,
