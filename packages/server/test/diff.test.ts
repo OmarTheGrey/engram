@@ -99,3 +99,39 @@ describe("POST /diff (card E8.10)", () => {
     expect(bad.response.status).toBe(400);
   });
 });
+
+describe("POST /events pages a move out from the whole log (second verification of card E8.10, V2-4)", () => {
+  it("shows frank the move out of team:core though the item's earlier version lies before the page", async () => {
+    const env = testWorkspace({ now: () => clock.now });
+    const owner = {
+      id: "person:dana",
+      level: "person" as const,
+      memberships: ["person:dana", "team:core", "team:b", "team:c"],
+      source: "user" as const,
+    };
+    const frank = { id: "person:frank", level: "person" as const, memberships: ["team:core"] };
+    const moves: [number, string, number][] = [
+      [1, "team:core", 1],
+      [2, "team:b", 1],
+      [1, "team:b", 2],
+      [1, "team:core", 3],
+      [1, "team:c", 4],
+    ];
+    for (const [n, scope, version] of moves) {
+      clock.now = `2026-10-2${version}T09:00:00.000Z`;
+      const { data } = await env.client.POST("/api/v1/items", {
+        body: { actor: owner, item: itemFor(n, { scope, owner: owner.id, version }) },
+      });
+      expect(data?.event.decision, data?.event.reason).toBe("allow");
+    }
+    clock.now = "2026-10-29T12:00:00.000Z";
+    const page = async (after: number) => {
+      const { data } = await env.client.POST("/api/v1/events", { body: { actor: frank, after } });
+      return (data?.events ?? []).map((e) => [e.seq, e.policy_id, e.scope_from, e.scope_to]);
+    };
+    const moveOut = [2, "engram/timeline/moved-out", "team:core", null];
+    expect((await page(0)).map((e) => e[0])).toEqual([2, 3, 4]);
+    expect((await page(1))[0]).toEqual(moveOut);
+    expect((await page(0))[2]).toEqual([4, "engram/timeline/moved-out", "team:core", null]);
+  });
+});

@@ -12,8 +12,8 @@ import { REDACTED } from "../../src/log/redact.ts";
 import { offboard } from "../../src/plane/offboard.ts";
 import { parsePolicy } from "../../src/policy/load.ts";
 import type { MemoryItem } from "../../src/schema.ts";
-import { visibleEvents } from "../../src/visible.ts";
-import { fresh, id, item } from "./plane/helpers.ts";
+import { MOVED_OUT_ID, visibleEvents } from "../../src/visible.ts";
+import { fresh, id, item, testPolicy } from "./plane/helpers.ts";
 
 const omar: Actor = {
   id: "person:omar",
@@ -518,10 +518,73 @@ describe("a write that moves an item out of the scope (verification V-1)", () =>
     expect(move).toMatchObject({ item_id: id(1), scope_from: "team:core", scope_to: null });
     expect(move?.item).toBeUndefined();
     expect(JSON.stringify(move)).not.toContain("team:b");
+    // A fixed rule id and reason, nothing of the write's own (V2-1, V2-3).
+    expect(move?.policy_id).toBe(MOVED_OUT_ID);
+    expect(move?.reason).toBe(
+      `person:dana moved item ${id(1)} out of team:core into a scope you may not read`,
+    );
     const danaSees = visibleEvents(owner, allEvents(env.db), view);
     expect(danaSees[1]).toMatchObject({ scope_to: "team:b" });
     // Not a member of team:core: no move is shown.
     expect(visibleEvents(eve, allEvents(env.db), view)).toEqual([]);
+  });
+
+  test("a move whose new version a content guard holds shows no guard's rule or reason (V2-1)", async () => {
+    const env = fresh(testPolicy({ content_guards: { secrets: "review" } }));
+    const token = `ghp_${"a1B2c3D4e5".repeat(3)}a1B2c3`;
+    for (const [it, at] of [
+      [
+        item(1, { scope: "team:core", owner: owner.id, content: "the deploy note" }),
+        "2026-10-24T00:00:00Z",
+      ],
+      [
+        item(1, { scope: "team:b", owner: owner.id, content: `deploy with ${token}`, version: 2 }),
+        "2026-10-25T12:00:00Z",
+      ],
+    ] as const) {
+      const { event } = await env.plane.write(owner, it, at);
+      expect(event.decision, event.reason).toBe("allow");
+    }
+    const held = allEvents(env.db)[1];
+    expect(held?.policy_id).toBe("engram/write/secret");
+    const items = new Map(currentItems(env.db).map((i) => [i.id, i]));
+    const view = { policy: env.policy, at: NOW_V, current: (i: string) => items.get(i) };
+    const move = visibleEvents(frank, allEvents(env.db), view)[1];
+    expect(move?.policy_id).toBe(MOVED_OUT_ID);
+    const text = JSON.stringify(move);
+    for (const word of ["secret", "github", "team:b", token]) expect(text).not.toContain(word);
+  });
+
+  test("a refused move is no move: the next rewrite in place is an ordinary write (V2-2)", async () => {
+    const env = fresh();
+    for (const [it, at, decision] of [
+      [item(1, { scope: "team:core", owner: owner.id }), "2026-10-24T00:00:00Z", "allow"],
+      [
+        item(1, { scope: "team:b", owner: owner.id, version: 2, confidence: 0.1 }),
+        "2026-10-25T00:00:00Z",
+        "deny",
+      ],
+      [
+        item(1, { scope: "team:core", owner: owner.id, version: 2 }),
+        "2026-10-25T12:00:00Z",
+        "allow",
+      ],
+    ] as const) {
+      const { event } = await env.plane.write(owner, it, at);
+      expect(event.decision, event.reason).toBe(decision);
+    }
+    const items = new Map(currentItems(env.db).map((i) => [i.id, i]));
+    const view = { policy: env.policy, at: NOW_V, current: (i: string) => items.get(i) };
+    const frankSees = visibleEvents(frank, allEvents(env.db), view);
+    expect(frankSees.map((e) => [e.seq, e.policy_id === MOVED_OUT_ID, e.scope_to])).toEqual([
+      [0, false, "team:core"],
+      [2, false, "team:core"],
+    ]);
+    // A member of team:b is shown no move into or out of its scope.
+    const bea: Actor = { ...frank, id: "person:bea", memberships: ["team:b"] };
+    expect(
+      visibleEvents(bea, allEvents(env.db), view).map((e) => [e.seq, e.policy_id === MOVED_OUT_ID]),
+    ).toEqual([[1, false]]);
   });
 });
 

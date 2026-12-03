@@ -25,8 +25,11 @@
 // its event records `scope_from: null`, so the scope it left is derived from
 // the item's previous version among the events given (moveSources), and a
 // member of that scope who may not read the new one is shown only that the
-// item moved out (movedOutEvent): its id, the mover, the time, the rule, the
-// scope it left, never the scope it went to, its item or the write's reason.
+// item moved out (movedOutEvent): its id, the mover, the time and the scope
+// it left, under a fixed rule id and reason (MOVED_OUT_ID), never the write's
+// own rule id (which can name a content guard's verdict on the moved version,
+// or the level of the scope it went to; second verification of card E8.10,
+// V2-1), its reason, the scope it went to or its item.
 // A caller that passes a slice of the log misses a move whose previous version
 // lies before the slice, and so shows it to fewer viewers, never more.
 //
@@ -387,11 +390,18 @@ export function eventVisibleTo(
   return event.actor === viewer.id && event.scope_from === null && event.scope_to === null;
 }
 
+/** The rule id a move out is shown under, in place of the write's own (V2-1). */
+export const MOVED_OUT_ID = "engram/timeline/moved-out";
+
+/** The reason a move out is shown with: fixed words, nothing of the write's own reason. */
+export const movedOutReason = (actor: string, itemId: string | null, left: string) =>
+  `${actor} moved item ${itemId} out of ${left} into a scope you may not read`;
+
 /**
  * A move out of `left` as a member of `left` who may not read the item's new
- * scope is shown it: the item's id, the mover, the time, the decision and the
- * rule, with `left` as its source and no target, item or reason beyond that
- * the item moved out (card E8.10's verification, V-1).
+ * scope is shown it: the item's id, the mover, the time and the decision, with
+ * `left` as its source, no target and no item, under MOVED_OUT_ID and
+ * movedOutReason (card E8.10's verifications, V-1 and V2-1).
  */
 export function movedOutEvent(event: MemoryEvent, left: string): MemoryEvent {
   const { item: _withheld, ...rest } = event;
@@ -399,7 +409,8 @@ export function movedOutEvent(event: MemoryEvent, left: string): MemoryEvent {
     ...rest,
     scope_from: left,
     scope_to: null,
-    reason: `${event.actor} moved item ${event.item_id} out of ${left} into a scope you may not read`,
+    policy_id: MOVED_OUT_ID,
+    reason: movedOutReason(event.actor, event.item_id, left),
   };
 }
 
