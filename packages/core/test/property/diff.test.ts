@@ -166,7 +166,7 @@ function oracle(db: Db, policy: ReturnType<typeof testPolicy>, point: DiffPoint)
       break;
     }
     if (!seen.has(e.seq)) continue;
-    const next = head === null || compareTimestamps(e.ts, head) > 0 ? e.ts : head;
+    const next: string = head === null || compareTimestamps(e.ts, head) > 0 ? e.ts : head;
     if ("at" in point && compareTimestamps(next, point.at) > 0) {
       fold = e.seq - 1;
       break;

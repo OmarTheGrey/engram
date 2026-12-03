@@ -10,14 +10,17 @@ import {
   DIFF_HASH,
   diffRow,
   diffSections,
+  fieldText,
   lastVisitKey,
   pointFrom,
   sideText,
+  visitToRemember,
   withheldText,
 } from "@engram/view";
 import { describe, expect, it } from "vitest";
 import type { Actor, DiffEntry } from "../src/api/index.ts";
 import { fetchDiff } from "../src/data.ts";
+import { readVisit, type StorageOf, writeVisit } from "../src/visit.ts";
 import { diffWorkspace } from "./workspace.ts";
 
 const id = (n: number) => `01950000-0000-7000-8000-${String(n).padStart(12, "0")}`;
@@ -40,8 +43,9 @@ describe("the diff screen's workspace", () => {
       ["Changed", [id(1)]],
     ]);
     expect(countsText(diff)).toBe("2 added, 2 removed, 1 changed, 1 unchanged.");
+    // Seq 7 is eve's note, which dana does not see: the side names dana's seq 6 (E8.10-1).
     expect(diff.from && sideText(diff.from)).toBe(
-      "at 2026-11-01T00:00:00.000Z: the log to seq 7, judged at 2026-11-01T00:00:00.000Z; 4 items you could read",
+      "at 2026-11-01T00:00:00.000Z: the log to seq 6, judged at 2026-11-01T00:00:00.000Z; 4 items you could read",
     );
   });
 
@@ -133,5 +137,68 @@ describe("the diff view's logic", () => {
     expect(lastVisitKey("person:dana", "team:core")).toBe(
       "engram.diff.visit:person:dana:team:core",
     );
+  });
+});
+
+describe("the diff screen's fix pass (review of card E8.10)", () => {
+  it("keeps a visit only from a comparison up to now (E8.10-5)", async () => {
+    const { client, viewer, workload } = await diffWorkspace();
+    const toNow = await fetchDiff(client, viewer, "team:core", FROM);
+    expect(visitToRemember("default", toNow)).toBe("2026-11-05T12:00:00.000Z");
+    const past = await fetchDiff(client, viewer, "team:core", FROM, {
+      at: "2026-11-03T00:00:00.000Z",
+    });
+    expect(visitToRemember("at", past)).toBeNull();
+    expect(visitToRemember("seq", toNow)).toBeNull();
+    const refused = await fetchDiff(client, workload.actors.eve as Actor, "team:core");
+    expect(visitToRemember("default", refused)).toBeNull();
+  });
+
+  it("reads and keeps visits through storage that works, and keeps nothing through storage that throws (E8.10-8)", () => {
+    const kept = new Map<string, string>();
+    const working: StorageOf = () => ({
+      getItem: (k) => kept.get(k) ?? null,
+      setItem: (k, v) => void kept.set(k, v),
+      removeItem: (k) => void kept.delete(k),
+    });
+    writeVisit(working, "person:dana", "team:core", "2026-11-05T12:00:00.000Z");
+    expect(readVisit(working, "person:dana", "team:core")).toBe("2026-11-05T12:00:00.000Z");
+    expect(readVisit(working, "person:dana", "person:dana")).toBeNull();
+    writeVisit(working, "person:dana", "team:core", null);
+    expect(kept.size).toBe(0);
+    const refusing: StorageOf = () => {
+      throw new Error("SecurityError: storage is disabled");
+    };
+    const failing: StorageOf = () => ({
+      getItem: () => {
+        throw new Error("quota");
+      },
+      setItem: () => {
+        throw new Error("quota");
+      },
+      removeItem: () => {
+        throw new Error("quota");
+      },
+    });
+    for (const storage of [refusing, failing]) {
+      expect(readVisit(storage, "person:dana", "team:core")).toBeNull();
+      expect(() => writeVisit(storage, "person:dana", "team:core", "x")).not.toThrow();
+      expect(() => writeVisit(storage, "person:dana", "team:core", null)).not.toThrow();
+    }
+  });
+
+  it("writes every part of a provenance that can differ (E8.10-7)", async () => {
+    const { client, viewer } = await diffWorkspace();
+    const diff = await fetchDiff(client, viewer, "team:core", FROM);
+    const item = diff.entries.find((e) => e.change === "changed")?.after;
+    if (!item) throw new Error("no changed item");
+    const other = { ...item, provenance: { ...item.provenance, hash: `sha256:${"1".repeat(64)}` } };
+    expect(fieldText(other, "provenance")).not.toBe(fieldText(item, "provenance"));
+    const withModel = {
+      ...item,
+      provenance: { ...item.provenance, model: "openai/m1", session_entry_id: "e7" },
+    };
+    expect(fieldText(withModel, "provenance")).toContain("model openai/m1");
+    expect(fieldText(withModel, "provenance")).toContain("session entry e7");
   });
 });

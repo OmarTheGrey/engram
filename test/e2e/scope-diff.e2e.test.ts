@@ -4,9 +4,11 @@
 // team:core between 2026-11-01 and now: two items added, two removed, one
 // changed (its content as a text diff), one unchanged; the note valid only
 // between the points and the held candidate are in no count, nor anything of
-// another scope. Her next visit starts from the time this one compared to.
-// A viewer whose level may not read the scope is refused. Comparing appends
-// no event. The controls are reached by their labels and roles.
+// another scope. Her next visit starts from the time this one compared to,
+// and a comparison up to an earlier point leaves it as it was. A from after
+// to is refused. A viewer whose level may not read the scope is refused.
+// Opening the screen and comparing append no event: the screen reads no lanes.
+// The controls are reached by their labels and roles, each name distinct.
 //
 // Chromium comes from `pnpm exec playwright install chromium`. Locally a
 // missing browser skips with the reason printed; under CI (CI set) it fails.
@@ -58,6 +60,8 @@ describe.skipIf(skip !== undefined)("the inspector's diff screen", () => {
   let server: Listening;
   let page: Page;
   const failures: string[] = [];
+  /** Set once the test of a reversed comparison asks for its 400. */
+  let refusedOnce = false;
 
   /** Compares team:core from `from` (a UTC time) to now, through the form. */
   async function compareFrom(from: string) {
@@ -82,12 +86,29 @@ describe.skipIf(skip !== undefined)("the inspector's diff screen", () => {
     });
     page = await browser.newPage();
     page.on("pageerror", (e) => failures.push(String(e)));
-    page.on("console", (m) => m.type() === "error" && failures.push(m.text()));
+    // The reversed comparison's 400 is the one answer the browser logs as an error.
+    page.on(
+      "console",
+      (m) =>
+        m.type() === "error" &&
+        !(refusedOnce && m.text().includes("status of 400")) &&
+        failures.push(m.text()),
+    );
   });
 
   afterAll(async () => {
     await page?.close();
     await server?.close();
+  });
+
+  it("opening #/diff directly appends no event: the screen reads no lanes (E8.10-6)", async () => {
+    const logged = fixture.workspace.plane.events().length;
+    await page.goto(`${server.url}/#/diff`);
+    await page.getByTestId("scope-diff-answer").waitFor();
+    expect(fixture.workspace.plane.events()).toHaveLength(logged);
+    // Every point control has its own name (E8.10-8).
+    for (const name of ["From: Kind", "To: Kind"])
+      expect(await page.getByLabel(name, { exact: true }).count()).toBe(1);
   });
 
   it("opens from the nav on a first visit: a day before now to now, nothing changed", async () => {
@@ -122,7 +143,7 @@ describe.skipIf(skip !== undefined)("the inspector's diff screen", () => {
       expect(await page.getByRole("region", { name }).getByTestId("scope-diff-entry").count()).toBe(
         n,
       );
-    // Comparing appends nothing: the screen reads no lanes and records no read.
+    // Comparing appends nothing.
     expect(fixture.workspace.plane.events()).toHaveLength(logged);
   });
 
@@ -167,6 +188,37 @@ describe.skipIf(skip !== undefined)("the inspector's diff screen", () => {
     await page.getByLabel("Scope", { exact: true }).selectOption("team:core");
     const first = page.getByRole("group", { name: "From" });
     expect(await first.getByLabel("Time (UTC)").inputValue()).toBe("2026-11-05T12:00:00.000Z");
+  });
+
+  it("keeps the last visit when a comparison ends at an earlier point (E8.10-5)", async () => {
+    const first = page.getByRole("group", { name: "From" });
+    await first.getByLabel("Time (UTC)").fill("2026-11-01T00:00:00.000Z");
+    const second = page.getByRole("group", { name: "To" });
+    await second.getByLabel("Kind").selectOption("at");
+    await second.getByLabel("Time (UTC)").fill("2026-11-03T00:00:00.000Z");
+    await page.getByRole("button", { name: "Compare" }).click();
+    await expect
+      .poll(() => page.getByTestId("scope-diff-side-to").textContent())
+      .toContain("at 2026-11-03T00:00:00.000Z");
+    await page.reload();
+    await page.getByTestId("scope-diff").waitFor();
+    await page.getByLabel("Scope", { exact: true }).selectOption("team:core");
+    expect(
+      await page.getByRole("group", { name: "From" }).getByLabel("Time (UTC)").inputValue(),
+    ).toBe("2026-11-05T12:00:00.000Z");
+  });
+
+  it("refuses a from that lies after to, saying so (E8.10-4)", async () => {
+    const first = page.getByRole("group", { name: "From" });
+    await first.getByLabel("Time (UTC)").fill("2026-11-04T00:00:00.000Z");
+    const second = page.getByRole("group", { name: "To" });
+    await second.getByLabel("Kind").selectOption("at");
+    await second.getByLabel("Time (UTC)").fill("2026-11-02T00:00:00.000Z");
+    refusedOnce = true;
+    await page.getByRole("button", { name: "Compare" }).click();
+    await expect
+      .poll(() => page.getByTestId("scope-diff-problem").textContent())
+      .toContain("lies after");
   });
 
   it("refuses a viewer whose level may not read the scope", async () => {

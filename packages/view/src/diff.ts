@@ -36,6 +36,16 @@ export function pointFrom(kind: PointKind, text: string): DiffPoint | undefined 
 export const lastVisitKey = (viewerId: string, scope: string) =>
   `engram.diff.visit:${viewerId}:${scope}`;
 
+/**
+ * The last visit an answer leaves to keep, or null to keep the one there is:
+ * only a comparison up to now (the second point left at its default) is a
+ * visit; one up to an earlier point looks at history (review finding E8.10-5).
+ */
+export function visitToRemember(toKind: PointKind, diff: ScopeDiff): string | null {
+  if (toKind !== "default" || !diff.answered || diff.to === null) return null;
+  return diff.to.at;
+}
+
 /** A resolved side as one line: its point, the seq it folds, its time and its count. */
 export function sideText(side: DiffSide): string {
   const asked = "seq" in side.point ? `after seq ${side.point.seq}` : `at ${side.point.at}`;
@@ -140,8 +150,17 @@ export function fieldText(item: MemoryItem, field: FieldRow["field"]): string {
     case "lineage":
       return item.lineage.length === 0 ? "none you may see" : item.lineage.join(", ");
     case "provenance": {
+      // Every part that can differ (review finding E8.10-7): a change of hash,
+      // model or session entry alone shows in the text.
       const p = item.provenance;
-      return `${p.kind} ${p.ref} by ${p.actor}`;
+      return [
+        `${p.kind} ${p.ref} by ${p.actor}`,
+        `hash ${p.hash.slice(0, "sha256:".length + 12)}`,
+        p.model === undefined ? null : `model ${p.model}`,
+        p.session_entry_id === undefined ? null : `session entry ${p.session_entry_id}`,
+      ]
+        .filter((part) => part !== null)
+        .join(", ");
     }
     default:
       return String(item[field]);

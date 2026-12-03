@@ -152,8 +152,12 @@ export function App({ client, credential }: { client: EngramClient; credential?:
     setViewer(next);
   };
 
+  // The diff screen shows no lanes, so arriving there reads none and records
+  // no read (card E8.10, review finding E8.10-6); leaving it reads them again.
+  const onDiff = hash === DIFF_HASH;
+
   useEffect(() => {
-    if (viewer === null) return;
+    if (viewer === null || onDiff) return;
     let live = true;
     // The read is again on every change of viewer and after every grant change.
     void reload;
@@ -169,7 +173,7 @@ export function App({ client, credential }: { client: EngramClient; credential?:
     return () => {
       live = false;
     };
-  }, [client, viewer, reload]);
+  }, [client, viewer, reload, onDiff]);
 
   useEffect(() => {
     setExplain(null);

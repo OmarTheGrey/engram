@@ -4,7 +4,10 @@
 // POST /diff, data.ts). The first point defaults to the viewer's last visit
 // to that scope's diff, kept in this browser only, else to a day before the
 // server's clock; the second to the clock. A changed item's content is shown
-// with the item page's TextDiff, every other field as two values. Which items
+// with the item page's TextDiff, every other field as two values. Only a
+// comparison up to now is kept as a visit, and a kept visit the server
+// refuses (a time after its clock) is forgotten and the default asked
+// instead (review finding E8.10-5). Which items
 // appear, which versions are withheld and which fields differ are core's
 // answer; nothing here decides (AGENTS.md rule 1).
 
@@ -14,34 +17,18 @@ import {
   type DiffSection,
   diffSections,
   itemHref,
-  lastVisitKey,
   type PointKind,
   pointFrom,
   sideText,
+  visitToRemember,
 } from "@engram/view";
 import { useCallback, useEffect, useId, useState } from "react";
 import type { Actor, DiffPoint, EngramClient, ScopeDiff } from "./api/index.ts";
-import { fetchDiff } from "./data.ts";
+import { ApiError, fetchDiff } from "./data.ts";
 import { TextDiff } from "./TextDiff.tsx";
+import { browserStorage, readVisit, type StorageOf, writeVisit } from "./visit.ts";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
-
-/** The viewer's last visit to a scope's diff, or null; storage may be missing or refused. */
-function lastVisit(viewer: string, scope: string): string | null {
-  try {
-    return window.localStorage.getItem(lastVisitKey(viewer, scope));
-  } catch {
-    return null;
-  }
-}
-
-function rememberVisit(viewer: string, scope: string, at: string) {
-  try {
-    window.localStorage.setItem(lastVisitKey(viewer, scope), at);
-  } catch {
-    // A browser that keeps nothing defaults to a day before the server's clock.
-  }
-}
 
 interface PointDraft {
   kind: PointKind;
@@ -49,15 +36,27 @@ interface PointDraft {
 }
 
 /** The first point's draft: the last visit when there is one, else the server's default. */
-const fromDraft = (viewer: string, scope: string): PointDraft => {
-  const visit = lastVisit(viewer, scope);
+const fromDraft = (storage: StorageOf, viewer: string, scope: string): PointDraft => {
+  const visit = readVisit(storage, viewer, scope);
   return visit === null ? { kind: "default", text: "" } : { kind: "at", text: visit };
 };
 
-export function ScopeDiffScreen({ client, viewer }: { client: EngramClient; viewer: Actor }) {
+const DEFAULT_DRAFT: PointDraft = { kind: "default", text: "" };
+
+export function ScopeDiffScreen({
+  client,
+  viewer,
+  storage = browserStorage,
+}: {
+  client: EngramClient;
+  viewer: Actor;
+  storage?: StorageOf;
+}) {
   const scopes = viewer.memberships;
   const [scope, setScope] = useState(scopes[0] ?? "");
-  const [from, setFrom] = useState<PointDraft>(() => fromDraft(viewer.id, scopes[0] ?? ""));
+  const [from, setFrom] = useState<PointDraft>(() =>
+    fromDraft(storage, viewer.id, scopes[0] ?? ""),
+  );
   const [to, setTo] = useState<PointDraft>({ kind: "default", text: "" });
   const [diff, setDiff] = useState<ScopeDiff | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
@@ -77,12 +76,23 @@ export function ScopeDiffScreen({ client, viewer }: { client: EngramClient; view
       fetchDiff(client, viewer, forScope, pa as DiffPoint | undefined, pb as DiffPoint | undefined)
         .then((d) => {
           setDiff(d);
-          if (d.answered && d.to !== null) rememberVisit(viewer.id, forScope, d.to.at);
+          const visit = visitToRemember(b.kind, d);
+          if (visit !== null) writeVisit(storage, viewer.id, forScope, visit);
         })
-        .catch((e) => setProblem(message(e)))
+        .catch((e) => {
+          // A kept visit the server refuses (a clock that went back): forget it, ask the default.
+          const kept = readVisit(storage, viewer.id, forScope);
+          if (e instanceof ApiError && e.status === 400 && a.kind === "at" && a.text === kept) {
+            writeVisit(storage, viewer.id, forScope, null);
+            setFrom(DEFAULT_DRAFT);
+            compare(forScope, DEFAULT_DRAFT, b);
+            return;
+          }
+          setProblem(message(e));
+        })
         .finally(() => setBusy(false));
     },
-    [client, viewer],
+    [client, viewer, storage],
   );
 
   // The first comparison runs on arrival, from the last visit (or a day ago) to now.
@@ -93,7 +103,7 @@ export function ScopeDiffScreen({ client, viewer }: { client: EngramClient; view
 
   const chooseScope = (next: string) => {
     setScope(next);
-    setFrom(fromDraft(viewer.id, next));
+    setFrom(fromDraft(storage, viewer.id, next));
     setDiff(null);
   };
 
@@ -181,7 +191,10 @@ function PointField({
   return (
     <fieldset className="scope-diff-point">
       <legend>{name}</legend>
-      <label htmlFor={kind}>Kind</label>
+      {/* Each control's name carries its fieldset's, so From and To never share one (E8.10-8). */}
+      <label htmlFor={kind}>
+        <span className="sr-only">{name}: </span>Kind
+      </label>
       <select
         id={kind}
         data-testid={`${testId}-kind`}
@@ -194,7 +207,10 @@ function PointField({
       </select>
       {draft.kind !== "default" && (
         <>
-          <label htmlFor={value}>{draft.kind === "at" ? "Time (UTC)" : "Seq"}</label>
+          <label htmlFor={value}>
+            <span className="sr-only">{name}: </span>
+            {draft.kind === "at" ? "Time (UTC)" : "Seq"}
+          </label>
           <input
             id={value}
             data-testid={testId}
