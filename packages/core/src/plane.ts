@@ -121,9 +121,12 @@ export {
 } from "./plane/explain-absent.ts";
 export {
   LINT_MEMBERSHIP_ID,
+  LINT_RUN_ID,
   type LintOptions,
   type LintReach,
   type LintReport,
+  lintRunIds,
+  lintRunReason,
   planModelLints,
 } from "./plane/lint.ts";
 export {

@@ -2446,7 +2446,7 @@
     "/api/v1/lint": {
       "post": {
         "operationId": "lint",
-        "summary": "Run the policy's enabled deterministic lints over one scope as a member of it; each finding is a lint event (card L1).",
+        "summary": "Run the policy's enabled deterministic lints over one scope as a member of it; each finding is a lint event (card L1), after one run record under engram/lint/run naming the scope and the lints that ran (card E8.7).",
         "security": [
           {},
           {
@@ -2536,6 +2536,224 @@
           },
           "500": {
             "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/findings": {
+      "post": {
+        "operationId": "findings",
+        "summary": "The open lint findings the actor may see at the server's clock (card E8.7, a projection over the log): each lint event it may see that no later allowed change to its item, and no later finding of the same lint on it, has closed, with its item when the read filter returns it. Decides nothing; appends no event.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FindingsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FindingsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/findings/resolve": {
+      "post": {
+        "operationId": "resolveFinding",
+        "summary": "Resolve an open finding (card E8.7): retire its item, move it to another scope, or set its provenance ref, each the item's next version written through the write gate; 200 with the decision's event. An id that names no open finding the actor may see answers 404, alike for every such id.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResolveFindingRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ResolveFindingResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "the workspace has no store",
             "content": {
               "application/json": {
                 "schema": {
@@ -6782,12 +7000,264 @@
             "items": {
               "$ref": "#/components/schemas/MemoryEvent"
             }
+          },
+          "run": {
+            "description": "The run record appended before the findings (engram/lint/run, card E8.7): the scope and the lints that ran, so a later clean run closes what it no longer finds.",
+            "$ref": "#/components/schemas/MemoryEvent"
           }
         },
         "required": [
           "decision",
           "findings",
           "events"
+        ],
+        "additionalProperties": false
+      },
+      "FindingAction": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "retire"
+              }
+            },
+            "required": [
+              "kind"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "edit-scope"
+              },
+              "scope": {
+                "type": "string",
+                "pattern": "^(?:(?:person|role|team):[A-Za-z0-9._\\-/]+|org)$",
+                "description": "The scope the item's next version moves to."
+              }
+            },
+            "required": [
+              "kind",
+              "scope"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "kind": {
+                "type": "string",
+                "const": "add-provenance"
+              },
+              "ref": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Where the content came from: an item id, a document, a URL."
+              },
+              "session_entry_id": {
+                "type": "string",
+                "minLength": 1
+              },
+              "model": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "kind",
+              "ref"
+            ],
+            "additionalProperties": false
+          }
+        ],
+        "description": "A resolve action (card E8.7): retire the item, move it to another scope, or set its provenance ref; each is the item's next version written through the write gate."
+      },
+      "FindingsRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "additionalProperties": false
+      },
+      "OpenFinding": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "The lint event's id, which is the finding's."
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "ts": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "lint_id": {
+            "type": "string"
+          },
+          "severity": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "info",
+                  "warn",
+                  "error"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "evidence": {
+            "type": "string",
+            "description": "The evidence as the lint event's reason records it, entries joined by `; `."
+          },
+          "item_id": {
+            "type": "string"
+          },
+          "scope": {
+            "description": "The linted scope.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "linter": {
+            "type": "string",
+            "description": "Who ran the lint."
+          },
+          "policy_id": {
+            "type": "string"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryItem"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The item as the actor is shown it now; null when the read filter would not return it, and the finding names its id alone."
+          }
+        },
+        "required": [
+          "id",
+          "seq",
+          "ts",
+          "lint_id",
+          "severity",
+          "message",
+          "evidence",
+          "item_id",
+          "scope",
+          "linter",
+          "policy_id",
+          "item"
+        ],
+        "additionalProperties": false,
+        "description": "One open lint finding (card E8.7): a lint event the actor may see that no later allowed change to its item, and no later finding of the same lint on it, has closed."
+      },
+      "FindingsResponse": {
+        "type": "object",
+        "properties": {
+          "findings": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OpenFinding"
+            }
+          },
+          "policy": {
+            "type": "string",
+            "description": "The policy the workspace decides with: <id> v<version>."
+          }
+        },
+        "required": [
+          "findings",
+          "policy"
+        ],
+        "additionalProperties": false
+      },
+      "ResolveFindingRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "finding_id": {
+            "type": "string",
+            "description": "An open finding's id, as POST /findings lists it."
+          },
+          "action": {
+            "$ref": "#/components/schemas/FindingAction"
+          }
+        },
+        "required": [
+          "actor",
+          "finding_id",
+          "action"
+        ],
+        "additionalProperties": false
+      },
+      "ResolveFindingResponse": {
+        "type": "object",
+        "properties": {
+          "finding_id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "retire",
+              "edit-scope",
+              "add-provenance"
+            ]
+          },
+          "item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event": {
+            "$ref": "#/components/schemas/MemoryEvent"
+          },
+          "retention": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemoryEvent"
+            }
+          }
+        },
+        "required": [
+          "finding_id",
+          "action",
+          "item",
+          "event",
+          "retention"
         ],
         "additionalProperties": false
       },

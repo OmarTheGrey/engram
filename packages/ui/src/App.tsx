@@ -35,10 +35,14 @@
 // The Procedures screens (card E9.6): at `#/procedures` and
 // `#/procedures/<id>` (Procedures.tsx), the procedural candidates the viewer
 // may see with their validation records, and their admission through the plane.
+// The findings view (card E8.7): at `#/findings` (Findings.tsx), the open lint
+// findings the viewer may see, grouped by lint and scope, each resolved
+// through the plane by retiring, moving or adding provenance to its item.
 
 import {
   EMPTY_DRAFT,
   type ExplainView,
+  FINDINGS_HASH,
   formatMemberships,
   GRANT_CLASSES,
   GRANT_EXPIRY_NOTE,
@@ -77,6 +81,7 @@ import {
   inspect,
 } from "./data.ts";
 import { EventTable } from "./EventTable.tsx";
+import { Findings } from "./Findings.tsx";
 import { Procedures } from "./Procedures.tsx";
 import { EventDetail, Pair } from "./parts.tsx";
 import { Queue } from "./Queue.tsx";
@@ -198,6 +203,9 @@ export function App({ client, credential }: { client: EngramClient; credential?:
           </a>{" "}
           <a href={PROCEDURES_HASH} data-testid="nav-procedures">
             Procedures
+          </a>{" "}
+          <a href={FINDINGS_HASH} data-testid="nav-findings">
+            Findings
           </a>
         </nav>
         {ready && <ViewerPicker viewer={viewer} onChange={chooseViewer} />}
@@ -232,9 +240,13 @@ export function App({ client, credential }: { client: EngramClient; credential?:
       {viewer !== null && procedures !== null && (
         <Procedures client={client} viewer={viewer} route={procedures} />
       )}
+      {viewer !== null && hash === FINDINGS_HASH && (
+        <Findings key={viewer.id} client={client} viewer={viewer} />
+      )}
       {inspection !== null &&
         route.page === "workspace" &&
         hash !== QUEUE_HASH &&
+        hash !== FINDINGS_HASH &&
         procedures === null && (
           <main>
             <Lanes

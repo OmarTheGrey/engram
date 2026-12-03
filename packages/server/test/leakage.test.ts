@@ -243,6 +243,10 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
   export: ({ actor }) => [{ body: { actor } }],
   policy: () => [{}],
   lint: ({ actor }) => [...SCOPES, "team:nobody"].map((scope) => ({ body: { actor, scope } })),
+  // Card E8.7: the open findings, and a resolve under every id.
+  findings: ({ actor }) => [{ body: { actor } }],
+  resolveFinding: ({ actor }) =>
+    byId((id) => ({ body: { actor, finding_id: id, action: { kind: "retire" } }, asks: [id] })),
   simulate: ({ actor }) => [
     {
       body: {
@@ -668,6 +672,11 @@ Canary procedure ${canary.nonce}. Use when probing.
         (actor, id) => ({ body: { actor, item_id: id, to: "team:x", replay: PROBE_REPLAY } }),
       ],
       ["supersede", (actor, id) => ({ body: { actor, item_id: id, accept: [] } })],
+      // Card E8.7: one answer for every id that names no open finding the actor may see.
+      [
+        "resolveFinding",
+        (actor, id) => ({ body: { actor, finding_id: id, action: { kind: "retire" } } }),
+      ],
       [
         "write",
         (actor, id) => ({

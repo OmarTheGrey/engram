@@ -38,13 +38,23 @@
 // MemoryEvent has no lint_id, severity or evidence field (a schema change is
 // its own PR, AGENTS.md rule 5), so the event carries them in `reason`, and
 // its policy_id is `<policy>/lint/<lint_id>`. A finding's id is its event's id.
+//
+// A run record (card E8.7, ADR XXXX): with `recordRun`, an allowed lint also
+// appends, before its findings and in the same transaction, one `lint` event
+// with no item under `engram/lint/run` naming the scope and the lints that
+// ran, so a clean run leaves a trace and the findings projection
+// (plane/findings.ts) closes an earlier finding the run no longer reports.
+// Off unless asked: only the HTTP route asks (every product surface lints
+// through it), and the registered research call sites never do, so their
+// logs and results are unchanged.
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import { strictContentHash } from "../content-hash.ts";
 import { parseEvent } from "../crypto/sealed.ts";
 import type { Db } from "../db/db.ts";
 import { allEvents, appendEvent, currentItems, erases } from "../events.ts";
-import { type DetFinding, type LintContext, lintScope } from "../lint/det.ts";
+import { type DetFinding, isDeterministicLint, type LintContext, lintScope } from "../lint/det.ts";
 import {
+  isModelLint,
   type ModelJudgment,
   type ModelLintSetup,
   type ModelLintUnit,
@@ -66,6 +76,21 @@ import { inWriteQueue } from "./queue.ts";
  */
 export const LINT_MEMBERSHIP_ID = "engram/lint/membership";
 
+/** The policy id of a lint run's record (card E8.7): which lints ran over which scope. */
+export const LINT_RUN_ID = "engram/lint/run";
+
+/** A run record's reason: `lint run over <scope>: <lint id>, <lint id>` (or `none`). */
+export const lintRunReason = (scope: string, lintIds: readonly string[]) =>
+  `lint run over ${scope}: ${lintIds.length === 0 ? "none" : lintIds.join(", ")}`;
+
+/** The lint ids a run record's reason names, or null when the reason is not one. */
+export function lintRunIds(reason: string): string[] | null {
+  const m = /^lint run over \S+: (.*)$/.exec(reason);
+  if (m === null) return null;
+  const ids = (m[1] as string).trim();
+  return ids === "none" ? [] : ids.split(", ");
+}
+
 /**
  * Which items Plane.lint's findings may name or describe, and its lints take
  * as their subject (card L8):
@@ -84,6 +109,11 @@ export type LintReach = "read-filter" | "scope-registered";
 export interface LintOptions {
   /** Which items a finding may name or describe; `read-filter` unless given. */
   reach?: LintReach;
+  /**
+   * Append a run record (`engram/lint/run`) naming the scope and the lints
+   * that ran, before the findings (card E8.7); off unless true.
+   */
+  recordRun?: boolean;
 }
 
 /** What a lint of one scope did (Plane.lint). */
@@ -92,8 +122,13 @@ export interface LintReport {
   decision: "allow" | "deny";
   /** Every finding, in lint order then item id; empty when denied or clean. */
   findings: LintFinding[];
-  /** Every event the call appended: one `lint` per finding, or the one deny. */
+  /** The events of the findings, one `lint` per finding in finding order, or the one deny. */
   events: MemoryEvent[];
+  /**
+   * The run record the call appended before its findings when asked
+   * (`recordRun`, card E8.7); absent otherwise, and on a deny.
+   */
+  run?: MemoryEvent;
   /**
    * Every unit the model-based lints sent and what its reply said (card L3),
    * in run order; present only when the plane has a lint model and the actor
@@ -191,6 +226,11 @@ function lintReach(options: LintOptions | undefined, method: string): LintReach 
     throw new InvalidCallError(
       `${method}: invalid options ${JSON.stringify(options)}; expected an object such as { reach: "read-filter" }`,
     );
+  const record: unknown = options.recordRun;
+  if (record !== undefined && typeof record !== "boolean")
+    throw new InvalidCallError(
+      `${method}: invalid recordRun ${JSON.stringify(record)}; expected true or false`,
+    );
   const reach: unknown = options.reach;
   if (reach === undefined) return "read-filter";
   if (reach !== "read-filter" && reach !== "scope-registered")
@@ -250,7 +290,8 @@ export function lint(
       `Plane.lint: invalid scope ${JSON.stringify(scope)}; expected person:<id>, role:<id>, team:<id> or org`,
     );
   const reach = lintReach(options, "Plane.lint");
-  return inWriteQueue(deps.db, () => run(deps, actor, at, scope, reach));
+  const recordRun = options?.recordRun === true;
+  return inWriteQueue(deps.db, () => run(deps, actor, at, scope, reach, recordRun));
 }
 
 async function run(
@@ -259,6 +300,7 @@ async function run(
   at: string,
   scope: string,
   reach: LintReach,
+  recordRun = false,
 ): Promise<LintReport> {
   const { db, newId, policy } = deps;
   const base = {
@@ -317,8 +359,36 @@ async function run(
     judgments = ran.judgments;
     found.push(...ran.findings.map((f) => ({ ...f, tier: "model" as const })));
   }
-  const committed = db.transaction(() =>
-    withoutErased(db, ctx, found, head).map(({ tier, usage, ...f }) => {
+  // The lints that ran: the deterministic ones always, the NLI tier and the
+  // model ones only when they ran, and a model lint only when every unit it
+  // sent was judged (a pass or a flag): a refused, malformed or ungrounded
+  // reply judged nothing, so the record must not clear that lint's earlier
+  // findings (card E8.7, verification V-3).
+  const unjudged = new Set(
+    (judgments ?? [])
+      .filter((j) => j.outcome !== "pass" && j.outcome !== "flag")
+      .map((j) => j.lint_id as string),
+  );
+  const ran = policy.lints.enabled.filter(
+    (id) =>
+      isDeterministicLint(id) ||
+      (id === NLI_LINT_ID && nli !== undefined) ||
+      (isModelLint(id) && judgments !== undefined && !unjudged.has(id)),
+  );
+  const committed = db.transaction(() => {
+    const record = recordRun
+      ? [
+          appendEvent(db, {
+            ...base,
+            id: newId(),
+            item_id: null,
+            decision: "allow",
+            reason: lintRunReason(scope, ran),
+            policy_id: LINT_RUN_ID,
+          }),
+        ]
+      : [];
+    const found_ = withoutErased(db, ctx, found, head).map(({ tier, usage, ...f }) => {
       const id = newId();
       const event = appendEvent(db, {
         ...base,
@@ -331,12 +401,14 @@ async function run(
       });
       const finding: LintFinding = { id, ...f, tier, schema_version: 1 };
       return { event, finding };
-    }),
-  );
+    });
+    return { record, found: found_ };
+  });
   return {
     decision: "allow",
-    findings: committed.map((c) => c.finding),
-    events: committed.map((c) => c.event),
+    findings: committed.found.map((c) => c.finding),
+    events: committed.found.map((c) => c.event),
+    ...(committed.record[0] === undefined ? {} : { run: committed.record[0] }),
     ...(judgments === undefined ? {} : { judgments }),
     ...(nli === undefined ? {} : { nli }),
   };
