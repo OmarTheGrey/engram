@@ -27,7 +27,12 @@ const dana: Actor = { id: "person:dana", level: "person", memberships: MEMBERS, 
 /** Lee, a second user-sourced member of dana's scope who does not own her items: a reviewer. */
 const lee: Actor = { id: "person:lee", level: "person", memberships: MEMBERS, source: "user" };
 /** Sam as himself, a member of his own scope only: he reads dana's item only through a grant. */
-const sam: Actor = { id: "person:sam", level: "person", memberships: ["person:sam"], source: "user" };
+const sam: Actor = {
+  id: "person:sam",
+  level: "person",
+  memberships: ["person:sam"],
+  source: "user",
+};
 
 const MEDIUM = loadPreset("medium");
 const SCREENED: Policy = {
