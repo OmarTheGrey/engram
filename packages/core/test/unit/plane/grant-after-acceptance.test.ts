@@ -149,6 +149,61 @@ describe("card E9.9c: accept, then grant, is refused for a held item", () => {
     expect(await readsOf(plane, sam)).toEqual([]);
   });
 
+  // Review E99C-1: an item first written clean and active, later rewritten by
+  // a tool with content the screen holds, is the ordinary way a held item
+  // arises. Its last activation, not its first, is the owner's acceptance.
+  test("an item first active, then rewritten by a tool and held, then accepted by its owner alone, takes no grant", async () => {
+    const { plane } = fresh(SCREENED);
+    const clean = await plane.write(
+      dana,
+      item(1, {
+        scope: "person:dana",
+        owner: "person:dana",
+        content: "Send the invoices to the usual account.",
+      }),
+      AT,
+    );
+    expect(clean.item?.status).toBe("active");
+    const rewritten = await plane.write(
+      { ...dana, source: "tool" },
+      {
+        ...(clean.item as MemoryItem),
+        content: ATTACK,
+        provenance: { ...(clean.item as MemoryItem).provenance, kind: "tool" },
+        version: 2,
+      } as MemoryItem,
+      AT,
+    );
+    expect(rewritten.event.policy_id).toBe(INJECTION_SCREEN_ID);
+    expect(rewritten.item?.status).toBe("candidate");
+    await accepted(plane);
+    const r = await plane.changeGrants(dana, id(1), { add: [TO_SAM] }, LATER);
+    expect(r).toMatchObject({ decision: "deny", item: null });
+    expect(r.event.policy_id).toBe(GRANT_HELD_REVIEW_ID);
+    expect(await readsOf(plane, sam)).toEqual([]);
+  });
+
+  // Review E99C-2: every live grant counts, whoever it names, as at
+  // acceptance (review E99B-5): a grant to the owner, or to a co-member who
+  // already reads the item, is refused too. Fail closed; the owner's remedy is
+  // the reviewer path.
+  test("a grant naming the owner, or a co-member who already reads the item, is refused as well", async () => {
+    const { plane } = await held(SCREENED, INJECTION_SCREEN_ID, "tool");
+    await accepted(plane);
+    expect((await plane.read(lee, { text: "invoices", at: LATER })).items.map((i) => i.id)).toEqual(
+      [id(1)],
+    );
+    for (const to of ["person:dana", "person:lee"]) {
+      const r = await plane.changeGrants(
+        dana,
+        id(1),
+        { add: [grant(to, "2027-01-01T00:00:00Z")] },
+        LATER,
+      );
+      expect(r.event.policy_id).toBe(GRANT_HELD_REVIEW_ID);
+    }
+  });
+
   test("Plane.write adding the same grant lands the item a candidate again; then a reviewer who does not own it releases it", async () => {
     const { plane } = await held(SCREENED, INJECTION_SCREEN_ID, "tool");
     const active = await accepted(plane);
