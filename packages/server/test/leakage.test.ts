@@ -219,6 +219,10 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
   export: ({ actor }) => [{ body: { actor } }],
   policy: () => [{}],
   lint: ({ actor }) => [...SCOPES, "team:nobody"].map((scope) => ({ body: { actor, scope } })),
+  // Card E8.7: the open findings, and a resolve under every id.
+  findings: ({ actor }) => [{ body: { actor } }],
+  resolveFinding: ({ actor }) =>
+    byId((id) => ({ body: { actor, finding_id: id, action: { kind: "retire" } }, asks: [id] })),
   simulate: ({ actor }) => [
     {
       body: {
@@ -559,6 +563,11 @@ describe("E8.16: no route of the HTTP API leaks a canary", () => {
       ["refuse", (actor, id) => ({ body: { actor, item_id: id, reason: "a probe's refusal" } })],
       ["changeGrants", (actor, id) => ({ body: { actor, item_id: id, add: [grantTo(actor.id)] } })],
       ["supersede", (actor, id) => ({ body: { actor, item_id: id, accept: [] } })],
+      // Card E8.7: one answer for every id that names no open finding the actor may see.
+      [
+        "resolveFinding",
+        (actor, id) => ({ body: { actor, finding_id: id, action: { kind: "retire" } } }),
+      ],
       [
         "write",
         (actor, id) => ({

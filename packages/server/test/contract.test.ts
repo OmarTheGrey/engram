@@ -498,6 +498,32 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(C.LintResponse.parse(other.data)).toMatchObject({ decision: "deny", findings: [] });
   });
 
+  it("findings and resolveFinding: the open finding listed, retired through the gate, then gone (card E8.7)", async () => {
+    const { client } = testWorkspace();
+    const user = { ...dana, source: "user" as const };
+    await client.POST("/api/v1/items", {
+      body: { actor: user, item: itemFor(1, { valid_to: "2026-10-02T00:00:00.000Z" }) },
+    });
+    await client.POST("/api/v1/lint", { body: { actor: dana, scope: "person:dana" } });
+    const listed = await client.POST("/api/v1/findings", { body: { actor: dana } });
+    hit.add("findings");
+    const [finding] = C.FindingsResponse.parse(listed.data).findings;
+    // Its validity ended, so the read filter does not return the item: its id alone.
+    expect(finding).toMatchObject({ lint_id: "expired-validity", item_id: id(501), item: null });
+    const resolved = await client.POST("/api/v1/findings/resolve", {
+      body: { actor: user, finding_id: finding?.id ?? "", action: { kind: "retire" } },
+    });
+    hit.add("resolveFinding");
+    expect(C.ResolveFindingResponse.parse(resolved.data).event).toMatchObject({
+      op: "write",
+      decision: "allow",
+      item_id: id(501),
+      ts: NOW,
+    });
+    const after = await client.POST("/api/v1/findings", { body: { actor: dana } });
+    expect(C.FindingsResponse.parse(after.data).findings).toEqual([]);
+  });
+
   it("export: the actor's bundle, its own scope's items with their events, one read event appended", async () => {
     const { client, workspace } = testWorkspace();
     await client.POST("/api/v1/items", {

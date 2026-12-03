@@ -19,10 +19,12 @@ import {
   currentItems,
   eventById,
   itemById,
+  listFindings,
   type MemoryItem,
   planSupersession,
   policyDiff,
   readerCounts,
+  resolveFinding,
   runCaseSuite,
   servedImport,
   syncBeforeRead,
@@ -423,6 +425,41 @@ export const ROUTES: readonly Route[] = [
     response: C.LintResponse,
     errors: [400],
     handler: ({ workspace, body, now }) => workspace.plane.lint(body.actor, now(), body.scope),
+  }),
+  // Card E8.7: the findings view. Core projects the open findings from the
+  // log (plane/findings.ts) and builds each resolve action's next version;
+  // the gate decides the write.
+  route<z.infer<typeof C.FindingsRequest>>({
+    id: "findings",
+    method: "post",
+    path: "/findings",
+    summary:
+      "The open lint findings the actor may see at the server's clock (card E8.7, a projection over the log): each lint event it may see that no later allowed change to its item, and no later finding of the same lint on it, has closed, with its item when the read filter returns it. Decides nothing; appends no event.",
+    request: C.FindingsRequest,
+    response: C.FindingsResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) => ({
+      findings: listFindings(workspace.deps, body.actor, now()),
+      policy: policyLabel(workspace),
+    }),
+  }),
+  route<z.infer<typeof C.ResolveFindingRequest>>({
+    id: "resolveFinding",
+    method: "post",
+    path: "/findings/resolve",
+    summary:
+      "Resolve an open finding (card E8.7): retire its item, move it to another scope, or set its provenance ref, each the item's next version written through the write gate; 200 with the decision's event. An id that names no open finding the actor may see answers 404, alike for every such id.",
+    request: C.ResolveFindingRequest,
+    response: C.ResolveFindingResponse,
+    errors: [400, 404, 503],
+    handler: ({ workspace, body, now }) =>
+      resolveFinding(
+        { plane: workspace.plane, db: workspace.deps.db, policy: workspace.policy },
+        body.actor,
+        body.finding_id,
+        body.action,
+        now(),
+      ),
   }),
   route<z.infer<typeof C.SimulateRequest>>({
     id: "simulate",
