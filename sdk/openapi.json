@@ -2124,7 +2124,7 @@
     "/api/v1/lint": {
       "post": {
         "operationId": "lint",
-        "summary": "Run the policy's enabled deterministic lints over one scope as a member of it; each finding is a lint event (card L1).",
+        "summary": "Run the policy's enabled deterministic lints over one scope as a member of it; each finding is a lint event (card L1), after one run record under engram/lint/run naming the scope and the lints that ran (card E8.7).",
         "security": [
           {},
           {
@@ -5795,6 +5795,10 @@
             "items": {
               "$ref": "#/components/schemas/MemoryEvent"
             }
+          },
+          "run": {
+            "description": "The run record appended before the findings (engram/lint/run, card E8.7): the scope and the lints that ran, so a later clean run closes what it no longer finds.",
+            "$ref": "#/components/schemas/MemoryEvent"
           }
         },
         "required": [

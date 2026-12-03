@@ -315,6 +315,10 @@ export const LintResponse = z.strictObject({
   decision: z.enum(["allow", "deny"]),
   findings: z.array(LintFinding),
   events: z.array(MemoryEvent),
+  run: MemoryEvent.optional().meta({
+    description:
+      "The run record appended before the findings (engram/lint/run, card E8.7): the scope and the lints that ran, so a later clean run closes what it no longer finds.",
+  }),
 });
 
 // The findings view (card E8.7, ADR XXXX): the open lint findings an actor

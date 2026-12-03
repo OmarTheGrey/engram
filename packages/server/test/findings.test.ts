@@ -117,7 +117,10 @@ describe("POST /api/v1/findings/resolve (card E8.7)", () => {
     // The retired version is not one the read filter returns: withheld from the answer (E8.7-1).
     expect(body.item).toBeNull();
     expect(body.event.item).toBeUndefined();
-    expect(t.workspace.plane.events().at(-1)?.item).toMatchObject({ version: 2, status: "retired" });
+    expect(t.workspace.plane.events().at(-1)?.item).toMatchObject({
+      version: 2,
+      status: "retired",
+    });
     expect((await t.list(sam)).findings).toEqual([]);
   });
 

@@ -349,7 +349,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Run the policy's enabled deterministic lints over one scope as a member of it; each finding is a lint event (card L1). */
+        /** Run the policy's enabled deterministic lints over one scope as a member of it; each finding is a lint event (card L1), after one run record under engram/lint/run naming the scope and the lints that ran (card E8.7). */
         post: operations["lint"];
         delete?: never;
         options?: never;
@@ -1121,6 +1121,8 @@ export interface components {
             decision: "allow" | "deny";
             findings: components["schemas"]["LintFinding"][];
             events: components["schemas"]["MemoryEvent"][];
+            /** @description The run record appended before the findings (engram/lint/run, card E8.7): the scope and the lints that ran, so a later clean run closes what it no longer finds. */
+            run?: components["schemas"]["MemoryEvent"];
         };
         /** @description A resolve action (card E8.7): retire the item, move it to another scope, or set its provenance ref; each is the item's next version written through the write gate. */
         FindingAction: {

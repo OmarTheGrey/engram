@@ -489,16 +489,17 @@ describe("the routes, through the generated client, on the fake store", () => {
     const report = C.LintResponse.parse(own.data);
     expect(report.decision).toBe("allow");
     expect(report.findings.map((f) => f.lint_id)).toEqual(["expired-validity"]);
-    // The route records the run first (card E8.7), then one event per finding.
-    expect(report.events[0]).toMatchObject({
+    // The route records the run before the findings (card E8.7), apart from their events.
+    expect(report.run).toMatchObject({
       op: "lint",
       item_id: null,
       decision: "allow",
       policy_id: "engram/lint/run",
       ts: NOW,
     });
-    expect(report.events[0]?.reason).toMatch(/^lint run over person:dana: /);
-    expect(report.events[1]).toMatchObject({
+    expect(report.run?.reason).toMatch(/^lint run over person:dana: /);
+    expect(report.run?.seq).toBeLessThan(report.events[0]?.seq ?? 0);
+    expect(report.events[0]).toMatchObject({
       op: "lint",
       ts: NOW,
       policy_id: "preset.medium/lint/expired-validity",

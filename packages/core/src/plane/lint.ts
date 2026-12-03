@@ -122,8 +122,13 @@ export interface LintReport {
   decision: "allow" | "deny";
   /** Every finding, in lint order then item id; empty when denied or clean. */
   findings: LintFinding[];
-  /** Every event the call appended: one `lint` per finding, or the one deny. */
+  /** The events of the findings, one `lint` per finding in finding order, or the one deny. */
   events: MemoryEvent[];
+  /**
+   * The run record the call appended before its findings when asked
+   * (`recordRun`, card E8.7); absent otherwise, and on a deny.
+   */
+  run?: MemoryEvent;
   /**
    * Every unit the model-based lints sent and what its reply said (card L3),
    * in run order; present only when the plane has a lint model and the actor
@@ -394,7 +399,8 @@ async function run(
   return {
     decision: "allow",
     findings: committed.found.map((c) => c.finding),
-    events: [...committed.record, ...committed.found.map((c) => c.event)],
+    events: committed.found.map((c) => c.event),
+    ...(committed.record[0] === undefined ? {} : { run: committed.record[0] }),
     ...(judgments === undefined ? {} : { judgments }),
     ...(nli === undefined ? {} : { nli }),
   };

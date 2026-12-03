@@ -172,15 +172,17 @@ describe("E8.7-2: a later run of a lint over a scope clears what it no longer re
     await w.write(omar, 2, { content: "same text" });
     const report = await w.plane.lint(ada, later(10), "team:platform", { recordRun: true });
     expect(report.events.map((e) => [e.op, e.item_id, e.policy_id])).toEqual([
-      ["lint", null, LINT_RUN_ID],
       ["lint", id(2), "test/lint/duplicate"],
     ]);
-    expect(report.events[0]?.reason).toBe(
+    expect(report.run).toMatchObject({ op: "lint", item_id: null, policy_id: LINT_RUN_ID });
+    expect(report.run?.seq).toBe((report.events[0]?.seq ?? 0) - 1);
+    expect(report.run?.reason).toBe(
       "lint run over team:platform: expired-validity, duplicate, missing-provenance, scope-class-mismatch",
     );
     expect(report.findings).toHaveLength(1);
     const plain = await w.plane.lint(ada, later(11), "team:platform");
     expect(plain.events.map((e) => e.policy_id)).toEqual(["test/lint/duplicate"]);
+    expect(plain.run).toBeUndefined();
     await expect(
       w.plane.lint(ada, later(12), "team:platform", { recordRun: "yes" as never }),
     ).rejects.toThrow(/invalid recordRun/);
