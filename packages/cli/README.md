@@ -32,7 +32,7 @@ The `engram` command and its terminal interface. It calls core and the adapters 
 | `engram policy` | the policy in force and its label, as YAML a policy file may hold; no actor, no log (card E8.15a) |
 | `engram export` | the actor's memories as a bundle ([`docs/bundle.md`](../../docs/bundle.md)), optionally encrypted with age (`--recipient`, `--passphrase-file`) (card E9.8) |
 | `engram import <bundle>` | a bundle, or with `--claude <file>` a memory list Claude showed you, brought in row by row as candidates through the write gate; exit 1 if any row was denied (card E9.8) |
-| `engram log verify` | verify the event log's hash chain: OK (exit 0), FAILED with the first broken link (exit 1), or UNSIGNED when no signed checkpoint under the pinned `--key` covers the whole chain (exit 3) (card E1.6) |
+| `engram log verify` | verify the event log's hash chain: OK (exit 0), FAILED with the first broken link (exit 1), or UNSIGNED when no checkpoint kept outside the log (`--checkpoint`), signed under the pinned `--key`, covers the whole chain (exit 3); a checkpoint stored in the log never makes OK (cards E1.6, E1.6c) |
 | `engram log checkpoint` | record a checkpoint of the chain's head, signed with `--key` when given, and `--out` to keep a copy outside the log (card E1.6) |
 | `engram serve` | the HTTP API and the inspector (default port 7313), to callers with an API key (`--keys`) or a JWT of a named issuer (`--issuer`, `--jwks`, `--subjects`), or on loopback without authentication only with `--insecure-loopback` (card E8.12) |
 | `engram key create \| list \| revoke` | the local API keys a server accepts: a key is printed once, and the key file holds its hash (card E8.12) |

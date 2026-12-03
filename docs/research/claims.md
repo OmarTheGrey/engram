@@ -155,7 +155,7 @@ A proof-of-concept row backs a proved or model-checked claim only when the confi
 - **Evidence.**
   - `packages/core/test/property/chain.test.ts` (test; measured model-free). Run: `make test-invariants`.
 - **Claimed in.** `README.md`, `AGENTS.md`.
-- **Limits.** Against someone with database access the chain proves nothing without a checkpoint kept outside the log: a rewritten chain answers UNSIGNED, and a tail cut back to a signed checkpoint still stored in the log (the later ones dropped) answers OK under the pinned key; only a checkpoint given with --checkpoint detects a cut behind it, and the events after the latest checkpoint kept outside are unprotected (finding RDV-2, card E1.6c). It covers the log, not what an erasure may leave in a store.
+- **Limits.** Against someone with database access the chain proves nothing without a checkpoint kept outside the log: log verify answers OK only when a checkpoint given with --checkpoint, signed under the pinned key, covers the whole chain, so a rewritten chain and a tail cut back to a signed checkpoint still stored in the log (the later ones dropped) both answer UNSIGNED; only the checkpoint kept outside detects a cut behind it, and the events after the latest one kept are unprotected (finding RDV-2, fixed by card E1.6c). It covers the log, not what an erasure may leave in a store.
 
 ### `across-stores-contract`: One adapter contract and one conformance suite hold on four stores: files, Mem0, Letta and mcp-memory.
 
