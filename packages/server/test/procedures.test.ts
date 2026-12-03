@@ -368,7 +368,7 @@ async function reviewServed() {
       lineage: [],
       store_ref: null,
       schema_version: 1,
-      ...step.item,
+      ...(step.item as Partial<MemoryItem>),
     } as MemoryItem;
     const { event } = await workspace.plane.write(omar, item, step.at);
     if (event.decision !== "allow") throw new Error(event.reason);
