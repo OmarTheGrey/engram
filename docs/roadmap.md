@@ -43,7 +43,7 @@ Cards X2, X3 and X5 to X11 are the design of a confirmatory study that this thes
 
 ## Where things stand, 2026-12-03
 
-Written on Thursday 3 December, in week 9 (30 November to 6 December), by card LD3, from `git log origin/main` through #222, the card files under `docs/tasks/` and the log. The sections after this one are the plan; this section and its table are the state. The state of 2026-12-01 it replaces is in this file's history.
+Written on Thursday 3 December, in week 9 (30 November to 6 December), by card LD3, from `git log origin/main` through #223, the card files under `docs/tasks/` and the log. The sections after this one are the plan; this section and its table are the state. The state of 2026-12-01 it replaces is in this file's history.
 
 **The instruction of 2026-12-03.** The lead wrote on 2026-12-03: "Take any decisions necessary to close open items to the best of your judgement and leave nothing to me". Under it the orchestrating session closed every item the record still left to the lead, in twelve decisions (`docs/tasks/lead-decisions.md`, "Closed by the orchestrating session under the lead's instruction of 2026-12-03"; card LD3; one `decision` entry each, `docs/log/2026-12-03-ld3-decision-*.md`). They are the session's decisions under that instruction, not answers of the lead's own:
 
@@ -54,7 +54,7 @@ Written on Thursday 3 December, in week 9 (30 November to 6 December), by card L
 5. The deposit statement corrected: Zenodo publishes every record's metadata under CC0 (https://about.zenodo.org/policies); the deposited files are CC BY 4.0, the code and configs Apache-2.0 in the repository, and third-party content keeps its terms.
 6. Crosswalk claim C50 names cards E9.5 and E9.17 (`research/results/h1-crosswalk.json` rerun).
 7. The twin and Knowledge profiles' values accepted as `docs/dogfood.md` lists them, and E9.5's go given: the two weeks start when the members run the kits.
-8. Under the Knowledge profile, material reaches a team scope by a write into it or by its owner moving the item there, approved by a teammate, as ADR 0026 intends; a direct person-to-team promote is not the path (written into ADR 0026 and `docs/dogfood.md` by card E9.17).
+8. Under the Knowledge profile, material reaches a team scope by a write into it or by its owner moving the item there, approved by a teammate, as ADR 0026 intends; a direct person-to-team promote is not the path (written into ADR 0026 and `docs/dogfood.md` by card E9.17, #223).
 9. The twin report's landing checks are turned on once the twin dogfood's two weeks end (backlog row).
 10. The diff view keeps a removed item's content withheld from members, as the timeline does (card E8.10).
 11. The programme cap stays 249.87 dollars (`ENGRAM_SPEND_CAP_USD=249.87`), as card PC3 set it.
@@ -69,7 +69,7 @@ Written on Thursday 3 December, in week 9 (30 November to 6 December), by card L
 
 **The gates.** The project is in phase 2, "First result", between Gate B and Gate C. Gate A passed with two exceptions, declared on 2026-10-29 by the orchestrating session (`docs/log/2026-10-29-gate-a-milestone-corrected.md`) and confirmed on 2026-12-03 (`docs/log/2026-12-03-ld3-milestone-gate-a-confirmed.md`). Gate B passed with exceptions (a) and (c), declared on 2026-12-03 (`docs/log/2026-12-03-ld3-milestone-gate-b-declared.md`): B1, exception (a), and the smoke run's C5 sessions on M1, exception (c), run after the tag as the first steps of H1's pilot (pre-tag condition 4 as restated; card PC5). Gate C is at the end of week 11, 20 December 2026, on H1's pilot table.
 
-**Merged since 2026-12-01.** TMPLEAK, no session run leaves a folder in the temporary folder (#201); PC1, the pre-registration restated for the pilot programme (#202); E9.13, crypto-shredded erasure (#203); ADRC, the decision records made consistent (#205); KITSRC (#206); E9.9b (#207); DEPOSIT, the Zenodo deposit procedure and fetch script (#209); E9.14, the signed erasure receipt (#210); ERASE-RES (#212); OKP, the operator key file (#214); TUI-W, every command reachable in the terminal interface (#215); RDV, the README and the TUI video (#216); and the full `make test-repro` on main, in which all 40 results reproduced (#217). Then this round's ten cards: FLAKE (#218), E1.6c (#219), E9.9c (#220) and E8.7 (#221) merged; CDEL, RN2, E9.6, E9.17, E8.10 and E9.3 in review. Pull requests #204, #208, #211, #213 and #222 named squash commits in the MANIFEST or measurement entries after their cards.
+**Merged since 2026-12-01.** TMPLEAK, no session run leaves a folder in the temporary folder (#201); PC1, the pre-registration restated for the pilot programme (#202); E9.13, crypto-shredded erasure (#203); ADRC, the decision records made consistent (#205); KITSRC (#206); E9.9b (#207); DEPOSIT, the Zenodo deposit procedure and fetch script (#209); E9.14, the signed erasure receipt (#210); ERASE-RES (#212); OKP, the operator key file (#214); TUI-W, every command reachable in the terminal interface (#215); RDV, the README and the TUI video (#216); and the full `make test-repro` on main, in which all 40 results reproduced (#217). Then this round's ten cards: FLAKE (#218), E1.6c (#219), E9.9c (#220), E8.7 (#221) and E9.17, the Knowledge dogfood kit (#223), merged; CDEL, RN2, E9.6, E8.10 and E9.3 in review. Pull requests #204, #208, #211, #213 and #222 named squash commits in the MANIFEST or measurement entries after their cards.
 
 **Results.** `research/results/MANIFEST.md` has 40 rows; none is a test of a hypothesis and none is a pilot yet (`docs/research/results.md`, generated). The claims ledger, `docs/research/claims.md`, gives every claim its evidence tier. The last full `make test-repro` is of 2026-12-02 (`docs/log/2026-12-02-orch-repro-milestone-all-results-reproduce.md`); card LD3 reran alone the two support rows it moved, `h1-pilot-design` (H5's condition on card H5P removed) and `h1-crosswalk` (claim C50's gap), each by one line.
 
@@ -88,7 +88,7 @@ Written on Thursday 3 December, in week 9 (30 November to 6 December), by card L
 
 ### What is left
 
-Every card not done, grouped by what it waits for. "Not started" means no pull request for the card has merged. The statuses are taken from `git log origin/main` through #222 and the card files' status lines, on 2026-12-03 (card LD3); "in review" means the card's branch is built and under review.
+Every card not done, grouped by what it waits for. "Not started" means no pull request for the card has merged. The statuses are taken from `git log origin/main` through #223 and the card files' status lines, on 2026-12-03 (card LD3); "in review" means the card's branch is built and under review.
 
 | Card | What is left | Status | Depends on, or waits for |
 |---|---|---|---|
@@ -115,7 +115,7 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 | E8.7 | findings view with resolve actions (planned W7) | done (#221) | L1, E8.5 (both merged) |
 | E9.3 | Knowledge screens (W12) | in review | E9.1, E8.7 (both merged) |
 | E9.6 | Procedures screens (W18) | in review | D3, E8.8 (both merged) |
-| E9.17 | the Knowledge dogfood kit (W13); the members run it in the same two weeks as E9.5 | in review | E9.5's kit (merged, #48) |
+| E9.17 | the Knowledge dogfood kit (W13); the members run it in the same two weeks as E9.5 | kit done (#223); the members run it with E9.5's two weeks | E9.5's kit (merged, #48) |
 | E9.5 | the two weeks of twin dogfood (kit merged in #48) (W14) | go given on 2026-12-03 (card LD3, decision 7); the two weeks start when the members run the kit | each member's hook check (`docs/dogfood.md`, "When it starts") |
 | E8.10 | diff view (W15; item 2 of the kill list) | in review | E1.3, E8.5 (both merged) |
 | B9 | MemoryAgentBench forgetting split | withdrawn from this thesis on 2026-12-03 (card LD3, decision 4); the pin stays | none |

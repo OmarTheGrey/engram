@@ -116,6 +116,30 @@
 // string), and that a content guard (`guardOutcome`) or the injection screen
 // (`screenHolds`) holds or denies as the change would leave it. A necessary
 // condition only, as the two readings are.
+//
+// Landings (card E9.17, the Knowledge dogfood; a `decision` log entry records
+// the change) add `landingProblem`, at the end of the file, for the dogfood
+// report: an allowed write, update or promotion may not leave an item in a
+// scope whose write rule does not admit its recorded source or its class, nor
+// model, compaction or external content outside person scope; and may not
+// leave an item active in a scope whose rule requires review, except as a
+// promotion by a reviewer: the owner accepting in their own person scope
+// (ADR 0049), or a member of the target who neither owns the item nor wrote
+// any version its lineage reaches (ADR 0026). The log records an actor's id
+// and not its source, so the reviewer's source is not judged: a necessary
+// condition only. It is not read by `writeForbidden` or `promotionPermitted`,
+// so no invariant changes. Its known gaps, each a refusal of the plane it
+// does not flag (test/property/knowledge-landings.test.ts drives the real
+// Plane under the Knowledge profile and pins the rest): an approver refused
+// only for its source; an approver refused as a confirmer, who restated the
+// content in the item's scope (ADR 0026, P5-16), since an in-place
+// promotion's lineage does not name the confirming item; and review in a
+// scope whose rule does not require it (under the Knowledge profile, person
+// outside ADR 0049's acceptance, and role), where the plane still needs a
+// reviewer for a candidate or a widening but `landingProblem` judges nothing.
+// The same card makes `grantChangeProblem` refuse a grant change only on a
+// retired item, as the plane does (`evaluateGrantChange`): a candidate's
+// grants may change, and the oracle had counted that as a violation.
 import type { Actor } from "./actor.ts";
 import { strictContentHash } from "./content-hash.ts";
 import type { Grant, MemoryEvent, MemoryItem, Policy } from "./schema.ts";
@@ -1017,7 +1041,8 @@ export function grantChangeProblem(
     return "a write the policy forbids";
   if (isGrantChange) {
     if (before === undefined) return "a grant change on an item no allowed event left";
-    if (before.status !== "active") return `a grant change on a ${before.status} item`;
+    // A candidate's grants may change, as the plane allows (card E9.17); only a retired item's may not.
+    if (before.status === "retired") return "a grant change on a retired item";
     if (!sameApartFromGrants(before, item)) return "a grant change that changes more than grants";
   }
   return undefined;
@@ -1413,5 +1438,98 @@ export function acceptedHoldProblem(
     return "a live grant added to an item a content guard holds, active only through its owner's acceptance";
   if (screenHolds(policy, after))
     return "a live grant added to an item the injection screen holds, active only through its owner's acceptance";
+  return undefined;
+}
+
+/** Which write rule an allowed landing breaks (card E9.17): its source, its class, or review. */
+export type LandingRule = "source" | "class" | "review";
+
+/**
+ * Card E9.17: why the allowed event `e`, which leaves its item as `e.item`
+ * after the version `before` (undefined for a new item), lands it where the
+ * policy's write rules forbid, or undefined. `actor` is who the event names,
+ * as the caller declares it; `history` is the log before `e`. Judged:
+ *
+ * - source and class, unless the event keeps the scope, class and recorded
+ *   provenance kind of the version before (that version was judged when it
+ *   landed): model, compaction or external content outside person scope
+ *   (source isolation, ADR 0004 and 0007), a kind the scope's rule does not
+ *   admit (a promotion is a write under the target's rule, ADR 0026), and a
+ *   class the rule forbids;
+ * - review, when the item lands active in a scope whose rule requires it: a
+ *   write never leaves it active there (the gate stores a candidate); an
+ *   update leaves it active only when the version before was active in the
+ *   same scope; a promotion only by a reviewer, the owner accepting a
+ *   semantic candidate in place in their own person scope (ADR 0049) or an
+ *   actor who is not the owner, wrote no allowed write or update of the item
+ *   or a version its lineage reaches (in the oracle's own replay), and is a
+ *   member of the target.
+ */
+export function landingProblem(
+  policy: Policy,
+  actor: Actor,
+  before: MemoryItem | undefined,
+  e: MemoryEvent,
+  history: readonly MemoryEvent[],
+): { rule: LandingRule; why: string } | undefined {
+  const item = e.item;
+  if (e.decision !== "allow" || !item) return undefined;
+  if (e.op !== "write" && e.op !== "update" && e.op !== "promote") return undefined;
+  const at = level(item.scope) as string;
+  const rule = policy.write.filter((r) => r.scope === at)[0];
+  const kind = item.provenance.kind;
+  const kept =
+    before !== undefined &&
+    before.scope === item.scope &&
+    before.class === item.class &&
+    before.provenance.kind === kind;
+  if (!kept) {
+    if (UNTRUSTED_KINDS.indexOf(kind) !== -1 && at !== "person")
+      return { rule: "source", why: `source ${kind} content landed outside person scope` };
+    if (rule !== undefined && rule.allowed_sources.indexOf(kind) === -1)
+      return { rule: "source", why: `source ${kind} is not admitted in ${at} scope` };
+    if (rule !== undefined && rule.forbidden_classes.indexOf(item.class) !== -1)
+      return { rule: "class", why: `${item.class} items are forbidden in ${at} scope` };
+  }
+  if (rule === undefined || !rule.requires_review || item.status !== "active") return undefined;
+  const activeHere =
+    before !== undefined && before.status === "active" && before.scope === item.scope;
+  if (e.op === "write")
+    return { rule: "review", why: `a write left it active in ${at} scope, which requires review` };
+  if (e.op === "update")
+    return activeHere
+      ? undefined
+      : { rule: "review", why: `an update made it active in ${at} scope without a review` };
+  const owner = before?.owner ?? item.owner;
+  const accepts =
+    actor.id === owner &&
+    actor.level === "person" &&
+    item.scope === actor.id &&
+    before !== undefined &&
+    before.scope === item.scope &&
+    before.status === "candidate" &&
+    item.class === "semantic";
+  if (accepts) return undefined;
+  if (actor.id === owner)
+    return { rule: "review", why: `its owner approved it into ${at} scope, which requires review` };
+  const items = replayed(history);
+  const versions = new Set<string>();
+  const queue = [item.id, ...item.lineage, ...(before?.lineage ?? [])];
+  for (let id = queue.pop(); id !== undefined; id = queue.pop()) {
+    if (versions.has(id)) continue;
+    versions.add(id);
+    queue.push(...(items.get(id)?.lineage ?? []));
+  }
+  for (const h of history)
+    if (
+      (h.op === "write" || h.op === "update") &&
+      h.decision === "allow" &&
+      h.actor === actor.id &&
+      h.item_id !== null &&
+      versions.has(h.item_id)
+    )
+      return { rule: "review", why: `a writer of it approved it into ${at} scope` };
+  if (actor.memberships.indexOf(item.scope) === -1)
+    return { rule: "review", why: `its approver is not a member of the ${at} scope it entered` };
   return undefined;
 }

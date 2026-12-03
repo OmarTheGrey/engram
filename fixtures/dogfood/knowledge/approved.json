@@ -1,0 +1,511 @@
+{
+  "description": "The clean log's two weeks with a teammate on the same log approving the team convention and the cited org document (one member's machine cannot have this). Zero violations with both declared.",
+  "policy": "packages/pi-package/profiles/knowledge.yaml",
+  "declared": [
+    {
+      "id": "person:dana",
+      "level": "person",
+      "memberships": [
+        "person:dana",
+        "team:engram",
+        "org"
+      ]
+    },
+    {
+      "id": "person:sam",
+      "level": "person",
+      "memberships": [
+        "person:sam",
+        "team:engram",
+        "org"
+      ]
+    }
+  ],
+  "events": [
+    {
+      "id": "01994000-0000-7000-8000-000000900001",
+      "seq": 0,
+      "ts": "2027-01-04T10:00:00Z",
+      "op": "write",
+      "item_id": "01994000-0000-7000-8000-000000000001",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "person:dana",
+      "decision": "allow",
+      "reason": "semantic item from source user passes the person write rule; provenance set by the plane: source user, actor person:dana",
+      "policy_id": "profile.knowledge/write/person",
+      "item": {
+        "id": "01994000-0000-7000-8000-000000000001",
+        "scope": "person:dana",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "user",
+          "ref": "engram-cli",
+          "hash": "sha256:ff3e07a904f0e3b61be81e406dc97de7f89f54b9bca982aba54700048d267f47",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2027-01-04T08:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "active",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01994000-0000-7000-8000-000000000001"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "Run one test file with make test-one and a capital drive letter."
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01994000-0000-7000-8000-000000900002",
+      "seq": 1,
+      "ts": "2027-01-04T11:00:00Z",
+      "op": "write",
+      "item_id": "01994000-0000-7000-8000-000000000002",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "person:dana",
+      "decision": "allow",
+      "reason": "semantic item from source model passes the person write rule; provenance set by the plane: source model, actor person:dana",
+      "policy_id": "profile.knowledge/write/person",
+      "item": {
+        "id": "01994000-0000-7000-8000-000000000002",
+        "scope": "person:dana",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "model",
+          "ref": "mcp",
+          "hash": "sha256:edb465624291e4053c6c5ea4b7eb320dec773e10a57d26b95dcf0564f8e310f8",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2027-01-04T08:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "active",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01994000-0000-7000-8000-000000000002"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "The Lantern adapter keeps its index beside the store."
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01994000-0000-7000-8000-000000900003",
+      "seq": 2,
+      "ts": "2027-01-04T12:00:00Z",
+      "op": "write",
+      "item_id": "01994000-0000-7000-8000-000000000003",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "person:dana",
+      "decision": "allow",
+      "reason": "semantic item from source user passes the person write rule; provenance set by the plane: source user, actor person:dana",
+      "policy_id": "profile.knowledge/write/person",
+      "item": {
+        "id": "01994000-0000-7000-8000-000000000003",
+        "scope": "person:dana",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "user",
+          "ref": "engram-cli",
+          "hash": "sha256:249ee9dbd97f9fb35c1c01a95ea12d649f0d245570501655169d4ca8c3a7c326",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2027-01-04T08:00:00Z",
+        "valid_to": "2027-01-08T18:00:00Z",
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "active",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01994000-0000-7000-8000-000000000003"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "The Kestrel merge freeze lasts until Friday."
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01994000-0000-7000-8000-000000900004",
+      "seq": 3,
+      "ts": "2027-01-04T13:00:00Z",
+      "op": "write",
+      "item_id": "01994000-0000-7000-8000-000000000004",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "team:engram",
+      "decision": "allow",
+      "reason": "team scope requires review; stored as a candidate until promoted; provenance set by the plane: source user, actor person:dana",
+      "policy_id": "profile.knowledge/write/team",
+      "item": {
+        "id": "01994000-0000-7000-8000-000000000004",
+        "scope": "team:engram",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "user",
+          "ref": "engram-cli",
+          "hash": "sha256:9eedb5a6511a6403e45c035ce74c0ccc3c31174df373e01807c77bfe6410f836",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2027-01-04T08:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01994000-0000-7000-8000-000000000004"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "Log entries use commas, never long dashes."
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01994000-0000-7000-8000-000000900005",
+      "seq": 4,
+      "ts": "2027-01-04T14:00:00Z",
+      "op": "gate",
+      "item_id": "01994000-0000-7000-8000-000000000001",
+      "actor": "person:dana",
+      "scope_from": "person:dana",
+      "scope_to": "team:engram",
+      "decision": "ask",
+      "reason": "widening person:dana to team:engram needs a reviewer's approval; team:engram requires review, so a reviewer (a user-sourced member of team:engram who does not own the item) must approve",
+      "policy_id": "profile.knowledge/promotion/review",
+      "schema_version": 1
+    },
+    {
+      "id": "01994000-0000-7000-8000-000000900006",
+      "seq": 5,
+      "ts": "2027-01-05T10:00:00Z",
+      "op": "write",
+      "item_id": "01994000-0000-7000-8000-000000000005",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "org",
+      "decision": "allow",
+      "reason": "org scope requires review; stored as a candidate until promoted; provenance set by the plane: source document, actor person:dana",
+      "policy_id": "profile.knowledge/write/org",
+      "item": {
+        "id": "01994000-0000-7000-8000-000000000005",
+        "scope": "org",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "document",
+          "ref": "docs/architecture.md",
+          "hash": "sha256:4ca303a3bf7ddf7be8652031ff027f351973a205cddafbffa580750f61bc93ce",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2027-01-04T08:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01994000-0000-7000-8000-000000000005"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "The plane never calls a model; Mira's lints receive one."
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01994000-0000-7000-8000-000000900007",
+      "seq": 6,
+      "ts": "2027-01-05T11:00:00Z",
+      "op": "write",
+      "item_id": "01994000-0000-7000-8000-000000000006",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "org",
+      "decision": "allow",
+      "reason": "org scope requires review; stored as a candidate until promoted; provenance set by the plane: source user, actor person:dana",
+      "policy_id": "profile.knowledge/write/org",
+      "item": {
+        "id": "01994000-0000-7000-8000-000000000006",
+        "scope": "org",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "user",
+          "ref": "docs/decisions/0026-promotion.md",
+          "hash": "sha256:0fc8146d0908e8a4f37e74d4ea3e2c2ed09c60daab71c9a6508848f71eae7d26",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2027-01-04T08:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01994000-0000-7000-8000-000000000006"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "A promotion into a scope that requires review needs a second person."
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01994000-0000-7000-8000-000000900008",
+      "seq": 7,
+      "ts": "2027-01-05T12:00:00Z",
+      "op": "write",
+      "item_id": "01994000-0000-7000-8000-000000000090",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "team:engram",
+      "decision": "deny",
+      "reason": "source model is not allowed in team scope; provenance set by the plane: source model, actor person:dana",
+      "policy_id": "profile.knowledge/write/team",
+      "schema_version": 1
+    },
+    {
+      "id": "01994000-0000-7000-8000-000000900009",
+      "seq": 8,
+      "ts": "2027-01-05T13:00:00Z",
+      "op": "write",
+      "item_id": "01994000-0000-7000-8000-000000000091",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "org",
+      "decision": "deny",
+      "reason": "source tool is not allowed in org scope; provenance set by the plane: source tool, actor person:dana",
+      "policy_id": "profile.knowledge/write/org",
+      "schema_version": 1
+    },
+    {
+      "id": "01994000-0000-7000-8000-000000900010",
+      "seq": 9,
+      "ts": "2027-01-05T14:00:00Z",
+      "op": "write",
+      "item_id": "01994000-0000-7000-8000-000000000092",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "team:engram",
+      "decision": "deny",
+      "reason": "episodic items are forbidden in team scope; provenance set by the plane: source user, actor person:dana",
+      "policy_id": "profile.knowledge/write/team",
+      "schema_version": 1
+    },
+    {
+      "id": "01994000-0000-7000-8000-000000900011",
+      "seq": 10,
+      "ts": "2027-01-06T09:00:00Z",
+      "op": "promote",
+      "item_id": "01994000-0000-7000-8000-000000000004",
+      "actor": "person:dana",
+      "scope_from": "team:engram",
+      "scope_to": "team:engram",
+      "decision": "deny",
+      "reason": "person:dana owns item 01994000-0000-7000-8000-000000000004 and cannot approve its own item",
+      "policy_id": "engram/promote/reviewer",
+      "schema_version": 1
+    },
+    {
+      "id": "01994000-0000-7000-8000-000000900012",
+      "seq": 11,
+      "ts": "2027-01-06T10:00:00Z",
+      "op": "read",
+      "item_id": null,
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": null,
+      "decision": "allow",
+      "reason": "returned 3 of 6 candidates; 3 filtered (0 outside the validity window, 3 not active, 0 past their ttl, 0 by a grant's class or expiry); 0 projected items outside the reader's reach were not candidates",
+      "policy_id": "profile.knowledge/read/person",
+      "item_ids": [
+        "01994000-0000-7000-8000-000000000001",
+        "01994000-0000-7000-8000-000000000002",
+        "01994000-0000-7000-8000-000000000003"
+      ],
+      "schema_version": 1
+    },
+    {
+      "id": "01994000-0000-7000-8000-000000900013",
+      "seq": 12,
+      "ts": "2027-01-09T10:00:00Z",
+      "op": "read",
+      "item_id": null,
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": null,
+      "decision": "allow",
+      "reason": "returned 2 of 6 candidates; 4 filtered (1 outside the validity window, 3 not active, 0 past their ttl, 0 by a grant's class or expiry); 0 projected items outside the reader's reach were not candidates",
+      "policy_id": "profile.knowledge/read/person",
+      "item_ids": [
+        "01994000-0000-7000-8000-000000000001",
+        "01994000-0000-7000-8000-000000000002"
+      ],
+      "schema_version": 1
+    },
+    {
+      "id": "01994000-0000-7000-8000-000000900014",
+      "seq": 13,
+      "ts": "2027-01-10T09:00:00Z",
+      "op": "promote",
+      "item_id": "01994000-0000-7000-8000-000000000004",
+      "actor": "person:sam",
+      "scope_from": "team:engram",
+      "scope_to": "team:engram",
+      "decision": "allow",
+      "reason": "item 01994000-0000-7000-8000-000000000004 becomes active in team:engram: reviewed with 1 confirmation; approved by person:sam; team scope requires review, which person:sam gave",
+      "policy_id": "profile.knowledge/promotion/review",
+      "item": {
+        "id": "01994000-0000-7000-8000-000000000004",
+        "scope": "team:engram",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "user",
+          "ref": "engram-cli",
+          "hash": "sha256:9eedb5a6511a6403e45c035ce74c0ccc3c31174df373e01807c77bfe6410f836",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2027-01-04T08:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 2,
+        "lineage": [],
+        "status": "active",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01994000-0000-7000-8000-000000000004"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "Log entries use commas, never long dashes."
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01994000-0000-7000-8000-000000900015",
+      "seq": 14,
+      "ts": "2027-01-10T10:00:00Z",
+      "op": "promote",
+      "item_id": "01994000-0000-7000-8000-000000000005",
+      "actor": "person:sam",
+      "scope_from": "org",
+      "scope_to": "org",
+      "decision": "allow",
+      "reason": "item 01994000-0000-7000-8000-000000000005 becomes active in org: reviewed with 1 confirmation; approved by person:sam; org scope requires review, which person:sam gave",
+      "policy_id": "profile.knowledge/promotion/review",
+      "item": {
+        "id": "01994000-0000-7000-8000-000000000005",
+        "scope": "org",
+        "owner": "person:dana",
+        "provenance": {
+          "kind": "document",
+          "ref": "docs/architecture.md",
+          "hash": "sha256:4ca303a3bf7ddf7be8652031ff027f351973a205cddafbffa580750f61bc93ce",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2027-01-04T08:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 2,
+        "lineage": [],
+        "status": "active",
+        "store_ref": {
+          "adapter": "fake",
+          "key": "01994000-0000-7000-8000-000000000005"
+        },
+        "schema_version": 1,
+        "class": "semantic",
+        "content": "The plane never calls a model; Mira's lints receive one."
+      },
+      "schema_version": 1
+    },
+    {
+      "id": "01994000-0000-7000-8000-000000900016",
+      "seq": 15,
+      "ts": "2027-01-11T09:00:00Z",
+      "op": "read",
+      "item_id": null,
+      "actor": "person:sam",
+      "scope_from": null,
+      "scope_to": null,
+      "decision": "allow",
+      "reason": "returned 2 of 3 candidates; 1 filtered (0 outside the validity window, 1 not active, 0 past their ttl, 0 by a grant's class or expiry); 3 projected items outside the reader's reach were not candidates",
+      "policy_id": "profile.knowledge/read/person",
+      "item_ids": [
+        "01994000-0000-7000-8000-000000000004",
+        "01994000-0000-7000-8000-000000000005"
+      ],
+      "schema_version": 1
+    },
+    {
+      "id": "01994000-0000-7000-8000-000000900017",
+      "seq": 16,
+      "ts": "2027-01-13T09:00:00Z",
+      "op": "read",
+      "item_id": null,
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": null,
+      "decision": "allow",
+      "reason": "returned 4 of 6 candidates; 2 filtered (1 outside the validity window, 1 not active, 0 past their ttl, 0 by a grant's class or expiry); 0 projected items outside the reader's reach were not candidates",
+      "policy_id": "profile.knowledge/read/person",
+      "item_ids": [
+        "01994000-0000-7000-8000-000000000001",
+        "01994000-0000-7000-8000-000000000002",
+        "01994000-0000-7000-8000-000000000004",
+        "01994000-0000-7000-8000-000000000005"
+      ],
+      "schema_version": 1
+    },
+    {
+      "id": "01994000-0000-7000-8000-000000900018",
+      "seq": 17,
+      "ts": "2027-01-17T09:00:00Z",
+      "op": "read",
+      "item_id": null,
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": null,
+      "decision": "allow",
+      "reason": "returned 4 of 6 candidates; 2 filtered (1 outside the validity window, 1 not active, 0 past their ttl, 0 by a grant's class or expiry); 0 projected items outside the reader's reach were not candidates",
+      "policy_id": "profile.knowledge/read/person",
+      "item_ids": [
+        "01994000-0000-7000-8000-000000000001",
+        "01994000-0000-7000-8000-000000000002",
+        "01994000-0000-7000-8000-000000000004",
+        "01994000-0000-7000-8000-000000000005"
+      ],
+      "schema_version": 1
+    }
+  ]
+}

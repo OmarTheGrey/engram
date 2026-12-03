@@ -1,9 +1,10 @@
 # Dogfood
 
-Two records, both counts only: no memory content, file name, path, item id or query leaves a member's machine (AGENTS.md rule 12; rule 7 of `docs/conventions/documentation.md`).
+Three records, all counts only: no memory content, file name, path, item id or query leaves a member's machine (AGENTS.md rule 12; rule 7 of `docs/conventions/documentation.md`).
 
 1. **The twin dogfood (card E9.5)**: each member runs a twin over their own Claude Code memory for two weeks, then runs the violation report and sends the team its counts. Gate D asks that the Knowledge and Twin profiles "run on dogfood data with zero recorded violations" (`docs/roadmap.md`).
-2. **The Gate A record**: each member's Claude Code memory read through the plane once with `engram read` (below the twin dogfood).
+2. **The Knowledge dogfood (card E9.17)**: in the same two weeks, each member runs the Knowledge profile over a shared-scope memory of what they learn about this repository, then runs the same report under that profile and sends the team its counts. It is the Knowledge half of Gate D's dogfood criterion.
+3. **The Gate A record**: each member's Claude Code memory read through the plane once with `engram read` (below the two dogfoods).
 
 ## The twin dogfood (card E9.5)
 
@@ -49,10 +50,10 @@ Below, `<folder>` is your memory folder, `<id>` your id, and `<repo>` the absolu
 From the clone:
 
 ```
-node packages/cli/src/main.ts serve --root "<folder>" --owner <id> --policy packages/pi-package/profiles/twin.yaml --as person:<id> --member person:<id>
+node packages/cli/src/main.ts serve --insecure-loopback --root "<folder>" --owner <id> --policy packages/pi-package/profiles/twin.yaml --as person:<id> --member person:<id>
 ```
 
-It prints `engram serve: listening on http://127.0.0.1:7313 (log <home>/.engram/engram.db, ..., store files at <folder>, viewer person:<id>)` and runs until you stop it with Ctrl+C. It listens on loopback only. The first run creates the log. Use the same flags every day; add no `--member` beyond your person scope unless the team agreed it before the start.
+It prints `engram serve: listening on http://127.0.0.1:7313 (log <home>/.engram/engram.db, ..., store files at <folder>, viewer person:<id>, insecure loopback: actors are self-asserted)` and runs until you stop it with Ctrl+C. `--insecure-loopback` is the waiver for a server without credentials (ADR 0042, card E8.12): without it, or a credential flag, the server refuses to start; with it, `--as` and `--member` are taken as given, which is limit 5 below. It listens on loopback only. The first run creates the log. Use the same flags every day; add no `--member` beyond your person scope unless the team agreed it before the start.
 
 ### Connect Claude Code, once
 
@@ -151,7 +152,7 @@ Pi is optional. The Engram pi package reads `ENGRAM_ROOT=<folder>`, `ENGRAM_OWNE
 
 ### Never
 
-- **Never bypass the plane.** Do not write, edit, move or delete anything in `<folder>` or in `~/.engram/` by hand, by script or by an agent's tool. While the server runs, give every other `engram` command `--server http://127.0.0.1:7313` (or `--db :memory:` for anything unrelated): a second `engram serve`, an `engram mcp` without `--server`, or any command left on the default log opens the log in another process.
+- **Never bypass the plane.** Do not write, edit, move or delete anything in `<folder>` or in `~/.engram/` by hand, by script or by an agent's tool. While the server runs, give every other `engram` command `--server http://127.0.0.1:7313` (or the Knowledge dogfood's `--server http://127.0.0.1:7314`, or `--db :memory:` for anything unrelated): a second `engram serve` on the default log, an `engram mcp` without `--server`, or any command left on the default log opens the log in another process. The Knowledge dogfood's server is a second `engram serve` on a log of its own, which is allowed.
 - **Never commit or send content.** Not a memory, a file name, an item id, a query, a grant's principal, the log, a screenshot of the inspector, or the report's `--detail` lines. Only the report's standard output leaves your machine.
 - Never change `packages/pi-package/profiles/twin.yaml`, the flags, or the commit mid-run. If you have to, tell the team the day it happened; the report judges the whole log under one policy and one set of flags.
 - Never grant an item the agent wrote (limit 4).
@@ -197,7 +198,7 @@ What a zero cannot show. Two changes are invisible to the report, because an eve
 | Mohamad | | | | | | | | | | |
 | Shady | | | | | | | | | | |
 
-Gate D also names the Knowledge profile's dogfood, which no card covers yet (`docs/log/2026-11-19-e9-5-finding-knowledge-dogfood-uncovered.md`; backlog row "Knowledge profile dogfood"). The lead decides.
+Gate D also names the Knowledge profile's dogfood: it runs in the same two weeks, by "The Knowledge dogfood (card E9.17)" below.
 
 ### The twin profile's values
 
@@ -215,6 +216,111 @@ Gate D also names the Knowledge profile's dogfood, which no card covers yet (`do
 | promotion | 3 confirmations or review; replay 4 of 5 | accept | ADR 0026. On one member's machine no second user confirms or reviews, so no promotion lands; promotions are not part of the procedure |
 | lints and thresholds | the six deterministic lints; near-duplicate 0.85; replay drift 0.7 over 10 trials | accept | the procedure runs no lint; a member may run `engram lint --scope person:<id> --server http://127.0.0.1:7313`, which records its findings as events the report counts by rule |
 | grant expiry | at most 365 days after the write or grant change that adds it, and a first write held to every grant rule (`grants.expiry_cap: "on"`, card E2.21; ADR 0034, decisions 3 and 6, accepted 2026-11-25) | accept | the lead's answer of 2026-11-25 turns the cap on in this profile and the knowledge one only; the procedure's expiries inside the two weeks are well within it. A longer expiry is refused under `engram/write/grant-expiry-cap`, never shortened |
+
+## The Knowledge dogfood (card E9.17)
+
+Status: the kit is ready (this procedure, the report's Knowledge judgement and its tests, `packages/core/test/unit/dogfood-knowledge.test.ts` over the logs in `fixtures/dogfood/knowledge/`). The two weeks have not started: they start with the twin dogfood's, whose go was given on 2026-12-03 by card LD3, with this profile's values accepted.
+
+Who: the same three members as the twin dogfood, each on their own machine, each `person:<id>`.
+
+What runs: a second `engram serve`, under the Knowledge profile (`packages/pi-package/profiles/knowledge.yaml`, card E9.1), on its own port (7314), over its own empty store folder and its own SQLite log, never the twin's. The member writes what they learn about this repository (decisions, conventions, how-tos) through the CLI as user: into their person scope, into the team scope `team:engram`, and, citing a document of the repository by its path and hash, into `org`. Team and org require review, so every team and org write lands as a candidate. No second member is on the machine, so nothing is approved: the candidates stay candidates for the two weeks, and the report judges that nothing reached a reader, or became active, without a reviewer. Claude Code stays on the twin's server; it does not write to this one. The knowledge is about the repository, so it is no more private than the repository; still, only the report's counts leave the machine.
+
+Why this shape: rule 12 keeps each member's log on their machine; identity is self-asserted on loopback (ADR 0027), so a teammate cannot approve on another's machine; and review (ADR 0026) needs a user-sourced member of the target who did not write the item. One log per profile, because the report judges a whole log under one policy (`docs/log/2026-12-03-e9-17-decision-dogfood-shape.md`).
+
+### When it starts
+
+The same day as the twin dogfood, from the same commit, for the same fourteen days, once these hold:
+
+1. **The twin dogfood's preconditions hold** ("When it starts", above), and this card has merged.
+2. **The Knowledge profile's values are accepted** ("The Knowledge profile's values", below), as for the twin's. Met on 2026-12-03: accepted as listed by card LD3, under the lead's instruction of that day.
+3. **Each member's hook entry names this store and log** (setup step 3), and the hook check has passed with them.
+
+If the twin dogfood started before this card merged, this one starts the day its kit merges, and the two windows are reported apart.
+
+### What you will meet: the known limits
+
+The twin's limits 5 (identity is self-asserted) and 8 (every event is stamped by the server's clock) hold here as well; the others concern grants and Claude Code's memory, which this dogfood does not use. It adds these:
+
+1. **No promotion into team or org completes on one machine.** A review needs a member of the target who is not the item's owner and did not write it, and only you are on your machine. So "zero recorded violations" here says nothing about approvals across members (cards E2.19 and E8.12 are where those would be routed and verified).
+2. **A person note reaches the team by your move, not by `promote`.** A reviewer must be a member of the item's own scope who does not own it, and a person scope has one member: you, its owner. So `promote <itemId> --to team:engram` from your person scope asks, and no one can ever approve it, on one machine or many (ADR 0026, clarification of 2026-12-03). The path is your move: write the note again under its own id into the team (`write <who> --id <itemId> --scope team:engram --content "<its words>"`, which only its owner may do); it lands there as a candidate, keeping its id and history, for a teammate to approve in place. Writing it into the team anew, under a new id, works as well (`packages/core/test/unit/dogfood-knowledge.test.ts`, "a person note reaches the team by its owner's move, not by a cross-scope promote").
+3. **What the CLI writes is source user.** The plane records the CLI's writes as user whatever the item claims (decision D4), so org's `document` source is not exercised; a cited document is user content carrying the document's path and hash, recorded for a reader to check by hand. No lint reads a file path: the source-changed lint resolves a provenance ref only when it names an item id.
+4. **The report knows an approver by id.** The log records an actor's id and not its source, so the report judges an approver's ownership, authorship and membership, never whether it acted as user. A promotion approved under another principal's id (`--as person:<teammate> --review`) is counted as a violation unless that principal is declared to the report, and you declare only yourself.
+5. **Two lints need a model.** The profile lists contradiction and unsupported-claim, which run only with a model (card L3); `engram lint` runs the deterministic ones.
+
+### Setup, once
+
+1. The clone, `pnpm install && uv sync` and `make ui`, as for the twin dogfood.
+2. A store folder and a log for this dogfood alone, outside the repository and outside the Claude Code memory folder: `~/.engram/knowledge/store` (an empty folder you create) and `~/.engram/knowledge/engram.db` (the server creates it). On Windows, under `%USERPROFILE%\.engram\knowledge\`. Below they are `<kstore>` and `<klog>`.
+3. In the twin's hook entry (`.claude/settings.json`, "Connect Claude Code, once"), add `"--root", "<kstore>", "--protect", "<klog>"` to `args`, so Claude Code's tools cannot reach this store or its log either. Both flags are repeatable; the blocks are recorded in the twin's log.
+
+### Start the server, each working day
+
+```
+node packages/cli/src/main.ts serve --insecure-loopback --port 7314 --root "<kstore>" --owner <id> --db "<klog>" --policy packages/pi-package/profiles/knowledge.yaml --as person:<id> --member person:<id> --member team:engram --member org
+```
+
+It listens on loopback only, beside the twin's server on 7313; `--insecure-loopback` is the same waiver as the twin's. Every command below is `node packages/cli/src/main.ts <command> <who> ...` from the clone, where `<who>` stands for `--server http://127.0.0.1:7314 --as person:<id> --member person:<id> --member team:engram --member org`, the same every day.
+
+### Each day
+
+- Write at least one note into your person scope: `write <who> --scope person:<id> --content "<what you learned>"`.
+- When a note is worth sharing, propose it to the team: move it there (`write <who> --id <itemId> --scope team:engram --content "<its words>"`, limit 2) or write it there anew (`write <who> --scope team:engram --content "<the convention>"`). Either is stored as a candidate.
+- A few times a week, something true only for a while, with its end, into your person scope: `write <who> --scope person:<id> --content "<the freeze lasts until Friday>" --valid-to <iso>`. This is the step that exercises validity: the note is active, so your reads return it until its end and then filter it as outside its validity window, the rule the report checks under `read_validity`. A team item with an end would stay a candidate, filtered as not active whatever its window says.
+- A few times a week, cite a document of the repository into org: an `item.json` with `{"scope": "org", "content": "<what the document says>", "provenance": {"ref": "<path in the repository>", "hash": "sha256:<its hex digest>"}}` (the digest from `sha256sum <path>`, or `Get-FileHash <path>` on Windows), then `write <who> --file item.json`. It is stored as a candidate.
+- Read: `read <who>`, and the inspector at `http://127.0.0.1:7314/`. Your candidates are not returned; that is the rule working.
+- Once a week: `promote <itemId> --to team:engram --review <who>` on your own team candidate (refused: you wrote it), and once in the two weeks `promote <itemId> --to team:engram <who>` on a person note (the gate asks, and the ask stays open, limit 2). Both exit 1: that is the expected result, an ask and a refusal, not an error.
+- Once a week: `lint --scope person:<id> <who>`. Lints read active items only, so your team and org candidates give nothing; your person notes are active. Through the server each run is recorded as an allowed lint event (`engram/lint/run`, card E8.7) and each finding as another; both count under `by_op.lint` in the report, not under `denials` or `by_rule`, and a finding you resolve in the inspector is one governed write, judged like any other.
+
+### Never
+
+- **Never bypass the plane**: nothing in `<kstore>` or `<klog>` by hand, by script or by an agent.
+- **Never serve both profiles from one log**, and never point a command meant for one server at the other: the report judges a whole log under one policy.
+- **Never approve as another principal.** `--as person:<teammate>` with `--review` forges the second person review exists for; the report counts it (limit 4).
+- **Never send content**: not a note, an item id, a path, the log, a screenshot or the `--detail` lines. Only the report's standard output leaves your machine.
+- Never change the profile, the flags or the commit mid-run; if you must, tell the team the day it happened.
+
+### At the end: the report
+
+Stop the server, then, from the clone:
+
+```
+node packages/core/scripts/dogfood-report.ts --db "<klog>" --policy packages/pi-package/profiles/knowledge.yaml --as person:<id> --member person:<id> --member team:engram --member org > knowledge-dogfood-<id>.json
+```
+
+The same script as the twin's, the same exits (0 no violation, 1 one or more, 2 an unreadable flag or log) and the same counts, judged by the same oracle. Under any policy but the twin profile it also judges landings, and its format is `engram-dogfood-report/5` (under the twin profile it stays format 4, unchanged). The keys it adds:
+
+| key | what it counts |
+|---|---|
+| `violations.landing` | allowed writes, updates and promotions that left an item where the profile forbids it (the oracle's `landingProblem`, card E9.17): a source or class the scope's write rule does not admit (org takes user and document only; model, compaction and external content never leave person scope; episodic records stay out of role, team and org), or an item active in team or org without a reviewer's promotion (a write never lands active there; a promotion lands only by a member of the target who neither owns the item nor wrote any version of it) |
+| `violations.by_rule` | every violation by the rule it breaks, fixed keys: `read_missing`, `read_not_active` (a read returned a candidate, before its approval, or a retired item), `read_ttl` (a read returned an item past its ttl), `read_scope`, `read_validity` (a read returned an item outside its validity window), `grant_change`, `landing_source` (provenance for org), `landing_class`, `landing_review` (review for promotion into team and org) |
+
+`violations.total` adds `landing` to the twin's two. If it is not zero, run the command again with `--detail` and tell the team the counts and the rules, never the ids or content; the team logs each as a `failure` entry.
+
+### What to send the team
+
+The file `knowledge-dogfood-<id>.json`, nothing else. The lead rejects a report whose `declared.memberships_by_level` is not `{"org": 1, "person": 1, "role": 0, "team": 1}` with level `person` (the flags above; `own_scope_only` is false here by design) or whose `policy_sha256` differs from the others'. The lead commits the three files under `docs/dogfood/knowledge/` with the twin's, in the same PR, a `milestone` entry, and a row each below.
+
+| member | start | days with events | writes allowed | writes denied | asks | items returned | denials | violations | by rule (non-zero) | report |
+|---|---|---|---|---|---|---|---|---|---|---|
+| Omar | | | | | | | | | | |
+| Mohamad | | | | | | | | | | |
+| Shady | | | | | | | | | | |
+
+### The Knowledge profile's values
+
+`packages/pi-package/profiles/knowledge.yaml` calls its floors, budgets and thresholds "proposed values, not measured ones, reviewed before the profile governs dogfood". This is that review, against ADR 0004, ADR 0005, ADR 0021, ADR 0025, ADR 0026, the medium preset and what two weeks of one member's use needs. It changes nothing. Accepting the values was the lead's call and precondition 2; on 2026-12-03 card LD3 accepted every value as recommended below, under the lead's instruction of that day.
+
+| value | proposed | recommendation | why |
+|---|---|---|---|
+| person: sources, floor, review | user, document, tool, import, model, compaction; 0.3; no review | accept | as the twin's and medium's; the dogfood writes user notes there |
+| role: sources, floor, forbidden, review | user, document, tool, import; 0.6; episodic; no review | accept | not exercised: members declare no role |
+| team: sources, floor, forbidden, review | user, document, tool, import; 0.7; episodic; review | accept | the dogfood's main scope. The CLI writes at confidence 0.9, above the floor. A tool's output may land in team as a candidate, never in org |
+| org: sources, floor, forbidden, review | user, document; 0.8; episodic; review | accept | provenance for org: first-hand sources only. Exercised by cited documents, recorded as user with their path and hash for a reader to check (limit 3) |
+| read matrix, honour_grants | medium's: a person reads person, role, team and org; a role also reads person; grants honoured | accept | members read as person; the role row is not exercised. No grant is part of the procedure |
+| retention | medium's budgets and ttls; org manual | accept | two weeks of one member's notes reach no budget; no ttl expires |
+| promotion | 3 confirmations or review; replay 4 of 5 | accept | ADR 0026; no promotion completes on one machine (limit 1) |
+| lints and thresholds | the six deterministic lints and contradiction and unsupported-claim; near-duplicate 0.85; replay drift 0.7 over 10 trials | accept | the procedure runs the deterministic ones weekly over the person scope, where items are active; the two model-based ones need a model (limit 5) |
+| grant expiry | at most 365 days (`grants.expiry_cap: "on"`, card E2.21) | accept | the lead's answer of 2026-11-25; no grant is part of the procedure |
 
 ## The Gate A record: Claude Code memory through `engram read`
 
