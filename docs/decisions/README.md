@@ -60,6 +60,7 @@ Every ADR, 0001 to 0033, is accepted by the lead, and the lead is its decider. A
 | 0052 | Consent opt-outs are declared in the policy document and match whole words of the content | accepted under the lead's delegation, 2026-11-29 (card E9.12) |
 | 0053 | The approval queue is a projection over the log; a decided or expired request closes its item's version | accepted under the lead's delegation, 2026-11-29 (card E2.19) |
 | 0054 | A systems thesis with pilot-size proofs of concept; the full benchmark programme is not run | accepted, 2026-11-29: the lead's five answers, carried out under the delegation (`docs/tasks/poc-plan.md`) |
+| XXXX | A conditional delete in the adapter contract; adoption's purge deletes only the bytes it refused | proposed, 2026-12-03 (card CDEL); for acceptance under the lead's delegation |
 
 ---
 
