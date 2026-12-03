@@ -156,7 +156,7 @@ forEachBackend((backend) => {
     expect(verifyChain(db).first_break).toMatchObject({ check: "genesis" });
   });
 
-  test("a signed checkpoint verifies OK under the pinned key, and fails under any other", () => {
+  test("a signed checkpoint kept outside the log verifies OK under the pinned key, and fails under any other", () => {
     const db = open();
     keepChain(db, seededKeeper(3));
     appendEvent(db, event());
@@ -167,7 +167,11 @@ forEachBackend((backend) => {
     const cp = writeCheckpoint(db, "2026-10-25T13:00:00Z", signer);
     expect(parseNote(cp.note)).toMatchObject({ size: 2, at: "2026-10-25T13:00:00Z" });
     expect(cp.note.split("\n")[0]).toMatch(/^engram\.log\/[0-9a-f]{64}$/);
-    const ok = verifyChain(db, { verify: ed25519Check, pin: signer.publicKey });
+    // Stored in the log only: UNSIGNED, since a tail cut back to it is not detected (card E1.6c).
+    expect(verifyChain(db, { verify: ed25519Check, pin: signer.publicKey }).verdict).toBe(
+      "UNSIGNED",
+    );
+    const ok = verifyChain(db, { verify: ed25519Check, pin: signer.publicKey, held: [cp] });
     expect(ok.verdict).toBe("OK");
     expect(VERDICT_EXIT[ok.verdict]).toBe(0);
     // Unverifiable without a check: at best UNSIGNED.

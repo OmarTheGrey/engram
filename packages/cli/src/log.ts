@@ -12,11 +12,16 @@
 // --checkpoint) is what detects a rewrite by someone with database access,
 // and pinning the public key (verify --key) is what stops a rewriter signing
 // a new history with a key of their own. OK needs both a pinned key and a
-// signed checkpoint covering the whole chain (review fix pass, E1.6-4);
-// without a checkpoint held outside the database, anyone with database
-// access can cut the tail or rewrite the whole chain, and the verdict is then
-// UNSIGNED, never OK (E1.6-7). `log checkpoint` signs only after everything
-// verifies under the signer's own key and the held checkpoints given (E1.6-2).
+// checkpoint kept outside the log (--checkpoint), signed under it, covering
+// the whole chain (review fix pass, E1.6-4, narrowed by card E1.6c): a
+// checkpoint stored in the log does not count, since anyone with database
+// access can cut the tail back to one, drop the later ones and reset the
+// head row (finding RDV-2). Without a checkpoint held outside the database,
+// anyone with database access can cut the tail or rewrite the whole chain,
+// and the verdict is then UNSIGNED, never OK (E1.6-7); the events after the
+// latest checkpoint kept outside are as unprotected. `log checkpoint` signs
+// only after everything verifies under the signer's own key and the held
+// checkpoints given (E1.6-2).
 import { readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import {
