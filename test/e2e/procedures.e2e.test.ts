@@ -8,7 +8,11 @@
 // its reason and rule. The candidate D3 admitted is admitted and leaves the
 // queue; one whose replay fails is refused, shown with its reason, and stays
 // a candidate. Under the loopback waiver an outsider sees no procedure, and
-// an admission is refused (ADR 0046, decision 7) with nothing written.
+// an admission is refused (ADR 0046, decision 7) with nothing written. On
+// the review fixture (fixtures/workspaces/procedures-review/) ada, a lead the
+// approval route names, admits omar's procedure as a reviewer, rejects
+// another with the Reject button, and releases a held one with a reason
+// (card E9.6's review, E9.6-4).
 //
 // Chromium comes from `pnpm exec playwright install chromium`. Locally a
 // missing browser skips with the reason printed; under CI (CI set) it fails.
@@ -23,6 +27,8 @@ import {
   type Listening,
   listen,
   openCredentials,
+  passingReplay,
+  proceduresReviewWorkspace,
   proceduresWorkspace,
   replayFile,
   UI_DIST,
@@ -238,6 +244,118 @@ describe.skipIf(skip !== undefined)("the inspector's Procedures screens", () => 
       await other.close();
     } finally {
       await waived.close();
+    }
+  });
+
+  it("a reviewer the route names admits, rejects and releases from the screens (E9.6-4)", async () => {
+    const review = await proceduresReviewWorkspace();
+    const keys = join(dir, "review-keys.json");
+    const ada = review.workload.actors.ada as Parameters<typeof createKey>[1]["actor"];
+    const { key } = createKey(keys, {
+      actor: ada,
+      expires: "2026-12-31T00:00:00.000Z",
+      now: review.workload.now,
+    });
+    const credentials = openCredentials({ keys }, (p) => p);
+    if (credentials === undefined) throw new Error("no credentials");
+    const served = await listen(review.workspace, {
+      port: 0,
+      now: () => review.workload.now,
+      auth: { credentials },
+    });
+    const items = review.workload.steps.flatMap((s) =>
+      s.op === "write"
+        ? [s.item as { id: string; content: { body: string; tools: string[] } }]
+        : [],
+    );
+    const [first, second, held] = items as [
+      (typeof items)[0],
+      (typeof items)[0],
+      (typeof items)[0],
+    ];
+    const replayOf = (item: (typeof items)[0]) => ({
+      name: "replay.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(JSON.stringify(passingReplay(item))),
+    });
+    const events = () => review.workspace.plane.events();
+    try {
+      const p = await browser.newPage();
+      p.on("pageerror", (e) => failures.push(String(e)));
+      await p.goto(`${served.url}/#key=${encodeURIComponent(key)}`);
+      await p.getByTestId("viewer-current").filter({ hasText: "person:ada" }).waitFor();
+      await p.getByTestId("nav-procedures").click();
+      await p.getByTestId("procedures-queue").waitFor();
+      expect((await rows(p, "procedures-queue")).map(([id]) => id)).toEqual(items.map((i) => i.id));
+
+      // Admit as a reviewer: the route names ada, so the gate allows it.
+      await p
+        .locator(
+          `[data-testid="procedure"][data-item="${first.id}"] [data-testid="procedure-open"]`,
+        )
+        .click();
+      expect(await p.getByTestId("procedure-admission").textContent()).toContain("as a reviewer");
+      await p.getByTestId("replay-file").setInputFiles(replayOf(first));
+      await p.getByTestId("replay-check").waitFor();
+      expect(await p.getByTestId("replay-decision").getAttribute("data-decision")).toBe("allow");
+      let logged = events().length;
+      await p.getByTestId("procedure-admit").click();
+      await expect
+        .poll(() => p.getByTestId("procedure-outcome").getAttribute("data-decision"))
+        .toBe("allow");
+      expect(
+        events()
+          .slice(logged)
+          .map((e) => [e.op, e.decision, e.actor, e.item_id]),
+      ).toEqual([["promote", "allow", "person:ada", first.id]]);
+      expect(events().at(-1)?.reason).toContain("approved by person:ada");
+
+      // Reject: the approver's refusal of its request, with her reason.
+      await p.getByTestId("procedures-back").click();
+      await p
+        .locator(
+          `[data-testid="procedure"][data-item="${second.id}"] [data-testid="procedure-open"]`,
+        )
+        .click();
+      await p.getByLabel("Why you reject it").fill("it hides a flaky test");
+      logged = events().length;
+      await p.getByTestId("procedure-reject").click();
+      await expect
+        .poll(() => p.getByTestId("procedure-outcome").getAttribute("data-op"))
+        .toBe("retire");
+      const refused = events().slice(logged);
+      expect(refused.map((e) => [e.op, e.decision, e.policy_id, e.item_id])).toEqual([
+        ["retire", "allow", "engram/approval/refused", second.id],
+      ]);
+      expect(refused[0]?.reason).toContain("it hides a flaky test");
+      await expect.poll(() => p.getByTestId("procedure-state").textContent()).toBe("retired");
+
+      // Release: the safety scan holds the third until a reason releases it.
+      await p.getByTestId("procedures-back").click();
+      await p
+        .locator(`[data-testid="procedure"][data-item="${held.id}"] [data-testid="procedure-open"]`)
+        .click();
+      expect(await p.getByTestId("procedure-scan").textContent()).toContain("finds 1 critical");
+      await p.getByTestId("replay-file").setInputFiles(replayOf(held));
+      await p.getByTestId("replay-check").waitFor();
+      expect(await p.getByTestId("replay-decision").getAttribute("data-policy")).toBe(
+        "engram/promote/safety-scan",
+      );
+      await p.getByTestId("replay-release").fill("the installer is our own, pinned");
+      logged = events().length;
+      await p.getByTestId("procedure-admit").click();
+      await expect
+        .poll(() => p.getByTestId("procedure-outcome").getAttribute("data-item"))
+        .toBe(held.id);
+      expect(await p.getByTestId("procedure-outcome").getAttribute("data-decision")).toBe("allow");
+      const released = events().slice(logged);
+      expect(released.map((e) => [e.op, e.decision, e.item_id])).toEqual([
+        ["promote", "allow", held.id],
+      ]);
+      expect(released[0]?.reason).toContain("the installer is our own, pinned");
+      await p.close();
+    } finally {
+      await served.close();
     }
   });
 
