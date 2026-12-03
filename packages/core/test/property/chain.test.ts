@@ -5,7 +5,8 @@
 // role and a team, items citing each other by provenance ref, rewrites,
 // reads, lints, an offboarding of Dana handing the role to Lee, and writes
 // after it), the log verifies, an erasure included (UNSIGNED, then OK under
-// a signed checkpoint and the pinned key), and then each tamper in TAMPERS,
+// a signed checkpoint kept outside the log and the pinned key, card E1.6c),
+// and then each tamper in TAMPERS,
 // injected one at a time and rolled back, is caught by the check it names
 // (review fix pass, E1.6-5): edits, deletions, reorders and truncations of
 // the log; rewritten reasons, owners, content and lint evidence; forged
@@ -274,7 +275,8 @@ async function run(db: Db, c: Case, seen: Seen) {
   expect(clean.verdict).toBe("UNSIGNED");
   const signer = fixedSigner();
   const held = writeCheckpoint(db, LATER, signer);
-  const signed = verifyChain(db, { verify: ed25519Check, pin: signer.publicKey });
+  // OK only with the checkpoint kept outside the log given (card E1.6c).
+  const signed = verifyChain(db, { verify: ed25519Check, pin: signer.publicKey, held: [held] });
   expect(signed.verdict, JSON.stringify(signed.checks)).toBe("OK");
   seen.runs++;
 
@@ -298,7 +300,7 @@ async function run(db: Db, c: Case, seen: Seen) {
     seen.detected[name] = (seen.detected[name] ?? 0) + 1;
     // Rolled back: the log verifies again.
     expect(
-      verifyChain(db, { verify: ed25519Check, pin: signer.publicKey }).verdict,
+      verifyChain(db, { verify: ed25519Check, pin: signer.publicKey, held: [held] }).verdict,
       `${name} rolled back`,
     ).toBe("OK");
   }
