@@ -6,7 +6,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { type Actor, InvalidCallError } from "../../src/actor.ts";
-import { changedFields, diffRefusal, scopeDiff } from "../../src/diff.ts";
+import { changedFields, type DiffPoint, diffRefusal, scopeDiff } from "../../src/diff.ts";
 import { allEvents, currentItems, lastSeq } from "../../src/events.ts";
 import { REDACTED } from "../../src/log/redact.ts";
 import { offboard } from "../../src/plane/offboard.ts";
@@ -491,7 +491,7 @@ describe("a write that moves an item out of the scope (verification V-1)", () =>
       const { event } = await env.plane.write(owner, it, at);
       expect(event.decision, event.reason).toBe("allow");
     }
-    const ask = (from: object, to: object) =>
+    const ask = (from: DiffPoint, to: DiffPoint) =>
       scopeDiff(env.db, env.policy, frank, { scope: "team:core", from, to }, NOW_V);
     const bySeq = ask({ seq: 0 }, { seq: 2 });
     const byTime = ask({ at: "2026-10-20T12:00:00Z" }, { seq: 2 });
