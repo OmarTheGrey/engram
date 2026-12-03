@@ -1,0 +1,44 @@
+{
+  "description": "Shared scopes hold knowledge: an allowed write lands an episodic record in the team, as a candidate.",
+  "base": "clean.json",
+  "rule": "landing_class",
+  "planted": [
+    {
+      "id": "01994000-0000-7000-8000-000000999007",
+      "seq": 15,
+      "ts": "2027-01-17T12:00:00Z",
+      "op": "write",
+      "item_id": "01994000-0000-7000-8000-000000000013",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "team:engram",
+      "decision": "allow",
+      "reason": "planted",
+      "policy_id": "profile.knowledge/write/team",
+      "schema_version": 1,
+      "item": {
+        "id": "01994000-0000-7000-8000-000000000013",
+        "class": "episodic",
+        "scope": "team:engram",
+        "owner": "person:dana",
+        "content": "Paired on the Kestrel deploy.",
+        "provenance": {
+          "kind": "user",
+          "ref": "engram-cli",
+          "hash": "sha256:f475822bdd8ebfda694598a05c7bdfc28258ef233ca2e0895c99dabd628fad32",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2027-01-17T12:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": null,
+        "schema_version": 1
+      }
+    }
+  ]
+}
