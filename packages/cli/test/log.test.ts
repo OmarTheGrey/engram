@@ -1,8 +1,11 @@
 // `engram log verify` and `engram log checkpoint` (card E1.6) on a fixture
 // log: the synthetic Claude Code memory folder read through the plane by its
 // owner, so the CLI's handle keeps the chain from the first event. Unsigned,
-// it verifies UNSIGNED (exit 3); with a checkpoint signed by an operator key
-// and the public key pinned, OK (exit 0); an edited event body, FAILED
+// it verifies UNSIGNED (exit 3); with a checkpoint signed by an operator key,
+// kept outside the log and given with --checkpoint, and the public key
+// pinned, OK (exit 0); with that checkpoint stored in the log only, UNSIGNED,
+// and a tail cut back to it is caught by the one kept outside (card E1.6c);
+// an edited event body, FAILED
 // (exit 1) with the first broken link named; a history rebuilt over an edited
 // event fails against the checkpoint the operator kept. Since card E1.9 the
 // report says what the chain covers, and an attestation row added after its
@@ -90,6 +93,60 @@ describe("engram log verify", () => {
     const unpinned = await cli(["log", "verify", "--db", db]);
     expect(unpinned.code).toBe(3);
     expect(unpinned.out).toMatch(/no public key is pinned/);
+  });
+
+  it("answers UNSIGNED, not OK, for a tail cut back to a signed checkpoint stored in the log; the one kept outside detects the cut (card E1.6c, finding RDV-2)", async () => {
+    const { dir, db } = await fixtureLog();
+    const { priv, pub } = keys(dir, "operator");
+    expect((await cli(["log", "checkpoint", "--db", db, "--key", priv])).code).toBe(0);
+    const first = openSqlite(db);
+    const size = Number(
+      first.prepare("SELECT size FROM chain_checkpoints WHERE n = 0").get()?.size,
+    );
+    first.close();
+    // More events, and a second signed checkpoint, kept outside the log too.
+    expect((await cli([...readArgs(db, await fixtureCopy()), "a later query"])).code).toBe(0);
+    const out = join(dir, "outside.json");
+    expect((await cli(["log", "checkpoint", "--db", db, "--key", priv, "--out", out])).code).toBe(
+      0,
+    );
+    const whole = await cli(["log", "verify", "--db", db, "--key", pub, "--checkpoint", out]);
+    expect(whole.code, whole.out).toBe(0);
+    const stored = await cli(["log", "verify", "--db", db, "--key", pub]);
+    expect(stored.code).toBe(3);
+    expect(stored.out).toMatch(/note: a signed checkpoint stored in the log covers the head/);
+    // Cut back to the first checkpoint with database access only: the later
+    // events, entries, salts and checkpoint deleted, the head row reset.
+    const h = openSqlite(db);
+    try {
+      const last = h.prepare("SELECT hash FROM chain WHERE pos = ?").get(size - 1);
+      const seq = Number(
+        h.prepare("SELECT max(seq) AS s FROM chain WHERE pos < ? AND kind = 'event'").get(size)?.s,
+      );
+      h.prepare("DELETE FROM chain WHERE pos >= ?").run(size);
+      h.prepare("DELETE FROM chain_salts WHERE seq > ?").run(seq);
+      h.prepare("DELETE FROM event_attestations WHERE seq > ?").run(seq);
+      h.prepare("DELETE FROM events WHERE seq > ?").run(seq);
+      h.prepare("DELETE FROM chain_checkpoints WHERE size > ?").run(size);
+      h.prepare("UPDATE chain_head SET size = ?, hash = ?, seq = ? WHERE id = 0").run(
+        size,
+        String(last?.hash),
+        seq,
+      );
+    } finally {
+      h.close();
+    }
+    const cut = await cli(["log", "verify", "--db", db, "--key", pub]);
+    expect(cut.code, cut.out).toBe(3);
+    expect(cut.out).toMatch(/^engram log verify: UNSIGNED\n/);
+    expect(cut.out).toMatch(
+      /a tail cut back to a checkpoint stored in the log cannot be detected without one kept outside it/,
+    );
+    const against = await cli(["log", "verify", "--db", db, "--key", pub, "--checkpoint", out]);
+    expect(against.code).toBe(1);
+    expect(against.out).toMatch(
+      /fail {2}held: the held checkpoint 1 covers \d+ entries, but the chain holds \d+: its tail was cut/,
+    );
   });
 
   it("refuses to sign a checkpoint over a history the held checkpoint contradicts (E1.6-2)", async () => {

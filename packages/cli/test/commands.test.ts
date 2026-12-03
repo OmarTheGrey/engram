@@ -307,14 +307,15 @@ log verify options (on this machine only; never --server):
   --key <public.pem>          the operator's Ed25519 public key, pinned: a checkpoint signed
                               under any other key fails; without it the verdict is at best UNSIGNED
   --checkpoint <file>         a checkpoint kept outside the log (log checkpoint --out);
-                              repeatable; the log must extend it
-  exit 0 OK: every check holds and a signed checkpoint, verified under the pinned key,
-    covers the whole chain
+                              repeatable; the log must extend it; only one of these makes OK
+  exit 0 OK: every check holds and a checkpoint kept outside the log (--checkpoint), signed
+    and verified under the pinned key, covers the whole chain
   exit 1 FAILED: a check failed; the first broken link is named; or an error, such as no log
-  exit 3 UNSIGNED: every check holds, but part of the chain is vouched for by no signature:
-    no checkpoint, no --key, no signed checkpoint, or entries after the latest signed one
-  limit: without a checkpoint held outside the database, anyone with database access can
-  cut the tail or rewrite the whole chain undetected; the verdict is then UNSIGNED, never OK
+  exit 3 UNSIGNED: every check holds, but no signed checkpoint kept outside the log covers the
+    head: no --key, no --checkpoint at the head, or only checkpoints stored in the log
+  limit: a checkpoint stored in the log does not count: anyone with database access can cut
+  the tail back to one, or rewrite the whole chain, and only a checkpoint kept outside detects
+  it; the verdict is then UNSIGNED, never OK; events after the latest one kept are unprotected
 
 log checkpoint options:
   --db <path|url>             the event log (default as above); it must exist

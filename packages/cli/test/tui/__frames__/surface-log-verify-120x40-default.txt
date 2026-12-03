@@ -6,7 +6,7 @@
  [ Verify ]  [ Checkpoint the log ]  [ Export an audit report ]  [ Verify an audit report ]  [ Record of processing ]
  [ Verify an erasure receipt ]
 
- ▲ unsigned   exit 3  intact, but no pinned, signed checkpoint covers it
+ ▲ unsigned   exit 3  intact, but no signed checkpoint from outside covers it
 
    ✓ ok    tables
    ✓ ok    links

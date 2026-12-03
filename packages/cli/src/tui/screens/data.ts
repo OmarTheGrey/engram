@@ -470,13 +470,13 @@ const VERDICT: Record<string, { kind: StatusKind; word: string; said: string }> 
   OK: {
     kind: "ok",
     word: "verified",
-    said: "the chain is intact and a pinned key signed a checkpoint covering it",
+    said: "intact, and a checkpoint from outside the log, signed under the pinned key, covers it",
   },
   FAILED: { kind: "fail", word: "broken", said: "the chain or a checkpoint does not verify" },
   UNSIGNED: {
     kind: "warn",
     word: "unsigned",
-    said: "intact, but no pinned, signed checkpoint covers it",
+    said: "intact, but no signed checkpoint from outside covers it",
   },
 };
 
