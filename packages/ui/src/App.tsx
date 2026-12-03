@@ -31,10 +31,15 @@
 // with credentials the page sends the key it was given (credential.ts), in
 // memory only, and the viewer is the key's actor (GET /viewer); a call
 // answered 401 shows the key field.
+//
+// The findings view (card E8.7): at `#/findings` (Findings.tsx), the open lint
+// findings the viewer may see, grouped by lint and scope, each resolved
+// through the plane by retiring, moving or adding provenance to its item.
 
 import {
   EMPTY_DRAFT,
   type ExplainView,
+  FINDINGS_HASH,
   formatMemberships,
   GRANT_CLASSES,
   GRANT_EXPIRY_NOTE,
@@ -71,6 +76,7 @@ import {
   inspect,
 } from "./data.ts";
 import { EventTable } from "./EventTable.tsx";
+import { Findings } from "./Findings.tsx";
 import { EventDetail, Pair } from "./parts.tsx";
 import { Queue } from "./Queue.tsx";
 
@@ -187,6 +193,9 @@ export function App({ client, credential }: { client: EngramClient; credential?:
           </a>{" "}
           <a href={QUEUE_HASH} data-testid="nav-queue">
             Approval queue
+          </a>{" "}
+          <a href={FINDINGS_HASH} data-testid="nav-findings">
+            Findings
           </a>
         </nav>
         {ready && <ViewerPicker viewer={viewer} onChange={chooseViewer} />}
@@ -218,45 +227,51 @@ export function App({ client, credential }: { client: EngramClient; credential?:
         </Suspense>
       )}
       {viewer !== null && hash === QUEUE_HASH && <Queue client={client} viewer={viewer} />}
-      {inspection !== null && route.page === "workspace" && hash !== QUEUE_HASH && (
-        <main>
-          <Lanes
-            lanes={inspection.lanes}
-            readId={inspection.read.event.id}
-            policy={inspection.read.policy}
-            outcome={outcome}
-            onGrant={(itemId, change) => {
-              if (viewer === null) return;
-              changeGrants(client, viewer, itemId, change)
-                .then((r) => {
-                  setOutcome(grantOutcome(itemId, r));
-                  setReload((n) => n + 1);
-                })
-                .catch((e) => setError(message(e)));
-            }}
-          />
-          <section className="timeline">
-            <h2>Timeline</h2>
-            <EventTable
-              events={inspection.events}
-              filter={filter}
-              onFilter={setFilter}
-              selected={selected}
-              onSelect={setSelected}
-            />
-          </section>
-          <aside>
-            {selected === null ? (
-              <p className="empty">Select an event to see its detail.</p>
-            ) : (
-              <>
-                <EventDetail event={selected} />
-                {explain !== null && <Explain view={explain} />}
-              </>
-            )}
-          </aside>
-        </main>
+      {viewer !== null && hash === FINDINGS_HASH && (
+        <Findings key={viewer.id} client={client} viewer={viewer} />
       )}
+      {inspection !== null &&
+        route.page === "workspace" &&
+        hash !== QUEUE_HASH &&
+        hash !== FINDINGS_HASH && (
+          <main>
+            <Lanes
+              lanes={inspection.lanes}
+              readId={inspection.read.event.id}
+              policy={inspection.read.policy}
+              outcome={outcome}
+              onGrant={(itemId, change) => {
+                if (viewer === null) return;
+                changeGrants(client, viewer, itemId, change)
+                  .then((r) => {
+                    setOutcome(grantOutcome(itemId, r));
+                    setReload((n) => n + 1);
+                  })
+                  .catch((e) => setError(message(e)));
+              }}
+            />
+            <section className="timeline">
+              <h2>Timeline</h2>
+              <EventTable
+                events={inspection.events}
+                filter={filter}
+                onFilter={setFilter}
+                selected={selected}
+                onSelect={setSelected}
+              />
+            </section>
+            <aside>
+              {selected === null ? (
+                <p className="empty">Select an event to see its detail.</p>
+              ) : (
+                <>
+                  <EventDetail event={selected} />
+                  {explain !== null && <Explain view={explain} />}
+                </>
+              )}
+            </aside>
+          </main>
+        )}
     </div>
   );
 }
