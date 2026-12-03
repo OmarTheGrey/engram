@@ -142,6 +142,31 @@ describe("engram log verify", () => {
     expect(cut.out).toMatch(
       /a tail cut back to a checkpoint stored in the log cannot be detected without one kept outside it/,
     );
+    // The note's next step (E1.6c-2): the checkpoint kept outside given to
+    // log checkpoint, which refuses on the cut log and writes nothing.
+    expect(cut.out).toMatch(/give that one to log checkpoint --checkpoint too/);
+    const count = () => {
+      const r = openSqlite(db);
+      try {
+        return Number(r.prepare("SELECT count(*) AS n FROM chain_checkpoints").get()?.n);
+      } finally {
+        r.close();
+      }
+    };
+    const before = count();
+    const refused = await cli([
+      "log",
+      "checkpoint",
+      "--db",
+      db,
+      "--key",
+      priv,
+      "--checkpoint",
+      out,
+    ]);
+    expect(refused.code).toBe(1);
+    expect(refused.err).toMatch(/does not verify .*its tail was cut/);
+    expect(count()).toBe(before);
     const against = await cli(["log", "verify", "--db", db, "--key", pub, "--checkpoint", out]);
     expect(against.code).toBe(1);
     expect(against.out).toMatch(

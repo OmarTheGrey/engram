@@ -476,7 +476,7 @@ const VERDICT: Record<string, { kind: StatusKind; word: string; said: string }> 
   UNSIGNED: {
     kind: "warn",
     word: "unsigned",
-    said: "intact, but no signed checkpoint from outside covers it",
+    said: "intact; no pinned, signed outside checkpoint covers it",
   },
 };
 
