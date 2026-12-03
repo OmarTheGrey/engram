@@ -255,7 +255,8 @@ describe.skipIf(skip !== undefined)("the inspector's diff screen", () => {
     await expect
       .poll(() => page.getByTestId("scope-diff-side-from").textContent())
       .toContain("at 2026-11-04T12:00:00.000Z");
-    expect(await page.evaluate((k) => window.localStorage.getItem(k), VISIT_KEY)).toBeNull();
+    // The refused visit is gone; the comparison up to now that replaced it is kept.
+    expect(await page.evaluate((k) => window.localStorage.getItem(k), VISIT_KEY)).toBe(KEPT);
     expect(await page.getByTestId("scope-diff-problem").count()).toBe(0);
   });
 
