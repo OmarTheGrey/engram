@@ -18,6 +18,7 @@ import {
 import type {
   Actor,
   ApprovalsResponse,
+  DiffPoint,
   EngramClient,
   ExplainResponse,
   GateResponse,
@@ -26,6 +27,7 @@ import type {
   MemoryEvent,
   QueuedRequest,
   ReadResponse,
+  ScopeDiff,
   WhoCanReadAnswer,
 } from "./api/index.ts";
 
@@ -200,6 +202,31 @@ export async function refuseRequest(
       to: request.target,
       reason,
       reviewed_version: request.version,
+    },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+// The diff between two snapshots of a scope (card E8.10): core's scopeDiff
+// through POST /diff, as the viewer. A point left out is the server's default
+// (a day before its clock for `from`, its clock for `to`). A refusal is a
+// response, not an error; the diff appends no event.
+
+/** The diff of `scope` between two points, as the viewer may be shown it. */
+export async function fetchDiff(
+  client: EngramClient,
+  viewer: Actor,
+  scope: string,
+  from?: DiffPoint,
+  to?: DiffPoint,
+): Promise<ScopeDiff> {
+  const { data, error, response } = await client.POST("/api/v1/diff", {
+    body: {
+      actor: viewer,
+      scope,
+      ...(from === undefined ? {} : { from }),
+      ...(to === undefined ? {} : { to }),
     },
   });
   if (data === undefined) fail(response, error);
