@@ -19,8 +19,9 @@ import {
   recordDigest,
   type StoreRef,
 } from "../../../src/adapter.ts";
+import type { Db } from "../../../src/db/db.ts";
 import { migrate } from "../../../src/db/migrate.ts";
-import { eventsByItem } from "../../../src/events.ts";
+import { allEvents, appendEvent, eventsByItem } from "../../../src/events.ts";
 import { itemById } from "../../../src/items.ts";
 import { PURGE_CLAUSE } from "../../../src/plane/adopt.ts";
 import {
@@ -30,6 +31,7 @@ import {
   offboard,
   type PlaneDeps,
 } from "../../../src/plane.ts";
+import { STORE_FAILURE_ID } from "../../../src/policy/evaluate.ts";
 import { parsePolicy } from "../../../src/policy/load.ts";
 import type { MemoryItem } from "../../../src/schema.ts";
 import { type Backend, forEachBackend } from "../../db/backends.ts";
@@ -224,6 +226,101 @@ forEachBackend((backend) => {
       removing.release();
       expect(await purging).toMatchObject({ denied: 1, deferred: 0 });
       expect(await env.store.read(ref(env))).toBeUndefined();
+    });
+
+    test("review CDEL-3: a record edited, adopted elsewhere, then written back to the refused bytes before the delete: the adopted version is written back", async () => {
+      const env = setup(backend, true);
+      await leftover(env);
+      const refused = (await env.store.read(ref(env))) as MemoryItem;
+      const removing = env.a.pause("remove");
+      const purging = adoptStoreItems(env.depsMine, dana, PERSON, LATER);
+      await removing.arrived;
+      await env.store.write(personItem(1, EDIT));
+      expect(await adoptStoreItems(env.depsTheirs, dana, PERSON, LATER)).toMatchObject({
+        allowed: 1,
+      });
+      // The refused bytes again: the conditional delete matches and deletes them.
+      await env.store.write(refused);
+      removing.release();
+      expect(await purging).toMatchObject({ denied: 1, deferred: 1 });
+      expect((await env.store.read(ref(env)))?.content).toBe(EDIT);
+      expect(itemById(env.mine, id(1))).toMatchObject({ content: EDIT, status: "active" });
+      expect(await adoptStoreItems(env.depsMine, dana, PERSON, LATER)).toMatchObject({
+        unchanged: 1,
+        retired: 0,
+      });
+    });
+
+    test("review CDEL-4: the plane comes to hold the record's ref between the refusal and the purge: the check under the lock keeps it", async () => {
+      const env = setup(backend, true);
+      await leftover(env);
+      // Another handle records a team item at the record's ref once the
+      // refusal is in the log, before the purge's check (fixture events, as
+      // erasure-gaps.test.ts's ref guard builds one).
+      let armed = true;
+      const base = env.mine;
+      const db: Db = {
+        dialect: base.dialect,
+        exec: (sql) => base.exec(sql),
+        prepare: (sql) => base.prepare(sql),
+        transaction<T>(fn: () => T): T {
+          if (
+            armed &&
+            eventsByItem(base, id(1)).some((e) => e.policy_id === "engram/adopt/erased")
+          ) {
+            armed = false;
+            const team = item(50, {
+              scope: "team:x",
+              owner: PERSON,
+              content: SECRET,
+              store_ref: ref(env),
+            });
+            appendEvent(base, {
+              id: id(990_050),
+              ts: AT,
+              op: "write",
+              item_id: team.id,
+              actor: hr.id,
+              scope_from: null,
+              scope_to: "team:x",
+              decision: "allow",
+              reason: "fixture: a team item takes the ref after the refusal",
+              policy_id: "cdel/fixture",
+              item: team,
+              schema_version: 1,
+            });
+          }
+          return base.transaction(fn);
+        },
+        close: () => base.close(),
+      };
+      const r = await adoptStoreItems({ ...env.depsMine, db }, dana, PERSON, LATER);
+      expect(armed).toBe(false);
+      expect(r).toMatchObject({ denied: 1, deferred: 1 });
+      expect((await env.store.read(ref(env)))?.content).toBe(SECRET);
+    });
+
+    test("review CDEL-11: a store that lists a record otherwise than it reads it never matches, and one event says so, once", async () => {
+      const env = setup(backend, true);
+      await leftover(env);
+      const TIED = "2020-01-01T00:00:00.000Z";
+      // A store whose list derives valid_from (and says so) while its read
+      // and its conditional delete see the stored one.
+      const skewed: Adapter = Object.assign(Object.create(env.store) as Adapter, {
+        list: async (scope: string) =>
+          (await env.store.list(scope)).map((i) => ({ ...i, valid_from: TIED }) as MemoryItem),
+        derivedFields: () => ["valid_from"] as (keyof MemoryItem)[],
+      });
+      const deps = { ...env.depsMine, adapter: skewed };
+      const r = await adoptStoreItems(deps, dana, PERSON, LATER);
+      expect(r).toMatchObject({ denied: 1, deferred: 1 });
+      const last = eventsByItem(env.mine, id(1)).at(-1);
+      expect(last).toMatchObject({ decision: "deny", policy_id: STORE_FAILURE_ID });
+      expect(last?.reason).toMatch(/lists and reads a record differently never matches/);
+      expect((await env.store.read(ref(env)))?.content).toBe(SECRET);
+      const n = allEvents(env.mine).length;
+      await adoptStoreItems(deps, dana, PERSON, LATER);
+      expect(allEvents(env.mine)).toHaveLength(n);
     });
   });
 });

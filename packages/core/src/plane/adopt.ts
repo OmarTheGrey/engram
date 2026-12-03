@@ -284,6 +284,51 @@ export async function adoptStoreItems(
    * decided), nothing is deleted and false is returned: the record is left
    * to the next adoption, as a listing older than a change is.
    */
+  /**
+   * Review finding CDEL-11: the store answered "changed", yet holds what the
+   * refusal judged as the plane judges it (the same note: status and the
+   * fields the store derives aside). Either only those changed, which the
+   * next adoption purges, or the store gives the record differently to
+   * `list` and to `read`, so its conditional delete never matches and the
+   * record would stay with no event. One store-failure deny says so, once
+   * per record, as a failed delete's does; later adoptions try again.
+   */
+  const unmatched = async (
+    item: MemoryItem,
+    policy: string,
+    note: string,
+    previous: MemoryEvent | null | undefined,
+  ) => {
+    let fresh: MemoryItem | undefined;
+    try {
+      fresh = await adapter.read(item.store_ref as NonNullable<MemoryItem["store_ref"]>);
+    } catch {
+      return;
+    }
+    if (
+      fresh === undefined ||
+      recordDigest(fresh) === recordDigest(item) ||
+      adoptionNotes(fresh, adapter.derivedFields?.(fresh) ?? [], deps.digest).record !== note
+    )
+      return;
+    const reason = `${prefix}the store's conditional delete found the record refused under ${policy} changed, though it holds what was refused but for its status or a field the store derives; a store that lists and reads a record differently never matches, so the record stays refused, and later adoptions try again${note}`;
+    if (reason === previous?.reason) return;
+    await inWriteQueue(db, () =>
+      appendEvent(db, {
+        id: newId(),
+        ts: at,
+        op: "write",
+        item_id: item.id,
+        actor: adopter.id,
+        scope_from: null,
+        scope_to: item.scope,
+        decision: "deny",
+        reason,
+        policy_id: STORE_FAILURE_ID,
+        schema_version: 1,
+      }),
+    );
+  };
   const purgeOutcome = async (
     item: MemoryItem,
     policy: string,
@@ -344,7 +389,10 @@ export async function adoptStoreItems(
         // "changed": the person edited the record since the listing, or
         // another handle wrote it; the next adoption judges what is there.
         // "absent": already gone, as a delete of a gone record is a no-op.
-        if ((await conditional(ref, recordDigest(item))) === "changed") return false;
+        if ((await conditional(ref, recordDigest(item))) === "changed") {
+          await unmatched(item, policy, note, previous);
+          return false;
+        }
       } else await adapter.delete(ref);
       deleted = true;
       if (previous?.policy_id === STORE_FAILURE_ID)
