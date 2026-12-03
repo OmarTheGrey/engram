@@ -1,11 +1,15 @@
 // The test backends themselves (backends.ts): a pooled Postgres Db must not
 // leak session state into the next test that reuses its connection (review
 // finding P2-13), and logEmptier leaves a used log as a freshly migrated one
-// (card FLAKE).
+// and refuses a handle whose state lives beside its tables (card FLAKE).
 import { describe, expect, test } from "vitest";
+import { useSealing } from "../../src/crypto/sealed.ts";
 import type { Db } from "../../src/db/db.ts";
 import { MIGRATIONS, migrate } from "../../src/db/migrate.ts";
 import { appendEvent, currentItems } from "../../src/events.ts";
+import { keepChain } from "../../src/log/chain.ts";
+import { fakeKeyProvider } from "../fakes/key-provider.ts";
+import { seededKeeper } from "../helpers/chain.ts";
 import { BACKENDS, forEachBackend, logEmptier } from "./backends.ts";
 
 const postgres = BACKENDS.find((b) => b.name === "postgres");
@@ -113,7 +117,21 @@ forEachBackend((backend) => {
           "INSERT INTO event_attestations (seq, event_id, surface, method, actor) VALUES (1, ?, 'serve', 'api_key', 'agent:pi')",
         )
         .run(READ);
-      expect(Object.values(counts(used)).filter((n) => n > 0).length).toBeGreaterThan(4);
+      // One row in each side table too, as plain inserts: every table the
+      // migrations made but schema_migrations holds a row before emptying, so
+      // an emptier that skips any table, or one a later migration adds and
+      // this test does not fill, fails here.
+      used.exec(`
+        INSERT INTO chain (pos, kind, seq, data, hash) VALUES (0, 'genesis', NULL, '{}', 'h0');
+        INSERT INTO chain_salts (seq, salt) VALUES (0, 's0');
+        INSERT INTO chain_head (id, size, hash, seq) VALUES (0, 1, 'h0', 0);
+        INSERT INTO chain_checkpoints (n, size, root, head, at, note) VALUES (0, 1, 'r0', 'h0', '2026-12-03T09:00:00Z', 'n');
+        INSERT INTO data_keys (scope, version, kek, alg, wrapped, created_at) VALUES ('person:omar', 1, 'k', 'a', 'w', '2026-12-03T09:00:00Z');
+        INSERT INTO digest_keys (pos, id, key) VALUES (0, 'd0', 'ab');
+      `);
+      expect(
+        Object.entries(counts(used)).filter(([t, n]) => t !== "schema_migrations" && n === 0),
+      ).toEqual([]);
 
       empty();
 
@@ -139,6 +157,24 @@ forEachBackend((backend) => {
     } finally {
       fresh.close();
       used.close();
+    }
+  });
+
+  test("logEmptier refuses a handle that keeps the chain or seals, whose state outlives the delete", () => {
+    const chained = backend.open();
+    const sealed = backend.open();
+    try {
+      migrate(chained);
+      migrate(sealed);
+      const empty = logEmptier(chained);
+      keepChain(chained, seededKeeper(1));
+      expect(() => empty()).toThrow(/keeps the chain/);
+      expect(() => logEmptier(chained)).toThrow(/keeps the chain/);
+      useSealing(sealed, fakeKeyProvider(), true);
+      expect(() => logEmptier(sealed)).toThrow(/seals/);
+    } finally {
+      chained.close();
+      sealed.close();
     }
   });
 });

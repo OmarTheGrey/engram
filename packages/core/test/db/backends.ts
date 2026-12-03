@@ -6,9 +6,11 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, describe, inject } from "vitest";
+import { sealingProvider } from "../../src/crypto/sealed.ts";
 import type { Db } from "../../src/db/db.ts";
 import { openPostgres, type PostgresOptions } from "../../src/db/postgres.ts";
 import { openSqlite } from "../../src/db/sqlite.ts";
+import { keepsChain } from "../../src/log/chain.ts";
 
 export interface Backend {
   name: "sqlite" | "postgres";
@@ -212,9 +214,21 @@ function logTables(db: Db): { tables: string[]; references: [string, string][] }
  * a table a later migration adds is emptied too. A property that opens and
  * migrates a database per run pays, on Postgres, about 140 ms of DDL per run
  * (card FLAKE: 94 ms to migrate, 44 ms to drop the schema); emptying costs one
- * statement.
+ * round trip.
+ *
+ * For a bare handle only: one that keeps no chain (keepChain), seals nothing
+ * (useSealing) and backs no Plane. Their per-handle state lives beside the
+ * Db, not in its tables, and survives the delete (a chain keeper then finds no
+ * head row, a sealer keeps data keys whose rows are gone). A handle that keeps
+ * the chain or seals is refused, when the emptier is made and each time it
+ * runs; a Plane's handle is not detected, so pass none.
  */
 export function logEmptier(db: Db): () => void {
+  const refuse = () => {
+    if (keepsChain(db)) throw new Error("logEmptier: this handle keeps the chain (keepChain)");
+    if (sealingProvider(db)) throw new Error("logEmptier: this handle seals (useSealing)");
+  };
+  refuse();
   const { tables, references } = logTables(db);
   const left = new Set(tables.filter((t) => t !== "schema_migrations"));
   const order: string[] = [];
@@ -230,7 +244,10 @@ export function logEmptier(db: Db): () => void {
     }
   }
   const sql = order.map((t) => `DELETE FROM ${t};`).join("\n");
-  return () => db.transaction(() => db.exec(sql));
+  return () => {
+    refuse();
+    db.transaction(() => db.exec(sql));
+  };
 }
 
 /**

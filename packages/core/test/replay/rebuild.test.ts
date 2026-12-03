@@ -6,7 +6,9 @@
 // (logEmptier): opening, migrating and dropping a Postgres schema per run
 // was about 88% of this test's time on Postgres and timed it out under load
 // (card FLAKE). Each run asserts it starts from an empty log: no item, and
-// its events numbered from 0.
+// its events numbered from 0. One Db serves every run and every shrink step,
+// so a run that loses the Postgres connection fails every later step with
+// "this Db is closed" rather than shrinking to a counterexample.
 import fc from "fast-check";
 import { expect, test } from "vitest";
 import { migrate } from "../../src/db/migrate.ts";

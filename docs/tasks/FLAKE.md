@@ -1,8 +1,8 @@
 # FLAKE The replay property "rebuild equals incremental" passes on embedded Postgres under the full suite's load
 
-Status: done on branch a4-flake, awaiting review. Paths: `packages/core/test/db/backends.ts` (`logEmptier`), `packages/core/test/db/backends.test.ts`, `packages/core/test/replay/rebuild.test.ts`, `packages/core/test/replay/items-at.test.ts` (its two properties, the same cause; `docs/log/2026-12-03-flake-decision-items-at-too.md`).
+Status: done in PR #218 (branch a4-flake), awaiting merge. Paths: `packages/core/test/db/backends.ts` (`logEmptier`), `packages/core/test/db/backends.test.ts`, `packages/core/test/replay/rebuild.test.ts`, `packages/core/test/replay/items-at.test.ts` (its two properties, the same cause; `docs/log/2026-12-03-flake-decision-items-at-too.md`).
 
-From the roadmap's open findings (`docs/roadmap.md`, "Open findings, each left to a later card") and the failure entries that name the test: `docs/log/2026-11-26-e8-15-failure-rebuild-timeout-on-postgres.md`, `docs/log/2026-11-28-e2-15-failure-api-drops-and-load.md`, `docs/log/2026-11-28-e9-11-failure-rebuild-timeout.md`, `docs/log/2026-12-01-e8-8-failure-snapshot-update-ran-all.md`, `docs/log/2026-12-02-e9-9b-failure-rebuild-timeout.md`, `docs/log/2026-12-02-okp-change-fix-pass-gates.md`, `docs/log/2026-12-02-okp-change-after-main-gates.md`. The round of 2026-12-03 (closing round, card ten of ten). Lane: plane. Effort: S. No backlog row existed before this card; its last commit adds one, marked fixed.
+From the roadmap's open findings (`docs/roadmap.md`, "Open findings, each left to a later card") and the failure entries that name the test: `docs/log/2026-11-26-e8-15-failure-rebuild-timeout-on-postgres.md`, `docs/log/2026-11-28-e2-15-failure-api-drops-and-load.md`, `docs/log/2026-11-28-e9-11-failure-rebuild-timeout.md`, `docs/log/2026-12-01-e8-8-failure-snapshot-update-ran-all.md`, `docs/log/2026-12-02-e9-9b-failure-rebuild-timeout.md`, `docs/log/2026-12-02-okp-change-fix-pass-gates.md`, `docs/log/2026-12-02-okp-change-after-main-gates.md`. The round of 2026-12-03 (closing round, card ten of ten). Lane: plane. Effort: S. No backlog row existed before this card; its last commit adds one, marked done.
 
 Goal: Core's property test "rebuild equals incremental for any event sequence" (`packages/core/test/replay/rebuild.test.ts`) passes reliably on embedded Postgres while the whole core project runs under load, without weakening what it checks.
 
@@ -16,7 +16,7 @@ Steps:
 4. A test for any shared harness helper the fix adds, on both backends.
 5. Prove it: the whole core project three times in a row with no timeout while another heavy process runs (the adapters project at the same time), with the counts; and the other Postgres-backed tests of core not slower than before.
 
-Files: packages/core/test/replay/rebuild.test.ts, packages/core/test/replay/items-at.test.ts (its two properties, added once the baseline showed the same timeout), packages/core/test/db/backends.ts (a shared helper, if the fix needs one), packages/core/test/db/backends.test.ts, docs/tasks/FLAKE.md, docs/tasks/backlog.md (a row, marked fixed), docs/roadmap.md (the open finding), docs/log/
+Files: packages/core/test/replay/rebuild.test.ts, packages/core/test/replay/items-at.test.ts (its two properties, added once the baseline showed the same timeout), packages/core/test/db/backends.ts (a shared helper, if the fix needs one), packages/core/test/db/backends.test.ts, docs/tasks/FLAKE.md, docs/tasks/backlog.md (a row, marked done), docs/roadmap.md (the open finding, removed from the list), docs/log/
 
 Depends on: nothing; main at de4349ff (#217).
 
