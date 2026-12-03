@@ -93,7 +93,7 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 | E8.7 | findings view with resolve actions (planned W7) | done on branch a4-e8-7, awaiting review | L1, E8.5 (both merged) |
 | E9.3 | Knowledge screens (W12) | done on branch a4-e9-3, awaiting review | E9.1, E8.7 (both merged) |
 | E9.6 | Procedures screens (W18) | not started | D3, E8.8 (both merged) |
-| E9.17 | the Knowledge dogfood kit (W13); the members run it in W14 and W15 | not started; runs with E9.5's two weeks | E9.5's kit (merged, #48) |
+| E9.17 | the Knowledge dogfood kit (W13); the members run it in W14 and W15 | kit done (#223); the members run it with E9.5's two weeks | E9.5's kit (merged, #48) |
 | E9.5 | the two weeks of twin dogfood (kit merged in #48) (W14) | waiting on the lead's go | the lead's acceptance of the twin profile's values; each member's hook check (`docs/dogfood.md`, "When it starts") |
 | E8.10 | diff view (W15; on the kill list) | not started | E1.3, E8.5 (both merged) |
 | B9 | MemoryAgentBench forgetting split (W20; item 1 of the proposed kill list) | not started | E2.4 (merged) |

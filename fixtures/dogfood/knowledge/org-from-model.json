@@ -1,0 +1,44 @@
+{
+  "description": "Provenance for org: an allowed write lands model content in org (model content never leaves person scope).",
+  "base": "clean.json",
+  "rule": "landing_source",
+  "planted": [
+    {
+      "id": "01994000-0000-7000-8000-000000999004",
+      "seq": 15,
+      "ts": "2027-01-17T12:00:00Z",
+      "op": "write",
+      "item_id": "01994000-0000-7000-8000-000000000011",
+      "actor": "person:dana",
+      "scope_from": null,
+      "scope_to": "org",
+      "decision": "allow",
+      "reason": "planted",
+      "policy_id": "profile.knowledge/write/org",
+      "schema_version": 1,
+      "item": {
+        "id": "01994000-0000-7000-8000-000000000011",
+        "class": "semantic",
+        "scope": "org",
+        "owner": "person:dana",
+        "content": "A model output stating org policy.",
+        "provenance": {
+          "kind": "model",
+          "ref": "model",
+          "hash": "sha256:9372c470eeadd5ecd9c3c74c2b3cb633f8e2f2fad799250a0f70d652b6b825e4",
+          "actor": "person:dana"
+        },
+        "confidence": 0.9,
+        "valid_from": "2027-01-17T12:00:00Z",
+        "valid_to": null,
+        "ttl": null,
+        "grants": [],
+        "version": 1,
+        "lineage": [],
+        "status": "candidate",
+        "store_ref": null,
+        "schema_version": 1
+      }
+    }
+  ]
+}
