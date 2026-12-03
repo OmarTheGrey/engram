@@ -562,3 +562,33 @@ nav {
   padding: 0.5rem 1rem;
   margin: 0.5rem 0;
 }
+
+/* The Procedures screens (card E9.6). */
+.procedures {
+  display: block;
+}
+.procedures-table,
+.presentations,
+.replay-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.procedures-table > * > tr > *,
+.presentations > * > tr > *,
+.replay-table > * > tr > * {
+  border-bottom: 1px solid var(--line);
+  padding: 0.35rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+.skill {
+  border: 1px solid var(--line);
+  background: var(--panel);
+  padding: 0.5rem 1rem;
+  overflow-x: auto;
+  white-space: pre-wrap;
+}
+.admission {
+  border-top: 1px solid var(--line);
+  margin-top: 1rem;
+}

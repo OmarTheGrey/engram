@@ -31,6 +31,10 @@
 // with credentials the page sends the key it was given (credential.ts), in
 // memory only, and the viewer is the key's actor (GET /viewer); a call
 // answered 401 shows the key field.
+//
+// The Procedures screens (card E9.6): at `#/procedures` and
+// `#/procedures/<id>` (Procedures.tsx), the procedural candidates the viewer
+// may see with their validation records, and their admission through the plane.
 
 import {
   EMPTY_DRAFT,
@@ -51,6 +55,8 @@ import {
   LEVELS,
   laneGroups,
   NO_FILTER,
+  PROCEDURES_HASH,
+  parseProceduresRoute,
   parseRoute,
   type Route,
   reachText,
@@ -71,6 +77,7 @@ import {
   inspect,
 } from "./data.ts";
 import { EventTable } from "./EventTable.tsx";
+import { Procedures } from "./Procedures.tsx";
 import { EventDetail, Pair } from "./parts.tsx";
 import { Queue } from "./Queue.tsx";
 
@@ -103,6 +110,7 @@ export function App({ client, credential }: { client: EngramClient; credential?:
   const [reload, setReload] = useState(0);
   const [outcome, setOutcome] = useState<GrantOutcome | null>(null);
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.hash));
+  const procedures = parseProceduresRoute(hash);
 
   useEffect(() => {
     const follow = () => {
@@ -187,6 +195,9 @@ export function App({ client, credential }: { client: EngramClient; credential?:
           </a>{" "}
           <a href={QUEUE_HASH} data-testid="nav-queue">
             Approval queue
+          </a>{" "}
+          <a href={PROCEDURES_HASH} data-testid="nav-procedures">
+            Procedures
           </a>
         </nav>
         {ready && <ViewerPicker viewer={viewer} onChange={chooseViewer} />}
@@ -218,45 +229,51 @@ export function App({ client, credential }: { client: EngramClient; credential?:
         </Suspense>
       )}
       {viewer !== null && hash === QUEUE_HASH && <Queue client={client} viewer={viewer} />}
-      {inspection !== null && route.page === "workspace" && hash !== QUEUE_HASH && (
-        <main>
-          <Lanes
-            lanes={inspection.lanes}
-            readId={inspection.read.event.id}
-            policy={inspection.read.policy}
-            outcome={outcome}
-            onGrant={(itemId, change) => {
-              if (viewer === null) return;
-              changeGrants(client, viewer, itemId, change)
-                .then((r) => {
-                  setOutcome(grantOutcome(itemId, r));
-                  setReload((n) => n + 1);
-                })
-                .catch((e) => setError(message(e)));
-            }}
-          />
-          <section className="timeline">
-            <h2>Timeline</h2>
-            <EventTable
-              events={inspection.events}
-              filter={filter}
-              onFilter={setFilter}
-              selected={selected}
-              onSelect={setSelected}
-            />
-          </section>
-          <aside>
-            {selected === null ? (
-              <p className="empty">Select an event to see its detail.</p>
-            ) : (
-              <>
-                <EventDetail event={selected} />
-                {explain !== null && <Explain view={explain} />}
-              </>
-            )}
-          </aside>
-        </main>
+      {viewer !== null && procedures !== null && (
+        <Procedures client={client} viewer={viewer} route={procedures} />
       )}
+      {inspection !== null &&
+        route.page === "workspace" &&
+        hash !== QUEUE_HASH &&
+        procedures === null && (
+          <main>
+            <Lanes
+              lanes={inspection.lanes}
+              readId={inspection.read.event.id}
+              policy={inspection.read.policy}
+              outcome={outcome}
+              onGrant={(itemId, change) => {
+                if (viewer === null) return;
+                changeGrants(client, viewer, itemId, change)
+                  .then((r) => {
+                    setOutcome(grantOutcome(itemId, r));
+                    setReload((n) => n + 1);
+                  })
+                  .catch((e) => setError(message(e)));
+              }}
+            />
+            <section className="timeline">
+              <h2>Timeline</h2>
+              <EventTable
+                events={inspection.events}
+                filter={filter}
+                onFilter={setFilter}
+                selected={selected}
+                onSelect={setSelected}
+              />
+            </section>
+            <aside>
+              {selected === null ? (
+                <p className="empty">Select an event to see its detail.</p>
+              ) : (
+                <>
+                  <EventDetail event={selected} />
+                  {explain !== null && <Explain view={explain} />}
+                </>
+              )}
+            </aside>
+          </main>
+        )}
     </div>
   );
 }
