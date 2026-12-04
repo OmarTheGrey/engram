@@ -1,5 +1,7 @@
 # Dogfood
 
+To run the dogfoods, follow [`dogfood-runbook.md`](dogfood-runbook.md): the same procedure as steps in order, with `engram mcp install` and `engram hook install` in place of the hand-written files below. This file stays the reference for why each step is there, the known limits, the report's keys and the profiles' values.
+
 Three records, all counts only: no memory content, file name, path, item id or query leaves a member's machine (AGENTS.md rule 12; rule 7 of `docs/conventions/documentation.md`).
 
 1. **The twin dogfood (card E9.5)**: each member runs a twin over their own Claude Code memory for two weeks, then runs the violation report and sends the team its counts. Gate D asks that the Knowledge and Twin profiles "run on dogfood data with zero recorded violations" (`docs/roadmap.md`).
