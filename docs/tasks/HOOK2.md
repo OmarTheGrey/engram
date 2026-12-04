@@ -1,6 +1,6 @@
 # HOOK2 The shell check follows variables, globs, walks and computed commands to a protected path
 
-Status: in progress on branch a5-hook2.
+Status: done on branch a5-hook2, awaiting review. Paths: packages/core/src/no-bypass.ts, packages/core/src/no-bypass/computed.ts, packages/core/src/no-bypass/paths.ts, packages/core/test/unit/no-bypass-hook2.test.ts, packages/core/test/property/no-bypass-reach.test.ts, packages/mcp/test/hook2.test.ts, docs/decisions/0014-no-bypass.md, docs/tasks/backlog.md, docs/log/2026-12-04-hook2-*.md.
 
 From: the review of card E8.20 (2026-12-04). The lead wants an agent to run the whole platform through the MCP (cards E8.18 to E8.20, the lead's words of 2026-12-04: "i want you to overhaul the mcp to be extremely agent-native and have it so that engram is fully usable easily by any agent harness through the mcp"), so an agent can now create keys, written to `secrets/` beside the log and to `<home>/.engram-keys`. Card E8.20 adds those folders to the PreToolUse hook's protected list. The review probed the hook and found these shell commands allowed for both Claude Code and Codex, each reaching a protected path: `cat $HOME/.engram-keys/x`, `gc $env:USERPROFILE\.engram-keys\x`, `cat ~/.engram-k*/x`, `grep -r PRIVATE ~`, `find ~ -name '*.pem' -exec cat {} +`, `tar czf out.tgz ~` and `cat $(echo ...)`. Lane: product. Effort: M.
 
