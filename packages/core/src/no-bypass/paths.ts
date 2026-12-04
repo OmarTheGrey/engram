@@ -108,8 +108,8 @@ export function uncDrivePath(path: string): string | undefined {
   return `${(m[1] as string).toUpperCase()}:\\${(m[2] ?? "").replace(/\//g, "\\")}`;
 }
 
-/** `path` as the absolute, real path a tool would reach. */
-function canonical(path: string): string {
+/** `path` as the absolute, real path a tool would reach (lower case on Windows). */
+export function canonical(path: string): string {
   let head = resolve(path);
   const tail: string[] = [];
   while (!existsSync(head)) {
@@ -129,7 +129,7 @@ function canonical(path: string): string {
 }
 
 /** Whether `child` is `parent` or inside it. */
-function within(child: string, parent: string): boolean {
+export function within(child: string, parent: string): boolean {
   const rel = relative(parent, child);
   return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
 }
@@ -150,7 +150,7 @@ export function expandHome(path: string, home: string = homedir()): string | und
 }
 
 /** Every absolute path a tool's path argument may reach: as pi's tools resolve it, and as written. */
-function resolveToolPath(path: string, cwd: string, home: string = homedir()): string[] {
+export function resolveToolPath(path: string, cwd: string, home: string = homedir()): string[] {
   const out = new Set<string>();
   for (const spaces of [path, path.replace(UNICODE_SPACES, " ")]) {
     let p = spaces.startsWith("@") ? spaces.slice(1) : spaces;
@@ -188,7 +188,11 @@ export interface RootCheck {
  * holding a protected file, such as `~/.engram` for the log or `.claude` for
  * the settings, which `rm -rf` or `mv` would remove with the file. Only a
  * folder strictly inside one of `below` counts, so the project folder and the
- * home folder themselves, and anything above them, are not hits.
+ * home folder themselves, and anything above them, are not hits. Card HOOK2:
+ * a folder that is itself one of `below` is no hit even when it lies inside
+ * another (the project inside the home folder), as R3-13 states; before, the
+ * Claude Code and Codex hooks, which pass both, refused `git add .` and
+ * `find . -name '*.ts'` in a project under the home folder.
  */
 export function ancestorOfRoot(
   path: string | undefined,
@@ -198,9 +202,30 @@ export function ancestorOfRoot(
   const stops = check.below.map(canonical);
   return check.roots.find((root) => {
     const r = canonical(root);
-    return targets.some(
-      (t) => t !== r && within(r, t) && stops.some((s) => t !== s && within(t, s)),
-    );
+    return targets.some((t) => t !== r && within(r, t) && strictlyBelow(t, stops));
+  });
+}
+
+/** Whether `folder` (canonical) lies strictly inside one of `stops` and is none of them. */
+export const strictlyBelow = (folder: string, stops: readonly string[]): boolean =>
+  stops.every((s) => folder !== s) && stops.some((s) => within(folder, s));
+
+/**
+ * The root a whole-tree operation on `path` would read or copy, if any (card
+ * HOOK2): `path` holds the root, and lies inside none of `exempt` (the
+ * project: a walk over it is the developer's daily `grep -r TODO .`, and
+ * reaches only the protected files inside it, which R3-13's ancestor rule
+ * guards from removal).
+ */
+export function walkedRootOf(
+  path: string | undefined,
+  check: RootCheck & { exempt: readonly string[] },
+): string | undefined {
+  const targets = resolveToolPath(path ?? ".", check.cwd, check.home).map(canonical);
+  const exempt = check.exempt.map(canonical);
+  return check.roots.find((root) => {
+    const r = canonical(root);
+    return targets.some((t) => t !== r && within(r, t) && !exempt.some((e) => within(t, e)));
   });
 }
 
