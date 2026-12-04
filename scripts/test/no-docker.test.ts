@@ -44,6 +44,16 @@ const isSource = (f: string) => /\.(?:[cm]?[jt]s|json)$/.test(f);
 
 // This file names the runtimes it forbids, so it is the one source not scanned.
 const SELF = join("scripts", "test", "no-docker.test.ts");
+// Test files whose container-runtime words are shell commands held as data
+// for the hook's shell check to judge (card HOOK2's precision table: an
+// agent's everyday `docker ...` commands must pass the hook). They are read
+// as strings and never run; the test below holds that each imports no way to
+// start a process.
+const COMMAND_DATA = new Set([
+  join("packages", "core", "test", "unit", "no-bypass-hook2-precision.test.ts"),
+]);
+const SPAWNS =
+  /(?:from\s*|import\(\s*|require\(\s*)["'](?:node:)?(?:child_process|worker_threads|cluster)["']|["'](?:execa|zx|@lydell\/node-pty|node-pty)["']/;
 
 const configFiles = [
   "Makefile",
@@ -57,7 +67,7 @@ const sources = [
   ...packages.flatMap((p) => walk(join(p, "test"))),
   ...packages.map((p) => join(p, "vitest.config.ts")).filter(existsSync),
   ...["vitest.config.ts", "vitest.shared.ts"].filter(existsSync),
-].filter((f) => isSource(f) && f !== SELF);
+].filter((f) => isSource(f) && f !== SELF && !COMMAND_DATA.has(f));
 
 describe("no Docker anywhere a gate runs", () => {
   test("the finder catches services of any name, container:, podman, testcontainers and compose", () => {
@@ -86,6 +96,13 @@ describe("no Docker anywhere a gate runs", () => {
   test("no Makefile target or package script calls a container runtime", () => {
     for (const file of configFiles)
       expect(hashComments(readFileSync(file, "utf8")), file).not.toMatch(CONTAINER);
+  });
+
+  test("a file holding commands as data starts no process", () => {
+    for (const file of COMMAND_DATA) {
+      expect(existsSync(file), file).toBe(true);
+      expect(slashComments(readFileSync(file, "utf8")), file).not.toMatch(SPAWNS);
+    }
   });
 
   test("no test source, script or vitest config calls a container runtime", () => {
