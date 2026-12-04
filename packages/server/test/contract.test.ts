@@ -867,9 +867,17 @@ describe("the routes, through the generated client, on the fake store", () => {
   it("viewer: the identity serve named, or null", async () => {
     const named = await testWorkspace({ viewer: true }).client.GET("/api/v1/viewer");
     hit.add("viewer");
-    expect(C.ViewerResponse.parse(named.data)).toEqual({ viewer: dana, credential: false, delegate: false });
+    expect(C.ViewerResponse.parse(named.data)).toEqual({
+      viewer: dana,
+      credential: false,
+      delegate: false,
+    });
     const none = await testWorkspace().client.GET("/api/v1/viewer");
-    expect(C.ViewerResponse.parse(none.data)).toEqual({ viewer: null, credential: false, delegate: false });
+    expect(C.ViewerResponse.parse(none.data)).toEqual({
+      viewer: null,
+      credential: false,
+      delegate: false,
+    });
   });
 
   it("health: ok", async () => {
