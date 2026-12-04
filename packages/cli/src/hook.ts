@@ -30,8 +30,9 @@
 // the paths a command names, not those a shell computes ($HOME or
 // USERPROFILE expanded, a glob, a command substitution, a recursive read or
 // an archive of an ancestor such as `grep -r ~`, `find ~ -exec`), so a hook
-// cannot see every path a shell will touch; the owner-only files are the
-// keys' protection there.
+// cannot see every path a shell will touch. Nothing protects the keys from
+// the agent's own shell until card HOOK2 lands: that shell runs as the same
+// OS user, so the keys' owner-only files stop other OS users, not the agent.
 //
 // `engram hook codex` (card E8.17) is the same hook for Codex, with Codex's
 // reading of the input (packages/mcp/src/hook.ts) and Codex's paths: Codex

@@ -19,4 +19,4 @@ supersedes: docs/log/2026-12-04-e8-20-decision-hook-secrets.md
 
 **Result.** Outside this card, as decided: ADR XXXX decisions 8 and 9, the hook's comment, AGENTS.md and the MCP README now state the limit plainly (a hook cannot see a path a shell computes), and a backlog row names each probe for a core card.
 
-**Consequence.** Until core's fix, the keys' owner-only files are their protection against the agent's shell.
+**Consequence.** Nothing protects the keys from the agent's own shell until card HOOK2 lands: the shell runs as the same OS user, so the owner-only files stop other OS users, not the agent.
