@@ -16,6 +16,7 @@ Steps:
 4. Walks: a whole-tree operation over a folder holding a protected path is a hit outside the project; more walkers (`7z`, `robocopy`, `xcopy`, `Compress-Archive`, `findstr /s`, `dir /s`); list-only walks decided and recorded.
 5. Computed text: decoders and executors of computed text, undecodable encoded PowerShell, interpreter one-liners matched on their literals.
 6. The amendment to ADR 0014, log entries, a backlog row for what is left.
+8. Last fix pass (the verification): file writers as targets (N1); PowerShell computed text reaching a path, against an allowlist of sinks (N2); yq and the hash tools (N3); links in one-liners and globs listed on disk (N4); a work budget (N5); emitter subcommands (M1); `[char[]]` (M2); dotglob in a profile out of reach (M3).
 7. Fix pass (the independent review, 2026-12-04): `$PWD` after a `cd` (HOOK2-1); subscripts, indirection, default words and cmd's `%X:...%` (HOOK2-2); `$'..'`, `$".."` and a posix backslash in path words (HOOK2-3); a shell reading stdin from anything but a literal echo (HOOK2-4); links made in the command (HOOK2-5); bash's dot rule for `*` (HOOK2-6); the precision rule, with the review's false-positive table a test row each (HOOK2-7); canonical's cache, the hook's timeout and a size bound (HOOK2-8); PowerShell string building, `BypassCheck.vars` as variants, cmd's switches, Codex's readings by platform; the probes end to end through the merged CLI hooks; card E8.20's texts on the shell.
 
 Files: packages/core/src/no-bypass.ts, packages/core/src/no-bypass/ (paths.ts, computed.ts, shell.ts), packages/core/test/unit/ and test/property/ (new test files), packages/mcp/src/hook.ts and packages/mcp/test/ (Codex's readings, the hooks' tests), packages/cli/src/tui/snippets.ts and its tests and frames (the hook's timeout), packages/cli/test/hook-hook2.test.ts, fixtures/harness/codex/.codex/hooks.json, the texts of card E8.20 on the shell (ADR 0062, packages/cli/src/hook.ts's comment, packages/mcp/README.md, the backlog), docs/decisions/0014-no-bypass.md and 0022-other-harnesses-through-mcp.md, AGENTS.md and CLAUDE.md (the hook install line), docs/tasks/HOOK2.md, docs/tasks/backlog.md, docs/log/
@@ -24,7 +25,7 @@ Depends on: E8.17 (Codex's hook), E8.18 (merged). Card E8.20, built at the same 
 
 Decision: an amendment to ADR 0014, dated 2026-12-04, "proposed by card HOOK2; for acceptance under the lead's delegation".
 
-Acceptance: `ENGRAM_OFFLINE=1 pnpm exec vitest run packages/core/test/unit/no-bypass-hook2.test.ts packages/core/test/unit/no-bypass-hook2-precision.test.ts packages/core/test/property/no-bypass-reach.test.ts packages/mcp/test/hook2.test.ts packages/cli/test/hook-hook2.test.ts`
+Acceptance: `ENGRAM_OFFLINE=1 pnpm exec vitest run packages/core/test/unit/no-bypass-hook2.test.ts packages/core/test/unit/no-bypass-hook2-precision.test.ts packages/core/test/unit/no-bypass-hook2-verify.test.ts packages/core/test/property/no-bypass-reach.test.ts packages/mcp/test/hook2.test.ts packages/cli/test/hook-hook2.test.ts`
 
 Guard: no registered condition, preset or config changes (the shell check is reached by no hypothesis's runner path); every MANIFEST row whose inputs reach `packages/core/src/no-bypass.ts` is rerun alone and its sha256 shown unchanged. The pi extension's `user_bash` and `tool_call` tests pass unchanged.
 
