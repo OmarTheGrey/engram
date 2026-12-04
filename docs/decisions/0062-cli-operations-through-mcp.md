@@ -1,7 +1,7 @@
-# ADR XXXX: Every CLI operation through the MCP
+# ADR 0062: Every CLI operation through the MCP
 
-Status: proposed
-Deciders: drafted by card E8.20; for acceptance under the lead's delegation
+Status: accepted, 2026-12-04, by the orchestrating session under the lead's instruction of 2026-12-03 ("Take any decisions necessary to close open items to the best of your judgement and leave nothing to me") after the card's review and fix pass (`docs/log/2026-12-04-orch-e8-20-decision-accept-adr-0062.md`); the lead may overturn it
+Deciders: drafted by card E8.20; accepted by the orchestrating session under the lead's delegation
 Supersedes: nothing. It builds on ADR 0060 (the MCP server's agent profile: its `extraTools`, toolsets, confirm tokens, delegated authority and its attestation) and follows ADR 0022 (other harnesses through MCP), ADR 0027 (the route table; logic in core), ADR 0038 (the hash chain and its checkpoints), ADR 0042 (verified actors and the attestation side table), ADR 0051 (the operator key and where it may lie), ADR 0010 and the erasure cards E9.7, E9.13 and E9.14 (offboarding and its receipt), E9.15 and E9.16 (the audit report, the record of processing, the subject access export).
 
 ## Context

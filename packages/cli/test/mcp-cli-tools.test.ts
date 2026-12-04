@@ -1,5 +1,5 @@
 // Card E8.20, Phase B: the CLI's tools through an MCP client on the agent
-// profile, as `engram mcp` serves them (ADR XXXX, ADR 0060 decision 12). On a
+// profile, as `engram mcp` serves them (ADR 0062, ADR 0060 decision 12). On a
 // temporary home, project, files store and SQLite log, never a real one:
 // the listing (annotations, toolsets, descriptions within their budget and
 // naming only tools of their own toolset or core, instructions under theirs);

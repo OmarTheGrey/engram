@@ -9,7 +9,7 @@ hypothesis: none
 evidence:
   - packages/cli/src/tools/install.ts
   - packages/cli/test/mcp-cli-tools.test.ts
-  - docs/decisions/XXXX-cli-operations-through-mcp.md
+  - docs/decisions/0062-cli-operations-through-mcp.md
 supersedes: none
 ---
 

@@ -8,12 +8,12 @@ pillar: plane
 hypothesis: none
 evidence:
   - packages/cli/src/hook.ts
-  - docs/decisions/XXXX-cli-operations-through-mcp.md
+  - docs/decisions/0062-cli-operations-through-mcp.md
   - docs/tasks/backlog.md
 supersedes: none
 ---
 
-**What.** The fix pass said the keys' owner-only files protect them from the agent's shell where the hook cannot see. That was false, and is corrected in ADR XXXX decision 8, the hook's comment, the backlog row and the finding of the shell gaps.
+**What.** The fix pass said the keys' owner-only files protect them from the agent's shell where the hook cannot see. That was false, and is corrected in ADR 0062 decision 8, the hook's comment, the backlog row and the finding of the shell gaps.
 
 **Why.** The agent's shell runs as the same OS user as the files' owner; owner-only modes and access lists stop other OS users only.
 

@@ -1,4 +1,4 @@
-// The places Engram's own files lie (card E8.20, ADR XXXX; its review's
+// The places Engram's own files lie (card E8.20, ADR 0062; its review's
 // findings E8.20-1 to E8.20-3), named once so the MCP tools that read and
 // write files and the PreToolUse hook that guards them agree:
 //
