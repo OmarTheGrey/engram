@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { CLI_TOOLS } from "../../packages/cli/src/tools/index.ts";
 import { agentToolList } from "../../packages/mcp/src/agent/profile.ts";
 import { codexInputs, inputErrors, outputErrors } from "../../packages/mcp/test/codex-schema.ts";
 import { handshake } from "../../packages/mcp/test/handshake.ts";
@@ -86,8 +87,11 @@ describe.each(harnesses)("the MCP handshake from the $name fixture", ({ name, se
     const content = `The ${name} release freeze starts on Friday.`;
     const h = await handshake(command, args, dir, env, content);
     expect(h.server?.name).toBe("engram");
-    // Card E8.18: engram mcp's default is the agent profile.
-    expect(h.tools).toEqual(agentToolList().map((t) => t.name));
+    // Card E8.18: engram mcp's default is the agent profile; card E8.20 adds the CLI's tools.
+    expect(h.tools).toEqual([
+      ...agentToolList().map((t) => t.name),
+      ...CLI_TOOLS.map((t) => t.name),
+    ]);
     expect(h.instructions).toContain("Call memory_context first");
     expect(h.write).toEqual({
       text: expect.stringMatching(/^stored \S+ in person:dana as active$/),
@@ -114,6 +118,27 @@ describe.each(harnesses)("the MCP handshake from the $name fixture", ({ name, se
     expect(h.instructions).toBeUndefined();
     expect(h.write.isError).toBe(false);
     expect(h.read).toContain(content);
+  });
+});
+
+describe("a CLI tool from the claude-code fixture's launch (card E8.20)", () => {
+  it("makes an API key through the MCP client: its file under the home, the key never in the result", async () => {
+    const { dir, env, home } = project("claude-code");
+    const config = harnesses[0]?.server(dir) as { command: string; args: string[] };
+    const [command, args] = launch(config.command, config.args);
+    const h = await handshake(command, args, dir, env, "The key note.", [
+      { name: "engram_key_create", arguments: { source: "model" } },
+      { name: "engram_doctor", arguments: {} },
+    ]);
+    const [made, doctor] = h.extra;
+    expect(made?.isError, made?.text).toBe(false);
+    const file = made?.structured.secret_file as string;
+    expect(file.startsWith(join(home, ".engram", "secrets"))).toBe(true);
+    const secret = readFileSync(file, "utf8").trim();
+    expect(secret).toMatch(/^egk_/);
+    expect(made?.text).not.toContain(secret);
+    expect(JSON.stringify(made?.structured)).not.toContain(secret);
+    expect(doctor?.isError, doctor?.text).toBe(false);
   });
 });
 
