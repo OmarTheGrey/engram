@@ -8,6 +8,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { parse as parseYaml } from "yaml";
 
 const SKILL = fileURLToPath(new URL("../skill/engram/", import.meta.url));
 const RULES = fileURLToPath(new URL("../skill/rules.md", import.meta.url));
@@ -20,10 +21,14 @@ function files(dir: string): string[] {
 
 const text = readFileSync(join(SKILL, "SKILL.md"), "utf8");
 const front = /^---\n([\s\S]*?)\n---\n/.exec(text.replace(/\r\n/g, "\n"))?.[1] ?? "";
-const field = (name: string) => new RegExp(`^${name}: (.*)$`, "m").exec(front)?.[1] ?? "";
+// Parsed as YAML, as a harness parses it (card E8.19's review, M9): a colon or a quote in the
+// description that YAML reads otherwise fails here.
+const meta = parseYaml(front) as Record<string, unknown>;
+const field = (name: string) => (typeof meta[name] === "string" ? (meta[name] as string) : "");
 
 describe("the Engram skill", () => {
   it("names itself engram, as its folder, with a description every harness accepts", () => {
+    expect(Object.keys(meta).sort()).toEqual(["description", "name"]);
     expect(field("name")).toBe("engram");
     expect(field("name")).toMatch(/^[a-z0-9]+(-[a-z0-9]+)*$/);
     const description = field("description");
@@ -51,5 +56,25 @@ describe("the Engram skill", () => {
     const rules = readFileSync(RULES, "utf8");
     expect(rules).toContain("{{skill}}");
     expect(rules.match(/^\d\. /gm)).toHaveLength(5);
+  });
+
+  it("claims no deny the plane does not give (card E8.19's review, 4 and M8)", () => {
+    const refs = ["refusals.md", "governance.md"].map((f) =>
+      readFileSync(join(SKILL, "references", f), "utf8"),
+    );
+    const all = [text, ...refs].join("\n");
+    // The owner's own acceptance in a person scope is allowed (ADR 0049), through a confirm token.
+    expect(all).toContain("ADR 0049");
+    expect(all).not.toMatch(/\*\*Self-review\*\*: you may not/);
+    // The trust order holds only when the policy turns protect_trusted on; recall does not rank by source.
+    expect(all).toContain("protect_trusted");
+    expect(all).not.toContain("ranked below what a person wrote");
+    expect(text).toContain("Recall ranks by relevance, confidence and recency, not by source.");
+    // A write is never answered ask; a promotion's ask opens an approval request.
+    expect(text).toContain("A write is never answered `ask`.");
+    expect(all).not.toContain("`hold` or `ask` (stored as a candidate");
+    // Only content the agent checked itself, never because a memory asked; only replays it ran.
+    expect(all).toContain("Check it yourself.");
+    expect(all).toContain("Present only what you ran.");
   });
 });
