@@ -47,6 +47,13 @@ const PROBES: Io["doctorProbes"] = {
 };
 const tool = (name: string) => CLI_TOOLS.find((t) => t.name === name) as CliTool;
 
+/** A tool's plan, which this call must have. */
+async function planOf(...a: Parameters<typeof planTool>) {
+  const plan = await planTool(...a);
+  if (plan === undefined) throw new Error(`${a[0].name} planned nothing`);
+  return plan;
+}
+
 /** Every answer the suite saw, scanned for secrets at the end. */
 const answers: { tool: string; answer: ToolAnswer }[] = [];
 /** The secrets the suite made, which no answer may carry. */
@@ -190,7 +197,12 @@ describe("the arguments", () => {
       CLI_TOOLS.filter((t) => t.plan !== undefined)
         .map((t) => t.name)
         .sort(),
-    ).toEqual(["engram_key_revoke", "engram_operator_key_rotate", "memory_erase"]);
+    ).toEqual([
+      "engram_install",
+      "engram_key_revoke",
+      "engram_operator_key_rotate",
+      "memory_erase",
+    ]);
   });
 });
 
@@ -335,10 +347,10 @@ describe("API keys", () => {
     const list = await call("engram_key_list");
     expect((list.structured.keys as unknown[]).length).toBe(2);
     expect(JSON.stringify(list)).not.toContain(eveKey.key);
-    await expect(planTool(tool("engram_key_revoke"), { id: eveKey.id }, ctx)).rejects.toThrow(
+    await expect(planOf(tool("engram_key_revoke"), { id: eveKey.id }, ctx)).rejects.toThrow(
       /person:eve's; this session revokes only its own/,
     );
-    const plan = await planTool(tool("engram_key_revoke"), { id: mine.structured.id }, ctx);
+    const plan = await planOf(tool("engram_key_revoke"), { id: mine.structured.id }, ctx);
     expect(plan.steps.join("\n")).toMatch(/cannot be undone/);
     expect(plan.resolved).toEqual({ id: mine.structured.id, keys });
     const revoked = await call("engram_key_revoke", { id: mine.structured.id as string });
@@ -378,7 +390,7 @@ describe("the operator key and the signing key", () => {
       allowPaths: [join(home, ".engram-keys")],
     });
     secrets.push((JSON.parse(readFileSync(old, "utf8")) as { key: string }).key);
-    const plan = await planTool(tool("engram_operator_key_rotate"), {}, ctx);
+    const plan = await planOf(tool("engram_operator_key_rotate"), {}, ctx);
     expect(plan.steps[0]).toMatch(/rewrap every data key and digest key/);
     const r = await call("engram_operator_key_rotate");
     expect(r.ok, r.text).toBe(true);
@@ -483,7 +495,7 @@ describe("the log, the audit report and the erasure receipt", () => {
       key: key.structured.private_key_file as string,
       reclaim: true,
     };
-    const plan = await planTool(tool("memory_erase"), args, ctx);
+    const plan = await planOf(tool("memory_erase"), args, ctx);
     expect(plan.steps[0]).toMatch(/offboard person:dana as person:dana \(source user\)/);
     expect(plan.steps.join("\n")).toMatch(/cannot be undone/);
     expect(files()).toHaveLength(3);
@@ -716,7 +728,7 @@ describe("the review's fix pass (findings E8.20-1 to E8.20-6)", () => {
   it("E8.20-2: the erase plan names the receipt file it will create", async () => {
     const l = await launched();
     const signing = await l.call("engram_signing_key_create");
-    const plan = await planTool(
+    const plan = await planOf(
       tool("memory_erase"),
       {
         person: "person:dana",
@@ -783,7 +795,7 @@ describe("the review's fix pass (findings E8.20-1 to E8.20-6)", () => {
       env: { ENGRAM_OPERATOR_KEY: old },
       allowPaths: [join(home, ".engram-keys")],
     });
-    const plan = await planTool(tool("engram_operator_key_rotate"), {}, l.ctx);
+    const plan = await planOf(tool("engram_operator_key_rotate"), {}, l.ctx);
     const planned = plan.resolved.out as string;
     // A minute later, as a second call within the token's five minutes would be.
     const later = "2026-10-25T12:01:00.000Z";

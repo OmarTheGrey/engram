@@ -203,6 +203,7 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
       owner: values.owner,
       importValidFrom: values["import-valid-from"],
       server: serverOf(io, values),
+      ...(toolsets === undefined ? {} : { toolsets }),
     },
     allowPaths: values["allow-path"] ?? [],
   });

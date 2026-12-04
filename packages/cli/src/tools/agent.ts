@@ -86,8 +86,11 @@ export function agentToolOf(tool: CliTool, launch: McpLaunch): AgentTool {
           // A plan that cannot be made (another principal's key, a missing
           // current key) is thrown: the dispatch answers it as an error and
           // nothing is done, since no token was issued.
-          confirm: async (args: Record<string, unknown>, ctx: AgentContext) =>
-            planText(await planTool(tool, args, toolContext(launch, ctx))),
+          confirm: async (args: Record<string, unknown>, ctx: AgentContext) => {
+            const plan = await planTool(tool, args, toolContext(launch, ctx));
+            // No plan: this call changes nothing for good (a print-only install).
+            return plan === undefined ? undefined : planText(plan);
+          },
         }),
     async run(args, ctx): Promise<ToolResult> {
       const answer = await runTool(tool, args, toolContext(launch, ctx));

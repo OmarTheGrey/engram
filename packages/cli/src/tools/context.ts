@@ -58,6 +58,8 @@ export interface LaunchFlags {
   importValidFrom?: string;
   /** The server --server or ENGRAM_SERVER_URL named; the log and the store are then the server's. */
   server?: string;
+  /** The toolsets --toolsets listed, when it named any (engram_install carries them). */
+  toolsets?: readonly string[];
 }
 
 /** What a tool runs with: the launch's Io, flags, client and actors. */
@@ -163,7 +165,7 @@ export interface CliTool {
    */
   authority: boolean;
   /** For an irreversible act: the plan a confirm token binds, computed without acting. */
-  plan?: (args: Record<string, unknown>, ctx: ToolContext) => Promise<ToolPlan>;
+  plan?: (args: Record<string, unknown>, ctx: ToolContext) => Promise<ToolPlan | undefined>;
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolAnswer>;
 }
 
@@ -252,7 +254,11 @@ export async function runTool(tool: CliTool, args: unknown, ctx: ToolContext): P
 }
 
 /** A tool's plan, its arguments checked; a refusal is thrown as a ToolRefusal. */
-export async function planTool(tool: CliTool, args: unknown, ctx: ToolContext): Promise<ToolPlan> {
+export async function planTool(
+  tool: CliTool,
+  args: unknown,
+  ctx: ToolContext,
+): Promise<ToolPlan | undefined> {
   if (tool.plan === undefined) throw new ToolRefusal(`${tool.name} needs no confirmation`);
   return tool.plan(checkArgs(tool.inputSchema, args ?? {}), ctx);
 }

@@ -9,7 +9,7 @@
 // `--authority model` the plane's deny or a refusal; errors with their
 // `next:` lines; secrets never in a result; and the leak probe: every CLI
 // tool run as a non-member of dana's scopes carries none of her canaries.
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Actor, allEvents, openSqlite } from "@engram/core";
 import {
@@ -414,6 +414,91 @@ describe("over --server", () => {
   });
 });
 
+describe("engram_install (card E8.19's installer, pinned to the session)", () => {
+  /** The engram entry the project's .mcp.json holds: its command's words. */
+  const entryOf = (project: string) => {
+    const json = JSON.parse(readFileSync(join(project, ".mcp.json"), "utf8")) as {
+      mcpServers: { engram: { command: string; args: string[] } };
+    };
+    return json.mcpServers.engram.args;
+  };
+
+  it("print writes nothing and takes no token; its entry is this session's own launch", async () => {
+    const { call, project, db } = await served();
+    const r = await call("engram_install", { harness: "claude-code", print: true });
+    expect(r.isError, r.text).toBe(false);
+    expect(r.structured.printed).toBe(true);
+    expect(existsSync(join(project, ".mcp.json"))).toBe(false);
+    const snippet = String(r.structured.snippet);
+    for (const word of ["--as", "person:dana", "--member", "team:x", "--level", "person"])
+      expect(snippet).toContain(word);
+    expect(snippet).toContain(JSON.stringify(db).slice(1, -1));
+    expect(r.structured.actors).toMatchObject({
+      principal: "person:dana",
+      authority: "delegated",
+    });
+  });
+
+  it("a write is two calls: the plan lists every file, then the entry launches this session's actor", async () => {
+    const { call, project } = await served();
+    const first = await call("engram_install", { harness: "claude-code" });
+    expect(first.structured.outcome).toBe("plan");
+    const plan = String(first.structured.plan);
+    expect(plan).toContain(`create ${join(project, ".mcp.json")} (server entry)`);
+    expect(plan).toMatch(/SKILL\.md \(skill\)/);
+    expect(existsSync(join(project, ".mcp.json"))).toBe(false);
+    const done = await call("engram_install", {
+      harness: "claude-code",
+      confirm: first.structured.confirm,
+    });
+    expect(done.isError, done.text).toBe(false);
+    const args = entryOf(project);
+    const at = (flag: string) => args[args.indexOf(flag) + 1];
+    expect(at("--as")).toBe("person:dana");
+    expect(at("--level")).toBe("person");
+    expect(args.filter((_, i) => args[i - 1] === "--member")).toEqual(["person:dana", "team:x"]);
+    expect(args).not.toContain("--authority");
+    // Every file the plan named was written.
+    for (const file of plan.match(/create (\S+) \(/g) ?? [])
+      expect(existsSync(file.slice("create ".length, -2)), file).toBe(true);
+  });
+
+  it("refuses an argument that names another actor, authority, profile or workspace (E8.19's finding)", async () => {
+    const { call, project } = await served();
+    for (const [flag, value] of [
+      ["as", "person:ceo"],
+      ["member", "org"],
+      ["level", "org"],
+      ["authority", "model"],
+      ["tools", "c7"],
+      ["db", "other.db"],
+      ["server", "http://127.0.0.1:9"],
+      ["project", "elsewhere"],
+    ] as const) {
+      const r = await call("engram_install", {
+        harness: "claude-code",
+        print: true,
+        [flag]: value,
+      });
+      expect(r.isError, flag).toBe(true);
+      expect(r.text, flag).toMatch(/invalid arguments/);
+    }
+    expect(existsSync(join(project, ".mcp.json"))).toBe(false);
+  });
+
+  it("under --authority model the entry keeps model authority, and writing is refused as an operator's act", async () => {
+    const { call, project } = await served(DANA, { authority: "model" });
+    const printed = await call("engram_install", { harness: "claude-code", print: true });
+    expect(printed.isError, printed.text).toBe(false);
+    expect(String(printed.structured.snippet)).toContain('"--authority",\n');
+    expect(printed.structured.actors).toMatchObject({ authority: "model" });
+    const r = await call("engram_install", { harness: "claude-code" });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/--authority model/);
+    expect(existsSync(join(project, ".mcp.json"))).toBe(false);
+  });
+});
+
 describe("the leak probe", () => {
   it("no CLI tool run as a non-member carries dana's canaries or her items' ids", async () => {
     const s = await served(MALLORY);
@@ -439,6 +524,7 @@ describe("the leak probe", () => {
       ],
       ["engram_audit_ropa", { counts: true }],
       ["engram_hook_install", { harness: "codex" }],
+      ["engram_install", { harness: "generic", print: true }],
       ["memory_import", { claude: "claude.txt" }],
       ["memory_export_subject", {}],
       ["memory_erase", { person: "person:dana" }],
