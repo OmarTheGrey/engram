@@ -397,8 +397,9 @@ describe("out of reach, as ADR 0014's HOOK2 amendment states", () => {
     // A script or program run by name.
     ["python read_keys.py", "posix"],
     ["bash ./script.sh", "posix"],
-    // A link made by an earlier command (HOOK2-5 sees one made in the same command).
-    ["cat h/.engram-keys/x", "posix"],
+    // A link a program run by name makes in the command: it does not exist when the
+    // hook runs (one that exists is followed through its real path, no-bypass.test.ts).
+    ["python make_link.py && cat h/.engram-keys/x", "posix"],
   ])("does not see %s (%s)", (command, shell) => {
     expect(allowed(command, shell)).toBe(true);
   });

@@ -47,7 +47,8 @@
 // threat model's boundary), a path a program builds at run time from pieces
 // none of which names the protected path, a path read from a file
 // (`cat $(cat list.txt)`), a whole path held in a variable the check does
-// not know (`cat $SOMEDIR`), a link made by an earlier command, and an alias
+// not know (`cat $SOMEDIR`), a link a program run by name makes (one that exists is followed
+// through its real path), and an alias
 // or function defined outside the command.
 import { join } from "node:path";
 

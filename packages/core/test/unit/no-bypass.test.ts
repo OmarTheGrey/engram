@@ -2,7 +2,7 @@
 // command check both surfaces call, the spellings of the Engram CLI's
 // workspace folder review finding P5-20 found getting past it, and the
 // combined shell and tool checks the pi extension and the Claude Code hook use.
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -429,15 +429,39 @@ describe("cmd's switches are no drive paths (card HOOK2)", () => {
     home,
     ancestorsBelow: [project, home],
   };
-  it.runIf(process.platform === "win32").each([
-    "cmd /c dir /s",
-    "cmd /c del /s *.tmp",
-    "dir /s",
-    "xcopy src dst /E /I",
-  ])("passes %s", (command) => {
-    expect(shellBypass(command, guard)).toBeUndefined();
-  });
-  it.runIf(process.platform === "win32")("still reads /c as the drive in a walk with no cmd program", () => {
-    expect(shellBypass("grep -r PRIVATE /c", guard)?.route).toBe("path");
+  it
+    .runIf(process.platform === "win32")
+    .each(["cmd /c dir /s", "cmd /c del /s *.tmp", "dir /s", "xcopy src dst /E /I"])(
+    "passes %s",
+    (command) => {
+      expect(shellBypass(command, guard)).toBeUndefined();
+    },
+  );
+  it.runIf(process.platform === "win32")(
+    "still reads /c as the drive in a walk with no cmd program",
+    () => {
+      expect(shellBypass("grep -r PRIVATE /c", guard)?.route).toBe("path");
+    },
+  );
+});
+
+// Card HOOK2's fix pass: a link that exists when the hook runs is followed
+// through its real path, whatever command made it.
+describe("an existing link to a folder holding a protected path (card HOOK2)", () => {
+  it("refuses a path through it, a walk over it and a glob under it", () => {
+    const home = mkdtempSync(join(tmpdir(), "engram-nobypass-link-"));
+    const project = join(home, "proj");
+    mkdirSync(project);
+    mkdirSync(join(home, ".engram-keys"));
+    symlinkSync(home, join(project, "h"), "junction");
+    const guard = {
+      cwd: project,
+      roots: [join(home, ".engram-keys")],
+      rootStore: "engram",
+      home,
+      ancestorsBelow: [project, home],
+    };
+    for (const command of ["cat h/.engram-keys/x", "grep -r PRIVATE h", "cat h/.engram-k*/x"])
+      expect(shellBypass(command, guard)?.route, command).toBe("path");
   });
 });

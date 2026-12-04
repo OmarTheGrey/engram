@@ -32,7 +32,7 @@
 // recursive read or an archive of an ancestor (`grep -r ~`, `find ~ -exec`),
 // a link made to one, and computed or decoded text that becomes a command or
 // a path. A script or program run by name, a path a program builds at run
-// time and a link made by an earlier command stay out of reach: the check
+// time and a link a program run by name makes stay out of reach: the check
 // guards against accidental reach and a naive bypass, not an adversarial
 // agent, whose shell runs as the same OS user, so the keys' owner-only files
 // stop other OS users, not the agent.
