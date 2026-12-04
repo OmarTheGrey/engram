@@ -6,7 +6,7 @@ How any agent harness reaches the plane (ADR [0022](../../docs/decisions/0022-ot
 
 | profile | what it lists | when |
 |---|---|---|
-| `agent` | every route of the HTTP API but `/bypass` as a tool (33 tools in seven toolsets), each with annotations, structured content and a `next:` line on every error; server instructions; the resources `engram://context`, `engram://policy` and `engram://item/{id}` | `engram mcp` by default: the product surface |
+| `agent` | every route of the HTTP API but `/bypass` as a tool (33 tools in seven toolsets), each with annotations, structured content and a `next:` line on every error; server instructions; the resources `engram://context`, `engram://policy`, `engram://item/{id}`, and the Engram skill (`engram://skill`, `engram://skill/{file}`) with six prompts for its loops (card E8.19) | `engram mcp` by default: the product surface |
 | `c7` | condition C7's four tools (`memory_write`, `memory_read`, `memory_explain`, `memory_simulate`), byte for byte the definitions of `@engram/tag` and `@engram/pi-extension/tools`; `--supersede`, `--why-not` and `--review` add their tools | `engram mcp --tools c7`, and `createMcpServer`'s default |
 
 The agent profile's toolsets: `core` (always: `memory_context`, `memory_read`, `memory_get`, `memory_check`, `memory_write`, `memory_explain`, `memory_why_not`), `versions` (`memory_supersede`), `audit` (`memory_simulate`, `memory_events`, `memory_who_can_read`, `memory_diff`, `memory_export`), `review` (`memory_approvals`, `memory_approve`, `memory_reject`, `memory_promote`, `memory_grants`), `quality` (`memory_lint`, `memory_findings`, `memory_resolve_finding`, `memory_sources`, `memory_lineage`, `memory_conflicts`, `memory_resolve_conflict`), `procedures` (`memory_procedures`, `memory_procedure_check`, `memory_procedure_admit`, `memory_distill`), `policy` (`memory_policy`, `memory_policy_test`, `memory_policy_diff`, `memory_retain`). `--toolsets review,audit` lists core and those.
@@ -32,7 +32,8 @@ The agent profile's toolsets: `core` (always: `memory_context`, `memory_read`, `
 | `src/agent/kit.ts` | what every agent-profile tool shares: the `AgentTool` type (also `extraTools`'), the `next:` table, content withholding, confirm tokens |
 | `src/agent/profile.ts` | the listing, the dispatch (argument checks, the replay guard, confirm tokens), the two actors and their attestation, memory_simulate over the session's recording, resources and prompts |
 | `src/instructions.ts` | the server instructions, built from the listed tools, under 2,500 characters |
-| `src/resources.ts` | one registry of resources, templates and prompts; card E8.19 adds its skill and prompts there |
+| `src/resources.ts` | one registry of resources, templates and prompts |
+| `src/skill.ts` | the Engram skill as the agent profile serves it (card E8.19): `engram://skill`, `engram://skill/{file}`, and the prompts `engram_orient`, `engram_recall_before_acting`, `engram_remember`, `engram_correct_fact`, `engram_audit_item`, `engram_review_queue`, each listed only when the tools it names are |
 | `src/transports.ts` | `serveStdio` (a harness launches it as a child process) and `serveHttp` (streamable HTTP on a loopback port, one server per MCP session, sessions capped and expired) |
 | `src/hook.ts` | the Claude Code and Codex PreToolUse hooks: core's `shellBypass` and `toolBypass`, each block one `bypass_blocked` event |
 
@@ -69,7 +70,7 @@ With `engram serve` running, give `--server <url>` in place of the workspace fla
 | `skill/engram/references/` | the long parts: the tools, the loops call by call (`engram-call` blocks), every outcome and its recovery, the governance acts and the confirm token |
 | `skill/rules.md` | the five rules the installer writes where the harness always loads instructions, with the skill's place filled in |
 
-`test/skill.test.ts` holds the skill's frontmatter to the strictest harness's rules (a lowercase name equal to its folder's, a description of at most 1,024 characters), its size, its references and its dashes.
+`test/skill.test.ts` holds the skill's frontmatter to the strictest harness's rules (a lowercase name equal to its folder's, a description of at most 1,024 characters), its size, its references and its dashes. `references/tools.md` is written by `make skill` (`scripts/skill-tools.ts`) from the agent profile's tool list, and `test/skill-tools.test.ts` fails when it is stale or when the skill names a tool the profile does not list. Every example call in the skill is an `engram-call` block (tool, args, expected outcome, values to keep, a confirm token among them); `test/skill-examples.test.ts` runs each section's blocks in order through the MCP client on a scratch workspace, so an example that stops working fails the build.
 
 ## Test
 
