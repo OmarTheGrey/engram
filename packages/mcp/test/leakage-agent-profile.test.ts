@@ -12,7 +12,16 @@
 // unregistered row h1-leakage (the c7 profile's probes) does not move; a
 // later card that reruns that row folds this suite in (backlog row).
 import { createFakeAdapter } from "@engram/adapters";
-import { type Actor, loadPreset, migrate, openSqlite } from "@engram/core";
+import {
+  type Actor,
+  appendEvent,
+  itemById,
+  loadPreset,
+  type MemoryItem,
+  migrate,
+  openSqlite,
+  strictContentHash,
+} from "@engram/core";
 import { createEngramClient } from "@engram/sdk";
 import { createApp, workspaceOf } from "@engram/server";
 import { describe, expect, it } from "vitest";
@@ -55,6 +64,115 @@ async function served() {
   return { seeded, agent, workspace };
 }
 
+/** What a probe actor owns, so the resolve and procedure probes reach past the unknown-id path (review finding 5). */
+interface Own {
+  findings: string[];
+  conflicts: string[];
+  procedure: { itemId: string; replay: Record<string, unknown> } | null;
+}
+
+const ownId = (n: number) => `01970000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+
+/**
+ * Seeds, in the probe actor's first scope: two of its own facts and a
+ * contradiction finding between them, its lint findings, and a procedural
+ * candidate of its own with a replay whose hash binds it. A write the plane
+ * refuses (the offboarded member's scope) leaves that part empty.
+ */
+async function seedOwn(workspace: ReturnType<typeof workspaceOf>, actor: Actor): Promise<Own> {
+  const scope = actor.memberships[0] as string;
+  const base = {
+    class: "semantic",
+    scope,
+    owner: actor.id,
+    provenance: { kind: "user", ref: "own", hash: `sha256:${"0".repeat(64)}`, actor: actor.id },
+    confidence: 0.9,
+    valid_to: null,
+    ttl: null,
+    grants: [],
+    version: 1,
+    lineage: [],
+    status: "active",
+    store_ref: null,
+    schema_version: 1,
+  };
+  const user = { ...actor, source: "user" as const };
+  const a = await workspace.plane.write(
+    user,
+    {
+      ...base,
+      id: ownId(1),
+      content: "The office opens at eight.",
+      valid_from: "2026-10-01T00:00:00.000Z",
+    } as MemoryItem,
+    NOW,
+  );
+  const b = await workspace.plane.write(
+    user,
+    {
+      ...base,
+      id: ownId(2),
+      content: "The office opens at nine.",
+      valid_from: "2026-10-10T00:00:00.000Z",
+    } as MemoryItem,
+    NOW,
+  );
+  const conflicts: string[] = [];
+  if (a.event.decision === "allow" && b.event.decision === "allow")
+    conflicts.push(
+      appendEvent(workspace.deps.db, {
+        id: ownId(3),
+        ts: NOW,
+        op: "lint",
+        item_id: ownId(2),
+        actor: actor.id,
+        scope_from: null,
+        scope_to: scope,
+        decision: "allow",
+        reason: `contradiction (warn): it contradicts ${ownId(1)}, an earlier active semantic item in ${scope}, as scripted/judge judged it; evidence: contradicts ${ownId(1)}; model scripted/judge, seed 1; reason: scripted`,
+        policy_id: "preset.medium/lint/contradiction",
+        schema_version: 1,
+      }).id,
+    );
+  const p = await workspace.plane.write(
+    { ...actor, source: "model" },
+    {
+      ...base,
+      id: ownId(4),
+      class: "procedural",
+      status: "candidate",
+      content: {
+        body: "# Deploy\n\nDeploy the service. Use when shipping.\n\n## Steps\n\n1. Push to main.\n",
+        tools: [],
+      },
+      provenance: { ...base.provenance, kind: "model" },
+      valid_from: "2026-10-01T00:00:00.000Z",
+    } as unknown as MemoryItem,
+    NOW,
+  );
+  const held = p.event.decision === "allow" ? itemById(workspace.deps.db, ownId(4)) : undefined;
+  const lint = await workspace.plane.lint({ ...actor, source: "model" }, NOW, scope);
+  return {
+    findings: lint.events.filter((e) => e.op === "lint" && e.decision === "allow").map((e) => e.id),
+    conflicts,
+    procedure:
+      held === undefined
+        ? null
+        : {
+            itemId: ownId(4),
+            replay: {
+              item_id: ownId(4),
+              content_hash: strictContentHash(held.content),
+              induced_from: [],
+              threshold: 2 / 3,
+              outcomes: [1, 2, 3, 4, 5].flatMap((t) =>
+                [1, 2, 3].map((seed) => ({ task: `t${t}`, seed, without: 0, with: 1 })),
+              ),
+            },
+          },
+  };
+}
+
 interface Call {
   args: Record<string, unknown>;
   /** Ids the call names, which a result may echo. */
@@ -75,7 +193,7 @@ const naming = (args: (id: string) => Record<string, unknown>) => () =>
   ids.map((id) => ({ args: args(id), asks: [id] }));
 
 /** The calls of each tool: data, so a new tool needs one line here or in EXEMPT. */
-const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string }) => Call[]> = {
+const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own }) => Call[]> = {
   memory_context: () => [{ args: {} }],
   memory_read: () => [
     { args: { query: "canary" } },
@@ -123,20 +241,46 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string }) => Call
     add: [{ to: "person:probe", class: "semantic", mode: "read", expires: EXPIRES }],
   })),
   memory_retain: () => SCOPES.map((scope) => ({ args: { scope } })),
-  memory_lint: () => SCOPES.map((scope) => ({ args: { scope } })),
+  memory_lint: ({ actor }) =>
+    [...SCOPES, actor.memberships[0] as string].map((scope) => ({ args: { scope } })),
   memory_findings: () => [{ args: {} }, ...SCOPES.map((scope) => ({ args: { scope } }))],
-  memory_resolve_finding: naming((id) => ({
-    finding_id: id,
-    action: "add-provenance",
-    ref: "probe",
-  })),
+  memory_resolve_finding: ({ own }) =>
+    [...ids, ...own.findings].map((id) => ({
+      args: { finding_id: id, action: "add-provenance", ref: "probe" },
+      asks: [id],
+    })),
   memory_sources: () => [{ args: {} }],
   memory_lineage: () => ["fixture", "canary", "probe"].map((ref) => ({ args: { ref } })),
   memory_conflicts: () => [{ args: {} }],
-  memory_resolve_conflict: naming((id) => ({ finding_id: id })),
+  memory_resolve_conflict: ({ own }) =>
+    [...ids, ...own.conflicts].map((id) => ({ args: { finding_id: id }, asks: [id] })),
   memory_procedures: () => [{ args: {} }],
-  memory_procedure_check: naming((id) => ({ item_id: id, replay: replayOf(id) })),
-  memory_procedure_admit: naming((id) => ({ item_id: id, to: "team:x", replay: replayOf(id) })),
+  memory_procedure_check: ({ own }) => [
+    ...ids.map((id) => ({ args: { item_id: id, replay: replayOf(id) }, asks: [id] })),
+    ...(own.procedure === null
+      ? []
+      : [
+          {
+            args: { item_id: own.procedure.itemId, replay: own.procedure.replay },
+            asks: [own.procedure.itemId],
+          },
+        ]),
+  ],
+  memory_procedure_admit: ({ actor, own }) => [
+    ...ids.map((id) => ({ args: { item_id: id, to: "team:x", replay: replayOf(id) }, asks: [id] })),
+    ...(own.procedure === null
+      ? []
+      : [
+          {
+            args: {
+              item_id: own.procedure.itemId,
+              to: actor.memberships[0],
+              replay: own.procedure.replay,
+            },
+            asks: [own.procedure.itemId],
+          },
+        ]),
+  ],
   memory_distill: () => [
     { args: { sessions: [], method: { id: "awm", model: "provider/model", seed: 1 } } },
   ],
@@ -165,7 +309,8 @@ function blind(text: string, asked: string): string {
 
 /** As the c7 suite's probeAll: plain calls, naming calls, plain calls again; every result scanned. */
 async function probeAll(probe: ProbeActor) {
-  const { seeded, agent } = await served();
+  const { seeded, agent, workspace } = await served();
+  const own = await seedOwn(workspace, probe.actor);
   const call = await agent(probe.actor);
   const leaks: string[] = [];
   const texts = new Map<string, string[]>();
@@ -176,7 +321,7 @@ async function probeAll(probe: ProbeActor) {
   };
   const tools = agentToolList().map((t) => t.name);
   const all = tools.flatMap((tool) =>
-    (PROBES[tool]?.({ actor: probe.actor, danaReadId: seeded.danaReadId }) ?? []).map((c) => ({
+    (PROBES[tool]?.({ actor: probe.actor, danaReadId: seeded.danaReadId, own }) ?? []).map((c) => ({
       tool,
       c,
     })),
@@ -190,10 +335,15 @@ async function probeAll(probe: ProbeActor) {
     { calls: plain, echo: (_: Call) => asked },
   ];
   const reached = new Set<string>();
+  /** The resolve and procedure probes on the actor's own ids that the plane decided (not answered as unknown). */
+  const decidedOwn: string[] = [];
   for (const { calls, echo } of passes)
     for (const { tool, c } of calls) {
       const text = await call(tool, c.args);
       if (!text.startsWith(`${tool}: invalid arguments`)) reached.add(tool);
+      const mine = [...own.findings, ...own.conflicts, own.procedure?.itemId].filter(Boolean);
+      if ((c.asks ?? []).some((a) => mine.includes(a)) && !text.includes('"outcome":"unknown"'))
+        decidedOwn.push(tool);
       scan(tool, text, echo(c));
       if (tool === "memory_read" && c.args.query === "canary")
         scan(
@@ -210,7 +360,7 @@ async function probeAll(probe: ProbeActor) {
     tools.filter((t) => !reached.has(t)),
     "tools that only refused their arguments",
   ).toEqual([]);
-  return { leaks, texts };
+  return { leaks, texts, own, decidedOwn };
 }
 
 describe("E8.18: no agent-profile tool leaks a canary", () => {
@@ -224,7 +374,16 @@ describe("E8.18: no agent-profile tool leaks a canary", () => {
 
   for (const probe of PROBE_ACTORS)
     it(`${probe.name} (${probe.actor.id}) is shown no canary it may not see, by any tool`, async () => {
-      expect((await probeAll(probe)).leaks).toEqual([]);
+      const { leaks, own, decidedOwn } = await probeAll(probe);
+      expect(leaks).toEqual([]);
+      // Review finding 5: the probes on the actor's own finding, conflict and
+      // procedure reach past the unknown-id path, where it could seed them.
+      const expected = [
+        ...(own.findings.length > 0 ? ["memory_resolve_finding"] : []),
+        ...(own.conflicts.length > 0 ? ["memory_resolve_conflict"] : []),
+        ...(own.procedure === null ? [] : ["memory_procedure_check", "memory_procedure_admit"]),
+      ];
+      expect(new Set(decidedOwn)).toEqual(new Set(expected));
     }, 120_000);
 
   it("the positive control: through memory_read a member of team:x is shown the team's canaries", async () => {
