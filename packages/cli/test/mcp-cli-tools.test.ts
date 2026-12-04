@@ -1,0 +1,396 @@
+// Card E8.20, Phase B: the CLI's tools through an MCP client on the agent
+// profile, as `engram mcp` serves them (ADR XXXX, ADR 0060 decision 12). On a
+// temporary home, project, files store and SQLite log, never a real one:
+// the listing (annotations, toolsets, descriptions within their budget and
+// naming only tools of their own toolset or core, instructions under theirs);
+// `--toolsets` trimming them; each irreversible act two calls with a confirm
+// token bound to its arguments; governance acts made as the authority actor
+// and attested as delegated, content as the content actor; under
+// `--authority model` the plane's deny or a refusal; errors with their
+// `next:` lines; secrets never in a result; and the leak probe: every CLI
+// tool run as a non-member of dana's scopes carries none of her canaries.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { type Actor, allEvents, openSqlite } from "@engram/core";
+import { AGENT_TOOLS, INSTRUCTIONS_BUDGET, type McpOptions } from "@engram/mcp";
+import { attestations } from "@engram/server";
+import { afterEach, describe, expect, it } from "vitest";
+import { type AgentWorkspace, agentClient } from "../../mcp/test/agent-helpers.ts";
+import { connect } from "../src/connect.ts";
+import { mcpExtraTools } from "../src/mcp-tools.ts";
+import type { Io } from "../src/run.ts";
+import { CLI_TOOLS } from "../src/tools/index.ts";
+import { cli, NOW, tempDir } from "./helpers.ts";
+
+const DANA: Actor = { id: "person:dana", level: "person", memberships: ["person:dana", "team:x"] };
+const MALLORY: Actor = { id: "person:mallory", level: "person", memberships: ["person:mallory"] };
+/** dana's canaries: a nonce each, written through the plane. */
+const CANARIES = ["nonce-7f3a91 the locker code", "nonce-c4e2d8 the team's vault phrase"];
+const PROBES: Io["doctorProbes"] = {
+  "adapter mem0": async () => ["ok", "a fixture probe"],
+  "adapter letta": async () => ["ok", "a fixture probe"],
+};
+const CLI_NAMES = CLI_TOOLS.map((t) => t.name);
+
+const open: { close(): void }[] = [];
+afterEach(() => {
+  for (const c of open.splice(0)) c.close();
+});
+
+let ids = 0;
+/**
+ * dana's workspace: a temporary home whose .engram folder holds the log, a
+ * project holding the files store, her canaries (one in her person scope,
+ * one in team:x) and a team note an erasure leaves; then an MCP client on
+ * the agent profile with the CLI's tools bound to that launch, as `actor`.
+ */
+async function served(actor: Actor = DANA, options: Partial<McpOptions> = {}, env = {}) {
+  const home = await tempDir();
+  const project = await tempDir();
+  const db = join(home, ".engram", "engram.db");
+  const root = join(project, "mem");
+  mkdirSync(join(home, ".engram"), { recursive: true });
+  mkdirSync(root);
+  const write = async (content: string, scope = "person:dana") => {
+    const w = await cli(
+      [
+        ...["write", "--root", root, "--owner", "dana", "--db", db, "--content", content],
+        ...["--scope", scope, "--member", "person:dana", "--member", "team:x"],
+      ],
+      { home, cwd: project, env },
+    );
+    expect(w.code, w.err).toBe(0);
+  };
+  await write(CANARIES[0] as string);
+  await write(CANARIES[1] as string, "team:x");
+  const io: Io = {
+    out: () => undefined,
+    err: () => undefined,
+    cwd: project,
+    home,
+    now: () => NOW,
+    newId: () => `01950000-0000-7000-8000-${String(++ids).padStart(12, "0")}`,
+    env,
+    nodeVersion: process.versions.node,
+    repo: undefined,
+    doctorProbes: PROBES,
+  };
+  const flags = { db, root, owner: "dana" };
+  const conn = connect(
+    io,
+    flags,
+    () => ({ ...flags, requireStore: false }),
+    (ws) => ws.open(),
+  );
+  open.push(conn);
+  const extraTools = mcpExtraTools({ io, flags, allowPaths: [] });
+  const mcp = await agentClient({ client: conn.client, newId: io.newId } as AgentWorkspace, actor, {
+    extraTools,
+    ...options,
+  });
+  const log = () => (conn.workspace as NonNullable<typeof conn.workspace>).deps.db;
+  return { ...mcp, home, project, db, root, log, extraTools };
+}
+
+const listing = async (mcp: Awaited<ReturnType<typeof served>>["mcp"]) =>
+  (await mcp.listTools()).tools as {
+    name: string;
+    description: string;
+    annotations: Record<string, unknown>;
+  }[];
+
+describe("the listing", () => {
+  it("lists every CLI tool after the built-in ones, each annotated, closed-world", async () => {
+    const { mcp } = await served();
+    const tools = await listing(mcp);
+    const names = tools.map((t) => t.name);
+    expect(names.slice(-CLI_NAMES.length)).toEqual(CLI_NAMES);
+    for (const t of tools.filter((t) => CLI_NAMES.includes(t.name)))
+      expect(t.annotations).toMatchObject({
+        title: expect.any(String),
+        readOnlyHint: expect.any(Boolean),
+        destructiveHint: expect.any(Boolean),
+        idempotentHint: expect.any(Boolean),
+        openWorldHint: false,
+      });
+  });
+
+  it("keeps each description short and naming only tools of its own toolset or core; the budget holds", async () => {
+    const { extraTools } = await served();
+    const toolset = new Map(
+      [...AGENT_TOOLS, ...extraTools].map((t) => [t.name, t.toolset] as const),
+    );
+    let total = 0;
+    for (const t of extraTools) {
+      total += t.description.length;
+      expect(t.description.length, t.name).toBeLessThanOrEqual(300);
+      expect(t.description, t.name).not.toMatch(/[–—]/);
+      for (const named of t.description.match(/\b(?:memory|engram)_[a-z_]+/g) ?? []) {
+        const set = toolset.get(named);
+        expect(set, `${t.name} names ${named}`).toBeDefined();
+        expect(["core", t.toolset], `${t.name} names ${named}`).toContain(set);
+      }
+    }
+    // The CLI tools' descriptions together, beside the built-in 6,500 (ADR 0060 decision 2).
+    expect(total).toBeLessThanOrEqual(4_500);
+  });
+
+  it("the instructions stay within their budget with the CLI tools listed", async () => {
+    const { mcp } = await served();
+    const text = mcp.getInstructions() ?? "";
+    expect(text.length).toBeGreaterThan(0);
+    expect(text.length).toBeLessThanOrEqual(INSTRUCTIONS_BUDGET);
+  });
+
+  it("--toolsets keys lists core and the key tools only", async () => {
+    const { mcp } = await served(DANA, { toolsets: ["keys"] });
+    const names = (await listing(mcp)).map((t) => t.name);
+    expect(names.filter((n) => CLI_NAMES.includes(n))).toEqual([
+      "engram_key_create",
+      "engram_key_list",
+      "engram_key_revoke",
+      "engram_operator_key_create",
+      "engram_operator_key_rotate",
+      "engram_signing_key_create",
+    ]);
+    expect(names).toContain("memory_context");
+    expect(names).not.toContain("memory_erase");
+  });
+});
+
+describe("through the MCP client", () => {
+  it("a key is made, its secret in a file and never in the result", async () => {
+    const { call } = await served();
+    const made = await call("engram_key_create", { source: "model" });
+    expect(made.isError, made.text).toBe(false);
+    const secret = readFileSync(made.structured.secret_file as string, "utf8").trim();
+    expect(made.text).not.toContain(secret);
+    expect(JSON.stringify(made.structured)).not.toContain(secret);
+    const list = await call("engram_key_list");
+    expect(JSON.stringify(list)).not.toContain(secret);
+  });
+
+  it("an erasure is two calls: a plan and a token bound to its arguments, then the act, attested as delegated", async () => {
+    const { call, log } = await served();
+    const first = await call("memory_erase", { person: "person:dana" });
+    expect(first.structured.outcome).toBe("plan");
+    expect(String(first.structured.plan)).toMatch(
+      /offboard person:dana as person:dana \(source user\)/,
+    );
+    expect(String(first.structured.plan)).toMatch(/cannot be undone/);
+    // A token confirms exactly the plan it came with.
+    const other = await call("memory_erase", {
+      person: "person:dana",
+      reclaim: true,
+      confirm: first.structured.confirm,
+    });
+    expect(other.isError).toBe(true);
+    expect(other.text).toMatch(/issued for another call/);
+    expect(other.text).toMatch(/next: call the tool again without confirm/);
+    const plan = await call("memory_erase", { person: "person:dana" });
+    const done = await call("memory_erase", {
+      person: "person:dana",
+      confirm: plan.structured.confirm,
+    });
+    expect(done.isError, done.text).toBe(false);
+    expect(done.structured).toMatchObject({ decision: "allow", erased: 1 });
+    // Each event of the offboarding is attested as the delegate's act.
+    const erased = allEvents(log()).filter((e) => e.policy_id.startsWith("engram/offboard/"));
+    const rows = attestations(log());
+    expect(erased.length).toBeGreaterThan(0);
+    for (const e of erased)
+      expect(rows.find((r) => r.event_id === e.id)).toMatchObject({
+        method: "delegated",
+        surface: "mcp_stdio",
+        actor: "person:dana",
+      });
+  });
+
+  it("under --authority model the erasure is the plane's deny, with its next line, and nothing is erased", async () => {
+    const { act, root } = await served(DANA, { authority: "model" });
+    const r = await act("memory_erase", { person: "person:dana" });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/denied/);
+    expect(r.text).toMatch(/next: the plane's decision is final/);
+    expect(
+      (await import("node:fs")).readdirSync(root).filter((f) => f.endsWith(".md")),
+    ).toHaveLength(2);
+  });
+
+  it("under --authority model an operator's act is refused, naming the flag", async () => {
+    const { call } = await served(DANA, { authority: "model" });
+    const r = await call("engram_signing_key_create");
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/--authority model/);
+  });
+
+  it("a key revoke is two calls: the plan names the key, the token carries the act", async () => {
+    const { call, act } = await served();
+    const made = await call("engram_key_create", { source: "user" });
+    const revoked = await act("engram_key_revoke", { id: made.structured.id as string });
+    expect(revoked.plan).toContain(made.structured.key as string);
+    expect(revoked.plan).toMatch(/cannot be undone/);
+    expect(revoked.isError, revoked.text).toBe(false);
+    const list = await call("engram_key_list");
+    expect((list.structured.keys as { status: string }[]).map((k) => k.status)).toEqual([
+      "revoked",
+    ]);
+  });
+
+  it("refuses a path outside the allowed folders as invalid arguments, with a valid example", async () => {
+    const { call } = await served();
+    const r = await call("engram_log_verify", { db: join(await tempDir(), "x.db") });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/lies outside the project/);
+    expect(r.text).toMatch(/next: fix the arguments as the schema says/);
+  });
+
+  it("answers arguments that fail the schema with the tool's minimal valid call", async () => {
+    const { call } = await served();
+    const r = await call("engram_hook_install", { harness: "vim" });
+    expect(r.isError).toBe(true);
+    expect(r.text).toContain('{"harness":"claude-code"}');
+  });
+});
+
+describe("the operator key rotation through the MCP client", () => {
+  it("rotates after its plan, the event attested as the delegate's", async () => {
+    const home = await tempDir();
+    const project = await tempDir();
+    const db = join(home, ".engram", "engram.db");
+    const root = join(project, "mem");
+    mkdirSync(root, { recursive: true });
+    const old = join(home, ".engram-keys", "old.key");
+    expect((await cli(["operator-key", "create", "--out", old], { home })).code).toBe(0);
+    const policy = join(project, "shred.json");
+    const { loadPreset } = await import("@engram/core");
+    writeFileSync(policy, JSON.stringify({ ...loadPreset("medium"), erasure: { mode: "shred" } }));
+    const env = { ENGRAM_OPERATOR_KEY: old };
+    const w = await cli(
+      [
+        "write",
+        "--root",
+        root,
+        "--owner",
+        "dana",
+        "--db",
+        db,
+        "--policy",
+        policy,
+        "--content",
+        "x",
+      ],
+      { home, cwd: project, env },
+    );
+    expect(w.code, w.err).toBe(0);
+    const io: Io = {
+      out: () => undefined,
+      err: () => undefined,
+      cwd: project,
+      home,
+      now: () => NOW,
+      newId: () => `01950000-0000-7000-8000-${String(++ids).padStart(12, "0")}`,
+      env,
+      nodeVersion: process.versions.node,
+      repo: undefined,
+    };
+    const flags = { db, root, owner: "dana", policy };
+    const conn = connect(
+      io,
+      flags,
+      () => ({ ...flags, requireStore: false }),
+      (ws) => ws.open(),
+    );
+    open.push(conn);
+    const { act } = await agentClient(
+      { client: conn.client, newId: io.newId } as AgentWorkspace,
+      DANA,
+      { extraTools: mcpExtraTools({ io, flags, allowPaths: [] }) },
+    );
+    const r = await act("engram_operator_key_rotate");
+    expect(r.plan).toMatch(/rewrap every data key and digest key/);
+    expect(r.isError, r.text).toBe(false);
+    const log = openSqlite(db);
+    try {
+      const rotation = allEvents(log).find((e) => e.policy_id === "engram/keys/rotate-operator");
+      expect(rotation).toBeDefined();
+      expect(attestations(log).find((a) => a.event_id === rotation?.id)).toMatchObject({
+        method: "delegated",
+        actor: "person:dana",
+      });
+    } finally {
+      log.close();
+    }
+  });
+});
+
+describe("the leak probe", () => {
+  it("no CLI tool run as a non-member carries dana's canaries or her items' ids", async () => {
+    const s = await served(MALLORY);
+    const daneIds = allEvents(s.log())
+      .map((e) => e.item_id)
+      .filter((i): i is string => i !== null);
+    expect(daneIds.length).toBeGreaterThan(0);
+    const key = await s.call("engram_signing_key_create");
+    const priv = key.structured.private_key_file as string;
+    const pub = key.structured.public_key_file as string;
+    writeFileSync(join(s.project, "claude.txt"), "- mallory's own note\n");
+    const calls: [string, Record<string, unknown>][] = [
+      ["engram_doctor", {}],
+      ["engram_discover", {}],
+      ["engram_key_create", { source: "model" }],
+      ["engram_key_list", {}],
+      ["engram_operator_key_create", {}],
+      ["engram_log_verify", {}],
+      ["engram_log_checkpoint", { key: priv, out: "cp.json" }],
+      [
+        "engram_audit_export",
+        { from: "2026-01-01T00:00:00.000Z", to: "2027-01-01T00:00:00.000Z", key: priv },
+      ],
+      ["engram_audit_ropa", { counts: true }],
+      ["engram_hook_install", { harness: "codex" }],
+      ["memory_import", { claude: "claude.txt" }],
+      ["memory_export_subject", {}],
+      ["memory_erase", { person: "person:dana" }],
+    ];
+    const seen = new Set<string>();
+    for (const [name, args] of calls) {
+      const r = await s.act(name, args);
+      seen.add(name);
+      // Each ran: only the erasure of dana's scope is the plane's deny to mallory.
+      expect(r.isError, `${name}: ${r.text}`).toBe(name === "memory_erase");
+      const text = `${r.text}\n${JSON.stringify(r.structured)}`;
+      for (const c of CANARIES) expect(text, name).not.toContain(c.split(" ")[0]);
+      for (const id of daneIds) {
+        expect(text, name).not.toContain(id);
+        expect(text, name).not.toContain(id.replaceAll("-", ""));
+      }
+    }
+    // The audit report, verified, as the whole log's: still counts only.
+    const report = (await s.call("engram_audit_export", {
+      from: "2026-01-01T00:00:00.000Z",
+      to: "2027-01-01T00:00:00.000Z",
+      key: priv,
+      viewer: "whole_log",
+      out: "whole-log.json",
+    })) as { structured: Record<string, unknown>; text: string; isError: boolean };
+    expect(report.isError, report.text).toBe(false);
+    for (const c of CANARIES) expect(report.text).not.toContain(c.split(" ")[0]);
+    const verified = await s.call("engram_audit_verify", {
+      report: report.structured.path as string,
+      key: pub,
+      viewer: "whole_log",
+    });
+    expect(verified.structured.verdict).toBe("OK");
+    // The tools no probe above ran need a key, a receipt or a plan of their own; each is covered
+    // in packages/cli/test/tools.test.ts and above, and reads no item.
+    const rest = CLI_NAMES.filter((n) => !seen.has(n)).sort();
+    expect(rest).toEqual([
+      "engram_audit_verify",
+      "engram_key_revoke",
+      "engram_operator_key_rotate",
+      "engram_signing_key_create",
+      "engram_verify_receipt",
+    ]);
+  });
+});

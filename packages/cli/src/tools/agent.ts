@@ -61,8 +61,21 @@ export function agentToolOf(tool: CliTool, launch: McpLaunch): AgentTool {
     name: tool.name,
     title,
     description: tool.description,
-    // TypeBox checks plain JSON Schema, which every CliTool's schema is.
-    parameters: tool.inputSchema as unknown as AgentTool["parameters"],
+    // TypeBox checks plain JSON Schema, which every CliTool's schema is; an
+    // irreversible act also takes the confirm token its plan was answered
+    // with, which the dispatch spends and strips before the run.
+    parameters: (tool.plan === undefined
+      ? tool.inputSchema
+      : {
+          ...tool.inputSchema,
+          properties: {
+            ...tool.inputSchema.properties,
+            confirm: {
+              type: "string",
+              description: "the confirm token the first call answered with its plan",
+            },
+          },
+        }) as unknown as AgentTool["parameters"],
     annotations: hints,
     toolset: tool.toolset,
     acts: tool.authority ? "authority" : "content",
