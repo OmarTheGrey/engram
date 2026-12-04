@@ -20,7 +20,8 @@ import {
   ROUTES_LEFT_OUT,
   ROUTES_TO_CLI_TOOLS,
 } from "@engram/mcp";
-import { attestations, ROUTES } from "@engram/server";
+import { createEngramClient } from "@engram/sdk";
+import { attestations, listen, openWorkspace, ROUTES } from "@engram/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { type AgentWorkspace, agentClient } from "../../mcp/test/agent-helpers.ts";
 import { connect } from "../src/connect.ts";
@@ -339,6 +340,76 @@ describe("the operator key rotation through the MCP client", () => {
       });
     } finally {
       log.close();
+    }
+  });
+});
+
+describe("over --server", () => {
+  it("an erasure through a served workspace under the waiver is attested there as delegated", async () => {
+    const home = await tempDir();
+    const project = await tempDir();
+    const db = join(home, ".engram", "engram.db");
+    const root = join(project, "mem");
+    mkdirSync(join(home, ".engram"), { recursive: true });
+    mkdirSync(root);
+    const w = await cli(
+      ["write", "--root", root, "--owner", "dana", "--db", db, "--content", "x"],
+      { home, cwd: project },
+    );
+    expect(w.code, w.err).toBe(0);
+    let n = 0;
+    const workspace = openWorkspace({
+      root,
+      owner: "dana",
+      db,
+      requireStore: true,
+      cwd: project,
+      home,
+      env: {},
+      newId: () => `01950000-0000-7000-8000-${String(900_000 + ++n).padStart(12, "0")}`,
+    });
+    workspace.open();
+    const server = await listen(workspace, {
+      port: 0,
+      now: () => NOW,
+      auth: { insecureLoopback: true },
+    });
+    try {
+      const io: Io = {
+        out: () => undefined,
+        err: () => undefined,
+        cwd: project,
+        home,
+        now: () => NOW,
+        newId: () => `01950000-0000-7000-8000-${String(++ids).padStart(12, "0")}`,
+        env: {},
+        nodeVersion: process.versions.node,
+        repo: undefined,
+      };
+      const client = createEngramClient({ baseUrl: server.url });
+      const { act } = await agentClient({ client, newId: io.newId } as AgentWorkspace, DANA, {
+        extraTools: mcpExtraTools({ io, flags: { server: server.url }, allowPaths: [] }),
+      });
+      const r = await act("memory_erase", { person: "person:dana" });
+      expect(r.plan).toMatch(/source user/);
+      expect(r.isError, r.text).toBe(false);
+      const erased = allEvents(workspace.deps.db).filter((e) =>
+        e.policy_id.startsWith("engram/offboard/"),
+      );
+      expect(erased.length).toBeGreaterThan(0);
+      const rows = attestations(workspace.deps.db);
+      for (const e of erased)
+        expect(rows.find((a) => a.event_id === e.id)).toMatchObject({
+          method: "delegated",
+          actor: "person:dana",
+        });
+      // A local tool over --server needs a log on this machine named: the log is the server's.
+      const local = await act("engram_log_verify");
+      expect(local.isError).toBe(true);
+      expect(local.text).toContain(`the log is the server's at ${server.url}`);
+    } finally {
+      await server.close();
+      workspace.close();
     }
   });
 });
