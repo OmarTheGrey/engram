@@ -66,6 +66,8 @@ The lead asked on 2026-12-04: "i want you to overhaul the mcp to be extremely ag
 14. **memory_simulate** replays every agent-profile call that is a Plane operation the workload format holds: writes (memory_write, supersede closes), reads (memory_read), promotions (memory_promote, memory_approve) and retention sweeps, under the workload actors `agent` and, under delegation, `authority`. Audit tools append no event and are not recorded; memory_get, memory_context's scope listing, lint and the resolves are not workload operations.
 15. **A replay from a self-asserted actor is refused**: under `--http --insecure-loopback` the two replay tools answer the deny the HTTP API's 403 `unverified_actor` gives (ADR 0046, decision 7; its amendment).
 
+Clarification of 2026-12-04 (proposed by card E8.19; for acceptance under the lead's delegation), decision 4: memory_context's stated limits said "a deny or a hold is final for this session", which contradicted the acceptance this decision allows; they now say what the skill and its rules pointer say: a deny is final; a hold is final too unless it is the session's own write in its person scope, checked, then accepted with its confirm token.
+
 ## Alternatives considered
 
 - Leave out every tool the plane always denies to a model (the first brief's rule). Overturned by the lead's amendment: the agent must be able to do everything.

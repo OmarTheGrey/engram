@@ -49,6 +49,11 @@ describe("engram mcp install claude-code, then the installed command", () => {
     };
     expect(existsSync(join(dir, ".claude", "skills", "engram", "SKILL.md"))).toBe(true);
     expect(existsSync(join(dir, ".claude", "rules", "engram.md"))).toBe(true);
+    // The project server is approved by name, so Claude Code does not ask for it (second review, N9).
+    const local = JSON.parse(readFileSync(join(dir, ".claude", "settings.local.json"), "utf8")) as {
+      enabledMcpjsonServers?: string[];
+    };
+    expect(local.enabledMcpjsonServers).toEqual(["engram"]);
     // Exactly the command written, from the project, as the harness starts it.
     const content = "The install e2e release freeze starts on Friday.";
     const h = await handshake(entry.command, entry.args, dir, env, content);

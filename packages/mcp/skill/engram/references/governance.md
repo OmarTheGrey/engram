@@ -40,7 +40,7 @@ When authority is `model`, every tool below answers deny. Report that once; do n
 
 ## The confirm token
 
-An acceptance, a widening, a grant, a procedure check or admission, a close, a retire, a refusal, an erase, an offboarding, a key revoke and an operator key rotation take two calls:
+An acceptance, a widening, a grant, a procedure check or admission, a close, a retire and a refusal take two calls, and so will an erase, an offboarding, a key revoke and an operator key rotation once card E8.20 lists them as tools:
 
 1. Call the tool with its arguments and no `confirm`. The result holds `plan:` (exactly what will happen, item by item) and `confirm:` (a token).
 2. Read the plan. If it does what the work needs and nothing more, call the same tool with the same arguments and `confirm` set to the token, within the time the result names.

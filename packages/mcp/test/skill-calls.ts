@@ -86,6 +86,16 @@ export function parseCalls(file: string, text: string): SkillLoop[] {
       block = { start: i + 1, body: [] };
       return;
     }
+    // A fence that names engram-call in any other form would be skipped silently, its
+    // example never run: refused (card E8.19's second review, N4).
+    if (
+      /^\s*(`{3,}|~{3,})/.test(line) &&
+      /engram-call/i.test(line) &&
+      line.trim() !== "```engram-call"
+    )
+      throw new Error(
+        `${file}:${i + 1}: write the fence as \`\`\`engram-call exactly: ${line.trim()}`,
+      );
     if (block !== undefined && line.trim() === "```") {
       const call = parseBlock(file, loop, block.start, block.body);
       let current = loops.at(-1);
@@ -111,6 +121,8 @@ function parseBlock(file: string, loop: string, line: number, body: string[]): S
     const m = /^(tool|args|expect|save):\s*(.*)$/.exec(l.trim());
     if (m === null)
       throw new Error(`${where}: a line that is not tool, args, expect or save: ${l}`);
+    if (Object.hasOwn(fields, m[1] as string))
+      throw new Error(`${where}: ${m[1]} is given twice in one block`);
     fields[m[1] as string] = (m[2] as string).trim();
   }
   if (fields.tool === undefined || fields.expect === undefined)
@@ -153,8 +165,10 @@ export function at(value: unknown, path: string): unknown {
 /**
  * The outcome class of a tool's answer, as an `expect` line names it: a
  * plan; an error's outcome; a write stored as a candidate is a hold; else
- * the plane's decision when the answer names one (memory_check's included);
- * else ok for a read-only tool and allow for one that changed something.
+ * the plane's decision the answer names (its own `decision`, its `event`'s,
+ * or for a supersede's accepted closes the one decision of every applied
+ * close). A read-only tool with no decision is ok; a tool that changes state
+ * must name a decision, with no fallback (card E8.19's second review, N5).
  */
 export function classify(
   r: { isError: boolean; structured: Record<string, unknown> },
@@ -165,7 +179,16 @@ export function classify(
   if (r.isError) return typeof s.outcome === "string" ? s.outcome : "error";
   if (s.status === "candidate") return "hold";
   if (typeof s.decision === "string") return s.decision;
-  return readOnly ? "ok" : "allow";
+  const event = s.event as { decision?: unknown } | undefined;
+  if (typeof event?.decision === "string") return event.decision;
+  if (Array.isArray(s.applied) && s.applied.length > 0) {
+    const decisions = new Set(
+      (s.applied as { event?: { decision?: unknown } }[]).map((a) => a.event?.decision),
+    );
+    const [one] = decisions;
+    if (decisions.size === 1 && typeof one === "string") return one;
+  }
+  return readOnly ? "ok" : "no decision";
 }
 
 /** Every loop of every file of the skill. */

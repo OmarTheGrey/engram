@@ -429,7 +429,7 @@ export function layoutOf(req: InstallRequest, host: InstallHost): Layout {
           ),
         },
         anchor,
-        notes: [],
+        notes: openCodeNotes(user, dir, h(".claude", "CLAUDE.md")),
       };
     }
     case "claude-desktop": {
@@ -481,6 +481,24 @@ function lstatOf(path: string) {
   } catch {
     return undefined;
   }
+}
+
+/**
+ * What an opencode --user install says about its rules file (second review,
+ * N6). opencode reads ~/.claude/CLAUDE.md only without its own global
+ * AGENTS.md, not beside it (opencode.ai/docs/rules), so the block goes in
+ * the AGENTS.md when there is one, else in ~/.claude/CLAUDE.md when there is
+ * one, which Claude Code also loads in every project, else in a new AGENTS.md.
+ */
+function openCodeNotes(user: boolean, dir: string, claudeMd: string): string[] {
+  if (!user || lstatOf(join(dir, "AGENTS.md")) !== undefined) return [];
+  return lstatOf(claudeMd) !== undefined
+    ? [
+        `opencode has no global AGENTS.md and reads ${claudeMd} instead, so the block goes there; Claude Code loads that file in every project too`,
+      ]
+    : [
+        `the block goes in a new ${join(dir, "AGENTS.md")}; opencode then stops reading ~/.claude/CLAUDE.md, should one be made later`,
+      ];
 }
 
 /** AGENTS.md, unless it is absent and the harness reads `fallback` (a CLAUDE.md) there instead. */
@@ -1142,14 +1160,35 @@ function planSkill(anchor: string, skills: string, source: string): Planned[] {
  * does not ask for it in a folder it trusts. A server the person disabled in
  * any of Claude Code's settings files is left as it is (M7).
  */
-function planApproval(anchor: string, approve: NonNullable<Layout["approve"]>): Planned | string {
+function planApproval(
+  anchor: string,
+  approve: NonNullable<Layout["approve"]>,
+  notes: string[],
+): Planned | string {
+  // The settings files are only read here, to find a disable: a link is followed (a dotfiles
+  // repository links them), and one that does not parse is a note, not a refusal (card
+  // E8.19's second review, N2). The file written below keeps the link refusal.
+  const unread: string[] = [];
   for (const settings of approve.settings) {
-    const text = readText(settings.startsWith(anchor) ? anchor : dirname(settings), settings);
-    const held = parseJson(settings, text);
+    let held: Record<string, unknown>;
+    try {
+      held = parseJson(settings, readFileSync(settings, "utf8"));
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code === "ENOENT") continue;
+      unread.push(settings);
+      continue;
+    }
     const disabled = held.disabledMcpjsonServers;
     if (Array.isArray(disabled) && disabled.includes(SERVER_NAME))
       return `${settings} lists engram in disabledMcpjsonServers; the installer leaves that choice as it is`;
   }
+  if (unread.length > 0)
+    notes.push(
+      ...unread.map(
+        (f) =>
+          `${f} could not be read as JSON, so a disable there was not looked for; the server is approved by name in the local settings`,
+      ),
+    );
   const file = approve.file;
   const before = readText(anchor, file);
   const current = parseJson(file, before);
@@ -1335,13 +1374,22 @@ export function installEngram(req: InstallRequest, host: InstallHost): InstallRe
   // VS Code's deprecated .vscode/mcp.json: updated only when it holds an entry this installer wrote.
   const also = layout.alsoOwn;
   if (also !== undefined) {
-    const held = readText(layout.anchor, also.file);
-    const current = held === undefined ? undefined : parseJson(also.file, held);
-    const servers = current?.[also.at[0] as string];
-    const engram = isObject(servers) ? servers[SERVER_NAME] : undefined;
-    if (isOwnEntry(engram)) {
-      plans.push({ ...planJson(layout.anchor, also.file, also.at, also.entry) });
-      notes.push(`${also.file}: ${also.why}`);
+    // Never needed: a file that is a link, does not parse (comments) or holds no engram entry
+    // of the installer's is left as it is, with a note, never a refusal (second review, N1).
+    try {
+      const held = readText(layout.anchor, also.file);
+      const current = held === undefined ? undefined : parseJson(also.file, held);
+      const servers = current?.[also.at[0] as string];
+      const engram = isObject(servers) ? servers[SERVER_NAME] : undefined;
+      if (isOwnEntry(engram)) {
+        plans.push(planJson(layout.anchor, also.file, also.at, also.entry));
+        notes.push(`${also.file}: ${also.why}`);
+      }
+    } catch (e) {
+      if (!(e instanceof InstallRefusal)) throw e;
+      notes.push(
+        `${also.file} is left as it is (${e.message}); VS Code reads the entry from .mcp.json`,
+      );
     }
   }
   let skillDir: string | undefined;
@@ -1362,7 +1410,7 @@ export function installEngram(req: InstallRequest, host: InstallHost): InstallRe
     );
   }
   if (layout.approve !== undefined) {
-    const a = planApproval(layout.anchor, layout.approve);
+    const a = planApproval(layout.anchor, layout.approve, notes);
     if (typeof a === "string") notes.push(a);
     else {
       plans.push(a);

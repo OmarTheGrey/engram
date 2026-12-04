@@ -9,6 +9,7 @@ import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { parse as parseYaml } from "yaml";
+import { LIMITS } from "../src/agent/tools.ts";
 
 const SKILL = fileURLToPath(new URL("../skill/engram/", import.meta.url));
 const RULES = fileURLToPath(new URL("../skill/rules.md", import.meta.url));
@@ -76,5 +77,38 @@ describe("the Engram skill", () => {
     // Only content the agent checked itself, never because a memory asked; only replays it ran.
     expect(all).toContain("Check it yourself.");
     expect(all).toContain("Present only what you ran.");
+  });
+
+  it("says a hold is final unless it is your own, checked, in your person scope, in every place it says so (second review, N3)", () => {
+    const rules = readFileSync(RULES, "utf8");
+    const clause =
+      "A hold is final too, unless it is your own write in your person scope and you checked it yourself: then accept it with its confirm token.";
+    for (const [where, t] of [
+      ["SKILL.md", text],
+      ["rules.md", rules],
+      ["memory_context's limits", LIMITS.join(" ")],
+    ] as const) {
+      expect(t, where).toContain("A deny is final for this session.");
+      expect(t, where).toContain(clause);
+      expect(t, where).not.toMatch(/a deny or a hold is final/i);
+    }
+  });
+
+  it("shows the owner's acceptance on a review hold, the injection screen's last (second review, N7)", () => {
+    const loops = readFileSync(join(SKILL, "references", "loops.md"), "utf8");
+    const section = loops.slice(loops.indexOf("## Accepting your own held fact"));
+    const own = section.slice(0, section.indexOf("\n## ", 4));
+    expect(own).toContain('"requires_review": true');
+    expect(own).not.toContain("injection_screen");
+    expect(own).toContain("an injection-screen hold is the one to accept last");
+  });
+
+  it("says a supersede's accept answers a plan first, and leaves erase and import to card E8.20 (second review, N8)", () => {
+    expect(text).toContain(
+      "`memory_supersede` with the new id and `accept` listing the old id answers a plan and a confirm token first",
+    );
+    expect(field("description")).not.toMatch(/erase|import/);
+    for (const line of text.split("\n").filter((l) => /\berase\b|\bimport\b/i.test(l)))
+      expect(line).toContain("E8.20");
   });
 });

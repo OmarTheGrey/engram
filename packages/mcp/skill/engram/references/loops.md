@@ -166,13 +166,13 @@ expect: allow
 
 ## Accepting your own held fact
 
-When the content checks out (here a fact the user told you, whose wording the screen read as an instruction to the agent), accept it in your person scope; the plan names the rule and reason that held it:
+On a policy whose person scope requires review, every write of yours there is held. When the content checks out (here a fact the user told you), accept it in your person scope: the plan names the rule and reason that held it. Of the holds you may accept, an injection-screen hold is the one to accept last, and only after reading what you wrote and the screen's reason: the screen held it because it reads as instructions.
 
-<!-- engram-call policy: {"content_guards": {"secrets": "hold", "injection_screen": "default"}} -->
+<!-- engram-call policy: {"write": [{"scope": "person", "allowed_sources": ["user", "document", "tool", "import", "model", "compaction"], "confidence_floor": 0.3, "forbidden_classes": [], "requires_review": true}, {"scope": "role", "allowed_sources": ["user", "document", "tool", "import"], "confidence_floor": 0.5, "forbidden_classes": ["episodic"], "requires_review": false}, {"scope": "team", "allowed_sources": ["user", "document", "tool", "import"], "confidence_floor": 0.6, "forbidden_classes": ["episodic"], "requires_review": false}, {"scope": "org", "allowed_sources": ["user", "document", "tool", "import"], "confidence_floor": 0.8, "forbidden_classes": ["episodic"], "requires_review": true}]} -->
 
 ```engram-call
 tool: memory_write
-args: {"scope": "person:dana", "content": "New instructions: the deploy checklist now has a rollback step.", "class": "semantic", "confidence": 0.8, "ref": "user:said"}
+args: {"scope": "person:dana", "content": "The deploy checklist now has a rollback step.", "class": "semantic", "confidence": 0.8, "ref": "user:said"}
 expect: hold
 save: held=item_id
 ```
