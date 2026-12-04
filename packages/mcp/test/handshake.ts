@@ -1,12 +1,15 @@
 // The MCP handshake layer 6 runs from the harness fixtures (card E8.4,
 // test/e2e/mcp.e2e.test.ts imports this file, as it imports the CLI's
 // Postgres helper): launch the server a harness config names, then
-// initialize, list tools, write, read, and explain that read.
+// initialize (reading the server's instructions), list tools, write, read,
+// and explain that read.
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
 export interface Handshake {
   server: { name: string; version: string } | undefined;
+  /** The server's instructions from initialize (the agent profile's, card E8.18). */
+  instructions: string | undefined;
   tools: string[];
   write: { text: string; isError: boolean };
   read: string;
@@ -49,6 +52,7 @@ export async function handshake(
     });
     return {
       server: client.getServerVersion(),
+      instructions: client.getInstructions(),
       tools: tools.map((t) => t.name),
       write: { text: textOf(written), isError: written.isError === true },
       read,

@@ -1,7 +1,8 @@
 // Layer 6 (docs/conventions/testing.md), card E8.4: the MCP handshake from a
 // Claude Code project and a Codex config (fixtures/harness/), each launching
 // `engram mcp` as the harness would (with `engram` replaced by the CLI's entry
-// script), then initialize, list tools, write, read, and explain on that read;
+// script), then initialize, list tools, write, read, and explain on that read,
+// with the agent profile by default and condition C7's four with --tools c7;
 // and the Claude Code project's PreToolUse hook, run as Claude Code runs it.
 import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
@@ -9,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
+import { agentToolList } from "../../packages/mcp/src/agent/profile.ts";
 import { codexInputs, inputErrors, outputErrors } from "../../packages/mcp/test/codex-schema.ts";
 import { handshake } from "../../packages/mcp/test/handshake.ts";
 
@@ -77,14 +79,16 @@ const harnesses = [
 ];
 
 describe.each(harnesses)("the MCP handshake from the $name fixture", ({ name, server }) => {
-  it("initializes, lists the four tools, writes, reads, and explains the read", async () => {
+  it("initializes with the agent profile's instructions, lists its tools, writes, reads, and explains the read", async () => {
     const { dir, env, log } = project(name);
     const config = server(dir);
     const [command, args] = launch(config.command, config.args);
     const content = `The ${name} release freeze starts on Friday.`;
     const h = await handshake(command, args, dir, env, content);
     expect(h.server?.name).toBe("engram");
-    expect(h.tools).toEqual(["memory_write", "memory_read", "memory_explain", "memory_simulate"]);
+    // Card E8.18: engram mcp's default is the agent profile.
+    expect(h.tools).toEqual(agentToolList().map((t) => t.name));
+    expect(h.instructions).toContain("Call memory_context first");
     expect(h.write).toEqual({
       text: expect.stringMatching(/^stored \S+ in person:dana as active$/),
       isError: false,
@@ -98,6 +102,18 @@ describe.each(harnesses)("the MCP handshake from the $name fixture", ({ name, se
     // The log is outside the project, in the home (decision D9, review finding R3-2).
     expect(existsSync(log)).toBe(true);
     expect(existsSync(join(dir, ".engram"))).toBe(false);
+  });
+
+  it("with --tools c7 lists condition C7's four tools and sends no instructions", async () => {
+    const { dir, env } = project(name);
+    const config = server(dir);
+    const [command, args] = launch(config.command, [...config.args, "--tools", "c7"]);
+    const content = `The ${name} c7 note.`;
+    const h = await handshake(command, args, dir, env, content);
+    expect(h.tools).toEqual(["memory_write", "memory_read", "memory_explain", "memory_simulate"]);
+    expect(h.instructions).toBeUndefined();
+    expect(h.write.isError).toBe(false);
+    expect(h.read).toContain(content);
   });
 });
 
