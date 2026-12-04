@@ -16,10 +16,10 @@
  .codex/hooks.json, hooks.PreToolUse:
    { "matcher": "*", "hooks": [ { "type": "command", "command": "/usr/bin/node
    /src/engram/packages/cli/src/main.ts hook codex --db :memory: --as
-   person:dana --root /src/lantern/memory", "onFailure": "block" } ] }
+   person:dana --root /src/lantern/memory", "onFailure": "block", "timeout":
+   60 } ] }
 
- ✓ Bash cat /src/lantern/memory/user_role.md   exit 0, blocked:
- ▾ 7 more lines: pgdn
+ ▾ 8 more lines: pgdn
 $ engram hook codex --db :memory: --as person:dana --root /src/lantern/memory
  ctrl+g help  tab next  ctrl+s try it  alt+c copy  alt+p commands  esc back
 --- styles

@@ -7,7 +7,8 @@
           {
             "type": "command",
             "command": "engram hook codex --root memory --as person:dana",
-            "onFailure": "block"
+            "onFailure": "block",
+            "timeout": 60
           }
         ]
       }

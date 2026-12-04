@@ -13,7 +13,7 @@
  .claude/settings.json, hooks.PreToolUse:
    { "matcher": "*", "hooks": [ { "type": "command", "command": "/usr/bin/node", "args": [
    "/src/engram/packages/cli/src/main.ts", "hook", "claude-code", "--db", ":memory:", "--as", "person:dana", "--root",
-   "/src/lantern/memory" ], "onFailure": "block" } ] }
+   "/src/lantern/memory" ], "onFailure": "block", "timeout": 60 } ] }
 
  + Read /src/lantern/memory/user_role.md   exit 0, blocked: permissionDecision deny
  + Read /src/lantern/README.md   exit 0, allowed: the hook printed nothing

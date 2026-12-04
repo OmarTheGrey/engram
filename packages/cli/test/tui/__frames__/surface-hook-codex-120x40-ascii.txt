@@ -12,7 +12,7 @@
  again after each change to it; engram hook install codex merges this entry for you.
  .codex/hooks.json, hooks.PreToolUse:
    { "matcher": "*", "hooks": [ { "type": "command", "command": "/usr/bin/node /src/engram/packages/cli/src/main.ts
-   hook codex --db :memory: --as person:dana --root /src/lantern/memory", "onFailure": "block" } ] }
+   hook codex --db :memory: --as person:dana --root /src/lantern/memory", "onFailure": "block", "timeout": 60 } ] }
 
  + Bash cat /src/lantern/memory/user_role.md   exit 0, blocked: permissionDecision deny
  + Bash cat /src/lantern/README.md   exit 0, allowed: the hook printed nothing

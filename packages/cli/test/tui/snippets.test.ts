@@ -19,6 +19,7 @@ import { CLI_TOOLS } from "../../src/tools/index.ts";
 import {
   codexToml,
   findOnPath,
+  HOOK_TIMEOUT_SECONDS,
   type Host,
   hookSamples,
   hookSettings,
@@ -152,6 +153,8 @@ describe("the snippets' shape (8.14, 8.15)", () => {
     // v2.1.295 and later, documented on code.claude.com/docs/en/hooks).
     const fixture = JSON.parse(readFileSync(join(FIXTURE, ".claude/settings.json"), "utf8"));
     fixture.hooks.PreToolUse[0].hooks[0].onFailure = "block";
+    // And a timeout, in seconds, under the key the docs name (card HOOK2).
+    fixture.hooks.PreToolUse[0].hooks[0].timeout = HOOK_TIMEOUT_SECONDS;
     expect(text).toBe(`${JSON.stringify(fixture, null, 2)}\n`);
   });
 

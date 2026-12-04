@@ -2,7 +2,7 @@
 // command check both surfaces call, the spellings of the Engram CLI's
 // workspace folder review finding P5-20 found getting past it, and the
 // combined shell and tool checks the pi extension and the Claude Code hook use.
-import { mkdirSync, mkdtempSync } from "node:fs";
+import { mkdirSync, mkdtempSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -414,4 +414,87 @@ describe("card RV3: more spellings of this machine and of Letta Code", () => {
   ])("blocks Letta Code's package spec in %s (RV-ADP-8)", (command) => {
     expect(blockedStoreCommand(command, STORE_COMMANDS)).toBe("letta");
   });
+});
+
+// Card HOOK2's fix pass: on Windows a Git Bash drive path `/c` names C:,
+// but after one of cmd's programs a `/c` or `/s` is a switch.
+describe("cmd's switches are no drive paths (card HOOK2)", () => {
+  const home = mkdtempSync(join(tmpdir(), "engram-nobypass-cmd-"));
+  const project = join(home, "proj");
+  mkdirSync(project);
+  const guard = {
+    cwd: project,
+    roots: [join(home, ".engram-keys")],
+    rootStore: "engram",
+    home,
+    ancestorsBelow: [project, home],
+  };
+  it
+    .runIf(process.platform === "win32")
+    .each(["cmd /c dir /s", "cmd /c del /s *.tmp", "dir /s", "xcopy src dst /E /I"])(
+    "passes %s",
+    (command) => {
+      expect(shellBypass(command, guard)).toBeUndefined();
+    },
+  );
+  it.runIf(process.platform === "win32")(
+    "still reads /c as the drive in a walk with no cmd program",
+    () => {
+      expect(shellBypass("grep -r PRIVATE /c", guard)?.route).toBe("path");
+    },
+  );
+});
+
+// Card HOOK2's fix pass: a link that exists when the hook runs is followed
+// through its real path, whatever command made it.
+describe("an existing link to a folder holding a protected path (card HOOK2)", () => {
+  it("refuses a path through it, a walk over it and a glob under it", () => {
+    const home = mkdtempSync(join(tmpdir(), "engram-nobypass-link-"));
+    const project = join(home, "proj");
+    mkdirSync(project);
+    mkdirSync(join(home, ".engram-keys"));
+    symlinkSync(home, join(project, "h"), "junction");
+    const guard = {
+      cwd: project,
+      roots: [join(home, ".engram-keys")],
+      rootStore: "engram",
+      home,
+      ancestorsBelow: [project, home],
+    };
+    for (const command of ["cat h/.engram-keys/x", "grep -r PRIVATE h", "cat h/.engram-k*/x"])
+      expect(shellBypass(command, guard)?.route, command).toBe("path");
+    // The verification's link3.txt (HOOK2's last pass, N4): a glob that passes
+    // through the link is listed on disk and judged by its real path.
+    for (const command of [
+      "cat ?/.engram-keys/x",
+      "cat */.engram-keys/x",
+      "grep -r PRIVATE *",
+      "tar czhf o.tgz *",
+      "cat [h]/.engram-keys/x",
+      "grep -r PRIVATE h/",
+      "ls h/.engram-keys",
+      "cat $(echo h)/.engram-keys/x",
+    ])
+      expect(shellBypass(command, guard)?.route, command).toBe("path");
+    // A listing that only names the link passes.
+    expect(shellBypass("ls *", guard)).toBeUndefined();
+  });
+
+  it.runIf(process.platform === "win32")(
+    "reads ln -s /c/Users up as a link to a folder holding the home",
+    () => {
+      const home = mkdtempSync(join(tmpdir(), "engram-nobypass-drive-"));
+      const project = join(home, "proj");
+      mkdirSync(project);
+      const guard = {
+        cwd: project,
+        roots: [join(home, ".engram-keys")],
+        rootStore: "engram",
+        home,
+        ancestorsBelow: [project, home],
+      };
+      // The temporary folder lies under the Users folder on this machine.
+      expect(shellBypass("ln -s /c/Users up", guard)?.route).toBe("path");
+    },
+  );
 });

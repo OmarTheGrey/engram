@@ -20,7 +20,14 @@ const PROTECT = [
   join(cwd, ".codex", "config.toml"),
   join(cwd, ".codex", "hooks.json"),
 ];
-const SCOPE = { roots: [root], protect: PROTECT, cwd, below: [cwd] };
+// Both readings, as on Windows, so the PowerShell cases run on every platform (card HOOK2).
+const SCOPE = {
+  roots: [root],
+  protect: PROTECT,
+  cwd,
+  below: [cwd],
+  readings: ["posix", "powershell"] as const,
+};
 
 /** A call as Codex sends it: every field its input schema requires. */
 const call = (tool_name: string, tool_input: Record<string, unknown>) => ({
