@@ -375,6 +375,8 @@ describe("costs kept on purpose, erring towards blocking", () => {
     ["git commit -m 'docs: mention ~/.engram-keys'", "posix"],
     // An explicit dot glob names the project's `.claude` folder (R3-13).
     ["ls -d .*", "posix"],
+    // A link to the folder above a project that sits directly in the home folder (HOOK2-5).
+    ["ln -s .. up", "posix"],
     // A walk over the home folder or above, or from a folder above the project.
     ["grep -rn TODO ..", "posix"],
     ["tar czf home.tgz ~", "posix"],

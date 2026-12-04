@@ -26,13 +26,16 @@
 // Card E8.20 adds the places Engram's own files lie (secret-places.ts, the
 // list the MCP tools refuse too): `secrets/`, `exports/`, `audit/` and
 // keys.json in the workspace's .engram folder, <home>/.engram-keys, and both
-// harnesses' config files. Its limit (finding E8.20-5): core's checks read
-// the paths a command names, not those a shell computes ($HOME or
-// USERPROFILE expanded, a glob, a command substitution, a recursive read or
-// an archive of an ancestor such as `grep -r ~`, `find ~ -exec`), so a hook
-// cannot see every path a shell will touch. Nothing protects the keys from
-// the agent's own shell until card HOOK2 lands: that shell runs as the same
-// OS user, so the keys' owner-only files stop other OS users, not the agent.
+// harnesses' config files. Its limit (finding E8.20-5), narrowed by card
+// HOOK2 (ADR 0014's amendment of 2026-12-04): core's shell check reads the
+// variables it knows ($HOME, USERPROFILE, $PWD after a cd), globs, a
+// recursive read or an archive of an ancestor (`grep -r ~`, `find ~ -exec`),
+// a link made to one, and computed or decoded text that becomes a command or
+// a path. A script or program run by name, a path a program builds at run
+// time and a link made by an earlier command stay out of reach: the check
+// guards against accidental reach and a naive bypass, not an adversarial
+// agent, whose shell runs as the same OS user, so the keys' owner-only files
+// stop other OS users, not the agent.
 //
 // `engram hook codex` (card E8.17) is the same hook for Codex, with Codex's
 // reading of the input (packages/mcp/src/hook.ts) and Codex's paths: Codex
