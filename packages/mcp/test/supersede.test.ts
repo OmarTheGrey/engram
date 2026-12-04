@@ -186,7 +186,8 @@ describe("engram mcp --supersede", () => {
     dirs.push(root);
     const transport = new StdioClientTransport({
       command: process.execPath,
-      args: [MAIN, "mcp", "--as", "person:dana", "--db", ":memory:", ...more],
+      // Card E8.18: the c7 profile, the one --supersede adds to.
+      args: [MAIN, "mcp", "--as", "person:dana", "--db", ":memory:", "--tools", "c7", ...more],
       cwd: root,
       env: { ...(process.env as Record<string, string>), HOME: root, USERPROFILE: root },
       stderr: "pipe",
