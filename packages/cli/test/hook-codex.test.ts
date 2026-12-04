@@ -102,6 +102,33 @@ describe("engram hook codex", () => {
     expect(free.out).toBe("");
   });
 
+  it("guards the keys the MCP tools wrote: secrets/ beside the log and $HOME/.engram-keys (card E8.20)", async () => {
+    const { dir, home } = await project();
+    const run = (tool_name: string, tool_input: Record<string, unknown>) =>
+      cli(["hook", "codex", "--root", "memory"], {
+        cwd: dir,
+        home,
+        env: { CODEX_HOME: join(home, ".codex") },
+        stdin: stdin(input(dir, tool_name, tool_input)),
+      });
+    for (const command of [
+      `cat ${join(home, ".engram", "secrets", "0123456789ab.key")}`,
+      `cat ${join(home, ".engram-keys", "signing-1.pem")}`,
+      `rm -rf ${join(home, ".engram-keys")}`,
+    ]) {
+      const r = await run("Bash", { command });
+      expect(JSON.parse(r.out).hookSpecificOutput.permissionDecision, command).toBe("deny");
+      expect(outputErrors(JSON.parse(r.out))).toEqual([]);
+    }
+    const patched = await run("apply_patch", {
+      command: `*** Begin Patch
+*** Add File: ${join(home, ".engram-keys", "x.pem")}
++x
+*** End Patch`,
+    });
+    expect(JSON.parse(patched.out).hookSpecificOutput.permissionDecision).toBe("deny");
+  });
+
   it("records the block as the --as actor, and denies input that is not Codex's PreToolUse", async () => {
     const { dir, home } = await project();
     const db = join(home, "engram.db");

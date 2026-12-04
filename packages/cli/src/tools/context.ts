@@ -32,7 +32,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "nod
 import type { Actor } from "@engram/core";
 import type { EngramClient } from "@engram/sdk";
 import { type Io, run } from "../run.ts";
-import { dbTarget } from "../setup.ts";
+import { dbTarget, UsageError } from "../setup.ts";
 
 /** The workspace flags `engram mcp` was launched with, which a local tool falls back on. */
 export interface LaunchFlags {
@@ -53,6 +53,14 @@ export interface ToolContext {
   launch: LaunchFlags;
   /** The session's client: in process over the launch workspace, or to the named server. */
   client: EngramClient;
+  /**
+   * The client of the authority actor's calls (card E8.18): under delegation
+   * it marks each request as delegated, and over --server it carries the
+   * authority credential; the content client otherwise.
+   */
+  authorityClient: EngramClient;
+  /** Runs `fn` so the events it appends are attested as a delegated act (ADR 0060); `fn` itself otherwise. */
+  asAuthority<T>(fn: () => Promise<T>): Promise<T>;
   /** The content actor: the launch principal with source model (every write of content). */
   content: Actor;
   /**
@@ -66,11 +74,16 @@ export interface ToolContext {
   allowPaths: readonly string[];
 }
 
+/** Why an answer is an error, as the agent profile's `next:` table keys it (ADR 0060 decision 8). */
+export type AnswerOutcome = "deny" | "invalid" | "failure";
+
 /** A tool's answer: `ok` false is an MCP error result; neither part ever holds a secret. */
 export interface ToolAnswer {
   ok: boolean;
   text: string;
   structured: Record<string, unknown>;
+  /** For an error: deny (the plane's or the launch's), invalid (the arguments) or failure; invalid when absent. */
+  outcome?: AnswerOutcome;
 }
 
 /** The plan an irreversible act binds its confirm token to (card E8.18's tokens). */
@@ -117,6 +130,14 @@ export interface ToolAnnotations {
 
 export interface CliTool {
   name: string;
+  /**
+   * The toolset `engram mcp --toolsets` names it by (ADR 0060 decision 13):
+   * data, keys and machine are this card's; the audit tools join the built-in
+   * audit toolset.
+   */
+  toolset: string;
+  /** A minimal valid call, shown with an invalid-arguments refusal. */
+  example: Record<string, unknown>;
   /** The CLI command it runs, as the registry names it, or "none" with the reason. */
   command: string;
   description: string;
@@ -133,17 +154,24 @@ export interface CliTool {
 }
 
 /** An answer naming what went wrong and what to change. */
-export const refused = (text: string, structured: Record<string, unknown> = {}): ToolAnswer => ({
+export const refused = (
+  text: string,
+  structured: Record<string, unknown> = {},
+  outcome: AnswerOutcome = "invalid",
+): ToolAnswer => ({
   ok: false,
   text,
   structured: { refused: text, ...structured },
+  outcome,
 });
 
-/** A refusal thrown inside a tool: run turns it into `refused`. */
+/** A refusal thrown inside a tool: run turns it into `refused`, with its outcome. */
 export class ToolRefusal extends Error {
-  constructor(message: string) {
+  readonly outcome: AnswerOutcome;
+  constructor(message: string, outcome: AnswerOutcome = "invalid") {
     super(message);
     this.name = "ToolRefusal";
+    this.outcome = outcome;
   }
 }
 
@@ -198,8 +226,14 @@ export async function runTool(tool: CliTool, args: unknown, ctx: ToolContext): P
   try {
     return await tool.run(checkArgs(tool.inputSchema, args ?? {}), ctx);
   } catch (e) {
-    if (e instanceof ToolRefusal) return refused(e.message);
-    return refused(`${tool.name} failed: ${e instanceof Error ? e.message : String(e)}`);
+    if (e instanceof ToolRefusal) return refused(e.message, {}, e.outcome);
+    // A usage error a command function raised names the argument to change.
+    if (e instanceof UsageError) return refused(`${tool.name}: ${e.message}`);
+    return refused(
+      `${tool.name} failed: ${e instanceof Error ? e.message : String(e)}`,
+      {},
+      "failure",
+    );
   }
 }
 
@@ -210,7 +244,9 @@ export async function planTool(tool: CliTool, args: unknown, ctx: ToolContext): 
 }
 
 /** The folder a new operator key goes in by default: outside the log's folder and any repository. */
-export const KEY_FOLDER = ".engram-keys";
+export { KEY_FOLDER, SECRETS_FOLDER } from "../secret-places.ts";
+
+import { KEY_FOLDER } from "../secret-places.ts";
 
 /** The workspace's `.engram` folder: the SQLite log's folder, else <home>/.engram. */
 export function workspaceFolder(ctx: Pick<ToolContext, "io" | "launch">): string {
@@ -328,6 +364,7 @@ export function authorityOf(ctx: ToolContext, act: string): Actor {
   if (ctx.authority === undefined)
     throw new ToolRefusal(
       `${act} is an operator's act, and this server runs with --authority model, which acts as a model only; a server launched with --authority delegated (the default) may do it`,
+      "deny",
     );
   return ctx.authority;
 }
@@ -420,11 +457,12 @@ export function answerOf(
 ): ToolAnswer {
   const message = r.err.replace(/^engram [^:]*: /gm, "").trim();
   if (r.code === 2) return refused(`${name}: ${message || "a usage error"}`, { exit: r.code });
+  const failure = (text: string) => refused(text, { exit: r.code }, "failure");
   const json = jsonOf(r.out);
   const verdict = verdicts[r.code];
   if (json === undefined || verdict === undefined) {
     if (r.code === 0) return { ok: true, text: r.out.trim(), structured: { exit: 0 } };
-    return refused(`${name}: ${message || r.out.trim() || `exit ${r.code}`}`, { exit: r.code });
+    return failure(`${name}: ${message || r.out.trim() || `exit ${r.code}`}`);
   }
   return {
     ok: true,

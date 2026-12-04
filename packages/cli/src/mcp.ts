@@ -162,9 +162,14 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
   const profile = (values.tools ?? "agent") as "agent" | "c7";
   if (profile !== "agent" && profile !== "c7")
     throw new UsageError(`--tools ${profile} is not a profile: agent or c7`);
-  if (profile === "c7" && (values.authority !== undefined || values.toolsets !== undefined))
+  if (
+    profile === "c7" &&
+    (values.authority !== undefined ||
+      values.toolsets !== undefined ||
+      values["allow-path"] !== undefined)
+  )
     throw new UsageError(
-      "--authority and --toolsets apply to the agent profile; --tools c7 is condition C7's four tools, always as one model-sourced actor",
+      "--authority, --toolsets and --allow-path apply to the agent profile; --tools c7 is condition C7's four tools, always as one model-sourced actor",
     );
   if (
     values.authority !== undefined &&
@@ -185,8 +190,22 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
           .split(",")
           .map((t) => t.trim())
           .filter((t) => t !== "");
-  // The toolsets of the built-in tools and of the tools the CLI supplies (mcp-tools.ts).
-  const extraTools = mcpExtraTools();
+  // The toolsets of the built-in tools and of the tools the CLI supplies
+  // (mcp-tools.ts), card E8.20's bound to this launch: its Io, its workspace
+  // flags and its --allow-path folders.
+  const extraTools = mcpExtraTools({
+    io,
+    flags: {
+      db: values.db,
+      policy: values.policy,
+      store: values.store,
+      root: values.root,
+      owner: values.owner,
+      importValidFrom: values["import-valid-from"],
+      server: serverOf(io, values),
+    },
+    allowPaths: values["allow-path"] ?? [],
+  });
   const known = toolsetsOf(extraTools);
   const unknownSet = (toolsets ?? []).filter((t) => !known.includes(t));
   if (unknownSet.length > 0)

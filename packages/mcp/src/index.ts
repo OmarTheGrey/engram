@@ -3,6 +3,18 @@
 // the Claude Code and Codex PreToolUse hooks that block store bypasses (ADR 0022).
 
 export type { AgentTool, Annotations, ToolContext, ToolResult } from "./agent/kit.ts";
+// The kit card E8.20's extra tools are built with (ADR 0060 decision 12).
+export {
+  answered,
+  CONFIRM_TTL_MS,
+  ConfirmTokens,
+  canonical,
+  DELEGATION_HEADER,
+  errorResult,
+  nextLine,
+  type Outcome,
+  withheld,
+} from "./agent/kit.ts";
 export {
   type AgentProfileOptions,
   type Authority,

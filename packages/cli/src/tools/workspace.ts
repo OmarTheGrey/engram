@@ -94,9 +94,11 @@ function signerAt(path: string) {
 
 export const IMPORT: CliTool = {
   name: "memory_import",
+  toolset: "data",
+  example: { claude: "memory.txt" },
   command: "import",
   description:
-    "Import memories from a file: a bundle engram export or memory_export_subject wrote (plain or age encrypted), or, with claude, a memory list Claude showed, pasted as text. Each row is a candidate write by import:<you>, never more trusted than import, judged by the gate; a candidate is read only after it is accepted (memory_approvals). Returns the id map and each row's decision.",
+    "Import memories from a file: a bundle (as memory_export_subject writes, plain or age encrypted) or, with claude, a pasted Claude memory list. Each row is a candidate written by import:<you>, never above import trust; the gate decides each. Answers the id map.",
   inputSchema: schema({
     file: str("a bundle file"),
     claude: str(
@@ -146,6 +148,7 @@ export const IMPORT: CliTool = {
     );
     return {
       ok: report.denied === 0,
+      ...(report.denied === 0 ? {} : { outcome: "deny" as const }),
       text: `${this.name}: ${report.rows} rows as ${report.actor}, ${report.allowed} allowed, ${report.denied} denied${report.lineage_dropped > 0 ? `, ${report.lineage_dropped} lineage pointers dropped` : ""}`,
       structured: { ...report },
     };
@@ -154,9 +157,11 @@ export const IMPORT: CliTool = {
 
 export const EXPORT_SUBJECT: CliTool = {
   name: "memory_export_subject",
+  toolset: "data",
+  example: {},
   command: "export --subject",
   description:
-    "Your subject access export (GDPR Articles 15 and 20 evidence): your own memory bundle written to a file (optionally age encrypted), and the report of what was derived from it in other scopes, named where you may ask for it, counted otherwise. Returns the path, the bundle's sha256 and counts, and the report.",
+    "Your subject access export (GDPR Articles 15 and 20): your own memory bundle written to a new file (optionally age encrypted), and the report of what was derived from it elsewhere. Answers the path, the sha256, the counts and the report.",
   inputSchema: schema({
     out: str(
       "the bundle file, which must not exist (default exports/subject-<time>.jsonl in the workspace's .engram folder)",
@@ -228,9 +233,11 @@ function erasure(args: Record<string, unknown>, ctx: ToolContext) {
 
 export const ERASE: CliTool = {
   name: "memory_erase",
+  toolset: "data",
+  example: { person: "person:dana" },
   command: "erase",
   description:
-    "Offboard a person: hand each of their role scopes to a successor and erase their person scope, every item, version and status, with a signed content-free receipt when receipt and key are given. Run as a person's act (delegated authority); the plane decides, and a deny erases nothing. Irreversible: the first call returns the plan and a confirm token, the second carries the token.",
+    "Offboard a person: hand each role scope to a successor and erase their person scope, every version, with a signed content-free receipt when receipt and key are given. A person's act; the plane decides. Irreversible: a plan and a confirm token first.",
   inputSchema: schema(
     {
       person: str("the person scope to erase, person:<id>"),
@@ -310,16 +317,20 @@ export const ERASE: CliTool = {
                 ]),
             ...(e.key === undefined ? [] : [{ what: "the operator's key", path: e.key }]),
           ]);
+    // A person's act: under delegation the authority actor through its own
+    // client, its events attested as delegated (ADR 0060); under --authority
+    // model the content actor, which the plane denies.
+    const body = {
+      actor: e.actor,
+      person: e.person,
+      handover: e.handover,
+      receipt: target !== undefined,
+      reclaim: e.reclaim,
+    };
     const answer = result(
-      await ctx.client.POST("/api/v1/erase", {
-        body: {
-          actor: e.actor,
-          person: e.person,
-          handover: e.handover,
-          receipt: target !== undefined,
-          reclaim: e.reclaim,
-        },
-      }),
+      ctx.authority === undefined
+        ? await ctx.client.POST("/api/v1/erase", { body })
+        : await ctx.asAuthority(() => ctx.authorityClient.POST("/api/v1/erase", { body })),
     ) as unknown as {
       report: { decision: "allow" | "deny"; reason: string; erased?: { items: string[] } };
       statement: ReceiptStatement | null;
@@ -332,6 +343,7 @@ export const ERASE: CliTool = {
         ok: false,
         text: `${this.name}: denied: ${report.reason}; nothing was erased`,
         structured: { decision: "deny", report },
+        outcome: "deny",
       };
     if (statement !== null && target !== undefined && signer !== undefined)
       placeReceipt(target, envelopeText(signErasureReceipt(statement, signer)));
@@ -353,9 +365,11 @@ export const ERASE: CliTool = {
 
 export const AUDIT_EXPORT: CliTool = {
   name: "engram_audit_export",
+  toolset: "audit",
+  example: { from: "2026-01-01T00:00:00.000Z", to: "2027-01-01T00:00:00.000Z", key: "signing.pem" },
   command: "audit export",
   description:
-    "A signed, content-free audit report of a window of the log: counts by decision, operation and rule, the chain head and checkpoint, the policy's sha256. viewer self (default) counts only the events you may see, through the server; whole_log counts every event, an operator's report read from the log file on this machine. Signed with the operator's Ed25519 key and written to a new file; engram_audit_verify checks it. Refused when the log does not verify.",
+    "A signed, content-free audit report of a window of the log (counts by decision, operation and rule, the chain head): of the events you may see, or with viewer whole_log every event. Written to a new file; engram_audit_verify checks it.",
   inputSchema: schema(
     {
       from: str("the window's start, ISO 8601 UTC: events at or after it count"),

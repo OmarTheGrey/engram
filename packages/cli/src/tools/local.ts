@@ -19,6 +19,7 @@ import {
   pathArg,
   pathsArg,
   runCli,
+  SECRETS_FOLDER,
   type ToolAnnotations,
   type ToolContext,
   type ToolPlan,
@@ -89,9 +90,11 @@ const CHECKPOINT_ARG = strs(
 
 export const DOCTOR: CliTool = {
   name: "engram_doctor",
+  toolset: "machine",
+  example: {},
   command: "doctor",
   description:
-    "Check this machine's Engram: the log, the policy, the store and adapters, provider keys (by name only), the benchmark pins and Node. Read only, creates nothing. Returns each check as ok, warn, fail or skip; verdict says whether every check passed.",
+    "Check this machine's Engram: the log, the policy, the store and adapters, provider keys (by name only), the pins and Node. Read only; creates nothing. Returns each check as ok, warn, fail or skip.",
   inputSchema: schema({}),
   annotations: notes("Check the installation", { readOnly: true, idempotent: true }),
   authority: false,
@@ -113,9 +116,11 @@ export const DOCTOR: CliTool = {
 
 export const DISCOVER: CliTool = {
   name: "engram_discover",
+  toolset: "machine",
+  example: {},
   command: "discover",
   description:
-    "Count the harness memory files (CLAUDE.md, AGENTS.md, rules, Claude and Codex memory) outside every store root, in the home and the project. Never opens a memory file; paths, sizes and times only. Use it to find memories that bypass the plane.",
+    "Find harness memory files (CLAUDE.md, AGENTS.md, rules, Claude and Codex memory) outside every store root, in the home and the project: paths, sizes and times only, never content. Use it to find memories that bypass the plane.",
   inputSchema: schema({
     project: strs("more project folders to walk, besides this one"),
     root: strs("more store roots, besides this server's own"),
@@ -151,9 +156,11 @@ function keyActor(ctx: ToolContext, kind: unknown) {
 
 export const KEY_CREATE: CliTool = {
   name: "engram_key_create",
+  toolset: "keys",
+  example: { source: "model" },
   command: "key create",
   description:
-    "Create an API key that engram serve or engram mcp --http accepts, for this session's own principal (or its import actor), at its own level and memberships: never another actor's, never wider. The key is written to an owner-only file; the answer gives that path, the key's id and its masked form, never the key.",
+    "Create an API key engram serve accepts, for this session's own principal (or its import actor) at its own level and memberships, never wider. The key goes to an owner-only file; the answer gives its path, id and masked form, never the key.",
   inputSchema: schema(
     {
       source: {
@@ -209,7 +216,7 @@ export const KEY_CREATE: CliTool = {
     // The command printed the key once; it goes to the file and nowhere else.
     const made = r.code === 0 ? (JSON.parse(r.out) as { key: string; id: string }) : undefined;
     if (made === undefined) return answerOf(this.name, { ...r, out: "" });
-    const secret = given ?? join(workspaceFolder(ctx), "secrets", `${made.id}.key`);
+    const secret = given ?? join(workspaceFolder(ctx), SECRETS_FOLDER, `${made.id}.key`);
     try {
       writeSecret(secret, `${made.key}\n`);
     } catch (e) {
@@ -235,9 +242,11 @@ export const KEY_CREATE: CliTool = {
 
 export const KEY_LIST: CliTool = {
   name: "engram_key_list",
+  toolset: "keys",
+  example: {},
   command: "key list",
   description:
-    "List the API keys of a key file, masked, each with its actor, source, expiry and status (active, expired, revoked). Never a key or its hash.",
+    "List a key file's API keys, masked, each with its actor, source, expiry and status (active, expired, revoked). Never a key or its hash.",
   inputSchema: schema({ keys: KEYS_ARG }),
   annotations: notes("List API keys", { readOnly: true, idempotent: true }),
   authority: false,
@@ -262,9 +271,11 @@ function ownKey(ctx: ToolContext, keys: string, id: string) {
 
 export const KEY_REVOKE: CliTool = {
   name: "engram_key_revoke",
+  toolset: "keys",
+  example: { id: "egk_0123456789ab" },
   command: "key revoke",
   description:
-    "Revoke one of this principal's API keys, for good: the server never accepts it again. Irreversible: the first call returns the plan and a confirm token, the second carries the token.",
+    "Revoke one of this principal's API keys for good (an id or masked form from engram_key_list). Irreversible: the first call answers a plan and a confirm token, the second carries the token.",
   inputSchema: schema(
     { id: str("the key's id or masked form, from engram_key_list"), keys: KEYS_ARG },
     ["id"],
@@ -300,8 +311,11 @@ export const KEY_REVOKE: CliTool = {
 
 export const OPERATOR_KEY_CREATE: CliTool = {
   name: "engram_operator_key_create",
+  toolset: "keys",
+  example: {},
   command: "operator-key create",
-  description: `Create a new operator key file (ADR 0051), which wraps the log's data keys under erasure.mode shred: never overwriting one, never in the log's folder or a repository. Returns its id and path, never the key. Surfaces find it by ${OPERATOR_KEY_ENV}.`,
+  description:
+    "Create a new operator key file (ADR 0051), which wraps the log's data keys under erasure.mode shred; never over a file, never in the log's folder or a repository. Answers its id and path, never the key.",
   inputSchema: schema({
     out: str(`the new key file (default ${KEY_FOLDER}/operator-<time>.key in the home folder)`),
   }),
@@ -345,9 +359,11 @@ function rotation(args: Record<string, unknown>, ctx: ToolContext) {
 
 export const OPERATOR_KEY_ROTATE: CliTool = {
   name: "engram_operator_key_rotate",
+  toolset: "keys",
+  example: {},
   command: "operator-key rotate",
   description:
-    "Rewrap every data key and digest key of the log under a new operator key (or an existing one, to), in one transaction recorded as an event. After it the old key opens nothing in the log. Irreversible: the first call returns the plan and a confirm token, the second carries the token.",
+    "Rewrap every data key and digest key of the log under a new operator key (or an existing one, to), recorded as an event; the old key then opens nothing in the log. Irreversible: a plan and a confirm token first.",
   inputSchema: schema({
     operator_key: str(`the current key file (default ${OPERATOR_KEY_ENV})`),
     out: str(`a new key file (default ${KEY_FOLDER}/operator-<time>.key in the home folder)`),
@@ -379,19 +395,23 @@ export const OPERATOR_KEY_ROTATE: CliTool = {
   async run(args, ctx) {
     const authority = authorityOf(ctx, "rotating the operator key");
     const r = rotation(args, ctx);
-    const out = await runCli(
-      [
-        "operator-key",
-        "rotate",
-        "--operator-key",
-        r.current,
-        ...(r.to === undefined ? ["--out", r.out as string] : ["--to", r.to]),
-        ...flag("db", r.db),
-        "--as",
-        authority.id,
-        "--json",
-      ],
-      ctx,
+    // The rotation's event is attested as a delegated act (ADR 0060): the
+    // command's log handle attests what it appends inside asAuthority.
+    const out = await ctx.asAuthority(() =>
+      runCli(
+        [
+          "operator-key",
+          "rotate",
+          "--operator-key",
+          r.current,
+          ...(r.to === undefined ? ["--out", r.out as string] : ["--to", r.to]),
+          ...flag("db", r.db),
+          "--as",
+          authority.id,
+          "--json",
+        ],
+        ctx,
+      ),
     );
     return answerOf(this.name, out, { 0: "rotated" });
   },
@@ -401,9 +421,11 @@ const VERIFY_VERDICTS = { 0: "OK", 1: "FAILED", 3: "UNSIGNED" } as const;
 
 export const LOG_VERIFY: CliTool = {
   name: "engram_log_verify",
+  toolset: "audit",
+  example: {},
   command: "log verify",
   description:
-    "Verify the event log's hash chain, read only: OK (every check holds and a checkpoint kept outside the log, signed under the pinned key, covers the head), FAILED (the first broken link named) or UNSIGNED (no such checkpoint).",
+    "Verify the log's hash chain, read only: OK (a checkpoint kept outside the log, signed under the pinned key, covers the head), FAILED (the first broken link named) or UNSIGNED.",
   inputSchema: schema({
     db: DB_ARG,
     key: str("the operator's Ed25519 public key (PEM) to pin; without it at best UNSIGNED"),
@@ -429,9 +451,11 @@ export const LOG_VERIFY: CliTool = {
 
 export const LOG_CHECKPOINT: CliTool = {
   name: "engram_log_checkpoint",
+  toolset: "audit",
+  example: {},
   command: "log checkpoint",
   description:
-    "Record a checkpoint of the log's chain head, signed with the operator's Ed25519 private key when given, and optionally write it to a file to keep outside the log (what makes engram_log_verify answer OK). Refused unless the whole log verifies first.",
+    "Record a checkpoint of the log's chain head, signed when key is given, and write it to out to keep outside the log, which lets engram_log_verify answer OK. Refused unless the whole log verifies first.",
   inputSchema: schema({
     db: DB_ARG,
     key: str("the operator's Ed25519 private key (PEM); without it the checkpoint is unsigned"),
@@ -460,9 +484,11 @@ export const LOG_CHECKPOINT: CliTool = {
 
 export const AUDIT_VERIFY: CliTool = {
   name: "engram_audit_verify",
+  toolset: "audit",
+  example: { report: "audit.json" },
   command: "audit verify",
   description:
-    "Check a signed audit report against the log, recomputing its counts: OK, FAILED (the failed check named) or UNSIGNED (no key pinned). viewer self (default) checks a report engram_audit_export made for this session; whole_log one an operator made for the whole log.",
+    "Check a signed audit report against the log, recomputing its counts: OK, FAILED (the check named) or UNSIGNED (no key pinned). viewer self (default) for engram_audit_export's own report, whole_log for the whole log's.",
   inputSchema: schema(
     {
       report: str("the signed report file"),
@@ -506,9 +532,11 @@ export const AUDIT_VERIFY: CliTool = {
 
 export const AUDIT_ROPA: CliTool = {
   name: "engram_audit_ropa",
+  toolset: "audit",
+  example: {},
   command: "audit ropa",
   description:
-    "The record of processing per scope level (GDPR Article 30(1) as far as the policy states it): subjects, categories, recipients, time limits, erasure and measures, with each level's item counts from the log when counts is true. Counts and categories only, never content.",
+    "The record of processing per scope level (GDPR Article 30(1) as far as the policy states it): subjects, categories, recipients, time limits, erasure, measures; with counts, each level's items in the log. Never content.",
   inputSchema: schema({
     counts: bool("also count each level's items in the log, by class and status"),
     db: DB_ARG,
@@ -528,9 +556,11 @@ export const AUDIT_ROPA: CliTool = {
 
 export const VERIFY_RECEIPT: CliTool = {
   name: "engram_verify_receipt",
+  toolset: "audit",
+  example: { receipt: "receipt.json" },
   command: "verify-receipt",
   description:
-    "Check a signed erasure receipt against the log and this server's store, read only: valid (every check ran and agreed), invalid (the failed check named) or unchecked (none failed, but one could not run or found residue, named).",
+    "Check a signed erasure receipt against the log and this server's store, read only: valid (every check agreed), invalid (the failed check named) or unchecked (one could not run or found residue, named).",
   inputSchema: schema(
     {
       receipt: str("the signed receipt file memory_erase wrote"),
@@ -563,9 +593,11 @@ export const VERIFY_RECEIPT: CliTool = {
 
 export const HOOK_INSTALL: CliTool = {
   name: "engram_hook_install",
+  toolset: "machine",
+  example: { harness: "claude-code" },
   command: "hook install",
   description:
-    "Install Engram's PreToolUse hook into claude-code's or codex's settings for this project (or the user's with user true): it blocks a shell command or file tool that touches a store, the log or the harness config, and records each block. Idempotent; a changed file is backed up first.",
+    "Install Engram's PreToolUse hook into claude-code's or codex's settings for this project (user true: the user's): it blocks shell and file tools that touch a store, the log, the keys or the harness config. Idempotent; backs up first.",
   inputSchema: schema(
     {
       harness: {
@@ -606,10 +638,12 @@ export const HOOK_INSTALL: CliTool = {
 
 export const SIGNING_KEY_CREATE: CliTool = {
   name: "engram_signing_key_create",
+  toolset: "keys",
+  example: {},
   command:
     "none: the CLI takes the operator's Ed25519 key from their own tooling (--key <private.pem>); an agent has none, so this tool makes one",
   description:
-    "Create an Ed25519 key pair for signing checkpoints, audit reports and erasure receipts: the private key to an owner-only file, the public key beside it. Returns both paths and the public key, never the private key.",
+    "Create an Ed25519 key pair for signing checkpoints, audit reports and erasure receipts: the private key to an owner-only file, the public key beside it. Answers both paths and the public key, never the private key.",
   inputSchema: schema({
     out: str(
       `the private key file, which must not exist (default ${KEY_FOLDER}/signing-<time>.pem in the home folder); the public key goes to the same name with .pub.pem`,

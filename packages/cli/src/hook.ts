@@ -23,6 +23,9 @@
 // protected instead of the real one. `--protect <file>` names it (and any
 // other file to guard), with the same SQLite companions; docs/dogfood.md has
 // members pass the log `engram serve --db` names.
+// Card E8.20 adds the folders the MCP tools write keys to (secret-places.ts):
+// `secrets/` beside the log and under <home>/.engram, and <home>/.engram-keys,
+// so an agent's file or shell tool reads no API, operator or signing key.
 //
 // `engram hook codex` (card E8.17) is the same hook for Codex, with Codex's
 // reading of the input (packages/mcp/src/hook.ts) and Codex's paths: Codex
@@ -49,6 +52,7 @@ import { connect } from "./connect.ts";
 import { codexHome, HARNESSES, HOOK_AGENT } from "./harness-settings.ts";
 import { OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
+import { secretFolders } from "./secret-places.ts";
 import { buildActor, dbTarget, MEMORY_DB, UsageError } from "./setup.ts";
 
 /** The project a harness's hook runs for: Claude Code's CLAUDE_PROJECT_DIR, Codex's session folder. */
@@ -130,7 +134,14 @@ export async function hookCommand(args: string[], io: Io): Promise<number> {
     const log =
       target.backend === "sqlite" && target.path !== MEMORY_DB ? sqliteFiles(target.path) : [];
     const guarded = (values.protect ?? []).flatMap((f) => sqliteFiles(resolve(project, f)));
-    const protect = [...log, ...guarded, ...governingFiles(harness, project, io)];
+    // Card E8.20: the folders the MCP tools write keys to (API keys beside
+    // the log, operator and signing keys in <home>/.engram-keys), so no file
+    // or shell tool reads a key the agent made.
+    const secrets = secretFolders(
+      target.backend === "sqlite" && target.path !== MEMORY_DB ? target.path : undefined,
+      io.home,
+    );
+    const protect = [...log, ...guarded, ...secrets, ...governingFiles(harness, project, io)];
     const scope = { roots, protect, cwd: project, home: io.home, below: [project, io.home] };
     const actor = buildActor({ as: values.as ?? HOOK_AGENT[harness] }, undefined, "model");
 

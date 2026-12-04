@@ -139,6 +139,8 @@ async function launched(o: Launch = {}) {
     io,
     launch: o.server === undefined ? flags : { server: o.server },
     client: conn.client,
+    authorityClient: conn.client,
+    asAuthority: (fn) => fn(),
     content: { ...DANA, source: "model" },
     authority: o.authority === "model" ? undefined : { ...DANA, source: "user" },
     allowPaths: o.allowPaths ?? [],
