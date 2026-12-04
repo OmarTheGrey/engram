@@ -15,7 +15,7 @@ import { createPlane, loadPreset, type MemoryItem, migrate, openSqlite } from "@
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
 import { API_PREFIX, ROUTES, type Route } from "../src/routes.ts";
-import { workspaceOf } from "../src/workspace.ts";
+import { keepLogChain, workspaceOf } from "../src/workspace.ts";
 import {
   byLabel,
   CANARIES,
@@ -85,6 +85,9 @@ const REACH: Record<string, () => MemoryItem[]> = {
 async function served(seed: boolean | readonly MemoryItem[] = true) {
   const db = openSqlite(":memory:");
   migrate(db);
+  // The hash chain every workspace keeps (openWorkspace), so the audit
+  // statement's route answers as on a served log (card E8.20).
+  keepLogChain(db);
   const adapter = createFakeAdapter();
   const policy = loadPreset("medium");
   let n = 0;
@@ -247,6 +250,17 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
   retain: ({ actor }) => [...SCOPES, "team:nobody"].map((scope) => ({ body: { actor, scope } })),
   events: ({ actor }) => [{ body: { actor } }, { body: { actor, after: 0 } }],
   export: ({ actor }) => [{ body: { actor } }],
+  // Card E8.20: the subject's own export and dana's (refused, 400); an
+  // offboarding of dana's person scope, which the plane denies a non-member;
+  // the audit statement of every event to now, counted for the actor.
+  exportSubject: ({ actor }) => [
+    { body: { actor, subject: actor.id } },
+    { body: { actor, subject: DANA.id } },
+  ],
+  erase: ({ actor }) => [{ body: { actor, person: DANA.id } }],
+  auditExport: ({ actor }) => [
+    { body: { actor, from: "2000-01-01T00:00:00.000Z", to: "2100-01-01T00:00:00.000Z" } },
+  ],
   policy: () => [{}],
   lint: ({ actor }) => [...SCOPES, "team:nobody"].map((scope) => ({ body: { actor, scope } })),
   // Card E8.7: the open findings, and a resolve under every id.

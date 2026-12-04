@@ -55,10 +55,8 @@ import {
   checkLiveOperatorKey,
   type DeletionReport,
   envelopeText,
-  erasureReceipt,
   holdsWrappedKeys,
   type KeyProvider,
-  offboard,
   openSqlite,
   PersonScope,
   Principal,
@@ -66,17 +64,15 @@ import {
   type ReceiptStatement,
   type ReceiptStore,
   type ReceiptVerification,
-  reclaimSqlite,
   Scope,
   scopeLevel,
   shredding,
   signErasureReceipt,
   useSealing,
-  verifyChain,
   verifyErasureReceipt,
-  wrappedKeyDigests,
 } from "@engram/core";
 import {
+  eraseWorkspace,
   loadOperatorKey,
   MEMORY_DB,
   OPERATOR_KEY_ENV,
@@ -84,6 +80,8 @@ import {
   openWorkspace,
   operatorKeyPath,
   sealingWrapperOf,
+  shownReport,
+  storeIdentity,
 } from "@engram/server";
 import { parse } from "./commands.ts";
 import { OPTIONS } from "./registry.ts";
@@ -124,18 +122,9 @@ function handovers(values: readonly string[]): { scope: string; successor: strin
   });
 }
 
-/**
- * A store's identity as a receipt binds it: its kind and its canonical root
- * (the real path, case and links resolved), or undefined when the root does
- * not exist. Keyed under the log's digest key in the receipt, never written.
- */
-export function storeIdentity(kind: string, root: string): string | undefined {
-  try {
-    return `${kind}:${realpathSync.native(root)}`;
-  } catch {
-    return undefined;
-  }
-}
+// The store's identity a receipt binds, and the order after an offboarding,
+// are the server's (card E8.20: one sequence for this command and POST /erase).
+export { afterErasure, storeIdentity } from "@engram/server";
 
 /** A path as the file system names it: its real path when it exists, else its folder's real path and its name. */
 function canonical(path: string): string {
@@ -208,25 +197,6 @@ export function placeReceipt(target: { file: string; temp: string }, text: strin
     throw new Error(
       `the signed receipt is in ${target.temp}: it could not be renamed to ${target.file} (${e instanceof Error ? ((e as NodeJS.ErrnoException).code ?? e.name) : "an error"}); the erasure is done, so move that file into place`,
     );
-  }
-}
-
-/**
- * After the offboarding: the receipt first, then the reclaim, so a reclaim
- * that fails (a lock another connection holds, no room for VACUUM) leaves the
- * receipt standing and says so (finding E914V-1). The reclaim appends no
- * event, so the receipt's head is the same either way.
- */
-export function afterErasure(steps: {
-  receipt?: () => void;
-  reclaim?: () => { truncated: boolean };
-}): { reclaimed?: { truncated: boolean }; reclaimError?: string } {
-  steps.receipt?.();
-  if (steps.reclaim === undefined) return {};
-  try {
-    return { reclaimed: steps.reclaim() };
-  } catch (e) {
-    return { reclaimError: e instanceof Error ? e.message : String(e) };
   }
 }
 
@@ -342,20 +312,27 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
       throw new UsageError(
         "--reclaim applies to a SQLite log; a Postgres log's pages are the server's",
       );
-    if (signer !== undefined) {
-      // No receipt is issued over a log that does not verify: checked before
-      // anything is erased. Each checkpoint counts under the key it names, so
-      // one signed before the operator key was rotated is no refusal
-      // (finding E9.14-6); the receipt's signature is the --key's.
-      const chain = verifyChain(db, { verify: signatureCheck });
-      if (chain.first_break !== null)
-        throw new Error(
-          `the log does not verify (${chain.first_break.check}: ${chain.first_break.detail}); nothing was erased and no receipt is written`,
+    // The sequence POST /erase runs too (the server's eraseWorkspace): the
+    // chain verified and the wrapped keys' digests read before the plane
+    // offboards; then the statement, signed and placed here, then the reclaim.
+    let statement = undefined as ReceiptStatement | undefined;
+    const erasure = await eraseWorkspace(ws, actor, {
+      person,
+      roles,
+      receipt: signer !== undefined && target !== undefined,
+      reclaim: values.reclaim === true,
+      now: io.now,
+      verify: signatureCheck,
+      place: (s) => {
+        statement = s;
+        // Written whole or not at all: a temporary file renamed into place.
+        placeReceipt(
+          target as { file: string; temp: string },
+          envelopeText(signErasureReceipt(s, signer as ReturnType<typeof checkpointSigner>)),
         );
-    }
-    // Read before the shred deletes them: the receipt holds their digests only.
-    const wrapped = wrappedKeyDigests(db, person);
-    const report = await offboard(ws.deps, actor, { person, roles }, io.now());
+      },
+    });
+    const { report, reclaimed, reclaimError } = erasure;
     if (report.decision === "deny") {
       io.out(
         values.json
@@ -364,39 +341,10 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
       );
       return 1;
     }
-    let statement: ReceiptStatement | undefined;
-    const issue = () => {
-      if (signer === undefined || target === undefined || ws.store === null) return;
-      const identity = storeIdentity(ws.store.name, ws.store.root);
-      statement = erasureReceipt(db, {
-        begin: (report.events[0] as { seq: number }).seq,
-        report: (report.events.at(-1) as { seq: number }).seq,
-        at: io.now(),
-        policy: ws.policy,
-        digest: ws.deps.digest as NonNullable<typeof ws.deps.digest>,
-        adapter: ws.deps.adapter,
-        ...(identity === undefined ? {} : { storeIdentity: identity }),
-        wrapped,
-        verify: signatureCheck,
-      });
-      // Written whole or not at all: a temporary file renamed into place.
-      placeReceipt(target, envelopeText(signErasureReceipt(statement, signer)));
-    };
-    const { reclaimed, reclaimError } = afterErasure({
-      receipt: issue,
-      ...(values.reclaim ? { reclaim: () => reclaimSqlite(db) } : {}),
-    });
     if (values.json) {
       // The events by seq, rule and decision: their bodies stay in the log.
-      const events = report.events.map((e) => ({
-        seq: e.seq,
-        id: e.id,
-        op: e.op,
-        decision: e.decision,
-        policy_id: e.policy_id,
-      }));
       io.out(
-        `${JSON.stringify({ ...report, events, receipt: values.receipt ?? null, ...(reclaimed === undefined ? {} : { reclaimed }), ...(reclaimError === undefined ? {} : { reclaim_error: reclaimError }) }, null, 2)}\n`,
+        `${JSON.stringify({ ...shownReport(report), receipt: values.receipt ?? null, ...(reclaimed === undefined ? {} : { reclaimed }), ...(reclaimError === undefined ? {} : { reclaim_error: reclaimError }) }, null, 2)}\n`,
       );
     } else
       io.out(

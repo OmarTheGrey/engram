@@ -2275,6 +2275,328 @@
         }
       }
     },
+    "/api/v1/export/subject": {
+      "post": {
+        "operationId": "exportSubject",
+        "summary": "A subject access export (card E9.16): the subject's own bundle and the report of what was derived from it; only the subject, at the person level, takes it (core's subjectRefusal, else 400). One read event records the export.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ExportSubjectRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ExportSubjectResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/erase": {
+      "post": {
+        "operationId": "erase",
+        "summary": "Offboard a person (card E9.7, ADR 0010): hand each role over and erase the person scope; the plane decides, and a deny erases nothing. With `receipt` the chain must verify first, and the answer carries the receipt's unsigned statement for the caller to sign (card E9.14).",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EraseRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EraseResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "the workspace has no store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/audit/export": {
+      "post": {
+        "operationId": "auditExport",
+        "summary": "The audit statement of a window of the log (card E9.15), counted for the caller as viewer, unsigned: the caller signs it with the operator's key. 400 when the log does not verify (under `pin` when given).",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AuditExportRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AuditExportResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/policy": {
       "get": {
         "operationId": "policy",
@@ -10044,6 +10366,169 @@
           "event"
         ],
         "additionalProperties": false
+      },
+      "ExportSubjectRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "subject": {
+            "type": "string",
+            "description": "The subject, person:<id>: the actor itself, at the person level (core's subjectRefusal)."
+          }
+        },
+        "required": [
+          "actor",
+          "subject"
+        ],
+        "additionalProperties": false
+      },
+      "ExportSubjectResponse": {
+        "type": "object",
+        "properties": {
+          "bundle": {
+            "$ref": "#/components/schemas/ExportResponse"
+          },
+          "report": {
+            "$ref": "#/components/schemas/OpenReport"
+          }
+        },
+        "required": [
+          "bundle",
+          "report"
+        ],
+        "additionalProperties": false,
+        "description": "A subject access export (card E9.16): the subject's own bundle, as POST /export gives it, and core's subject access report: the bundle's counts, the decisions on it, and the items derived from it in other scopes, named where the subject may ask for them by id, counted otherwise."
+      },
+      "Handover": {
+        "type": "object",
+        "properties": {
+          "scope": {
+            "type": "string",
+            "description": "A role scope the person holds, role:<name>."
+          },
+          "successor": {
+            "type": "string",
+            "description": "The principal it is handed to."
+          }
+        },
+        "required": [
+          "scope",
+          "successor"
+        ],
+        "additionalProperties": false
+      },
+      "EraseRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "person": {
+            "type": "string",
+            "description": "The person scope to erase, person:<id>."
+          },
+          "handover": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Handover"
+            }
+          },
+          "receipt": {
+            "description": "Also answer the statement of a content-free receipt (card E9.14), for the caller to sign with the operator's key: the chain must verify before anything is erased.",
+            "type": "boolean"
+          },
+          "reclaim": {
+            "description": "SQLite only: after the statement, secure_delete, VACUUM and a truncating checkpoint, so no erased byte stays in the log's file.",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "actor",
+          "person"
+        ],
+        "additionalProperties": false
+      },
+      "EraseResponse": {
+        "type": "object",
+        "properties": {
+          "report": {
+            "$ref": "#/components/schemas/OpenReport"
+          },
+          "statement": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/OpenReport"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "reclaimed": {
+            "type": "object",
+            "properties": {
+              "truncated": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "truncated"
+            ],
+            "additionalProperties": false
+          },
+          "reclaim_error": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "report",
+          "statement"
+        ],
+        "additionalProperties": false,
+        "description": "An offboarding (card E9.7, ADR 0010): the deletion report, its events by seq, id, operation, decision and rule only; a deny erased nothing. With `receipt`, the receipt's unsigned statement (null on a deny); with `reclaim`, what the reclaim did or why it failed."
+      },
+      "AuditExportRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "from": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "to": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "pin": {
+            "description": "The signer's Ed25519 public key, base64 SPKI: the stored checkpoints must verify under it, as engram audit export checks before it signs.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor",
+          "from",
+          "to"
+        ],
+        "additionalProperties": false
+      },
+      "AuditExportResponse": {
+        "type": "object",
+        "properties": {
+          "statement": {
+            "$ref": "#/components/schemas/OpenReport"
+          }
+        },
+        "required": [
+          "statement"
+        ],
+        "additionalProperties": false,
+        "description": "The audit statement of the window (card E9.15), counted for the caller as viewer (only the events it may see; no oracle), unsigned, for the caller to sign with the operator's key: counts, the chain head and checkpoint, the policy's sha256; never content, an id, an actor, a scope or a reason."
       },
       "SupersessionChain": {
         "oneOf": [

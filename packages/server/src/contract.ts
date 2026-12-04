@@ -765,6 +765,66 @@ export const BypassRequest = z.strictObject({
 });
 export const EventResponse = z.strictObject({ event: MemoryEvent });
 
+// Card E8.20: the core operations on the workspace that had no route, so an
+// agent (the MCP server) and a CLI over --server reach them as every other.
+
+export const ExportSubjectRequest = z.strictObject({
+  actor: Actor,
+  subject: z.string().meta({
+    description:
+      "The subject, person:<id>: the actor itself, at the person level (core's subjectRefusal).",
+  }),
+});
+export const ExportSubjectResponse = z
+  .strictObject({ bundle: ExportResponse, report: OpenReport })
+  .meta({
+    description:
+      "A subject access export (card E9.16): the subject's own bundle, as POST /export gives it, and core's subject access report: the bundle's counts, the decisions on it, and the items derived from it in other scopes, named where the subject may ask for them by id, counted otherwise.",
+  });
+
+export const Handover = z.strictObject({
+  scope: z.string().meta({ description: "A role scope the person holds, role:<name>." }),
+  successor: z.string().meta({ description: "The principal it is handed to." }),
+});
+export const EraseRequest = z.strictObject({
+  actor: Actor,
+  person: z.string().meta({ description: "The person scope to erase, person:<id>." }),
+  handover: z.array(Handover).optional(),
+  receipt: z.boolean().optional().meta({
+    description:
+      "Also answer the statement of a content-free receipt (card E9.14), for the caller to sign with the operator's key: the chain must verify before anything is erased.",
+  }),
+  reclaim: z.boolean().optional().meta({
+    description:
+      "SQLite only: after the statement, secure_delete, VACUUM and a truncating checkpoint, so no erased byte stays in the log's file.",
+  }),
+});
+export const EraseResponse = z
+  .strictObject({
+    report: OpenReport,
+    statement: OpenReport.nullable(),
+    reclaimed: z.strictObject({ truncated: z.boolean() }).optional(),
+    reclaim_error: z.string().optional(),
+  })
+  .meta({
+    description:
+      "An offboarding (card E9.7, ADR 0010): the deletion report, its events by seq, id, operation, decision and rule only; a deny erased nothing. With `receipt`, the receipt's unsigned statement (null on a deny); with `reclaim`, what the reclaim did or why it failed.",
+  });
+
+export const AuditExportRequest = z.strictObject({
+  actor: Actor,
+  from: Timestamp,
+  to: Timestamp,
+  pin: z.string().optional().meta({
+    description:
+      "The signer's Ed25519 public key, base64 SPKI: the stored checkpoints must verify under it, as engram audit export checks before it signs.",
+  }),
+});
+export const AuditExportResponse = z.strictObject({ statement: OpenReport }).meta({
+  description:
+    "The audit statement of the window (card E9.15), counted for the caller as viewer (only the events it may see; no oracle), unsigned, for the caller to sign with the operator's key: counts, the chain head and checkpoint, the policy's sha256; never content, an id, an actor, a scope or a reason.",
+});
+
 export const SupersedeRequest = z.strictObject({
   actor: Actor,
   item_id: z.string().meta({
@@ -937,6 +997,13 @@ export const COMPONENTS = {
   OpenReport,
   BypassRequest,
   EventResponse,
+  ExportSubjectRequest,
+  ExportSubjectResponse,
+  Handover,
+  EraseRequest,
+  EraseResponse,
+  AuditExportRequest,
+  AuditExportResponse,
   SupersessionChain,
   SupersessionProposal,
   SupersedeRequest,

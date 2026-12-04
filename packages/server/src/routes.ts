@@ -15,11 +15,13 @@ import {
   acceptedClosures,
   accessTime,
   admitProcedure,
+  auditStatement,
   BUNDLE_FORMAT,
   BUNDLE_VERSION,
   checkProcedure,
   currentItems,
   eventById,
+  InvalidCallError,
   itemById,
   listConflicts,
   listFindings,
@@ -36,12 +38,17 @@ import {
   scopeDiff,
   servedImport,
   sourceLineage,
+  subjectAccessOf,
+  subjectRefusal,
   syncBeforeRead,
+  verifyChain,
   visibleEvents,
   writeClosures,
 } from "@engram/core";
 import type { z } from "zod";
 import * as C from "./contract.ts";
+import { eraseWorkspace, shownReport } from "./erase.ts";
+import { signatureCheck } from "./signature.ts";
 import { storeOwner, type Workspace } from "./workspace.ts";
 
 export type Method = "get" | "post";
@@ -496,6 +503,97 @@ export const ROUTES: readonly Route[] = [
         exported_by: body.actor.id,
         policy: policyLabel(workspace),
         rows,
+      };
+    },
+  }),
+  // Card E8.20: the subject access export, the offboarding and the audit
+  // statement, which the CLI ran on the machine holding the log only. Each
+  // calls core (subjectRefusal and subjectAccessOf, offboard through the
+  // server's eraseWorkspace, auditStatement); a receipt or a report is
+  // signed by the caller, who holds the operator's key.
+  route<z.infer<typeof C.ExportSubjectRequest>>({
+    id: "exportSubject",
+    method: "post",
+    path: "/export/subject",
+    summary:
+      "A subject access export (card E9.16): the subject's own bundle and the report of what was derived from it; only the subject, at the person level, takes it (core's subjectRefusal, else 400). One read event records the export.",
+    request: C.ExportSubjectRequest,
+    response: C.ExportSubjectResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) => {
+      const refusal = subjectRefusal(body.actor, body.subject);
+      if (refusal !== undefined) throw new InvalidCallError(refusal);
+      const at = now();
+      const { rows } = await workspace.plane.export(body.actor, at);
+      return {
+        bundle: {
+          format: BUNDLE_FORMAT,
+          version: BUNDLE_VERSION,
+          exported_at: at,
+          exported_by: body.actor.id,
+          policy: policyLabel(workspace),
+          rows,
+        },
+        report: subjectAccessOf(workspace.deps.db, workspace.policy, body.actor, rows, at),
+      };
+    },
+  }),
+  route<z.infer<typeof C.EraseRequest>>({
+    id: "erase",
+    method: "post",
+    path: "/erase",
+    summary:
+      "Offboard a person (card E9.7, ADR 0010): hand each role over and erase the person scope; the plane decides, and a deny erases nothing. With `receipt` the chain must verify first, and the answer carries the receipt's unsigned statement for the caller to sign (card E9.14).",
+    request: C.EraseRequest,
+    response: C.EraseResponse,
+    errors: [400, 503],
+    handler: async ({ workspace, body, now }) => {
+      const erasure = await eraseWorkspace(workspace, body.actor, {
+        person: body.person,
+        roles: body.handover ?? [],
+        receipt: body.receipt === true,
+        reclaim: body.reclaim === true,
+        now,
+        verify: signatureCheck,
+      });
+      return {
+        report: shownReport(erasure.report),
+        statement: erasure.statement,
+        ...(erasure.reclaimed === undefined ? {} : { reclaimed: erasure.reclaimed }),
+        ...(erasure.reclaimError === undefined ? {} : { reclaim_error: erasure.reclaimError }),
+      };
+    },
+  }),
+  route<z.infer<typeof C.AuditExportRequest>>({
+    id: "auditExport",
+    method: "post",
+    path: "/audit/export",
+    summary:
+      "The audit statement of a window of the log (card E9.15), counted for the caller as viewer, unsigned: the caller signs it with the operator's key. 400 when the log does not verify (under `pin` when given).",
+    request: C.AuditExportRequest,
+    response: C.AuditExportResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) => {
+      const { db } = workspace.deps;
+      const pin = body.pin === undefined ? {} : { pin: body.pin };
+      // Core refuses a log that does not verify; checked first, so the
+      // caller gets a 400 that names the broken link, not a 500.
+      const chain = verifyChain(db, { verify: signatureCheck, ...pin });
+      if (chain.first_break !== null)
+        throw new InvalidCallError(
+          `the log does not verify (${chain.first_break.check}: ${chain.first_break.detail}); no statement is given`,
+        );
+      const { id, level, memberships } = body.actor;
+      return {
+        statement: auditStatement(db, {
+          from: body.from,
+          to: body.to,
+          at: now(),
+          policy: workspace.policy,
+          verify: signatureCheck,
+          ...pin,
+          viewer: { id, level, memberships },
+        }),
       };
     },
   }),

@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import * as C from "../src/contract.ts";
 import { openApiDocument } from "../src/openapi.ts";
 import { API_PREFIX, ROUTES } from "../src/routes.ts";
+import { keepLogChain } from "../src/workspace.ts";
 import {
   ada,
   bob,
@@ -1072,6 +1073,74 @@ describe("the routes, through the generated client, on the fake store", () => {
       decision: "deny",
       policy_id: "engram/promote/membership",
     });
+  });
+
+  // Card E8.20: the three routes the CLI's machine-only operations gained.
+  it("exportSubject: the subject's own bundle and its report; anyone else is 400", async () => {
+    const { client } = testWorkspace();
+    await client.POST("/api/v1/items", {
+      body: { actor: { ...dana, source: "user" }, item: itemFor(1) },
+    });
+    const { data, response } = await client.POST("/api/v1/export/subject", {
+      body: { actor: dana, subject: "person:dana" },
+    });
+    hit.add("exportSubject");
+    expect(response.status).toBe(200);
+    const body = C.ExportSubjectResponse.parse(data);
+    expect(body.bundle.rows.map((r) => r.item.content)).toEqual(["fact 1"]);
+    expect(body.bundle.exported_by).toBe("person:dana");
+    expect(body.report).toMatchObject({ subject: "person:dana", items: { total: 1 } });
+    const other = await client.POST("/api/v1/export/subject", {
+      body: { actor: dana, subject: "person:eve" },
+    });
+    expect(other.response.status).toBe(400);
+    expect(other.error).toMatchObject({ error: { code: "invalid_call" } });
+  });
+
+  it("erase: a user-sourced member offboards; the events by seq and rule only; no store is 503", async () => {
+    const { client } = testWorkspace({ store: true });
+    const user = { ...dana, source: "user" as const };
+    await client.POST("/api/v1/items", { body: { actor: user, item: itemFor(1) } });
+    const { data, response } = await client.POST("/api/v1/erase", {
+      body: { actor: user, person: "person:dana" },
+    });
+    hit.add("erase");
+    expect(response.status).toBe(200);
+    const body = C.EraseResponse.parse(data);
+    expect(body.report).toMatchObject({ decision: "allow", person: "person:dana" });
+    expect((body.report.erased as { items: string[] }).items).toEqual([id(501)]);
+    for (const e of body.report.events as Record<string, unknown>[])
+      expect(Object.keys(e).sort()).toEqual(["decision", "id", "op", "policy_id", "seq"]);
+    expect(body.statement).toBeNull();
+    const none = testWorkspace();
+    const refused = await none.client.POST("/api/v1/erase", {
+      body: { actor: user, person: "person:dana" },
+    });
+    expect(refused.response.status).toBe(503);
+  });
+
+  it("auditExport: the statement for the caller as viewer, unsigned; a log with no chain is 400", async () => {
+    const { client, db } = testWorkspace();
+    keepLogChain(db);
+    await client.POST("/api/v1/items", {
+      body: { actor: { ...dana, source: "user" }, item: itemFor(1) },
+    });
+    const window = { from: "2026-01-01T00:00:00.000Z", to: "2027-01-01T00:00:00.000Z" };
+    const { data, response } = await client.POST("/api/v1/audit/export", {
+      body: { actor: dana, ...window },
+    });
+    hit.add("auditExport");
+    expect(response.status).toBe(200);
+    const { statement } = C.AuditExportResponse.parse(data);
+    expect(statement).toMatchObject({
+      predicate: { reach: { whole_log: false, level: "person" }, oracle: null },
+    });
+    const unchained = testWorkspace();
+    const refused = await unchained.client.POST("/api/v1/audit/export", {
+      body: { actor: dana, ...window },
+    });
+    expect(refused.response.status).toBe(400);
+    expect(refused.error).toMatchObject({ error: { message: /does not verify/ } });
   });
 
   it("every route of the table was hit above", () => {
