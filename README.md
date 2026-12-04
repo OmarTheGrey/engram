@@ -189,7 +189,7 @@ More screens, the keys and the accessibility options (`--high-contrast`, `--asci
 **Any agent harness, one command.** In your project:
 
 ```sh
-engram mcp install claude-code   # or codex, cursor, vscode, gemini, windsurf, opencode, claude-desktop --user, generic
+engram mcp install claude-code   # or codex, cursor, vscode, gemini, devin (windsurf), opencode, claude-desktop --user, generic
 ```
 
 It merges the `engram` MCP server into the config file the harness reads (keeping every other entry, with a backup), installs the Engram skill where the harness reads skills, and writes the five rules that matter most where it always loads instructions. A second run writes nothing; `--print` writes nothing and shows the entry; `--hook` adds the PreToolUse hook on Claude Code and Codex. The agent then needs no human: the skill ([`packages/mcp/skill/engram/SKILL.md`](packages/mcp/skill/engram/SKILL.md)) teaches it to orient, recall, write, correct, audit and recover from every refusal.
