@@ -2266,16 +2266,9 @@ export const REGISTRY: readonly CommandSpec[] = [
     home: false,
     group: "surfaces",
     positionals: [],
-    options: pick(OPTIONS.key, [
-      "keys",
-      "as",
-      "level",
-      "member",
-      "source",
-      "expires",
-      "delegate",
-      "json",
-    ]),
+    // Card E8.18: --delegate is parsed (OPTIONS.key) but not offered by the
+    // TUI's form yet (backlog row "The TUI's key form and --delegate").
+    options: pick(OPTIONS.key, ["keys", "as", "level", "member", "source", "expires", "json"]),
     parse: OPTIONS.key,
     allowPositionals: true,
     helpSection: [
