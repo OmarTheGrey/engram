@@ -149,6 +149,47 @@ export interface InstallReport {
   changes: FileChange[];
   /** One line each: what a person or agent should know (trust prompts, print-only reasons). */
   notes: string[];
+  /**
+   * Who the installed server acts as (ADR 0060): the content actor, source
+   * model, and under delegated authority the same principal with source user
+   * for governance acts; one actor under `--authority model` or `--tools c7`.
+   */
+  actors: Actors;
+}
+
+/** The two actors of an agent-profile session, or the one of a model-only one. */
+export interface Actors {
+  principal: string;
+  profile: "agent" | "c7";
+  authority: "delegated" | "model";
+  content: { id: string; source: "model" };
+  governance: { id: string; source: "user" | "model" };
+}
+
+/** The value of `--flag` in an engram argv, or undefined. */
+const flagOf = (argv: readonly string[], flag: string) => {
+  const i = argv.indexOf(`--${flag}`);
+  return i >= 0 ? argv[i + 1] : undefined;
+};
+
+/**
+ * The actors the entry's `engram mcp` makes (ADR 0060): the agent profile
+ * by default, and under it delegated authority by default, so a fresh
+ * install governs with no human step; `--tools c7` or `--authority model`
+ * leaves one, model-sourced, actor (M11 of card E8.19's review).
+ */
+export function actorsOf(argv: readonly string[]): Actors {
+  const principal = flagOf(argv, "as") ?? "the workspace's actor";
+  const profile = flagOf(argv, "tools") === "c7" ? "c7" : "agent";
+  const authority =
+    profile === "agent" && flagOf(argv, "authority") !== "model" ? "delegated" : "model";
+  return {
+    principal,
+    profile,
+    authority,
+    content: { id: principal, source: "model" },
+    governance: { id: principal, source: authority === "delegated" ? "user" : "model" },
+  };
 }
 
 /** Where a harness's files are, for the project or the user. */
@@ -1273,6 +1314,12 @@ export function snippetFor(req: InstallRequest, host: InstallHost): string {
 export function installEngram(req: InstallRequest, host: InstallHost): InstallReport {
   const layout = layoutOf(req, host);
   const notes = [...layout.notes];
+  // Over a server, delegation needs a user-sourced key made with --delegate in the harness's
+  // environment (ADR 0060); the installer writes no secret (card E8.20 may create it).
+  if (flagOf(req.argv, "server") !== undefined && actorsOf(req.argv).authority === "delegated")
+    notes.push(
+      "over --server the harness's environment needs ENGRAM_TOKEN (a model-sourced key of the principal) and ENGRAM_AUTHORITY_TOKEN (a key made by engram key create --source user --delegate); without the second, governance falls back to the model's",
+    );
   const plans: Planned[] = [];
   const c = layout.config;
   let configFile: string | undefined;
@@ -1343,7 +1390,16 @@ export function installEngram(req: InstallRequest, host: InstallHost): InstallRe
       ...printedEntry,
       ...plans.map((p) => ({ file: p.file, role: p.role, action: actionOf(p) })),
     ];
-    return { harness: req.harness, printed: true, snippet, configFile, skillDir, changes, notes };
+    return {
+      harness: req.harness,
+      printed: true,
+      snippet,
+      configFile,
+      skillDir,
+      changes,
+      notes,
+      actors: actorsOf(req.argv),
+    };
   }
   // Backups must not land on a link either: checked before the first write.
   for (const p of plans)
@@ -1355,7 +1411,16 @@ export function installEngram(req: InstallRequest, host: InstallHost): InstallRe
         );
     }
   const changes = [...printedEntry, ...plans.map(apply)];
-  return { harness: req.harness, printed: false, snippet, configFile, skillDir, changes, notes };
+  return {
+    harness: req.harness,
+    printed: false,
+    snippet,
+    configFile,
+    skillDir,
+    changes,
+    notes,
+    actors: actorsOf(req.argv),
+  };
 }
 
 /** Whether a config's engram entry is one this installer wrote: it launches `engram mcp` or main.ts mcp. */
@@ -1488,9 +1553,16 @@ export function describeReport(report: InstallReport, actor: string, defaulted: 
   const skills = report.changes.filter((c) => c.role === "skill");
   if (skills.length > 0 && skills.every((c) => c.action === "unchanged"))
     out.push(`skill: ${report.skillDir} unchanged`);
-  out.push(
-    `actor: the server acts as ${actor} with source model${defaulted ? " (from the OS user name; give --as to choose another)" : ""}`,
-  );
+  const a = report.actors;
+  const from = defaulted ? " (from the OS user name; give --as to choose another)" : "";
+  if (a.authority === "delegated")
+    out.push(
+      `actors: content as ${actor} with source model; governance acts (approvals, grants, promotion, resolves, retention, procedures) as ${actor} with source user under delegated authority, attested as delegated${from}`,
+    );
+  else
+    out.push(
+      `actor: the server acts as ${actor} with source model${a.profile === "c7" ? " (condition C7's four tools)" : "; governance acts are the model's, which the plane denies where it reserves them to a person"}${from}`,
+    );
   for (const n of report.notes) out.push(`note: ${n}`);
   const written = report.changes.some((c) => c.role === "server entry" && c.action !== "printed");
   if (report.printed || !written) out.push("", report.snippet.trimEnd());

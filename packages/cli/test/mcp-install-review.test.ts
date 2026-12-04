@@ -392,3 +392,56 @@ describe("the TOML written reads back in Python", () => {
     expect(JSON.parse(py.stdout).mcp_servers.engram.args).toEqual(["mcp", "--y"]);
   });
 });
+
+describe("M11 and phase B: the actors the entry makes, and engram mcp's profile flags", () => {
+  it("names both actors under delegated authority, the default of a fresh install", async () => {
+    const p = await place();
+    const r = await install(["gemini", "--no-skill", "--no-rules"], p);
+    expect(r.code, r.err).toBe(0);
+    expect(r.out).toContain("content as person:dana with source model");
+    expect(r.out).toContain("as person:dana with source user under delegated authority");
+    // The entry needs no flag for it: the agent profile and delegation are engram mcp's defaults.
+    const args = JSON.parse(readFileSync(join(p.dir, ".gemini", "settings.json"), "utf8"))
+      .mcpServers.engram.args as string[];
+    expect(args).not.toContain("--tools");
+    expect(args).not.toContain("--authority");
+    const j = await install(["gemini", "--no-skill", "--no-rules", "--json"], await place());
+    expect(JSON.parse(j.out).actors).toEqual({
+      principal: "person:dana",
+      profile: "agent",
+      authority: "delegated",
+      content: { id: "person:dana", source: "model" },
+      governance: { id: "person:dana", source: "user" },
+    });
+  });
+
+  it("carries --tools, --authority and --toolsets as given, and names one actor without delegation", async () => {
+    const p = await place();
+    const r = await install(
+      ["gemini", "--authority", "model", "--toolsets", "audit,review", "--no-skill", "--no-rules"],
+      p,
+    );
+    expect(r.code, r.err).toBe(0);
+    const args = JSON.parse(readFileSync(join(p.dir, ".gemini", "settings.json"), "utf8"))
+      .mcpServers.engram.args as string[];
+    expect(args.join(" ")).toContain("--authority model --toolsets audit,review");
+    expect(r.out).toContain("actor: the server acts as person:dana with source model;");
+    const c7 = await install(
+      ["gemini", "--tools", "c7", "--no-skill", "--no-rules"],
+      await place(),
+    );
+    expect(c7.out).toContain("condition C7's four tools");
+  });
+
+  it("says what a served workspace needs for delegation, and writes no secret", async () => {
+    const p = await place();
+    const r = await install(
+      ["gemini", "--server", "http://127.0.0.1:7313", "--no-skill", "--no-rules"],
+      p,
+    );
+    expect(r.code, r.err).toBe(0);
+    expect(r.out).toContain("ENGRAM_AUTHORITY_TOKEN");
+    expect(r.out).toContain("--delegate");
+    expect(readFileSync(join(p.dir, ".gemini", "settings.json"), "utf8")).not.toContain("TOKEN");
+  });
+});
