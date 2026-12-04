@@ -42,7 +42,7 @@ import {
 import { Hono, type MiddlewareHandler } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import type { z } from "zod";
-import { type Attestation, attested, type Surface } from "./attest.ts";
+import { type Attestation, attested, DELEGATION_HEADER, type Surface } from "./attest.ts";
 import {
   authenticate,
   bindActor,
@@ -315,7 +315,12 @@ function register(
       if (!bound.ok) return failure(403, "forbidden_actor", bound.message);
       body = { ...(body as object), actor: bound.actor };
     }
-    const attestation = attestationOf(options.auth, principal, claimed?.id);
+    const attestation = attestationOf(
+      options.auth,
+      principal,
+      claimed?.id,
+      c.req.header(DELEGATION_HEADER) === "mcp",
+    );
     const call = () =>
       r.handler({
         workspace,
@@ -323,7 +328,9 @@ function register(
         params: c.req.param() as Record<string, string>,
         now: options.now,
         selfAsserted: options.auth?.mode === "insecure-loopback",
-        ...(principal === undefined ? {} : { credentialActor: principal.actor }),
+        ...(principal === undefined
+          ? {}
+          : { credentialActor: principal.actor, credentialDelegate: principal.delegated === true }),
       });
     try {
       const result = await (attestation === undefined ? call() : attested(attestation, call));
@@ -343,19 +350,23 @@ function register(
 /**
  * What the side table records for a served request's events (ADR 0042
  * decision 8): the credential, or the waiver and the id the body asserted;
- * nothing in process.
+ * nothing in process. A delegated act is recorded under method `delegated`
+ * (card E8.18): with credentials when its key is marked for delegation, under
+ * the waiver when the request carries DELEGATION_HEADER, which is as
+ * self-asserted as everything else there.
  */
 function attestationOf(
   auth: AppAuth | undefined,
   principal: Principal | undefined,
   claimedId: string | undefined,
+  delegationHeader = false,
 ): Attestation | undefined {
   if (auth === undefined) return undefined;
   const surface = auth.surface ?? "http";
   if (principal !== undefined)
     return {
       surface,
-      method: principal.method,
+      method: principal.delegated === true ? "delegated" : principal.method,
       actor: principal.actor.id,
       issuer: principal.issuer,
       subject: principal.subject,
@@ -363,7 +374,7 @@ function attestationOf(
   if (auth.mode !== "insecure-loopback") return undefined;
   return {
     surface,
-    method: "insecure_loopback",
+    method: delegationHeader ? "delegated" : "insecure_loopback",
     actor: claimedId ?? "unattributed",
     issuer: null,
     subject: null,

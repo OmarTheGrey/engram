@@ -258,6 +258,8 @@ describe("engram serve", () => {
       viewer: { id: "person:dana", level: "person", memberships: ["person:dana"] },
       // Card E8.8: under the waiver the viewer is --as's, not a credential's.
       credential: false,
+      // Card E8.18: no credential, so no key marked for delegation.
+      delegate: false,
     });
   });
 

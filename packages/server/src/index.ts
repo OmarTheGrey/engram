@@ -25,6 +25,7 @@ export {
   attested,
   attestingDb,
   currentAttestation,
+  DELEGATION_HEADER,
   type Surface,
 } from "./attest.ts";
 export {

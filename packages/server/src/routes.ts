@@ -62,6 +62,8 @@ export interface RouteContext<Req> {
    * GET /viewer reads it (card E8.8): the inspector acts as its key's actor.
    */
   credentialActor?: Actor;
+  /** Whether that credential is a key marked for delegated acts (card E8.18). */
+  credentialDelegate?: boolean;
   /**
    * The request's actor is self-asserted: a served app under
    * --insecure-loopback (ADR 0042's waiver). False on a server with
@@ -712,9 +714,10 @@ export const ROUTES: readonly Route[] = [
       "The viewer the inspector acts as: on a server with credentials the actor the request's credential names, with `credential` true (card E8.8; `engram mcp --server` checks its source), else the one `engram serve --as` named, or null.",
     response: C.ViewerResponse,
     errors: [],
-    handler: async ({ workspace, credentialActor }) => ({
+    handler: async ({ workspace, credentialActor, credentialDelegate }) => ({
       viewer: credentialActor ?? workspace.viewer,
       credential: credentialActor !== undefined,
+      delegate: credentialDelegate === true,
     }),
   }),
   route({

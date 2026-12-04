@@ -287,7 +287,19 @@ describe("engram mcp --http with credentials and --supersede (L6-8)", () => {
     const port = await freePort();
     const stop = new AbortController();
     const running = cli(
-      ["mcp", "--http", String(port), "--keys", keys, "--db", ":memory:", "--supersede"],
+      // Card E8.18: the c7 profile, whose last tool --supersede adds.
+      [
+        "mcp",
+        "--http",
+        String(port),
+        "--keys",
+        keys,
+        "--db",
+        ":memory:",
+        "--supersede",
+        "--tools",
+        "c7",
+      ],
       { stop: stop.signal },
     );
     try {

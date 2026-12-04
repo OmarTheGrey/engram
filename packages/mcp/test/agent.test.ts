@@ -1,0 +1,685 @@
+// Card E8.18: the MCP server's two profiles. The c7 profile is condition
+// C7's four tools as origin/main served them, byte for byte; the agent
+// profile lists every operation of the HTTP API as a tool, each with its
+// annotations, its happy path through an MCP client, structured content that
+// never carries a read's content, and a `next:` line on every error; its
+// governance tools act as the launch principal with source user under
+// delegated authority, and the plane still decides.
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { attestations, ROUTES } from "@engram/server";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { Type } from "typebox";
+import { describe, expect, it } from "vitest";
+import { nextLine, type Outcome } from "../src/agent/kit.ts";
+import { agentToolList, agentTools } from "../src/agent/profile.ts";
+import { ROUTE_TOOLS, ROUTES_LEFT_OUT, TOOLSETS } from "../src/agent/tools.ts";
+import { INSTRUCTIONS_BUDGET, instructionsFor } from "../src/instructions.ts";
+import { toolList } from "../src/server.ts";
+import { agentClient, agentWorkspace, DANA_X, SAM, TEAM_ITEM } from "./agent-helpers.ts";
+import { DANA, FIXTURE, id, readIdOf, testWorkspace } from "./helpers.ts";
+
+const SNAPSHOT = JSON.parse(
+  readFileSync(join(import.meta.dirname, "c7-tools.snapshot.json"), "utf8"),
+) as { default: unknown[]; every: unknown[] };
+
+/** The agent profile's tools, in listing order. */
+const AGENT = [
+  "memory_context",
+  "memory_read",
+  "memory_get",
+  "memory_check",
+  "memory_write",
+  "memory_explain",
+  "memory_why_not",
+  "memory_supersede",
+  "memory_simulate",
+  "memory_events",
+  "memory_who_can_read",
+  "memory_diff",
+  "memory_export",
+  "memory_approvals",
+  "memory_approve",
+  "memory_reject",
+  "memory_promote",
+  "memory_grants",
+  "memory_retain",
+  "memory_lint",
+  "memory_findings",
+  "memory_resolve_finding",
+  "memory_sources",
+  "memory_lineage",
+  "memory_conflicts",
+  "memory_resolve_conflict",
+  "memory_procedures",
+  "memory_procedure_check",
+  "memory_procedure_admit",
+  "memory_distill",
+  "memory_policy",
+  "memory_policy_test",
+  "memory_policy_diff",
+];
+
+/** The next: line of `outcome` for a session listing every tool, under delegation. */
+const FULL = new Set(AGENT);
+const N = (outcome: Outcome) => nextLine(outcome, {}, FULL, true);
+
+/** The most characters the agent profile's descriptions take together (ADR 0060). */
+const DESCRIPTION_BUDGET = 6_500;
+
+const nextOf = (text: string) => text.split("\n").filter((l) => l.startsWith("next: "));
+
+describe("the c7 profile is condition C7's, byte for byte", () => {
+  it("lists what origin/main listed, by default and with every option", () => {
+    expect(JSON.parse(JSON.stringify(toolList(false)))).toEqual(SNAPSHOT.default);
+    expect(JSON.parse(JSON.stringify(toolList(true)))).toEqual(SNAPSHOT.every);
+  });
+
+  it("is the library's default: no tools option lists the four, with no annotations and no instructions", async () => {
+    const ws = await testWorkspace();
+    const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
+    await ws.makeServer(DANA).connect(serverSide);
+    const client = new Client({ name: "c7", version: "0" });
+    await client.connect(clientSide);
+    const { tools } = await client.listTools();
+    expect(JSON.parse(JSON.stringify(tools))).toEqual(SNAPSHOT.default);
+    expect(client.getInstructions()).toBeUndefined();
+    expect(client.getServerCapabilities()?.resources).toBeUndefined();
+  });
+});
+
+describe("the agent profile's listing", () => {
+  it("lists every operation as a tool, in order, each with every annotation", async () => {
+    const { mcp } = await agentClient(await agentWorkspace());
+    const { tools } = await mcp.listTools();
+    expect(tools.map((t) => t.name)).toEqual(AGENT);
+    for (const t of tools) {
+      expect(t.annotations, t.name).toMatchObject({
+        title: t.title,
+        readOnlyHint: expect.any(Boolean),
+        destructiveHint: expect.any(Boolean),
+        idempotentHint: expect.any(Boolean),
+        openWorldHint: false,
+      });
+      // A read-only tool is never destructive.
+      if (t.annotations?.readOnlyHint) expect(t.annotations.destructiveHint, t.name).toBe(false);
+    }
+    const destructive = tools.filter((t) => t.annotations?.destructiveHint).map((t) => t.name);
+    expect(destructive).toEqual([
+      "memory_supersede",
+      "memory_approve",
+      "memory_reject",
+      "memory_promote",
+      "memory_grants",
+      "memory_retain",
+      "memory_resolve_finding",
+      "memory_resolve_conflict",
+      "memory_procedure_admit",
+    ]);
+  });
+
+  it(`keeps its descriptions under ${DESCRIPTION_BUDGET} characters together, each under 300`, () => {
+    const list = agentToolList();
+    const total = list.reduce((n, t) => n + t.description.length, 0);
+    expect(total).toBeLessThanOrEqual(DESCRIPTION_BUDGET);
+    for (const t of list) expect(t.description.length, t.name).toBeLessThan(300);
+  });
+
+  it("names no actor, source or provenance kind in any parameter", () => {
+    const keysDeep = (value: unknown): string[] =>
+      Array.isArray(value)
+        ? value.flatMap(keysDeep)
+        : value === null || typeof value !== "object"
+          ? []
+          : Object.entries(value).flatMap(([k, v]) => [k, ...keysDeep(v)]);
+    for (const t of agentToolList()) {
+      const top = Object.keys((t.inputSchema as { properties?: object }).properties ?? {});
+      for (const forbidden of ["actor", "source", "provenance", "kind", "owner", "as", "status"])
+        expect(top, t.name).not.toContain(forbidden);
+      expect(keysDeep(t.inputSchema), t.name).not.toContain("actor");
+    }
+  });
+
+  it("answers every route of the HTTP API with a tool, but the plumbing it states", () => {
+    const names = agentToolList().map((t) => t.name);
+    for (const r of ROUTES) {
+      if (r.id in ROUTES_LEFT_OUT) continue;
+      expect(ROUTE_TOOLS[r.id], r.id).toBeDefined();
+      expect(names, r.id).toContain(ROUTE_TOOLS[r.id]);
+    }
+    expect(Object.keys(ROUTES_LEFT_OUT)).toEqual(["bypass"]);
+    // No stale entry.
+    for (const k of Object.keys(ROUTE_TOOLS)) expect(ROUTES.map((r) => r.id)).toContain(k);
+  });
+
+  it("trims by toolset, keeps core always, and refuses an unknown toolset", () => {
+    const core = agentTools({ toolsets: [] }).map((t) => t.name);
+    expect(core).toEqual([
+      "memory_context",
+      "memory_read",
+      "memory_get",
+      "memory_check",
+      "memory_write",
+      "memory_explain",
+      "memory_why_not",
+    ]);
+    expect(agentTools({ toolsets: ["review"] }).map((t) => t.name)).toEqual([
+      ...core,
+      "memory_approvals",
+      "memory_approve",
+      "memory_reject",
+      "memory_promote",
+      "memory_grants",
+    ]);
+    expect(new Set(agentTools().map((t) => t.toolset))).toEqual(new Set(TOOLSETS));
+    expect(() => agentTools({ toolsets: ["nope"] })).toThrow(/unknown toolset nope/);
+  });
+});
+
+describe("the agent profile's instructions", () => {
+  it("are sent at initialize, under budget, and name only the tools listed", async () => {
+    for (const toolsets of [undefined, [], ["audit"], ["versions"]]) {
+      const { mcp } = await agentClient(await agentWorkspace(), DANA_X, {
+        ...(toolsets === undefined ? {} : { toolsets }),
+      });
+      const listed = (await mcp.listTools()).tools.map((t) => t.name);
+      const text = mcp.getInstructions() ?? "";
+      expect(text).toBe(instructionsFor(listed));
+      expect(text.length).toBeLessThanOrEqual(INSTRUCTIONS_BUDGET);
+      const named = [...new Set(text.match(/memory_[a-z_]+/g) ?? [])];
+      expect(
+        named.filter((n) => !listed.includes(n)),
+        String(toolsets),
+      ).toEqual([]);
+      expect(text).toContain("memory_context first");
+    }
+  });
+});
+
+describe("the agent profile's tools, each through an MCP client", () => {
+  it("memory_context orients: actor, delegated authority, scopes, policy, tools, limits", async () => {
+    const { call } = await agentClient(await agentWorkspace());
+    const r = await call("memory_context");
+    expect(r.isError).toBe(false);
+    expect(r.structured).toMatchObject({
+      actor: { id: "person:dana", level: "person", memberships: DANA_X.memberships },
+      authority: "delegated",
+      sources: { content: "model", governance: "user" },
+      policy: { id: "preset.medium", version: 1, preset: "medium" },
+      approvals: { pending: 0, you_may_decide: 0 },
+      plane: "ok",
+      tools: AGENT,
+    });
+    expect((r.structured.scopes as { scope: string }[]).map((s) => s.scope)).toEqual(
+      expect.arrayContaining(["person:dana", "team:x", "org"]),
+    );
+    expect(JSON.parse(r.text)).toEqual(r.structured);
+  });
+
+  it("memory_read renders the tag as the c7 read does; its structured content holds no content", async () => {
+    const ws = await agentWorkspace();
+    const { call } = await agentClient(ws);
+    const r = await call("memory_read", { query: "release freeze" });
+    expect(r.isError).toBe(false);
+    expect(r.text).toMatch(
+      /^<engram:memory read_id="[^"]+" policy_id="preset\.medium\/read\/person" filtered="0">/,
+    );
+    expect(r.text).toContain(FIXTURE[1]);
+    expect(r.structured).toMatchObject({ read_id: readIdOf(r.text), count: 1 });
+    for (const f of FIXTURE) expect(JSON.stringify(r.structured)).not.toContain(f);
+    const explained = await call("memory_explain", { read_id: readIdOf(r.text) });
+    expect(JSON.parse(explained.text)[0]).toMatchObject({ rank: 1 });
+    expect(explained.structured).toMatchObject({ read_id: readIdOf(r.text) });
+  });
+
+  it("memory_get shows one item tagged; an id it may not read answers as unknown", async () => {
+    const { call } = await agentClient(await agentWorkspace());
+    const r = await call("memory_get", { item_id: id(100) });
+    expect(r.text).toContain(`item_id="${id(100)}"`);
+    expect(r.text).toContain(FIXTURE[0]);
+    expect(JSON.stringify(r.structured)).not.toContain(FIXTURE[0]);
+    const sam = await agentClient(await agentWorkspace(), SAM);
+    const hidden = await sam.call("memory_get", { item_id: id(100) });
+    const missing = await sam.call("memory_get", { item_id: id(999) });
+    expect(hidden.isError).toBe(true);
+    expect(nextOf(hidden.text)).toEqual([N("unknown")]);
+    expect(hidden.text.replace(id(100), "<id>")).toBe(missing.text.replace(id(999), "<id>"));
+  });
+
+  it("memory_check answers what a write would get, storing nothing", async () => {
+    const ws = await agentWorkspace();
+    const { call } = await agentClient(ws);
+    const before = ws.workspace.plane.events().length;
+    const ok = await call("memory_check", { scope: "person:dana", content: "x" });
+    expect(ok.structured).toMatchObject({ decision: "allow" });
+    const team = await call("memory_check", { scope: "team:x", content: "x" });
+    expect(team.structured).toMatchObject({ decision: "deny" });
+    expect(team.isError).toBe(false);
+    expect(ws.workspace.plane.events()).toHaveLength(before);
+  });
+
+  it("memory_write stores as model with its ref; a deny ends with the deny line", async () => {
+    const ws = await agentWorkspace();
+    const { call } = await agentClient(ws);
+    const r = await call("memory_write", {
+      scope: "person:dana",
+      content: "Dana prefers short reviews.",
+      ref: "https://tickets.example/42",
+      source: "user",
+    });
+    expect(r.text).toMatch(/^stored \S+ in person:dana as active$/);
+    expect(r.structured).toMatchObject({
+      scope: "person:dana",
+      status: "active",
+      decision: "allow",
+    });
+    const written = ws.workspace.plane.events().at(-1);
+    expect(written?.item?.provenance).toMatchObject({
+      kind: "model",
+      actor: "person:dana",
+      ref: "https://tickets.example/42",
+    });
+    const denied = await call("memory_write", { scope: "team:x", content: "y" });
+    expect(denied.isError).toBe(true);
+    expect(denied.text).toMatch(/^engram: .* \(preset\.medium\/write\/team\)/);
+    expect(nextOf(denied.text)).toEqual([N("deny")]);
+    expect(denied.structured).toMatchObject({ outcome: "deny", decision: "deny" });
+  });
+
+  it("memory_write with supersedes names the next step, and memory_supersede closes the old version", async () => {
+    const ws = await agentWorkspace();
+    const { call, act } = await agentClient(ws);
+    const r = await call("memory_write", {
+      scope: "person:dana",
+      content: "Dana reviews pull requests after lunch.",
+      supersedes: id(100),
+    });
+    const newId = String(r.structured.item_id);
+    expect(nextOf(r.text)[0]).toContain(`memory_supersede {"item_id":"${newId}"}`);
+    const plan = await call("memory_supersede", { item_id: newId });
+    expect(plan.isError).toBe(false);
+    expect(JSON.stringify(plan.structured)).toContain(id(100));
+    const done = await act("memory_supersede", { item_id: newId, accept: [id(100)] });
+    expect(done.plan).toContain(`close item ${id(100)}`);
+    expect(done.isError).toBe(false);
+    expect(JSON.stringify(done.structured)).not.toContain(FIXTURE[0]);
+    const closed = ws.workspace.plane.events().at(-1);
+    expect(closed).toMatchObject({ op: "write", decision: "allow", item_id: id(100) });
+  });
+
+  it("memory_why_not, memory_events, memory_who_can_read, memory_diff and memory_export answer, content withheld", async () => {
+    const ws = await agentWorkspace();
+    const { call } = await agentClient(ws);
+    const why = await call("memory_why_not", { item_id: id(100), query: "freeze" });
+    expect(why.isError).toBe(false);
+    expect(why.structured).toMatchObject({ answered: true, item_id: id(100) });
+    const events = await call("memory_events", { limit: 2 });
+    expect((events.structured.events as unknown[]).length).toBe(2);
+    expect(events.structured.next_after).toEqual(expect.any(Number));
+    const rest = await call("memory_events", { after: events.structured.next_after as number });
+    expect((rest.structured.events as unknown[]).length).toBe(2);
+    expect(rest.structured.next_after).toBeNull();
+    const one = await call("memory_events", { item_id: id(101) });
+    expect((one.structured.events as { item_id: string }[]).map((e) => e.item_id)).toEqual([
+      id(101),
+    ]);
+    for (const r of [events, rest, one]) for (const f of FIXTURE) expect(r.text).not.toContain(f);
+    expect(one.text).toContain('"content_withheld": true');
+    const who = await call("memory_who_can_read", { scope: "person:dana" });
+    expect(who.structured).toMatchObject({ answered: true });
+    const neither = await call("memory_who_can_read", {});
+    expect(nextOf(neither.text)[0]).toContain("a minimal valid call");
+    const diff = await call("memory_diff", { scope: "person:dana", from: -1 });
+    expect(diff.isError).toBe(false);
+    expect(diff.structured).toMatchObject({ answered: true });
+    for (const f of FIXTURE) expect(diff.text).not.toContain(f);
+    const exported = await call("memory_export");
+    expect(exported.isError).toBe(false);
+    for (const f of FIXTURE) expect(exported.text).not.toContain(f);
+  });
+
+  it("memory_simulate replays this session's writes, reads and governance acts", async () => {
+    const { call, act } = await agentClient(await agentWorkspace());
+    await call("memory_write", { scope: "person:dana", content: "Dana deploys on Tuesdays." });
+    await call("memory_read", { query: "deploys" });
+    await act("memory_promote", { item_id: TEAM_ITEM, to: "org" });
+    const r = await call("memory_simulate", { candidate: "strict" });
+    expect(r.isError).toBe(false);
+    expect(
+      (r.structured.baseline as { outcomes: { op: string }[] }).outcomes.map((o) => o.op),
+    ).toEqual(["write", "read", "promote"]);
+  });
+
+  it("memory_lint, memory_findings and memory_resolve_finding: a finding found, listed and resolved", async () => {
+    const ws = await agentWorkspace();
+    const { call } = await agentClient(ws);
+    await call("memory_write", { scope: "person:dana", content: "An agent's note." });
+    const lint = await call("memory_lint", { scope: "person:dana" });
+    expect(lint.isError).toBe(false);
+    const findings = await call("memory_findings", { scope: "person:dana" });
+    const list = findings.structured.findings as { id: string; lint_id: string }[];
+    const missing = list.find((f) => f.lint_id === "missing-provenance");
+    expect(missing).toBeDefined();
+    expect((await call("memory_findings", { scope: "team:x" })).structured.findings).toEqual([]);
+    const resolved = await call("memory_resolve_finding", {
+      finding_id: missing?.id,
+      action: "add-provenance",
+      ref: "https://docs.example/note",
+      model: "provider/model",
+    });
+    expect(resolved.isError).toBe(false);
+    expect(resolved.text).toMatch(/^engram: write allow:/);
+    const noRef = await call("memory_resolve_finding", {
+      finding_id: missing?.id,
+      action: "add-provenance",
+    });
+    expect(noRef.isError).toBe(true);
+    expect(nextOf(noRef.text)[0]).toContain("a minimal valid call");
+    // A retire is irreversible: a plan and a token first, then the retire.
+    await call("memory_write", { scope: "person:dana", content: "A twice-told note." });
+    await call("memory_write", { scope: "person:dana", content: "A twice-told note." });
+    await call("memory_lint", { scope: "person:dana" });
+    const dup = (
+      (await call("memory_findings")).structured.findings as {
+        id: string;
+        lint_id: string;
+        item_id: string;
+      }[]
+    ).find((f) => f.lint_id === "duplicate");
+    const plan = await call("memory_resolve_finding", { finding_id: dup?.id, action: "retire" });
+    expect(plan.structured).toMatchObject({ outcome: "plan" });
+    const retired = await call("memory_resolve_finding", {
+      finding_id: dup?.id,
+      action: "retire",
+      confirm: plan.structured.confirm,
+    });
+    expect(retired.isError).toBe(false);
+    expect(ws.workspace.plane.events().at(-1)).toMatchObject({
+      item_id: dup?.item_id,
+      decision: "allow",
+    });
+    const unknown = await call("memory_resolve_finding", {
+      finding_id: id(998),
+      action: "edit-scope",
+      scope: "org",
+    });
+    expect(nextOf(unknown.text)).toEqual([N("unknown")]);
+  });
+
+  it("memory_sources, memory_lineage, memory_conflicts and memory_resolve_conflict", async () => {
+    const { call, act } = await agentClient(await agentWorkspace());
+    const sources = await call("memory_sources");
+    expect(sources.structured.sources).toEqual([
+      expect.objectContaining({ ref: "fixture", items: 4 }),
+    ]);
+    const lineage = await call("memory_lineage", { ref: "fixture" });
+    expect((lineage.structured.items as unknown[]).length).toBe(4);
+    for (const f of FIXTURE) expect(lineage.text).not.toContain(f);
+    const conflicts = await call("memory_conflicts");
+    expect(conflicts.structured.conflicts).toEqual([]);
+    const resolve = await act("memory_resolve_conflict", { finding_id: id(997) });
+    expect(resolve.plan).toContain("no open conflict you can see has this id");
+    expect(nextOf(resolve.text)).toEqual([N("unknown")]);
+  });
+
+  it("memory_procedures, memory_procedure_check, memory_procedure_admit and memory_distill", async () => {
+    const { call, act } = await agentClient(await agentWorkspace());
+    const queue = await call("memory_procedures");
+    expect(queue.structured).toMatchObject({ procedures: [], rule: { replay_k: 4, replay_n: 5 } });
+    const replay = {
+      item_id: id(100),
+      content_hash: `sha256:${"0".repeat(64)}`,
+      induced_from: [],
+      threshold: 0.67,
+      outcomes: [],
+    };
+    const check = await act("memory_procedure_check", { item_id: id(100), replay });
+    expect(check.isError).toBe(true);
+    expect(nextOf(check.text)).toHaveLength(1);
+    const admit = await act("memory_procedure_admit", {
+      item_id: id(100),
+      to: "person:dana",
+      replay,
+    });
+    expect(admit.isError).toBe(true);
+    expect(nextOf(admit.text)).toHaveLength(1);
+    const distill = await call("memory_distill", {
+      sessions: [],
+      method: { id: "awm", model: "provider/model", seed: 1 },
+    });
+    expect(distill.isError).toBe(true);
+    expect(nextOf(distill.text)[0]).toMatch(/^next: not implemented yet \(card \S+\)/);
+    expect(distill.structured).toMatchObject({ outcome: "not_implemented" });
+  });
+
+  it("refuses a replay when the launch actor is self-asserted over HTTP (ADR 0046, decision 7)", async () => {
+    const { act } = await agentClient(await agentWorkspace(), DANA_X, { selfAsserted: true });
+    const r = await act("memory_procedure_check", {
+      item_id: id(100),
+      replay: { item_id: id(100), content_hash: "x", induced_from: [], threshold: 1, outcomes: [] },
+    });
+    expect(r.text).toMatch(/verified actor/);
+    expect(nextOf(r.text)).toEqual([N("deny")]);
+  });
+
+  it("memory_policy, memory_policy_test and memory_policy_diff", async () => {
+    const { call } = await agentClient(await agentWorkspace());
+    const policy = await call("memory_policy");
+    expect(policy.structured).toMatchObject({ label: "preset.medium v1" });
+    const diff = await call("memory_policy_diff", { candidate: "permissive" });
+    expect(diff.isError).toBe(false);
+    expect(diff.structured).toMatchObject({ within: false });
+    const bad = await call("memory_policy_test", { suite: { nope: true } });
+    expect(bad.isError).toBe(true);
+    expect(nextOf(bad.text)[0]).toContain("a minimal valid call");
+  });
+});
+
+describe("delegated authority: governance acts as the launch principal with source user", () => {
+  it("memory_grants: allowed under delegation, attested as delegated; the plane's deny under --authority model", async () => {
+    const ws = await agentWorkspace();
+    const grant = {
+      to: "person:sam",
+      class: "semantic",
+      mode: "read",
+      expires: "2026-12-31T00:00:00.000Z",
+    };
+    const delegated = await agentClient(ws);
+    const r = await delegated.act("memory_grants", { item_id: id(100), add: [grant] });
+    expect(r.isError).toBe(false);
+    expect(r.text).toMatch(/^engram: update allow:/);
+    const event = ws.workspace.plane.events().at(-1);
+    expect(attestations(ws.raw).filter((a) => a.event_id === event?.id)).toEqual([
+      expect.objectContaining({ surface: "mcp_stdio", method: "delegated", actor: "person:dana" }),
+    ]);
+    // A content write is the model's own, never attested as delegated.
+    await delegated.call("memory_write", { scope: "person:dana", content: "z" });
+    const write = ws.workspace.plane.events().at(-1);
+    expect(attestations(ws.raw).some((a) => a.event_id === write?.id)).toBe(false);
+    const model = await agentClient(ws, DANA_X, { authority: "model" });
+    const denied = await model.act("memory_grants", { item_id: id(101), add: [grant] });
+    expect(denied.isError).toBe(true);
+    expect(denied.text).toMatch(/\(engram\/grant\/source\)/);
+    expect(nextOf(denied.text)).toEqual([N("deny")]);
+    expect((await model.call("memory_context")).structured).toMatchObject({
+      authority: "model",
+      sources: { governance: "model" },
+    });
+  });
+
+  it("memory_promote holds a widening to org for review; the owner may not approve it, another member may", async () => {
+    const ws = await agentWorkspace();
+    const dana = await agentClient(ws);
+    const held = await dana.act("memory_promote", { item_id: TEAM_ITEM, to: "org" });
+    expect(held.isError).toBe(true);
+    expect(nextOf(held.text)).toEqual([N("hold")]);
+    const queue = await dana.call("memory_approvals");
+    expect(queue.structured.requests).toEqual([
+      expect.objectContaining({ item_id: TEAM_ITEM, target: "org", state: "pending" }),
+    ]);
+    // Core's reviewer rule binds a delegated act too: the owner is not a reviewer.
+    const own = await dana.act("memory_approve", { item_id: TEAM_ITEM, to: "org" });
+    expect(own.isError).toBe(true);
+    expect(nextOf(own.text)).toEqual([N("deny")]);
+    const sam = await agentClient(ws, SAM);
+    expect((await sam.call("memory_context")).structured).toMatchObject({
+      approvals: { pending: 1, you_may_decide: 1 },
+    });
+    const approved = await sam.act("memory_approve", {
+      item_id: TEAM_ITEM,
+      to: "org",
+      reviewed_version: 1,
+    });
+    expect(approved.isError).toBe(false);
+    expect(approved.text).toMatch(/^engram: promote allow:/);
+    // Under --authority model the same approval is the plane's deny.
+    const ws2 = await agentWorkspace();
+    await (await agentClient(ws2)).act("memory_promote", { item_id: TEAM_ITEM, to: "org" });
+    const modelSam = await agentClient(ws2, SAM, { authority: "model" });
+    const refused = await modelSam.act("memory_approve", { item_id: TEAM_ITEM, to: "org" });
+    expect(refused.isError).toBe(true);
+    expect(nextOf(refused.text)).toEqual([N("deny")]);
+  });
+
+  it("memory_reject is two calls: a plan with a confirm token, then the act; a wrong or reused token does nothing", async () => {
+    const ws = await agentWorkspace();
+    await (await agentClient(ws)).act("memory_promote", { item_id: TEAM_ITEM, to: "org" });
+    const sam = await agentClient(ws, SAM);
+    const args = { item_id: TEAM_ITEM, to: "org", reason: "not for the whole org" };
+    const before = ws.workspace.plane.events().length;
+    const plan = await sam.call("memory_reject", args);
+    expect(plan.isError).toBe(false);
+    expect(plan.structured).toMatchObject({ outcome: "plan", confirm: "token-1" });
+    expect(plan.text).toMatch(
+      /^plan: refuse the request to widen item \S+ version 1 from team:x into org with the reason "not for the whole org": the widening is denied/,
+    );
+    expect(ws.workspace.plane.events()).toHaveLength(before);
+    const wrong = await sam.call("memory_reject", { ...args, reason: "other", confirm: "token-1" });
+    expect(wrong.isError).toBe(true);
+    expect(nextOf(wrong.text)).toEqual([N("confirm")]);
+    expect(ws.workspace.plane.events()).toHaveLength(before);
+    // The wrong call spent the token: a new plan, then its token. The plane
+    // decides the act: medium sets no approval block, so a refusal is its
+    // deny (engram/approval/off), one event.
+    const again = await sam.call("memory_reject", args);
+    const done = await sam.call("memory_reject", { ...args, confirm: again.structured.confirm });
+    expect(done.text).toMatch(/\(engram\/approval\/off\)/);
+    expect(nextOf(done.text)).toEqual([N("deny")]);
+    expect(ws.workspace.plane.events()).toHaveLength(before + 1);
+    const reused = await sam.call("memory_reject", { ...args, confirm: again.structured.confirm });
+    expect(nextOf(reused.text)).toEqual([N("confirm")]);
+  });
+
+  it("memory_retain's token expires after five minutes", async () => {
+    const ws = await agentWorkspace();
+    let ms = 0;
+    const { call } = await agentClient(ws, DANA_X, { clock: () => ms });
+    const plan = await call("memory_retain", { scope: "person:dana" });
+    ms = 5 * 60_000 + 1;
+    const late = await call("memory_retain", {
+      scope: "person:dana",
+      confirm: plan.structured.confirm,
+    });
+    expect(late.text).toContain("expired");
+    const fresh = await call("memory_retain", { scope: "person:dana" });
+    const done = await call("memory_retain", {
+      scope: "person:dana",
+      confirm: fresh.structured.confirm,
+    });
+    expect(done.isError).toBe(false);
+    expect(done.structured).toMatchObject({ decision: "allow" });
+  });
+});
+
+describe("the agent profile's error classes", () => {
+  it("invalid arguments name the problem and a minimal valid call", async () => {
+    const { call } = await agentClient(await agentWorkspace());
+    const r = await call("memory_write", { scope: "person:dana" });
+    expect(r.isError).toBe(true);
+    expect(r.text).toMatch(/^memory_write: invalid arguments: /);
+    expect(nextOf(r.text)).toEqual([
+      nextLine(
+        "invalid",
+        { example: JSON.parse(JSON.stringify({ scope: "person:<you>", content: "one fact" })) },
+        FULL,
+        true,
+      ),
+    ]);
+    const nameless = await call("memory_nothing");
+    expect(nameless.structured).toMatchObject({ outcome: "invalid" });
+  });
+
+  it("a plane failure says to retry once, then report", async () => {
+    const ws = await agentWorkspace();
+    const { createEngramClient } = await import("@engram/sdk");
+    const down = createEngramClient({
+      baseUrl: "http://127.0.0.1:7313",
+      fetch: async () => new Response("down", { status: 503 }),
+    });
+    const { call } = await agentClient(ws, DANA_X, { client: down });
+    const r = await call("memory_read", { query: "x" });
+    expect(r.isError).toBe(true);
+    expect(nextOf(r.text)).toEqual([N("failure")]);
+  });
+});
+
+describe("the agent profile's resources", () => {
+  it("lists engram://context, engram://policy and the item template, and reads each", async () => {
+    const { mcp } = await agentClient(await agentWorkspace());
+    const { resources } = await mcp.listResources();
+    expect(resources.map((r) => r.uri)).toEqual(["engram://context", "engram://policy"]);
+    const { resourceTemplates } = await mcp.listResourceTemplates();
+    expect(resourceTemplates.map((t) => t.uriTemplate)).toEqual(["engram://item/{id}"]);
+    const context = await mcp.readResource({ uri: "engram://context" });
+    expect(JSON.parse((context.contents[0] as { text: string }).text)).toMatchObject({
+      actor: { id: "person:dana" },
+    });
+    const policy = await mcp.readResource({ uri: "engram://policy" });
+    expect((policy.contents[0] as { text: string }).text).toContain('"preset.medium v1"');
+    const item = await mcp.readResource({ uri: `engram://item/${id(101)}` });
+    expect((item.contents[0] as { text: string }).text).toContain(FIXTURE[1]);
+    await expect(mcp.readResource({ uri: "engram://nothing" })).rejects.toThrow();
+  });
+});
+
+describe("extraTools: the registry card E8.20 fills", () => {
+  it("lists an extra tool after the built-in ones, under its toolset, and dispatches it", async () => {
+    const extra = {
+      name: "engram_doctor",
+      title: "Engram doctor",
+      description: "A stand-in for a CLI-supplied tool.",
+      parameters: Type.Object({ deep: Type.Optional(Type.Boolean()) }),
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false as const,
+      },
+      toolset: "machine",
+      acts: "none" as const,
+      example: {},
+      run: async (args: Record<string, unknown>) => ({
+        text: `ok ${String(args.deep)}`,
+        structured: { ok: true },
+      }),
+    };
+    const { mcp, call } = await agentClient(await agentWorkspace(), DANA_X, {
+      extraTools: [extra],
+    });
+    expect((await mcp.listTools()).tools.at(-1)?.name).toBe("engram_doctor");
+    expect(await call("engram_doctor", { deep: true })).toMatchObject({
+      text: "ok true",
+      isError: false,
+    });
+    expect(agentTools({ extraTools: [extra], toolsets: [] }).map((t) => t.name)).not.toContain(
+      "engram_doctor",
+    );
+    expect(agentTools({ extraTools: [extra], toolsets: ["machine"] }).at(-1)?.name).toBe(
+      "engram_doctor",
+    );
+    expect(() => agentTools({ extraTools: [{ ...extra, name: "memory_read" }] })).toThrow(
+      /defined twice/,
+    );
+  });
+});

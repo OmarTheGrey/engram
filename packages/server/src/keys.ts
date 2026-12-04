@@ -162,6 +162,13 @@ export const KeyRecord = z.strictObject({
   created: Timestamp,
   expires: Timestamp,
   revoked: Timestamp.nullable(),
+  /**
+   * A key made for an agent's delegated governance acts (card E8.18, ADR
+   * 0060): `engram key create --delegate`, user-sourced. A served surface
+   * attests every event made with it under method `delegated`, so an auditor
+   * tells an agent's delegated act from a person's. Absent on any other key.
+   */
+  delegate: z.literal(true).optional(),
 });
 export type KeyRecord = z.infer<typeof KeyRecord>;
 
@@ -212,11 +219,22 @@ export function writeKeyFile(path: string, file: KeyFile): void {
 /** Creates a key for `actor`, records its hash and returns the key, which is never stored. */
 export function createKey(
   path: string,
-  options: { actor: HeldActor; expires: string; now: string; random?: Random },
+  options: {
+    actor: HeldActor;
+    expires: string;
+    now: string;
+    random?: Random;
+    /** Mark the key for delegated governance acts (card E8.18); it must be user-sourced. */
+    delegate?: boolean;
+  },
 ): { key: string; record: KeyRecord } {
   const actor = HeldActor.parse(options.actor);
   if (Date.parse(options.expires) <= Date.parse(options.now))
     throw new KeyFileError(`--expires ${options.expires} is not after now (${options.now})`);
+  if (options.delegate === true && actor.source !== "user")
+    throw new KeyFileError(
+      `--delegate marks a key for an agent's delegated governance acts, which are user-sourced; give --source user, not ${actor.source}`,
+    );
   const file = readKeyFile(path, true);
   const random = options.random ?? randomBytes;
   let key = generateKey(random);
@@ -231,6 +249,7 @@ export function createKey(
     created: options.now,
     expires: options.expires,
     revoked: null,
+    ...(options.delegate === true ? { delegate: true as const } : {}),
   };
   writeKeyFile(path, { version: 1, keys: [...file.keys, record] });
   return { key, record };
@@ -266,6 +285,7 @@ export function listKeys(path: string, now: string) {
     created: k.created,
     expires: k.expires,
     status: keyStatus(k, now),
+    ...(k.delegate === true ? { delegate: true as const } : {}),
   }));
 }
 

@@ -76,8 +76,24 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { Type } from "typebox";
 import { Value } from "typebox/value";
+import {
+  type AgentProfileOptions,
+  agentTools,
+  hasPrompts,
+  installAgentProfile,
+} from "./agent/profile.ts";
+import { instructionsFor } from "./instructions.ts";
 
-export interface McpOptions {
+/**
+ * The tool profiles (card E8.18, ADR 0060): `c7`, condition C7's four tools
+ * with today's bytes (and the opt-in extras), the library's default; `agent`,
+ * the product surface, every operation of the HTTP API as a tool.
+ */
+export type ToolProfile = "c7" | "agent";
+
+export interface McpOptions extends AgentProfileOptions {
+  /** The tool profile; `c7` unless given. The agent profile's own options apply to it only. */
+  tools?: ToolProfile;
   /** The client every tool call goes through. */
   client: EngramClient;
   /** Who every call is made as; its source is set to `model` here, whatever it says. */
@@ -212,6 +228,26 @@ export function toolList(optional: OptionalTools = false) {
 }
 
 export function createMcpServer(options: McpOptions): Server {
+  if (options.tools === "agent") {
+    // The agent profile (card E8.18): its listing decides its instructions.
+    const listed = agentTools(options).map((t) => t.name);
+    const agentServer = new Server(SERVER_INFO, {
+      capabilities: { tools: {}, resources: {}, ...(hasPrompts(options) ? { prompts: {} } : {}) },
+      instructions: instructionsFor(listed),
+    });
+    installAgentProfile(
+      agentServer,
+      {
+        client: options.client,
+        actor: options.actor,
+        now: options.now,
+        newId: options.newId,
+        maxSteps: options.maxSteps ?? MAX_SESSION_STEPS,
+      },
+      options,
+    );
+    return agentServer;
+  }
   const { client, now, newId } = options;
   /** Every call is the launch actor's, labelled model (decision D4). */
   const agent: Actor = { ...options.actor, source: "model" };

@@ -32,7 +32,7 @@ commands:
   who-can-read      who can read an item or a scope, each reader with the rule or grant admitting it
   scopes            the scopes the actor can see, by membership or through a grant
   serve             serve the HTTP API to authenticated callers, or on loopback with --insecure-loopback
-  mcp               the MCP server for Claude Code and Codex, as one fixed actor
+  mcp               the MCP server for any agent harness, as one fixed principal
   hook claude-code  a Claude Code PreToolUse hook that blocks store bypasses
   hook codex        a Codex PreToolUse hook that blocks store bypasses
   hook install <harness>  merge the hook into claude-code's or codex's settings, idempotently, with a backup
@@ -292,6 +292,14 @@ mcp options:
                               the actor its credential names (no --as), or --insecure-loopback
   --supersede                 also list memory_supersede: the supersession plan, and each close
                               the agent accepts written through the gate as source model (off by default)
+  --tools <profile>           agent (default): every operation of the plane as a tool, with server
+                              instructions and resources; c7: condition C7's four tools
+  --authority <mode>          agent profile: delegated (default) makes each governance act as the
+                              launch principal with source user, content still as model; model keeps
+                              one model-sourced actor. Over --server, ENGRAM_AUTHORITY_TOKEN is the
+                              user-sourced key of the same actor; over --http with credentials, model
+  --toolsets <list>           agent profile: only these toolsets beside core, comma-separated
+                              (versions, audit, review, quality, procedures, policy; default all)
   --server <url> or the workspace flags above, as for the other commands
 
 hook claude-code options:
@@ -408,7 +416,8 @@ hook install options (card E8.17): engram hook install claude-code | codex
 
 key options:
   create --keys <file> --as <principal> --source <kind> --expires <iso>  [--level] [--member]...
-                              a key for that actor, printed once; the file holds its hash
+                              a key for that actor, printed once; the file holds its hash;
+                              --delegate marks a user-sourced key for an agent's delegated acts
   list --keys <file>          every key, masked, with its actor, expiry and status
   revoke <id> --keys <file>   a key never accepted again
 

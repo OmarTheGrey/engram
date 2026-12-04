@@ -18,11 +18,20 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import type { Db, Param, Row, Statement } from "@engram/core";
 
-/** The served surface a request came through. */
-export type Surface = "http" | "mcp_http";
+/**
+ * The served surface a request came through; `mcp_stdio` is the MCP server a
+ * harness launches, which attests only its delegated acts (card E8.18).
+ */
+export type Surface = "http" | "mcp_http" | "mcp_stdio";
 
-/** How the requester was authenticated, or `insecure_loopback` for the waiver (ADR 0042 decision 5). */
-export type AuthMethod = "jwt" | "api_key" | "insecure_loopback";
+/**
+ * How the requester was authenticated, or `insecure_loopback` for the waiver
+ * (ADR 0042 decision 5), or `delegated`: a governance act the MCP server's
+ * agent profile made as its launch principal with source user, under
+ * `engram mcp --authority delegated` (card E8.18, ADR 0060). The columns are
+ * text, so the new values need no migration (AGENTS.md rule 5).
+ */
+export type AuthMethod = "jwt" | "api_key" | "insecure_loopback" | "delegated";
 
 /** What a served surface knows of the requester; one row per event appended for it. */
 export interface Attestation {
@@ -41,6 +50,14 @@ export interface AttestationRow extends Attestation {
   seq: number;
   event_id: string;
 }
+
+/**
+ * The header the MCP server's agent profile sends on its delegated
+ * governance acts (card E8.18, ADR 0060); a person's own call never sends it.
+ * A workspace served under the waiver attests the request's events under
+ * method `delegated` by it; with credentials the key's own mark decides.
+ */
+export const DELEGATION_HEADER = "x-engram-delegated";
 
 const current = new AsyncLocalStorage<Attestation>();
 

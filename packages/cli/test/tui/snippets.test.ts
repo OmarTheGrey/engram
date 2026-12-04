@@ -13,6 +13,7 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import { isAbsolute, join, resolve } from "node:path";
 import { allEvents, openSqlite } from "@engram/core";
+import { agentToolList } from "@engram/mcp";
 import { afterAll, describe, expect, it } from "vitest";
 import {
   codexToml,
@@ -500,7 +501,8 @@ describe("Try it (8.15)", () => {
     const scratch = scratchLaunch(launch, args, childEnv({ ENGRAM_SERVER_URL: fake.url }), project);
     const r = await tryMcp(scratch);
     expect(r.outcome).toBe("ok");
-    expect(r.tools).toEqual(["memory_write", "memory_read", "memory_explain", "memory_simulate"]);
+    // Card E8.18: engram mcp's default is the agent profile.
+    expect(r.tools).toEqual(agentToolList().map((t) => t.name));
     expect(fake.count()).toBe(0);
   }, 60_000);
 

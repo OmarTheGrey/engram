@@ -63,13 +63,17 @@ export async function keyCommand(args: string[], io: Io): Promise<number> {
         actor: { ...actor, source: source.data },
         expires,
         now,
+        // Card E8.18: a key for an agent's delegated governance acts.
+        ...(values.delegate === true ? { delegate: true } : {}),
       }),
     );
     if (values.json)
-      io.out(`${JSON.stringify({ key, id: record.id, actor: record.actor, expires }, null, 2)}\n`);
+      io.out(
+        `${JSON.stringify({ key, id: record.id, actor: record.actor, expires, ...(record.delegate ? { delegate: true } : {}) }, null, 2)}\n`,
+      );
     else
       io.out(
-        `${key}\nkey ${record.id} for ${record.actor.id} (level ${record.actor.level}, member of ${record.actor.memberships.join(", ") || "nothing"}, source ${record.actor.source}), expires ${expires}\nthe key is shown once; ${path} holds its hash only\n`,
+        `${key}\nkey ${record.id} for ${record.actor.id} (level ${record.actor.level}, member of ${record.actor.memberships.join(", ") || "nothing"}, source ${record.actor.source}${record.delegate ? ", for delegated acts" : ""}), expires ${expires}\nthe key is shown once; ${path} holds its hash only\n`,
       );
     return 0;
   }
@@ -84,7 +88,7 @@ export async function keyCommand(args: string[], io: Io): Promise<number> {
         `${keys
           .map(
             (k) =>
-              `${k.key}  ${k.status.padEnd(7)}  ${k.actor.id} (${k.actor.level}, source ${k.actor.source})  expires ${k.expires}`,
+              `${k.key}  ${k.status.padEnd(7)}  ${k.actor.id} (${k.actor.level}, source ${k.actor.source}${k.delegate ? ", delegated acts" : ""})  expires ${k.expires}`,
           )
           .join("\n")}\n`,
       );

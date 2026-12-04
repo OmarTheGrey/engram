@@ -10266,11 +10266,16 @@
           "credential": {
             "type": "boolean",
             "description": "True when the viewer is the actor the request's credential names (ADR 0042): its source is the one the server stamps on every call the credential makes, whatever a body sends. False in process and under --insecure-loopback, where the viewer is the one `engram serve --as` named, or null (card E8.8)."
+          },
+          "delegate": {
+            "type": "boolean",
+            "description": "True when the credential is an API key marked for an agent's delegated governance acts (`engram key create --delegate`, card E8.18): every event made with it is attested under method `delegated`. `engram mcp --server` takes ENGRAM_AUTHORITY_TOKEN only when this is true."
           }
         },
         "required": [
           "viewer",
-          "credential"
+          "credential",
+          "delegate"
         ],
         "additionalProperties": false
       },
