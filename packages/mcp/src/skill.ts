@@ -1,4 +1,4 @@
-// The Engram skill as the agent profile serves it (card E8.19, ADR XXXX):
+// The Engram skill as the agent profile serves it (card E8.19, ADR 0061):
 // the resource `engram://skill` (SKILL.md), the template
 // `engram://skill/{file}` (its references), and prompts for the main loops,
 // each a short message naming the tools to call. Entries of the one registry

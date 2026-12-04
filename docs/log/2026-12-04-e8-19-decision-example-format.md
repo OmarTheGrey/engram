@@ -9,7 +9,7 @@ hypothesis: none
 evidence:
   - packages/mcp/test/skill-calls.ts
   - packages/mcp/skill/engram/references/loops.md
-  - docs/decisions/XXXX-installing-engram-into-any-harness.md
+  - docs/decisions/0061-installing-engram-into-any-harness.md
 supersedes: none
 ---
 
@@ -19,4 +19,4 @@ supersedes: none
 
 **Result.** `save: token=confirm` keeps a plan's confirm token for the next block, so every two-call act is shown as two calls; a section whose loop needs content guards or an approval block names the policy keys in an HTML comment, invisible when rendered.
 
-**Consequence.** ADR XXXX decision 10.
+**Consequence.** ADR 0061 decision 10.

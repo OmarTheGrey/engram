@@ -10,7 +10,7 @@ evidence:
   - packages/cli/src/mcp-install.ts
   - packages/cli/test/mcp-install-review.test.ts
   - packages/mcp/skill/engram/SKILL.md
-  - docs/decisions/XXXX-installing-engram-into-any-harness.md
+  - docs/decisions/0061-installing-engram-into-any-harness.md
 supersedes: none
 ---
 

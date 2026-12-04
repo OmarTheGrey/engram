@@ -1,4 +1,4 @@
-// `engram mcp install <harness>` (card E8.19, ADR XXXX): one command puts
+// `engram mcp install <harness>` (card E8.19, ADR 0061): one command puts
 // Engram into an agent harness. It writes, each only where the harness reads
 // it (docs/tasks/E8.19.md has the table, read from each harness's own
 // documentation on 2026-12-04):

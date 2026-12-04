@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** Served as a tool, the installer would let an agent install an entry acting as another principal, or with authority widened, through the one path the hook does not see.
 
-**Consequence.** Card E8.20's tool must take the session's own actor and refuse an `--as`, `--member` or `--level` other than its own; recorded for E8.20 and in ADR XXXX's consequences.
+**Consequence.** Card E8.20's tool must take the session's own actor and refuse an `--as`, `--member` or `--level` other than its own; recorded for E8.20 and in ADR 0061's consequences.

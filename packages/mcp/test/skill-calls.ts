@@ -1,4 +1,4 @@
-// The skill's executable examples (card E8.19, ADR XXXX decision 10): every
+// The skill's executable examples (card E8.19, ADR 0061 decision 10): every
 // ```engram-call block in packages/mcp/skill/engram, parsed into calls a test
 // runs through the MCP client. A block is a few `key: value` lines:
 //

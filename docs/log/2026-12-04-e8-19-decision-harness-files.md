@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** Edited: `.mcp.json`, `.codex/config.toml` (or `$CODEX_HOME/config.toml`), `.cursor/mcp.json`, `.vscode/mcp.json` (`servers`, type stdio) or `~/.copilot/mcp-config.json`, `.gemini/settings.json`, `opencode.json` (V1 `mcp.engram`, which V2 still reads; V2 `mcp.servers` when the file uses it), Claude Desktop's platform file with `--user`. Printed: Claude Code's `~/.claude.json` (its state file), Windsurf's config (between `~/.codeium/windsurf` and Devin Desktop's `.devin`), and `generic`.
 
-**Consequence.** ADR XXXX, decision 2; a harness that moves its files is one change to `layoutOf`.
+**Consequence.** ADR 0061, decision 2; a harness that moves its files is one change to `layoutOf`.

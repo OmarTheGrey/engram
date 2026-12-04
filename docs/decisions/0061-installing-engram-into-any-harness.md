@@ -1,7 +1,7 @@
-# ADR XXXX: Installing Engram into any harness, and the skill
+# ADR 0061: Installing Engram into any harness, and the skill
 
-Status: proposed, 2026-12-04
-Deciders: drafted by card E8.19; for acceptance under the lead's delegation
+Status: accepted, 2026-12-04, by the orchestrating session under the lead's instruction of 2026-12-03 ("Take any decisions necessary to close open items to the best of your judgement and leave nothing to me") after the card's review and fix pass (`docs/log/2026-12-04-orch-e8-19-decision-accept-adr-0061.md`); the lead may overturn it
+Deciders: drafted by card E8.19; accepted by the orchestrating session under the lead's delegation
 
 ## Context
 

@@ -9,7 +9,7 @@ hypothesis: none
 evidence:
   - packages/cli/src/mcp-install.ts
   - packages/cli/src/registry.ts
-  - docs/decisions/XXXX-installing-engram-into-any-harness.md
+  - docs/decisions/0061-installing-engram-into-any-harness.md
 supersedes: none
 ---
 
@@ -19,4 +19,4 @@ supersedes: none
 
 **Result.** The three flags join `engram mcp`'s shared option object, which the install entry spreads; the parity test keeps the two lists equal. The report names both actors (M11), and over `--server` names the two tokens a harness environment needs without writing either.
 
-**Consequence.** ADR XXXX decision 11.
+**Consequence.** ADR 0061 decision 11.

@@ -19,4 +19,4 @@ supersedes: none
 
 **Result.** Project and user installs tested; a second run writes nothing.
 
-**Consequence.** The card's table and ADR XXXX name devin.
+**Consequence.** The card's table and ADR 0061 name devin.

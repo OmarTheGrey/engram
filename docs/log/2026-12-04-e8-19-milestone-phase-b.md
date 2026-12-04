@@ -11,7 +11,7 @@ evidence:
   - packages/mcp/test/skill-tools.test.ts
   - packages/mcp/test/skill-registry.test.ts
   - test/e2e/mcp-install.e2e.test.ts
-  - docs/decisions/XXXX-installing-engram-into-any-harness.md
+  - docs/decisions/0061-installing-engram-into-any-harness.md
 supersedes: none
 ---
 

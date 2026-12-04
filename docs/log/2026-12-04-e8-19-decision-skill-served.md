@@ -20,4 +20,4 @@ supersedes: none
 
 **Result.** A trimmed session (`--toolsets audit`) lists four prompts; a path outside the references is refused; the c7 profile declares no resources and no prompts, its bytes unchanged; the E8.18 resource-list test now names the two new entries on purpose.
 
-**Consequence.** ADR XXXX decision 12.
+**Consequence.** ADR 0061 decision 12.

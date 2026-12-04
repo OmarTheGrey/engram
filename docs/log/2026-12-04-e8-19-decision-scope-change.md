@@ -8,7 +8,7 @@ pillar: plane
 hypothesis: none
 evidence:
   - docs/tasks/E8.19.md
-  - docs/decisions/XXXX-installing-engram-into-any-harness.md
+  - docs/decisions/0061-installing-engram-into-any-harness.md
 supersedes: none
 ---
 

@@ -62,7 +62,7 @@ With `engram serve` running, give `--server <url>` in place of the workspace fla
 
 ## Install into a harness, and the skill (card E8.19)
 
-`engram mcp install <harness>` (`packages/cli/src/mcp-install.ts`, ADR XXXX) puts this server into claude-code, codex, cursor, vscode, gemini, devin (formerly Windsurf), opencode, claude-desktop or a generic harness: the `engram` entry merged into the one config file the harness reads, the skill folder where it reads skills, and the five rules where it always loads instructions. Where each harness reads each file, with the documentation it was read from on 2026-12-04, is in [`docs/tasks/E8.19.md`](../../docs/tasks/E8.19.md).
+`engram mcp install <harness>` (`packages/cli/src/mcp-install.ts`, ADR 0061) puts this server into claude-code, codex, cursor, vscode, gemini, devin (formerly Windsurf), opencode, claude-desktop or a generic harness: the `engram` entry merged into the one config file the harness reads, the skill folder where it reads skills, and the five rules where it always loads instructions. Where each harness reads each file, with the documentation it was read from on 2026-12-04, is in [`docs/tasks/E8.19.md`](../../docs/tasks/E8.19.md).
 
 | path | what it holds |
 |---|---|
