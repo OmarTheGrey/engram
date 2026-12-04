@@ -413,7 +413,8 @@ describe("card E8.18: --tools, --authority and --toolsets", () => {
         idempotentHint: true,
         openWorldHint: false,
       },
-      toolset: "machine",
+      // A toolset no tool of card E8.20 declares, so its removal is seen.
+      toolset: "stand-in",
       acts: "none",
       example: {},
       run: async () => ({ text: "ok" }),
@@ -426,7 +427,7 @@ describe("card E8.18: --tools, --authority and --toolsets", () => {
         "--db",
         ":memory:",
         "--toolsets",
-        "machine",
+        "stand-in",
       ]);
       expect(ok.err).not.toContain("no such toolset");
       expect(ok.err).toContain("standard input");
@@ -440,7 +441,7 @@ describe("card E8.18: --tools, --authority and --toolsets", () => {
       "--db",
       ":memory:",
       "--toolsets",
-      "machine",
+      "stand-in",
     ]);
     expect(gone.code).toBe(2);
     expect(gone.err).toContain("no such toolset");

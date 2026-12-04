@@ -16,6 +16,8 @@ export interface Handshake {
   readId: string;
   explanations: { item_id: string; rank: number; policy_id: string }[];
   stderr: string;
+  /** The answers to the calls `more` named (card E8.20's CLI tools), in order. */
+  extra: { text: string; isError: boolean; structured: Record<string, unknown> }[];
 }
 
 const textOf = (result: unknown) =>
@@ -28,6 +30,8 @@ export async function handshake(
   cwd: string,
   env: Record<string, string>,
   content: string,
+  /** More tool calls after explain, each answered in `extra`. */
+  more: readonly { name: string; arguments: Record<string, unknown> }[] = [],
 ): Promise<Handshake> {
   const transport = new StdioClientTransport({ command, args, cwd, env, stderr: "pipe" });
   let stderr = "";
@@ -50,7 +54,21 @@ export async function handshake(
       name: "memory_explain",
       arguments: { read_id: readId },
     });
+    const extra: Handshake["extra"] = [];
+    for (const call of more) {
+      const r = (await client.callTool(call)) as {
+        content: { type: string; text?: string }[];
+        isError?: boolean;
+        structuredContent?: Record<string, unknown>;
+      };
+      extra.push({
+        text: r.content.map((c) => c.text ?? "").join("\n"),
+        isError: r.isError === true,
+        structured: r.structuredContent ?? {},
+      });
+    }
     return {
+      extra,
       server: client.getServerVersion(),
       instructions: client.getInstructions(),
       tools: tools.map((t) => t.name),

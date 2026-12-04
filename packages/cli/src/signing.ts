@@ -11,7 +11,7 @@
 // formatter's line breaks. What follows the copy is ours: the base64 SPKI form the log stores keys in,
 // and the signer and check core is given.
 import { createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from "node:crypto";
-import type { CheckpointSigner, SignatureCheck } from "@engram/core";
+import type { CheckpointSigner } from "@engram/core";
 
 // --- copied from octopus-blackboard src/signing.ts ---
 
@@ -66,11 +66,6 @@ export function publicKeyText(pem: string): string {
   return key.export({ type: "spki", format: "der" }).toString("base64");
 }
 
-const pemOf = (spki: string) =>
-  createPublicKey({ key: Buffer.from(spki, "base64"), format: "der", type: "spki" })
-    .export({ type: "spki", format: "pem" })
-    .toString();
-
 /** The signer core's checkpoint takes, over the operator's private PEM key. */
 export function checkpointSigner(privateKeyPem: string): CheckpointSigner {
   const key = publicKeyText(privateKeyPem);
@@ -81,11 +76,9 @@ export function checkpointSigner(privateKeyPem: string): CheckpointSigner {
   };
 }
 
-/** The signature check core's verifier takes, over a stored base64 SPKI key. */
-export const signatureCheck: SignatureCheck = (message, signature, key) => {
-  try {
-    return verifyHash(pemOf(key), Buffer.from(message).toString("utf8"), signature);
-  } catch {
-    return false;
-  }
-};
+/**
+ * The signature check core's verifier takes, over a stored base64 SPKI key:
+ * the server's (card E8.20), so a route that verifies the chain checks it as
+ * the CLI does.
+ */
+export { signatureCheck } from "@engram/server";

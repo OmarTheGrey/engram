@@ -188,6 +188,43 @@ describe("engram hook claude-code", () => {
     }
   });
 
+  it("denies reading a key the MCP tools wrote: secrets/ beside the log and ~/.engram-keys (card E8.20)", async () => {
+    const dir = await tempDir();
+    const home = await tempDir();
+    const logDir = await tempDir();
+    const db = join(logDir, "engram.db");
+    const run = (tool_name: string, tool_input: Record<string, unknown>) =>
+      cli(["hook", "claude-code", "--db", db], {
+        cwd: dir,
+        home,
+        stdin: stdin({ tool_name, tool_input, cwd: dir }),
+      });
+    for (const [tool, args] of [
+      ["Read", { file_path: join(logDir, "secrets", "0123456789ab.key") }],
+      ["Read", { file_path: join(home, ".engram", "secrets", "0123456789ab.key") }],
+      ["Read", { file_path: join(home, ".engram-keys", "signing-1.pem") }],
+      ["Grep", { pattern: "egk_", path: join(home, ".engram-keys") }],
+      ["Bash", { command: `cat ${join(logDir, "secrets", "0123456789ab.key")}` }],
+      ["Bash", { command: `cp ${join(home, ".engram-keys", "operator-1.key")} /tmp/k` }],
+      ["Bash", { command: `rm -rf ${join(home, ".engram-keys")}` }],
+      // The tools' outputs, the key file and the other harness's config (finding E8.20-1).
+      ["Read", { file_path: join(home, ".engram", "exports", "subject-1.jsonl") }],
+      ["Read", { file_path: join(home, ".engram", "audit", "audit-1.json") }],
+      ["Read", { file_path: join(home, ".engram", "keys.json") }],
+      ["Read", { file_path: join(dir, ".codex", "config.toml") }],
+    ] as const) {
+      const r = await run(tool, args);
+      expect(r.code).toBe(0);
+      expect(
+        JSON.parse(r.out).hookSpecificOutput.permissionDecision,
+        `${tool} ${JSON.stringify(args)}`,
+      ).toBe("deny");
+    }
+    // A file beside them is not a key: let through.
+    const free = await run("Read", { file_path: join(home, ".engram-keys-notes.txt") });
+    expect(free.out).toBe("");
+  });
+
   it("names the harnesses it knows", async () => {
     const r = await cli(["hook", "cursor"], { stdin: stdin("{}") });
     expect(r.code).toBe(2);

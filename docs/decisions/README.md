@@ -67,6 +67,7 @@ Every ADR, 0001 to 0033, is accepted by the lead, and the lead is its decider. A
 | 0059 | A conditional delete in the adapter contract; adoption's purge deletes only the bytes it refused | accepted under the lead's instruction of 2026-12-03 (card CDEL) |
 | 0060 | The MCP server's agent profile: every route a tool, delegated authority for governance acts, confirm tokens for irreversible ones | accepted under the lead's instruction of 2026-12-03 (card E8.18) |
 | 0061 | Installing Engram into any harness with one command, and the Engram skill: executable, served by the server | accepted under the lead's instruction of 2026-12-03 (card E8.19) |
+| 0062 | Every CLI operation through the MCP: routes for core operations, CLI-supplied tools for local ones, secrets never in a result | accepted under the lead's instruction of 2026-12-03 (card E8.20) |
 
 ---
 

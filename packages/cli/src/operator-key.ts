@@ -21,6 +21,7 @@ import {
   rotateOperatorKey,
 } from "@engram/core";
 import {
+  attestingDb,
   createOperatorKeyFile,
   type KeyPlace,
   keepLogChain,
@@ -90,20 +91,24 @@ async function rotateCommand(args: string[], io: Io): Promise<number> {
   // An existing key is loaded and checked like the current one, before the log is opened.
   const existing = generated ? undefined : usage(() => loadOperatorKey(outPath, place));
   const log = openLog(target, true);
+  // An attesting handle, as every surface's (openWorkspace): the rotation's
+  // event is attested when it runs inside an attestation, such as the MCP
+  // server's delegated act (card E8.20, ADR 0060); at a terminal, none.
+  const db = attestingDb(log.db);
   try {
-    keepLogChain(log.db);
+    keepLogChain(db);
     // Checked before the new key is made, so a refused rotation leaves no file;
     // core checks again inside the rotation's transaction.
     // A key the log's keys are not under, or one a rotation of it retired (OKP-1).
     try {
-      checkLiveOperatorKey(log.db, current.kek);
+      checkLiveOperatorKey(db, current.kek);
     } catch (e) {
       throw new OperatorKeyError(`${(e as Error).message} (${currentPath} holds ${current.kek})`);
     }
     const made = generated ? usage(() => createOperatorKeyFile(outPath, place)) : undefined;
     let rotation: ReturnType<typeof rotateOperatorKey>;
     try {
-      rotation = rotateOperatorKey(log.db, current, existing ?? loadOperatorKey(outPath, place), {
+      rotation = rotateOperatorKey(db, current, existing ?? loadOperatorKey(outPath, place), {
         actor: values.as ?? "operator",
         at: io.now(),
         id: io.newId(),
@@ -112,13 +117,13 @@ async function rotateCommand(args: string[], io: Io): Promise<number> {
       // A key this command made goes only if no key is wrapped under it: a
       // rotation that committed keeps its key, whatever failed after. A key
       // file given by --to is never removed.
-      if (made !== undefined && !liveOperatorKeys(log.db).includes(made.id))
+      if (made !== undefined && !liveOperatorKeys(db).includes(made.id))
         rmSync(outPath, { force: true });
       throw e;
     }
-    const plain = operatorKeyReport(log.db).plainDigestKeys;
+    const plain = operatorKeyReport(db).plainDigestKeys;
     const notRemoved = [
-      `every copy of the key tables taken before now (a backup or copy of the log, ${log.db.dialect === "sqlite" ? "SQLite's free pages and write-ahead log" : "Postgres's dead tuples, which a vacuum marks reusable but does not zero, and its archived write-ahead log"}) still holds the keys wrapped under ${rotation.from}, the keys of scopes shredded before now among them; it stops opening only once every copy of ${rotation.from} is destroyed`,
+      `every copy of the key tables taken before now (a backup or copy of the log, ${db.dialect === "sqlite" ? "SQLite's free pages and write-ahead log" : "Postgres's dead tuples, which a vacuum marks reusable but does not zero, and its archived write-ahead log"}) still holds the keys wrapped under ${rotation.from}, the keys of scopes shredded before now among them; it stops opening only once every copy of ${rotation.from} is destroyed`,
       `the old key file ${currentPath} is left where it is: once every log under ${rotation.from} is rotated, destroy it and every copy of it (Engram cannot securely delete a file)`,
       `a surface still running with ${rotation.from} fails closed: the log records ${rotation.from} as retired, so it wraps no new key under it and opens no key it has not already unwrapped; restart it with ${OPERATOR_KEY_ENV}=${outPath}`,
       "a data key a running process already unwrapped, and content stored in plaintext (written before erasure.mode was shred, or a part ADR 0051 does not seal), are not reached",

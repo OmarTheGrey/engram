@@ -467,11 +467,20 @@ const MCP_OFFERS = {
   toolsets: flag({
     type: "string",
     label: "Toolsets",
-    help: "list only these toolsets beside core, comma-separated: versions, audit, review, quality, procedures, policy",
+    help: "list only these toolsets beside core, comma-separated: versions, audit, review, quality, procedures, policy, data, keys, machine",
     control: "text",
     defaultText: "all",
     advanced: true,
     card: "E8.18",
+  }),
+  "allow-path": flag({
+    type: "string",
+    multiple: true,
+    label: "Allowed folders",
+    help: "a folder the agent profile's file tools may also read and write, beside the project, the workspace's .engram folder and ~/.engram-keys; repeatable",
+    control: "list",
+    advanced: true,
+    card: "E8.20",
   }),
 };
 
@@ -2226,7 +2235,11 @@ export const REGISTRY: readonly CommandSpec[] = [
       "                              one model-sourced actor. Over --server, ENGRAM_AUTHORITY_TOKEN is the",
       "                              user-sourced key of the same actor; over --http with credentials, model",
       "  --toolsets <list>           agent profile: only these toolsets beside core, comma-separated",
-      "                              (versions, audit, review, quality, procedures, policy; default all)",
+      "                              (versions, audit, review, quality, procedures, policy, and the CLI's",
+      "                              data, keys, machine; default all)",
+      "  --allow-path <folder>       agent profile: a folder the CLI tools (import, erase, keys, log and",
+      "                              audit checks, doctor, installs) may also use, beside the project, the",
+      "                              workspace's .engram folder and ~/.engram-keys; repeatable",
       "  --server <url> or the workspace flags above, as for the other commands",
     ],
     listedIn: ["store", "export"],
@@ -2236,8 +2249,9 @@ export const REGISTRY: readonly CommandSpec[] = [
       PLANE_EXITS.usage,
     ],
     writes: () => "process",
-    // Card E8.18: the authority actor's user-sourced key over --server.
-    env: [...PLANE_ENV, "ENGRAM_AUTHORITY_TOKEN"],
+    // Card E8.18: the authority actor's user-sourced key over --server. Card
+    // E8.20: SystemRoot, where its key tools find icacls on Windows.
+    env: [...PLANE_ENV, "ENGRAM_AUTHORITY_TOKEN", "SystemRoot"],
     handler: H.mcp,
   },
   {

@@ -1440,4 +1440,16 @@ export const ROUTES_LEFT_OUT: Readonly<Record<string, string>> = {
     "surface plumbing: a hook records a bypass it blocked; an agent has no bypass of its own to record",
 };
 
+/**
+ * The routes card E8.20's CLI tools call, supplied as `extraTools` by
+ * `engram mcp` (packages/mcp cannot import packages/cli): each route's tool
+ * by name. packages/cli/test/mcp-cli-tools.test.ts holds every entry to a
+ * tool the CLI supplies.
+ */
+export const ROUTES_TO_CLI_TOOLS: Readonly<Record<string, string>> = {
+  exportSubject: "memory_export_subject",
+  erase: "memory_erase",
+  auditExport: "engram_audit_export",
+};
+
 export type { TSchema };

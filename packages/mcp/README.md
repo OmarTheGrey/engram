@@ -46,6 +46,8 @@ The CLI adds tools to the agent profile through `packages/cli/src/mcp-tools.ts` 
 - `run(args, ctx)`: `ctx` holds both actors (`content`, source model; `authority`, source user under delegation), both clients (the authority client marks its requests as delegated), `asAuthority(fn)` (wrap every governance call in it so its events are attested), `now`, `newId`, `record` and `listed`. Answer with `answered`, `errorResult(outcome, what)` (the dispatch appends the `next:` line) or `failed(tool, answer)`, and `withheld` any item content.
 - No secret (an API key, a private key, a passphrase) ever goes in a result: write it to a file only its owner may read and answer the path and a masked id.
 
+Card E8.20's tools (ADR 0062) are the first users: `packages/cli/src/tools/` holds the CLI operations that are not surfaces (import, the subject export, erase, the API keys, the operator key, a signing key, log verify and checkpoint, the audit report, its verification and the record of processing, verify-receipt, doctor, discover, hook install, and `engram_install`, card E8.19's installer pinned to the session's own launch), in the toolsets `data`, `keys`, `machine` and `audit`, each running its own command or route. `ROUTES_TO_CLI_TOOLS` (`src/agent/tools.ts`) names the tool of each route they call, and `packages/cli/test/mcp-cli-tools.test.ts` holds every route to a tool. `engram mcp --allow-path <folder>` widens the folders their paths may name; no file argument names Engram's own files (the stores, the log, keys, outputs, harness config) and no output replaces a file. The PreToolUse hook guards the same places from the paths a command names; it cannot see a path a shell computes (`$HOME`, a glob, a command substitution, `grep -r ~`), which ADR 0062 states as its limit.
+
 ## Use
 
 ```sh
@@ -84,4 +86,3 @@ make test-e2e        # builds the inspector and needs Chromium; includes the han
 ## What is next
 
 - Card E8.19: one-command install for any harness, and the Engram skill (a resource and prompts in this registry).
-- Card E8.20: the CLI operations without a route (import, erase, keys, log verify, doctor, discover, installs) as `extraTools`.

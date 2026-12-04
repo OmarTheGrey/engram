@@ -1436,7 +1436,15 @@ export function installEngram(req: InstallRequest, host: InstallHost): InstallRe
   if (req.print) {
     const changes: FileChange[] = [
       ...printedEntry,
-      ...plans.map((p) => ({ file: p.file, role: p.role, action: actionOf(p) })),
+      ...plans.map((p) => ({
+        file: p.file,
+        role: p.role,
+        action: actionOf(p),
+        // The backup a run would write first (card E8.20: engram_install's plan names it).
+        ...(p.backup && p.before !== undefined && p.text !== p.before
+          ? { backup: backupPath(p.file, p.before) }
+          : {}),
+      })),
     ];
     return {
       harness: req.harness,

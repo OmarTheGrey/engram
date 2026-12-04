@@ -48,6 +48,14 @@ export {
 } from "./auth.ts";
 export * as contract from "./contract.ts";
 export {
+  afterErasure,
+  type EraseOptions,
+  type Erasure,
+  eraseWorkspace,
+  shownReport,
+  storeIdentity,
+} from "./erase.ts";
+export {
   type DecisionExport,
   type DecisionSink,
   EXPORT_JSONL_ENV,
@@ -95,5 +103,6 @@ export {
 export { openApiDocument } from "./openapi.ts";
 export * from "./operator-key.ts";
 export { API_PREFIX, type Method, ROUTES, type Route, type RouteContext } from "./routes.ts";
+export { signatureCheck } from "./signature.ts";
 export { builtUi, UI_CSP, UI_DIST, uiFile, uiResponse } from "./static.ts";
 export * from "./workspace.ts";

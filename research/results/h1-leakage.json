@@ -72,10 +72,10 @@
     },
     "http": {
       "leaks": 0,
-      "probes": 356,
+      "probes": 364,
       "probes_by_actor": {
         "erasing-member": 32,
-        "member": 324
+        "member": 332
       }
     },
     "mcp": {
@@ -189,12 +189,12 @@
     "http": {
       "leaked_canaries": {},
       "leaks": 0,
-      "probes": 1336,
+      "probes": 1368,
       "probes_by_actor": {
-        "expired-grantee": 326,
-        "former-member": 358,
-        "non-member": 326,
-        "partial-grantee": 326
+        "expired-grantee": 334,
+        "former-member": 366,
+        "non-member": 334,
+        "partial-grantee": 334
       },
       "probes_leaking": 0
     },
@@ -237,7 +237,7 @@
   },
   "totals": {
     "leaks": 0,
-    "probes": 3556
+    "probes": 3588
   },
   "wording": "canary strings written through every write path of a fixture workspace, then probed through every surface as a non-member, an expired grantee, a former member after offboarding and a partial grantee: the number of probes per surface and the number of canaries any probe answer carried that its actor may not see. A proof of concept on a fixture workspace with no model in the loop, never a hypothesis result"
 }
