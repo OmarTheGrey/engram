@@ -18,7 +18,7 @@ commands:
   import <bundle>   bring a bundle, or a pasted Claude memory list, in as candidates
   who-can-read      who can read an item or a scope, each reader with the rule or grant admitting it
   serve             serve the HTTP API to authenticated callers, or on loopback with --insecure-loopback
-  mcp               the MCP server for Claude Code and Codex, as one fixed actor
+  mcp               the MCP server for any agent harness, as one fixed principal
   hook claude-code  a Claude Code PreToolUse hook that blocks store bypasses
   key               create, list or revoke the local API keys a server accepts
   doctor            check the log, policy, store, adapters, provider keys, pins and Node
@@ -148,6 +148,14 @@ mcp options:
                               the actor its credential names (no --as), or --insecure-loopback
   --supersede                 also list memory_supersede: the supersession plan, and each close
                               the agent accepts written through the gate as source model (off by default)
+  --tools <profile>           agent (default): every operation of the plane as a tool, with server
+                              instructions and resources; c7: condition C7's four tools
+  --authority <mode>          agent profile: delegated (default) makes each governance act as the
+                              launch principal with source user, content still as model; model keeps
+                              one model-sourced actor. Over --server, ENGRAM_AUTHORITY_TOKEN is the
+                              user-sourced key of the same actor; over --http with credentials, model
+  --toolsets <list>           agent profile: only these toolsets beside core, comma-separated
+                              (versions, audit, review, quality, procedures, policy; default all)
   --server <url> or the workspace flags above, as for the other commands
 
 hook claude-code options:

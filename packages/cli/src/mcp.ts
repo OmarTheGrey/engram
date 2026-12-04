@@ -12,16 +12,27 @@
 // the waiver --insecure-loopback, under which the launch actor is used as
 // before. stdio keeps --as and takes no credential flag.
 //
+// Card E8.18 (ADR XXXX): --tools agent (the default) lists every operation of
+// the HTTP API as a tool, the agent profile; --tools c7 lists condition C7's
+// four. Under the agent profile, --authority delegated (the default) makes
+// each governance act as the launch principal with source user, while
+// content is still written with source model; --authority model keeps one
+// model-sourced actor, so the plane denies what it reserves to a person.
+// Over --server with credentials, the authority actor is the user-sourced
+// credential ENGRAM_AUTHORITY_TOKEN names (checked like ENGRAM_TOKEN, and for
+// the same actor); over --http with credentials, governance stays model
+// (backlog row "Delegated authority over the MCP's HTTP transport").
+//
 // Card E8.8: --review lists the approval tools. Over --server (or
 // ENGRAM_SERVER_URL) the MCP server starts only when the credential it sends
 // is model-sourced (modelSourced, review finding E8.8-3 and its follow-up), so
 // every call keeps source model over HTTP too, and an agent's approval is the
 // plane's deny there as in process.
 import type { Actor } from "@engram/core";
-import { createMcpServer, serveHttp, serveStdio } from "@engram/mcp";
-import type { EngramClient } from "@engram/sdk";
+import { type Authority, createMcpServer, serveHttp, serveStdio, toolsetsOf } from "@engram/mcp";
+import { createEngramClient, type EngramClient } from "@engram/sdk";
 import { parse } from "./commands.ts";
-import { connect, serverOf } from "./connect.ts";
+import { connect, serverOf, withToken } from "./connect.ts";
 import { AUTH_OPTIONS, OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
 import { serveAuth } from "./serve.ts";
@@ -47,7 +58,7 @@ async function modelSourced(
   client: EngramClient,
   server: string,
   launch: Actor | undefined,
-): Promise<void> {
+): Promise<boolean> {
   const { data, response } = await client.GET("/api/v1/viewer");
   if (response.status === 401)
     throw new UsageError(
@@ -57,7 +68,7 @@ async function modelSourced(
     throw new Error(`the server at ${server} answered ${response.status} to GET /api/v1/viewer`);
   // The generated client does not validate answers: only an explicit false is the waiver.
   const credential = (data as { credential?: unknown }).credential;
-  if (credential === false) return;
+  if (credential === false) return false;
   if (credential !== true)
     throw new UsageError(
       `the server at ${server} predates the check that every MCP call is made with source model (its GET /api/v1/viewer does not say whether it answers for a credential, card E8.8); upgrade it before engram mcp --server uses it`,
@@ -72,6 +83,39 @@ async function modelSourced(
     throw new UsageError(
       `ENGRAM_TOKEN is a credential of ${held ?? "no actor"}, but engram mcp would act as ${launch.id}; the server refuses every call made as another actor than its credential's (ADR 0042), so give --as ${held ?? "<its actor>"} or a model-sourced key of ${launch.id}`,
     );
+  return true;
+}
+
+/** The variable holding the authority actor's user-sourced credential over --server (card E8.18). */
+export const AUTHORITY_TOKEN_ENV = "ENGRAM_AUTHORITY_TOKEN";
+
+/**
+ * Over --server with credentials, the client of governance acts under
+ * delegated authority: ENGRAM_AUTHORITY_TOKEN, which must be a user-sourced
+ * credential of the same actor as ENGRAM_TOKEN's, or the server would stamp
+ * the acts with another source or refuse them. Undefined when it is not set.
+ */
+async function authorityClientOf(
+  io: Io,
+  server: string,
+  actorId: string | undefined,
+): Promise<EngramClient | undefined> {
+  const token = io.env[AUTHORITY_TOKEN_ENV];
+  if (token === undefined || token === "") return undefined;
+  const fetch = io.fetch ?? ((request: Request) => globalThis.fetch(request));
+  const wrap = (f: typeof fetch) => (io.transport ? io.transport(f) : f);
+  const client = createEngramClient({ baseUrl: server, fetch: wrap(withToken(fetch, token)) });
+  const { data, response } = await client.GET("/api/v1/viewer");
+  const viewer = (data as { viewer?: Actor | null; credential?: boolean } | undefined)?.viewer;
+  if (response.status === 401 || data === undefined || viewer?.source !== "user")
+    throw new UsageError(
+      `${AUTHORITY_TOKEN_ENV} must be a user-sourced credential the server at ${server} accepts (engram key create --source user); the agent's governance acts are made with it under --authority delegated`,
+    );
+  if (actorId !== undefined && viewer.id !== actorId)
+    throw new UsageError(
+      `${AUTHORITY_TOKEN_ENV} is a credential of ${viewer.id}, but engram mcp acts as ${actorId}; delegated authority is the same principal's, so give a user-sourced key of ${actorId}`,
+    );
+  return client;
 }
 
 export async function mcpCommand(args: string[], io: Io): Promise<number> {
@@ -101,6 +145,38 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
   const actor: Actor | undefined = authenticated
     ? undefined
     : buildActor(values, values.owner, "model");
+  // The tool profile, its authority and its toolsets (card E8.18).
+  const profile = (values.tools ?? "agent") as "agent" | "c7";
+  if (profile !== "agent" && profile !== "c7")
+    throw new UsageError(`--tools ${profile} is not a profile: agent or c7`);
+  if (profile === "c7" && (values.authority !== undefined || values.toolsets !== undefined))
+    throw new UsageError(
+      "--authority and --toolsets apply to the agent profile; --tools c7 is condition C7's four tools, always as one model-sourced actor",
+    );
+  if (
+    values.authority !== undefined &&
+    values.authority !== "delegated" &&
+    values.authority !== "model"
+  )
+    throw new UsageError(`--authority ${values.authority} is not delegated or model`);
+  if (authenticated && values.authority === "delegated")
+    throw new UsageError(
+      "--authority delegated is not offered over --http with credentials yet: each session is its credential's actor, with source model (backlog row \"Delegated authority over the MCP's HTTP transport\"); use stdio, or --server with ENGRAM_AUTHORITY_TOKEN",
+    );
+  let authority: Authority =
+    profile === "c7" || authenticated ? "model" : ((values.authority ?? "delegated") as Authority);
+  const toolsets =
+    values.toolsets === undefined
+      ? undefined
+      : values.toolsets
+          .split(",")
+          .map((t) => t.trim())
+          .filter((t) => t !== "");
+  const unknownSet = (toolsets ?? []).filter((t) => !toolsetsOf().includes(t));
+  if (unknownSet.length > 0)
+    throw new UsageError(
+      `--toolsets ${unknownSet.join(",")}: no such toolset; the toolsets are ${toolsetsOf().join(", ")}`,
+    );
   const conn = connect(
     io,
     values,
@@ -117,7 +193,24 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
   );
   try {
     const named = serverOf(io, values);
-    if (named !== undefined) await modelSourced(conn.client, named, actor);
+    let authorityClient: EngramClient | undefined;
+    if (named !== undefined) {
+      const credentialed = await modelSourced(conn.client, named, actor);
+      if (credentialed && authority === "delegated" && conn.server !== undefined) {
+        authorityClient = await authorityClientOf(io, conn.server, actor?.id);
+        if (authorityClient === undefined) {
+          if (values.authority === "delegated")
+            throw new UsageError(
+              `--authority delegated over --server with credentials needs ${AUTHORITY_TOKEN_ENV}, a user-sourced key of the same actor (engram key create --source user)`,
+            );
+          // The default falls back, and says so: governance stays the model's.
+          authority = "model";
+          io.err(
+            `engram mcp: ${AUTHORITY_TOKEN_ENV} is not set, so governance acts are made with source model (--authority model); set it to a user-sourced key of the same actor to delegate them\n`,
+          );
+        }
+      }
+    }
     const makeServer = (held?: Actor) => {
       const who = held ?? actor;
       if (who === undefined) throw new Error("an authenticated MCP session has no credential");
@@ -126,6 +219,12 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
         actor: who,
         now: io.now,
         newId: io.newId,
+        tools: profile,
+        authority,
+        ...(authorityClient === undefined ? {} : { authorityClient }),
+        ...(toolsets === undefined ? {} : { toolsets }),
+        // A served transport under the waiver believes the launch actor (ADR 0046, decision 7).
+        selfAsserted: auth?.insecureLoopback === true,
         // Card L6's tool, off unless asked for: the four tools are condition C7's.
         supersede: values.supersede === true,
         // Card E2.17's tool, off unless asked for, for the same reason.
