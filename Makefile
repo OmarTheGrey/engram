@@ -8,7 +8,7 @@ SHELL := bash
 PNPM ?= pnpm
 UV ?= uv
 
-.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video bench run spend fetch-cassettes h1-table h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget redteam
+.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run spend fetch-cassettes h1-table h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget redteam
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -53,6 +53,9 @@ ui: ## build the inspector (Vite and React) into packages/ui/dist, which engram 
 
 tui-screens: ## TUI screenshots for docs; needs `pnpm exec playwright install chromium`: docs/design/screens/<name>.png, .ansi and .html, and index.md
 	ENGRAM_OFFLINE=1 node packages/cli/scripts/tui-screens.ts
+
+skill: ## card E8.19: the Engram skill's tool reference, packages/mcp/skill/engram/references/tools.md, from the agent profile's tool list; packages/mcp/test/skill-tools.test.ts fails when it is stale
+	node packages/mcp/scripts/skill-tools.ts
 
 tui-video: ## the README's recording of engram tui: docs/design/tui-video.svg, an animated SVG, byte-stable; no browser
 	ENGRAM_OFFLINE=1 node packages/cli/scripts/tui-video.ts
