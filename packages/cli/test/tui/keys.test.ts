@@ -200,6 +200,8 @@ describe("the frame's keys", () => {
         // The operator key's commands on the doctor screen (card OKP).
         "operator-key create",
         "operator-key rotate",
+        // The installer on the MCP screen (card E8.19).
+        "mcp install",
       ]).toContain(s.name);
     await wide.quit();
   });

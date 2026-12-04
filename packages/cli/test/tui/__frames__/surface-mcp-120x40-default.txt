@@ -6,7 +6,7 @@
    Offer memory_supersede [ ] off
    ▸ More flags: 14, set: --owner --db
 
- [ Copy .mcp.json ]  [ Copy Codex config.toml ]  [ Try it ]
+ [ Copy .mcp.json ]  [ Copy Codex config.toml ]  [ Try it ]  [ Install into a harness ]
 
  engram is not on your PATH; the snippet uses the full path of this CLI.
  For Claude Code, .mcp.json:

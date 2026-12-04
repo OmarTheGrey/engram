@@ -15,6 +15,7 @@ import { backupPath } from "../src/hook-install.ts";
 import {
   BLOCK_BEGIN,
   BLOCK_END,
+  CARRIED,
   claudeDesktopConfig,
   codexTable,
   defaultPrincipal,
@@ -27,6 +28,7 @@ import {
   SKILL_SOURCE,
   TOML_MARKER,
 } from "../src/mcp-install.ts";
+import { OPTIONS } from "../src/registry.ts";
 import { cli, REPO, tempDir } from "./helpers.ts";
 
 /** Every file under `dir` with its bytes, by relative path: what a run may change. */
@@ -594,6 +596,14 @@ describe("the identity and the flags", () => {
       "team",
       "--supersede",
     ]);
+  });
+
+  it("parses every flag of engram mcp it carries, and nothing of mcp's it does not", () => {
+    const own = ["project", "user", "print", "no-skill", "no-rules", "hook", "json"];
+    expect(Object.keys(OPTIONS["mcp install"]).sort()).toEqual([...CARRIED, ...own].sort());
+    expect(CARRIED).not.toContain("http");
+    expect(CARRIED).not.toContain("keys");
+    expect(CARRIED).not.toContain("json");
   });
 
   it("gives a store folder its owner from a person actor, and refuses --root without one otherwise", async () => {

@@ -50,7 +50,7 @@ import { fileURLToPath } from "node:url";
 import { parse } from "./commands.ts";
 import { codexHome } from "./harness-settings.ts";
 import { backupPath, InstallRefusal } from "./hook-install.ts";
-import { AUTH_OPTIONS, MCP_INSTALL_OPTIONS, OPTIONS } from "./registry.ts";
+import { AUTH_OPTIONS, OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
 import { UsageError } from "./setup.ts";
 import { absolutePaths, type Launch, resolveLaunch, thisHost } from "./tui/snippets.ts";
@@ -1110,7 +1110,7 @@ export function requestOf(
   io: Pick<Io, "cwd" | "env">,
   launch?: Launch,
 ): { req: InstallRequest; actor: string; defaulted: boolean; hook: boolean; json: boolean } {
-  const { values, positionals } = parse(args, MCP_INSTALL_OPTIONS, true);
+  const { values, positionals } = parse(args, OPTIONS["mcp install"], true);
   const [named, ...rest] = positionals;
   if (
     named === undefined ||
