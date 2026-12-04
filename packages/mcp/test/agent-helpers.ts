@@ -118,5 +118,15 @@ export async function agentClient(
       structured: r.structuredContent ?? {},
     };
   };
-  return { mcp, call };
+  /** A call that, when answered with a plan, is made again with its confirm token: the two calls of an irreversible act. */
+  const act = async (
+    name: string,
+    args: Record<string, unknown> = {},
+  ): Promise<Called & { plan?: string }> => {
+    const first = await call(name, args);
+    if (first.structured.outcome !== "plan") return first;
+    const done = await call(name, { ...args, confirm: first.structured.confirm });
+    return { ...done, plan: String(first.structured.plan) };
+  };
+  return { mcp, call, act };
 }

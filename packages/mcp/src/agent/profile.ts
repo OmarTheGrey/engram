@@ -22,8 +22,10 @@ import { builtinRegistry, mergeRegistry, type Registry } from "../resources.ts";
 import {
   type AgentTool,
   ConfirmTokens,
+  DELEGATION_HEADER,
   errorResult,
   json,
+  nextLine,
   type ToolContext,
   type ToolResult,
 } from "./kit.ts";
@@ -97,11 +99,34 @@ export function agentToolList(options: AgentProfileOptions = {}) {
   }));
 }
 
-const asCall = (r: ToolResult): CallToolResult => ({
-  content: [{ type: "text", text: r.text }],
-  ...(r.structured === undefined ? {} : { structuredContent: r.structured }),
-  ...(r.isError === true ? { isError: true } : {}),
-});
+/** A tool result as MCP sends it, its `next:` line rendered for the session's listing. */
+const asCall = (r: ToolResult, listed: ReadonlySet<string>, delegated: boolean): CallToolResult => {
+  const text =
+    r.next === undefined
+      ? r.text
+      : `${r.text}
+${nextLine(r.next.outcome, r.next, listed, delegated)}`;
+  return {
+    content: [{ type: "text", text }],
+    ...(r.structured === undefined ? {} : { structuredContent: r.structured }),
+    ...(r.isError === true ? { isError: true } : {}),
+  };
+};
+
+/**
+ * `client` with DELEGATION_HEADER on every request it sends (review finding
+ * 3): a workspace served under the waiver attests the request's events as
+ * delegated by it; with credentials the authority key's delegation mark does.
+ */
+export function delegatingClient(client: EngramClient): EngramClient {
+  const mark = <F extends (path: never, init?: never) => unknown>(f: F): F =>
+    ((path: never, init?: { headers?: Record<string, string> }) =>
+      (f as unknown as (p: never, i: unknown) => unknown)(path, {
+        ...(init ?? {}),
+        headers: { ...(init?.headers ?? {}), [DELEGATION_HEADER]: "mcp" },
+      })) as unknown as F;
+  return { ...client, POST: mark(client.POST), GET: mark(client.GET) } as EngramClient;
+}
 
 /** Sets the agent profile's handlers on `server`; returns the tools it lists. */
 export function installAgentProfile(
@@ -113,7 +138,8 @@ export function installAgentProfile(
   const delegated = (options.authority ?? "delegated") === "delegated";
   const content: Actor = { ...base.actor, source: "model" };
   const authority: Actor = delegated ? { ...base.actor, source: "user" } : content;
-  const authorityClient = options.authorityClient ?? base.client;
+  const given = options.authorityClient ?? base.client;
+  const authorityClient = delegated ? delegatingClient(given) : given;
   const confirms = new ConfirmTokens(
     options.confirmToken ?? (() => randomUUID()),
     options.clock ?? Date.now,
@@ -122,6 +148,7 @@ export function installAgentProfile(
   const steps: WorkloadStep[] = [];
   let overflowed = false;
   const names = tools.map((t) => t.name);
+  const listedSet = new Set(names);
 
   const context = (requestId: string): ToolContext => ({
     content,
@@ -207,7 +234,13 @@ export function installAgentProfile(
         `${name}: a replay is taken only from a verified actor (ADR 0046, decision 7), and this server's actor is self-asserted (--insecure-loopback); serve with credentials or launch it over stdio`,
       );
     const { confirm: token, ...plain } = args;
-    const plan = tool.confirm?.(plain);
+    const ctx = context(requestId);
+    let plan: string | undefined;
+    try {
+      plan = await tool.confirm?.(plain, ctx);
+    } catch (e) {
+      return errorResult("failure", `${name}: ${e instanceof Error ? e.message : String(e)}`);
+    }
     if (plan !== undefined) {
       if (token === undefined) {
         const issued = confirms.issue(name, plain);
@@ -226,7 +259,7 @@ export function installAgentProfile(
     }
     if (tool.name === "memory_simulate") return simulate(plain);
     try {
-      return await tool.run(plain, context(requestId));
+      return await tool.run(plain, ctx);
     } catch (e) {
       return errorResult("failure", `${name}: ${e instanceof Error ? e.message : String(e)}`);
     }
@@ -255,6 +288,8 @@ export function installAgentProfile(
         (request.params.arguments ?? {}) as Record<string, unknown>,
         String(extra.requestId),
       ),
+      listedSet,
+      delegated,
     ),
   );
   server.setRequestHandler(ListResourcesRequestSchema, async () => ({
