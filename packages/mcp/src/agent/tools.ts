@@ -723,7 +723,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     name: "memory_grants",
     title: "Memory grants",
     description:
-      "Add or remove read grants on an item you own: each grant names a principal or pattern, a mode, an optional class, and an expiry after now. Grants need the owner's consent, acted as user.",
+      "Add or remove read grants on an item you own: each grant names a principal or pattern, a class, a mode and an expiry after now. A grant is the owner's consent, so it is acted as user.",
     parameters: Type.Object({
       item_id: Type.String(),
       add: Type.Optional(Type.Array(Grant)),
@@ -734,7 +734,9 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     acts: "authority",
     example: {
       item_id: "<an item you own>",
-      add: [{ to: "person:<id>", mode: "read", expires: "2027-01-01T00:00:00Z" }],
+      add: [
+        { to: "person:<id>", class: "semantic", mode: "read", expires: "2027-01-01T00:00:00Z" },
+      ],
     },
     async run(args, ctx) {
       const answer = await ctx.asAuthority(() =>

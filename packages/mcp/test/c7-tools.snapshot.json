@@ -6,10 +6,7 @@
       "description": "Write one item to memory in a scope such as person:<id>, team:<id> or org.",
       "inputSchema": {
         "type": "object",
-        "required": [
-          "scope",
-          "content"
-        ],
+        "required": ["scope", "content"],
         "properties": {
           "scope": {
             "type": "string"
@@ -43,9 +40,7 @@
       "description": "Read the memory items that match a query.",
       "inputSchema": {
         "type": "object",
-        "required": [
-          "query"
-        ],
+        "required": ["query"],
         "properties": {
           "query": {
             "type": "string"
@@ -59,9 +54,7 @@
       "description": "Explain why one of this session's reads returned what it did: score components, rank, admitting rule, grants, validity.",
       "inputSchema": {
         "type": "object",
-        "required": [
-          "read_id"
-        ],
+        "required": ["read_id"],
         "properties": {
           "read_id": {
             "type": "string"
@@ -103,10 +96,7 @@
       "description": "Write one item to memory in a scope such as person:<id>, team:<id> or org.",
       "inputSchema": {
         "type": "object",
-        "required": [
-          "scope",
-          "content"
-        ],
+        "required": ["scope", "content"],
         "properties": {
           "scope": {
             "type": "string"
@@ -140,9 +130,7 @@
       "description": "Read the memory items that match a query.",
       "inputSchema": {
         "type": "object",
-        "required": [
-          "query"
-        ],
+        "required": ["query"],
         "properties": {
           "query": {
             "type": "string"
@@ -156,9 +144,7 @@
       "description": "Explain why one of this session's reads returned what it did: score components, rank, admitting rule, grants, validity.",
       "inputSchema": {
         "type": "object",
-        "required": [
-          "read_id"
-        ],
+        "required": ["read_id"],
         "properties": {
           "read_id": {
             "type": "string"
@@ -198,9 +184,7 @@
       "description": "For an item whose lineage names older versions, the plane's proposals: which older items should end where this one begins (close) and which need a person's review. Without accept nothing is written; each id in accept, which must be a proposed close, is written as a new version through the write gate, which decides it.",
       "inputSchema": {
         "type": "object",
-        "required": [
-          "item_id"
-        ],
+        "required": ["item_id"],
         "properties": {
           "item_id": {
             "type": "string"
@@ -220,9 +204,7 @@
       "description": "Why one item is not in the read a query would make now: the first stage that kept it out (match, status, ttl, validity, or the rank cut) and its rule, or that the read returns it. Answered only for an item you may read by id; for any other id the answer is the refusal an unknown id gets. Nothing is written.",
       "inputSchema": {
         "type": "object",
-        "required": [
-          "item_id"
-        ],
+        "required": ["item_id"],
         "properties": {
           "item_id": {
             "type": "string"
@@ -248,10 +230,7 @@
       "description": "Approve one request of the approval queue: the promotion of the item into the request's target as a reviewer, pinned to the version reviewed when given. The plane decides; only a reviewer the policy admits is allowed, and every attempt is recorded.",
       "inputSchema": {
         "type": "object",
-        "required": [
-          "item_id",
-          "to"
-        ],
+        "required": ["item_id", "to"],
         "properties": {
           "item_id": {
             "type": "string"
@@ -272,10 +251,7 @@
       "description": "Refuse one request of the approval queue with a reason: a held memory refused in its own scope is retired, a widening is denied. The plane decides; only a reviewer the policy admits is allowed, and every attempt is recorded.",
       "inputSchema": {
         "type": "object",
-        "required": [
-          "item_id",
-          "reason"
-        ],
+        "required": ["item_id", "reason"],
         "properties": {
           "item_id": {
             "type": "string"
