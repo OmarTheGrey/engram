@@ -9,7 +9,7 @@
 // one (never over a file), and its answer gives the path, its sha256 and the
 // counts, never its content.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   type AuditStatement,
@@ -24,15 +24,18 @@ import { result } from "../connect.ts";
 import { placeReceipt, receiptTarget } from "../erase.ts";
 import { type BundleHeader, bundleText } from "../import/bundle.ts";
 import { encryptBundle, readPassphrase } from "../import/crypt.ts";
+import { AUDIT_FOLDER, EXPORTS_FOLDER } from "../secret-places.ts";
 import { checkpointSigner } from "../signing.ts";
 import {
   answerOf,
   authorityOf,
   type CliTool,
   checkedPath,
+  claimNew,
   logArg,
   pathArg,
   pathsArg,
+  placesOf,
   runCli,
   type ToolAnnotations,
   type ToolAnswer,
@@ -125,15 +128,15 @@ export const IMPORT: CliTool = {
       );
     if (args.confidence !== undefined && args.claude === undefined)
       throw new ToolRefusal("confidence applies to claude only; a bundle row keeps its own");
-    const file = pathArg(ctx, args, "file");
-    const claude = pathArg(ctx, args, "claude");
+    const file = pathArg(ctx, args, "file", "content");
+    const claude = pathArg(ctx, args, "claude", "content");
     const planned = await planImport(
       { ...(file === undefined ? {} : { file }), ...(claude === undefined ? {} : { claude }) },
       {
         scope: args.scope as string | undefined,
         confidence: args.confidence as number | undefined,
-        identity: pathsArg(ctx, args, "identity"),
-        "passphrase-file": pathArg(ctx, args, "passphrase_file"),
+        identity: pathsArg(ctx, args, "identity", "key"),
+        "passphrase-file": pathArg(ctx, args, "passphrase_file", "key"),
       },
       ctx.content,
       ctx.io.now(),
@@ -174,9 +177,14 @@ export const EXPORT_SUBJECT: CliTool = {
   async run(args, ctx) {
     const actor = ctx.content;
     const out =
-      pathArg(ctx, args, "out") ??
-      join(workspaceFolder(ctx), "exports", `subject-${stamp(ctx.io.now())}.jsonl`);
-    const passphraseFile = pathArg(ctx, args, "passphrase_file");
+      pathArg(ctx, args, "out", "out") ??
+      checkedPath(
+        ctx,
+        "out",
+        join(workspaceFolder(ctx), EXPORTS_FOLDER, `subject-${stamp(ctx.io.now())}.jsonl`),
+        "out",
+      );
+    const passphraseFile = pathArg(ctx, args, "passphrase_file", "key");
     const keys = {
       recipients: (args.recipient as string[] | undefined) ?? [],
       passphrase:
@@ -210,8 +218,8 @@ export const EXPORT_SUBJECT: CliTool = {
 /** An erasure's arguments as it will run them. */
 function erasure(args: Record<string, unknown>, ctx: ToolContext) {
   const actor = ctx.authority ?? ctx.content;
-  const receipt = pathArg(ctx, args, "receipt");
-  const key = pathArg(ctx, args, "key");
+  const receipt = pathArg(ctx, args, "receipt", "out");
+  const key = pathArg(ctx, args, "key", "key");
   if (receipt !== undefined && key === undefined)
     throw new ToolRefusal(
       "give key, the operator's Ed25519 private key the receipt is signed with",
@@ -268,15 +276,31 @@ export const ERASE: CliTool = {
   authority: true,
   async plan(args, ctx): Promise<ToolPlan> {
     const e = erasure(args, ctx);
+    // The counts the acting actor may see (the review's minor): each scope's
+    // items, as the scope diff from before the first event shows them to it.
+    const seen = async (scope: string) => {
+      const answer = await ctx.client.POST("/api/v1/diff", {
+        body: { actor: e.actor, scope, from: { seq: -1 } },
+      });
+      const d = answer.data as { answered?: boolean; counts?: { added: number } } | undefined;
+      return d?.answered === true && d.counts !== undefined
+        ? `${d.counts.added} item${d.counts.added === 1 ? "" : "s"} you may see`
+        : "items you may not count";
+    };
+    const counted = [
+      `${e.person}: ${await seen(e.person)}`,
+      ...(await Promise.all(e.handover.map(async (h) => `${h.scope}: ${await seen(h.scope)}`))),
+    ];
     return {
       tool: this.name,
       steps: [
         `offboard ${e.person} as ${e.actor.id} (source ${e.actor.source ?? "none"}); the plane decides, and a deny erases nothing`,
+        `scopes: ${counted.join("; ")}`,
         ...e.handover.map((h) => `hand ${h.scope} and its items over to ${h.successor}`),
         `erase every item, version and status of ${e.person}, in the log and the store; this cannot be undone`,
         e.receipt === undefined
           ? "no receipt"
-          : `write a receipt signed with ${e.key} to ${e.receipt}; the chain must verify first`,
+          : `create the new file ${e.receipt} and write in it a receipt signed with ${e.key}; the chain must verify first`,
         ...(e.reclaim
           ? ["reclaim the log's file (secure_delete, VACUUM, a truncating checkpoint)"]
           : []),
@@ -295,28 +319,29 @@ export const ERASE: CliTool = {
     const e = erasure(args, ctx);
     const signer = e.key === undefined ? undefined : signerAt(e.key);
     // Checked before anything is erased: the receipt can be put in place, and
-    // is none of the files the erasure depends on.
-    const log =
-      ctx.launch.server === undefined && ctx.launch.db !== undefined && ctx.launch.db !== ":memory:"
-        ? checkedPath(
-            { ...ctx, allowPaths: [...ctx.allowPaths, ctx.launch.db] },
-            "db",
-            ctx.launch.db,
-          )
-        : undefined;
-    const target =
-      e.receipt === undefined
-        ? undefined
-        : receiptTarget(ctx.io, e.receipt, [
-            ...(log === undefined
-              ? []
-              : [
-                  { what: "the event log", path: log },
-                  { what: "the event log's write-ahead log", path: `${log}-wal` },
-                  { what: "the event log's shared memory", path: `${log}-shm` },
-                ]),
-            ...(e.key === undefined ? [] : [{ what: "the operator's key", path: e.key }]),
-          ]);
+    // is none of the files the erasure depends on; then claimed, so the
+    // receipt replaces a file this tool made and nothing else (E8.20-2).
+    const log = placesOf(ctx).log;
+    const claim = e.receipt === undefined ? undefined : claimNew(e.receipt);
+    let target: ReturnType<typeof receiptTarget> | undefined;
+    try {
+      target =
+        e.receipt === undefined
+          ? undefined
+          : receiptTarget(ctx.io, e.receipt, [
+              ...(log === undefined
+                ? []
+                : [
+                    { what: "the event log", path: log },
+                    { what: "the event log's write-ahead log", path: `${log}-wal` },
+                    { what: "the event log's shared memory", path: `${log}-shm` },
+                  ]),
+              ...(e.key === undefined ? [] : [{ what: "the operator's key", path: e.key }]),
+            ]);
+    } catch (err) {
+      claim?.release();
+      throw err;
+    }
     // A person's act: under delegation the authority actor through its own
     // client, its events attested as delegated (ADR 0060); under --authority
     // model the content actor, which the plane denies.
@@ -327,17 +352,25 @@ export const ERASE: CliTool = {
       receipt: target !== undefined,
       reclaim: e.reclaim,
     };
-    const answer = result(
-      ctx.authority === undefined
-        ? await ctx.client.POST("/api/v1/erase", { body })
-        : await ctx.asAuthority(() => ctx.authorityClient.POST("/api/v1/erase", { body })),
-    ) as unknown as {
+    let called: Parameters<typeof result>[0];
+    try {
+      called =
+        ctx.authority === undefined
+          ? await ctx.client.POST("/api/v1/erase", { body })
+          : await ctx.asAuthority(() => ctx.authorityClient.POST("/api/v1/erase", { body }));
+    } catch (err) {
+      claim?.release();
+      throw err;
+    }
+    if (called.response.status !== 200) claim?.release();
+    const answer = result(called) as unknown as {
       report: { decision: "allow" | "deny"; reason: string; erased?: { items: string[] } };
       statement: ReceiptStatement | null;
       reclaimed?: { truncated: boolean };
       reclaim_error?: string;
     };
     const { report, statement } = answer;
+    if (report.decision === "deny" || statement === null) claim?.release();
     if (report.decision === "deny")
       return {
         ok: false,
@@ -393,11 +426,16 @@ export const AUDIT_EXPORT: CliTool = {
   annotations: notes("Export an audit report", {}),
   authority: false,
   async run(args, ctx) {
-    const key = checkedPath(ctx, "key", args.key as string);
+    const key = checkedPath(ctx, "key", args.key as string, "key");
     const signer = signerAt(key);
     const out =
-      pathArg(ctx, args, "out") ??
-      join(workspaceFolder(ctx), "audit", `audit-${stamp(ctx.io.now())}.json`);
+      pathArg(ctx, args, "out", "out") ??
+      checkedPath(
+        ctx,
+        "out",
+        join(workspaceFolder(ctx), AUDIT_FOLDER, `audit-${stamp(ctx.io.now())}.json`),
+        "out",
+      );
     if (args.viewer !== "whole_log" && (args.declare !== undefined || args.db !== undefined))
       throw new ToolRefusal("declare and db apply to viewer whole_log only");
     if (args.viewer === "whole_log") return wholeLog(this.name, args, ctx, key, out);
@@ -440,10 +478,10 @@ async function wholeLog(
   out: string,
 ): Promise<ToolAnswer> {
   authorityOf(ctx, "an audit report of the whole log");
-  if (existsSync(out)) throw new ToolRefusal(`${out} exists: a tool never writes over a file`);
-  mkdirSync(dirname(out), { recursive: true });
+  // Claimed exclusively first, so the command writes a file this tool made (E8.20-2).
+  const claim = claimNew(out);
   const db = logArg(ctx, args);
-  const declare = pathArg(ctx, args, "declare");
+  const declare = pathArg(ctx, args, "declare", "content");
   const r = await runCli(
     [
       "audit",
@@ -462,7 +500,10 @@ async function wholeLog(
     ],
     ctx,
   );
-  if (r.code !== 0) return answerOf(name, r);
+  if (r.code !== 0) {
+    claim.release();
+    return answerOf(name, r);
+  }
   const text = readFileSync(out, "utf8");
   const envelope = JSON.parse(text) as { payload: string };
   const statement = JSON.parse(

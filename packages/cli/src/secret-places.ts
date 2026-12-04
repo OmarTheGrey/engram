@@ -1,22 +1,151 @@
-// Where card E8.20's MCP tools keep secrets (ADR XXXX), named once so the
-// tools that write them and the PreToolUse hook that guards them agree:
-// created API keys in `secrets/` beside the SQLite log (or <home>/.engram
-// when the log is not a file here), operator and signing keys in
-// <home>/.engram-keys, outside the log's folder and any repository as ADR
-// 0051 asks of an operator key.
-import { dirname, join } from "node:path";
+// The places Engram's own files lie (card E8.20, ADR XXXX; its review's
+// findings E8.20-1 to E8.20-3), named once so the MCP tools that read and
+// write files and the PreToolUse hook that guards them agree:
+//
+//   - the workspace's `.engram` folder: the SQLite log's folder when that
+//     folder is named `.engram`, else <home>/.engram (never the log's folder
+//     as such: a log at <home>/engram.db makes no tool folder of the home);
+//   - in it, `secrets/` (a created API key's file), `exports/` and `audit/`
+//     (a tool's outputs) and `keys.json` (the default key file);
+//   - <home>/.engram-keys: operator and signing keys, outside the log's
+//     folder and any repository, as ADR 0051 asks of an operator key;
+//   - the store roots, the log and its -wal, -shm and -journal files;
+//   - the harness config files the hook protects (.mcp.json,
+//     .claude/settings*.json, .codex/config.toml, .codex/hooks.json in the
+//     project; the user's ~/.claude/settings*.json, ~/.claude.json and
+//     $CODEX_HOME's config.toml and hooks.json).
+//
+// `protectedPlaces` lists them; `protectedHit` says whether a path is one of
+// them or under one, judged by real path and without case where the file
+// system ignores it. The tools refuse every file argument that hits one,
+// except the kinds a use allows (a key argument may name a key; a log
+// argument the log; a verification its own output); the hook guards them all.
+import { realpathSync } from "node:fs";
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 
-/** The folder beside the log a created API key's file goes in. */
+/** The folder in the workspace's `.engram` a created API key's file goes in. */
 export const SECRETS_FOLDER = "secrets";
-/** The folder under the home an operator or signing key goes in by default. */
+/** The folder under the home an operator or signing key goes in. */
 export const KEY_FOLDER = ".engram-keys";
+/** The folders in the workspace's `.engram` the tools write their outputs to. */
+export const EXPORTS_FOLDER = "exports";
+export const AUDIT_FOLDER = "audit";
+
+/** What kind of place a protected path is; a use of a path may allow some kinds. */
+export type PlaceKind = "store" | "log" | "secrets" | "keys" | "output" | "keyfile" | "harness";
+
+export interface Places {
+  home: string;
+  project: string;
+  /** The SQLite log file on this machine, absolute; undefined for none (Postgres, a server, memory). */
+  log?: string | undefined;
+  /** The store roots, absolute: folders, or a file (mcp-memory). */
+  roots?: readonly string[];
+  /** $CODEX_HOME, else <home>/.codex. */
+  codexHome?: string;
+}
+
+/** The workspace's `.engram` folder: the log's folder when it is named `.engram`, else <home>/.engram. */
+export function workspaceDotEngram(log: string | undefined, home: string): string {
+  if (log !== undefined && basename(dirname(log)) === ".engram") return dirname(log);
+  return join(home, ".engram");
+}
+
+/** Every protected place, each with its kind and a name for a refusal. */
+export function protectedPlaces(p: Places): { path: string; kind: PlaceKind; what: string }[] {
+  const dotEngrams = [...new Set([workspaceDotEngram(p.log, p.home), join(p.home, ".engram")])];
+  const codexHome = p.codexHome ?? join(p.home, ".codex");
+  return [
+    ...(p.roots ?? []).map((path) => ({ path, kind: "store" as const, what: "a store root" })),
+    ...(p.log === undefined
+      ? []
+      : ["", "-wal", "-shm", "-journal"].map((s) => ({
+          path: `${p.log}${s}`,
+          kind: "log" as const,
+          what: "the event log",
+        }))),
+    ...dotEngrams.flatMap((d) => [
+      { path: join(d, SECRETS_FOLDER), kind: "secrets" as const, what: "the secrets folder" },
+      { path: join(d, EXPORTS_FOLDER), kind: "output" as const, what: "the exports folder" },
+      { path: join(d, AUDIT_FOLDER), kind: "output" as const, what: "the audit folder" },
+      { path: join(d, "keys.json"), kind: "keyfile" as const, what: "the key file" },
+    ]),
+    // The hook guarded `secrets/` beside any SQLite log before the review; kept.
+    ...(p.log === undefined
+      ? []
+      : [
+          {
+            path: join(dirname(p.log), SECRETS_FOLDER),
+            kind: "secrets" as const,
+            what: "the secrets folder",
+          },
+        ]),
+    { path: join(p.home, KEY_FOLDER), kind: "keys", what: "the key folder" },
+    ...[
+      join(p.project, ".mcp.json"),
+      join(p.project, ".claude", "settings.json"),
+      join(p.project, ".claude", "settings.local.json"),
+      join(p.project, ".codex", "config.toml"),
+      join(p.project, ".codex", "hooks.json"),
+      join(p.home, ".claude", "settings.json"),
+      join(p.home, ".claude", "settings.local.json"),
+      join(p.home, ".claude.json"),
+      join(codexHome, "config.toml"),
+      join(codexHome, "hooks.json"),
+    ].map((path) => ({ path, kind: "harness" as const, what: "a harness config file" })),
+  ];
+}
+
+const fold = (p: string) =>
+  process.platform === "win32" || process.platform === "darwin" ? p.toLowerCase() : p;
 
 /**
- * The folders that hold secrets for a log at `logPath` (a SQLite file, or
- * undefined for none here) and a home: each a root the hook guards.
+ * `p` as the file system reaches it: its longest existing part resolved
+ * through links, junctions and short names, the rest appended as given.
  */
-export function secretFolders(logPath: string | undefined, home: string): string[] {
-  const folders = [join(home, ".engram", SECRETS_FOLDER), join(home, KEY_FOLDER)];
-  if (logPath !== undefined) folders.unshift(join(dirname(logPath), SECRETS_FOLDER));
-  return [...new Set(folders)];
+export function canonical(p: string): string {
+  let head = resolve(p);
+  const rest: string[] = [];
+  for (;;) {
+    try {
+      return join(realpathSync.native(head), ...rest.reverse());
+    } catch {
+      const up = dirname(head);
+      if (up === head) return resolve(p);
+      rest.push(basename(head));
+      head = up;
+    }
+  }
+}
+
+/** Whether `inner` is `outer` or below it, both canonical, without case where the file system ignores it. */
+export function within(outer: string, inner: string): boolean {
+  const rel = relative(fold(outer), fold(inner));
+  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel) && !rel.startsWith(sep));
+}
+
+/**
+ * The protected place `path` is or lies under, unless its kind is in
+ * `allow`; undefined when it is none. Judged by real path.
+ */
+export function protectedHit(
+  p: Places,
+  path: string,
+  allow: readonly PlaceKind[] = [],
+): { path: string; kind: PlaceKind; what: string } | undefined {
+  const real = canonical(path);
+  return protectedPlaces(p).find(
+    (place) => !allow.includes(place.kind) && within(canonical(place.path), real),
+  );
+}
+
+/** The folders the hook guards beyond the log it writes to and the store roots it is given. */
+export function guardedPaths(p: Places): string[] {
+  return [
+    ...new Set(
+      protectedPlaces(p)
+        .filter((place) => place.kind !== "store" && place.kind !== "log")
+        .map((place) => place.path),
+    ),
+  ];
 }

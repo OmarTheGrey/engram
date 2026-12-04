@@ -9,11 +9,14 @@
 // irreversible acts' plans; and each tool's happy path, end to end where the
 // CLI's own verifiers can check it (a checkpoint, an audit report and an
 // erasure receipt each verify).
+
+import { execFileSync } from "node:child_process";
 import {
   existsSync,
   mkdirSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   statSync,
   symlinkSync,
   writeFileSync,
@@ -23,6 +26,7 @@ import { loadPreset } from "@engram/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { connect } from "../src/connect.ts";
 import type { Io } from "../src/run.ts";
+import { checkedPath } from "../src/tools/context.ts";
 import {
   CLI_TOOLS,
   type CliTool,
@@ -32,7 +36,8 @@ import {
   type ToolAnswer,
   type ToolContext,
 } from "../src/tools/index.ts";
-import { cli, NOW, tempDir } from "./helpers.ts";
+import { keepSecret } from "../src/tools/local.ts";
+import { cli, logEvents, NOW, tempDir } from "./helpers.ts";
 
 const SECRET = "Dana's locker code is 4417";
 const DANA = { id: "person:dana", level: "person" as const, memberships: ["person:dana"] };
@@ -63,6 +68,8 @@ interface Launch {
   team?: boolean;
   allowPaths?: string[];
   server?: string;
+  /** The log's path, given the home (default <home>/.engram/engram.db). */
+  db?: (home: string) => string;
 }
 
 /**
@@ -73,7 +80,7 @@ interface Launch {
 async function launched(o: Launch = {}) {
   const home = await tempDir();
   const project = await tempDir();
-  const db = join(home, ".engram", "engram.db");
+  const db = o.db?.(home) ?? join(home, ".engram", "engram.db");
   const root = join(project, "mem");
   mkdirSync(join(home, ".engram"), { recursive: true });
   mkdirSync(root);
@@ -200,9 +207,9 @@ describe("the path rule", () => {
   it("admits a folder the launch named with --allow-path", async () => {
     const outside = await tempDir();
     const { call } = await launched({ allowPaths: [outside] });
-    const r = await call("engram_operator_key_create", { out: join(outside, "op.key") });
+    const r = await call("memory_export_subject", { out: join(outside, "bundle.jsonl") });
     expect(r.ok, r.text).toBe(true);
-    expect(existsSync(join(outside, "op.key"))).toBe(true);
+    expect(existsSync(join(outside, "bundle.jsonl"))).toBe(true);
   });
 
   it("judges a link inside the project where it leads", async () => {
@@ -245,15 +252,60 @@ describe("API keys", () => {
     secrets.push(readFileSync(imp.structured.secret_file as string, "utf8").trim());
   });
 
-  it("never writes a key over a file, and leaves no usable key when its file cannot be made", async () => {
-    const { call, project } = await launched({ seed: false });
-    const taken = join(project, "taken.key");
+  it("never writes a key over a file, and makes no key when its file is taken", async () => {
+    const { call, home } = await launched({ seed: false });
+    const taken = join(home, ".engram", "secrets", "taken.key");
+    mkdirSync(dirname(taken), { recursive: true });
     writeFileSync(taken, "x");
     const r = await call("engram_key_create", { source: "model", secret_out: taken });
     expect(r.ok).toBe(false);
-    expect(r.text).toMatch(/is never written over a file/);
+    expect(r.text).toMatch(/exists: a tool never writes over a file/);
+    expect(readFileSync(taken, "utf8")).toBe("x");
     const list = await call("engram_key_list");
     expect(list.structured.keys).toEqual([]);
+  });
+
+  it("E8.20-6: a key whose file cannot be made after it exists is revoked, and named", async () => {
+    const { call, home } = await launched({ seed: false });
+    // A file where the secret's folder would be: the key is made, then its file is not.
+    const blocker = join(home, ".engram-keys", "afile");
+    mkdirSync(dirname(blocker), { recursive: true });
+    writeFileSync(blocker, "x");
+    const r = await call("engram_key_create", {
+      source: "model",
+      secret_out: join(blocker, "x.key"),
+    });
+    expect(r.ok).toBe(false);
+    expect(r.outcome).toBe("failure");
+    const list = await call("engram_key_list");
+    const keys = list.structured.keys as { id: string; status: string }[];
+    expect(keys.map((k) => k.status)).toEqual(["revoked"]);
+    expect(r.text).toContain(`key ${keys[0]?.id} was revoked, so no usable key is left`);
+  });
+
+  it("E8.20-6: when the revoke fails too, both errors are said and the key is named as maybe active", () => {
+    const made = { key: "egk_0123456789ab_secretpart", id: "0123456789ab" };
+    const failing = {
+      write: () => {
+        throw new Error("the disk is full");
+      },
+      revoke: () => {
+        throw new Error("the key file is locked");
+      },
+    };
+    expect(() => keepSecret(made, "/x/y.key", "/x/keys.json", failing)).toThrow(
+      /the disk is full.*revoking the key failed too \(the key file is locked\): key 0123456789ab in \/x\/keys.json may still be active/,
+    );
+    let revoked = "";
+    expect(() =>
+      keepSecret(made, "/x/y.key", "/x/keys.json", {
+        write: failing.write,
+        revoke: (id) => {
+          revoked = id;
+        },
+      }),
+    ).toThrow(/key 0123456789ab was revoked/);
+    expect(revoked).toBe("0123456789ab");
   });
 
   it("lists masked keys, and revokes only this principal's own after its plan", async () => {
@@ -543,6 +595,227 @@ describe("the machine tools", () => {
     const again = await call("engram_hook_install", { harness: "claude-code" });
     expect(again.ok, again.text).toBe(true);
     expect(readFileSync(join(project, ".claude", "settings.json"), "utf8")).toBe(settings);
+  });
+});
+
+describe("the review's fix pass (findings E8.20-1 to E8.20-6)", () => {
+  /** The refusal every protected place gets from an argument that may not name it. */
+  const PROTECTED = /which this argument may not name/;
+
+  it("E8.20-1: an import refuses a store file, the log, a secret, a key, the key file, an output and harness config", async () => {
+    const l = await launched();
+    const made = await l.call("engram_key_create", { source: "model" });
+    secrets.push(readFileSync(made.structured.secret_file as string, "utf8").trim());
+    const signing = await l.call("engram_signing_key_create");
+    const audit = await l.call("engram_audit_export", {
+      from: "2026-01-01T00:00:00.000Z",
+      to: "2027-01-01T00:00:00.000Z",
+      key: signing.structured.private_key_file as string,
+    });
+    writeFileSync(join(l.project, ".mcp.json"), "{}");
+    const storeFile = join(l.root, readdirSync(l.root)[0] as string);
+    const targets = [
+      storeFile,
+      l.db,
+      `${l.db}-wal`,
+      made.structured.secret_file as string,
+      signing.structured.private_key_file as string,
+      made.structured.keys_file as string,
+      audit.structured.path as string,
+      join(l.project, ".mcp.json"),
+    ];
+    for (const target of targets)
+      for (const arg of ["file", "claude"]) {
+        const r = await l.call("memory_import", { [arg]: target });
+        expect(r.ok, `${arg} ${target}`).toBe(false);
+        expect(r.text, `${arg} ${target}`).toMatch(PROTECTED);
+      }
+    // Nothing reached the plane: dana's own two memories are all a read shows.
+    const events = logEvents(l.db).filter((e) => e.actor.startsWith("import:"));
+    expect(events).toEqual([]);
+  });
+
+  it("E8.20-1: a key argument may name a key, and only a key argument", async () => {
+    const l = await launched();
+    const signing = await l.call("engram_signing_key_create");
+    const priv = signing.structured.private_key_file as string;
+    // passphrase_file is a key argument: it may name the key folder; its text is never answered.
+    const export_ = await l.call("memory_export_subject", { passphrase_file: priv });
+    expect(export_.ok, export_.text).toBe(true);
+    expect(JSON.stringify(export_)).not.toMatch(/PRIVATE KEY/);
+    // A content argument may not.
+    const r = await l.call("engram_audit_export", {
+      from: "2026-01-01T00:00:00.000Z",
+      to: "2027-01-01T00:00:00.000Z",
+      key: priv,
+      viewer: "whole_log",
+      declare: priv,
+    });
+    expect(r.ok).toBe(false);
+    expect(r.text).toMatch(PROTECTED);
+  });
+
+  it("E8.20-2: no output replaces a file: the operator key, keys.json, .claude/settings.json and README.md (p4)", async () => {
+    const l = await launched();
+    const op = await l.call("engram_operator_key_create");
+    const made = await l.call("engram_key_create", { source: "model" });
+    secrets.push(readFileSync(made.structured.secret_file as string, "utf8").trim());
+    secrets.push(
+      (JSON.parse(readFileSync(op.structured.path as string, "utf8")) as { key: string }).key,
+    );
+    const hook = await l.call("engram_hook_install", { harness: "claude-code" });
+    expect(hook.ok, hook.text).toBe(true);
+    const readme = join(l.project, "README.md");
+    writeFileSync(readme, "precious\n");
+    const targets = [
+      op.structured.path as string,
+      made.structured.keys_file as string,
+      join(l.project, ".claude", "settings.json"),
+      readme,
+    ];
+    const signing = await l.call("engram_signing_key_create");
+    const priv = signing.structured.private_key_file as string;
+    for (const target of targets) {
+      const before = readFileSync(target, "utf8");
+      const outs: [string, Record<string, unknown>][] = [
+        ["engram_log_checkpoint", { out: target }],
+        ["memory_export_subject", { out: target }],
+        [
+          "engram_audit_export",
+          {
+            from: "2026-01-01T00:00:00.000Z",
+            to: "2027-01-01T00:00:00.000Z",
+            key: priv,
+            out: target,
+          },
+        ],
+        [
+          "engram_audit_export",
+          {
+            from: "2026-01-01T00:00:00.000Z",
+            to: "2027-01-01T00:00:00.000Z",
+            key: priv,
+            out: target,
+            viewer: "whole_log",
+          },
+        ],
+        ["memory_erase", { person: "person:dana", receipt: target, key: priv }],
+      ];
+      for (const [name, args] of outs) {
+        const r = await l.call(name, args);
+        expect(r.ok, `${name} over ${target}`).toBe(false);
+        expect(readFileSync(target, "utf8"), `${name} over ${target}`).toBe(before);
+      }
+    }
+    // The erasure was refused before anything was erased.
+    expect(readdirSync(l.root).filter((f) => f.endsWith(".md"))).toHaveLength(2);
+    // The key file still reads as one.
+    expect((await l.call("engram_key_list")).ok).toBe(true);
+  });
+
+  it("E8.20-2: the erase plan names the receipt file it will create", async () => {
+    const l = await launched();
+    const signing = await l.call("engram_signing_key_create");
+    const plan = await planTool(
+      tool("memory_erase"),
+      {
+        person: "person:dana",
+        receipt: "receipt.json",
+        key: signing.structured.private_key_file as string,
+      },
+      l.ctx,
+    );
+    expect(plan.steps.join("; ")).toContain(
+      `create the new file ${join(l.project, "receipt.json")}`,
+    );
+    // Its counts, of what the acting actor may see.
+    expect(plan.steps).toContain("scopes: person:dana: 2 items you may see");
+  });
+
+  it("E8.20-3: a log at <home>/engram.db makes no tool folder of the home: ~/.ssh/id_ed25519 is refused", async () => {
+    const l = await launched({ db: (home) => join(home, "engram.db") });
+    const ssh = join(l.home, ".ssh", "id_ed25519");
+    mkdirSync(dirname(ssh), { recursive: true });
+    writeFileSync(ssh, "-----BEGIN OPENSSH PRIVATE KEY-----\nnot a real key\n");
+    for (const arg of ["file", "claude"]) {
+      const r = await l.call("memory_import", { [arg]: ssh });
+      expect(r.ok, arg).toBe(false);
+      expect(r.text, arg).toMatch(/lies outside the project/);
+    }
+    // The log itself is still the log tools' to open.
+    const v = await l.call("engram_log_verify", { db: l.db });
+    expect(v.ok, v.text).toBe(true);
+  });
+
+  it("E8.20-4: a user key is always the delegate's; an import actor's never user; secrets stay in their folders", async () => {
+    const l = await launched({ seed: false });
+    const user = await l.call("engram_key_create", { source: "user" });
+    expect(user.ok, user.text).toBe(true);
+    expect(user.structured.delegate).toBe(true);
+    secrets.push(readFileSync(user.structured.secret_file as string, "utf8").trim());
+    const held = JSON.parse(readFileSync(user.structured.keys_file as string, "utf8")) as {
+      keys: { id: string; delegate?: boolean }[];
+    };
+    expect(held.keys.find((k) => k.id === user.structured.id)?.delegate).toBe(true);
+    const importUser = await l.call("engram_key_create", { source: "user", for: "import" });
+    expect(importUser.ok).toBe(false);
+    expect(importUser.text).toMatch(/never user-sourced/);
+    for (const [name, args] of [
+      ["engram_key_create", { source: "model", secret_out: "agent-key.txt" }],
+      ["engram_signing_key_create", { out: "signing.pem" }],
+      ["engram_operator_key_create", { out: "op.key" }],
+    ] as const) {
+      const r = await l.call(name, args);
+      expect(r.ok, name).toBe(false);
+      expect(r.text, name).toMatch(/where a secret's file must go/);
+    }
+    expect(existsSync(join(l.project, "agent-key.txt"))).toBe(false);
+  });
+
+  it("the rotation's new key file is the one its plan named, though the clock moved", async () => {
+    const home = await tempDir();
+    const old = join(home, ".engram-keys", "old.key");
+    expect((await cli(["operator-key", "create", "--out", old], { home })).code).toBe(0);
+    const policy = join(await tempDir(), "shred.json");
+    writeFileSync(policy, JSON.stringify({ ...loadPreset("medium"), erasure: { mode: "shred" } }));
+    const l = await launched({
+      policy,
+      env: { ENGRAM_OPERATOR_KEY: old },
+      allowPaths: [join(home, ".engram-keys")],
+    });
+    const plan = await planTool(tool("engram_operator_key_rotate"), {}, l.ctx);
+    const planned = plan.resolved.out as string;
+    // A minute later, as a second call within the token's five minutes would be.
+    const later = "2026-10-25T12:01:00.000Z";
+    l.ctx.io.now = () => later;
+    const r = await l.call("engram_operator_key_rotate");
+    expect(r.ok, r.text).toBe(true);
+    expect(r.structured.key_file).toBe(planned);
+    secrets.push((JSON.parse(readFileSync(planned, "utf8")) as { key: string }).key);
+  });
+
+  it("checkedPath returns the canonical path it checked", async () => {
+    const l = await launched({ seed: false });
+    const engramDir = join(l.home, ".engram");
+    symlinkSync(engramDir, join(l.project, "dot"), "junction");
+    const checked = checkedPath(l.ctx, "out", join(l.project, "dot", "exports", "b.jsonl"), "out");
+    expect(checked).toBe(join(realpathSync.native(engramDir), "exports", "b.jsonl"));
+  });
+
+  it("a secret's folder is its owner's alone", async () => {
+    const l = await launched({ seed: false });
+    const made = await l.call("engram_key_create", { source: "model" });
+    secrets.push(readFileSync(made.structured.secret_file as string, "utf8").trim());
+    const folder = dirname(made.structured.secret_file as string);
+    if (process.platform === "win32") {
+      const acl = execFileSync("icacls", [folder], { encoding: "utf8" });
+      expect(acl).not.toMatch(/BUILTIN|Everyone|Authenticated Users|NT AUTHORITY/);
+      expect(acl.toLowerCase()).toContain((process.env.USERNAME ?? "").toLowerCase());
+      const file = execFileSync("icacls", [made.structured.secret_file as string], {
+        encoding: "utf8",
+      });
+      expect(file).not.toMatch(/BUILTIN|Everyone|Authenticated Users|NT AUTHORITY/);
+    } else expect(statSync(folder).mode & 0o777).toBe(0o700);
   });
 });
 

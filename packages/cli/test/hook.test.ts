@@ -207,6 +207,11 @@ describe("engram hook claude-code", () => {
       ["Bash", { command: `cat ${join(logDir, "secrets", "0123456789ab.key")}` }],
       ["Bash", { command: `cp ${join(home, ".engram-keys", "operator-1.key")} /tmp/k` }],
       ["Bash", { command: `rm -rf ${join(home, ".engram-keys")}` }],
+      // The tools' outputs, the key file and the other harness's config (finding E8.20-1).
+      ["Read", { file_path: join(home, ".engram", "exports", "subject-1.jsonl") }],
+      ["Read", { file_path: join(home, ".engram", "audit", "audit-1.json") }],
+      ["Read", { file_path: join(home, ".engram", "keys.json") }],
+      ["Read", { file_path: join(dir, ".codex", "config.toml") }],
     ] as const) {
       const r = await run(tool, args);
       expect(r.code).toBe(0);

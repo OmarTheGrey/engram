@@ -27,12 +27,26 @@
 //   - answers: text a person can read and a structured object, neither ever
 //     holding a secret; a usage error or a failure is `ok: false` naming what
 //     to change.
-import { closeSync, mkdirSync, openSync, realpathSync, writeSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { execFileSync } from "node:child_process";
+import { closeSync, existsSync, mkdirSync, openSync, rmSync, writeSync } from "node:fs";
+import { userInfo } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import type { Actor } from "@engram/core";
 import type { EngramClient } from "@engram/sdk";
+import { codexHome } from "../harness-settings.ts";
 import { type Io, run } from "../run.ts";
-import { dbTarget, UsageError } from "../setup.ts";
+import {
+  canonical,
+  KEY_FOLDER,
+  type PlaceKind,
+  type Places,
+  protectedHit,
+  protectedPlaces,
+  SECRETS_FOLDER,
+  within,
+  workspaceDotEngram,
+} from "../secret-places.ts";
+import { dbTarget, MEMORY_DB, UsageError } from "../setup.ts";
 
 /** The workspace flags `engram mcp` was launched with, which a local tool falls back on. */
 export interface LaunchFlags {
@@ -246,18 +260,35 @@ export async function planTool(tool: CliTool, args: unknown, ctx: ToolContext): 
 /** The folder a new operator key goes in by default: outside the log's folder and any repository. */
 export { KEY_FOLDER, SECRETS_FOLDER } from "../secret-places.ts";
 
-import { KEY_FOLDER } from "../secret-places.ts";
-
-/** The workspace's `.engram` folder: the SQLite log's folder, else <home>/.engram. */
-export function workspaceFolder(ctx: Pick<ToolContext, "io" | "launch">): string {
-  if (ctx.launch.server === undefined) {
+/** The places the launch's own files lie (secret-places.ts): the tools and the hook share them. */
+export function placesOf(ctx: Pick<ToolContext, "io" | "launch">): Places {
+  let log: string | undefined;
+  if (ctx.launch.server === undefined && ctx.launch.db !== ":memory:") {
     const target = dbTarget(ctx.launch.db, ctx.io);
-    if (target.backend === "sqlite" && isAbsolute(target.path)) return dirname(target.path);
+    if (target.backend === "sqlite" && target.path !== MEMORY_DB) log = resolve(target.path);
   }
-  return join(ctx.io.home, ".engram");
+  return {
+    home: ctx.io.home,
+    project: resolve(ctx.io.cwd),
+    log,
+    roots:
+      ctx.launch.server === undefined && ctx.launch.root !== undefined
+        ? [resolve(ctx.io.cwd, ctx.launch.root)]
+        : [],
+    codexHome: codexHome(ctx.io),
+  };
 }
 
-/** The folders a tool's paths may lie in (see the module comment). */
+/**
+ * The workspace's `.engram` folder: the SQLite log's folder when it is named
+ * `.engram`, else <home>/.engram; never the log's folder as such (finding
+ * E8.20-3: a log at <home>/engram.db makes no tool folder of the home).
+ */
+export function workspaceFolder(ctx: Pick<ToolContext, "io" | "launch">): string {
+  return workspaceDotEngram(placesOf(ctx).log, ctx.io.home);
+}
+
+/** The tool-owned folders a tool's paths may lie in (see the module comment). */
 export function allowedFolders(ctx: Pick<ToolContext, "io" | "launch" | "allowPaths">): string[] {
   return [
     resolve(ctx.io.cwd),
@@ -268,67 +299,119 @@ export function allowedFolders(ctx: Pick<ToolContext, "io" | "launch" | "allowPa
   ];
 }
 
-const fold = (p: string) =>
-  process.platform === "win32" || process.platform === "darwin" ? p.toLowerCase() : p;
-
 /**
- * `p` as the file system reaches it: its longest existing part resolved
- * through links, junctions and short names, the rest appended as given, so a
- * link inside the project that leads outside it is judged where it leads.
+ * What a path argument is for, and so which protected places it may name
+ * (findings E8.20-1 and E8.20-2):
+ *   - content: a file whose text a tool reads (an import): none;
+ *   - key: a key a tool reads and never echoes (key, passphrase_file, an
+ *     identity, the current operator key): the secrets and key folders;
+ *   - artifact: a report, receipt or checkpoint a verification reads: the
+ *     tools' output folders;
+ *   - log: the event log a tool opens: the log;
+ *   - keyfile: the API key file: keys.json;
+ *   - listing: a folder discover walks for names and sizes: the store roots;
+ *   - out: a new file a tool writes: the output folders; never an existing file;
+ *   - secret: a new secret file: only inside the secrets or key folders;
+ *     never an existing file.
  */
-export function canonical(p: string): string {
-  let head = resolve(p);
-  const rest: string[] = [];
-  for (;;) {
-    try {
-      return join(realpathSync.native(head), ...rest.reverse());
-    } catch {
-      const up = dirname(head);
-      if (up === head) return resolve(p);
-      rest.push(basename(head));
-      head = up;
-    }
-  }
-}
+export type PathUse =
+  | "content"
+  | "key"
+  | "artifact"
+  | "log"
+  | "keyfile"
+  | "listing"
+  | "out"
+  | "secret";
 
-/** Whether `inner` is `outer` or below it, without case where the file system ignores it. */
-export function within(outer: string, inner: string): boolean {
-  const rel = relative(fold(outer), fold(inner));
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel) && !rel.startsWith(sep));
-}
+const ALLOW: Record<PathUse, readonly PlaceKind[]> = {
+  content: [],
+  key: ["secrets", "keys"],
+  artifact: ["output"],
+  log: ["log"],
+  keyfile: ["keyfile"],
+  listing: ["store"],
+  out: ["output"],
+  secret: ["secrets", "keys"],
+};
 
 /**
- * `path` resolved against the project, refused (a ToolRefusal) unless it lies
- * in an allowed folder. `what` names the argument in the refusal.
+ * `path` resolved against the project and checked for `use`; the canonical
+ * path it checked is returned, so the file opened is the one judged. Refused
+ * (a ToolRefusal, naming `what`) when it lies outside the tool-owned folders
+ * (the launch's log excepted, for a log), when it is or lies under a
+ * protected place its use may not name, when a secret's file lies outside
+ * the secrets and key folders, and when a new file's path exists.
  */
 export function checkedPath(
   ctx: Pick<ToolContext, "io" | "launch" | "allowPaths">,
   what: string,
   path: string,
+  use: PathUse,
 ): string {
   const full = resolve(ctx.io.cwd, path);
-  const folders = allowedFolders(ctx);
   const real = canonical(full);
-  if (folders.some((f) => within(canonical(f), real))) return full;
-  throw new ToolRefusal(
-    `${what} ${path} lies outside the project (${folders[0]}), the workspace's .engram folder (${folders[1]}) and the key folder (${folders[3]}); this server was launched without an --allow-path naming its folder, so give a path inside one of those`,
-  );
+  const places = placesOf(ctx);
+  const folders = allowedFolders(ctx);
+  const isLaunchLog =
+    use === "log" && places.log !== undefined && within(canonical(places.log), real);
+  if (!isLaunchLog && !folders.some((f) => within(canonical(f), real)))
+    throw new ToolRefusal(
+      `${what} ${path} lies outside the project (${folders[0]}), the workspace's .engram folder (${folders[1]}) and the key folder (${folders[3]}); this server was launched without an --allow-path naming its folder, so give a path inside one of those`,
+    );
+  const hit = protectedHit(places, real, ALLOW[use]);
+  if (hit !== undefined)
+    throw new ToolRefusal(
+      `${what} ${path} is ${hit.what} (${hit.path}) or lies under it, which this argument may not name: a tool never reads or writes Engram's own files (the stores, the log, keys, outputs, harness config) through a path it was given`,
+    );
+  if (use === "secret") {
+    const homes = protectedPlaces(places).filter((p) => p.kind === "secrets" || p.kind === "keys");
+    if (!homes.some((h) => within(canonical(h.path), real)))
+      throw new ToolRefusal(
+        `${what} ${path} lies outside the secrets folder (${join(workspaceFolder(ctx), SECRETS_FOLDER)}) and the key folder (${join(ctx.io.home, KEY_FOLDER)}), where a secret's file must go`,
+      );
+  }
+  if ((use === "out" || use === "secret") && existsSync(real))
+    throw new ToolRefusal(
+      `${what} ${path} exists: a tool never writes over a file; give a new path`,
+    );
+  return real;
 }
 
-/** A path argument, checked, or undefined when not given. */
+/** A path argument, checked for `use`, or undefined when not given. */
 export const pathArg = (
   ctx: Pick<ToolContext, "io" | "launch" | "allowPaths">,
   args: Record<string, unknown>,
   key: string,
+  use: PathUse,
 ): string | undefined =>
-  args[key] === undefined ? undefined : checkedPath(ctx, key, args[key] as string);
+  args[key] === undefined ? undefined : checkedPath(ctx, key, args[key] as string, use);
 
-/** A list of path arguments, each checked. */
+/** A list of path arguments, each checked for `use`. */
 export const pathsArg = (
   ctx: Pick<ToolContext, "io" | "launch" | "allowPaths">,
   args: Record<string, unknown>,
   key: string,
-): string[] => ((args[key] as string[] | undefined) ?? []).map((p) => checkedPath(ctx, key, p));
+  use: PathUse,
+): string[] =>
+  ((args[key] as string[] | undefined) ?? []).map((p) => checkedPath(ctx, key, p, use));
+
+/**
+ * Claims a new file at `path` (created empty, exclusively), so a command
+ * that then writes it writes a file this tool made, never one that was there
+ * (finding E8.20-2); `release` removes it when the act fails.
+ */
+export function claimNew(path: string): { release(): void } {
+  mkdirSync(dirname(path), { recursive: true });
+  try {
+    closeSync(openSync(path, "wx"));
+  } catch (e) {
+    throw new ToolRefusal(
+      `${path} could not be created (${(e as NodeJS.ErrnoException).code ?? "error"}): a tool never writes over a file; give a new path`,
+    );
+  }
+  return { release: () => rmSync(path, { force: true }) };
+}
 
 /**
  * The log a local tool opens: the `db` argument (a path, checked; a postgres
@@ -346,7 +429,7 @@ export function logArg(ctx: ToolContext, args: Record<string, unknown>): string 
       return given;
     }
     if (given === ":memory:") throw new ToolRefusal("db :memory: is no log a tool can open");
-    return checkedPath(ctx, "db", given);
+    return checkedPath(ctx, "db", given, "log");
   }
   if (ctx.launch.server !== undefined)
     throw new ToolRefusal(
@@ -370,13 +453,41 @@ export function authorityOf(ctx: ToolContext, act: string): Actor {
 }
 
 /**
+ * Makes `folder` a place for secrets: created owner-only (0700) on POSIX; on
+ * Windows its access list is set to its owner alone, inherited by every file
+ * made in it (`icacls <folder> /inheritance:r /grant:r <user>:(OI)(CI)F`), so
+ * a key is never readable by anyone else even for an instant. A Windows
+ * machine where icacls fails is refused, naming why (the review's minor on
+ * Windows access lists; card E8.20's decision).
+ */
+export function secretFolder(folder: string): void {
+  mkdirSync(folder, { recursive: true, mode: 0o700 });
+  if (process.platform !== "win32") return;
+  const { USERDOMAIN, USERNAME } = process.env;
+  const user =
+    USERNAME !== undefined && USERDOMAIN !== undefined
+      ? `${USERDOMAIN}\\${USERNAME}`
+      : userInfo().username;
+  try {
+    execFileSync("icacls", [folder, "/inheritance:r", "/grant:r", `${user}:(OI)(CI)F`], {
+      stdio: "ignore",
+      windowsHide: true,
+    });
+  } catch (e) {
+    throw new ToolRefusal(
+      `${folder} could not be made readable by ${user} alone (icacls: ${(e as Error).message.split("\n")[0]}); no secret is written where others may read it`,
+      "failure",
+    );
+  }
+}
+
+/**
  * Writes a secret to `path`, a new file only its owner may read (mode 0600
- * on POSIX; on Windows the file takes its folder's access list), in a folder
- * made owner-only when it is new. Never overwrites: a file that exists is a
- * refusal.
+ * on POSIX; on Windows its folder's owner-only access list, secretFolder).
+ * Never overwrites: a file that exists is a refusal.
  */
 export function writeSecret(path: string, text: string): void {
-  mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
+  secretFolder(dirname(path));
   let fd: number;
   try {
     fd = openSync(path, "wx", 0o600);

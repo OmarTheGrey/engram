@@ -5,8 +5,9 @@
 // and the one tool with no command, a signing key for receipts, reports and
 // checkpoints, which the CLI leaves to the operator's own tooling.
 import { generateKeyPairSync } from "node:crypto";
-import { existsSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { canonical as canonicalArgs } from "@engram/mcp";
 import { listKeys, loadOperatorKey, maskKey, OPERATOR_KEY_ENV, revokeKey } from "@engram/server";
 import { publicKeyText } from "../signing.ts";
 import {
@@ -14,12 +15,14 @@ import {
   authorityOf,
   type CliTool,
   checkedPath,
+  claimNew,
   KEY_FOLDER,
   logArg,
   pathArg,
   pathsArg,
   runCli,
   SECRETS_FOLDER,
+  secretFolder,
   type ToolAnnotations,
   type ToolContext,
   type ToolPlan,
@@ -76,7 +79,7 @@ const storeFlags = (ctx: ToolContext) =>
 
 /** The key file the API key tools use: `keys`, checked, else <workspace>/keys.json. */
 const keysFile = (ctx: ToolContext, args: Record<string, unknown>) =>
-  pathArg(ctx, args, "keys") ?? join(workspaceFolder(ctx), "keys.json");
+  pathArg(ctx, args, "keys", "keyfile") ?? join(workspaceFolder(ctx), "keys.json");
 
 const KEYS_ARG = str(
   "the key file engram serve --keys reads (default keys.json in the workspace's .engram folder)",
@@ -130,7 +133,7 @@ export const DISCOVER: CliTool = {
   async run(args, ctx) {
     const roots = [
       ...(ctx.launch.root === undefined ? [] : [ctx.launch.root]),
-      ...pathsArg(ctx, args, "root"),
+      ...pathsArg(ctx, args, "root", "listing"),
     ];
     const r = await runCli(
       [
@@ -138,7 +141,7 @@ export const DISCOVER: CliTool = {
         "--json",
         "--home",
         ctx.io.home,
-        ...flags("project", [ctx.io.cwd, ...pathsArg(ctx, args, "project")]),
+        ...flags("project", [ctx.io.cwd, ...pathsArg(ctx, args, "project", "listing")]),
         ...flags("root", roots),
       ],
       ctx,
@@ -146,6 +149,37 @@ export const DISCOVER: CliTool = {
     return answerOf(this.name, r, { 0: "counted" });
   },
 };
+
+/**
+ * Writes a created key to its secret file; a key whose secret could not be
+ * kept is never left usable (finding E8.20-6): it is revoked, and when the
+ * revoke fails too both errors are said and the key is named by id as one
+ * that may still be active. `ops` are the two file operations.
+ */
+export function keepSecret(
+  made: { key: string; id: string },
+  secret: string,
+  keys: string,
+  ops: { write(path: string, text: string): void; revoke(id: string): unknown },
+): void {
+  try {
+    ops.write(secret, `${made.key}\n`);
+  } catch (e) {
+    const why = e instanceof Error ? e.message : String(e);
+    try {
+      ops.revoke(made.id);
+    } catch (r) {
+      throw new ToolRefusal(
+        `the key's file could not be written (${why}), and revoking the key failed too (${r instanceof Error ? r.message : String(r)}): key ${made.id} in ${keys} may still be active; revoke it with engram_key_revoke`,
+        "failure",
+      );
+    }
+    throw new ToolRefusal(
+      `the key's file could not be written (${why}); key ${made.id} was revoked, so no usable key is left`,
+      "failure",
+    );
+  }
+}
 
 /** The actors a key may name: the launch principal, or its import actor. */
 function keyActor(ctx: ToolContext, kind: unknown) {
@@ -186,10 +220,15 @@ export const KEY_CREATE: CliTool = {
   authority: true,
   async run(args, ctx) {
     authorityOf(ctx, "creating an API key");
+    // Finding E8.20-4: a user-sourced key is the delegate's, always marked so
+    // (the server attests its acts as delegated); an import actor's never is.
+    if (args.source === "user" && args.for === "import")
+      throw new ToolRefusal(
+        "an import actor's key is never user-sourced: give source import (or model) with for import",
+      );
     const keys = keysFile(ctx, args);
-    const given = pathArg(ctx, args, "secret_out");
-    if (given !== undefined && existsSync(given))
-      throw new ToolRefusal(`secret_out ${given} exists; a key is never written over a file`);
+    // Confined to the secrets and key folders, never over a file (E8.20-4).
+    const given = pathArg(ctx, args, "secret_out", "secret");
     const actor = keyActor(ctx, args.for);
     const expires =
       (args.expires as string | undefined) ??
@@ -209,6 +248,7 @@ export const KEY_CREATE: CliTool = {
         args.source as string,
         "--expires",
         expires,
+        ...(args.source === "user" ? ["--delegate"] : []),
         "--json",
       ],
       ctx,
@@ -217,13 +257,10 @@ export const KEY_CREATE: CliTool = {
     const made = r.code === 0 ? (JSON.parse(r.out) as { key: string; id: string }) : undefined;
     if (made === undefined) return answerOf(this.name, { ...r, out: "" });
     const secret = given ?? join(workspaceFolder(ctx), SECRETS_FOLDER, `${made.id}.key`);
-    try {
-      writeSecret(secret, `${made.key}\n`);
-    } catch (e) {
-      // A key whose secret could not be kept is never left usable.
-      revokeKey(keys, made.id, ctx.io.now());
-      throw e;
-    }
+    keepSecret(made, secret, keys, {
+      write: writeSecret,
+      revoke: (id) => revokeKey(keys, id, ctx.io.now()),
+    });
     const masked = maskKey(made.id, made.key.slice(-4));
     return {
       ok: true,
@@ -234,6 +271,7 @@ export const KEY_CREATE: CliTool = {
         secret_file: secret,
         keys_file: keys,
         actor: { ...actor, source: args.source },
+        delegate: args.source === "user",
         expires,
       },
     };
@@ -324,8 +362,14 @@ export const OPERATOR_KEY_CREATE: CliTool = {
   async run(args, ctx) {
     authorityOf(ctx, "creating an operator key");
     const out =
-      pathArg(ctx, args, "out") ??
-      join(ctx.io.home, KEY_FOLDER, `operator-${stamp(ctx.io.now())}.key`);
+      pathArg(ctx, args, "out", "secret") ??
+      checkedPath(
+        ctx,
+        "out",
+        join(ctx.io.home, KEY_FOLDER, `operator-${stamp(ctx.io.now())}.key`),
+        "secret",
+      );
+    secretFolder(dirname(out));
     const db = ctx.launch.server === undefined ? ctx.launch.db : undefined;
     const r = await runCli(
       ["operator-key", "create", "--out", out, ...flag("db", db), "--json"],
@@ -335,24 +379,49 @@ export const OPERATOR_KEY_CREATE: CliTool = {
   },
 };
 
-/** What a rotation will run with, resolved: the current key, the new or existing one, the log. */
+/**
+ * The rotations planned, by launch and arguments: a rotation's resolved
+ * arguments (its default new key's path among them) are computed once, when
+ * it is planned, so the confirm token, which binds the arguments, binds them
+ * too, and the act writes the file its plan named (the review's minor).
+ */
+const planned = new Map<string, ReturnType<typeof resolveRotation>>();
+const PLANNED_MAX = 256;
+
+/** What a rotation will run with: its plan's, when it was planned. */
 function rotation(args: Record<string, unknown>, ctx: ToolContext) {
+  const key = `${ctx.io.home}\u0000${ctx.io.cwd}\u0000${canonicalArgs(args)}`;
+  const held = planned.get(key);
+  if (held !== undefined) return held;
+  const fresh = resolveRotation(args, ctx);
+  if (planned.size >= PLANNED_MAX) planned.delete(planned.keys().next().value as string);
+  planned.set(key, fresh);
+  return fresh;
+}
+
+/** What a rotation will run with, resolved: the current key, the new or existing one, the log. */
+function resolveRotation(args: Record<string, unknown>, ctx: ToolContext) {
   if (args.out !== undefined && args.to !== undefined)
     throw new ToolRefusal("give out (a new key) or to (an existing key file), not both");
   const current =
-    pathArg(ctx, args, "operator_key") ??
+    pathArg(ctx, args, "operator_key", "key") ??
     (ctx.io.env[OPERATOR_KEY_ENV]
-      ? checkedPath(ctx, OPERATOR_KEY_ENV, ctx.io.env[OPERATOR_KEY_ENV])
+      ? checkedPath(ctx, OPERATOR_KEY_ENV, ctx.io.env[OPERATOR_KEY_ENV], "key")
       : undefined);
   if (current === undefined)
     throw new ToolRefusal(
       `give operator_key, the key file the log's keys are wrapped under now, or launch with ${OPERATOR_KEY_ENV}`,
     );
-  const to = pathArg(ctx, args, "to");
+  const to = pathArg(ctx, args, "to", "key");
   const out =
     to === undefined
-      ? (pathArg(ctx, args, "out") ??
-        join(ctx.io.home, KEY_FOLDER, `operator-${stamp(ctx.io.now())}.key`))
+      ? (pathArg(ctx, args, "out", "secret") ??
+        checkedPath(
+          ctx,
+          "out",
+          join(ctx.io.home, KEY_FOLDER, `operator-${stamp(ctx.io.now())}.key`),
+          "secret",
+        ))
       : undefined;
   return { current, to, out, db: logArg(ctx, args) };
 }
@@ -395,6 +464,7 @@ export const OPERATOR_KEY_ROTATE: CliTool = {
   async run(args, ctx) {
     const authority = authorityOf(ctx, "rotating the operator key");
     const r = rotation(args, ctx);
+    if (r.out !== undefined) secretFolder(dirname(r.out));
     // The rotation's event is attested as a delegated act (ADR 0060): the
     // command's log handle attests what it appends inside asAuthority.
     const out = await ctx.asAuthority(() =>
@@ -440,8 +510,8 @@ export const LOG_VERIFY: CliTool = {
         "verify",
         "--json",
         ...flag("db", logArg(ctx, args)),
-        ...flag("key", pathArg(ctx, args, "key")),
-        ...flags("checkpoint", pathsArg(ctx, args, "checkpoint")),
+        ...flag("key", pathArg(ctx, args, "key", "key")),
+        ...flags("checkpoint", pathsArg(ctx, args, "checkpoint", "artifact")),
       ],
       ctx,
     );
@@ -466,18 +536,26 @@ export const LOG_CHECKPOINT: CliTool = {
   authority: true,
   async run(args, ctx) {
     authorityOf(ctx, "checkpointing the log");
+    const db = logArg(ctx, args);
+    const key = pathArg(ctx, args, "key", "key");
+    const held = pathsArg(ctx, args, "checkpoint", "artifact");
+    const out = pathArg(ctx, args, "out", "out");
+    // Claimed exclusively first, so the command writes a file this tool made,
+    // never one that was there (finding E8.20-2).
+    const claim = out === undefined ? undefined : claimNew(out);
     const r = await runCli(
       [
         "log",
         "checkpoint",
         "--json",
-        ...flag("db", logArg(ctx, args)),
-        ...flag("key", pathArg(ctx, args, "key")),
-        ...flags("checkpoint", pathsArg(ctx, args, "checkpoint")),
-        ...flag("out", pathArg(ctx, args, "out")),
+        ...flag("db", db),
+        ...flag("key", key),
+        ...flags("checkpoint", held),
+        ...flag("out", out),
       ],
       ctx,
     );
+    if (r.code !== 0) claim?.release();
     return answerOf(this.name, r, { 0: "recorded" });
   },
 };
@@ -517,9 +595,9 @@ export const AUDIT_VERIFY: CliTool = {
         "verify",
         "--json",
         "--report",
-        checkedPath(ctx, "report", args.report as string),
-        ...flag("key", pathArg(ctx, args, "key")),
-        ...flags("checkpoint", pathsArg(ctx, args, "checkpoint")),
+        checkedPath(ctx, "report", args.report as string, "artifact"),
+        ...flag("key", pathArg(ctx, args, "key", "key")),
+        ...flags("checkpoint", pathsArg(ctx, args, "checkpoint", "artifact")),
         ...flag("db", logArg(ctx, args)),
         ...policyFlag(ctx),
         ...viewer,
@@ -578,9 +656,9 @@ export const VERIFY_RECEIPT: CliTool = {
         "verify-receipt",
         "--json",
         "--receipt",
-        checkedPath(ctx, "receipt", args.receipt as string),
-        ...flags("key", pathsArg(ctx, args, "key")),
-        ...flags("checkpoint", pathsArg(ctx, args, "checkpoint")),
+        checkedPath(ctx, "receipt", args.receipt as string, "artifact"),
+        ...flags("key", pathsArg(ctx, args, "key", "key")),
+        ...flags("checkpoint", pathsArg(ctx, args, "checkpoint", "artifact")),
         ...flag("db", logArg(ctx, args)),
         ...policyFlag(ctx),
         ...storeFlags(ctx),
@@ -654,10 +732,14 @@ export const SIGNING_KEY_CREATE: CliTool = {
   async run(args, ctx) {
     authorityOf(ctx, "creating a signing key");
     const priv =
-      pathArg(ctx, args, "out") ??
-      join(ctx.io.home, KEY_FOLDER, `signing-${stamp(ctx.io.now())}.pem`);
-    const pub = priv.replace(/(\.pem)?$/, ".pub.pem");
-    if (existsSync(pub)) throw new ToolRefusal(`${pub} exists; a key is never written over a file`);
+      pathArg(ctx, args, "out", "secret") ??
+      checkedPath(
+        ctx,
+        "out",
+        join(ctx.io.home, KEY_FOLDER, `signing-${stamp(ctx.io.now())}.pem`),
+        "secret",
+      );
+    const pub = checkedPath(ctx, "out", priv.replace(/(\.pem)?$/, ".pub.pem"), "secret");
     const { publicKey, privateKey } = generateKeyPairSync("ed25519");
     writeSecret(priv, privateKey.export({ type: "pkcs8", format: "pem" }).toString());
     const publicPem = publicKey.export({ type: "spki", format: "pem" }).toString();

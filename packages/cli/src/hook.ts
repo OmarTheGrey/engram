@@ -23,9 +23,15 @@
 // protected instead of the real one. `--protect <file>` names it (and any
 // other file to guard), with the same SQLite companions; docs/dogfood.md has
 // members pass the log `engram serve --db` names.
-// Card E8.20 adds the folders the MCP tools write keys to (secret-places.ts):
-// `secrets/` beside the log and under <home>/.engram, and <home>/.engram-keys,
-// so an agent's file or shell tool reads no API, operator or signing key.
+// Card E8.20 adds the places Engram's own files lie (secret-places.ts, the
+// list the MCP tools refuse too): `secrets/`, `exports/`, `audit/` and
+// keys.json in the workspace's .engram folder, <home>/.engram-keys, and both
+// harnesses' config files. Its limit (finding E8.20-5): core's checks read
+// the paths a command names, not those a shell computes ($HOME or
+// USERPROFILE expanded, a glob, a command substitution, a recursive read or
+// an archive of an ancestor such as `grep -r ~`, `find ~ -exec`), so a hook
+// cannot see every path a shell will touch; the owner-only files are the
+// keys' protection there.
 //
 // `engram hook codex` (card E8.17) is the same hook for Codex, with Codex's
 // reading of the input (packages/mcp/src/hook.ts) and Codex's paths: Codex
@@ -52,7 +58,7 @@ import { connect } from "./connect.ts";
 import { codexHome, HARNESSES, HOOK_AGENT } from "./harness-settings.ts";
 import { OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
-import { secretFolders } from "./secret-places.ts";
+import { guardedPaths } from "./secret-places.ts";
 import { buildActor, dbTarget, MEMORY_DB, UsageError } from "./setup.ts";
 
 /** The project a harness's hook runs for: Claude Code's CLAUDE_PROJECT_DIR, Codex's session folder. */
@@ -134,13 +140,15 @@ export async function hookCommand(args: string[], io: Io): Promise<number> {
     const log =
       target.backend === "sqlite" && target.path !== MEMORY_DB ? sqliteFiles(target.path) : [];
     const guarded = (values.protect ?? []).flatMap((f) => sqliteFiles(resolve(project, f)));
-    // Card E8.20: the folders the MCP tools write keys to (API keys beside
-    // the log, operator and signing keys in <home>/.engram-keys), so no file
-    // or shell tool reads a key the agent made.
-    const secrets = secretFolders(
-      target.backend === "sqlite" && target.path !== MEMORY_DB ? target.path : undefined,
-      io.home,
-    );
+    // Card E8.20: the places Engram's own files lie (secret-places.ts, one
+    // list with the MCP tools): the secrets and key folders, the tools'
+    // output folders, the key file, and both harnesses' config files.
+    const secrets = guardedPaths({
+      home: io.home,
+      project,
+      log: target.backend === "sqlite" && target.path !== MEMORY_DB ? target.path : undefined,
+      codexHome: codexHome(io),
+    });
     const protect = [...log, ...guarded, ...secrets, ...governingFiles(harness, project, io)];
     const scope = { roots, protect, cwd: project, home: io.home, below: [project, io.home] };
     const actor = buildActor({ as: values.as ?? HOOK_AGENT[harness] }, undefined, "model");

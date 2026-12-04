@@ -9,7 +9,7 @@
 // `--authority model` the plane's deny or a refusal; errors with their
 // `next:` lines; secrets never in a result; and the leak probe: every CLI
 // tool run as a non-member of dana's scopes carries none of her canaries.
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Actor, allEvents, openSqlite } from "@engram/core";
 import {
@@ -455,6 +455,21 @@ describe("the leak probe", () => {
         expect(text, name).not.toContain(id);
         expect(text, name).not.toContain(id.replaceAll("-", ""));
       }
+    }
+    // The review's probes p2 and p3 (finding E8.20-1): an import of a store
+    // file, the log, a secret's file or a key file is refused, and reads nothing.
+    const secret = await s.call("engram_key_create", { source: "model" });
+    for (const target of [
+      join(s.root, readdirSync(s.root).find((f) => f.endsWith(".md")) as string),
+      s.db,
+      secret.structured.secret_file as string,
+      priv,
+    ]) {
+      const r = await s.call("memory_import", { file: target });
+      expect(r.isError, target).toBe(true);
+      expect(r.text, target).toMatch(/which this argument may not name/);
+      const c = await s.call("memory_import", { claude: target });
+      expect(c.isError, target).toBe(true);
     }
     // The audit report, verified, as the whole log's: still counts only.
     const report = (await s.call("engram_audit_export", {
