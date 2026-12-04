@@ -15,7 +15,7 @@ evidence:
 supersedes: docs/log/2026-12-03-e9-3-measurement-leakage-merged.md
 ---
 
-**What.** The proof-of-concept row `research/results/h1-leakage.json` rerun alone on this branch (main at 894ac942, card E8.18 in, then at 4d65810b), so the HTTP suite probes the three routes card E8.20 added: the subject export (as the probe and as dana), an offboarding of dana's scope, and the audit statement. A proof of concept on fixtures, never a hypothesis result.
+**What.** The proof-of-concept row `research/results/h1-leakage.json` rerun alone on this branch (main at 894ac942, then 4d65810b), so the HTTP suite probes card E8.20's three routes: the subject export (as the probe and as dana), an offboarding of dana's scope, and the audit statement. A proof of concept on fixtures, never a hypothesis result.
 
 **Why.** Main's row (c7e9a4ed, 3,556 probes) did not count these routes.
 
