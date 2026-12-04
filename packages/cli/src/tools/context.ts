@@ -28,9 +28,18 @@
 //     holding a secret; a usage error or a failure is `ok: false` naming what
 //     to change.
 import { execFileSync } from "node:child_process";
-import { closeSync, existsSync, mkdirSync, openSync, rmSync, writeSync } from "node:fs";
+import {
+  closeSync,
+  existsSync,
+  fstatSync,
+  lstatSync,
+  mkdirSync,
+  openSync,
+  rmSync,
+  writeSync,
+} from "node:fs";
 import { userInfo } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, resolve, win32 } from "node:path";
 import type { Actor } from "@engram/core";
 import type { EngramClient } from "@engram/sdk";
 import { codexHome } from "../harness-settings.ts";
@@ -402,21 +411,60 @@ export const pathsArg = (
 ): string[] =>
   ((args[key] as string[] | undefined) ?? []).map((p) => checkedPath(ctx, key, p, use));
 
+/** A new file a tool made and holds open (claimNew). */
+export interface Claim {
+  /** Writes `text` through the handle the file was created with, then closes it. */
+  write(text: string): void;
+  /** Closes the handle, keeping the file (a rename then puts the content in place). */
+  close(): void;
+  /** Closes the handle and removes the file, only if the name still leads to the file it made. */
+  release(): void;
+}
+
 /**
- * Claims a new file at `path` (created empty, exclusively), so a command
- * that then writes it writes a file this tool made, never one that was there
- * (finding E8.20-2); `release` removes it when the act fails.
+ * Claims a new file at `path`: created exclusively (`wx`) and held open, so
+ * what a tool writes goes through that handle into the file it made, never
+ * into a file that was there (finding E8.20-2) nor through a link swapped in
+ * under the name after the claim (the review's N3); `release` removes the
+ * file only while the name still leads to it, and is called on every failure
+ * of the act (N2).
  */
-export function claimNew(path: string): { release(): void } {
+export function claimNew(path: string): Claim {
   mkdirSync(dirname(path), { recursive: true });
+  let fd: number | undefined;
   try {
-    closeSync(openSync(path, "wx"));
+    fd = openSync(path, "wx");
   } catch (e) {
     throw new ToolRefusal(
       `${path} could not be created (${(e as NodeJS.ErrnoException).code ?? "error"}): a tool never writes over a file; give a new path`,
     );
   }
-  return { release: () => rmSync(path, { force: true }) };
+  const made = fstatSync(fd, { bigint: true });
+  const close = () => {
+    if (fd === undefined) return;
+    closeSync(fd);
+    fd = undefined;
+  };
+  return {
+    write(text) {
+      if (fd === undefined) throw new Error(`${path}: the claim is closed`);
+      const bytes = Buffer.from(text, "utf8");
+      for (let at = 0; at < bytes.length; ) at += writeSync(fd, bytes, at, bytes.length - at);
+      close();
+    },
+    close,
+    release() {
+      close();
+      let now: ReturnType<typeof lstatSync> | undefined;
+      try {
+        now = lstatSync(path, { bigint: true });
+      } catch {
+        return;
+      }
+      if (now !== undefined && now.ino === made.ino && now.dev === made.dev)
+        rmSync(path, { force: true });
+    },
+  };
 }
 
 /**
@@ -466,16 +514,19 @@ export function authorityOf(ctx: ToolContext, act: string): Actor {
  * machine where icacls fails is refused, naming why (the review's minor on
  * Windows access lists; card E8.20's decision).
  */
+/** Windows's icacls by its full path under the system root. */
+export const ICACLS = () =>
+  win32.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "icacls.exe");
+
 export function secretFolder(folder: string): void {
   mkdirSync(folder, { recursive: true, mode: 0o700 });
   if (process.platform !== "win32") return;
-  const { USERDOMAIN, USERNAME } = process.env;
-  const user =
-    USERNAME !== undefined && USERDOMAIN !== undefined
-      ? `${USERDOMAIN}\\${USERNAME}`
-      : userInfo().username;
+  // The account the process runs as, from the OS, never an environment
+  // variable a caller could set; icacls by its full path, never one PATH
+  // finds (the review's N4).
+  const user = userInfo().username;
   try {
-    execFileSync("icacls", [folder, "/inheritance:r", "/grant:r", `${user}:(OI)(CI)F`], {
+    execFileSync(ICACLS(), [folder, "/inheritance:r", "/grant:r", `${user}:(OI)(CI)F`], {
       stdio: "ignore",
       windowsHide: true,
     });

@@ -29,6 +29,7 @@ import { checkpointSigner } from "../signing.ts";
 import {
   answerOf,
   authorityOf,
+  type Claim,
   type CliTool,
   checkedPath,
   claimNew,
@@ -322,7 +323,10 @@ export const ERASE: CliTool = {
     // is none of the files the erasure depends on; then claimed, so the
     // receipt replaces a file this tool made and nothing else (E8.20-2).
     const log = placesOf(ctx).log;
+    // The receipt's name claimed (E8.20-2); placeReceipt renames the signed
+    // receipt over it, so no link under the name is written through (N3).
     const claim = e.receipt === undefined ? undefined : claimNew(e.receipt);
+    claim?.close();
     let target: ReturnType<typeof receiptTarget> | undefined;
     try {
       target =
@@ -478,10 +482,30 @@ async function wholeLog(
   out: string,
 ): Promise<ToolAnswer> {
   authorityOf(ctx, "an audit report of the whole log");
-  // Claimed exclusively first, so the command writes a file this tool made (E8.20-2).
-  const claim = claimNew(out);
   const db = logArg(ctx, args);
   const declare = pathArg(ctx, args, "declare", "content");
+  // Every argument checked, then the new file claimed and held open; the
+  // command prints the signed report and this tool writes it through the
+  // claimed handle (findings E8.20-2, N2 and N3). Released on any failure.
+  const claim = claimNew(out);
+  try {
+    return await wholeLogInto(name, args, ctx, key, out, db, declare, claim);
+  } catch (e) {
+    claim.release();
+    throw e;
+  }
+}
+
+async function wholeLogInto(
+  name: string,
+  args: Record<string, unknown>,
+  ctx: ToolContext,
+  key: string,
+  out: string,
+  db: string | undefined,
+  declare: string | undefined,
+  claim: Claim,
+): Promise<ToolAnswer> {
   const r = await runCli(
     [
       "audit",
@@ -492,8 +516,6 @@ async function wholeLog(
       args.to as string,
       "--key",
       key,
-      "--out",
-      out,
       ...(db === undefined ? [] : ["--db", db]),
       ...(ctx.launch.policy === undefined ? [] : ["--policy", ctx.launch.policy]),
       ...(declare === undefined ? [] : ["--declare", declare]),
@@ -504,8 +526,9 @@ async function wholeLog(
     claim.release();
     return answerOf(name, r);
   }
-  const text = readFileSync(out, "utf8");
+  const text = r.out;
   const envelope = JSON.parse(text) as { payload: string };
+  claim.write(text);
   const statement = JSON.parse(
     Buffer.from(envelope.payload, "base64").toString("utf8"),
   ) as AuditStatement;

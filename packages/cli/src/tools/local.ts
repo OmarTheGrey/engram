@@ -540,23 +540,41 @@ export const LOG_CHECKPOINT: CliTool = {
     const key = pathArg(ctx, args, "key", "key");
     const held = pathsArg(ctx, args, "checkpoint", "artifact");
     const out = pathArg(ctx, args, "out", "out");
-    // Claimed exclusively first, so the command writes a file this tool made,
-    // never one that was there (finding E8.20-2).
+    // Every argument checked, then the new file claimed and held open; the
+    // command prints the checkpoint and this tool writes it through the
+    // claimed handle (findings E8.20-2, N2 and N3), the form `log checkpoint
+    // --out` writes. The claim is released on any failure.
     const claim = out === undefined ? undefined : claimNew(out);
-    const r = await runCli(
-      [
-        "log",
-        "checkpoint",
-        "--json",
-        ...flag("db", db),
-        ...flag("key", key),
-        ...flags("checkpoint", held),
-        ...flag("out", out),
-      ],
-      ctx,
-    );
-    if (r.code !== 0) claim?.release();
-    return answerOf(this.name, r, { 0: "recorded" });
+    try {
+      const r = await runCli(
+        [
+          "log",
+          "checkpoint",
+          "--json",
+          ...flag("db", db),
+          ...flag("key", key),
+          ...flags("checkpoint", held),
+        ],
+        ctx,
+      );
+      if (r.code !== 0) {
+        claim?.release();
+        return answerOf(this.name, r, { 0: "recorded" });
+      }
+      const cp = JSON.parse(r.out) as {
+        note: string;
+        key: string | null;
+        signature: string | null;
+      };
+      claim?.write(
+        `${JSON.stringify({ note: cp.note, key: cp.key, signature: cp.signature }, null, 2)}\n`,
+      );
+      const answer = answerOf(this.name, r, { 0: "recorded" });
+      return out === undefined ? answer : { ...answer, structured: { ...answer.structured, out } };
+    } catch (e) {
+      claim?.release();
+      throw e;
+    }
   },
 };
 

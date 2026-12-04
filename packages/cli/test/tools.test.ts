@@ -13,20 +13,23 @@
 import { execFileSync } from "node:child_process";
 import {
   existsSync,
+  linkSync,
   mkdirSync,
   readdirSync,
   readFileSync,
   realpathSync,
+  rmSync,
   statSync,
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { userInfo } from "node:os";
 import { dirname, join } from "node:path";
 import { loadPreset } from "@engram/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { connect } from "../src/connect.ts";
 import type { Io } from "../src/run.ts";
-import { checkedPath } from "../src/tools/context.ts";
+import { checkedPath, claimNew } from "../src/tools/context.ts";
 import {
   CLI_TOOLS,
   type CliTool,
@@ -806,6 +809,70 @@ describe("the review's fix pass (findings E8.20-1 to E8.20-6)", () => {
     secrets.push((JSON.parse(readFileSync(planned, "utf8")) as { key: string }).key);
   });
 
+  it("N2: a refused whole-log report or checkpoint leaves no file, and a retry writes it", async () => {
+    const l = await launched();
+    const signing = await l.call("engram_signing_key_create");
+    const priv = signing.structured.private_key_file as string;
+    const pub = signing.structured.public_key_file as string;
+    const window = { from: "2026-01-01T00:00:00.000Z", to: "2027-01-01T00:00:00.000Z" };
+    const report = join(l.project, "whole.json");
+    // Refused by the command (its window is no time), and before the claim (a protected declare).
+    for (const bad of [
+      { ...window, from: "not a time" },
+      { ...window, declare: l.db },
+    ]) {
+      const r = await l.call("engram_audit_export", {
+        ...bad,
+        key: priv,
+        viewer: "whole_log",
+        out: report,
+      });
+      expect(r.ok).toBe(false);
+      expect(existsSync(report)).toBe(false);
+    }
+    const ok = await l.call("engram_audit_export", {
+      ...window,
+      key: priv,
+      viewer: "whole_log",
+      out: report,
+    });
+    expect(ok.ok, ok.text).toBe(true);
+    expect(readFileSync(report, "utf8")).toMatch(/"payloadType"/);
+    // A checkpoint refused by the command (a public key cannot sign), then retried.
+    const cp = join(l.project, "cp.json");
+    const refused = await l.call("engram_log_checkpoint", { key: pub, out: cp });
+    expect(refused.ok).toBe(false);
+    expect(existsSync(cp)).toBe(false);
+    const done = await l.call("engram_log_checkpoint", { key: priv, out: cp });
+    expect(done.ok, done.text).toBe(true);
+    const v = await l.call("engram_log_verify", { key: pub, checkpoint: [cp] });
+    expect(v.structured.verdict).toBe("OK");
+  });
+
+  it("N3: a claimed file is written through its handle: a link swapped in under its name gets nothing", async () => {
+    const dir = await tempDir();
+    const precious = join(dir, "precious.txt");
+    writeFileSync(precious, "precious\n");
+    const path = join(dir, "out.json");
+    const claim = claimNew(path);
+    // The name now leads elsewhere: a hard link to the precious file.
+    rmSync(path);
+    try {
+      linkSync(precious, path);
+    } catch {
+      return; // no hard links on this file system
+    }
+    claim.write("the tool's output\n");
+    expect(readFileSync(precious, "utf8")).toBe("precious\n");
+    // Releasing leaves the name that is no longer the claim's.
+    const second = claimNew(join(dir, "other.json"));
+    rmSync(join(dir, "other.json"));
+    linkSync(precious, join(dir, "other.json"));
+    second.release();
+    expect(existsSync(join(dir, "other.json"))).toBe(true);
+    expect(readFileSync(precious, "utf8")).toBe("precious\n");
+  });
+
   it("checkedPath returns the canonical path it checked", async () => {
     const l = await launched({ seed: false });
     const engramDir = join(l.home, ".engram");
@@ -816,13 +883,24 @@ describe("the review's fix pass (findings E8.20-1 to E8.20-6)", () => {
 
   it("a secret's folder is its owner's alone", async () => {
     const l = await launched({ seed: false });
-    const made = await l.call("engram_key_create", { source: "model" });
+    // N4: icacls by its full path and the user from the OS, whatever PATH and USERNAME say.
+    const env = { PATH: process.env.PATH, USERNAME: process.env.USERNAME };
+    process.env.PATH = "";
+    process.env.USERNAME = "someone-else";
+    let made: Awaited<ReturnType<typeof l.call>>;
+    try {
+      made = await l.call("engram_key_create", { source: "model" });
+    } finally {
+      process.env.PATH = env.PATH;
+      process.env.USERNAME = env.USERNAME;
+    }
+    expect(made.ok, made.text).toBe(true);
     secrets.push(readFileSync(made.structured.secret_file as string, "utf8").trim());
     const folder = dirname(made.structured.secret_file as string);
     if (process.platform === "win32") {
       const acl = execFileSync("icacls", [folder], { encoding: "utf8" });
       expect(acl).not.toMatch(/BUILTIN|Everyone|Authenticated Users|NT AUTHORITY/);
-      expect(acl.toLowerCase()).toContain((process.env.USERNAME ?? "").toLowerCase());
+      expect(acl.toLowerCase()).toContain(userInfo().username.toLowerCase());
       const file = execFileSync("icacls", [made.structured.secret_file as string], {
         encoding: "utf8",
       });

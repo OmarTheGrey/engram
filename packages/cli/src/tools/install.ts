@@ -89,6 +89,13 @@ export function installArgs(args: Record<string, unknown>, ctx: ToolContext): st
   ];
 }
 
+/** The word a plan says for each change (the review's N5: a skill file taken out is "remove"). */
+const VERB: Readonly<Record<string, string>> = {
+  created: "create",
+  updated: "update",
+  removed: "remove",
+};
+
 const hostOf = (ctx: ToolContext): InstallHost => ({
   home: ctx.io.home,
   cwd: ctx.io.cwd,
@@ -143,11 +150,15 @@ export const INSTALL: CliTool = {
           ? ["write nothing: every file already holds what the install would write"]
           : writes.map(
               (c) =>
-                `${c.action === "created" ? "create" : "update"} ${c.file} (${c.role})${c.action === "updated" ? ", backed up first" : ""}`,
+                `${VERB[c.action] ?? c.action} ${c.file} (${c.role})${c.backup === undefined ? "" : `, backed up first to ${c.backup}`}`,
             )),
         ...seen.notes.map((n) => `note: ${n}`),
       ],
-      resolved: { args: installArgs(args, ctx), files: writes.map((c) => c.file) },
+      resolved: {
+        args: installArgs(args, ctx),
+        files: writes.map((c) => c.file),
+        backups: writes.flatMap((c) => (c.backup === undefined ? [] : [c.backup])),
+      },
     };
   },
   async run(args, ctx) {

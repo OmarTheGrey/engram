@@ -128,7 +128,16 @@ export function resolveLaunch(host: Host): Launch {
 }
 
 /** The flags whose values are paths the hook or server resolves, written absolute. */
-const PATH_FLAGS = new Set(["root", "protect", "db", "keys", "subjects", "export-jsonl"]);
+// Card E8.20: --allow-path too, so a user install names the session's folder, not each project's.
+const PATH_FLAGS = new Set([
+  "root",
+  "protect",
+  "db",
+  "keys",
+  "subjects",
+  "export-jsonl",
+  "allow-path",
+]);
 
 /** Whether a --db value is a SQLite path (not :memory: or a URL). */
 const isFilePath = (v: string) => v !== ":memory:" && !/^[a-z][a-z0-9+.-]*:\/\//i.test(v);

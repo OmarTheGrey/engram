@@ -39,6 +39,8 @@ const PROBES: Io["doctorProbes"] = {
   "adapter letta": async () => ["ok", "a fixture probe"],
 };
 const CLI_NAMES = CLI_TOOLS.map((t) => t.name);
+/** `s` as a literal in a regular expression. */
+const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 const open: { close(): void }[] = [];
 afterEach(() => {
@@ -52,7 +54,12 @@ let ids = 0;
  * one in team:x) and a team note an erasure leaves; then an MCP client on
  * the agent profile with the CLI's tools bound to that launch, as `actor`.
  */
-async function served(actor: Actor = DANA, options: Partial<McpOptions> = {}, env = {}) {
+async function served(
+  actor: Actor = DANA,
+  options: Partial<McpOptions> = {},
+  env = {},
+  allowPaths: string[] = [],
+) {
   const home = await tempDir();
   const project = await tempDir();
   const db = join(home, ".engram", "engram.db");
@@ -91,7 +98,7 @@ async function served(actor: Actor = DANA, options: Partial<McpOptions> = {}, en
     (ws) => ws.open(),
   );
   open.push(conn);
-  const extraTools = mcpExtraTools({ io, flags, allowPaths: [] });
+  const extraTools = mcpExtraTools({ io, flags, allowPaths });
   const mcp = await agentClient({ client: conn.client, newId: io.newId } as AgentWorkspace, actor, {
     extraTools,
     ...options,
@@ -461,6 +468,46 @@ describe("engram_install (card E8.19's installer, pinned to the session)", () =>
     // Every file the plan named was written.
     for (const file of plan.match(/create (\S+) \(/g) ?? [])
       expect(existsSync(file.slice("create ".length, -2)), file).toBe(true);
+  });
+
+  it("N1: a user install names the session's --allow-path folder absolute, not relative to each project", async () => {
+    const { call, project } = await served(DANA, {}, {}, ["extra"]);
+    const r = await call("engram_install", { harness: "claude-code", user: true, print: true });
+    expect(r.isError, r.text).toBe(false);
+    const entry = JSON.parse(String(r.structured.snippet)) as {
+      mcpServers: { engram: { args: string[] } };
+    };
+    const args = entry.mcpServers.engram.args;
+    expect(args[args.indexOf("--allow-path") + 1]).toBe(join(project, "extra"));
+  });
+
+  it("N5: the plan names each backup it will write, and a skill file it takes out is remove", async () => {
+    const { call, act, project } = await served();
+    writeFileSync(join(project, ".mcp.json"), '{ "mcpServers": { "other": { "command": "x" } } }');
+    const first = await act("engram_install", { harness: "claude-code" });
+    expect(first.isError, first.text).toBe(false);
+    // A file the earlier install wrote and the skill no longer has, changed since by hand.
+    const skill = join(project, ".claude", "skills", "engram");
+    const manifestFile = join(skill, ".engram-skill.json");
+    const manifest = JSON.parse(readFileSync(manifestFile, "utf8")) as {
+      files: Record<string, string>;
+    };
+    manifest.files["references/old.md"] = `sha256:${"0".repeat(64)}`;
+    writeFileSync(manifestFile, JSON.stringify(manifest));
+    writeFileSync(join(skill, "references", "old.md"), "an old reference, edited by hand\n");
+    writeFileSync(join(project, ".mcp.json"), '{ "mcpServers": { "other": { "command": "y" } } }');
+    const plan = String((await call("engram_install", { harness: "claude-code" })).structured.plan);
+    const old = join(skill, "references", "old.md");
+    expect(plan).toMatch(
+      new RegExp(
+        `remove ${literal(old)} \\(skill\\), backed up first to ${literal(old)}\\.engram-backup-[0-9a-f]+`,
+      ),
+    );
+    expect(plan).toMatch(
+      new RegExp(
+        `update ${literal(join(project, ".mcp.json"))} \\(server entry\\), backed up first to ${literal(join(project, ".mcp.json"))}\\.engram-backup-[0-9a-f]+`,
+      ),
+    );
   });
 
   it("refuses an argument that names another actor, authority, profile or workspace (E8.19's finding)", async () => {
