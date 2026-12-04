@@ -9,6 +9,7 @@ hypothesis: none
 evidence:
   - research/results/MANIFEST.md
   - research/configs/crosswalk.json
+  - research/configs/leakage.json
   - packages/runner/src/conditions.ts
 supersedes: none
 ---
@@ -17,6 +18,6 @@ supersedes: none
 
 **Why.** The guard asks for every row whose inputs reach `packages/core/src/no-bypass.ts`; only the crosswalk reads the no-bypass test files, and only by their names.
 
-**Result.** The crosswalk row (`research/configs/crosswalk.json`) reran alone with its sha256 unchanged (PR.md quotes it); no named test was renamed.
+**Result.** Rerun alone, each sha256 unchanged: `h1-crosswalk` (`research/configs/crosswalk.json`) `ecd7f3df...e0`, and `h1-leakage` (`research/configs/leakage.json`, named by the brief though its suites never call the shell check) `9ed2ecef...2c`; no named test was renamed.
 
 **Consequence.** Nothing for the orchestrator's `make test-repro`.
