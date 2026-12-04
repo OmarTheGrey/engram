@@ -1590,7 +1590,7 @@ export function subjectText(r: SubjectAccessReport): string {
 }
 
 /** One planned row of an import: where it came from, its source and the scope it goes to. */
-interface Planned {
+export interface Planned {
   from: string;
   scope: string;
   lineage: readonly string[];
@@ -1600,7 +1600,7 @@ interface Planned {
 }
 
 /** What a row of the import did. */
-interface ImportedRow {
+export interface ImportedRow {
   from: string;
   to: string;
   kind: string;
@@ -1609,6 +1609,19 @@ interface ImportedRow {
   policy_id: string;
   reason: string;
   note: string | null;
+}
+
+/** An import's outcome, as `engram import --json` prints it. */
+export interface ImportReport {
+  importer: string;
+  actor: string;
+  source: "bundle" | "claude";
+  rows: number;
+  allowed: number;
+  denied: number;
+  lineage_dropped: number;
+  id_map: Record<string, string>;
+  decisions: ImportedRow[];
 }
 
 /** A file an import reads, refused over MAX_INPUT_BYTES before it is read. */
@@ -1706,82 +1719,128 @@ export async function importCommand(args: string[], io: Io): Promise<number> {
   // writes every row, never with the user source engram write sets: core
   // chooses each row's source (importedWrite).
   const importer = buildActor(values, values.owner);
-  const actorId = importActor(importer, "import").id;
-
-  let planned: Planned[];
-  if (values.claude !== undefined) {
-    const scope = values.scope ?? (Scope.safeParse(importer.id).success ? importer.id : undefined);
-    if (scope === undefined)
-      throw new UsageError(`${importer.id} is not a scope: give the target with --scope <scope>`);
-    planned = claudeRows(values.claude, scope, confidence ?? 0.7, clock.at, io);
-  } else {
-    planned = await bundleRowsOf(file as string, values, io);
-  }
-
+  const planned = await planImport(
+    {
+      ...(file === undefined ? {} : { file }),
+      ...(values.claude === undefined ? {} : { claude: values.claude }),
+    },
+    {
+      scope: values.scope,
+      confidence,
+      identity: values.identity,
+      "passphrase-file": values["passphrase-file"],
+    },
+    importer,
+    clock.at,
+    io,
+  );
   const { conn } = session(clock.io, values, { requireStore: true }, () => importer);
   try {
-    const ids = new Map<string, string>();
-    const rows: ImportedRow[] = [];
-    let dropped = 0;
-    for (const p of importOrder(planned)) {
-      const lineage = mapLineage(p.lineage, ids);
-      dropped += lineage.dropped;
-      const to = io.newId();
-      const { actor, item } = importedWrite(importer, p.source, {
-        id: to,
-        scope: p.scope,
-        lineage: lineage.lineage,
-      });
-      const answer = result(await conn.client.POST("/api/v1/items", { body: { actor, item } }));
-      const { item: stored, event } = answer as unknown as {
-        item: MemoryItem | null;
-        event: MemoryEvent;
-      };
-      if (event.decision === "allow") ids.set(p.from, to);
-      rows.push({
-        from: p.from,
-        to,
-        kind: item.provenance.kind,
-        decision: event.decision,
-        status: stored?.status ?? null,
-        policy_id: event.policy_id,
-        reason: event.reason,
-        note: p.note,
-      });
-    }
-    const allowed = rows.filter((r) => r.decision === "allow").length;
-    const denied = rows.length - allowed;
-    if (values.json)
-      io.out(
-        `${JSON.stringify(
-          {
-            importer: importer.id,
-            actor: actorId,
-            source: values.claude === undefined ? "bundle" : "claude",
-            rows: rows.length,
-            allowed,
-            denied,
-            lineage_dropped: dropped,
-            id_map: Object.fromEntries(ids),
-            decisions: rows,
-          },
-          null,
-          2,
-        )}\n`,
-      );
+    const report = await importRows(
+      conn.client,
+      importer,
+      planned,
+      io.newId,
+      values.claude === undefined ? "bundle" : "claude",
+    );
+    if (values.json) io.out(`${JSON.stringify(report, null, 2)}\n`);
     else
       io.out(
         `${[
-          `import as ${actorId} for ${importer.id}: ${plural(rows.length, "row")}, ${allowed} allowed, ${denied} denied${dropped > 0 ? `, ${plural(dropped, "lineage pointer")} dropped (to a version not imported)` : ""}`,
-          ...rows.map(
+          `import as ${report.actor} for ${importer.id}: ${plural(report.rows, "row")}, ${report.allowed} allowed, ${report.denied} denied${report.lineage_dropped > 0 ? `, ${plural(report.lineage_dropped, "lineage pointer")} dropped (to a version not imported)` : ""}`,
+          ...report.decisions.map(
             (r) =>
               `  ${r.from} -> ${r.to}: ${r.decision}${r.status === null ? "" : ` as ${r.status}`}, kind ${r.kind}: ${r.reason} (${r.policy_id})${r.note === null ? "" : `; ${r.note}`}`,
           ),
           logHint(conn),
         ].join("\n")}\n`,
       );
-    return denied === 0 ? 0 : 1;
+    return report.denied === 0 ? 0 : 1;
   } finally {
     conn.close();
   }
+}
+
+/**
+ * The rows an import will write (card E9.8): a bundle file's, decrypted
+ * first when it is an age file, or a pasted Claude memory list's, each a
+ * semantic memory in `values.scope`, else the importer's person scope. One
+ * function for `engram import` and the import tool (card E8.20).
+ */
+export async function planImport(
+  source: { file?: string; claude?: string },
+  values: {
+    scope?: string | undefined;
+    confidence?: number | undefined;
+    identity?: string[] | undefined;
+    "passphrase-file"?: string | undefined;
+  },
+  importer: Actor,
+  at: string,
+  io: Io,
+): Promise<Planned[]> {
+  if (source.claude !== undefined) {
+    const scope = values.scope ?? (Scope.safeParse(importer.id).success ? importer.id : undefined);
+    if (scope === undefined)
+      throw new UsageError(`${importer.id} is not a scope: give the target with --scope <scope>`);
+    return claudeRows(source.claude, scope, values.confidence ?? 0.7, at, io);
+  }
+  return bundleRowsOf(source.file as string, values, io);
+}
+
+/**
+ * Writes the planned rows (card E9.8, decision item 55), each one call of
+ * POST /items by the import actor `import:<importer>` as core's importedWrite
+ * makes it, in core's importOrder, each lineage pointer mapped to the new id
+ * of a row already allowed, else dropped and counted. One function for
+ * `engram import` and the import tool (card E8.20).
+ */
+export async function importRows(
+  client: Connection["client"],
+  importer: Actor,
+  planned: readonly Planned[],
+  newId: () => string,
+  source: ImportReport["source"],
+): Promise<ImportReport> {
+  const ids = new Map<string, string>();
+  const rows: ImportedRow[] = [];
+  let dropped = 0;
+  for (const p of importOrder([...planned])) {
+    const lineage = mapLineage(p.lineage, ids);
+    dropped += lineage.dropped;
+    const to = newId();
+    const { actor, item } = importedWrite(importer, p.source, {
+      id: to,
+      scope: p.scope,
+      lineage: lineage.lineage,
+    });
+    const answer = result(await client.POST("/api/v1/items", { body: { actor, item } }));
+    const { item: stored, event } = answer as unknown as {
+      item: MemoryItem | null;
+      event: MemoryEvent;
+    };
+    if (event.decision === "allow") ids.set(p.from, to);
+    rows.push({
+      from: p.from,
+      to,
+      kind: item.provenance.kind,
+      decision: event.decision,
+      status: stored?.status ?? null,
+      policy_id: event.policy_id,
+      reason: event.reason,
+      note: p.note,
+    });
+  }
+  const allowed = rows.filter((r) => r.decision === "allow").length;
+  return {
+    importer: importer.id,
+    actor: importActor(importer, "import").id,
+    source,
+    rows: rows.length,
+    allowed,
+    denied: rows.length - allowed,
+    lineage_dropped: dropped,
+    id_map: Object.fromEntries(ids),
+    decisions: rows,
+  };
 }

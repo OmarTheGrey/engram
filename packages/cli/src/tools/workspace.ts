@@ -1,0 +1,400 @@
+// Card E8.20: the operations on the workspace that the CLI ran on this
+// machine only, as MCP tools over the session's client, so each works in
+// process and over --server alike: import (each row one POST /items, as
+// `engram import` writes it, through planImport and importRows), the subject
+// access export (POST /export/subject), the offboarding with its signed
+// receipt (POST /erase), and the signed audit report (POST /audit/export).
+// What is decided is core's; here are only the files and the signature
+// around each call, as the CLI does them. Each file a tool writes is a new
+// one (never over a file), and its answer gives the path, its sha256 and the
+// counts, never its content.
+import { createHash } from "node:crypto";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import {
+  type AuditStatement,
+  type BundleRow,
+  envelopeText,
+  type ReceiptStatement,
+  signAuditStatement,
+  signErasureReceipt,
+} from "@engram/core";
+import { importRows, planImport } from "../commands.ts";
+import { result } from "../connect.ts";
+import { placeReceipt, receiptTarget } from "../erase.ts";
+import { type BundleHeader, bundleText } from "../import/bundle.ts";
+import { encryptBundle, readPassphrase } from "../import/crypt.ts";
+import { checkpointSigner } from "../signing.ts";
+import {
+  type CliTool,
+  checkedPath,
+  pathArg,
+  pathsArg,
+  type ToolAnnotations,
+  type ToolContext,
+  type ToolPlan,
+  ToolRefusal,
+  type ToolSchema,
+  workspaceFolder,
+} from "./context.ts";
+import { stamp } from "./local.ts";
+
+const str = (description: string) => ({ type: "string" as const, description });
+const strs = (description: string) => ({
+  type: "array" as const,
+  description,
+  items: { type: "string" as const },
+});
+const schema = (properties: ToolSchema["properties"], required: string[] = []): ToolSchema => ({
+  type: "object",
+  properties,
+  ...(required.length === 0 ? {} : { required }),
+  additionalProperties: false,
+});
+const notes = (
+  title: string,
+  o: { readOnly?: boolean; destructive?: boolean; idempotent?: boolean },
+): ToolAnnotations => ({
+  title,
+  readOnlyHint: o.readOnly === true,
+  destructiveHint: o.destructive === true,
+  idempotentHint: o.idempotent === true,
+  openWorldHint: false,
+});
+
+const sha256 = (text: string) => `sha256:${createHash("sha256").update(text).digest("hex")}`;
+
+/** Writes `text` to a new file at `path` (its folder made), refusing one that exists. */
+function writeNew(path: string, text: string): void {
+  mkdirSync(dirname(path), { recursive: true });
+  try {
+    writeFileSync(path, text, { flag: "wx" });
+  } catch (e) {
+    throw new ToolRefusal(
+      `${path} could not be created (${(e as NodeJS.ErrnoException).code ?? "error"}): a tool never writes over a file; give another path`,
+    );
+  }
+}
+
+/** The operator's Ed25519 private key at a checked path, as a signer. */
+function signerAt(path: string) {
+  try {
+    return checkpointSigner(readFileSync(path, "utf8"));
+  } catch (e) {
+    throw new ToolRefusal(
+      `key ${path} is not an Ed25519 private key in PEM (${(e as Error).message}); engram_signing_key_create makes one`,
+    );
+  }
+}
+
+export const IMPORT: CliTool = {
+  name: "memory_import",
+  command: "import",
+  description:
+    "Import memories from a file: a bundle engram export or memory_export_subject wrote (plain or age encrypted), or, with claude, a memory list Claude showed, pasted as text. Each row is a candidate write by import:<you>, never more trusted than import, judged by the gate; a candidate is read only after it is accepted (memory_approvals). Returns the id map and each row's decision.",
+  inputSchema: schema({
+    file: str("a bundle file"),
+    claude: str(
+      "instead, a pasted Claude memory list; each bullet, dated line or paragraph is one memory",
+    ),
+    scope: str(
+      "write every row there (default each row's own scope; for claude, your person scope)",
+    ),
+    confidence: {
+      type: "number",
+      description: "claude only: each memory's confidence, 0 to 1 (default 0.7)",
+      minimum: 0,
+      maximum: 1,
+    },
+    identity: strs("age identity files to decrypt an encrypted bundle with"),
+    passphrase_file: str("a file whose first line is the passphrase to decrypt with"),
+  }),
+  annotations: notes("Import memories", {}),
+  authority: false,
+  async run(args, ctx) {
+    if ((args.file === undefined) === (args.claude === undefined))
+      throw new ToolRefusal(
+        "give exactly one source: file (a bundle) or claude (a pasted memory list)",
+      );
+    if (args.confidence !== undefined && args.claude === undefined)
+      throw new ToolRefusal("confidence applies to claude only; a bundle row keeps its own");
+    const file = pathArg(ctx, args, "file");
+    const claude = pathArg(ctx, args, "claude");
+    const planned = await planImport(
+      { ...(file === undefined ? {} : { file }), ...(claude === undefined ? {} : { claude }) },
+      {
+        scope: args.scope as string | undefined,
+        confidence: args.confidence as number | undefined,
+        identity: pathsArg(ctx, args, "identity"),
+        "passphrase-file": pathArg(ctx, args, "passphrase_file"),
+      },
+      ctx.content,
+      ctx.io.now(),
+      ctx.io,
+    );
+    const report = await importRows(
+      ctx.client,
+      ctx.content,
+      planned,
+      ctx.io.newId,
+      claude === undefined ? "bundle" : "claude",
+    );
+    return {
+      ok: report.denied === 0,
+      text: `${this.name}: ${report.rows} rows as ${report.actor}, ${report.allowed} allowed, ${report.denied} denied${report.lineage_dropped > 0 ? `, ${report.lineage_dropped} lineage pointers dropped` : ""}`,
+      structured: { ...report },
+    };
+  },
+};
+
+export const EXPORT_SUBJECT: CliTool = {
+  name: "memory_export_subject",
+  command: "export --subject",
+  description:
+    "Your subject access export (GDPR Articles 15 and 20 evidence): your own memory bundle written to a file (optionally age encrypted), and the report of what was derived from it in other scopes, named where you may ask for it, counted otherwise. Returns the path, the bundle's sha256 and counts, and the report.",
+  inputSchema: schema({
+    out: str(
+      "the bundle file, which must not exist (default exports/subject-<time>.jsonl in the workspace's .engram folder)",
+    ),
+    recipient: strs("encrypt with age to these public keys (age1...)"),
+    passphrase_file: str("encrypt with age and the passphrase on this file's first line"),
+  }),
+  annotations: notes("Export your memories", {}),
+  authority: false,
+  async run(args, ctx) {
+    const actor = ctx.content;
+    const out =
+      pathArg(ctx, args, "out") ??
+      join(workspaceFolder(ctx), "exports", `subject-${stamp(ctx.io.now())}.jsonl`);
+    const passphraseFile = pathArg(ctx, args, "passphrase_file");
+    const keys = {
+      recipients: (args.recipient as string[] | undefined) ?? [],
+      passphrase:
+        passphraseFile === undefined ? undefined : readPassphrase(ctx.io.cwd, passphraseFile),
+    };
+    const answer = result(
+      await ctx.client.POST("/api/v1/export/subject", { body: { actor, subject: actor.id } }),
+    ) as unknown as {
+      bundle: Omit<BundleHeader, "rows"> & { rows: BundleRow[] };
+      report: Record<string, unknown>;
+    };
+    const { rows, ...header } = answer.bundle;
+    const text = await encryptBundle(bundleText(header, rows), keys);
+    writeNew(out, text);
+    const events = rows.reduce((n, r) => n + r.events.length, 0);
+    return {
+      ok: true,
+      text: `${this.name}: ${rows.length} items with ${events} events written to ${out}${keys.passphrase !== undefined || keys.recipients.length > 0 ? ", encrypted" : ""}`,
+      structured: {
+        path: out,
+        sha256: sha256(text),
+        items: rows.length,
+        events,
+        encrypted: keys.passphrase !== undefined || keys.recipients.length > 0,
+        report: answer.report,
+      },
+    };
+  },
+};
+
+/** An erasure's arguments as it will run them. */
+function erasure(args: Record<string, unknown>, ctx: ToolContext) {
+  const actor = ctx.authority ?? ctx.content;
+  const receipt = pathArg(ctx, args, "receipt");
+  const key = pathArg(ctx, args, "key");
+  if (receipt !== undefined && key === undefined)
+    throw new ToolRefusal(
+      "give key, the operator's Ed25519 private key the receipt is signed with",
+    );
+  if (key !== undefined && receipt === undefined)
+    throw new ToolRefusal("key signs the receipt: give receipt, the file it goes to");
+  const handover = (
+    (args.handover as { scope: string; successor: string }[] | undefined) ?? []
+  ).map(({ scope, successor }) => ({ scope, successor }));
+  return {
+    actor,
+    person: args.person as string,
+    handover,
+    receipt,
+    key,
+    reclaim: args.reclaim === true,
+  };
+}
+
+export const ERASE: CliTool = {
+  name: "memory_erase",
+  command: "erase",
+  description:
+    "Offboard a person: hand each of their role scopes to a successor and erase their person scope, every item, version and status, with a signed content-free receipt when receipt and key are given. Run as a person's act (delegated authority); the plane decides, and a deny erases nothing. Irreversible: the first call returns the plan and a confirm token, the second carries the token.",
+  inputSchema: schema(
+    {
+      person: str("the person scope to erase, person:<id>"),
+      handover: {
+        type: "array",
+        description: "the role scopes the person holds, each with its successor",
+        items: {
+          type: "object",
+          properties: {
+            scope: str("a role scope, role:<name>"),
+            successor: str("the principal it is handed to"),
+          },
+          required: ["scope", "successor"],
+          additionalProperties: false,
+        },
+      },
+      receipt: str("write a signed receipt of the erasure to this new file"),
+      key: str("the operator's Ed25519 private key (PEM) the receipt is signed with"),
+      reclaim: {
+        type: "boolean",
+        description:
+          "SQLite only: after the receipt, VACUUM the log so no erased byte stays in its file",
+      },
+    },
+    ["person"],
+  ),
+  annotations: notes("Erase a person", { destructive: true }),
+  authority: true,
+  async plan(args, ctx): Promise<ToolPlan> {
+    const e = erasure(args, ctx);
+    return {
+      tool: this.name,
+      steps: [
+        `offboard ${e.person} as ${e.actor.id} (source ${e.actor.source ?? "none"}); the plane decides, and a deny erases nothing`,
+        ...e.handover.map((h) => `hand ${h.scope} and its items over to ${h.successor}`),
+        `erase every item, version and status of ${e.person}, in the log and the store; this cannot be undone`,
+        e.receipt === undefined
+          ? "no receipt"
+          : `write a receipt signed with ${e.key} to ${e.receipt}; the chain must verify first`,
+        ...(e.reclaim
+          ? ["reclaim the log's file (secure_delete, VACUUM, a truncating checkpoint)"]
+          : []),
+      ],
+      resolved: {
+        actor: e.actor.id,
+        person: e.person,
+        handover: e.handover,
+        receipt: e.receipt ?? null,
+        key: e.key ?? null,
+        reclaim: e.reclaim,
+      },
+    };
+  },
+  async run(args, ctx) {
+    const e = erasure(args, ctx);
+    const signer = e.key === undefined ? undefined : signerAt(e.key);
+    // Checked before anything is erased: the receipt can be put in place, and
+    // is none of the files the erasure depends on.
+    const log =
+      ctx.launch.server === undefined && ctx.launch.db !== undefined && ctx.launch.db !== ":memory:"
+        ? checkedPath(
+            { ...ctx, allowPaths: [...ctx.allowPaths, ctx.launch.db] },
+            "db",
+            ctx.launch.db,
+          )
+        : undefined;
+    const target =
+      e.receipt === undefined
+        ? undefined
+        : receiptTarget(ctx.io, e.receipt, [
+            ...(log === undefined
+              ? []
+              : [
+                  { what: "the event log", path: log },
+                  { what: "the event log's write-ahead log", path: `${log}-wal` },
+                  { what: "the event log's shared memory", path: `${log}-shm` },
+                ]),
+            ...(e.key === undefined ? [] : [{ what: "the operator's key", path: e.key }]),
+          ]);
+    const answer = result(
+      await ctx.client.POST("/api/v1/erase", {
+        body: {
+          actor: e.actor,
+          person: e.person,
+          handover: e.handover,
+          receipt: target !== undefined,
+          reclaim: e.reclaim,
+        },
+      }),
+    ) as unknown as {
+      report: { decision: "allow" | "deny"; reason: string; erased?: { items: string[] } };
+      statement: ReceiptStatement | null;
+      reclaimed?: { truncated: boolean };
+      reclaim_error?: string;
+    };
+    const { report, statement } = answer;
+    if (report.decision === "deny")
+      return {
+        ok: false,
+        text: `${this.name}: denied: ${report.reason}; nothing was erased`,
+        structured: { decision: "deny", report },
+      };
+    if (statement !== null && target !== undefined && signer !== undefined)
+      placeReceipt(target, envelopeText(signErasureReceipt(statement, signer)));
+    const erased = report.erased?.items.length ?? 0;
+    return {
+      ok: answer.reclaim_error === undefined,
+      text: `${this.name}: ${report.reason}${target === undefined ? "" : `; receipt signed and written to ${target.file}`}${answer.reclaim_error === undefined ? "" : `; the log was not reclaimed (${answer.reclaim_error}), so verify-receipt answers unchecked at its bytes until it is`}`,
+      structured: {
+        decision: "allow",
+        erased,
+        receipt: target?.file ?? null,
+        report,
+        ...(answer.reclaimed === undefined ? {} : { reclaimed: answer.reclaimed }),
+        ...(answer.reclaim_error === undefined ? {} : { reclaim_error: answer.reclaim_error }),
+      },
+    };
+  },
+};
+
+export const AUDIT_EXPORT: CliTool = {
+  name: "engram_audit_export",
+  command: "audit export",
+  description:
+    "A signed, content-free audit report of a window of the log, counting only the events you may see: counts by decision, operation and rule, the chain head and checkpoint, the policy's sha256. Signed with the operator's Ed25519 key and written to a new file; engram_audit_verify checks it. Refused when the log does not verify.",
+  inputSchema: schema(
+    {
+      from: str("the window's start, ISO 8601 UTC: events at or after it count"),
+      to: str("the window's end, ISO 8601 UTC: events before it count"),
+      key: str("the operator's Ed25519 private key (PEM) the report is signed with"),
+      out: str(
+        "the report file, which must not exist (default audit/audit-<time>.json in the workspace's .engram folder)",
+      ),
+    },
+    ["from", "to", "key"],
+  ),
+  annotations: notes("Export an audit report", {}),
+  authority: false,
+  async run(args, ctx) {
+    const signer = signerAt(checkedPath(ctx, "key", args.key as string));
+    const out =
+      pathArg(ctx, args, "out") ??
+      join(workspaceFolder(ctx), "audit", `audit-${stamp(ctx.io.now())}.json`);
+    const { statement } = result(
+      await ctx.client.POST("/api/v1/audit/export", {
+        body: {
+          actor: ctx.content,
+          from: args.from as string,
+          to: args.to as string,
+          pin: signer.key,
+        },
+      }),
+    ) as unknown as { statement: AuditStatement };
+    const text = envelopeText(signAuditStatement(statement, signer));
+    writeNew(out, text);
+    const p = statement.predicate;
+    return {
+      ok: true,
+      text: `${this.name}: ${p.events.counted} events counted, signed and written to ${out}`,
+      structured: {
+        path: out,
+        sha256: sha256(text),
+        counted: p.events.counted,
+        by_decision: p.by_decision,
+        head: p.log.head,
+      },
+    };
+  },
+};
+
+/** The workspace tools, in the order an agent's listing shows them. */
+export const WORKSPACE_TOOLS: readonly CliTool[] = [IMPORT, EXPORT_SUBJECT, ERASE, AUDIT_EXPORT];
