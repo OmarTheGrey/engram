@@ -1,0 +1,22 @@
+---
+date: 2026-12-04
+author: claude-agent
+type: finding
+card: HOOK2
+chapter: evaluation
+pillar: plane
+hypothesis: none
+evidence:
+  - research/results/MANIFEST.md
+  - research/configs/crosswalk.json
+  - packages/runner/src/conditions.ts
+supersedes: none
+---
+
+**What.** No MANIFEST row's bytes can move: no research script calls the shell check, and the runner's pi sessions configure no store root or protected path, so `shellBypass` returns before any new rule.
+
+**Why.** The guard asks for every row whose inputs reach `packages/core/src/no-bypass.ts`; only the crosswalk reads the no-bypass test files, and only by their names.
+
+**Result.** The crosswalk row (`research/configs/crosswalk.json`) reran alone with its sha256 unchanged (PR.md quotes it); no named test was renamed.
+
+**Consequence.** Nothing for the orchestrator's `make test-repro`.
