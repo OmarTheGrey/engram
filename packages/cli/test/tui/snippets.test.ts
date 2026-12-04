@@ -15,6 +15,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { allEvents, openSqlite } from "@engram/core";
 import { agentToolList } from "@engram/mcp";
 import { afterAll, describe, expect, it } from "vitest";
+import { CLI_TOOLS } from "../../src/tools/index.ts";
 import {
   codexToml,
   findOnPath,
@@ -501,8 +502,11 @@ describe("Try it (8.15)", () => {
     const scratch = scratchLaunch(launch, args, childEnv({ ENGRAM_SERVER_URL: fake.url }), project);
     const r = await tryMcp(scratch);
     expect(r.outcome).toBe("ok");
-    // Card E8.18: engram mcp's default is the agent profile.
-    expect(r.tools).toEqual(agentToolList().map((t) => t.name));
+    // Card E8.18: engram mcp's default is the agent profile; card E8.20 adds the CLI's tools.
+    expect(r.tools).toEqual([
+      ...agentToolList().map((t) => t.name),
+      ...CLI_TOOLS.map((t) => t.name),
+    ]);
     expect(fake.count()).toBe(0);
   }, 60_000);
 

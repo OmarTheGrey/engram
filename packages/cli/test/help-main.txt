@@ -155,7 +155,11 @@ mcp options:
                               one model-sourced actor. Over --server, ENGRAM_AUTHORITY_TOKEN is the
                               user-sourced key of the same actor; over --http with credentials, model
   --toolsets <list>           agent profile: only these toolsets beside core, comma-separated
-                              (versions, audit, review, quality, procedures, policy; default all)
+                              (versions, audit, review, quality, procedures, policy, and the CLI's
+                              data, keys, machine; default all)
+  --allow-path <folder>       agent profile: a folder the CLI tools (import, erase, keys, log and
+                              audit checks, doctor, installs) may also use, beside the project, the
+                              workspace's .engram folder and ~/.engram-keys; repeatable
   --server <url> or the workspace flags above, as for the other commands
 
 hook claude-code options:
