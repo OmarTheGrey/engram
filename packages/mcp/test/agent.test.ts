@@ -628,9 +628,17 @@ describe("the agent profile's resources", () => {
   it("lists engram://context, engram://policy and the item template, and reads each", async () => {
     const { mcp } = await agentClient(await agentWorkspace());
     const { resources } = await mcp.listResources();
-    expect(resources.map((r) => r.uri)).toEqual(["engram://context", "engram://policy"]);
+    // Card E8.19 adds the skill: its resource and its references' template.
+    expect(resources.map((r) => r.uri)).toEqual([
+      "engram://context",
+      "engram://policy",
+      "engram://skill",
+    ]);
     const { resourceTemplates } = await mcp.listResourceTemplates();
-    expect(resourceTemplates.map((t) => t.uriTemplate)).toEqual(["engram://item/{id}"]);
+    expect(resourceTemplates.map((t) => t.uriTemplate)).toEqual([
+      "engram://item/{id}",
+      "engram://skill/{file}",
+    ]);
     const context = await mcp.readResource({ uri: "engram://context" });
     expect(JSON.parse((context.contents[0] as { text: string }).text)).toMatchObject({
       actor: { id: "person:dana" },

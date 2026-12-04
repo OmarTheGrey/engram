@@ -608,6 +608,12 @@ const EXEMPT: Record<string, { reason: string; holds?: string[] }> = {
       "it merges the hook's entry into a harness's settings file; it reaches no plane and reads no memory",
     holds: ["hook", "install", "codex", "--project", "."],
   },
+  // Card E8.19.
+  "mcp install": {
+    reason:
+      "it merges the MCP entry, the skill and the rules pointer into a harness's files; it reaches no plane and reads no memory",
+    holds: ["mcp", "install", "cursor", "--print", "--as", "person:dana"],
+  },
   "key create": { reason: "it writes a key file; it reads no log and no store" },
   "key list": {
     reason: "it reads the key file only, masked",

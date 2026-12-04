@@ -466,6 +466,19 @@ export class McpScreen extends ProcessScreen {
         },
       },
       { id: "button:try", label: "Try it", press: (c) => this.tryIt(c) },
+      // Card E8.19: `engram mcp install`'s form, with this screen's actor and members.
+      {
+        id: "button:install",
+        label: "Install into a harness",
+        press: (c) => {
+          const as = String(this.form.get("as") ?? "");
+          const member = this.form.get("member") as readonly string[] | undefined;
+          c.openCommand(command("mcp install") as CommandSpec, {
+            ...(as === "" ? {} : { as }),
+            ...(member !== undefined && member.length > 0 ? { member } : {}),
+          });
+        },
+      },
     ];
   }
   protected override submitLabel(): string {

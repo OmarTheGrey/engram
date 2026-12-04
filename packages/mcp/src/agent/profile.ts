@@ -19,6 +19,7 @@ import {
 } from "@modelcontextprotocol/sdk/types.js";
 import { Value } from "typebox/value";
 import { builtinRegistry, mergeRegistry, type Registry } from "../resources.ts";
+import { skillRegistry } from "../skill.ts";
 import {
   type AgentTool,
   ConfirmTokens,
@@ -276,7 +277,11 @@ export function installAgentProfile(
     const answer = await ctx.client.GET("/api/v1/policy");
     return json(answer.data ?? { error: `the plane answered ${answer.response.status}` });
   };
-  const registry = mergeRegistry(builtinRegistry(memoryGet, policyText), options.extraRegistry);
+  // Card E8.19: the skill and the loops' prompts, beside the profile's own resources.
+  const registry = mergeRegistry(
+    mergeRegistry(builtinRegistry(memoryGet, policyText), skillRegistry(names)),
+    options.extraRegistry,
+  );
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
     tools: agentToolList(options),
@@ -324,6 +329,7 @@ export function installAgentProfile(
   return tools;
 }
 
-/** Whether a registry has prompts, for the server's declared capabilities. */
+/** Whether a registry has prompts, for the server's declared capabilities: the skill's, or an extra registry's. */
 export const hasPrompts = (options: AgentProfileOptions) =>
+  (skillRegistry(agentTools(options).map((t) => t.name)).prompts ?? []).length > 0 ||
   (options.extraRegistry?.prompts ?? []).length > 0;

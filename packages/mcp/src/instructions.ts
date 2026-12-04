@@ -97,6 +97,11 @@ const LINES: readonly Line[] = [
     text: "An irreversible act returns a plan and a confirm token first; read the plan, then call again with confirm set to the token.",
   },
   {
+    // Card E8.19: the skill, served by every agent-profile session.
+    needs: ["memory_context"],
+    text: "The full guide is the resource engram://skill (and engram://skill/{file} for its references); read it once per session.",
+  },
+  {
     needs: ["memory_events", "memory_get"],
     text: "memory_events is the audit trail you may see; item content stays out of audit answers, and memory_get shows it.",
   },

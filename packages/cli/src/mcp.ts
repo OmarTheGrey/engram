@@ -129,6 +129,9 @@ async function authorityClientOf(
 }
 
 export async function mcpCommand(args: string[], io: Io): Promise<number> {
+  // Card E8.19: `engram mcp install <harness>` is ./mcp-install.ts.
+  if (args[0] === "install")
+    return (await import("./mcp-install.ts")).mcpInstallCommand(args.slice(1), io);
   const { values } = parse(args, OPTIONS.mcp, false);
   let port: number | undefined;
   if (values.http !== undefined) {

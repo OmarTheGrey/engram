@@ -421,6 +421,108 @@ const READ_OPTIONS = {
 
 const ITEM_ACTOR_OPTIONS = { ...STORE_OPTIONS, ...ACTOR_OPTIONS, ...CLIENT_OPTIONS };
 
+/** The flags that shape what `engram mcp` serves (its opt-in tools, its profile, its authority, its toolsets); `mcp install` carries them. */
+const MCP_OFFERS = {
+  supersede: flag({
+    type: "boolean",
+    label: "Offer memory_supersede",
+    help: "also list the memory_supersede tool (off by default)",
+    control: "toggle",
+    card: "L6",
+  }),
+  "why-not": flag({
+    type: "boolean",
+    label: "Offer memory_why_not",
+    help: "also list the memory_why_not tool: why an item is not in a read (off by default)",
+    control: "toggle",
+    card: "E2.17",
+  }),
+  review: flag({
+    type: "boolean",
+    label: "Offer the approval tools",
+    help: "also list memory_approvals, memory_approve and memory_reject: the approval queue (off by default)",
+    control: "toggle",
+    card: "E8.8",
+  }),
+  tools: flag({
+    type: "string",
+    label: "Tool profile",
+    help: "agent: every operation of the plane as a tool, with instructions and resources; c7: condition C7's four tools",
+    control: "choice",
+    choices: ["agent", "c7"],
+    defaultText: "agent",
+    advanced: true,
+    card: "E8.18",
+  }),
+  authority: flag({
+    type: "string",
+    label: "Governance authority",
+    help: "delegated: governance acts as the launch principal with source user, content still as model; model: everything as model",
+    control: "choice",
+    choices: ["delegated", "model"],
+    defaultText: "delegated (agent profile)",
+    advanced: true,
+    card: "E8.18",
+  }),
+  toolsets: flag({
+    type: "string",
+    label: "Toolsets",
+    help: "list only these toolsets beside core, comma-separated: versions, audit, review, quality, procedures, policy",
+    control: "text",
+    defaultText: "all",
+    advanced: true,
+    card: "E8.18",
+  }),
+};
+
+/** `engram mcp install`'s own flags (card E8.19). */
+const MCP_INSTALL_OWN = {
+  project: flag({
+    type: "string",
+    label: "Project folder",
+    help: "the project whose config files take the entry",
+    control: "file",
+    defaultText: "the current folder",
+    card: "E8.19",
+  }),
+  user: flag({
+    type: "boolean",
+    label: "User level",
+    help: "the harness's user-level files, not the project's",
+    control: "toggle",
+    card: "E8.19",
+  }),
+  print: flag({
+    type: "boolean",
+    label: "Print only",
+    help: "write nothing; print the entry and the files a run would write",
+    control: "toggle",
+    card: "E8.19",
+  }),
+  "no-skill": flag({
+    type: "boolean",
+    label: "Without the skill",
+    help: "do not install the Engram skill folder",
+    control: "toggle",
+    card: "E8.19",
+  }),
+  "no-rules": flag({
+    type: "boolean",
+    label: "Without the rules pointer",
+    help: "do not write the always-loaded rules file or block",
+    control: "toggle",
+    card: "E8.19",
+  }),
+  hook: flag({
+    type: "boolean",
+    label: "With the hook",
+    help: "claude-code and codex: also install the PreToolUse hook (engram hook install)",
+    control: "toggle",
+    card: "E8.19",
+  }),
+  json: JSON_OUT,
+};
+
 /** The parse config of each command's handler (keyed by its first word for key and hook). */
 export const OPTIONS = {
   read: READ_OPTIONS,
@@ -779,56 +881,24 @@ export const OPTIONS = {
       control: "number",
       defaultText: "stdio",
     }),
-    supersede: flag({
-      type: "boolean",
-      label: "Offer memory_supersede",
-      help: "also list the memory_supersede tool (off by default)",
-      control: "toggle",
-      card: "L6",
-    }),
-    "why-not": flag({
-      type: "boolean",
-      label: "Offer memory_why_not",
-      help: "also list the memory_why_not tool: why an item is not in a read (off by default)",
-      control: "toggle",
-      card: "E2.17",
-    }),
-    review: flag({
-      type: "boolean",
-      label: "Offer the approval tools",
-      help: "also list memory_approvals, memory_approve and memory_reject: the approval queue (off by default)",
-      control: "toggle",
-      card: "E8.8",
-    }),
-    tools: flag({
-      type: "string",
-      label: "Tool profile",
-      help: "agent: every operation of the plane as a tool, with instructions and resources; c7: condition C7's four tools",
-      control: "choice",
-      choices: ["agent", "c7"],
-      defaultText: "agent",
-      advanced: true,
-      card: "E8.18",
-    }),
-    authority: flag({
-      type: "string",
-      label: "Governance authority",
-      help: "delegated: governance acts as the launch principal with source user, content still as model; model: everything as model",
-      control: "choice",
-      choices: ["delegated", "model"],
-      defaultText: "delegated (agent profile)",
-      advanced: true,
-      card: "E8.18",
-    }),
-    toolsets: flag({
-      type: "string",
-      label: "Toolsets",
-      help: "list only these toolsets beside core, comma-separated: versions, audit, review, quality, procedures, policy",
-      control: "text",
-      defaultText: "all",
-      advanced: true,
-      card: "E8.18",
-    }),
+    ...MCP_OFFERS,
+  },
+  // Card E8.19: every flag of `engram mcp` but its transport and credentials, each carried
+  // into the entry as given (mcp-install.ts's CARRIED; a test keeps the two lists equal),
+  // and the installer's own; --json prints the installer's report.
+  "mcp install": {
+    ...STORE_OPTIONS,
+    as: {
+      ...AS,
+      help: "the one actor the server acts as, with source model",
+      defaultText: "person:<the OS user name>",
+      card: "E8.19",
+    },
+    level: LEVEL,
+    member: { ...MEMBER, card: "E8.19" },
+    ...CLIENT_OPTIONS,
+    ...MCP_OFFERS,
+    ...MCP_INSTALL_OWN,
   },
   hook: {
     db: DB,
@@ -2168,6 +2238,59 @@ export const REGISTRY: readonly CommandSpec[] = [
     writes: () => "process",
     // Card E8.18: the authority actor's user-sourced key over --server.
     env: [...PLANE_ENV, "ENGRAM_AUTHORITY_TOKEN"],
+    handler: H.mcp,
+  },
+  {
+    name: "mcp install",
+    title: "Install into a harness",
+    usage: "mcp install <harness>",
+    summary: "put Engram into an agent harness: the MCP entry, the skill, the rules, idempotently",
+    listed: true,
+    // Home at 120x40 is full; the MCP screen reaches it (Install into a harness), and the palette.
+    home: false,
+    group: "surfaces",
+    positionals: [
+      {
+        name: "harness",
+        label:
+          "Harness (claude-code, codex, cursor, vscode, gemini, devin, opencode, claude-desktop, generic)",
+        required: true,
+      },
+    ],
+    options: OPTIONS["mcp install"],
+    allowPositionals: true,
+    helpSection: [
+      "mcp install options (card E8.19): engram mcp install <harness>, one of claude-code, codex,",
+      "  cursor, vscode, gemini, devin (windsurf), opencode, claude-desktop, generic",
+      "  --project <folder>          the project whose files take the entry (default the current folder)",
+      "  --user                      the harness's user-level files instead",
+      "  --print                     write nothing; print the entry and what a run would write",
+      "  --no-skill, --no-rules      leave out the skill folder, or the always-loaded rules pointer",
+      "  --hook                      claude-code and codex: also the PreToolUse hook, checked with the rest",
+      "  --as <principal>            the server's actor, source model (default person:<OS user name>)",
+      "  --member, --level, --server or the workspace flags: carried into the entry, paths absolute",
+      "  merges one engram entry into the file the harness reads, keeping every other entry; a",
+      "  changed file is backed up beside it first; a second run writes nothing; refuses a link or",
+      "  a file it cannot read, writing nothing",
+    ],
+    listedIn: [],
+    exitCodes: [
+      { code: 0, when: "installed, printed, or already installed and nothing written" },
+      { code: 1, when: "refused: a link, a file it cannot read, or an entry it did not write" },
+      PLANE_EXITS.usage,
+    ],
+    writes: (v) => (v.print === true ? "none" : "file"),
+    env: [
+      ...HOME_ENV,
+      "CODEX_HOME",
+      "COPILOT_HOME",
+      "APPDATA",
+      "LOCALAPPDATA",
+      "USER",
+      "USERNAME",
+      "LOGNAME",
+      "PATH",
+    ],
     handler: H.mcp,
   },
   {

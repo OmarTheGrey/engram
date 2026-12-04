@@ -21,17 +21,17 @@
 │   [e] Events      │   Subject access export       engram export --subject <person>               │                   │
 │   [f] Verify the l│   Lint a scope                engram lint                                    │                   │
 │ 4 Data            │   Supersede                   engram supersede <itemId>                      │                   │
-│   [x] Export a bun│   Install a hook              engram hook install <harness>                  │                   │
-│   [i] Import a bun│   Serve the API and inspector engram serve                                   │                   │
-│ 5 Surfaces        │   Import a bundle             engram import <bundle>                         │                   │
-│   [h] Serve the AP│   Approval queue              engram review                                  │                   │
-│   [m] MCP server  │   Record of processing        engram audit ropa                              │                   │
-│   [b] Claude Code │   Scopes you can see          engram scopes                                  │                   │
-│   [a] Keys        │   Approve a request           engram review approve <itemId>                 │                   │
-│ 6 Machine         │   Events                      engram events                                  │                   │
-│   [d] Doctor      │   Verify an audit report      engram audit verify                            │                   │
-│   [D] Harness memo│   Why not this item           engram explain --absent <id> [query]           │                   │
-│                   │   Simulate a policy           engram simulate                                │                   │
+│   [x] Export a bun│   Install into a harness      engram mcp install <harness>                   │                   │
+│   [i] Import a bun│   Install a hook              engram hook install <harness>                  │                   │
+│ 5 Surfaces        │   Serve the API and inspector engram serve                                   │                   │
+│   [h] Serve the AP│   Import a bundle             engram import <bundle>                         │                   │
+│   [m] MCP server  │   Approval queue              engram review                                  │                   │
+│   [b] Claude Code │   Record of processing        engram audit ropa                              │                   │
+│   [a] Keys        │   Scopes you can see          engram scopes                                  │                   │
+│ 6 Machine         │   Approve a request           engram review approve <itemId>                 │                   │
+│   [d] Doctor      │   Events                      engram events                                  │                   │
+│   [D] Harness memo│   Verify an audit report      engram audit verify                            │                   │
+│                   │   Why not this item           engram explain --absent <id> [query]           │                   │
 │                   │                                                                              │                   │
 └───────────────────│ enter open   tab fill   esc close                                            │───────────────────┘
  · doctor not run th└──────────────────────────────────────────────────────────────────────────────┘

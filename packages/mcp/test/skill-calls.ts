@@ -1,0 +1,197 @@
+// The skill's executable examples (card E8.19, ADR 0061 decision 10): every
+// ```engram-call block in packages/mcp/skill/engram, parsed into calls a test
+// runs through the MCP client. A block is a few `key: value` lines:
+//
+//   tool: memory_write
+//   args: {"scope": "person:dana", "content": "One fact.", "ref": "user:said"}
+//   expect: allow
+//   save: fact=item_id
+//
+// `expect` is the outcome class: ok (a read-only answer), allow, deny, hold
+// (a write stored as a candidate), plan (a confirm plan and its token),
+// unknown (an id answered as unknown or unreadable), invalid, or
+// not_implemented. `save` names values of the result's structured content
+// (`name=path`, a dotted path, several comma-separated) that a later block
+// uses as "$name" anywhere in its args. Blocks run in order within their
+// loop: a loop is one `##` section of one file, and each loop gets a fresh
+// workspace, on the medium preset unless the section holds a line
+// `<!-- engram-call policy: {...} -->`, whose JSON is laid over medium's
+// top-level keys (content guards on, for a loop that shows a hold).
+import { readdirSync, readFileSync } from "node:fs";
+import { join, relative } from "node:path";
+import { fileURLToPath } from "node:url";
+
+export const SKILL_DIR = fileURLToPath(new URL("../skill/engram/", import.meta.url));
+
+export const OUTCOMES = [
+  "ok",
+  "allow",
+  "deny",
+  "hold",
+  "plan",
+  "unknown",
+  "invalid",
+  "not_implemented",
+] as const;
+export type Expect = (typeof OUTCOMES)[number];
+
+export interface SkillCall {
+  file: string;
+  loop: string;
+  line: number;
+  tool: string;
+  /** The args as written, "$name" placeholders not yet filled. */
+  args: string;
+  expect: Expect;
+  save: { name: string; path: string }[];
+}
+
+export interface SkillLoop {
+  file: string;
+  name: string;
+  /** Keys laid over the medium preset for this loop's workspace. */
+  policy: Record<string, unknown>;
+  calls: SkillCall[];
+}
+
+/** Every Markdown file of the skill, relative with forward slashes, SKILL.md first. */
+export function skillFiles(dir = SKILL_DIR): string[] {
+  const out: string[] = [];
+  const walk = (d: string) => {
+    for (const e of readdirSync(d, { withFileTypes: true })) {
+      const p = join(d, e.name);
+      if (e.isDirectory()) walk(p);
+      else if (e.name.endsWith(".md")) out.push(relative(dir, p).replaceAll("\\", "/"));
+    }
+  };
+  walk(dir);
+  return out.sort((a, b) => (a === "SKILL.md" ? -1 : b === "SKILL.md" ? 1 : a < b ? -1 : 1));
+}
+
+/** The loops of one file: its `##` sections that hold engram-call blocks, in order. */
+export function parseCalls(file: string, text: string): SkillLoop[] {
+  const lines = text.replace(/\r\n/g, "\n").split("\n");
+  const loops: SkillLoop[] = [];
+  let loop = "";
+  let policy: Record<string, unknown> = {};
+  let block: { start: number; body: string[] } | undefined;
+  lines.forEach((line, i) => {
+    if (block === undefined && line.startsWith("## ")) {
+      loop = line.slice(3).trim();
+      policy = {};
+    }
+    const over = /^<!-- engram-call policy: (.*) -->$/.exec(line.trim());
+    if (block === undefined && over !== null) policy = JSON.parse(over[1] as string);
+    if (block === undefined && line.trim() === "```engram-call") {
+      block = { start: i + 1, body: [] };
+      return;
+    }
+    // A fence that names engram-call in any other form would be skipped silently, its
+    // example never run: refused (card E8.19's second review, N4).
+    if (
+      /^\s*(`{3,}|~{3,})/.test(line) &&
+      /engram-call/i.test(line) &&
+      line.trim() !== "```engram-call"
+    )
+      throw new Error(
+        `${file}:${i + 1}: write the fence as \`\`\`engram-call exactly: ${line.trim()}`,
+      );
+    if (block !== undefined && line.trim() === "```") {
+      const call = parseBlock(file, loop, block.start, block.body);
+      let current = loops.at(-1);
+      if (current === undefined || current.name !== loop) {
+        current = { file, name: loop, policy, calls: [] };
+        loops.push(current);
+      }
+      current.calls.push(call);
+      block = undefined;
+      return;
+    }
+    block?.body.push(line);
+  });
+  if (block !== undefined)
+    throw new Error(`${file}:${block.start}: an engram-call block that does not close`);
+  return loops;
+}
+
+function parseBlock(file: string, loop: string, line: number, body: string[]): SkillCall {
+  const where = `${file}:${line}`;
+  const fields: Record<string, string> = {};
+  for (const l of body) {
+    const m = /^(tool|args|expect|save):\s*(.*)$/.exec(l.trim());
+    if (m === null)
+      throw new Error(`${where}: a line that is not tool, args, expect or save: ${l}`);
+    if (Object.hasOwn(fields, m[1] as string))
+      throw new Error(`${where}: ${m[1]} is given twice in one block`);
+    fields[m[1] as string] = (m[2] as string).trim();
+  }
+  if (fields.tool === undefined || fields.expect === undefined)
+    throw new Error(`${where}: a block needs tool and expect`);
+  if (!(OUTCOMES as readonly string[]).includes(fields.expect))
+    throw new Error(`${where}: expect ${fields.expect} is not one of ${OUTCOMES.join(", ")}`);
+  const args = fields.args ?? "{}";
+  // The args parse once their placeholders are filled with any string.
+  JSON.parse(fill(args, new Proxy({}, { get: () => "x", has: () => true })));
+  const save = (fields.save ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s !== "")
+    .map((s) => {
+      const [name, path] = s.split("=").map((x) => x.trim());
+      if (!name || !path) throw new Error(`${where}: save ${s} is not name=path`);
+      return { name, path };
+    });
+  return { file, loop, line, tool: fields.tool, args, expect: fields.expect as Expect, save };
+}
+
+/** `args` with every "$name" (a whole JSON string) replaced by the saved value. */
+export function fill(args: string, saved: Record<string, unknown>): string {
+  return args.replace(/"\$([A-Za-z_][A-Za-z0-9_]*)"/g, (_whole, name: string) => {
+    if (!(name in saved)) throw new Error(`$${name} is not saved by an earlier block`);
+    return JSON.stringify(saved[name]);
+  });
+}
+
+/** The value at a dotted path of the structured content. */
+export function at(value: unknown, path: string): unknown {
+  let v = value;
+  for (const key of path.split(".")) {
+    if (v === null || typeof v !== "object") return undefined;
+    v = Array.isArray(v) ? v[Number(key)] : (v as Record<string, unknown>)[key];
+  }
+  return v;
+}
+
+/**
+ * The outcome class of a tool's answer, as an `expect` line names it: a
+ * plan; an error's outcome; a write stored as a candidate is a hold; else
+ * the plane's decision the answer names (its own `decision`, its `event`'s,
+ * or for a supersede's accepted closes the one decision of every applied
+ * close). A read-only tool with no decision is ok; a tool that changes state
+ * must name a decision, with no fallback (card E8.19's second review, N5).
+ */
+export function classify(
+  r: { isError: boolean; structured: Record<string, unknown> },
+  readOnly: boolean,
+): string {
+  const s = r.structured;
+  if (s.outcome === "plan") return "plan";
+  if (r.isError) return typeof s.outcome === "string" ? s.outcome : "error";
+  if (s.status === "candidate") return "hold";
+  if (typeof s.decision === "string") return s.decision;
+  const event = s.event as { decision?: unknown } | undefined;
+  if (typeof event?.decision === "string") return event.decision;
+  if (Array.isArray(s.applied) && s.applied.length > 0) {
+    const decisions = new Set(
+      (s.applied as { event?: { decision?: unknown } }[]).map((a) => a.event?.decision),
+    );
+    const [one] = decisions;
+    if (decisions.size === 1 && typeof one === "string") return one;
+  }
+  return readOnly ? "ok" : "no decision";
+}
+
+/** Every loop of every file of the skill. */
+export function skillLoops(dir = SKILL_DIR): SkillLoop[] {
+  return skillFiles(dir).flatMap((f) => parseCalls(f, readFileSync(join(dir, f), "utf8")));
+}

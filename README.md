@@ -186,6 +186,14 @@ More screens, the keys and the accessibility options (`--high-contrast`, `--asci
 
 ## Other ways in
 
+**Any agent harness, one command.** In your project:
+
+```sh
+engram mcp install claude-code   # or codex, cursor, vscode, gemini, devin (windsurf), opencode, claude-desktop --user, generic
+```
+
+It merges the `engram` MCP server into the config file the harness reads (keeping every other entry, with a backup), installs the Engram skill where the harness reads skills, and writes the five rules that matter most where it always loads instructions. A second run writes nothing; `--print` writes nothing and shows the entry; `--hook` adds the PreToolUse hook on Claude Code and Codex. The agent then needs no human: the skill ([`packages/mcp/skill/engram/SKILL.md`](packages/mcp/skill/engram/SKILL.md)) teaches it to orient, recall, write, correct, audit and recover from every refusal.
+
 **Claude Code and Codex, through MCP.** Working configurations are in [`fixtures/harness/`](fixtures/harness/README.md): [`.mcp.json`](fixtures/harness/claude-code/.mcp.json) and the PreToolUse hook in [`settings.json`](fixtures/harness/claude-code/.claude/settings.json) for Claude Code, and [`config.toml`](fixtures/harness/codex/config.toml) for Codex. `engram hook install claude-code` (or `codex`) merges the hook into the harness's settings with a backup (Codex runs its hook only once the user trusts it in Codex's `/hooks`, and again after each change to it), and the terminal interface's MCP screen prints both configurations for your workspace. Outside pi the guarantee is weaker: MCP reads are filtered, but nothing governs what the harness already holds in its context (ADR [0022](docs/decisions/0022-other-harnesses-through-mcp.md)).
 
 **The HTTP API and the inspector.**

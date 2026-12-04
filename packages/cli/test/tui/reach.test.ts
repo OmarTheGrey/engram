@@ -216,6 +216,13 @@ const PATHS: Readonly<
       await h.press(" ");
     },
   },
+  "mcp install": {
+    from: "the MCP screen, Install into a harness",
+    drive: async (h) => {
+      await h.press("m");
+      await pressOn(h, "button:install");
+    },
+  },
   "hook install": {
     from: "the hook setup screen, Install",
     drive: async (h) => {

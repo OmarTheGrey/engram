@@ -98,6 +98,8 @@ const ADDED = [
   // Card OKP.
   "operator-key create",
   "operator-key rotate",
+  // Card E8.19.
+  "mcp install",
 ];
 
 describe("HELP from the registry", () => {
@@ -255,6 +257,9 @@ describe("the registry's entries", () => {
       ["hook claude-code", {}, {}, "audit"],
       ["hook codex", {}, {}, "audit"],
       ["hook install", ROOT, SERVER, "file"],
+      // Card E8.19: the harness's files, or nothing under --print.
+      ["mcp install", ROOT, SERVER, "file"],
+      ["mcp install", { print: true }, {}, "none"],
       ["key create", {}, {}, "state"],
       ["key list", {}, {}, "none"],
       ["key revoke", {}, {}, "erase"],

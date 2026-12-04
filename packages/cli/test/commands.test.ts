@@ -33,6 +33,7 @@ commands:
   scopes            the scopes the actor can see, by membership or through a grant
   serve             serve the HTTP API to authenticated callers, or on loopback with --insecure-loopback
   mcp               the MCP server for any agent harness, as one fixed principal
+  mcp install <harness>  put Engram into an agent harness: the MCP entry, the skill, the rules, idempotently
   hook claude-code  a Claude Code PreToolUse hook that blocks store bypasses
   hook codex        a Codex PreToolUse hook that blocks store bypasses
   hook install <harness>  merge the hook into claude-code's or codex's settings, idempotently, with a backup
@@ -301,6 +302,19 @@ mcp options:
   --toolsets <list>           agent profile: only these toolsets beside core, comma-separated
                               (versions, audit, review, quality, procedures, policy; default all)
   --server <url> or the workspace flags above, as for the other commands
+
+mcp install options (card E8.19): engram mcp install <harness>, one of claude-code, codex,
+  cursor, vscode, gemini, devin (windsurf), opencode, claude-desktop, generic
+  --project <folder>          the project whose files take the entry (default the current folder)
+  --user                      the harness's user-level files instead
+  --print                     write nothing; print the entry and what a run would write
+  --no-skill, --no-rules      leave out the skill folder, or the always-loaded rules pointer
+  --hook                      claude-code and codex: also the PreToolUse hook, checked with the rest
+  --as <principal>            the server's actor, source model (default person:<OS user name>)
+  --member, --level, --server or the workspace flags: carried into the entry, paths absolute
+  merges one engram entry into the file the harness reads, keeping every other entry; a
+  changed file is backed up beside it first; a second run writes nothing; refuses a link or
+  a file it cannot read, writing nothing
 
 hook claude-code options:
   --root <folder>             a store root file tools may not touch; repeatable
