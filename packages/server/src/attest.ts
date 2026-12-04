@@ -51,6 +51,14 @@ export interface AttestationRow extends Attestation {
   event_id: string;
 }
 
+/**
+ * The header the MCP server's agent profile sends on its delegated
+ * governance acts (card E8.18, ADR XXXX); a person's own call never sends it.
+ * A workspace served under the waiver attests the request's events under
+ * method `delegated` by it; with credentials the key's own mark decides.
+ */
+export const DELEGATION_HEADER = "x-engram-delegated";
+
 const current = new AsyncLocalStorage<Attestation>();
 
 /** Runs `fn` with `attestation` recorded for every event it appends through an attesting log. */

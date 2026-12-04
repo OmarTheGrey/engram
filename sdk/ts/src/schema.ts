@@ -2068,6 +2068,8 @@ export interface components {
             viewer: components["schemas"]["Actor"] | null;
             /** @description True when the viewer is the actor the request's credential names (ADR 0042): its source is the one the server stamps on every call the credential makes, whatever a body sends. False in process and under --insecure-loopback, where the viewer is the one `engram serve --as` named, or null (card E8.8). */
             credential: boolean;
+            /** @description True when the credential is an API key marked for an agent's delegated governance acts (`engram key create --delegate`, card E8.18): every event made with it is attested under method `delegated`. `engram mcp --server` takes ENGRAM_AUTHORITY_TOKEN only when this is true. */
+            delegate: boolean;
         };
         HealthResponse: {
             /** @constant */

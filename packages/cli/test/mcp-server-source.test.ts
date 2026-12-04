@@ -12,8 +12,10 @@ import { writeFile } from "node:fs/promises";
 import { createServer } from "node:net";
 import { join } from "node:path";
 import { type Actor, itemById, loadPreset, type MemoryItem } from "@engram/core";
+import { AGENT_TOOLS } from "@engram/mcp";
 import { attestations, listen, openCredentials, openWorkspace } from "@engram/server";
 import { describe, expect, it } from "vitest";
+import { registerMcpTools } from "../src/mcp-tools.ts";
 import { cli, HOME, NOW, tempDir, testId } from "./helpers.ts";
 
 const EXPIRES = "2026-12-25T12:00:00.000Z";
@@ -45,16 +47,17 @@ const freePort = () =>
 async function served(source: "model" | "user", delegate = false) {
   const dir = await tempDir();
   const keys = join(dir, "keys.json");
-  const keyOf = async (src: "model" | "user") => {
+  const keyOf = async (src: "model" | "user", delegated = false) => {
     const made = await cli([
       ...["key", "create", "--keys", keys, ...ADA, "--member", "person:ada"],
-      ...["--source", src, "--expires", EXPIRES],
+      ...["--source", src, "--expires", EXPIRES, ...(delegated ? ["--delegate"] : [])],
     ]);
     expect(made.code).toBe(0);
     return made.out.split("\n")[0] ?? "";
   };
   const key = await keyOf(source);
-  const authorityKey = delegate ? await keyOf("user") : undefined;
+  // Review finding 3: the authority key is marked for delegated acts.
+  const authorityKey = delegate ? await keyOf("user", true) : undefined;
   const medium = loadPreset("medium");
   const policy = join(dir, "routed.yaml");
   await writeFile(
@@ -214,7 +217,15 @@ describe("engram mcp --server starts only with a model-sourced credential", () =
       expect(event?.decision).toBe("allow");
       const item = itemById(s.workspace.deps.db, event?.item_id ?? WRITTEN);
       expect(item?.provenance.kind).toBe("model");
-      const approve = await call(3, "memory_approve", { item_id: HELD, to: "team:platform" });
+      // Card E8.18: the agent profile asks a confirm token first; with it, the
+      // plane's deny (no ENGRAM_AUTHORITY_TOKEN, so governance is the model's).
+      const plan = await call(3, "memory_approve", { item_id: HELD, to: "team:platform" });
+      expect(plan.message.result?.structuredContent?.outcome).toBe("plan");
+      const approve = await call(4, "memory_approve", {
+        item_id: HELD,
+        to: "team:platform",
+        confirm: plan.message.result?.structuredContent?.confirm,
+      });
       expect(approve.message.result?.isError).toBe(true);
       expect(JSON.stringify(approve.message.result)).toContain("engram/promote/reviewer");
       expect(itemById(s.workspace.deps.db, HELD)?.status).toBe("candidate");
@@ -331,7 +342,7 @@ describe("card E8.18: --tools, --authority and --toolsets", () => {
   });
 
   const MODEL = { viewer: adaWith("model"), credential: true };
-  const USER = { viewer: adaWith("user"), credential: true };
+  const USER = { viewer: adaWith("user"), credential: true, delegate: true };
   const ARGS = ["mcp", "--as", "person:ada", "--server", STUB];
 
   it("over --server with credentials, delegates to ENGRAM_AUTHORITY_TOKEN when it is ada's user key", async () => {
@@ -369,7 +380,7 @@ describe("card E8.18: --tools, --authority and --toolsets", () => {
       env: { ENGRAM_TOKEN: "m", ENGRAM_AUTHORITY_TOKEN: "o" },
       transport: stubSeq([
         MODEL,
-        { viewer: { ...adaWith("user"), id: "person:omar" }, credential: true },
+        { viewer: { ...adaWith("user"), id: "person:omar" }, credential: true, delegate: true },
       ]),
     });
     expect(other.code).toBe(2);
@@ -377,7 +388,81 @@ describe("card E8.18: --tools, --authority and --toolsets", () => {
     expect(other.err).toContain("person:ada");
   });
 
-  it("end to end: with both keys, ada's agent approves omar's held write, attested on the server as the user key", async () => {
+  it("refuses a user-sourced authority key that is not marked for delegation, naming the command that makes one (finding 3)", async () => {
+    const plain = await cli(ARGS, {
+      env: { ENGRAM_TOKEN: "m", ENGRAM_AUTHORITY_TOKEN: "u" },
+      transport: stubSeq([MODEL, { viewer: adaWith("user"), credential: true, delegate: false }]),
+    });
+    expect(plain.code).toBe(2);
+    expect(plain.err).toContain("not marked for delegated acts");
+    expect(plain.err).toContain("--source user --delegate");
+  });
+
+  it("accepts --toolsets naming a toolset the CLI's extra tools declare (finding 9)", async () => {
+    const off = registerMcpTools({
+      name: "engram_dummy",
+      title: "Dummy",
+      description: "A stand-in for a CLI-supplied tool.",
+      // An empty object schema, borrowed: the CLI has no TypeBox of its own.
+      parameters: (
+        AGENT_TOOLS.find((t) => t.name === "memory_policy") as (typeof AGENT_TOOLS)[number]
+      ).parameters,
+      annotations: {
+        readOnlyHint: true,
+        destructiveHint: false,
+        idempotentHint: true,
+        openWorldHint: false,
+      },
+      toolset: "machine",
+      acts: "none",
+      example: {},
+      run: async () => ({ text: "ok" }),
+    });
+    try {
+      const ok = await cli([
+        "mcp",
+        "--as",
+        "person:ada",
+        "--db",
+        ":memory:",
+        "--toolsets",
+        "machine",
+      ]);
+      expect(ok.err).not.toContain("no such toolset");
+      expect(ok.err).toContain("standard input");
+    } finally {
+      off();
+    }
+    const gone = await cli([
+      "mcp",
+      "--as",
+      "person:ada",
+      "--db",
+      ":memory:",
+      "--toolsets",
+      "machine",
+    ]);
+    expect(gone.code).toBe(2);
+    expect(gone.err).toContain("no such toolset");
+  });
+
+  it("over --http with credentials, says that governance falls back to model (finding 9)", async () => {
+    const dir = await tempDir();
+    const keys = join(dir, "keys.json");
+    const made = await cli([
+      ...["key", "create", "--keys", keys, "--as", "person:ada"],
+      ...["--source", "model", "--expires", EXPIRES],
+    ]);
+    expect(made.code).toBe(0);
+    const stop = new AbortController();
+    stop.abort();
+    const r = await cli(["mcp", "--http", "0", "--keys", keys, "--db", ":memory:"], {
+      stop: stop.signal,
+    });
+    expect(r.err).toContain("governance acts are made with source model (--authority model)");
+  });
+
+  it("end to end: with both keys, ada's agent approves omar's held write, attested on the server as the delegation key", async () => {
     const s = await served("model", true);
     const port = await freePort();
     const stop = new AbortController();
@@ -425,7 +510,14 @@ describe("card E8.18: --tools, --authority and --toolsets", () => {
         sources: { content: "model", governance: "user" },
         credential: true,
       });
-      const approve = await call(3, "memory_approve", { item_id: HELD, to: "team:platform" });
+      // An approval takes a confirm token: the plan first, then the act.
+      const plan = await call(3, "memory_approve", { item_id: HELD, to: "team:platform" });
+      expect(plan.message.result?.structuredContent?.outcome).toBe("plan");
+      const approve = await call(5, "memory_approve", {
+        item_id: HELD,
+        to: "team:platform",
+        confirm: plan.message.result?.structuredContent?.confirm,
+      });
       expect(approve.message.result?.isError).toBeUndefined();
       expect(itemById(s.workspace.deps.db, HELD)?.status).toBe("active");
       const written = await call(4, "memory_write", {
@@ -446,7 +538,7 @@ describe("card E8.18: --tools, --authority and --toolsets", () => {
         .find((e) => e.item_id === HELD && e.actor === "person:ada" && e.decision === "allow");
       const rows = attestations(s.workspace.deps.db);
       const of = (id: string | undefined) => rows.find((r) => r.event_id === id);
-      expect(of(approval?.id)).toMatchObject({ method: "api_key", actor: "person:ada" });
+      expect(of(approval?.id)).toMatchObject({ method: "delegated", actor: "person:ada" });
       expect(of(event?.id)).toMatchObject({ method: "api_key", actor: "person:ada" });
       expect(of(approval?.id)?.subject).not.toBe(of(event?.id)?.subject);
     } finally {

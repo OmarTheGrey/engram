@@ -81,6 +81,8 @@ export interface Principal {
   issuer: string | null;
   /** The token's subject, or the API key's id. */
   subject: string;
+  /** A key marked for delegated governance acts (`engram key create --delegate`, card E8.18). */
+  delegated?: true;
 }
 
 export type AuthOutcome =
@@ -236,6 +238,7 @@ export async function authenticate(
         actor: check.record.actor,
         issuer: null,
         subject: check.record.id,
+        ...(check.record.delegate === true ? { delegated: true as const } : {}),
       },
     };
   }

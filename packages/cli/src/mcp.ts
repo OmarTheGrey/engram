@@ -33,6 +33,7 @@ import { type Authority, createMcpServer, serveHttp, serveStdio, toolsetsOf } fr
 import { createEngramClient, type EngramClient } from "@engram/sdk";
 import { parse } from "./commands.ts";
 import { connect, serverOf, withToken } from "./connect.ts";
+import { mcpExtraTools } from "./mcp-tools.ts";
 import { AUTH_OPTIONS, OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
 import { serveAuth } from "./serve.ts";
@@ -106,14 +107,23 @@ async function authorityClientOf(
   const wrap = (f: typeof fetch) => (io.transport ? io.transport(f) : f);
   const client = createEngramClient({ baseUrl: server, fetch: wrap(withToken(fetch, token)) });
   const { data, response } = await client.GET("/api/v1/viewer");
-  const viewer = (data as { viewer?: Actor | null; credential?: boolean } | undefined)?.viewer;
-  if (response.status === 401 || data === undefined || viewer?.source !== "user")
+  const answer = data as
+    | { viewer?: Actor | null; credential?: boolean; delegate?: boolean }
+    | undefined;
+  const viewer = answer?.viewer;
+  if (response.status === 401 || answer === undefined || viewer?.source !== "user")
     throw new UsageError(
-      `${AUTHORITY_TOKEN_ENV} must be a user-sourced credential the server at ${server} accepts (engram key create --source user); the agent's governance acts are made with it under --authority delegated`,
+      `${AUTHORITY_TOKEN_ENV} must be a user-sourced credential the server at ${server} accepts (engram key create --source user --delegate); the agent's governance acts are made with it under --authority delegated`,
     );
   if (actorId !== undefined && viewer.id !== actorId)
     throw new UsageError(
       `${AUTHORITY_TOKEN_ENV} is a credential of ${viewer.id}, but engram mcp acts as ${actorId}; delegated authority is the same principal's, so give a user-sourced key of ${actorId}`,
+    );
+  // Review finding 3: an auditor must tell a delegated act from a person's, so
+  // the key must be marked for delegation; the server attests its events so.
+  if (answer.delegate !== true)
+    throw new UsageError(
+      `${AUTHORITY_TOKEN_ENV} is a user-sourced key of ${viewer.id} that is not marked for delegated acts, so the server would record the agent's governance acts as the person's own; create one with engram key create --keys <file> --as ${viewer.id} --source user --delegate --expires <iso>`,
     );
   return client;
 }
@@ -172,10 +182,18 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
           .split(",")
           .map((t) => t.trim())
           .filter((t) => t !== "");
-  const unknownSet = (toolsets ?? []).filter((t) => !toolsetsOf().includes(t));
+  // The toolsets of the built-in tools and of the tools the CLI supplies (mcp-tools.ts).
+  const extraTools = mcpExtraTools();
+  const known = toolsetsOf(extraTools);
+  const unknownSet = (toolsets ?? []).filter((t) => !known.includes(t));
   if (unknownSet.length > 0)
     throw new UsageError(
-      `--toolsets ${unknownSet.join(",")}: no such toolset; the toolsets are ${toolsetsOf().join(", ")}`,
+      `--toolsets ${unknownSet.join(",")}: no such toolset; the toolsets are ${known.join(", ")}`,
+    );
+  // Review finding 9: the fallback is said as it is over --server.
+  if (authenticated && profile === "agent" && values.authority === undefined)
+    io.err(
+      "engram mcp: over --http with credentials each session is its credential's actor with source model, so governance acts are made with source model (--authority model); serve over stdio, or --server with ENGRAM_AUTHORITY_TOKEN, to delegate them\n",
     );
   const conn = connect(
     io,
@@ -221,6 +239,7 @@ export async function mcpCommand(args: string[], io: Io): Promise<number> {
         newId: io.newId,
         tools: profile,
         authority,
+        ...(profile === "agent" && extraTools.length > 0 ? { extraTools } : {}),
         ...(authorityClient === undefined ? {} : { authorityClient }),
         ...(toolsets === undefined ? {} : { toolsets }),
         // A served transport under the waiver believes the launch actor (ADR 0046, decision 7).

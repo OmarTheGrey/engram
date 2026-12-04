@@ -14,7 +14,8 @@ import {
   type Policy,
   strictContentHash,
 } from "@engram/core";
-import { attestations } from "@engram/server";
+import { createEngramClient } from "@engram/sdk";
+import { attestations, createApp } from "@engram/server";
 import { Value } from "typebox/value";
 import { describe, expect, it } from "vitest";
 import { ConfirmTokens, nextLine, type Outcome } from "../src/agent/kit.ts";
@@ -396,5 +397,37 @@ describe("minor 9: confirm tokens are bounded", () => {
     // The oldest went first.
     expect(tokens.spend("t2", "a", {})).toMatch(/unknown or already spent/);
     expect(tokens.spend("t6", "a", {})).toBeNull();
+  });
+});
+
+describe("important 3: a delegated act over --server under the waiver is attested as delegated", () => {
+  it("the authority calls carry the delegation header; the content write does not", async () => {
+    const ws = await agentWorkspace();
+    // engram serve --insecure-loopback, reached by the MCP server as a client would.
+    const app = createApp(ws.workspace, {
+      port: 7313,
+      now: () => NOW,
+      auth: { mode: "insecure-loopback" },
+    });
+    const client = createEngramClient({
+      baseUrl: "http://127.0.0.1:7313",
+      fetch: async (request) => app.fetch(request),
+    });
+    const { call, act } = await agentClient(ws, DANA_X, { client });
+    const grant = {
+      to: "person:sam",
+      class: "semantic",
+      mode: "read",
+      expires: "2026-12-31T00:00:00.000Z",
+    };
+    const g = await act("memory_grants", { item_id: id(100), add: [grant] });
+    expect(g.isError).toBe(false);
+    const granted = ws.workspace.plane.events().at(-1);
+    const w = await call("memory_write", { scope: "person:dana", content: "A note." });
+    expect(w.isError).toBe(false);
+    const written = ws.workspace.plane.events().at(-1);
+    const rows = attestations(ws.raw);
+    expect(rows.find((r) => r.event_id === granted?.id)?.method).toBe("delegated");
+    expect(rows.find((r) => r.event_id === written?.id)?.method).toBe("insecure_loopback");
   });
 });

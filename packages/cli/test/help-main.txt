@@ -200,7 +200,8 @@ log checkpoint options:
 
 key options:
   create --keys <file> --as <principal> --source <kind> --expires <iso>  [--level] [--member]...
-                              a key for that actor, printed once; the file holds its hash
+                              a key for that actor, printed once; the file holds its hash;
+                              --delegate marks a user-sourced key for an agent's delegated acts
   list --keys <file>          every key, masked, with its actor, expiry and status
   revoke <id> --keys <file>   a key never accepted again
 

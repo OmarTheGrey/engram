@@ -57,7 +57,7 @@ export interface ToolContext {
 }
 
 /** The header a delegated act carries to a served workspace (ADR XXXX decision 5). */
-export const DELEGATION_HEADER = "x-engram-delegated";
+export { DELEGATION_HEADER } from "@engram/server";
 
 /** A tool's answer: text for every client, structured content for those that read it. */
 export interface ToolResult {
