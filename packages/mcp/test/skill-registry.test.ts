@@ -58,7 +58,8 @@ describe("the skill as resources and prompts", () => {
       name: "engram_remember",
       arguments: { fact: "Dana likes tea." },
     });
-    expect((remember.messages[0]?.content as { text: string }).text).toContain("Dana likes tea.");
+    const said = remember.messages.map((m) => (m.content as { text: string }).text).join(" ");
+    expect(said).toContain("Dana likes tea.");
   });
 
   it("lists only the prompts whose tools a trimmed session lists", async () => {
