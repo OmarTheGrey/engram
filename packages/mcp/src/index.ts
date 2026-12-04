@@ -1,5 +1,16 @@
-// MCP server exposing governed read, write, explain, simulate (card E8.4), and
+// MCP server exposing governed read, write, explain, simulate (card E8.4) and,
+// in its agent profile, every operation of the HTTP API (card E8.18); and
 // the Claude Code and Codex PreToolUse hooks that block store bypasses (ADR 0022).
+
+export type { AgentTool, Annotations, ToolContext, ToolResult } from "./agent/kit.ts";
+export {
+  type AgentProfileOptions,
+  type Authority,
+  agentToolList,
+  agentTools,
+  toolsetsOf,
+} from "./agent/profile.ts";
+export { AGENT_TOOLS, ROUTE_TOOLS, ROUTES_LEFT_OUT, TOOLSETS } from "./agent/tools.ts";
 export {
   claudeCodeHook,
   codexHook,
@@ -19,7 +30,15 @@ export {
   type PreToolUseInput,
   patchPaths,
 } from "./hook.ts";
-export { createMcpServer, type McpOptions, SERVER_INFO, toolList } from "./server.ts";
+export { INSTRUCTIONS_BUDGET, instructionsFor } from "./instructions.ts";
+export type { McpPrompt, McpResource, McpResourceTemplate, Registry } from "./resources.ts";
+export {
+  createMcpServer,
+  type McpOptions,
+  SERVER_INFO,
+  type ToolProfile,
+  toolList,
+} from "./server.ts";
 export {
   type HttpListening,
   MCP_PATH,

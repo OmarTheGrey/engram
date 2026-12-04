@@ -1,0 +1,294 @@
+// The agent profile on an MCP Server (card E8.18, ADR XXXX): the listing with
+// annotations, the dispatch with argument checks, confirm tokens and the
+// replay guard, the two actors of delegated authority, memory_simulate over
+// the session's recording, and the resources and prompts of one registry.
+import { randomUUID } from "node:crypto";
+import { type Actor, loadPreset, type PresetName, type WorkloadStep } from "@engram/core";
+import type { EngramClient } from "@engram/sdk";
+import { attested, currentAttestation } from "@engram/server";
+import type { Server } from "@modelcontextprotocol/sdk/server/index.js";
+import {
+  CallToolRequestSchema,
+  type CallToolResult,
+  GetPromptRequestSchema,
+  ListPromptsRequestSchema,
+  ListResourcesRequestSchema,
+  ListResourceTemplatesRequestSchema,
+  ListToolsRequestSchema,
+  ReadResourceRequestSchema,
+} from "@modelcontextprotocol/sdk/types.js";
+import { Value } from "typebox/value";
+import { builtinRegistry, mergeRegistry, type Registry } from "../resources.ts";
+import {
+  type AgentTool,
+  ConfirmTokens,
+  errorResult,
+  json,
+  type ToolContext,
+  type ToolResult,
+} from "./kit.ts";
+import { AGENT_TOOLS, TOOLSETS } from "./tools.ts";
+
+/** Who governance acts are made as: the launch principal with source user, or with source model. */
+export type Authority = "delegated" | "model";
+
+/** The agent profile's options (createMcpServer's, with `tools: "agent"`). */
+export interface AgentProfileOptions {
+  /** `delegated` (the default): governance acts as the launch principal with source user. */
+  authority?: Authority;
+  /** The client of governance acts; the content client unless given (over --server, its own credential). */
+  authorityClient?: EngramClient;
+  /** The toolsets listed besides `core`; every one when absent. */
+  toolsets?: readonly string[];
+  /** Tools card E8.20's CLI supplies, listed after the built-in ones. */
+  extraTools?: readonly AgentTool[];
+  /** Resources, templates and prompts card E8.19 supplies. */
+  extraRegistry?: Partial<Registry>;
+  /**
+   * The launch actor is self-asserted on a served transport (`--http
+   * --insecure-loopback`): a replay is then refused, as the HTTP API
+   * refuses it (ADR 0046, decision 7).
+   */
+  selfAsserted?: boolean;
+  /** A fresh confirm token; a random UUID unless a test injects one. */
+  confirmToken?: () => string;
+  /** The clock confirm tokens expire by, in milliseconds; the wall clock unless injected. */
+  clock?: () => number;
+}
+
+/** What the agent profile shares with the c7 profile's construction. */
+export interface ProfileBase {
+  client: EngramClient;
+  actor: Actor;
+  now: () => string;
+  newId: () => string;
+  maxSteps: number;
+}
+
+/** The toolsets the agent profile and `extraTools` name. */
+export const toolsetsOf = (extra: readonly AgentTool[] = []) => [
+  ...new Set([...TOOLSETS, ...extra.map((t) => t.toolset)]),
+];
+
+/** The tools a session lists, in order: the built-in ones of its toolsets, then the extra ones. */
+export function agentTools(options: AgentProfileOptions = {}): AgentTool[] {
+  const extra = options.extraTools ?? [];
+  const known = toolsetsOf(extra);
+  const unknown = (options.toolsets ?? []).filter((s) => !known.includes(s));
+  if (unknown.length > 0)
+    throw new Error(`unknown toolset ${unknown.join(", ")}; the toolsets are ${known.join(", ")}`);
+  const names = [...AGENT_TOOLS, ...extra].map((t) => t.name);
+  const twice = names.find((n, i) => names.indexOf(n) !== i);
+  if (twice !== undefined) throw new Error(`MCP agent profile: the tool ${twice} is defined twice`);
+  const on = (t: AgentTool) =>
+    t.toolset === "core" || options.toolsets === undefined || options.toolsets.includes(t.toolset);
+  return [...AGENT_TOOLS, ...extra].filter(on);
+}
+
+/** The agent profile's listing as MCP sends it: name, title, description, schema, annotations. */
+export function agentToolList(options: AgentProfileOptions = {}) {
+  return agentTools(options).map((t) => ({
+    name: t.name,
+    title: t.title,
+    description: t.description,
+    // TypeBox schemas are JSON Schema; the round trip drops TypeBox's symbol keys.
+    inputSchema: JSON.parse(JSON.stringify(t.parameters)) as { type: "object" },
+    annotations: { title: t.title, ...t.annotations },
+  }));
+}
+
+const asCall = (r: ToolResult): CallToolResult => ({
+  content: [{ type: "text", text: r.text }],
+  ...(r.structured === undefined ? {} : { structuredContent: r.structured }),
+  ...(r.isError === true ? { isError: true } : {}),
+});
+
+/** Sets the agent profile's handlers on `server`; returns the tools it lists. */
+export function installAgentProfile(
+  server: Server,
+  base: ProfileBase,
+  options: AgentProfileOptions = {},
+): AgentTool[] {
+  const tools = agentTools(options);
+  const delegated = (options.authority ?? "delegated") === "delegated";
+  const content: Actor = { ...base.actor, source: "model" };
+  const authority: Actor = delegated ? { ...base.actor, source: "user" } : content;
+  const authorityClient = options.authorityClient ?? base.client;
+  const confirms = new ConfirmTokens(
+    options.confirmToken ?? (() => randomUUID()),
+    options.clock ?? Date.now,
+  );
+  /** The Plane calls this session made, in order: memory_simulate's workload. */
+  const steps: WorkloadStep[] = [];
+  let overflowed = false;
+  const names = tools.map((t) => t.name);
+
+  const context = (requestId: string): ToolContext => ({
+    content,
+    authority,
+    delegated,
+    client: base.client,
+    authorityClient,
+    // A delegated act's events are attested as such (ADR XXXX): in process
+    // the workspace's attesting log writes the row; a served call's own
+    // credential is attested by its server.
+    asAuthority: (fn) => {
+      if (!delegated) return fn();
+      const outer = currentAttestation();
+      return attested(
+        {
+          surface: outer?.surface ?? "mcp_stdio",
+          method: "delegated",
+          actor: authority.id,
+          issuer: outer?.issuer ?? null,
+          subject: outer?.subject ?? null,
+        },
+        fn,
+      );
+    },
+    now: base.now,
+    newId: base.newId,
+    requestId,
+    record: (step) => {
+      if (steps.length < base.maxSteps) steps.push(step);
+      else overflowed = true;
+    },
+    listed: () => names,
+  });
+
+  const simulate = async (args: Record<string, unknown>): Promise<ToolResult> => {
+    if (overflowed)
+      return errorResult(
+        "failure",
+        `memory_simulate: this session made more than ${base.maxSteps} calls, the most it records; a replay of only some of them would not be this session's, so start a new session to simulate`,
+      );
+    const candidate =
+      args.candidate === undefined ? undefined : loadPreset(args.candidate as PresetName);
+    const actors: Record<string, Actor> = delegated
+      ? { agent: content, authority }
+      : { agent: content };
+    // Under model authority, an authority act was made as the content actor.
+    const workload = steps.map((s) =>
+      !delegated && s.as === "authority" ? { ...s, as: "agent" } : s,
+    );
+    const answer = await base.client.POST("/api/v1/simulate", {
+      body: {
+        workload: { id: "session", actors, steps: workload },
+        ...(candidate ? { policy: candidate } : {}),
+      },
+    });
+    if (answer.data === undefined)
+      return errorResult(
+        "failure",
+        `memory_simulate: the plane answered ${answer.response.status}`,
+      );
+    return { text: json(answer.data), structured: answer.data as Record<string, unknown> };
+  };
+
+  const call = async (
+    name: string,
+    args: Record<string, unknown>,
+    requestId: string,
+  ): Promise<ToolResult> => {
+    const tool = tools.find((t) => t.name === name);
+    if (tool === undefined)
+      return errorResult("invalid", `engram: no tool named ${name}; memory_context lists them`);
+    if (!Value.Check(tool.parameters, args)) {
+      const problems = [...Value.Errors(tool.parameters, args)]
+        .map((e) => `${e.instancePath || "arguments"}: ${e.message}`)
+        .join("; ");
+      return errorResult("invalid", `${name}: invalid arguments: ${problems}`, {
+        example: tool.example,
+      });
+    }
+    if (tool.replay === true && options.selfAsserted === true)
+      return errorResult(
+        "deny",
+        `${name}: a replay is taken only from a verified actor (ADR 0046, decision 7), and this server's actor is self-asserted (--insecure-loopback); serve with credentials or launch it over stdio`,
+      );
+    const { confirm: token, ...plain } = args;
+    const plan = tool.confirm?.(plain);
+    if (plan !== undefined) {
+      if (token === undefined) {
+        const issued = confirms.issue(name, plain);
+        return {
+          text: `plan: ${plan}\nconfirm: ${issued.token}\nnext: to carry it out, call ${name} again with the same arguments and confirm set to this token within ${issued.expiresInS} seconds; otherwise do nothing.`,
+          structured: {
+            outcome: "plan",
+            plan,
+            confirm: issued.token,
+            expires_in_s: issued.expiresInS,
+          },
+        };
+      }
+      const why = confirms.spend(String(token), name, plain);
+      if (why !== null) return errorResult("confirm", `${name}: ${why}; nothing was done`);
+    }
+    if (tool.name === "memory_simulate") return simulate(plain);
+    try {
+      return await tool.run(plain, context(requestId));
+    } catch (e) {
+      return errorResult("failure", `${name}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  };
+
+  const memoryGet = (ctx: ToolContext, itemId: string) => {
+    const get =
+      tools.find((t) => t.name === "memory_get") ??
+      AGENT_TOOLS.find((t) => t.name === "memory_get");
+    if (get === undefined) throw new Error("memory_get is missing");
+    return get.run({ item_id: itemId }, ctx);
+  };
+  const policyText = async (ctx: ToolContext) => {
+    const answer = await ctx.client.GET("/api/v1/policy");
+    return json(answer.data ?? { error: `the plane answered ${answer.response.status}` });
+  };
+  const registry = mergeRegistry(builtinRegistry(memoryGet, policyText), options.extraRegistry);
+
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: agentToolList(options),
+  }));
+  server.setRequestHandler(CallToolRequestSchema, async (request, extra) =>
+    asCall(
+      await call(
+        request.params.name,
+        (request.params.arguments ?? {}) as Record<string, unknown>,
+        String(extra.requestId),
+      ),
+    ),
+  );
+  server.setRequestHandler(ListResourcesRequestSchema, async () => ({
+    resources: registry.resources.map(({ read: _read, ...r }) => r),
+  }));
+  server.setRequestHandler(ListResourceTemplatesRequestSchema, async () => ({
+    resourceTemplates: registry.templates.map(({ read: _read, match: _match, ...t }) => t),
+  }));
+  server.setRequestHandler(ReadResourceRequestSchema, async (request, extra) => {
+    const { uri } = request.params;
+    const ctx = context(String(extra.requestId));
+    const fixed = registry.resources.find((r) => r.uri === uri);
+    if (fixed !== undefined)
+      return { contents: [{ uri, mimeType: fixed.mimeType, text: await fixed.read(ctx) }] };
+    for (const t of registry.templates) {
+      const vars = t.match(uri);
+      if (vars !== undefined)
+        return { contents: [{ uri, mimeType: t.mimeType, text: await t.read(ctx, vars) }] };
+    }
+    throw new Error(`engram: no resource at ${uri}`);
+  });
+  if (registry.prompts.length > 0) {
+    server.setRequestHandler(ListPromptsRequestSchema, async () => ({
+      prompts: registry.prompts.map(({ messages: _m, ...p }) => p),
+    }));
+    server.setRequestHandler(GetPromptRequestSchema, async (request) => {
+      const prompt = registry.prompts.find((p) => p.name === request.params.name);
+      if (prompt === undefined) throw new Error(`engram: no prompt named ${request.params.name}`);
+      return { messages: await prompt.messages(request.params.arguments ?? {}) };
+    });
+  }
+  return tools;
+}
+
+/** Whether a registry has prompts, for the server's declared capabilities. */
+export const hasPrompts = (options: AgentProfileOptions) =>
+  (options.extraRegistry?.prompts ?? []).length > 0;
