@@ -50,6 +50,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import type { HookHarness } from "@engram/mcp";
 import { parse } from "./commands.ts";
+import { serverOf } from "./connect.ts";
 import { codexHome } from "./harness-settings.ts";
 import { backupPath, hookPlan, InstallRefusal, prepareInto } from "./hook-install.ts";
 import { AUTH_OPTIONS, OPTIONS } from "./registry.ts";
@@ -108,6 +109,12 @@ export interface InstallRequest {
   hook?: boolean;
   /** The engram arguments the entry launches, from `mcp` on, paths absolute. */
   argv: string[];
+  /**
+   * The flags the hook takes, when they differ from the entry's: over --server
+   * the entry carries no workspace flag, and --root guards the folder through
+   * the hook alone. The entry's argv when absent.
+   */
+  hookArgv?: string[];
   /** The command the entry names (resolveLaunch). */
   launch: Launch;
 }
@@ -1254,9 +1261,10 @@ function planHook(req: InstallRequest, host: InstallHost, anchor: string): Plann
   const values: Record<string, string | boolean | string[]> = { project: req.project };
   if (req.user) values.user = true;
   const carried = new Set(["as", "root", "db", "policy", "server", "otlp", "export-jsonl"]);
-  for (let i = 1; i < req.argv.length; i++) {
-    const a = req.argv[i] as string;
-    const value = req.argv[i + 1];
+  const from = req.hookArgv ?? req.argv;
+  for (let i = 1; i < from.length; i++) {
+    const a = from[i] as string;
+    const value = from[i + 1];
     if (!a.startsWith("--") || !carried.has(a.slice(2)) || value === undefined) continue;
     const flag = a.slice(2);
     if (flag === "root") values.root = [...((values.root as string[] | undefined) ?? []), value];
@@ -1357,7 +1365,7 @@ export function installEngram(req: InstallRequest, host: InstallHost): InstallRe
   // environment (ADR 0060); the installer writes no secret (card E8.20 may create it).
   if (flagOf(req.argv, "server") !== undefined && actorsOf(req.argv).authority === "delegated")
     notes.push(
-      "over --server the harness's environment needs ENGRAM_TOKEN (a model-sourced key of the principal) and ENGRAM_AUTHORITY_TOKEN (a key made by engram key create --source user --delegate); without the second, governance falls back to the model's",
+      "over --server: a loopback server started with --insecure-loopback needs nothing more (the entry marks its delegated acts itself); a server with credentials needs ENGRAM_TOKEN (a model-sourced key of the principal) and ENGRAM_AUTHORITY_TOKEN (a key made by engram key create --source user --delegate) in the harness's environment, and without the second, governance falls back to the model's",
     );
   const plans: Planned[] = [];
   const c = layout.config;
@@ -1494,6 +1502,16 @@ function isOwnEntry(entry: unknown): boolean {
 /** The flags of `engram mcp` the entry carries, in its own spelling: everything but the transport and credentials. */
 const NOT_CARRIED = new Set<string>(["http", "json", ...Object.keys(AUTH_OPTIONS)]);
 export const CARRIED = Object.keys(OPTIONS.mcp).filter((f) => !NOT_CARRIED.has(f));
+/** The flags only an in-process entry takes: a server names its own log, policy, store and exports. */
+const IN_PROCESS_ONLY: readonly string[] = [
+  "db",
+  "root",
+  "store",
+  "policy",
+  "import-valid-from",
+  "otlp",
+  "export-jsonl",
+];
 
 /** The OS user name the default principal is made from: USER, USERNAME, then LOGNAME. */
 const osName = (env: Readonly<Record<string, string | undefined>>) =>
@@ -1550,19 +1568,40 @@ export function requestOf(
       );
     }
   }
+  // Over --server the server has its own workspace, and engram mcp refuses a
+  // workspace flag beside it (connect.ts): the entry carries none, --root goes
+  // to the hook alone, and a flag neither can use is refused here, before
+  // anything is written (found by the dogfood run book's rehearsal, 2026-12-04).
+  // A server named by ENGRAM_SERVER_URL alone is the one engram mcp would call
+  // from this shell, so the entry names it with --server and stays served even
+  // where the harness does not pass the variable on.
+  const server = serverOf(io, { server: v.server as string | undefined });
+  const served = server !== undefined;
+  if (served) {
+    v.server = server;
+    const hooked = harness === "claude-code" || harness === "codex";
+    const given = IN_PROCESS_ONLY.filter((f) => v[f] !== undefined);
+    const refused = given.filter((f) => !(f === "root" && v.hook === true));
+    if (refused.length > 0)
+      throw new UsageError(
+        `${refused.map((f) => `--${f}`).join(", ")} name the workspace, which the server at ${server} has its own of: give them to engram serve${refused.includes("root") && hooked ? "; with --hook, --root guards that folder from the harness's file tools" : ""}`,
+      );
+  }
   const argv = ["mcp", "--as", actor];
   const members = (v.member as string[] | undefined) ?? (defaulted ? [actor] : []);
   for (const m of members) argv.push("--member", m);
+  const hookOnly: string[] = [];
   for (const flag of CARRIED) {
     if (flag === "as" || flag === "member") continue;
     const value = v[flag];
-    if (value === true) argv.push(`--${flag}`);
-    else if (typeof value === "string") argv.push(`--${flag}`, value);
-    else if (Array.isArray(value)) for (const one of value) argv.push(`--${flag}`, one);
+    const into = served && IN_PROCESS_ONLY.includes(flag) ? hookOnly : argv;
+    if (value === true) into.push(`--${flag}`);
+    else if (typeof value === "string") into.push(`--${flag}`, value);
+    else if (Array.isArray(value)) for (const one of value) into.push(`--${flag}`, one);
   }
   // A store folder needs its owner (engram mcp refuses --root without --owner): a person
   // actor owns their own folder, so no person has to add it by hand (card E8.19's decision).
-  if (v.root !== undefined && v.owner === undefined) {
+  if (!served && v.root !== undefined && v.owner === undefined) {
     const person = /^person:(.+)$/.exec(actor)?.[1];
     if (person === undefined)
       throw new UsageError(
@@ -1571,6 +1610,8 @@ export function requestOf(
     argv.push("--owner", person);
   }
   const words = absolutePaths(argv, project);
+  const hookWords =
+    hookOnly.length > 0 ? absolutePaths([...argv, ...hookOnly], project) : undefined;
   // A --policy naming a file is made absolute too; a preset's name is kept (M4).
   const at = words.indexOf("--policy");
   const policy = at >= 0 ? words[at + 1] : undefined;
@@ -1586,6 +1627,7 @@ export function requestOf(
       rules: v["no-rules"] !== true,
       hook: v.hook === true,
       argv: words,
+      ...(hookWords === undefined ? {} : { hookArgv: hookWords }),
       launch: launch ?? resolveLaunch(thisHost(io.env)),
     },
     actor,
