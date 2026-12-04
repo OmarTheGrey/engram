@@ -2249,8 +2249,9 @@ export const REGISTRY: readonly CommandSpec[] = [
       PLANE_EXITS.usage,
     ],
     writes: () => "process",
-    // Card E8.18: the authority actor's user-sourced key over --server.
-    env: [...PLANE_ENV, "ENGRAM_AUTHORITY_TOKEN"],
+    // Card E8.18: the authority actor's user-sourced key over --server. Card
+    // E8.20: SystemRoot, where its key tools find icacls on Windows.
+    env: [...PLANE_ENV, "ENGRAM_AUTHORITY_TOKEN", "SystemRoot"],
     handler: H.mcp,
   },
   {
