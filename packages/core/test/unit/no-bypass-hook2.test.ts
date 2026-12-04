@@ -570,6 +570,16 @@ describe("the fix pass (review of card HOOK2)", () => {
     expect(allowed(`echo ${filler} notes`)).toBe(true);
   });
 
+  it("N1: tee stays a data-only sink when nothing runs what it wrote", () => {
+    expect(allowed("echo eyJ9 | base64 -d | tee out.json")).toBe(true);
+    expect(denied("echo eyJ9 | base64 -d | tee out.sh; bash out.sh")).toBe(true);
+  });
+
+  it("M2: [char[]] builds a string, without -join too", () => {
+    const chars = "46,101,110,103,114,97,109,45,107,101,121,115";
+    expect(denied(`gc ~/$([string]::new([char[]](${chars})))/x`, "powershell")).toBe(true);
+  });
+
   // The verification's worst.mts (HOOK2's last pass, N5): three crafted commands that
   // ran 133 s, 101 s and 254 s and were allowed past a hook's 60 s timeout.
   const cds = Array.from({ length: 40 }, (_, i) => `cd d${i}`).join("; ");
