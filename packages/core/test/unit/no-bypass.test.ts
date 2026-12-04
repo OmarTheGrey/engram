@@ -463,5 +463,38 @@ describe("an existing link to a folder holding a protected path (card HOOK2)", (
     };
     for (const command of ["cat h/.engram-keys/x", "grep -r PRIVATE h", "cat h/.engram-k*/x"])
       expect(shellBypass(command, guard)?.route, command).toBe("path");
+    // The verification's link3.txt (HOOK2's last pass, N4): a glob that passes
+    // through the link is listed on disk and judged by its real path.
+    for (const command of [
+      "cat ?/.engram-keys/x",
+      "cat */.engram-keys/x",
+      "grep -r PRIVATE *",
+      "tar czhf o.tgz *",
+      "cat [h]/.engram-keys/x",
+      "grep -r PRIVATE h/",
+      "ls h/.engram-keys",
+      "cat $(echo h)/.engram-keys/x",
+    ])
+      expect(shellBypass(command, guard)?.route, command).toBe("path");
+    // A listing that only names the link passes.
+    expect(shellBypass("ls *", guard)).toBeUndefined();
   });
+
+  it.runIf(process.platform === "win32")(
+    "reads ln -s /c/Users up as a link to a folder holding the home",
+    () => {
+      const home = mkdtempSync(join(tmpdir(), "engram-nobypass-drive-"));
+      const project = join(home, "proj");
+      mkdirSync(project);
+      const guard = {
+        cwd: project,
+        roots: [join(home, ".engram-keys")],
+        rootStore: "engram",
+        home,
+        ancestorsBelow: [project, home],
+      };
+      // The temporary folder lies under the Users folder on this machine.
+      expect(shellBypass("ln -s /c/Users up", guard)?.route).toBe("path");
+    },
+  );
 });

@@ -110,6 +110,9 @@ export function uncDrivePath(path: string): string | undefined {
 
 /** canonical's answers while a shell check runs (card HOOK2, review finding HOOK2-8). */
 let memo: Map<string, string> | undefined;
+/** Whether a folder exists, and a head's real path, while a shell check runs (HOOK2's last pass, N5). */
+let present: Map<string, boolean> | undefined;
+let reals: Map<string, string> | undefined;
 
 /**
  * Runs `fn` with canonical's answers kept for its duration: one shell check
@@ -119,10 +122,14 @@ let memo: Map<string, string> | undefined;
 export function withCanonicalCache<T>(fn: () => T): T {
   if (memo !== undefined) return fn();
   memo = new Map();
+  present = new Map();
+  reals = new Map();
   try {
     return fn();
   } finally {
     memo = undefined;
+    present = undefined;
+    reals = undefined;
   }
 }
 
@@ -135,20 +142,38 @@ export function canonical(path: string): string {
   return answer;
 }
 
+/**
+ * Whether `path` exists, asked of the file system only when its folder
+ * does, and kept while a shell check runs: thousands of words under folders
+ * that do not exist cost one call per folder, not one per word.
+ */
+function exists(path: string): boolean {
+  const known = present?.get(path);
+  if (known !== undefined) return known;
+  const parent = dirname(path);
+  const answer = (parent === path || exists(parent)) && existsSync(path);
+  present?.set(path, answer);
+  return answer;
+}
+
 function canonicalNow(path: string): string {
   let head = resolve(path);
   const tail: string[] = [];
-  while (!existsSync(head)) {
+  while (!exists(head)) {
     const parent = dirname(head);
     if (parent === head) break;
     tail.unshift(basename(head));
     head = parent;
   }
-  let real = head;
-  try {
-    real = realpathSync.native(head);
-  } catch {
-    // unreadable: keep the normalised path
+  let real = reals?.get(head);
+  if (real === undefined) {
+    real = head;
+    try {
+      real = realpathSync.native(head);
+    } catch {
+      // unreadable: keep the normalised path
+    }
+    reals?.set(head, real);
   }
   const full = join(real, ...tail);
   return process.platform === "win32" ? full.toLowerCase() : full;

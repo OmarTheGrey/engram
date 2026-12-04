@@ -6,8 +6,10 @@
 // claude-code`, a PreToolUse hook). The surface records what it blocks with
 // Plane.recordBypass. The text and path rules and their limits are in
 // no-bypass/shell.ts and no-bypass/paths.ts.
+
+import { type Dirent, readdirSync } from "node:fs";
 import { homedir } from "node:os";
-import { dirname, resolve } from "node:path";
+import { dirname, join, parse, resolve } from "node:path";
 import {
   ANY_SEGMENT,
   assemblesText,
@@ -375,6 +377,18 @@ const MAX_NESTING = 8;
  */
 function segmentGlob(segment: string, dot: boolean): RegExp | undefined {
   if (!/[*?[]/.test(segment) && !segment.includes(ANY_SEGMENT)) return undefined;
+  const key = `${dot ? 1 : 0}${segment}`;
+  if (GLOBS.has(key)) return GLOBS.get(key);
+  const made = makeSegmentGlob(segment, dot);
+  if (GLOBS.size > 4096) GLOBS.clear();
+  GLOBS.set(key, made);
+  return made;
+}
+
+/** segmentGlob's patterns, by dot rule and segment (HOOK2's last pass, N5). */
+const GLOBS = new Map<string, RegExp | undefined>();
+
+function makeSegmentGlob(segment: string, dot: boolean): RegExp | undefined {
   const source = segment
     .split(new RegExp(`(\\*|\\?|\\[[^\\]]*\\]|${ANY_SEGMENT})`))
     .map((part) =>
@@ -559,6 +573,79 @@ function floatingReaches(
  */
 export const LARGE_COMMAND = 65_536;
 
+/**
+ * The most work one shell check does before it refuses unread (HOOK2's last
+ * pass, N5): one unit is one word judged against one root from one folder
+ * (a glob word counts four units a segment), plus the floating judgement's
+ * words times roots times four. Past it the command is refused, whatever it
+ * names: a crafted command (thousands of `$X/w*` words under eight
+ * variants, `a/**\/b*` globs, brace words, forty `cd`s) would otherwise run
+ * past a hook's timeout, which lets the call through where the hook does
+ * not block on failure. Measured on the development machine (Windows,
+ * 2026-12-04), a unit costs about 2.3 microseconds for a plain word and 0.7
+ * for a glob word's, so a command just under the budget takes about two
+ * seconds at most (packages/core/test/unit/no-bypass-hook2.test.ts times the
+ * three crafted commands and a command just under it); a 1,000-line heredoc
+ * takes well under a second.
+ */
+export const WORK_BUDGET = 800_000;
+/** The most characters the readings and their variants tokenise before the work is counted. */
+const TEXT_BUDGET = 8_000_000;
+/** The most folders a glob is listed in, entries read from one folder, and paths one glob may expand to (N4). */
+const MAX_LISTINGS = 64;
+const MAX_ENTRIES = 1024;
+const MAX_MATCHES = 256;
+
+/**
+ * The paths a glob word names on disk, listed a segment at a time (HOOK2's
+ * last pass, N4): the hook runs on the machine, so a link the glob passes
+ * through (`*` matching `h`, a link to the home folder) is read through its
+ * real path by the judgement after. Bounded: past MAX_MATCHES only the
+ * entries that are links are followed; a folder that cannot be listed adds
+ * nothing; `undefined` when the call has listed MAX_LISTINGS folders.
+ */
+function diskGlob(
+  word: string,
+  cwd: string,
+  home: string,
+  dot: boolean,
+  listings: { left: number; seen: Map<string, Dirent[]> },
+): string[] | undefined {
+  const full = resolve(cwd, expandHome(word, home) ?? word);
+  const { root } = parse(full);
+  let paths = [root];
+  for (const segment of segmentsOf(full.slice(root.length))) {
+    const glob = segment === "**" ? segmentGlob("*", dot) : segmentGlob(segment, dot);
+    if (glob === undefined) {
+      paths = paths.map((p) => join(p, segment));
+      continue;
+    }
+    const next: string[] = [];
+    const links: string[] = [];
+    for (const folder of paths) {
+      let entries = listings.seen.get(folder);
+      if (entries === undefined) {
+        try {
+          entries = readdirSync(folder, { withFileTypes: true }).slice(0, MAX_ENTRIES);
+          // Only a folder that exists counts against the listings.
+          if (listings.left-- <= 0) return undefined;
+        } catch {
+          entries = [];
+        }
+        listings.seen.set(folder, entries);
+      }
+      for (const entry of entries) {
+        if (!glob.test(entry.name)) continue;
+        next.push(join(folder, entry.name));
+        if (entry.isSymbolicLink()) links.push(join(folder, entry.name));
+      }
+    }
+    paths = next.length > MAX_MATCHES ? links.slice(0, MAX_MATCHES) : next;
+    if (paths.length === 0) return [];
+  }
+  return paths;
+}
+
 /** cmd's programs, whose single-letter `/x` words are switches, not Git Bash drives. */
 const CMD_PROGRAM =
   /(?:^|[\s;&|("'])(?:cmd|dir|del|erase|findstr|xcopy|robocopy|attrib|copy|move|mklink|rd|rmdir|where|type)(?:\.exe)?(?=[\s"']|$)/i;
@@ -629,6 +716,8 @@ function judgePaths(command: string, check: BypassCheck, home: string): Bypass |
   const texts = [...new Set([base, joinLiterals(base), decodeShellQuoting(base)])];
   if (flavor === "posix") texts.push(unescapePosix(decodeShellQuoting(joinLiterals(base))));
   const readings = [...new Set(texts)];
+  // The tokenising work bounded first (N5): a crafted command refused unread.
+  if (command.length * readings.length * 2 > TEXT_BUDGET) return path;
   const expand = (moves?: readonly string[]) =>
     readings.map((text) => ({
       text,
@@ -698,6 +787,16 @@ function judgePaths(command: string, check: BypassCheck, home: string): Bypass |
     below: guarded ? (check.ancestorsBelow ?? []).map(canonical) : undefined,
     dot,
   };
+  const floating = expanded.some(({ text, expansions }) => assemblesText(text, expansions));
+  // The work budget (N5): past it the command is refused unread.
+  const globbed = (w: string) => /[*?[]/.test(w) || w.includes(ANY_SEGMENT);
+  let units = 0;
+  for (const w of words) units += globbed(w) ? 4 * segmentsOf(w).length : 1;
+  const work =
+    units * dirs.length * check.roots.length +
+    (floating ? words.length * check.roots.length * 4 : 0);
+  if (work > WORK_BUDGET) return path;
+  const listings = { left: MAX_LISTINGS, seen: new Map<string, Dirent[]>() };
   for (const cwd of dirs) {
     const at = { ...check, cwd };
     // A walk with no folder walks the folder the command moved to (card
@@ -719,11 +818,24 @@ function judgePaths(command: string, check: BypassCheck, home: string): Bypass |
       )
         return path;
       if (globReachesRoot(word, cwd, check.roots, home, judge)) return path;
+      // A glob listed on disk: a link it passes through is read through its real path (N4).
+      if (globbed(word)) {
+        const found = diskGlob(word, cwd, home, dot, listings);
+        if (found === undefined) return path;
+        for (const concrete of found) {
+          if (reaches(concrete, at, recursive)) return path;
+          if (
+            walkExempt !== undefined &&
+            walkedRootOf(concrete, { ...at, recursive: true, home, exempt: walkExempt }) !==
+              undefined
+          )
+            return path;
+        }
+      }
     }
   }
   // Rule 2: where the command assembles text, or a word starts with a
   // variable the check does not know, a word naming a root from its anchor is a hit.
-  const floating = expanded.some(({ text, expansions }) => assemblesText(text, expansions));
   for (const word of words) {
     if (!floating && !word.includes(UNKNOWN)) continue;
     // As written, with `+` joins removed (`'/.eng'+'ram-keys'`), and cut at

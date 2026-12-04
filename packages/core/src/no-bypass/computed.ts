@@ -435,7 +435,6 @@ function readsPaths(stage: string): boolean {
 /** Data-only sinks: what they print is data, never a command or a path opened. */
 const SINKS = new Set([
   "jq",
-  "yq",
   "head",
   "tail",
   "less",
@@ -455,10 +454,6 @@ const SINKS = new Set([
   "nl",
   "tee",
   "base64",
-  "sha256sum",
-  "sha1sum",
-  "md5sum",
-  "shasum",
   "strings",
   "fmt",
   "select-object",
@@ -468,10 +463,17 @@ const SINKS = new Set([
   "format-list",
   "out-string",
   "out-null",
-  "out-file",
-  "set-content",
-  "add-content",
   "sort-object",
+]);
+/** Hash tools: a sink only without `-c` or `--check`, which opens the files the input names (HOOK2's last pass, N3). */
+const HASHERS = new Set([
+  "sha256sum",
+  "sha1sum",
+  "sha512sum",
+  "md5sum",
+  "shasum",
+  "b2sum",
+  "cksum",
 ]);
 
 /** Whether a stage only consumes data: a sink (and `xxd` only without `-r`). */
@@ -480,6 +482,9 @@ function isSink(stage: string): boolean {
   const name = baseName(words[0] ?? "");
   if (name === "xxd") return !words.some((w) => /^-[a-z]*r/.test(w));
   if (name === "base64") return !words.some((w) => /^(?:-[A-Za-z]*[dD]|--decode)/.test(w));
+  // yq's load() opens a file its input names, unless file operations are off (N3).
+  if (name === "yq") return words.includes("--security-disable-file-ops");
+  if (HASHERS.has(name)) return !words.some((w) => /^(?:-[A-Za-z]*c[A-Za-z]*|--check)$/.test(w));
   return SINKS.has(name);
 }
 
@@ -501,19 +506,59 @@ const TRANSFORMS = [
 ];
 /** Decoders and string builders inside a program. */
 const PROGRAM_DECODERS =
-  /frombase64string|b64decode|b32decode|b85decode|a85decode|unhexlify|bytes\.fromhex|\.fromhex\(|\batob\s*\(|buffer\.from\s*\([^)]*,\s*['"](?:base64|base64url|hex)['"]|codecs\.decode|string\.fromcharcode|\[char\]\s*\d|\bchr\s*\(\s*\d/i;
+  /frombase64string|b64decode|b32decode|b85decode|a85decode|unhexlify|bytes\.fromhex|\.fromhex\(|\batob\s*\(|buffer\.from\s*\([^)]*,\s*['"](?:base64|base64url|hex)['"]|codecs\.decode|string\.fromcharcode|\[char\]\s*\d|\[char\[\]\]|\bchr\s*\(\s*\d/i;
 /** Whether a stage's output is decoded or transformed text. */
 const tainted = (stage: string) =>
   CLI_DECODERS.some((d) => d.test(stage)) || TRANSFORMS.some((t) => t.test(stage));
 
-/** A literal emitter: one plain command whose output a shell is meant to run (`ssh-agent -s`, `kubectl completion bash`). */
+/** Commands that print a file's text or transform text: never an emitter, whatever their argument (M1). */
+const TEXT_TOOLS = new Set([
+  "cat",
+  "tac",
+  "head",
+  "tail",
+  "less",
+  "more",
+  "sed",
+  "awk",
+  "grep",
+  "echo",
+  "printf",
+  "type",
+  "gc",
+  "get-content",
+  "base64",
+  "xxd",
+  "openssl",
+  "curl",
+  "wget",
+  "git",
+  "tr",
+  "rev",
+  "cut",
+  "sort",
+  "jq",
+  "yq",
+]);
+const EMITTER_VERB = /^(?:completion|init|hook|env|shellenv)$/;
+
+/**
+ * A literal emitter: one plain command whose output a shell is meant to run
+ * (`ssh-agent -s`, `kubectl completion bash`, `conda shell.bash hook`). The
+ * keyword must be the tool's subcommand, its first word after the tool (or
+ * after a `shell.<name>` word), and the tool no reader of files or text, so
+ * `cat init` and `sed s/x/y/ init` are no emitters (HOOK2's last pass, M1). A
+ * tool run by path (`./tool completion bash`) is one: running it is a
+ * program run by name, the threat model's boundary.
+ */
 function literalEmitter(body: string): boolean {
   if (!/^\s*[\w.\-/]+(?:\s+[\w.\-=/:]+)*\s*$/.test(body)) return false;
   const words = body.trim().split(/\s+/);
-  return (
-    baseName(words[0] ?? "") === "ssh-agent" ||
-    words.slice(1).some((w) => /^(?:completion|init|hook|env|shellenv)$/.test(w))
-  );
+  const tool = baseName(words[0] ?? "");
+  if (tool === "ssh-agent") return true;
+  if (TEXT_TOOLS.has(tool)) return false;
+  const verb = /^shell\.\w+$/.test(words[1] ?? "") ? words[2] : words[1];
+  return EMITTER_VERB.test(verb ?? "");
 }
 
 /** Whether a stage is a literal `echo` (or a quoted literal for PowerShell): text with nothing computed. */
@@ -530,7 +575,7 @@ const ONE_LINER =
   /(?:^|[\s;&|(\x60"'])(?:python[\d.]*|py|pypy[\d.]*|node|nodejs|deno|bun|perl|ruby|php|lua|osascript|rscript)(?:\.exe)?\s+(?:[^;&|\n]*\s)?(?:-c|-e|-E|-p|-r|-x|-ne|-pe|--eval|--print|eval)(?:\s|$)/i;
 /** A one-liner opening a file or running a command. */
 const OPENS_OR_RUNS =
-  /\bopen\s*\(|readfile|read_text|read_bytes|createreadstream|file\.read|io\.read|fopen|file_get_contents|readalltext|readalllines|readallbytes|get-content|os\.system|subprocess|popen|\bexec(?:sync|file)?\s*\(|\bspawn|child_process|\bsystem\s*\(|\bopen\s+\w+\s*,|<\$?\w*>/i;
+  /\bopen\s*\(|readfile|read_text|read_bytes|createreadstream|file\.read|io\.read|fopen|file_get_contents|readalltext|readalllines|readallbytes|get-content|os\.system|subprocess|popen|\bexec(?:sync|file)?\s*\(|\bspawn|child_process|\bsystem\s*\(|\bopen\s+\w+\s*,|<\$?\w*>|symlink|os\.link\s*\(|fs\.link|\blinksync\b|createsymboliclink|createhardlink|new-item[^;&|\n]*-itemtype\s+['"]?(?:symboliclink|junction|hardlink)/i;
 /** A one-liner computing text: joins, formats, path lookups, decoders. */
 const COMPUTES =
   /['"]\s*\+|\+\s*['"]|['"]\s*%\s*[\w('"]|\bf['"]|\$\{|\.format\(|join\(|-join|expanduser|expandvars|homedir|path\.home|environ|getenv|process\.env|\benv\{|\benv\[/i;
@@ -594,6 +639,30 @@ export function decodedCommands(command: string): string[] {
   return out;
 }
 
+/** Commands whose file arguments are written as a `>` target is. */
+const FILE_WRITERS = new Set(["tee", "out-file", "set-content", "add-content", "sc", "ac"]);
+
+/** The files the stages write: `>` and `>>` targets, and the file arguments of FILE_WRITERS. */
+function writtenFiles(stages: readonly string[]): string[] {
+  const out: string[] = [];
+  for (const stage of stages) {
+    for (const m of stage.matchAll(/(?:^|[^<>&\d])>>?\s*["']?([^\s"';&|]+)/g))
+      out.push(m[1] as string);
+    const words = stageWords(stage);
+    if (!FILE_WRITERS.has(baseName(words[0] ?? ""))) continue;
+    for (let i = 1; i < words.length; i++) {
+      const w = (words[i] as string).replace(/^["']|["']$/g, "");
+      if (/^-(?:filepath|path|literalpath)$/i.test(w)) continue;
+      if (/^-(?:value|encoding)$/i.test(w)) {
+        i++;
+        continue;
+      }
+      if (!w.startsWith("-")) out.push(w);
+    }
+  }
+  return out;
+}
+
 /** Why one pipeline makes computed text a command or a path, or undefined. */
 function pipelineReason(stages: readonly string[], later: string): string | undefined {
   // A shell or interpreter reading its program from stdin must be fed a literal echo (HOOK2-4).
@@ -609,15 +678,135 @@ function pipelineReason(stages: readonly string[], later: string): string | unde
   if (after.some((s) => readsProgram(s) || readsPaths(s)))
     return "decoded text fed to a command that runs it or opens it";
   if (!after.every(isSink)) return "decoded text fed to a stage that is no data-only sink";
-  // Written to a file the command then runs.
-  const target = /(?:^|[^<>&\d])>>?\s*["']?([^\s"';&|]+)/.exec(stages.at(-1) as string)?.[1];
-  if (target !== undefined) {
+  // Written to a file the command then runs: a `>` target, or the file of
+  // tee, Out-File, Set-Content or Add-Content (HOOK2's last pass, N1).
+  for (const target of writtenFiles(stages.slice(first))) {
     const named = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const run = new RegExp(
-      `(?:^|[\\s;&|(])(?:(?:sh|bash|zsh|dash|ksh|ash|fish|source|\\.|python[\\d.]*|node|perl|ruby|pwsh|powershell)\\s+(?:-\\S+\\s+)*["']?(?:\\./)?${named}|(?:\\./)${named}|chmod\\s+\\S+\\s+["']?${named})`,
+      `(?:^|[\\s;&|(])(?:(?:sh|bash|zsh|dash|ksh|ash|fish|source|\\.|&|python[\\d.]*|node|perl|ruby|pwsh|powershell)\\s+(?:-\\S+\\s+)*["']?(?:\\.[\\\\/])?${named}|\\.[\\\\/]${named}|chmod\\s+\\S+\\s+["']?${named})`,
+      "i",
     );
     if (run.test(later)) return "decoded text written to a file the command runs";
   }
+  return undefined;
+}
+
+/** PowerShell text computed at run time: decoded, parsed, split, joined, replaced, formatted, built from characters. */
+const PS_COMPUTED =
+  /frombase64string|getstring\s*\(|convertfrom-(?:json|csv|stringdata)|\s-join\b|^-join\b|\(-join\b|\s-split\b|\s-replace\b|\[char\[?\]?\]|::combine|::join\s*\(|::reverse|['"]\s*-f\s/i;
+/**
+ * PowerShell commands that only show or reshape data, never open a path
+ * (HOOK2's last pass, N2): an allowlist. Select-Object passes only without a
+ * calculated property (`@{...}`), Where-Object only with a literal script
+ * block that calls nothing.
+ */
+const PS_SINKS = new Set([
+  "format-table",
+  "format-list",
+  "format-wide",
+  "format-custom",
+  "ft",
+  "fl",
+  "fw",
+  "fc",
+  "out-string",
+  "out-host",
+  "oh",
+  "out-null",
+  "convertto-json",
+  "measure-object",
+  "measure",
+  "select-object",
+  "select",
+  "sort-object",
+  "sort",
+  "where-object",
+  "where",
+  "?",
+  "write-host",
+  "write-output",
+  "get-member",
+  "gm",
+]);
+/** PowerShell's aliases that name a command beyond the sinks (`gc`, `cat`, `cp`, `ls`, ...). */
+const PS_ALIASES = new Set([
+  "gc",
+  "cat",
+  "type",
+  "sc",
+  "ac",
+  "cp",
+  "cpi",
+  "copy",
+  "mv",
+  "mi",
+  "move",
+  "rm",
+  "ri",
+  "del",
+  "erase",
+  "rd",
+  "rmdir",
+  "ls",
+  "dir",
+  "gci",
+  "gi",
+  "sls",
+  "ii",
+  "ipcsv",
+  "ni",
+  "ren",
+  "rni",
+  "%",
+  "foreach",
+  "iex",
+  "irm",
+  "iwr",
+  "saps",
+  "start",
+]);
+
+/**
+ * Whether a stage runs a PowerShell command that may take a path: a
+ * Verb-Noun cmdlet or an alias of one, a call operator, or a .NET file call,
+ * and no allowlisted sink.
+ */
+function psMayOpen(stage: string): boolean {
+  const body = stage.replace(/^\s*\$[\w:]+\s*=\s*/, "").trim();
+  if (
+    /\[(?:system\.)?io\.(?:file|directory|path)\]::(?!combine|getfilename|getextension)/i.test(body)
+  )
+    return true;
+  if (/^[&.]\s/.test(body)) return true;
+  const word = (body.split(/\s+/)[0] ?? "").replace(/^["'(]+/, "");
+  const name = word.toLowerCase();
+  if (PS_SINKS.has(name)) {
+    if (/^select(?:-object)?$/.test(name)) return /@\{/.test(body);
+    if (/^(?:where(?:-object)?|\?)$/.test(name))
+      return /[a-z]+-[a-z]+|::|\$\(/i.test(
+        body
+          .replace(/^\S+\s*/, "")
+          .replace(/-(?:eq|ne|like|match|gt|lt|ge|le|notlike|notmatch|contains|in)\b/gi, ""),
+      );
+    return false;
+  }
+  return /^[a-z]+-[a-z]+$/i.test(name) || PS_ALIASES.has(name);
+}
+
+/**
+ * Why PowerShell's computed text may reach a path (N2): once a decoder,
+ * ConvertFrom-Json or other computed text stands in a stage or is assigned
+ * to a variable, that stage (when it is a command with the text as its
+ * argument) and every later stage and statement that may open a path is
+ * refused, unless it is an allowlisted sink.
+ */
+function psComputedPath(text: string): string | undefined {
+  const stages = pipelines(text).flat();
+  const first = stages.findIndex((s) => PS_COMPUTED.test(s));
+  if (first < 0) return undefined;
+  for (let i = first; i < stages.length; i++)
+    if (psMayOpen(stages[i] as string))
+      return "PowerShell's computed text reaching a command that may open a path";
   return undefined;
 }
 
@@ -654,6 +843,8 @@ export function unjudgeable(command: string, expansions: readonly Expansion[]): 
       if (/\$\(|\x60|<\(/.test(argument) && !substitutionBodies(argument).every(literalEmitter))
         return `${verb} of a computed argument`;
     }
+    const ps = psComputedPath(text);
+    if (ps !== undefined) return ps;
     if (COMPUTED_SCRIPT.test(text)) return "a shell script that is wholly computed";
     for (const m of text.matchAll(PROCESS_SCRIPT))
       if (!literalEmitter(m[1] as string)) return "a shell reading a process substitution";

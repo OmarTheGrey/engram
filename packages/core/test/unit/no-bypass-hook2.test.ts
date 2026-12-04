@@ -570,6 +570,53 @@ describe("the fix pass (review of card HOOK2)", () => {
     expect(allowed(`echo ${filler} notes`)).toBe(true);
   });
 
+  // The verification's worst.mts (HOOK2's last pass, N5): three crafted commands that
+  // ran 133 s, 101 s and 254 s and were allowed past a hook's 60 s timeout.
+  const cds = Array.from({ length: 40 }, (_, i) => `cd d${i}`).join("; ");
+  const assigns = Array.from({ length: 8 }, (_, i) => `X=v${i}`).join("; ");
+  const CRAFTED: readonly (readonly [string, string])[] = [
+    [
+      "c1: 8 assignments, 40 cds, 1,500 $X/w* words",
+      `${assigns}; ${cds}; grep -r foo ${Array.from({ length: 1500 }, (_, i) => `$X/w${i}*`).join(" ")}`,
+    ],
+    [
+      "c2: 40 cds, rm -rf over a<i>/**/b* globs",
+      `${cds}; rm -rf ${Array.from({ length: 6000 }, (_, i) => `a${i}/**/b*`).join(" ")}`.slice(
+        0,
+        65_000,
+      ),
+    ],
+    [
+      "c3: 40 cds, cat over {a,b}{c,d}{e,f}<i> brace words",
+      `${cds}; cat ${Array.from({ length: 5000 }, (_, i) => `${braced("a,b")}${braced("c,d")}${braced("e,f")}${i}`.replaceAll("$", "")).join(" ")}`.slice(
+        0,
+        65_000,
+      ),
+    ],
+  ];
+  it.each(CRAFTED)("HOOK2-8, N5: the work budget refuses %s within two seconds", (_, command) => {
+    for (const shell of ["posix", "powershell"] as const) {
+      const start = performance.now();
+      expect(denied(command, shell), shell).toBe(true);
+      expect(performance.now() - start, shell).toBeLessThan(2_000);
+    }
+  });
+
+  it("N5: a command just under the work budget is judged, not refused, in a few seconds", () => {
+    const k = Array.from({ length: 31 }, (_, i) => `cd d${i}`).join("; ");
+    // 1,300 plain words from 32 folders against the 17 protected paths here: just under WORK_BUDGET.
+    const command = `${k}; cat ${Array.from({ length: 1_300 }, (_, i) => `w${i}`).join(" ")}`;
+    const start = performance.now();
+    expect(allowed(command)).toBe(true);
+    // About 2 s natively and 4 s under this file's posix path module on the development
+    // machine; the bound leaves room for a loaded machine and stays under a hook's 60 s.
+    expect(performance.now() - start).toBeLessThan(30_000);
+    // Past the budget, the same shape is refused at once.
+    expect(denied(`${k}; cat ${Array.from({ length: 4_000 }, (_, i) => `w${i}`).join(" ")}`)).toBe(
+      true,
+    );
+  }, 60_000);
+
   it("HOOK2-8: a 300-line heredoc with variables is judged in well under a second's budget", () => {
     const heredoc = `cat <<'EOF' > big.md\n${Array.from(
       { length: 300 },
