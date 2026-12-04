@@ -1,4 +1,4 @@
-// The agent profile's server instructions (card E8.18, decision 8, ADR XXXX):
+// The agent profile's server instructions (card E8.18, decision 8, ADR 0060):
 // the initialize result's `instructions`, a compact operating manual that a
 // harness may put in front of its model. Built from the tools the session
 // lists, so it names no tool the session does not offer (a test holds it),

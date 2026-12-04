@@ -65,7 +65,7 @@ const AGENT = [
 const FULL = new Set(AGENT);
 const N = (outcome: Outcome) => nextLine(outcome, {}, FULL, true);
 
-/** The most characters the agent profile's descriptions take together (ADR XXXX). */
+/** The most characters the agent profile's descriptions take together (ADR 0060). */
 const DESCRIPTION_BUDGET = 6_500;
 
 const nextOf = (text: string) => text.split("\n").filter((l) => l.startsWith("next: "));

@@ -1,5 +1,5 @@
 // The agent profile's resources and prompts (card E8.18, decision 9, ADR
-// XXXX): one registry, so card E8.19 adds the skill resource and its prompts
+// 0060): one registry, so card E8.19 adds the skill resource and its prompts
 // as entries, not as handlers. A resource is read through the same calls a
 // tool makes, as the session's content actor; the c7 profile serves none.
 import type { ToolContext } from "./agent/kit.ts";

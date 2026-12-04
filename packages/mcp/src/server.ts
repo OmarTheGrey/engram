@@ -85,7 +85,7 @@ import {
 import { instructionsFor } from "./instructions.ts";
 
 /**
- * The tool profiles (card E8.18, ADR XXXX): `c7`, condition C7's four tools
+ * The tool profiles (card E8.18, ADR 0060): `c7`, condition C7's four tools
  * with today's bytes (and the opt-in extras), the library's default; `agent`,
  * the product surface, every operation of the HTTP API as a tool.
  */

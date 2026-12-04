@@ -1,4 +1,4 @@
-// The agent profile's tools (card E8.18, ADR XXXX): one tool per route of the
+// The agent profile's tools (card E8.18, ADR 0060): one tool per route of the
 // HTTP API but /bypass, /viewer and /health (surface plumbing; viewer and
 // health fold into memory_context), each one or a few calls of the generated
 // client. The four names condition C7 shares (memory_write, memory_read,

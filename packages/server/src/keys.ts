@@ -164,7 +164,7 @@ export const KeyRecord = z.strictObject({
   revoked: Timestamp.nullable(),
   /**
    * A key made for an agent's delegated governance acts (card E8.18, ADR
-   * XXXX): `engram key create --delegate`, user-sourced. A served surface
+   * 0060): `engram key create --delegate`, user-sourced. A served surface
    * attests every event made with it under method `delegated`, so an auditor
    * tells an agent's delegated act from a person's. Absent on any other key.
    */

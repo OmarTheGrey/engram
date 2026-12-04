@@ -1,6 +1,6 @@
 # @engram/mcp
 
-How any agent harness reaches the plane (ADR [0022](../../docs/decisions/0022-other-harnesses-through-mcp.md), ADR XXXX `docs/decisions/XXXX-mcp-agent-profile.md`): an MCP server that gives an agent every operation of the platform as a tool, and the Claude Code and Codex PreToolUse hooks that block direct store access. pi stays the reference harness; Claude Code, Codex, Cursor, VS Code, Gemini CLI, Windsurf, opencode, Claude Desktop and any other MCP client are supported through this server. Back to the [root README](../../README.md).
+How any agent harness reaches the plane (ADR [0022](../../docs/decisions/0022-other-harnesses-through-mcp.md), ADR 0060 `docs/decisions/0060-mcp-agent-profile.md`): an MCP server that gives an agent every operation of the platform as a tool, and the Claude Code and Codex PreToolUse hooks that block direct store access. pi stays the reference harness; Claude Code, Codex, Cursor, VS Code, Gemini CLI, Windsurf, opencode, Claude Desktop and any other MCP client are supported through this server. Back to the [root README](../../README.md).
 
 ## Two profiles
 

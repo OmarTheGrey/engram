@@ -8,7 +8,7 @@ pillar: plane
 hypothesis: none
 evidence:
   - packages/mcp/src/agent/tools.ts
-  - docs/decisions/XXXX-mcp-agent-profile.md
+  - docs/decisions/0060-mcp-agent-profile.md
 supersedes: none
 ---
 

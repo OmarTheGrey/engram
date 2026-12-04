@@ -12,7 +12,7 @@
 // the waiver --insecure-loopback, under which the launch actor is used as
 // before. stdio keeps --as and takes no credential flag.
 //
-// Card E8.18 (ADR XXXX): --tools agent (the default) lists every operation of
+// Card E8.18 (ADR 0060): --tools agent (the default) lists every operation of
 // the HTTP API as a tool, the agent profile; --tools c7 lists condition C7's
 // four. Under the agent profile, --authority delegated (the default) makes
 // each governance act as the launch principal with source user, while

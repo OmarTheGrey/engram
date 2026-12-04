@@ -1,4 +1,4 @@
-// The agent profile on an MCP Server (card E8.18, ADR XXXX): the listing with
+// The agent profile on an MCP Server (card E8.18, ADR 0060): the listing with
 // annotations, the dispatch with argument checks, confirm tokens and the
 // replay guard, the two actors of delegated authority, memory_simulate over
 // the session's recording, and the resources and prompts of one registry.
@@ -156,7 +156,7 @@ export function installAgentProfile(
     delegated,
     client: base.client,
     authorityClient,
-    // A delegated act's events are attested as such (ADR XXXX): in process
+    // A delegated act's events are attested as such (ADR 0060): in process
     // the workspace's attesting log writes the row; a served call's own
     // credential is attested by its server.
     asAuthority: (fn) => {

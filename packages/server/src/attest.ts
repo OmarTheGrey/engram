@@ -28,7 +28,7 @@ export type Surface = "http" | "mcp_http" | "mcp_stdio";
  * How the requester was authenticated, or `insecure_loopback` for the waiver
  * (ADR 0042 decision 5), or `delegated`: a governance act the MCP server's
  * agent profile made as its launch principal with source user, under
- * `engram mcp --authority delegated` (card E8.18, ADR XXXX). The columns are
+ * `engram mcp --authority delegated` (card E8.18, ADR 0060). The columns are
  * text, so the new values need no migration (AGENTS.md rule 5).
  */
 export type AuthMethod = "jwt" | "api_key" | "insecure_loopback" | "delegated";
@@ -53,7 +53,7 @@ export interface AttestationRow extends Attestation {
 
 /**
  * The header the MCP server's agent profile sends on its delegated
- * governance acts (card E8.18, ADR XXXX); a person's own call never sends it.
+ * governance acts (card E8.18, ADR 0060); a person's own call never sends it.
  * A workspace served under the waiver attests the request's events under
  * method `delegated` by it; with credentials the key's own mark decides.
  */

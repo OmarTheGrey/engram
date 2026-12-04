@@ -1,7 +1,7 @@
-# ADR XXXX: The MCP server's agent profile: every operation as a tool, under delegated authority
+# ADR 0060: The MCP server's agent profile: every operation as a tool, under delegated authority
 
-Status: proposed, 2026-12-04
-Deciders: drafted by card E8.18; for acceptance under the lead's delegation
+Status: accepted, 2026-12-04, by the orchestrating session under the lead's instruction of 2026-12-03 ("Take any decisions necessary to close open items to the best of your judgement and leave nothing to me") after the card's review and fix pass (`docs/log/2026-12-04-orch-e8-18-decision-accept-adr-0060.md`); the lead may overturn it
+Deciders: drafted by card E8.18; accepted by the orchestrating session under the lead's delegation
 Supersedes: nothing. It builds on ADR 0022 (other harnesses through MCP; condition C7) and amends it (a dated amendment there), on ADR 0004 decision D4 (the agent's calls are labelled source model), ADR 0015 and decision D13 (one definition of the tools a model sees), ADR 0009 decision D11 (the memory tag), ADR 0026 and ADR 0049 (who may review), ADR 0042 (verified actors, the attestation side table), ADR 0046 (replay validation; a dated amendment there), ADR 0047 (by-id reads answered as unknown alike), ADR 0053, 0055, 0057 and 0058 (the approval queue, findings, the scope diff and knowledge as projections the routes serve).
 
 ## Context

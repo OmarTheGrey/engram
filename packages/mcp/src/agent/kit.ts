@@ -1,4 +1,4 @@
-// The agent profile's kit (card E8.18, ADR XXXX): what every agent-profile
+// The agent profile's kit (card E8.18, ADR 0060): what every agent-profile
 // tool shares, and what card E8.20's `extraTools` are built with. A tool is
 // data (its definition, annotations, toolset and a minimal valid call) plus
 // one `run` that makes one or a few calls of the generated client and shapes
@@ -42,7 +42,7 @@ export interface ToolContext {
    * DELEGATION_HEADER, which a served workspace attests by.
    */
   authorityClient: EngramClient;
-  /** Runs `fn` so the events it appends are attested as a delegated act (ADR XXXX). */
+  /** Runs `fn` so the events it appends are attested as a delegated act (ADR 0060). */
   asAuthority<T>(fn: () => Promise<T>): Promise<T>;
   /** The valid_from of each item written. */
   now: () => string;
@@ -56,7 +56,7 @@ export interface ToolContext {
   listed(): readonly string[];
 }
 
-/** The header a delegated act carries to a served workspace (ADR XXXX decision 5). */
+/** The header a delegated act carries to a served workspace (ADR 0060 decision 5). */
 export { DELEGATION_HEADER } from "@engram/server";
 
 /** A tool's answer: text for every client, structured content for those that read it. */

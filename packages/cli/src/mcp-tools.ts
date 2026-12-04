@@ -1,5 +1,5 @@
 // The tools the CLI hands to the MCP server's agent profile (card E8.18,
-// ADR XXXX decision 12): the CLI operations without a route (import, erase,
+// ADR 0060 decision 12): the CLI operations without a route (import, erase,
 // keys, log verify, doctor, discover, installs) that card E8.20 builds as
 // `AgentTool`s. packages/mcp cannot import packages/cli, so `engram mcp`
 // passes these as `extraTools`, and its `--toolsets` check accepts their
