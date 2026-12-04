@@ -304,12 +304,12 @@ mcp options:
   --server <url> or the workspace flags above, as for the other commands
 
 mcp install options (card E8.19): engram mcp install <harness>, one of claude-code, codex,
-  cursor, vscode, gemini, windsurf, opencode, claude-desktop, generic
+  cursor, vscode, gemini, devin (windsurf), opencode, claude-desktop, generic
   --project <folder>          the project whose files take the entry (default the current folder)
   --user                      the harness's user-level files instead
   --print                     write nothing; print the entry and what a run would write
   --no-skill, --no-rules      leave out the skill folder, or the always-loaded rules pointer
-  --hook                      claude-code and codex: also engram hook install
+  --hook                      claude-code and codex: also the PreToolUse hook, checked with the rest
   --as <principal>            the server's actor, source model (default person:<OS user name>)
   --member, --level, --server or the workspace flags: carried into the entry, paths absolute
   merges one engram entry into the file the harness reads, keeping every other entry; a

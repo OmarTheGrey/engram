@@ -82,8 +82,9 @@ const JSON_HARNESSES = [
   },
   {
     harness: "vscode",
-    file: ".vscode/mcp.json",
-    at: ["servers", "engram"],
+    // The native Copilot harness's project file, shared with Claude Code (card E8.19's review, 2).
+    file: ".mcp.json",
+    at: ["mcpServers", "engram"],
     skill: ".github/skills/engram",
     rules: "AGENTS.md",
   },
@@ -93,6 +94,13 @@ const JSON_HARNESSES = [
     at: ["mcpServers", "engram"],
     skill: ".gemini/skills/engram",
     rules: "GEMINI.md",
+  },
+  {
+    harness: "devin",
+    file: ".devin/mcp_config.json",
+    at: ["mcpServers", "engram"],
+    skill: ".agents/skills/engram",
+    rules: ".devin/rules/engram.md",
   },
   {
     harness: "opencode",
@@ -251,11 +259,14 @@ describe("the user level", () => {
     },
   );
 
-  it("claude-code --user prints the claude mcp add-json line and installs the skill and rules under the home", async () => {
+  it("claude-code --user prints the JSON for claude mcp add-json, no shell line, and installs the skill and rules under the home", async () => {
     const p = await place();
     const r = await install(["claude-code", "--user"], p);
     expect(r.code, r.err).toBe(0);
     expect(r.out).toContain("claude mcp add-json --scope user engram");
+    // Only the JSON is printed: no line quoted for one shell (M3).
+    expect(r.out).not.toMatch(/claude mcp add-json[^\n]*'\{/);
+    expect(r.out).toContain('"mcpServers"');
     const home = tree(p.home);
     expect(Object.keys(home)).not.toContain(".claude.json");
     expect(home[".claude/skills/engram/SKILL.md"]).toBeDefined();
@@ -516,15 +527,22 @@ describe("the skill folder and the instructions block", () => {
 });
 
 describe("the harnesses with no file the installer edits", () => {
-  it("windsurf prints the entry and installs the skill and the AGENTS.md block", async () => {
+  it("windsurf is devin: Devin Desktop's own MCP config, skills and an always-on rule", async () => {
     const p = await place();
     const r = await install(["windsurf"], p);
     expect(r.code, r.err).toBe(0);
-    expect(r.out).toContain('"mcpServers"');
-    expect(r.out).toContain("Cascade");
     const files = tree(p.dir);
-    expect(files[".windsurf/skills/engram/SKILL.md"]).toBeDefined();
-    expect(files["AGENTS.md"]).toContain(BLOCK_BEGIN);
+    expect(JSON.parse(files[".devin/mcp_config.json"] as string).mcpServers.engram.args).toContain(
+      "person:dana",
+    );
+    expect(files[".agents/skills/engram/SKILL.md"]).toBeDefined();
+    expect(files[".devin/rules/engram.md"]?.startsWith("---\ntrigger: always_on\n---\n")).toBe(
+      true,
+    );
+    expect(Object.keys(files)).not.toContain("AGENTS.md");
+    const again = await install(["devin"], p);
+    expect(again.code).toBe(0);
+    expect(tree(p.dir)).toEqual(files);
   });
 
   it("generic prints the standard mcpServers entry and puts the skill under .engram/skill", async () => {
@@ -651,9 +669,14 @@ describe("--hook", () => {
     expect(r.code, r.err).toBe(0);
     const hooks = json(join(p.dir, file)).hooks.PreToolUse;
     expect(hooks).toHaveLength(1);
-    const text = JSON.stringify(hooks);
-    expect(text).toContain(`hook ${harness}`.split(" ")[0]);
-    expect(text).toContain("person:dana");
+    // The hook's own words: `hook <harness>`, the actor, and the store root, absolute.
+    const handler = hooks[0].hooks[0];
+    const words = (
+      Array.isArray(handler.args) ? handler.args.join(" ") : (handler.command as string)
+    ).replaceAll("'", "");
+    expect(words).toContain(`hook ${harness} --root ${join(p.dir, "memory")}`);
+    expect(words).toContain("--as person:dana");
+    expect(handler.onFailure).toBe("block");
     const now = tree(p.dir);
     expect(
       (await install([harness, "--hook", "--root", "memory", "--no-skill", "--no-rules"], p)).code,

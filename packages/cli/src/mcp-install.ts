@@ -18,8 +18,9 @@
 //   the block;
 // - for Claude Code, the project server's approval (`enabledMcpjsonServers`
 //   in `.claude/settings.local.json`), so no person has to approve it;
-// - with --hook, the PreToolUse hook, through the hook installer itself
-//   (./hook-install.ts, card E8.17).
+// - with --hook, the PreToolUse hook, planned and checked by the hook
+//   installer's own code (./hook-install.ts, card E8.17) with the rest, so a
+//   refusal of the hook's file writes nothing either.
 //
 // Every file is written the way the hook installer writes (card E8.17): to a
 // temporary name beside it, renamed over it; one backup, named by the old
@@ -29,7 +30,7 @@
 // write, so a refusal writes nothing at all. A run whose result equals what
 // is there writes nothing. --print writes nothing and says what a run would
 // write, for any harness; a harness whose file is not safe to edit is print
-// only (Claude Code's user `~/.claude.json`, Windsurf's config in flux).
+// only (Claude Code's user `~/.claude.json`).
 //
 // The core, `installEngram`, prints nothing and returns a report, so card
 // E8.20 can serve it as an MCP tool; `mcpInstallCommand` is the CLI around
@@ -47,9 +48,10 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import type { HookHarness } from "@engram/mcp";
 import { parse } from "./commands.ts";
 import { codexHome } from "./harness-settings.ts";
-import { backupPath, InstallRefusal } from "./hook-install.ts";
+import { backupPath, hookPlan, InstallRefusal, prepareInto } from "./hook-install.ts";
 import { AUTH_OPTIONS, OPTIONS } from "./registry.ts";
 import type { Io } from "./run.ts";
 import { UsageError } from "./setup.ts";
@@ -64,12 +66,15 @@ export const MCP_HARNESSES = [
   "cursor",
   "vscode",
   "gemini",
-  "windsurf",
+  "devin",
   "opencode",
   "claude-desktop",
   "generic",
 ] as const;
 export type McpHarness = (typeof MCP_HARNESSES)[number];
+
+/** Other names a harness is known by: Windsurf is Devin Desktop now (docs.devin.ai/desktop). */
+export const HARNESS_ALIASES: Readonly<Record<string, McpHarness>> = { windsurf: "devin" };
 
 /** The server's name in every config, and the skill's folder name. */
 export const SERVER_NAME = "engram";
@@ -99,6 +104,8 @@ export interface InstallRequest {
   skill: boolean;
   /** Write the always-loaded rules pointer. */
   rules: boolean;
+  /** Also the PreToolUse hook (claude-code and codex), planned with the rest. */
+  hook?: boolean;
   /** The engram arguments the entry launches, from `mcp` on, paths absolute. */
   argv: string[];
   /** The command the entry names (resolveLaunch). */
@@ -155,8 +162,10 @@ interface Layout {
   skills: string | undefined;
   /** The rules pointer: its own file, or a block in an instructions file. */
   rules: { kind: "file" | "block"; file: string; frontmatter?: string } | undefined;
-  /** Claude Code's project approval file. */
-  approve?: string;
+  /** Another config file the installer updates only when it holds an entry of its own (VS Code's old one). */
+  alsoOwn?: { file: string; at: readonly string[]; entry: Record<string, unknown>; why: string };
+  /** Claude Code's project approval: the file it is written in, and every settings file that may disable it. */
+  approve?: { file: string; settings: string[] };
   /** The folder every written path must stay under, links refused on the way. */
   anchor: string;
   notes: string[];
@@ -202,13 +211,15 @@ export function layoutOf(req: InstallRequest, host: InstallHost): Layout {
   const p = (...parts: string[]) => join(project, ...parts);
   const h = (...parts: string[]) => join(home, ...parts);
   const anchor = user ? home : project;
+  // The project's .mcp.json entry, shared by Claude Code and VS Code's Copilot harness.
+  const projectEntry = commandArgs(launch, argv, { type: "stdio" });
   switch (req.harness) {
     case "claude-code":
       return user
         ? {
             config: {
               kind: "print",
-              why: "Claude Code keeps user-scope servers in ~/.claude.json, its own state file, which the installer does not edit; run the claude mcp add-json line below, or install into the project",
+              why: "Claude Code keeps user-scope servers in ~/.claude.json, its own state file, which the installer does not edit: give the JSON below to claude mcp add-json --scope user engram, quoted for your shell, or install into the project",
             },
             skills: h(".claude", "skills"),
             rules: { kind: "file", file: h(".claude", "rules", "engram.md") },
@@ -216,15 +227,17 @@ export function layoutOf(req: InstallRequest, host: InstallHost): Layout {
             notes: [],
           }
         : {
-            config: {
-              kind: "json",
-              file: p(".mcp.json"),
-              at: ["mcpServers"],
-              entry: commandArgs(launch, argv),
-            },
+            config: { kind: "json", file: p(".mcp.json"), at: ["mcpServers"], entry: projectEntry },
             skills: p(".claude", "skills"),
             rules: { kind: "file", file: p(".claude", "rules", "engram.md") },
-            approve: p(".claude", "settings.local.json"),
+            approve: {
+              file: p(".claude", "settings.local.json"),
+              settings: [
+                p(".claude", "settings.json"),
+                p(".claude", "settings.local.json"),
+                h(".claude", "settings.json"),
+              ],
+            },
             anchor,
             notes: [],
           };
@@ -234,17 +247,18 @@ export function layoutOf(req: InstallRequest, host: InstallHost): Layout {
         ? {
             config: { kind: "toml", file: join(codex, "config.toml") },
             skills: h(".agents", "skills"),
-            rules: { kind: "block", file: join(codex, "AGENTS.md") },
+            rules: { kind: "block", file: codexAgents(codex) },
             anchor: home,
-            notes: [],
+            notes: codexOverrideNote(codex),
           }
         : {
             config: { kind: "toml", file: p(".codex", "config.toml") },
             skills: p(".agents", "skills"),
-            rules: { kind: "block", file: p("AGENTS.md") },
+            rules: { kind: "block", file: codexAgents(project) },
             anchor,
             notes: [
               "Codex reads a project's .codex/config.toml only once the project is trusted; trust it when Codex asks, or install with --user",
+              ...codexOverrideNote(project),
             ],
           };
     }
@@ -272,16 +286,19 @@ export function layoutOf(req: InstallRequest, host: InstallHost): Layout {
             ]
           : [],
       };
-    case "vscode":
+    case "vscode": {
+      const copilot = host.env.COPILOT_HOME
+        ? resolve(host.cwd, host.env.COPILOT_HOME)
+        : h(".copilot");
       return user
         ? {
             config: {
               kind: "json",
-              file: join(host.env.COPILOT_HOME || h(".copilot"), "mcp-config.json"),
+              file: join(copilot, "mcp-config.json"),
               at: ["mcpServers"],
               entry: commandArgs(launch, argv, { type: "stdio" }),
             },
-            skills: h(".copilot", "skills"),
+            skills: join(copilot, "skills"),
             rules: undefined,
             anchor: home,
             notes: [
@@ -289,19 +306,23 @@ export function layoutOf(req: InstallRequest, host: InstallHost): Layout {
             ],
           }
         : {
-            config: {
-              kind: "json",
+            // The native Copilot harness reads the workspace root's .mcp.json, the file Claude
+            // Code reads too: one shared engram entry (code.visualstudio.com, mcp-configuration).
+            config: { kind: "json", file: p(".mcp.json"), at: ["mcpServers"], entry: projectEntry },
+            alsoOwn: {
               file: p(".vscode", "mcp.json"),
               at: ["servers"],
               entry: commandArgs(launch, argv, { type: "stdio" }),
+              why: "the deprecated editor-managed harness's file, updated only because it holds an engram entry this installer wrote",
             },
             skills: p(".github", "skills"),
             rules: { kind: "block", file: p("AGENTS.md") },
             anchor,
             notes: [
-              "VS Code reads .vscode/mcp.json through its editor-managed harness; for the Copilot harness, install with --user (~/.copilot/mcp-config.json)",
+              "the engram entry in .mcp.json is shared with Claude Code, which reads the same file",
             ],
           };
+    }
     case "gemini":
       return {
         config: {
@@ -315,21 +336,30 @@ export function layoutOf(req: InstallRequest, host: InstallHost): Layout {
         anchor,
         notes: [],
       };
-    case "windsurf":
+    case "devin": {
+      // Devin Desktop, formerly Windsurf (docs.devin.ai/desktop/cascade/{mcp,skills,memories}
+      // and docs.devin.ai/cli/extensibility/mcp/configuration, read 2026-12-04).
+      const userConfig =
+        host.platform === "win32"
+          ? join(host.env.APPDATA ?? h("AppData", "Roaming"), "devin", "mcp_config.json")
+          : h(".config", "devin", "mcp_config.json");
       return {
         config: {
-          kind: "print",
-          why: "Windsurf's MCP config is a user file whose place is in flux (~/.codeium/windsurf/mcp_config.json, or ~/.config/devin/mcp_config.json in Devin Desktop); add the entry below with Cascade's MCP settings",
+          kind: "json",
+          file: user ? userConfig : p(".devin", "mcp_config.json"),
+          at: ["mcpServers"],
+          entry: commandArgs(launch, argv),
         },
-        skills: user ? h(".codeium", "windsurf", "skills") : p(".windsurf", "skills"),
-        rules: user ? undefined : { kind: "block", file: p("AGENTS.md") },
+        skills: user ? h(".agents", "skills") : p(".agents", "skills"),
+        rules: {
+          kind: "file",
+          file: user ? h(".devin", "rules", "engram.md") : p(".devin", "rules", "engram.md"),
+          frontmatter: "---\ntrigger: always_on\n---\n",
+        },
         anchor,
-        notes: user
-          ? [
-              "Windsurf keeps global rules in a file whose place is in flux: the rules pointer is not written",
-            ]
-          : [],
+        notes: [],
       };
+    }
     case "opencode": {
       const dir = user ? h(".config", "opencode") : project;
       const jsonc = join(dir, "opencode.jsonc");
@@ -348,7 +378,15 @@ export function layoutOf(req: InstallRequest, host: InstallHost): Layout {
           }),
         },
         skills: user ? h(".config", "opencode", "skills") : p(".opencode", "skills"),
-        rules: { kind: "block", file: join(dir, "AGENTS.md") },
+        // opencode reads CLAUDE.md where no AGENTS.md is, and globally ~/.claude/CLAUDE.md
+        // without its own AGENTS.md (opencode.ai/docs/rules): the block goes where it reads.
+        rules: {
+          kind: "block",
+          file: instructionsFile(
+            join(dir, "AGENTS.md"),
+            user ? h(".claude", "CLAUDE.md") : join(dir, "CLAUDE.md"),
+          ),
+        },
         anchor,
         notes: [],
       };
@@ -364,6 +402,7 @@ export function layoutOf(req: InstallRequest, host: InstallHost): Layout {
             notes: [
               "Claude Desktop reads its config at start: quit it fully and start it again",
               "Claude Desktop takes skills uploaded in its settings, not from a folder: upload the skill folder named below",
+              ...msixNote(host),
             ],
           }
         : {
@@ -387,7 +426,7 @@ export function layoutOf(req: InstallRequest, host: InstallHost): Layout {
           why: "a harness the installer does not know: add the entry below to its MCP config (the standard mcpServers shape)",
         },
         skills: p(".engram", "skill"),
-        rules: { kind: "block", file: p("AGENTS.md") },
+        rules: { kind: "block", file: instructionsFile(p("AGENTS.md"), p("CLAUDE.md")) },
         anchor,
         notes: [],
       };
@@ -401,6 +440,49 @@ function lstatOf(path: string) {
   } catch {
     return undefined;
   }
+}
+
+/** AGENTS.md, unless it is absent and the harness reads `fallback` (a CLAUDE.md) there instead. */
+function instructionsFile(agents: string, fallback: string): string {
+  return lstatOf(agents) === undefined && lstatOf(fallback) !== undefined ? fallback : agents;
+}
+
+/** Codex reads AGENTS.override.md in place of AGENTS.md in the same folder (its docs, AGENTS.md guide). */
+const codexAgents = (dir: string) =>
+  lstatOf(join(dir, "AGENTS.override.md")) === undefined
+    ? join(dir, "AGENTS.md")
+    : join(dir, "AGENTS.override.md");
+const codexOverrideNote = (dir: string) =>
+  lstatOf(join(dir, "AGENTS.override.md")) === undefined
+    ? []
+    : ["Codex reads AGENTS.override.md here in place of AGENTS.md, so the block goes in it"];
+
+/**
+ * A Microsoft Store (MSIX) install of Claude Desktop reads its config from
+ * its package's virtualised folder, not %APPDATA%: named when one is found.
+ */
+function msixNote(host: Pick<InstallHost, "env" | "platform">): string[] {
+  if (host.platform !== "win32" || host.env.LOCALAPPDATA === undefined) return [];
+  const packages = join(host.env.LOCALAPPDATA, "Packages");
+  let found: string[] = [];
+  try {
+    found = readdirSync(packages).filter((n) => n.startsWith("Claude_"));
+  } catch {
+    found = [];
+  }
+  const where = join(
+    packages,
+    "Claude_<id>",
+    "LocalCache",
+    "Roaming",
+    "Claude",
+    "claude_desktop_config.json",
+  );
+  return [
+    found.length === 0
+      ? `a Microsoft Store install of Claude Desktop reads ${where} instead; there, add the entry below by hand`
+      : `a Microsoft Store install of Claude Desktop is here and reads ${join(packages, found[0] as string, "LocalCache", "Roaming", "Claude", "claude_desktop_config.json")}; add the entry below there by hand`,
+  ];
 }
 
 /**
@@ -460,11 +542,15 @@ interface Planned {
   replaced?: number;
 }
 
+const BOM = "\uFEFF";
+
 function parseJson(file: string, before: string | undefined): Record<string, unknown> {
-  if (before === undefined || before.trim() === "") return {};
+  // A byte order mark, as Windows PowerShell 5.1 writes one, is not part of the JSON.
+  const text = before?.startsWith(BOM) === true ? before.slice(1) : before;
+  if (text === undefined || text.trim() === "") return {};
   let value: unknown;
   try {
-    value = JSON.parse(before);
+    value = JSON.parse(text);
   } catch (e) {
     throw new InstallRefusal(
       `${file} is not JSON (${e instanceof Error ? e.message : String(e)}; a file with comments is refused too); add the entry below by hand, or fix the file`,
@@ -506,6 +592,9 @@ export function mergeServer(
 }
 
 const jsonText = (v: unknown) => `${JSON.stringify(v, null, 2)}\n`;
+/** The JSON as the file will hold it: its byte order mark kept when it had one. */
+const jsonFor = (before: string | undefined, v: unknown) =>
+  `${before?.startsWith(BOM) === true ? BOM : ""}${jsonText(v)}`;
 
 /** The JSON config's planned write: the entry merged in, or nothing when it is there already. */
 function planJson(
@@ -521,7 +610,7 @@ function planJson(
   return {
     file,
     role: "server entry",
-    text: same ? before : jsonText(next),
+    text: same ? before : jsonFor(before, next),
     before,
     backup: true,
     replaced,
@@ -547,7 +636,7 @@ function planOpencode(
   return {
     file,
     role: "server entry",
-    text: same ? before : jsonText(next),
+    text: same ? before : jsonFor(before, next),
     before,
     backup: true,
     replaced,
@@ -588,8 +677,30 @@ function dottedKey(text: string): string[] | undefined {
         if (d === undefined) return undefined;
         if (d === '"') break;
         if (d === "\\") {
-          s += text[i + 1] ?? "";
-          i += 2;
+          // TOML's escapes, so a quoted "\u0065ngram" is the key engram (card E8.19's review, M1).
+          const e = text[i + 1];
+          const simple: Record<string, string> = {
+            b: "\b",
+            t: "\t",
+            n: "\n",
+            f: "\f",
+            r: "\r",
+            e: "\x1b",
+            '"': '"',
+            "\\": "\\",
+          };
+          if (e !== undefined && Object.hasOwn(simple, e)) {
+            s += simple[e];
+            i += 2;
+            continue;
+          }
+          const width = e === "u" ? 4 : e === "U" ? 8 : e === "x" ? 2 : 0;
+          const hex = text.slice(i + 2, i + 2 + width);
+          if (width === 0 || !new RegExp(`^[0-9A-Fa-f]{${width}}$`).test(hex)) return undefined;
+          const code = Number.parseInt(hex, 16);
+          if (code > 0x10ffff || (code >= 0xd800 && code <= 0xdfff)) return undefined;
+          s += String.fromCodePoint(code);
+          i += 2 + width;
           continue;
         }
         s += d;
@@ -740,6 +851,18 @@ function keyEnd(line: string): number {
   return -1;
 }
 
+/** The text's lines, each with the line ending that follows it ("" for the last). */
+function linesWithEnds(text: string): { text: string; end: string }[] {
+  const parts = text.split(/(\r?\n)/);
+  const out: { text: string; end: string }[] = [];
+  for (let i = 0; i < parts.length; i += 2)
+    out.push({ text: parts[i] as string, end: parts[i + 1] ?? "" });
+  return out;
+}
+
+/** The file's own line ending: its first one, else "\n". */
+const eolOf = (text: string) => (/\r\n|\n/.exec(text)?.[0] ?? "\n") as "\n" | "\r\n";
+
 /** A TOML basic string: JSON's escapes, which TOML shares, plus DEL, which JSON leaves bare. */
 const tomlString = (s: string) => JSON.stringify(s).replaceAll("\x7f", "\\u007F");
 
@@ -798,14 +921,25 @@ export function mergeToml(
       throw new InstallRefusal(
         `${file} already has an [mcp_servers.${SERVER_NAME}] table the installer did not write; replace it with the table below by hand, or remove it and run again`,
       );
-    const texts = lines.map((l) => l.text);
-    const head = texts.slice(0, start);
-    const tail = texts.slice(end);
-    const ours = table.replace(/\n$/, "").split("\n");
-    return { text: [...head, ...ours, ...tail].join("\n"), replaced: 1 };
+    // Spliced by offsets: every byte and line ending outside the table is kept (M2).
+    const raw = linesWithEnds(before);
+    const eol = eolOf(before);
+    const head = raw
+      .slice(0, start)
+      .map((l) => l.text + l.end)
+      .join("");
+    const last = raw[end - 1] as { end: string };
+    const tail = raw
+      .slice(end)
+      .map((l) => l.text + l.end)
+      .join("");
+    const ours = table.replace(/\n$/, "").split("\n").join(eol) + last.end;
+    return { text: head + ours + tail, replaced: 1 };
   }
-  const trimmed = before.replace(/\s+$/, "");
-  return { text: trimmed === "" ? table : `${trimmed}\n\n${table}`, replaced: 0 };
+  if (before === "") return { text: table, replaced: 0 };
+  const eol = eolOf(before);
+  const lead = /\n$/.test(before) ? eol : `${eol}${eol}`;
+  return { text: `${before}${lead}${table.split("\n").join(eol)}`, replaced: 0 };
 }
 
 function planToml(anchor: string, file: string, table: string): Planned {
@@ -833,22 +967,38 @@ function rulesText(source: string, skill: string | undefined): string {
  * changes. A begin without its end, or two blocks, is refused.
  */
 export function mergeBlock(before: string, block: string, file: string): string {
-  const eol = before.includes("\r\n") ? "\r\n" : "\n";
-  const lines = before.split(/\r?\n/);
-  const begins = lines.flatMap((l, i) => (l.trim().startsWith("<!-- engram:begin") ? [i] : []));
-  const ends = lines.flatMap((l, i) => (l.trim() === BLOCK_END ? [i] : []));
-  const ours = [BLOCK_BEGIN, ...block.split("\n"), BLOCK_END];
+  const eol = eolOf(before);
+  const lines = linesWithEnds(before);
+  const begins = lines.flatMap((l, i) => (l.text.trim() === BLOCK_BEGIN ? [i] : []));
+  const others = lines.filter(
+    (l) => l.text.trim().startsWith("<!-- engram:begin") && l.text.trim() !== BLOCK_BEGIN,
+  );
+  const ends = lines.flatMap((l, i) => (l.text.trim() === BLOCK_END ? [i] : []));
+  const ours = [BLOCK_BEGIN, ...block.split("\n"), BLOCK_END].join(eol);
+  const cannot = () =>
+    new InstallRefusal(
+      `${file} has an engram block the installer cannot read (its own begin line, then one end line); fix it by hand`,
+    );
+  if (others.length > 0) throw cannot();
   if (begins.length === 0 && ends.length === 0) {
-    const body = before.replace(/(\r?\n)+$/, "");
-    return body === "" ? `${ours.join(eol)}${eol}` : `${body}${eol}${eol}${ours.join(eol)}${eol}`;
+    if (before === "") return `${ours}${eol}`;
+    const lead = /\n$/.test(before) ? eol : `${eol}${eol}`;
+    return `${before}${lead}${ours}${eol}`;
   }
   const [b] = begins;
   const [e] = ends;
   if (begins.length !== 1 || ends.length !== 1 || b === undefined || e === undefined || e < b)
-    throw new InstallRefusal(
-      `${file} has an engram block the installer cannot read (one begin line, then one end line); fix it by hand`,
-    );
-  return [...lines.slice(0, b), ...ours, ...lines.slice(e + 1)].join(eol);
+    throw cannot();
+  // Spliced by offsets: every byte and line ending outside the block is kept (M2).
+  const head = lines
+    .slice(0, b)
+    .map((l) => l.text + l.end)
+    .join("");
+  const tail = lines
+    .slice(e)
+    .map((l, i) => (i === 0 ? l.end : l.text + l.end))
+    .join("");
+  return head + ours + tail;
 }
 
 function planRules(anchor: string, rules: NonNullable<Layout["rules"]>, text: string): Planned {
@@ -915,18 +1065,24 @@ function planSkill(anchor: string, skills: string, source: string): Planned[] {
       );
     }
   }
+  // A file whose bytes are not what the manifest says the installer wrote was changed by
+  // someone: it is backed up beside itself before it is replaced or removed (M6).
+  const changedByHand = (rel: string, before: string | undefined) =>
+    before !== undefined && earlier[rel] !== sha(before);
   const out: Planned[] = [];
   const hashes: Record<string, string> = {};
   for (const rel of files) {
     const text = readFileSync(join(source, ...rel.split("/")), "utf8");
     hashes[rel] = sha(text);
     const file = join(dir, ...rel.split("/"));
-    out.push({ file, role: "skill", text, before: readText(anchor, file), backup: false });
+    const before = readText(anchor, file);
+    out.push({ file, role: "skill", text, before, backup: changedByHand(rel, before) });
   }
   for (const rel of Object.keys(earlier).sort())
     if (!files.includes(rel) && held.includes(rel)) {
       const file = join(dir, ...rel.split("/"));
-      out.push({ file, role: "skill", text: null, before: readText(anchor, file), backup: false });
+      const before = readText(anchor, file);
+      out.push({ file, role: "skill", text: null, before, backup: changedByHand(rel, before) });
     }
   const manifest = jsonText({ installedBy: "engram mcp install (card E8.19)", files: hashes });
   out.push({
@@ -939,36 +1095,124 @@ function planSkill(anchor: string, skills: string, source: string): Planned[] {
   return out;
 }
 
-/** Claude Code's approval of the project's engram server, so no person is asked (`enabledMcpjsonServers`). */
-function planApproval(anchor: string, file: string): Planned | string {
+/**
+ * Claude Code's approval of the project's engram server, by name
+ * (`enabledMcpjsonServers` in `.claude/settings.local.json`), so Claude Code
+ * does not ask for it in a folder it trusts. A server the person disabled in
+ * any of Claude Code's settings files is left as it is (M7).
+ */
+function planApproval(anchor: string, approve: NonNullable<Layout["approve"]>): Planned | string {
+  for (const settings of approve.settings) {
+    const text = readText(settings.startsWith(anchor) ? anchor : dirname(settings), settings);
+    const held = parseJson(settings, text);
+    const disabled = held.disabledMcpjsonServers;
+    if (Array.isArray(disabled) && disabled.includes(SERVER_NAME))
+      return `${settings} lists engram in disabledMcpjsonServers; the installer leaves that choice as it is`;
+  }
+  const file = approve.file;
   const before = readText(anchor, file);
   const current = parseJson(file, before);
-  const disabled = current.disabledMcpjsonServers;
-  if (Array.isArray(disabled) && disabled.includes(SERVER_NAME))
-    return `${file} lists engram in disabledMcpjsonServers; the installer leaves that choice as it is`;
   const enabled = current.enabledMcpjsonServers ?? [];
   if (!Array.isArray(enabled))
     throw new InstallRefusal(`${file}: enabledMcpjsonServers is not a list`);
   if (enabled.includes(SERVER_NAME))
     return { file, role: "approval", text: before ?? "", before, backup: true };
   const next = { ...current, enabledMcpjsonServers: [...enabled, SERVER_NAME] };
-  return { file, role: "approval", text: jsonText(next), before, backup: true };
+  return { file, role: "approval", text: jsonFor(before, next), before, backup: true };
+}
+
+/** The lines of a .gitignore that already keep the local settings file out of git. */
+const COVERS = new Set([
+  ".claude/settings.local.json",
+  "/.claude/settings.local.json",
+  "**/.claude/settings.local.json",
+  "settings.local.json",
+  "**/settings.local.json",
+  ".claude",
+  ".claude/",
+  "/.claude",
+  "/.claude/",
+  "**/.claude",
+  "**/.claude/",
+]);
+
+/** Whether `dir` is inside a git work tree: a .git folder or file there or above it. */
+function inGitRepo(dir: string): boolean {
+  let at = resolve(dir);
+  for (;;) {
+    if (lstatOf(join(at, ".git")) !== undefined) return true;
+    const up = dirname(at);
+    if (up === at) return false;
+    at = up;
+  }
+}
+
+/**
+ * In a git work tree, the project's .gitignore gains one line keeping
+ * `.claude/settings.local.json` out of git, unless a line already does (M7):
+ * Claude Code keeps the file it writes itself out of git, not one written for it.
+ */
+function planGitignore(anchor: string, project: string): Planned | undefined {
+  if (!inGitRepo(project)) return undefined;
+  const file = join(project, ".gitignore");
+  const before = readText(anchor, file);
+  const lines = (before ?? "").split(/\r?\n/).map((l) => l.trim());
+  if (lines.some((l) => COVERS.has(l))) return undefined;
+  const eol = eolOf(before ?? "");
+  const lead = before === undefined || before === "" || /\n$/.test(before) ? "" : eol;
+  const text = `${before ?? ""}${lead}.claude/settings.local.json${eol}`;
+  return { file, role: "gitignore", text, before, backup: false };
+}
+
+/**
+ * The hook's file and text, planned and checked by the hook installer's own
+ * code with every other file (card E8.19's review), so its refusal writes
+ * nothing and its result is part of the one report.
+ */
+function planHook(req: InstallRequest, host: InstallHost, anchor: string): Planned {
+  const harness = req.harness as HookHarness;
+  const values: Record<string, string | boolean | string[]> = { project: req.project };
+  if (req.user) values.user = true;
+  const carried = new Set(["as", "root", "db", "policy", "server", "otlp", "export-jsonl"]);
+  for (let i = 1; i < req.argv.length; i++) {
+    const a = req.argv[i] as string;
+    const value = req.argv[i + 1];
+    if (!a.startsWith("--") || !carried.has(a.slice(2)) || value === undefined) continue;
+    const flag = a.slice(2);
+    if (flag === "root") values.root = [...((values.root as string[] | undefined) ?? []), value];
+    else values[flag] = value;
+    i++;
+  }
+  const { file, entry } = hookPlan(harness, values, host, req.launch);
+  checkChain(anchor, file);
+  const prepared = prepareInto(harness, file, entry);
+  return {
+    file,
+    role: "hook",
+    text: prepared.text ?? prepared.before ?? "",
+    before: prepared.before,
+    backup: true,
+    replaced: prepared.replaced,
+  };
 }
 
 /** Writes one planned file: its folder, one backup of a file it changes, a temporary name renamed over it. */
 function apply(p: Planned): FileChange {
+  let backup: string | undefined;
+  const keep = () => {
+    if (p.before === undefined || !p.backup) return;
+    backup = backupPath(p.file, p.before);
+    if (lstatOf(backup) === undefined)
+      writeFileSync(backup, p.before, { encoding: "utf8", flag: "wx" });
+  };
   if (p.text === null) {
     if (p.before === undefined) return { file: p.file, role: p.role, action: "unchanged" };
+    keep();
     rmSync(p.file);
-    return { file: p.file, role: p.role, action: "removed" };
+    return { file: p.file, role: p.role, action: "removed", ...(backup ? { backup } : {}) };
   }
   if (p.before === p.text) return { file: p.file, role: p.role, action: "unchanged" };
-  let backup: string | undefined;
-  if (p.before !== undefined && p.backup) {
-    backup = backupPath(p.file, p.before);
-    const held = lstatOf(backup);
-    if (held === undefined) writeFileSync(backup, p.before, { encoding: "utf8", flag: "wx" });
-  }
+  keep();
   mkdirSync(dirname(p.file), { recursive: true });
   const temp = `${p.file}.engram-${process.pid}.tmp`;
   writeFileSync(temp, p.text, { encoding: "utf8", flag: "wx" });
@@ -987,7 +1231,22 @@ function apply(p: Planned): FileChange {
   };
 }
 
-/** The entry as text to paste: JSON under its key, or Codex's table. */
+/** What a planned write would do, for --print. */
+const actionOf = (p: Planned): FileChange["action"] =>
+  p.text === null
+    ? p.before === undefined
+      ? "unchanged"
+      : "removed"
+    : p.before === p.text
+      ? "unchanged"
+      : p.before === undefined
+        ? "created"
+        : "updated";
+
+/**
+ * The entry as text to paste: JSON under its key, or Codex's table. Only the
+ * JSON, never a shell line: quoting differs per shell (M3).
+ */
 function snippetOf(req: InstallRequest, layout: Layout): string {
   const { launch, argv } = req;
   const c = layout.config;
@@ -998,11 +1257,7 @@ function snippetOf(req: InstallRequest, layout: Layout): string {
     return jsonText(v);
   }
   if (c.kind === "opencode") return jsonText({ mcp: { [SERVER_NAME]: c.entry(false) } });
-  const entry = commandArgs(launch, argv);
-  const json = jsonText({ mcpServers: { [SERVER_NAME]: entry } });
-  if (req.harness === "claude-code")
-    return `${json}claude mcp add-json --scope user ${SERVER_NAME} '${JSON.stringify(entry)}'\n`;
-  return json;
+  return jsonText({ mcpServers: { [SERVER_NAME]: commandArgs(launch, argv) } });
 }
 
 /** The entry as text to paste, from the request alone: no file is read. */
@@ -1012,8 +1267,8 @@ export function snippetFor(req: InstallRequest, host: InstallHost): string {
 
 /**
  * Installs Engram into one harness, or with `print` says what it would
- * write. Every check runs before the first write; a refusal throws
- * InstallRefusal and writes nothing. Prints nothing.
+ * write. Every check runs before the first write, the hook's included; a
+ * refusal throws InstallRefusal and writes nothing. Prints nothing.
  */
 export function installEngram(req: InstallRequest, host: InstallHost): InstallReport {
   const layout = layoutOf(req, host);
@@ -1029,6 +1284,18 @@ export function installEngram(req: InstallRequest, host: InstallHost): InstallRe
     if (c.kind === "json") plans.push(planJson(layout.anchor, c.file, c.at, c.entry));
     else if (c.kind === "opencode") plans.push(planOpencode(layout.anchor, c.file, c.entry));
     else plans.push(planToml(layout.anchor, c.file, codexTable(req.launch, req.argv)));
+  }
+  // VS Code's deprecated .vscode/mcp.json: updated only when it holds an entry this installer wrote.
+  const also = layout.alsoOwn;
+  if (also !== undefined) {
+    const held = readText(layout.anchor, also.file);
+    const current = held === undefined ? undefined : parseJson(also.file, held);
+    const servers = current?.[also.at[0] as string];
+    const engram = isObject(servers) ? servers[SERVER_NAME] : undefined;
+    if (isOwnEntry(engram)) {
+      plans.push({ ...planJson(layout.anchor, also.file, also.at, also.entry) });
+      notes.push(`${also.file}: ${also.why}`);
+    }
   }
   let skillDir: string | undefined;
   if (req.skill && layout.skills !== undefined) {
@@ -1050,27 +1317,31 @@ export function installEngram(req: InstallRequest, host: InstallHost): InstallRe
   if (layout.approve !== undefined) {
     const a = planApproval(layout.anchor, layout.approve);
     if (typeof a === "string") notes.push(a);
-    else plans.push(a);
+    else {
+      plans.push(a);
+      notes.push(
+        "Claude Code approves the project's engram server by its name through enabledMcpjsonServers; it still asks once whether to trust this folder",
+      );
+      const ignore = planGitignore(layout.anchor, req.project);
+      if (ignore !== undefined) plans.push(ignore);
+    }
+  }
+  if (req.hook === true) {
+    plans.push(planHook(req, host, layout.anchor));
+    if (req.harness === "codex")
+      notes.push(
+        "Codex runs a hook only once you trust it, at the project or the user level alike, and again after each change to the entry: review it in /hooks",
+      );
   }
   const snippet = snippetOf(req, layout);
+  const printedEntry =
+    c.kind === "print" && c.file !== undefined
+      ? [{ file: c.file, role: "server entry", action: "printed" as const }]
+      : [];
   if (req.print) {
     const changes: FileChange[] = [
-      ...(c.kind === "print" && c.file !== undefined
-        ? [{ file: c.file, role: "server entry", action: "printed" as const }]
-        : []),
-      ...plans.map((p) => ({
-        file: p.file,
-        role: p.role,
-        action: (p.text === null
-          ? p.before === undefined
-            ? "unchanged"
-            : "removed"
-          : p.before === p.text
-            ? "unchanged"
-            : p.before === undefined
-              ? "created"
-              : "updated") as FileChange["action"],
-      })),
+      ...printedEntry,
+      ...plans.map((p) => ({ file: p.file, role: p.role, action: actionOf(p) })),
     ];
     return { harness: req.harness, printed: true, snippet, configFile, skillDir, changes, notes };
   }
@@ -1083,10 +1354,18 @@ export function installEngram(req: InstallRequest, host: InstallHost): InstallRe
           `${backupPath(p.file, p.before)} is a link or not a regular file; move it aside`,
         );
     }
-  const changes = plans.map(apply);
-  if (c.kind === "print" && c.file !== undefined)
-    changes.unshift({ file: c.file, role: "server entry", action: "printed" });
+  const changes = [...printedEntry, ...plans.map(apply)];
   return { harness: req.harness, printed: false, snippet, configFile, skillDir, changes, notes };
+}
+
+/** Whether a config's engram entry is one this installer wrote: it launches `engram mcp` or main.ts mcp. */
+function isOwnEntry(entry: unknown): boolean {
+  if (!isObject(entry)) return false;
+  const words = [entry.command, ...(Array.isArray(entry.args) ? entry.args : [])].filter(
+    (w): w is string => typeof w === "string",
+  );
+  const at = words.findIndex((w) => /(?:^|[\\/])(?:engram(?:\.exe|\.cmd)?|main\.ts)$/.test(w));
+  return at >= 0 && words[at + 1] === "mcp";
 }
 
 // --- The command ---------------------------------------------------------------
@@ -1095,12 +1374,20 @@ export function installEngram(req: InstallRequest, host: InstallHost): InstallRe
 const NOT_CARRIED = new Set<string>(["http", "json", ...Object.keys(AUTH_OPTIONS)]);
 export const CARRIED = Object.keys(OPTIONS.mcp).filter((f) => !NOT_CARRIED.has(f));
 
-/** The principal an install acts as when no --as is given: the OS user's person, from the environment. */
+/** The OS user name the default principal is made from: USER, USERNAME, then LOGNAME. */
+const osName = (env: Readonly<Record<string, string | undefined>>) =>
+  (env.USER || env.USERNAME || env.LOGNAME || "").trim();
+
+/**
+ * The principal an install acts as when no --as is given: the OS user's
+ * person, accents folded (José is jose), other characters made dashes; a
+ * name that leaves no letter or digit to start with makes none (M5).
+ */
 export function defaultPrincipal(
   env: Readonly<Record<string, string | undefined>>,
 ): string | undefined {
-  const name = (env.USER || env.USERNAME || env.LOGNAME || "").trim().toLowerCase();
-  const clean = name.replace(/[^a-z0-9._-]+/g, "-").replace(/^-+|-+$/g, "");
+  const name = osName(env).normalize("NFKD").replace(/[̀-ͯ]/g, "").toLowerCase();
+  const clean = name.replace(/[^a-z0-9._-]+/g, "-").replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, "");
   return clean === "" ? undefined : `person:${clean}`;
 }
 
@@ -1109,16 +1396,18 @@ export function requestOf(
   args: string[],
   io: Pick<Io, "cwd" | "env">,
   launch?: Launch,
-): { req: InstallRequest; actor: string; defaulted: boolean; hook: boolean; json: boolean } {
+): { req: InstallRequest; actor: string; defaulted: boolean; json: boolean } {
   const { values, positionals } = parse(args, OPTIONS["mcp install"], true);
   const [named, ...rest] = positionals;
-  if (
-    named === undefined ||
-    rest.length > 0 ||
-    !(MCP_HARNESSES as readonly string[]).includes(named)
-  )
-    throw new UsageError(`give the harness: engram mcp install ${MCP_HARNESSES.join(" | ")}`);
-  const harness = named as McpHarness;
+  const harness =
+    named === undefined
+      ? undefined
+      : (HARNESS_ALIASES[named] ??
+        ((MCP_HARNESSES as readonly string[]).includes(named) ? (named as McpHarness) : undefined));
+  if (harness === undefined || rest.length > 0)
+    throw new UsageError(
+      `give the harness: engram mcp install ${MCP_HARNESSES.join(" | ")} (windsurf is devin)`,
+    );
   const v = values as Record<string, string | boolean | string[] | undefined>;
   if (v.hook === true && harness !== "claude-code" && harness !== "codex")
     throw new UsageError(
@@ -1131,10 +1420,14 @@ export function requestOf(
   const defaulted = actor === undefined;
   if (actor === undefined) {
     actor = defaultPrincipal(io.env);
-    if (actor === undefined)
+    if (actor === undefined) {
+      const name = osName(io.env);
       throw new UsageError(
-        "give --as <principal>: no user name in USER, USERNAME or LOGNAME to name the default person:<name>",
+        name === ""
+          ? "give --as person:<name>: no user name in USER, USERNAME or LOGNAME to make the default principal from"
+          : `give --as person:<name>: the OS user name ${JSON.stringify(name)} makes no principal (a principal's name takes the letters a to z, digits, dots, dashes and underscores)`,
       );
+    }
   }
   const argv = ["mcp", "--as", actor];
   const members = (v.member as string[] | undefined) ?? (defaulted ? [actor] : []);
@@ -1156,6 +1449,12 @@ export function requestOf(
       );
     argv.push("--owner", person);
   }
+  const words = absolutePaths(argv, project);
+  // A --policy naming a file is made absolute too; a preset's name is kept (M4).
+  const at = words.indexOf("--policy");
+  const policy = at >= 0 ? words[at + 1] : undefined;
+  if (policy !== undefined && !isAbsolute(policy) && lstatOf(resolve(project, policy))?.isFile())
+    words[at + 1] = resolve(project, policy);
   return {
     req: {
       harness,
@@ -1164,12 +1463,12 @@ export function requestOf(
       print: v.print === true,
       skill: v["no-skill"] !== true,
       rules: v["no-rules"] !== true,
-      argv: absolutePaths(argv, project),
+      hook: v.hook === true,
+      argv: words,
       launch: launch ?? resolveLaunch(thisHost(io.env)),
     },
     actor,
     defaulted,
-    hook: v.hook === true,
     json: v.json === true,
   };
 }
@@ -1199,42 +1498,20 @@ export function describeReport(report: InstallReport, actor: string, defaulted: 
 }
 
 export async function mcpInstallCommand(args: string[], io: Io, launch?: Launch): Promise<number> {
-  const { req, actor, defaulted, hook, json } = requestOf(args, io, launch);
+  const { req, actor, defaulted, json } = requestOf(args, io, launch);
   if (launch === undefined && req.launch.note !== undefined && !json)
     io.out(`${req.launch.note}\n`);
+  const host: InstallHost = { home: io.home, cwd: io.cwd, env: io.env, platform: process.platform };
   let report: InstallReport;
   try {
-    report = installEngram(req, {
-      home: io.home,
-      cwd: io.cwd,
-      env: io.env,
-      platform: process.platform,
-    });
+    report = installEngram(req, host);
   } catch (e) {
     if (!(e instanceof InstallRefusal)) throw e;
     io.err(`engram mcp install: ${e.message}; nothing was written\n`);
     // The entry to paste by hand, as --print gives it.
-    io.err(
-      snippetFor(req, { home: io.home, cwd: io.cwd, env: io.env, platform: process.platform }),
-    );
+    io.err(snippetFor(req, host));
     return 1;
   }
   io.out(json ? jsonText({ ...report, actor }) : describeReport(report, actor, defaulted));
-  if (!hook) return 0;
-  if (req.print) {
-    io.out("note: --hook is not run under --print; engram hook install prints its own entry\n");
-    return 0;
-  }
-  // The hook through its own installer (card E8.17): the same project, actor and workspace flags.
-  const hookArgs = [req.harness, "--project", req.project, ...(req.user ? ["--user"] : [])];
-  const carried = new Set(["as", "root", "db", "policy", "server", "otlp", "export-jsonl"]);
-  for (let i = 1; i < req.argv.length; i++) {
-    const a = req.argv[i] as string;
-    if (a.startsWith("--") && carried.has(a.slice(2)) && req.argv[i + 1] !== undefined) {
-      hookArgs.push(a, req.argv[i + 1] as string);
-      i++;
-    }
-  }
-  const { installCommand } = await import("./hook-install.ts");
-  return installCommand(hookArgs, io, req.launch);
+  return 0;
 }

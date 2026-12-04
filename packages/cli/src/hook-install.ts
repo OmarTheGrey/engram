@@ -192,6 +192,44 @@ const lstatOf = (path: string) => {
  * file or the new one, never half of one.
  */
 export function installInto(harness: HookHarness, file: string, entry: Handler): Installed {
+  const prepared = prepareInto(harness, file, entry);
+  const { before, text, replaced } = prepared;
+  if (text === undefined)
+    return { file, changed: false, backup: undefined, replaced: 0, created: false };
+  let backup: string | undefined;
+  if (before !== undefined) {
+    backup = backupPath(file, before);
+    // Named by the old content's hash: a backup already there holds these bytes.
+    if (lstatOf(backup) === undefined)
+      writeFileSync(backup, before, { encoding: "utf8", flag: "wx" });
+  } else mkdirSync(dirname(file), { recursive: true });
+  const temp = `${file}.engram-${process.pid}.tmp`;
+  writeFileSync(temp, text, { encoding: "utf8", flag: "wx" });
+  try {
+    renameSync(temp, file);
+  } catch (e) {
+    rmSync(temp, { force: true });
+    throw e;
+  }
+  return { file, changed: true, backup, replaced, created: before === undefined };
+}
+
+/** What installing the entry into `file` would write, every check made and nothing written. */
+export interface PreparedHook {
+  file: string;
+  /** The file's text as it is, or undefined when there is none. */
+  before: string | undefined;
+  /** The text to write, or undefined when the file already holds exactly this entry. */
+  text: string | undefined;
+  replaced: number;
+}
+
+/**
+ * Every check installInto makes, and the text it would write, with no write
+ * (card E8.19's review: `engram mcp install --hook` checks the hook's file
+ * before it writes any file of its own, so a refusal writes nothing).
+ */
+export function prepareInto(harness: HookHarness, file: string, entry: Handler): PreparedHook {
   let before: string | undefined;
   const folder = lstatOf(dirname(file));
   if (folder?.isSymbolicLink() === true)
@@ -219,25 +257,15 @@ export function installInto(harness: HookHarness, file: string, entry: Handler):
   }
   const { next, replaced } = mergeEntry(harness, current, entry, file);
   if (before !== undefined && sameJson(current, next))
-    return { file, changed: false, backup: undefined, replaced: 0, created: false };
-  let backup: string | undefined;
+    return { file, before, text: undefined, replaced: 0 };
   if (before !== undefined) {
-    backup = backupPath(file, before);
-    const held = lstatOf(backup);
+    const held = lstatOf(backupPath(file, before));
     if (held?.isSymbolicLink() === true || (held !== undefined && !held.isFile()))
-      throw new InstallRefusal(`${backup} is a link or not a regular file; move it aside`);
-    // Named by the old content's hash: a backup already there holds these bytes.
-    if (held === undefined) writeFileSync(backup, before, { encoding: "utf8", flag: "wx" });
-  } else mkdirSync(dirname(file), { recursive: true });
-  const temp = `${file}.engram-${process.pid}.tmp`;
-  writeFileSync(temp, `${JSON.stringify(next, null, 2)}\n`, { encoding: "utf8", flag: "wx" });
-  try {
-    renameSync(temp, file);
-  } catch (e) {
-    rmSync(temp, { force: true });
-    throw e;
+      throw new InstallRefusal(
+        `${backupPath(file, before)} is a link or not a regular file; move it aside`,
+      );
   }
-  return { file, changed: true, backup, replaced, created: before === undefined };
+  return { file, before, text: `${JSON.stringify(next, null, 2)}\n`, replaced };
 }
 
 /** The hook flags an entry carries, in the hook's own spelling. */
@@ -252,13 +280,14 @@ const CARRIED = [
   "export-jsonl",
 ] as const;
 
-export async function installCommand(args: string[], io: Io, launch?: Launch): Promise<number> {
-  const { values, positionals } = parse(args, OPTIONS["hook install"], true);
-  const [named, ...rest] = positionals;
-  if (named === undefined || rest.length > 0 || !(HARNESSES as readonly string[]).includes(named))
-    throw new UsageError(`give the harness: engram hook install ${HARNESSES.join(" | ")}`);
-  const harness = named as HookHarness;
-  const project = resolve(io.cwd, values.project ?? ".");
+/** The file the hook goes in and its handler, from the hook flags (the hook's own spelling). */
+export function hookPlan(
+  harness: HookHarness,
+  values: Readonly<Record<string, string | boolean | readonly string[] | undefined>>,
+  io: Pick<Io, "cwd" | "home" | "env">,
+  launch?: Launch,
+): { file: string; entry: Handler; how: Launch } {
+  const project = resolve(io.cwd, (values.project as string | undefined) ?? ".");
   const argv: string[] = ["hook", harness];
   for (const flag of CARRIED) {
     const v = values[flag];
@@ -269,13 +298,25 @@ export async function installCommand(args: string[], io: Io, launch?: Launch): P
   // The hook guards the file it is installed into, and for Codex the config.toml beside it,
   // wherever Codex starts the session (card E8.17's review: a session in a subfolder).
   const guard = [file, ...(harness === "codex" ? [join(dirname(file), "config.toml")] : [])];
-  const given = new Set((values.protect ?? []).map((f) => resolve(project, f)));
+  const given = new Set(
+    ((values.protect as readonly string[] | undefined) ?? []).map((f) => resolve(project, f)),
+  );
   for (const f of guard) if (!given.has(f)) argv.push("--protect", f);
   const words = absolutePaths(argv, project);
   const how = launch ?? resolveLaunch(thisHost(io.env));
+  return { file, entry: hookEntry(harness, how, words), how };
+}
+
+export async function installCommand(args: string[], io: Io, launch?: Launch): Promise<number> {
+  const { values, positionals } = parse(args, OPTIONS["hook install"], true);
+  const [named, ...rest] = positionals;
+  if (named === undefined || rest.length > 0 || !(HARNESSES as readonly string[]).includes(named))
+    throw new UsageError(`give the harness: engram hook install ${HARNESSES.join(" | ")}`);
+  const harness = named as HookHarness;
+  const { file, entry, how } = hookPlan(harness, values, io, launch);
   let done: Installed;
   try {
-    done = installInto(harness, file, hookEntry(harness, how, words));
+    done = installInto(harness, file, entry);
   } catch (e) {
     if (!(e instanceof InstallRefusal)) throw e;
     io.err(`engram hook install: ${e.message}; nothing was written\n`);
