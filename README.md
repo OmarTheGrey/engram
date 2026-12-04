@@ -4,7 +4,7 @@
 
 Engram is a control plane above the memory stores of agentic AI. Every memory write is checked against a typed policy, every read is filtered by scope and grants, every decision is logged with a reason, and every recall can be explained.
 
-Three products run on the one plane. **Govern** is trusted organisational memory. **Twin** gives each person a memory, split into a private person scope and role scopes that pass to a successor. **Distill** mines procedures from agent sessions and admits them only after replay validation. The plane is built on [pi](https://pi.dev), the reference harness (ADR [0001](docs/decisions/0001-pi-as-base.md)): pi's extension events are where writes and reads are intercepted. Claude Code and Codex reach the same plane through an MCP server and hooks.
+Three products run on the one plane. **Govern** is trusted organisational memory. **Twin** gives each person a memory, split into a private person scope and role scopes that pass to a successor. **Distill** mines procedures from agent sessions and admits them only after replay validation. The plane is built on [pi](https://pi.dev), the reference harness (ADR [0001](docs/decisions/0001-pi-as-base.md)): pi's extension events are where writes and reads are intercepted. Any MCP harness (Claude Code, Codex, Cursor, VS Code, Gemini CLI, Devin Desktop, opencode, Claude Desktop) reaches the same plane through the MCP server, with `engram mcp install` to set it up and the Engram skill to use it.
 
 The store's own code is not changed: it keeps the bytes, and the plane keeps the metadata (scope, provenance, validity, grants, status). The plane never calls a model. Engram is a graduation project at Egypt University of Informatics, with a thesis attached.
 
@@ -16,6 +16,7 @@ The store's own code is not changed: it keeps the bytes, and the plane keeps the
 
 ## Contents
 
+- [Changelog](#changelog)
 - [Features](#features)
 - [Getting started](#getting-started)
 - [The terminal interface](#the-terminal-interface)
@@ -26,6 +27,39 @@ The store's own code is not changed: it keeps the bytes, and the plane keeps the
 - [Contributing](#contributing)
 - [Links](#links)
 - [Licence](#licence)
+
+## Changelog
+
+The latest additions, newest first. Every entry is one merged pull request; the decision records are in [`docs/decisions/`](docs/decisions/README.md) and the step-by-step record in [`docs/log/`](docs/log/).
+
+### 4 December 2026: any agent, any harness, every operation
+
+- **The agent-native MCP server** (#235, ADR [0060](docs/decisions/0060-mcp-agent-profile.md)). `engram mcp` now serves an agent profile: every operation of the HTTP API as one of 33 tools, with `memory_context` as the first call (who the session acts as, its scopes, the policy, the limits). Every tool carries MCP annotations, structured results, and on a refusal one `next:` line saying what to do. The server sends its own operating instructions and serves `engram://context`, `engram://policy` and `engram://item/{id}`. Recalled content reaches the model only inside the memory tag. `--tools c7` keeps the original four tools byte for byte; `--toolsets` trims the listing.
+- **Delegated authority** (#235). Under `--authority delegated`, the default, content the agent writes is recorded as the model's, and governance acts (approve, grant, promote, admit, retain, resolve) are made as the person, so an agent can run the whole platform with no human step. The plane still decides every act. Each delegated act is attested `delegated`, in process and over `--server` (`engram key create --delegate`, `ENGRAM_AUTHORITY_TOKEN`). Every irreversible act takes two calls: a plan naming what it will change, then a confirm token. `--authority model` is the stricter setup.
+- **One command into any harness, and the Engram skill** (#236, ADR [0061](docs/decisions/0061-installing-engram-into-any-harness.md)). `engram mcp install <harness>` for Claude Code, Codex, Cursor, VS Code, Gemini CLI, Devin Desktop (Windsurf), opencode and Claude Desktop, or `generic` to print the entry: it merges the server entry idempotently, installs the skill where the harness reads skills, writes a short always-loaded rules block, and with `--hook` the PreToolUse hook. The skill (`packages/mcp/skill/engram/`) teaches orientation, recall, writing, updating, auditing and every governance act; every example call in it runs as a test, and the server also serves it as `engram://skill` with workflow prompts.
+- **Every CLI operation as a tool** (#237, ADR [0062](docs/decisions/0062-cli-operations-through-mcp.md)): nineteen more tools, which bring the agent profile to 52: import, erase with its signed receipt, a subject's export, audit export and verify, log verify and checkpoint, doctor, discover, API keys, the operator key, hook install and `engram_install`, each over the same code its command runs. Secrets are written to owner-only files and never appear in a tool result; no tool writes over an existing file; file arguments never reach the store, the log or the key folders.
+- **The hook sees more of the shell** (#239, an amendment of ADR [0014](docs/decisions/0014-no-bypass.md)). The PreToolUse hook for Claude Code and Codex, and pi's own block, now follow home-folder variables, globs, whole-tree walks, links and computed or decoded text to a store, the log or a key folder, while everyday commands such as `ls *`, `git add .` and `eval "$(ssh-agent -s)"` still pass. Every check runs under a work budget, and the installer writes a 60 second hook timeout that blocks on failure. It guards against accidental reach and naive bypass; a script run by name stays out of its reach, as ADR 0014 states.
+
+### 3 December 2026: findings, diffs, knowledge, procedures, durability
+
+- **Findings view** with governed resolve actions (#221, ADR [0055](docs/decisions/0055-lint-findings-as-a-projection.md)).
+- **Scope diff** between two points of the log; a move out now shows on the old scope's timeline (#229, ADR [0057](docs/decisions/0057-scope-diff-as-the-timeline-at-two-points.md)).
+- **Knowledge screens**: a source's lineage and conflict resolution (#231, ADR [0058](docs/decisions/0058-knowledge-lineage-and-conflicts.md)).
+- **Procedures screens**: the candidate queue, validation, admit in place (#227).
+- **The durable runner** on Pi Durable, behind `ENGRAM_RUNNER=durable` (#224, ADR [0056](docs/decisions/0056-durable-runner-tasks-and-record-of-truth.md)).
+- **Conditional delete** in the adapter contract: adoption's purge deletes only the bytes it refused (#233, ADR [0059](docs/decisions/0059-conditional-delete.md)).
+- **`engram log verify`** answers OK only on a signed checkpoint kept outside the log (#219).
+- **Every open decision closed** by the orchestrating session under the lead's instruction of 3 December: Gate B declared, H5's pilot values settled, the kill list rewritten (#225).
+- **The Knowledge dogfood kit** beside the twin dogfood (#223); a grant change on an owner-accepted held item is refused (#220); the rebuild property passes under load (#218).
+
+### 1 and 2 December 2026: erasure, keys and the terminal interface
+
+- **Crypto-shredded erasure** in offboarding (#203), the **signed erasure receipt** (#210), and erased content that never lingers in a store (#212).
+- **The operator key file** outside the log, on every surface, with rotation (#214).
+- **Every command reachable in the terminal interface** (#215); the README and the TUI video (#216).
+- **Live cassettes deposited on Zenodo** and fetched back by sha256 (#209); a framework kit refuses a credential that is not model-sourced (#206); an independent reviewer for a screen-held item with a live grant (#207).
+- **The pre-registration restated** for a systems thesis with pilot-size proofs of concept (#202).
+- **A full reproduction on main**: all 40 results reproduce (#217).
 
 ## Features
 
