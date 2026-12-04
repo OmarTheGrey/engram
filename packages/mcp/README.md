@@ -59,6 +59,18 @@ engram hook claude-code --root "$CLAUDE_PROJECT_DIR/memory" --as person:dana    
 
 With `engram serve` running, give `--server <url>` in place of the workspace flags; `ENGRAM_TOKEN` is then a model-sourced key of the principal and `ENGRAM_AUTHORITY_TOKEN` a user-sourced key of the same principal, which governance acts are made with (without it the server falls back to `--authority model` and says so). Working project configurations are in [`fixtures/harness/`](../../fixtures/harness/README.md). The library: `createMcpServer({ client, actor, now, newId, tools: "agent", authority, toolsets, extraTools, extraRegistry })`.
 
+## Install into a harness, and the skill (card E8.19)
+
+`engram mcp install <harness>` (`packages/cli/src/mcp-install.ts`, ADR XXXX) puts this server into claude-code, codex, cursor, vscode, gemini, windsurf, opencode, claude-desktop or a generic harness: the `engram` entry merged into the one config file the harness reads, the skill folder where it reads skills, and the five rules where it always loads instructions. Where each harness reads each file, with the documentation it was read from on 2026-12-04, is in [`docs/tasks/E8.19.md`](../../docs/tasks/E8.19.md).
+
+| path | what it holds |
+|---|---|
+| `skill/engram/SKILL.md` | the Engram skill: orient, recall, remember, correct, forget, audit, govern on the user's behalf, decisions and refusals, safety, troubleshooting |
+| `skill/engram/references/` | the long parts: the tools, the loops call by call (`engram-call` blocks), every outcome and its recovery, the governance acts and the confirm token |
+| `skill/rules.md` | the five rules the installer writes where the harness always loads instructions, with the skill's place filled in |
+
+`test/skill.test.ts` holds the skill's frontmatter to the strictest harness's rules (a lowercase name equal to its folder's, a description of at most 1,024 characters), its size, its references and its dashes.
+
 ## Test
 
 ```sh
