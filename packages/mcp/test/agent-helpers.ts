@@ -5,7 +5,14 @@
 // memories in person:dana (ids 100 to 102) and one in team:x (id 103) are
 // written by dana herself, source user.
 import { createFakeAdapter } from "@engram/adapters";
-import { type Actor, loadPreset, type MemoryItem, migrate, openSqlite } from "@engram/core";
+import {
+  type Actor,
+  loadPreset,
+  type MemoryItem,
+  migrate,
+  openSqlite,
+  type Policy,
+} from "@engram/core";
 import { createEngramClient, type EngramClient } from "@engram/sdk";
 import { attestingDb, createApp, workspaceOf } from "@engram/server";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -53,7 +60,8 @@ export function userItem(n: number, scope: string, content: string): MemoryItem 
   } as MemoryItem;
 }
 
-export async function agentWorkspace() {
+/** The workspace, under `policy` (the medium preset unless given). */
+export async function agentWorkspace(policy: Policy = loadPreset("medium")) {
   const raw = openSqlite(":memory:");
   migrate(raw);
   const db = attestingDb(raw);
@@ -62,7 +70,7 @@ export async function agentWorkspace() {
   const workspace = workspaceOf({
     db,
     adapter: createFakeAdapter(),
-    policy: loadPreset("medium"),
+    policy,
     newId,
   });
   const app = createApp(workspace, { port: 7313, now: () => NOW });
