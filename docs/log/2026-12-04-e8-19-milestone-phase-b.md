@@ -19,6 +19,6 @@ supersedes: none
 
 **Why.** The lead's request of 2026-12-04 asks for a skill any harness can use with no human input; an example that does not run would teach an agent a call that fails.
 
-**Result.** 17 loops and their calls run through the MCP client on scratch workspaces, the token flow included (`pnpm exec vitest run --project @engram/mcp`: 20 files, 265 tests); the e2e install case launches the written command and finds the agent profile under delegation, `memory_context`'s two sources, the skill resource and its prompts.
+**Result.** 14 loops and their 38 calls run through the MCP client on scratch workspaces, the token flow included (`pnpm exec vitest run --project @engram/mcp`: 20 files, 265 tests); the e2e install case launches the written command and finds the agent profile under delegation, `memory_context`'s two sources, the skill resource and its prompts.
 
 **Consequence.** Card E8.20 adds `engram_install` over `installEngram`.
