@@ -415,3 +415,29 @@ describe("card RV3: more spellings of this machine and of Letta Code", () => {
     expect(blockedStoreCommand(command, STORE_COMMANDS)).toBe("letta");
   });
 });
+
+// Card HOOK2's fix pass: on Windows a Git Bash drive path `/c` names C:,
+// but after one of cmd's programs a `/c` or `/s` is a switch.
+describe("cmd's switches are no drive paths (card HOOK2)", () => {
+  const home = mkdtempSync(join(tmpdir(), "engram-nobypass-cmd-"));
+  const project = join(home, "proj");
+  mkdirSync(project);
+  const guard = {
+    cwd: project,
+    roots: [join(home, ".engram-keys")],
+    rootStore: "engram",
+    home,
+    ancestorsBelow: [project, home],
+  };
+  it.runIf(process.platform === "win32").each([
+    "cmd /c dir /s",
+    "cmd /c del /s *.tmp",
+    "dir /s",
+    "xcopy src dst /E /I",
+  ])("passes %s", (command) => {
+    expect(shellBypass(command, guard)).toBeUndefined();
+  });
+  it.runIf(process.platform === "win32")("still reads /c as the drive in a walk with no cmd program", () => {
+    expect(shellBypass("grep -r PRIVATE /c", guard)?.route).toBe("path");
+  });
+});
