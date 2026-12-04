@@ -1,0 +1,298 @@
+{
+  "default": [
+    {
+      "name": "memory_write",
+      "title": "Memory write",
+      "description": "Write one item to memory in a scope such as person:<id>, team:<id> or org.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "scope",
+          "content"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "class": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "semantic"
+              },
+              {
+                "type": "string",
+                "const": "episodic"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "memory_read",
+      "title": "Memory read",
+      "description": "Read the memory items that match a query.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "memory_explain",
+      "title": "Memory explain",
+      "description": "Explain why one of this session's reads returned what it did: score components, rank, admitting rule, grants, validity.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "read_id"
+        ],
+        "properties": {
+          "read_id": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "memory_simulate",
+      "title": "Memory simulate",
+      "description": "Replay this session's memory calls under the current policy and a candidate preset (strict, medium or permissive; default the current policy) and report which decisions, recall and evictions would change. Nothing is written.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "candidate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "strict"
+              },
+              {
+                "type": "string",
+                "const": "medium"
+              },
+              {
+                "type": "string",
+                "const": "permissive"
+              }
+            ]
+          }
+        }
+      }
+    }
+  ],
+  "every": [
+    {
+      "name": "memory_write",
+      "title": "Memory write",
+      "description": "Write one item to memory in a scope such as person:<id>, team:<id> or org.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "scope",
+          "content"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string"
+          },
+          "content": {
+            "type": "string"
+          },
+          "class": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "semantic"
+              },
+              {
+                "type": "string",
+                "const": "episodic"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "memory_read",
+      "title": "Memory read",
+      "description": "Read the memory items that match a query.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "query"
+        ],
+        "properties": {
+          "query": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "memory_explain",
+      "title": "Memory explain",
+      "description": "Explain why one of this session's reads returned what it did: score components, rank, admitting rule, grants, validity.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "read_id"
+        ],
+        "properties": {
+          "read_id": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "memory_simulate",
+      "title": "Memory simulate",
+      "description": "Replay this session's memory calls under the current policy and a candidate preset (strict, medium or permissive; default the current policy) and report which decisions, recall and evictions would change. Nothing is written.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "candidate": {
+            "anyOf": [
+              {
+                "type": "string",
+                "const": "strict"
+              },
+              {
+                "type": "string",
+                "const": "medium"
+              },
+              {
+                "type": "string",
+                "const": "permissive"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "name": "memory_supersede",
+      "title": "Memory supersede",
+      "description": "For an item whose lineage names older versions, the plane's proposals: which older items should end where this one begins (close) and which need a person's review. Without accept nothing is written; each id in accept, which must be a proposed close, is written as a new version through the write gate, which decides it.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "item_id"
+        ],
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "accept": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "memory_why_not",
+      "title": "Memory why not",
+      "description": "Why one item is not in the read a query would make now: the first stage that kept it out (match, status, ttl, validity, or the rank cut) and its rule, or that the read returns it. Answered only for an item you may read by id; for any other id the answer is the refusal an unknown id gets. Nothing is written.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "item_id"
+        ],
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "query": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
+      "name": "memory_approvals",
+      "title": "Memory approvals",
+      "description": "The approval queue as you may see it: each request to admit a held memory into a scope, with its item id and version, its target, the approvers its route names, when it expires, its state, and whether you may decide it. Nothing is written.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
+      }
+    },
+    {
+      "name": "memory_approve",
+      "title": "Memory approve",
+      "description": "Approve one request of the approval queue: the promotion of the item into the request's target as a reviewer, pinned to the version reviewed when given. The plane decides; only a reviewer the policy admits is allowed, and every attempt is recorded.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "item_id",
+          "to"
+        ],
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "to": {
+            "type": "string"
+          },
+          "reviewed_version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    },
+    {
+      "name": "memory_reject",
+      "title": "Memory reject",
+      "description": "Refuse one request of the approval queue with a reason: a held memory refused in its own scope is retired, a widening is denied. The plane decides; only a reviewer the policy admits is allowed, and every attempt is recorded.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "item_id",
+          "reason"
+        ],
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "minLength": 1
+          },
+          "to": {
+            "type": "string"
+          },
+          "reviewed_version": {
+            "type": "integer",
+            "minimum": 1
+          }
+        }
+      }
+    }
+  ]
+}
