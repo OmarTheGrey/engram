@@ -14,7 +14,7 @@ import { Type } from "typebox";
 import { describe, expect, it } from "vitest";
 import { nextLine, type Outcome } from "../src/agent/kit.ts";
 import { agentToolList, agentTools } from "../src/agent/profile.ts";
-import { ROUTE_TOOLS, ROUTES_LEFT_OUT, TOOLSETS } from "../src/agent/tools.ts";
+import { ROUTE_TOOLS, ROUTES_LEFT_OUT, ROUTES_TO_CLI_TOOLS, TOOLSETS } from "../src/agent/tools.ts";
 import { INSTRUCTIONS_BUDGET, instructionsFor } from "../src/instructions.ts";
 import { toolList } from "../src/server.ts";
 import { agentClient, agentWorkspace, DANA_X, SAM, TEAM_ITEM } from "./agent-helpers.ts";
@@ -144,7 +144,8 @@ describe("the agent profile's listing", () => {
   it("answers every route of the HTTP API with a tool, but the plumbing it states", () => {
     const names = agentToolList().map((t) => t.name);
     for (const r of ROUTES) {
-      if (r.id in ROUTES_LEFT_OUT) continue;
+      // Card E8.20: these are the CLI's extra tools, held to them in packages/cli.
+      if (r.id in ROUTES_LEFT_OUT || r.id in ROUTES_TO_CLI_TOOLS) continue;
       expect(ROUTE_TOOLS[r.id], r.id).toBeDefined();
       expect(names, r.id).toContain(ROUTE_TOOLS[r.id]);
     }

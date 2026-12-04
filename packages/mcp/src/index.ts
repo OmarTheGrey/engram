@@ -22,7 +22,13 @@ export {
   agentTools,
   toolsetsOf,
 } from "./agent/profile.ts";
-export { AGENT_TOOLS, ROUTE_TOOLS, ROUTES_LEFT_OUT, TOOLSETS } from "./agent/tools.ts";
+export {
+  AGENT_TOOLS,
+  ROUTE_TOOLS,
+  ROUTES_LEFT_OUT,
+  ROUTES_TO_CLI_TOOLS,
+  TOOLSETS,
+} from "./agent/tools.ts";
 export {
   claudeCodeHook,
   codexHook,

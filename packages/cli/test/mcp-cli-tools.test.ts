@@ -12,8 +12,15 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Actor, allEvents, openSqlite } from "@engram/core";
-import { AGENT_TOOLS, INSTRUCTIONS_BUDGET, type McpOptions } from "@engram/mcp";
-import { attestations } from "@engram/server";
+import {
+  AGENT_TOOLS,
+  INSTRUCTIONS_BUDGET,
+  type McpOptions,
+  ROUTE_TOOLS,
+  ROUTES_LEFT_OUT,
+  ROUTES_TO_CLI_TOOLS,
+} from "@engram/mcp";
+import { attestations, ROUTES } from "@engram/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { type AgentWorkspace, agentClient } from "../../mcp/test/agent-helpers.ts";
 import { connect } from "../src/connect.ts";
@@ -133,6 +140,18 @@ describe("the listing", () => {
     }
     // The CLI tools' descriptions together, beside the built-in 6,500 (ADR 0060 decision 2).
     expect(total).toBeLessThanOrEqual(4_500);
+  });
+
+  it("every route the agent profile leaves to the CLI has its CLI tool, and every route has a tool", async () => {
+    const { mcp } = await served();
+    const names = (await listing(mcp)).map((t) => t.name);
+    for (const [route, tool] of Object.entries(ROUTES_TO_CLI_TOOLS)) {
+      expect(CLI_NAMES, route).toContain(tool);
+      expect(names, route).toContain(tool);
+    }
+    for (const r of ROUTES)
+      if (!(r.id in ROUTES_LEFT_OUT))
+        expect(names, r.id).toContain(ROUTE_TOOLS[r.id] ?? ROUTES_TO_CLI_TOOLS[r.id]);
   });
 
   it("the instructions stay within their budget with the CLI tools listed", async () => {
