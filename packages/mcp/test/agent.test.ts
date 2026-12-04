@@ -203,7 +203,7 @@ describe("the agent profile's tools, each through an MCP client", () => {
       plane: "ok",
       tools: AGENT,
     });
-    expect((r.structured?.scopes as { scope: string }[]).map((s) => s.scope)).toEqual(
+    expect((r.structured.scopes as { scope: string }[]).map((s) => s.scope)).toEqual(
       expect.arrayContaining(["person:dana", "team:x", "org"]),
     );
     expect(JSON.parse(r.text)).toEqual(r.structured);
@@ -287,7 +287,7 @@ describe("the agent profile's tools, each through an MCP client", () => {
       content: "Dana reviews pull requests after lunch.",
       supersedes: id(100),
     });
-    const newId = String(r.structured?.item_id);
+    const newId = String(r.structured.item_id);
     expect(nextOf(r.text)[0]).toContain(`memory_supersede {"item_id":"${newId}"}`);
     const plan = await call("memory_supersede", { item_id: newId });
     expect(plan.isError).toBe(false);
@@ -306,13 +306,13 @@ describe("the agent profile's tools, each through an MCP client", () => {
     expect(why.isError).toBe(false);
     expect(why.structured).toMatchObject({ answered: true, item_id: id(100) });
     const events = await call("memory_events", { limit: 2 });
-    expect((events.structured?.events as unknown[]).length).toBe(2);
-    expect(events.structured?.next_after).toEqual(expect.any(Number));
-    const rest = await call("memory_events", { after: events.structured?.next_after as number });
-    expect((rest.structured?.events as unknown[]).length).toBe(2);
-    expect(rest.structured?.next_after).toBeNull();
+    expect((events.structured.events as unknown[]).length).toBe(2);
+    expect(events.structured.next_after).toEqual(expect.any(Number));
+    const rest = await call("memory_events", { after: events.structured.next_after as number });
+    expect((rest.structured.events as unknown[]).length).toBe(2);
+    expect(rest.structured.next_after).toBeNull();
     const one = await call("memory_events", { item_id: id(101) });
-    expect((one.structured?.events as { item_id: string }[]).map((e) => e.item_id)).toEqual([
+    expect((one.structured.events as { item_id: string }[]).map((e) => e.item_id)).toEqual([
       id(101),
     ]);
     for (const r of [events, rest, one]) for (const f of FIXTURE) expect(r.text).not.toContain(f);
@@ -338,7 +338,7 @@ describe("the agent profile's tools, each through an MCP client", () => {
     const r = await call("memory_simulate", { candidate: "strict" });
     expect(r.isError).toBe(false);
     expect(
-      (r.structured?.baseline as { outcomes: { op: string }[] }).outcomes.map((o) => o.op),
+      (r.structured.baseline as { outcomes: { op: string }[] }).outcomes.map((o) => o.op),
     ).toEqual(["write", "read", "promote"]);
   });
 
@@ -349,10 +349,10 @@ describe("the agent profile's tools, each through an MCP client", () => {
     const lint = await call("memory_lint", { scope: "person:dana" });
     expect(lint.isError).toBe(false);
     const findings = await call("memory_findings", { scope: "person:dana" });
-    const list = findings.structured?.findings as { id: string; lint_id: string }[];
+    const list = findings.structured.findings as { id: string; lint_id: string }[];
     const missing = list.find((f) => f.lint_id === "missing-provenance");
     expect(missing).toBeDefined();
-    expect((await call("memory_findings", { scope: "team:x" })).structured?.findings).toEqual([]);
+    expect((await call("memory_findings", { scope: "team:x" })).structured.findings).toEqual([]);
     const resolved = await call("memory_resolve_finding", {
       finding_id: missing?.id,
       action: "add-provenance",
@@ -372,7 +372,7 @@ describe("the agent profile's tools, each through an MCP client", () => {
     await call("memory_write", { scope: "person:dana", content: "A twice-told note." });
     await call("memory_lint", { scope: "person:dana" });
     const dup = (
-      (await call("memory_findings")).structured?.findings as {
+      (await call("memory_findings")).structured.findings as {
         id: string;
         lint_id: string;
         item_id: string;
@@ -383,7 +383,7 @@ describe("the agent profile's tools, each through an MCP client", () => {
     const retired = await call("memory_resolve_finding", {
       finding_id: dup?.id,
       action: "retire",
-      confirm: plan.structured?.confirm,
+      confirm: plan.structured.confirm,
     });
     expect(retired.isError).toBe(false);
     expect(ws.workspace.plane.events().at(-1)).toMatchObject({
@@ -401,14 +401,14 @@ describe("the agent profile's tools, each through an MCP client", () => {
   it("memory_sources, memory_lineage, memory_conflicts and memory_resolve_conflict", async () => {
     const { call } = await agentClient(await agentWorkspace());
     const sources = await call("memory_sources");
-    expect(sources.structured?.sources).toEqual([
+    expect(sources.structured.sources).toEqual([
       expect.objectContaining({ ref: "fixture", items: 4 }),
     ]);
     const lineage = await call("memory_lineage", { ref: "fixture" });
-    expect((lineage.structured?.items as unknown[]).length).toBe(4);
+    expect((lineage.structured.items as unknown[]).length).toBe(4);
     for (const f of FIXTURE) expect(lineage.text).not.toContain(f);
     const conflicts = await call("memory_conflicts");
-    expect(conflicts.structured?.conflicts).toEqual([]);
+    expect(conflicts.structured.conflicts).toEqual([]);
     const resolve = await call("memory_resolve_conflict", { finding_id: id(997) });
     expect(nextOf(resolve.text)).toEqual([NEXT.unknown]);
   });
@@ -505,7 +505,7 @@ describe("delegated authority: governance acts as the launch principal with sour
     expect(held.isError).toBe(true);
     expect(nextOf(held.text)).toEqual([NEXT.hold]);
     const queue = await dana.call("memory_approvals");
-    expect(queue.structured?.requests).toEqual([
+    expect(queue.structured.requests).toEqual([
       expect.objectContaining({ item_id: TEAM_ITEM, target: "org", state: "pending" }),
     ]);
     // Core's reviewer rule binds a delegated act too: the owner is not a reviewer.
@@ -551,11 +551,11 @@ describe("delegated authority: governance acts as the launch principal with sour
     // decides the act: medium sets no approval block, so a refusal is its
     // deny (engram/approval/off), one event.
     const again = await sam.call("memory_reject", args);
-    const done = await sam.call("memory_reject", { ...args, confirm: again.structured?.confirm });
+    const done = await sam.call("memory_reject", { ...args, confirm: again.structured.confirm });
     expect(done.text).toMatch(/\(engram\/approval\/off\)/);
     expect(nextOf(done.text)).toEqual([NEXT.deny]);
     expect(ws.workspace.plane.events()).toHaveLength(before + 1);
-    const reused = await sam.call("memory_reject", { ...args, confirm: again.structured?.confirm });
+    const reused = await sam.call("memory_reject", { ...args, confirm: again.structured.confirm });
     expect(nextOf(reused.text)).toEqual([NEXT.confirm]);
   });
 
@@ -567,13 +567,13 @@ describe("delegated authority: governance acts as the launch principal with sour
     ms = 5 * 60_000 + 1;
     const late = await call("memory_retain", {
       scope: "person:dana",
-      confirm: plan.structured?.confirm,
+      confirm: plan.structured.confirm,
     });
     expect(late.text).toContain("expired");
     const fresh = await call("memory_retain", { scope: "person:dana" });
     const done = await call("memory_retain", {
       scope: "person:dana",
-      confirm: fresh.structured?.confirm,
+      confirm: fresh.structured.confirm,
     });
     expect(done.isError).toBe(false);
     expect(done.structured).toMatchObject({ decision: "allow" });

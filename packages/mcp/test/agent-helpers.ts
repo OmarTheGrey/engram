@@ -83,7 +83,8 @@ export type AgentWorkspace = Awaited<ReturnType<typeof agentWorkspace>>;
 export interface Called {
   text: string;
   isError: boolean;
-  structured: Record<string, unknown> | undefined;
+  /** The structured content, or an empty object when the result carries none. */
+  structured: Record<string, unknown>;
 }
 
 /** An MCP client on the agent profile as `actor`, with `options` added. */
@@ -114,7 +115,7 @@ export async function agentClient(
     return {
       text: r.content.map((c) => c.text ?? "").join("\n"),
       isError: r.isError === true,
-      structured: r.structuredContent,
+      structured: r.structuredContent ?? {},
     };
   };
   return { mcp, call };
