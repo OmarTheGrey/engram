@@ -18,7 +18,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { loadPreset } from "@engram/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { connect } from "../src/connect.ts";
@@ -389,6 +389,35 @@ describe("the log, the audit report and the erasure receipt", () => {
       key: key.structured.public_key_file as string,
     });
     expect(v.structured.verdict, JSON.stringify(v.structured.checks)).toBe("OK");
+  });
+
+  it("the whole log's report, an operator's, verifies OK as whole_log; under --authority model it is refused", async () => {
+    const { call } = await launched({ team: true });
+    const key = await call("engram_signing_key_create");
+    const window = { from: "2026-01-01T00:00:00.000Z", to: "2027-01-01T00:00:00.000Z" };
+    const r = await call("engram_audit_export", {
+      ...window,
+      key: key.structured.private_key_file as string,
+      viewer: "whole_log",
+    });
+    expect(r.ok, r.text).toBe(true);
+    // Dana sees her two items' events; the whole log has the team note's too.
+    expect(r.structured.counted).toBe(3);
+    const v = await call("engram_audit_verify", {
+      report: r.structured.path as string,
+      key: key.structured.public_key_file as string,
+      viewer: "whole_log",
+    });
+    expect(v.structured.verdict, JSON.stringify(v.structured.checks)).toBe("OK");
+    const priv = key.structured.private_key_file as string;
+    const model = await launched({ authority: "model", allowPaths: [dirname(priv)] });
+    const refused = await model.call("engram_audit_export", {
+      ...window,
+      key: priv,
+      viewer: "whole_log",
+    });
+    expect(refused.ok).toBe(false);
+    expect(refused.text).toMatch(/--authority model/);
   });
 
   it("erases after its plan, with a signed receipt that verify-receipt finds valid", async () => {

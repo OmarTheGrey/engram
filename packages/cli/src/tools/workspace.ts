@@ -9,7 +9,7 @@
 // one (never over a file), and its answer gives the path, its sha256 and the
 // counts, never its content.
 import { createHash } from "node:crypto";
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import {
   type AuditStatement,
@@ -26,11 +26,16 @@ import { type BundleHeader, bundleText } from "../import/bundle.ts";
 import { encryptBundle, readPassphrase } from "../import/crypt.ts";
 import { checkpointSigner } from "../signing.ts";
 import {
+  answerOf,
+  authorityOf,
   type CliTool,
   checkedPath,
+  logArg,
   pathArg,
   pathsArg,
+  runCli,
   type ToolAnnotations,
+  type ToolAnswer,
   type ToolContext,
   type ToolPlan,
   ToolRefusal,
@@ -350,7 +355,7 @@ export const AUDIT_EXPORT: CliTool = {
   name: "engram_audit_export",
   command: "audit export",
   description:
-    "A signed, content-free audit report of a window of the log, counting only the events you may see: counts by decision, operation and rule, the chain head and checkpoint, the policy's sha256. Signed with the operator's Ed25519 key and written to a new file; engram_audit_verify checks it. Refused when the log does not verify.",
+    "A signed, content-free audit report of a window of the log: counts by decision, operation and rule, the chain head and checkpoint, the policy's sha256. viewer self (default) counts only the events you may see, through the server; whole_log counts every event, an operator's report read from the log file on this machine. Signed with the operator's Ed25519 key and written to a new file; engram_audit_verify checks it. Refused when the log does not verify.",
   inputSchema: schema(
     {
       from: str("the window's start, ISO 8601 UTC: events at or after it count"),
@@ -359,16 +364,29 @@ export const AUDIT_EXPORT: CliTool = {
       out: str(
         "the report file, which must not exist (default audit/audit-<time>.json in the workspace's .engram folder)",
       ),
+      viewer: {
+        type: "string",
+        description: "self (default): the events you may see; whole_log: every event",
+        enum: ["self", "whole_log"],
+      },
+      declare: str(
+        "whole_log only: a JSON array of actors (id, level, memberships) the oracle judges readers as",
+      ),
+      db: str("whole_log only: the event log file (default the log this server opened)"),
     },
     ["from", "to", "key"],
   ),
   annotations: notes("Export an audit report", {}),
   authority: false,
   async run(args, ctx) {
-    const signer = signerAt(checkedPath(ctx, "key", args.key as string));
+    const key = checkedPath(ctx, "key", args.key as string);
+    const signer = signerAt(key);
     const out =
       pathArg(ctx, args, "out") ??
       join(workspaceFolder(ctx), "audit", `audit-${stamp(ctx.io.now())}.json`);
+    if (args.viewer !== "whole_log" && (args.declare !== undefined || args.db !== undefined))
+      throw new ToolRefusal("declare and db apply to viewer whole_log only");
+    if (args.viewer === "whole_log") return wholeLog(this.name, args, ctx, key, out);
     const { statement } = result(
       await ctx.client.POST("/api/v1/audit/export", {
         body: {
@@ -395,6 +413,61 @@ export const AUDIT_EXPORT: CliTool = {
     };
   },
 };
+
+/**
+ * The whole log's report, an operator's: `engram audit export` without a
+ * viewer, run as typed, reading the log file on this machine.
+ */
+async function wholeLog(
+  name: string,
+  args: Record<string, unknown>,
+  ctx: ToolContext,
+  key: string,
+  out: string,
+): Promise<ToolAnswer> {
+  authorityOf(ctx, "an audit report of the whole log");
+  if (existsSync(out)) throw new ToolRefusal(`${out} exists: a tool never writes over a file`);
+  mkdirSync(dirname(out), { recursive: true });
+  const db = logArg(ctx, args);
+  const declare = pathArg(ctx, args, "declare");
+  const r = await runCli(
+    [
+      "audit",
+      "export",
+      "--from",
+      args.from as string,
+      "--to",
+      args.to as string,
+      "--key",
+      key,
+      "--out",
+      out,
+      ...(db === undefined ? [] : ["--db", db]),
+      ...(ctx.launch.policy === undefined ? [] : ["--policy", ctx.launch.policy]),
+      ...(declare === undefined ? [] : ["--declare", declare]),
+    ],
+    ctx,
+  );
+  if (r.code !== 0) return answerOf(name, r);
+  const text = readFileSync(out, "utf8");
+  const envelope = JSON.parse(text) as { payload: string };
+  const statement = JSON.parse(
+    Buffer.from(envelope.payload, "base64").toString("utf8"),
+  ) as AuditStatement;
+  const p = statement.predicate;
+  return {
+    ok: true,
+    text: `${name}: the whole log, ${p.events.counted} events counted, signed and written to ${out}`,
+    structured: {
+      path: out,
+      sha256: sha256(text),
+      counted: p.events.counted,
+      by_decision: p.by_decision,
+      head: p.log.head,
+      oracle: p.oracle,
+    },
+  };
+}
 
 /** The workspace tools, in the order an agent's listing shows them. */
 export const WORKSPACE_TOOLS: readonly CliTool[] = [IMPORT, EXPORT_SUBJECT, ERASE, AUDIT_EXPORT];
