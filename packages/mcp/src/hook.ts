@@ -24,7 +24,10 @@
 // (`codex-rs/hooks/src/events/pre_tool_use.rs` at openai/codex ebd0765aafa2;
 // the input and output schemas are copied under fixtures/harness/codex/schema).
 // Codex names its shell tool `Bash` whatever shell runs it, so the command is
-// checked as POSIX and as PowerShell, a hit under either a block; `apply_patch`
+// checked as POSIX and, on Windows, where Codex's shell is PowerShell, as
+// PowerShell too, a hit under either a block (card HOOK2: on Linux and macOS
+// PowerShell's reading, whose `*` matches a leading dot, refused `ls *` in a
+// project holding `.codex/`); `apply_patch`
 // carries the patch text in `tool_input.command`, whose file headers are the
 // paths checked; any other tool (an MCP tool's arguments) goes through the
 // path check. Context injection is not offered (condition C7 is unchanged).
@@ -52,7 +55,17 @@ export interface HookScope {
    * of it takes the file along (review finding R3-13).
    */
   below?: readonly string[];
+  /**
+   * The readings Codex's one shell tool is checked under (card HOOK2): POSIX
+   * always, and PowerShell where Codex's shell is PowerShell, that is on
+   * Windows, by default. A hit under any reading is a block.
+   */
+  readings?: readonly ("posix" | "powershell")[];
 }
+
+/** The readings of Codex's shell tool on this platform. */
+export const codexReadings = (platform: string = process.platform): ("posix" | "powershell")[] =>
+  platform === "win32" ? ["posix", "powershell"] : ["posix"];
 
 export interface HookOptions extends HookScope {
   client: EngramClient;
@@ -183,7 +196,7 @@ export function codexHookBypass(input: PreToolUseInput, scope: HookScope): Bypas
       continue;
     }
     if (SHELLS.has(lower) && command !== undefined) {
-      for (const shell of ["posix", "powershell"] as const) {
+      for (const shell of scope.readings ?? codexReadings()) {
         const found = shellBypass(command, { ...check, shell });
         if (found !== undefined) return found;
       }

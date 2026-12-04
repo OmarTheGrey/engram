@@ -13,6 +13,7 @@ import { Readable } from "node:stream";
 import { describe, expect, it } from "vitest";
 import { CODEX_FIXTURE } from "../../mcp/test/codex-schema.ts";
 import { backupPath, hookEntry, isOwnHandler, mergeEntry } from "../src/hook-install.ts";
+import { HOOK_TIMEOUT_SECONDS } from "../src/tui/snippets.ts";
 import { cli, tempDir } from "./helpers.ts";
 
 /** Every file under `dir` with its bytes, by relative path: what a run may change. */
@@ -286,6 +287,7 @@ describe("the Codex command line", () => {
       type: "command",
       command: "engram hook codex --root /srv/memory",
       onFailure: "block",
+      timeout: HOOK_TIMEOUT_SECONDS,
     });
     const spaced = hookEntry(
       "codex",

@@ -159,6 +159,16 @@ export function absolutePaths(argv: readonly string[], base: string): string[] {
   return out;
 }
 
+/**
+ * The timeout the installer writes for the hook, in seconds, under the key
+ * both harnesses document, `timeout` (card HOOK2, review finding HOOK2-8):
+ * Claude Code's default is 600 (code.claude.com/docs/en/hooks, read
+ * 2026-12-04), Codex's 600 too (`normalize_command_hook` in
+ * codex-rs/hooks/src/engine/discovery.rs at openai/codex ebd0765aafa2).
+ * Under `onFailure` "block" a timed-out hook blocks the call on both.
+ */
+export const HOOK_TIMEOUT_SECONDS = 60;
+
 /** The hook's command and args, in the fixture's shape. */
 export const hookCommand = (launch: Launch, argv: readonly string[]) => ({
   type: "command" as const,
@@ -167,6 +177,9 @@ export const hookCommand = (launch: Launch, argv: readonly string[]) => ({
   // A hook that cannot start or exits other than 0 or 2 blocks the call instead of letting it
   // through; documented for Claude Code v2.1.295 and later (code.claude.com/docs/en/hooks).
   onFailure: "block" as const,
+  // Seconds before Claude Code cancels the hook (its default is 600); a timeout is a failure, so
+  // with onFailure "block" it blocks the call, and before v2.1.295 it let the call through (card HOOK2).
+  timeout: HOOK_TIMEOUT_SECONDS,
 });
 
 /** `.claude/settings.json` holding the PreToolUse entry, exactly as the fixture holds it. */
@@ -203,6 +216,8 @@ export function codexHookCommand(launch: Launch, argv: readonly string[]) {
     command,
     ...(windows === command ? {} : { commandWindows: windows }),
     onFailure: "block" as const,
+    // Codex's `timeout`, in seconds (default 600); a timeout under "block" blocks the call (card HOOK2).
+    timeout: HOOK_TIMEOUT_SECONDS,
   };
 }
 

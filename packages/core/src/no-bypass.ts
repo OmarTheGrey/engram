@@ -9,10 +9,16 @@
 import { homedir } from "node:os";
 import { dirname, resolve } from "node:path";
 import {
+  ANY_SEGMENT,
   assemblesText,
   decodedCommands,
   expandCommand,
+  joinLiterals,
+  knownVariables,
   listOnly,
+  makesLink,
+  opaqueSubstitutions,
+  templated,
   UNKNOWN,
   unjudgeable,
 } from "./no-bypass/computed.ts";
@@ -26,6 +32,7 @@ import {
   toolPaths,
   uncDrivePath,
   walkedRootOf,
+  withCanonicalCache,
   within,
 } from "./no-bypass/paths.ts";
 
@@ -50,7 +57,12 @@ const asUncPath = (word: string) =>
     .replace(/\\+\$/, () => "$")
     .replace(/[\\/]+/g, "\\")}`;
 
-import { blockedStoreCommand, commandWords, STORE_COMMANDS } from "./no-bypass/shell.ts";
+import {
+  blockedStoreCommand,
+  commandWords,
+  decodeShellQuoting,
+  STORE_COMMANDS,
+} from "./no-bypass/shell.ts";
 import type { Bypass } from "./plane.ts";
 
 export {
@@ -355,23 +367,31 @@ const SH_SHELLS = new Set(["sh", "bash", "zsh", "dash", "ksh", "ash", "fish"]);
 /** How deep `bash -c "bash -c ..."` is followed. */
 const MAX_NESTING = 8;
 
-/** A glob segment (`*`, `?`, `[...]`) as a whole-segment pattern; undefined for a literal one. */
-function segmentGlob(segment: string): RegExp | undefined {
-  if (!/[*?[]/.test(segment)) return undefined;
+/**
+ * A glob segment (`*`, `?`, `[...]`, or an xargs template's ANY_SEGMENT) as
+ * a whole-segment pattern; undefined for a literal one. Unless `dot`, a
+ * pattern that does not itself begin with a dot matches no name that does,
+ * as bash reads `*` without `dotglob` (card HOOK2, review finding HOOK2-6).
+ */
+function segmentGlob(segment: string, dot: boolean): RegExp | undefined {
+  if (!/[*?[]/.test(segment) && !segment.includes(ANY_SEGMENT)) return undefined;
   const source = segment
-    .split(/(\*|\?|\[[^\]]*\])/)
+    .split(new RegExp(`(\\*|\\?|\\[[^\\]]*\\]|${ANY_SEGMENT})`))
     .map((part) =>
       part === "*"
         ? "[^/\\\\]*"
-        : part === "?"
-          ? "[^/\\\\]"
-          : part.startsWith("[") && part.endsWith("]") && part.length > 2
-            ? `[${part.slice(1, -1).replace(/^!/, "^").replace(/\\/g, "\\\\")}]`
-            : part.replace(/[.+^${}()|\\\]]/g, "\\$&"),
+        : part === ANY_SEGMENT
+          ? "[^/\\\\]*"
+          : part === "?"
+            ? "[^/\\\\]"
+            : part.startsWith("[") && part.endsWith("]") && part.length > 2
+              ? `[${part.slice(1, -1).replace(/^!/, "^").replace(/\\/g, "\\\\")}]`
+              : part.replace(/[.+^${}()|\\\]]/g, "\\$&"),
     )
     .join("");
+  const hidden = dot || segment.startsWith(".") || segment.startsWith(ANY_SEGMENT) ? "" : "(?!\\.)";
   try {
-    return new RegExp(`^${source}$`, process.platform === "win32" ? "i" : "");
+    return new RegExp(`^${hidden}${source}$`, process.platform === "win32" ? "i" : "");
   } catch {
     return undefined;
   }
@@ -382,9 +402,9 @@ const fold = (s: string) => (process.platform === "win32" ? s.toLowerCase() : s)
 const segmentsOf = (path: string) => path.split(/[\\/]+/).filter(Boolean);
 
 /** Whether one segment of a word (literal, glob, or `**`) may name `segment`. */
-function segmentMatches(pattern: string, segment: string): boolean {
-  if (pattern === "**") return true;
-  const glob = segmentGlob(pattern);
+function segmentMatches(pattern: string, segment: string, dot: boolean): boolean {
+  if (pattern === "**") return dot || !segment.startsWith(".");
+  const glob = segmentGlob(pattern, dot);
   return glob ? glob.test(segment) : fold(pattern) === fold(segment);
 }
 
@@ -397,6 +417,7 @@ function segmentMatches(pattern: string, segment: string): boolean {
 function globRelation(
   pattern: readonly string[],
   root: readonly string[],
+  dot: boolean,
 ): { inside: boolean; ancestors: Set<number> } {
   const ancestors = new Set<number>();
   let inside = false;
@@ -416,8 +437,8 @@ function globRelation(
     const p = pattern[i] as string;
     if (p === "**") {
       visit(i + 1, j);
-      visit(i, j + 1);
-    } else if (segmentMatches(p, root[j] as string)) visit(i + 1, j + 1);
+      if (dot || !(root[j] as string).startsWith(".")) visit(i, j + 1);
+    } else if (segmentMatches(p, root[j] as string, dot)) visit(i + 1, j + 1);
   };
   visit(0, 0);
   return { inside, ancestors };
@@ -431,6 +452,8 @@ interface Judgement {
   walkExempt: readonly string[] | undefined;
   /** A folder strictly inside one of these, and none of them, holding a protected path is a hit (R3-13). */
   below: readonly string[] | undefined;
+  /** Whether `*` and `?` match a leading dot: PowerShell, cmd, or bash with `dotglob`. */
+  dot: boolean;
 }
 
 /**
@@ -438,9 +461,8 @@ interface Judgement {
  * path inside one, or, as the judgement allows, a folder holding one (review
  * finding R3-7; card HOOK2): resolved against the cwd with `~` expanded,
  * each segment matches the root's segment at that depth, literally or as a
- * pattern, and `**` matches any number of segments. Matched conservatively:
- * `*` and `?` may match a leading dot here, as PowerShell's wildcards and
- * bash's `dotglob` do.
+ * pattern, and `**` matches any number of segments. A leading dot is matched
+ * only where the shell would (`Judgement.dot`).
  */
 function globReachesRoot(
   word: string,
@@ -449,12 +471,12 @@ function globReachesRoot(
   home: string,
   judge: Judgement,
 ): boolean {
-  if (!/[*?[]/.test(word)) return false;
+  if (!/[*?[]/.test(word) && !word.includes(ANY_SEGMENT)) return false;
   // Canonical as the roots are, so a realpath or a drive reads the same on both sides.
   const parts = segmentsOf(canonical(resolve(cwd, expandHome(word, home) ?? word)));
   return roots.some((root) => {
     const real = canonical(root);
-    const { inside, ancestors } = globRelation(parts, segmentsOf(real));
+    const { inside, ancestors } = globRelation(parts, segmentsOf(real), judge.dot);
     if (inside) return true;
     for (const depth of ancestors) {
       // The ancestor of the root `depth` segments deep, as a canonical path.
@@ -499,10 +521,16 @@ function floatingReaches(
   roots: readonly (readonly string[])[],
   anchors: readonly number[],
   walking: boolean,
+  dot: boolean,
 ): boolean {
   const all = segmentsOf(word);
-  const lastUnknown = all.findLastIndex((s) => s.includes(UNKNOWN));
-  const tail = all.slice(lastUnknown + 1).filter((s) => s !== "." && s !== "..");
+  // After the last segment that is wholly computed; a segment only partly
+  // computed (`$(...)ys`) is a pattern for any name with its literal part.
+  const lastUnknown = all.findLastIndex((s) => s.replaceAll(UNKNOWN, "") === "");
+  const tail = all
+    .slice(lastUnknown + 1)
+    .filter((s) => s !== "." && s !== "..")
+    .map((s) => s.replaceAll(UNKNOWN, ANY_SEGMENT));
   if (tail.length === 0) return false;
   return roots.some((root, r) => {
     const anchor = anchors[r] as number;
@@ -512,7 +540,7 @@ function floatingReaches(
         while (
           i + k < tail.length &&
           j + k < root.length &&
-          segmentMatches(tail[i + k] as string, root[j + k] as string)
+          segmentMatches(tail[i + k] as string, root[j + k] as string, dot)
         )
           k++;
         if (j + k === root.length) return true;
@@ -523,6 +551,24 @@ function floatingReaches(
 }
 
 /**
+ * Past this many characters a command that names a protected path's anchor
+ * segment anywhere (`.engram-keys`, `.claude`, a store root's name) is
+ * refused without the full reading (card HOOK2, review finding HOOK2-8): a
+ * hook that times out lets the call through on a harness that does not
+ * block on a failed hook, so the check bounds its own cost where it matters.
+ */
+export const LARGE_COMMAND = 65_536;
+
+/** cmd's programs, whose single-letter `/x` words are switches, not Git Bash drives. */
+const CMD_PROGRAM =
+  /(?:^|[\s;&|("'])(?:cmd|dir|del|erase|findstr|xcopy|robocopy|attrib|copy|move|mklink|rd|rmdir|where|type)(?:\.exe)?(?=[\s"']|$)/i;
+/** A cmd switch: `/s`, `/c`, `/E`, `/MIR`, `/A:H`. */
+const CMD_SWITCH = /^\/[A-Za-z?]{1,4}(?::\S*)?$/;
+
+/** `\X` read as X, as a posix shell reads an unquoted backslash (card HOOK2, HOOK2-3). */
+const unescapePosix = (text: string) => text.replace(/\\([^\n])/g, "$1");
+
+/**
  * The bypass a shell command would be: a store's CLI anywhere in it, or a
  * word that reaches a root. Every word is resolved against the cwd, not only
  * those that look like paths, so `cd memory && cat a.md` is caught by its
@@ -531,14 +577,17 @@ function floatingReaches(
  * path (`\\localhost\C$\...`) is read as its drive path. A quoted argument is
  * one word (pathCheckWords). The cost, erring towards blocking: a bare word
  * that names a root beside the cwd (`echo memory`, `grep -rn memory src`) is
- * refused; `ls *` and `rm -rf *` with a root in the cwd, and every command
- * whose cwd is inside a root, are refused because they do reach the store.
+ * refused; `rm -rf *` with a root in the cwd, and every command whose cwd is
+ * inside a root, are refused because they do reach the store.
  *
- * Card HOOK2 adds, for store roots and protected paths alike: variables
- * read with the values the check knows, and an unknown one as any folder;
+ * Card HOOK2 adds, for store roots and protected paths alike: the command
+ * read also with `$'...'` decoded, string literals joined and, for posix,
+ * `\X` as X; variables read with the values the check knows (`PWD` with
+ * every folder the command moves to), and an unknown one as any folder;
  * words judged floating where the command assembles text at run time; a
- * walk over a folder holding a protected path outside the project; and a
- * refusal of what cannot be judged while anything is guarded
+ * walk over a folder holding a protected path outside the project; a link
+ * made to such a folder; and a refusal of computed or decoded text that
+ * becomes a command or a path while anything is guarded
  * (no-bypass/computed.ts states the rules and what stays out of reach).
  */
 export function shellBypass(command: string, check: BypassCheck): Bypass | undefined {
@@ -552,41 +601,103 @@ export function shellBypass(command: string, check: BypassCheck): Bypass | undef
     if (inner) return { command, store: inner };
   }
   const home = check.home ?? homedir();
-  const flavor = check.shell ?? "posix";
-  const expansions = expandCommand(command, { home, cwd: check.cwd, vars: check.vars });
-  const path = { command, store: check.rootStore, route: "path" as const };
+  // BypassCheck.vars only adds variants; naming HOME, USERPROFILE or PWD is refused.
+  knownVariables({ home, cwd: check.cwd, vars: check.vars });
   if (check.roots.length === 0) return undefined;
-  // Rule 3: what cannot be judged is refused while anything is guarded.
-  if (unjudgeable(command, expansions) !== undefined) return path;
+  return withCanonicalCache(() => judgePaths(command, check, home));
+}
+
+/** The path half of shellBypass, with canonical's answers cached for the call. */
+function judgePaths(command: string, check: BypassCheck, home: string): Bypass | undefined {
+  const path = { command, store: check.rootStore, route: "path" as const };
+  const flavor = check.shell ?? "posix";
+  const guarded = check.ancestorsBelow !== undefined;
+  const roots = check.roots.map((r) => segmentsOf(canonical(r)).map(fold));
+  const folders = [home, ...(check.ancestorsBelow ?? [])].map((f) =>
+    segmentsOf(canonical(f)).map(fold),
+  );
+  const anchors = roots.map((r) => (guarded ? anchorOf(r, folders) : r.length - 1));
+  // A large command naming a protected path's anchor is refused unread (HOOK2-8).
+  if (command.length > LARGE_COMMAND) {
+    const lower = fold(command);
+    if (roots.some((r, i) => lower.includes(r[anchors[i] as number] as string))) return path;
+  }
+  // The readings of the command: as written (an xargs template's `{}` as any
+  // name), with string literals joined, with `$'...'` decoded, and for a
+  // posix shell all of those with `\X` read as X.
+  const base = templated(command);
+  const texts = [...new Set([base, joinLiterals(base), decodeShellQuoting(base)])];
+  if (flavor === "posix") texts.push(unescapePosix(decodeShellQuoting(joinLiterals(base))));
+  const readings = [...new Set(texts)];
+  const expand = (moves?: readonly string[]) =>
+    readings.map((text) => ({
+      text,
+      expansions: expandCommand(text, { home, cwd: check.cwd, vars: check.vars, moves }),
+    }));
+  let expanded = expand();
+  const dirsOf = () => {
+    const dirs: string[] = [];
+    for (const { text, expansions } of expanded)
+      for (const [t, restore] of [
+        [text, (w: string) => w] as const,
+        ...expansions.map((e) => [e.text, e.restore] as const),
+      ])
+        for (const dir of workingDirs(t, check, restore))
+          if (!dirs.includes(dir) && dirs.length < MAX_DIRS) dirs.push(dir);
+    return dirs;
+  };
+  let dirs = dirsOf();
+  // `$PWD`, `CD` and `OLDPWD` after a `cd` name the folders it moves to (HOOK2-1).
+  if (dirs.length > 1 || dirs[0] !== check.cwd) {
+    expanded = expand(dirs);
+    dirs = dirsOf();
+  }
+  // Rule 3: computed or decoded text that becomes a command or a path.
+  for (const { text, expansions } of expanded)
+    if (unjudgeable(text, expansions) !== undefined) return path;
   // An encoded PowerShell command is judged as the command it decodes to,
   // its variables read as PowerShell reads them (R3-17; card HOOK2).
   for (const decoded of decodedCommands(command))
     if (shellBypass(decoded, { ...check, shell: "powershell" }) !== undefined) return path;
-  const words = commandPathWords(command, flavor, (w) => w);
-  for (const e of expansions) words.push(...commandPathWords(e.text, flavor, e.restore));
+  const collected = new Set<string>();
+  for (const { text, expansions } of expanded) {
+    for (const w of commandPathWords(text, flavor, (x) => x)) collected.add(w);
+    for (const e of expansions)
+      for (const w of commandPathWords(e.text, flavor, e.restore)) collected.add(w);
+    // And with each substitution's output unknown, for the floating judgement.
+    for (const w of commandPathWords(opaqueSubstitutions(text), flavor, (x) => x))
+      if (w.includes(UNKNOWN)) collected.add(w);
+    for (const e of expansions)
+      for (const w of commandPathWords(opaqueSubstitutions(e.text), flavor, e.restore))
+        if (w.includes(UNKNOWN)) collected.add(w);
+  }
   for (const unc of command.matchAll(UNC_WORD)) {
     const word = asUncPath(unc[0]);
-    if (uncDrivePath(word) !== undefined) words.push(word);
+    if (uncDrivePath(word) !== undefined) collected.add(word);
   }
+  // cmd's switches (`cmd /c`, `dir /s`) are no Git Bash drive paths.
+  const switches = CMD_PROGRAM.test(command);
+  const words = [...collected].filter((w) => !(switches && CMD_SWITCH.test(w)));
   const walking = walksTree(words);
-  const guarded = check.ancestorsBelow !== undefined;
+  // A link made in the command to a folder holding a protected path
+  // reaches what the folder holds (HOOK2-5): its words are judged as walked.
+  const linking = readings.some(makesLink);
+  // bash's `*` skips a leading dot unless the command turns dotglob on (HOOK2-6).
+  const dot = flavor !== "posix" || /dotglob|GLOBIGNORE|GLOB_DOTS/.test(command);
   // A protected file's folders are judged by ancestorOfRoot, below the given
   // folders only (R3-13), so a walk over the project is no hit for them; a
   // walk elsewhere is (card HOOK2), unless the command is a bare listing.
-  const recursive = !guarded && walking;
+  const recursive = !guarded && (walking || linking);
   const walkExempt =
-    guarded && walking && !listOnly(command)
+    guarded && (linking || (walking && !listOnly(command)))
       ? (check.ancestorsBelow ?? []).filter((b) => !within(canonical(home), canonical(b)))
       : undefined;
   const judge: Judgement = {
     walkStore: recursive,
     walkExempt,
     below: guarded ? (check.ancestorsBelow ?? []).map(canonical) : undefined,
+    dot,
   };
-  const dirs = workingDirs(command, check, (w) => w);
-  for (const e of expansions)
-    for (const dir of workingDirs(e.text, check, e.restore))
-      if (!dirs.includes(dir) && dirs.length < MAX_DIRS) dirs.push(dir);
   for (const cwd of dirs) {
     const at = { ...check, cwd };
     // A walk with no folder walks the folder the command moved to (card
@@ -594,6 +705,7 @@ export function shellBypass(command: string, check: BypassCheck): Bypass | undef
     // only when it holds the home folder.
     if (
       walkExempt !== undefined &&
+      walking &&
       (cwd !== check.cwd || within(canonical(home), canonical(cwd))) &&
       walkedRootOf(".", { ...at, recursive: true, home, exempt: walkExempt }) !== undefined
     )
@@ -611,12 +723,7 @@ export function shellBypass(command: string, check: BypassCheck): Bypass | undef
   }
   // Rule 2: where the command assembles text, or a word starts with a
   // variable the check does not know, a word naming a root from its anchor is a hit.
-  const floating = assemblesText(command, expansions);
-  const roots = check.roots.map((r) => segmentsOf(canonical(r)).map(fold));
-  const folders = [home, ...(check.ancestorsBelow ?? [])].map((f) =>
-    segmentsOf(canonical(f)).map(fold),
-  );
-  const anchors = roots.map((r) => (guarded ? anchorOf(r, folders) : r.length - 1));
+  const floating = expanded.some(({ text, expansions }) => assemblesText(text, expansions));
   for (const word of words) {
     if (!floating && !word.includes(UNKNOWN)) continue;
     // As written, with `+` joins removed (`'/.eng'+'ram-keys'`), and cut at
@@ -624,7 +731,7 @@ export function shellBypass(command: string, check: BypassCheck): Bypass | undef
     const spellings = new Set([word, word.replaceAll("+", "")]);
     for (const part of word.split(/[,[\]]+/)) spellings.add(part);
     for (const spelling of spellings)
-      if (floatingReaches(spelling, roots, anchors, walking)) return path;
+      if (floatingReaches(spelling, roots, anchors, walking || linking, dot)) return path;
   }
   return undefined;
 }

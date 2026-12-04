@@ -108,8 +108,34 @@ export function uncDrivePath(path: string): string | undefined {
   return `${(m[1] as string).toUpperCase()}:\\${(m[2] ?? "").replace(/\//g, "\\")}`;
 }
 
+/** canonical's answers while a shell check runs (card HOOK2, review finding HOOK2-8). */
+let memo: Map<string, string> | undefined;
+
+/**
+ * Runs `fn` with canonical's answers kept for its duration: one shell check
+ * resolves the same few roots and words many times, and each answer costs
+ * file system calls. Nested calls share the outer cache.
+ */
+export function withCanonicalCache<T>(fn: () => T): T {
+  if (memo !== undefined) return fn();
+  memo = new Map();
+  try {
+    return fn();
+  } finally {
+    memo = undefined;
+  }
+}
+
 /** `path` as the absolute, real path a tool would reach (lower case on Windows). */
 export function canonical(path: string): string {
+  const known = memo?.get(path);
+  if (known !== undefined) return known;
+  const answer = canonicalNow(path);
+  memo?.set(path, answer);
+  return answer;
+}
+
+function canonicalNow(path: string): string {
   let head = resolve(path);
   const tail: string[] = [];
   while (!existsSync(head)) {

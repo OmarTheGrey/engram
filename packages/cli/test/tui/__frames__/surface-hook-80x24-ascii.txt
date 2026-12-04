@@ -17,7 +17,7 @@
    { "matcher": "*", "hooks": [ { "type": "command", "command":
    "/usr/bin/node", "args": [ "/src/engram/packages/cli/src/main.ts", "hook",
    "claude-code", "--db", ":memory:", "--as", "person:dana", "--root",
-   "/src/lantern/memory" ], "onFailure": "block" } ] }
+   "/src/lantern/memory" ], "onFailure": "block", "timeout": 60 } ] }
 
  v 2 more lines: pgdn
 $ engram hook claude-code --db :memory: ...erson:dana --root /src/lantern/memory

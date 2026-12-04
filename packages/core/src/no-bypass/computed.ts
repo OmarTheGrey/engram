@@ -3,17 +3,22 @@
 // interpreter one-liners. A review of card E8.20 found `cat $HOME/.engram-keys/x`,
 // `gc $env:USERPROFILE\.engram-keys\x` and `cat $(echo ...)` reaching a
 // protected key folder past the shell check. Three rules, each erring
-// towards blocking:
+// towards blocking; the threat model is accidental reach and naive bypass,
+// not an adversarial agent, since a script run by name defeats any text check:
 //
 // 1. Variables are read as the shell would read them where the check knows
 //    the value: the home folder under every spelling (`$HOME`, `${HOME}`,
 //    `$env:USERPROFILE`, `%USERPROFILE%`, `%HOMEDRIVE%%HOMEPATH%`), the
 //    folders derived from it (`APPDATA`, `LOCALAPPDATA`, the XDG folders,
-//    `CODEX_HOME`, `CLAUDE_CONFIG_DIR`), `PWD` and `CD`, any value the caller
-//    names (`BypassCheck.vars`), and a value assigned in the command itself
-//    (`X=~; cat $X/...`, `$p = "$env:USERPROFILE"`). Any other variable is
-//    unknown: it stands for any folder, so a word it starts is judged on the
-//    literal tail after it (`$SOMEDIR/.engram-keys/x`).
+//    `CODEX_HOME`, `CLAUDE_CONFIG_DIR`), `PWD`, `CD` and `OLDPWD` with every
+//    folder the command moves to, any value the caller adds
+//    (`BypassCheck.vars`, a variant, never in place of a default), a value
+//    assigned in the command itself (`X=~; cat $X/...`, `$p = "$env:USERPROFILE"`,
+//    with string literals joined: `'.engram-k' + 'eys'`), and the default or
+//    alternative word of `${x:-v}`, `${x:=v}` and `${x:+v}`. Any other
+//    variable, an indirect `${!x}` and a subscript `${x[0]}` are unknown:
+//    one stands for any folder, so a word it starts is judged on the literal
+//    tail after it (`$SOMEDIR/.engram-keys/x`).
 // 2. Where the command assembles text at run time (a substitution, an
 //    unknown variable, an interpreter one-liner, a path-joining call, `eval`,
 //    `xargs`), every word is also judged floating: a word, or a run of its
@@ -21,29 +26,45 @@
 //    home folder, the project) to its end is a hit wherever it stands, so
 //    `printf '%s/.engram-keys/x' ~` and `open(home + '/.engram-keys/x')` are
 //    caught on the literal.
-// 3. Text that cannot be judged is refused while anything is protected: a
-//    decoder whose output is used (`$(... | base64 -d)`, `| base64 -d | sh`),
-//    a programmatic decoder (`FromBase64String`, `b64decode`, `atob`), a
-//    reversed or rotated string fed to a substitution, `eval` or `iex` of a
-//    computed argument, a shell's script that is wholly a variable or a
-//    substitution, a shell reading a process substitution, and an encoded
-//    PowerShell command that does not decode to text.
+// 3. Computed or decoded text is refused only where it becomes a command, a
+//    command name or a path (the review's precision rule): a decoded,
+//    reversed, rotated or formatted string inside a substitution, piped into a
+//    shell or interpreter that reads its program from stdin, into a command
+//    that reads paths from stdin (`xargs`, `tar -T -`, `zip -@`,
+//    `rsync --files-from=-`, `cpio`, `--files0-from`, PowerShell's `gc` and
+//    `%`), into a stage that is no data-only sink, or written to a file the
+//    command then runs; `eval`, `iex`, `source` or `.` of computed text unless
+//    every substitution in it is one literal emitter (`ssh-agent`,
+//    `<tool> completion|init|hook|env|shellenv`); a shell's script that is
+//    wholly a variable or a substitution; a here-string of computed text to
+//    an interpreter; a shell or interpreter reading stdin from anything but a
+//    literal `echo`; an interpreter one-liner that opens a file or runs a
+//    command on text it computes; and an encoded PowerShell command that does
+//    not decode to text. Output that ends in a data-only sink (jq, head,
+//    wc, sort, a `>` redirect, ...) passes.
 //
-// Out of reach, and not claimed: a path a program builds at run time from
-// pieces none of which names the protected path (`chr(47)+...`, a path read
-// from a file: `cat $(cat list.txt)`), a whole path held in a variable the
-// check does not know (`cat $SOMEDIR`), a script or program run by name, and
-// an alias or function defined outside the command.
+// Out of reach, and not claimed: a script or program run by name (the
+// threat model's boundary), a path a program builds at run time from pieces
+// none of which names the protected path, a path read from a file
+// (`cat $(cat list.txt)`), a whole path held in a variable the check does
+// not know (`cat $SOMEDIR`), a link made by an earlier command, and an alias
+// or function defined outside the command.
 import { join } from "node:path";
 
 /** Stands for an unknown variable's value in an expanded command. */
 export const UNKNOWN = "\uE000";
-/** The first of the characters that stand for a known value until a word is resolved. */
+/** Stands for any one segment, a leading dot included: the `{}` of an xargs or find template. */
+export const ANY_SEGMENT = "\uE001";
+/** The first and last characters that stand for a known value until a word is resolved. */
 const TOKEN_BASE = 0xe100;
+const TOKEN_LAST = 0xf8ff;
+const TOKEN = /[\uE100-\uF8FF]/g;
 /** How many variants of one command are expanded at most. */
 const MAX_VARIANTS = 8;
 /** How deep a value that names another variable is followed. */
 const MAX_DEPTH = 4;
+/** Variables `BypassCheck.vars` may not name: their values are the check's own. */
+export const RESERVED_VARIABLES: readonly string[] = ["HOME", "USERPROFILE", "PWD"];
 
 export interface Expansion {
   /** The command with every variable replaced: a known one by a token, an unknown one by UNKNOWN. */
@@ -54,30 +75,44 @@ export interface Expansion {
   unknown: boolean;
 }
 
-/** The folders a variable names by default, from the home folder and the cwd (upper-case names). */
-export function knownVariables(
-  home: string,
-  cwd: string,
-  extra: Readonly<Record<string, string>> = {},
-): Map<string, string> {
+export interface ExpandOptions {
+  home: string;
+  cwd: string;
+  /** Values the caller adds, each a variant beside the defaults. */
+  vars?: Readonly<Record<string, string>>;
+  /** Folders the command moves to: `PWD`, `CD` and `OLDPWD` may name each. */
+  moves?: readonly string[];
+}
+
+/** The values a variable may hold by default, by upper-case name. */
+export function knownVariables(options: ExpandOptions): Map<string, string[]> {
+  const { home, cwd } = options;
   const drive = /^([A-Za-z]:)(.*)$/.exec(home);
-  const known: Record<string, string> = {
-    HOME: home,
-    USERPROFILE: home,
-    HOMEDRIVE: drive ? (drive[1] as string) : "",
-    HOMEPATH: drive ? (drive[2] as string) || "\\" : home,
-    APPDATA: join(home, "AppData", "Roaming"),
-    LOCALAPPDATA: join(home, "AppData", "Local"),
-    XDG_CONFIG_HOME: join(home, ".config"),
-    XDG_DATA_HOME: join(home, ".local", "share"),
-    XDG_STATE_HOME: join(home, ".local", "state"),
-    XDG_CACHE_HOME: join(home, ".cache"),
-    CODEX_HOME: join(home, ".codex"),
-    CLAUDE_CONFIG_DIR: join(home, ".claude"),
-    PWD: cwd,
-    CD: cwd,
+  const here = [cwd, ...(options.moves ?? []).filter((m) => m !== cwd)];
+  const known: Record<string, string[]> = {
+    HOME: [home],
+    USERPROFILE: [home],
+    HOMEDRIVE: [drive ? (drive[1] as string) : ""],
+    HOMEPATH: [drive ? (drive[2] as string) || "\\" : home],
+    APPDATA: [join(home, "AppData", "Roaming")],
+    LOCALAPPDATA: [join(home, "AppData", "Local")],
+    XDG_CONFIG_HOME: [join(home, ".config")],
+    XDG_DATA_HOME: [join(home, ".local", "share")],
+    XDG_STATE_HOME: [join(home, ".local", "state")],
+    XDG_CACHE_HOME: [join(home, ".cache")],
+    CODEX_HOME: [join(home, ".codex")],
+    CLAUDE_CONFIG_DIR: [join(home, ".claude")],
+    PWD: here,
+    CD: here,
+    // The folder before the last move: any folder the command was in.
+    ...(here.length > 1 ? { OLDPWD: here } : {}),
   };
-  for (const [name, value] of Object.entries(extra)) known[name.toUpperCase()] = value;
+  for (const [name, value] of Object.entries(options.vars ?? {})) {
+    const upper = name.toUpperCase();
+    if (RESERVED_VARIABLES.includes(upper))
+      throw new TypeError(`BypassCheck.vars may not name ${upper}: the check's own value stands`);
+    known[upper] = [...(known[upper] ?? []), value];
+  }
   return new Map(Object.entries(known));
 }
 
@@ -85,32 +120,61 @@ export function knownVariables(
 const NOT_PATHS = new Set(["TRUE", "FALSE", "NULL"]);
 
 /**
- * A variable reference: PowerShell's `${env:X}` and `$env:X`, a braced
- * `${X}` or `${X:-...}` (not `${#X}`), a plain `$X`, a positional `$1`, `$@`
- * or `$*`, and cmd's `%X%` (two letters at least, so `%s%s` and `%Y%m` in a
- * format string are not read as variables).
+ * A variable reference, one alternative per group: PowerShell's `${env:X}`
+ * (1) and `$env:X` (2); an indirect `${!X}` (3) and a subscript `${X[...]}`
+ * (4), both unknown; `${X:-w}`, `${X:=w}`, `${X:+w}` and their forms without
+ * the colon (5, 6, 7: name, operator, word); any other braced `${X...}` (8),
+ * read as X; a plain `$X` (9); a positional `$1`, `$@` or `$*` (10); and
+ * cmd's `%X%` or `%X:...%` (11, two letters at least, so `%s%s` and `%Y%m`
+ * in a format string are not read as variables).
  */
 const VARIABLE =
-  /\$\{env:([A-Za-z_]\w*)\}|\$env:([A-Za-z_]\w*)|\$\{([A-Za-z_]\w*)(?:[:\-=+?%#/^,@][^}]*)?\}|\$([A-Za-z_]\w*)|\$([0-9@*])|%([A-Za-z_]\w+)%/gi;
+  /\$\{env:([A-Za-z_]\w*)\}|\$env:([A-Za-z_]\w*)|\$\{!([^}]*)\}|\$\{([A-Za-z_]\w*)\[[^\]]*\][^}]*\}|\$\{([A-Za-z_]\w*)(:?[-=+])([^}]*)\}|\$\{([A-Za-z_]\w*)(?:[:?%#/^,@][^}]*)?\}|\$([A-Za-z_]\w*)|\$([0-9@*])|%([A-Za-z_]\w+)(?::[^%\s]*)?%/gi;
+
+/**
+ * Adjacent string literals joined, as a program or PowerShell joins them:
+ * `'.engram-k' + 'eys'` and `("a","b" -join '')` read as one literal.
+ */
+export function joinLiterals(text: string): string {
+  let out = text;
+  for (let before = ""; before !== out; ) {
+    before = out;
+    out = out.replace(/'\s*\+\s*'/g, "").replace(/"\s*\+\s*"/g, "");
+  }
+  return out.replace(
+    /\(\s*((?:'[^']*'|"[^"]*")(?:\s*,\s*(?:'[^']*'|"[^"]*"))+)\s*-join\s*(?:''|"")\s*\)/gi,
+    (_, list: string) =>
+      `'${[...list.matchAll(/'([^']*)'|"([^"]*)"/g)].map((m) => m[1] ?? m[2]).join("")}'`,
+  );
+}
 
 /** `NAME=value` (posix, after export, local or declare), `$name = value` (PowerShell) and cmd's `set NAME=value`. */
 const ASSIGNMENTS = [
-  /(?:^|[\s;&|(])(?:export\s+|local\s+|readonly\s+|declare\s+(?:-\w+\s+)*)?([A-Za-z_]\w*)=("[^"]*"|'[^']*'|[^\s;&|)]*)/g,
-  /\$(?:env:)?([A-Za-z_]\w*)\s*=\s*("[^"]*"|'[^']*'|[^\s;&|)]*)/gi,
+  /(?:^|[\s;&|(])(?:export\s+|local\s+|readonly\s+|declare\s+(?:-\w+\s+)*)?([A-Za-z_]\w*)=(\$\([^)]*\)|\([^)]*\)|"[^"]*"|'[^']*'|[^\s;&|)]*)/g,
+  /\$(?:env:)?([A-Za-z_]\w*)\s*=\s*(\$\([^)]*\)|"[^"]*"|'[^']*'|[^\s;&|)]*)/gi,
   /\bset\s+"?([A-Za-z_]\w*)=([^"&|\n]*)"?/gi,
 ];
 
-const unquoteValue = (value: string) => value.replace(/^(["'])(.*)\1$/s, "$2");
+/** A value as the shell reads it, its quotes removed (`'.'engram` is `.engram`). */
+const unquoteValue = (value: string) => value.replace(/["']/g, "");
 
-/** Every value each variable is assigned in `command`, by upper-case name. */
+/**
+ * Every value each variable is assigned in `command`, by upper-case name. A
+ * value computed by a substitution is unknown; an array `a=(x y)` is unknown
+ * and each of its elements, a variant each.
+ */
 function assignedValues(command: string): Map<string, string[]> {
   const out = new Map<string, string[]>();
   for (const re of ASSIGNMENTS)
     for (const m of command.matchAll(re)) {
       const name = (m[1] as string).toUpperCase();
-      const value = unquoteValue(m[2] as string);
+      const raw = m[2] as string;
+      // An array's elements are each a value, beside the unknown its subscript may name.
+      const assigned = raw.startsWith("(")
+        ? [UNKNOWN, ...raw.slice(1, -1).split(/\s+/).filter(Boolean).map(unquoteValue)]
+        : [/^\$\(/.test(raw) ? UNKNOWN : unquoteValue(raw)];
       const values = out.get(name) ?? [];
-      if (!values.includes(value)) values.push(value);
+      for (const value of assigned) if (!values.includes(value)) values.push(value);
       out.set(name, values);
     }
   return out;
@@ -118,60 +182,69 @@ function assignedValues(command: string): Map<string, string[]> {
 
 /**
  * The command as the shell may read it once its variables are expanded: one
- * variant per choice of value where a variable has more than one (its
- * default and the values the command assigns it), at most MAX_VARIANTS, and
- * none when the command names no variable.
+ * variant per choice of value where a reference has more than one (a
+ * default, the values the command assigns, a `${x:-w}` word), at most
+ * MAX_VARIANTS, and none when the command names no variable.
  */
-export function expandCommand(
-  command: string,
-  options: { home: string; cwd: string; vars?: Readonly<Record<string, string>> },
-): Expansion[] {
+export function expandCommand(command: string, options: ExpandOptions): Expansion[] {
   VARIABLE.lastIndex = 0;
   if (!VARIABLE.test(command)) return [];
-  const defaults = knownVariables(options.home, options.cwd, options.vars);
+  const defaults = knownVariables(options);
   const assigned = assignedValues(command);
   const choices = new Map<string, string[]>();
   for (const name of new Set([...defaults.keys(), ...assigned.keys()]))
-    choices.set(name, [
-      ...(defaults.has(name) ? [defaults.get(name) as string] : []),
-      ...(assigned.get(name) ?? []),
-    ]);
-  const variants = Math.min(
-    MAX_VARIANTS,
-    Math.max(1, ...[...choices.values()].map((v) => v.length)),
-  );
+    choices.set(name, [...(defaults.get(name) ?? []), ...(assigned.get(name) ?? [])]);
   const out: Expansion[] = [];
-  for (let k = 0; k < variants; k++) {
+  for (let k = 0; k < MAX_VARIANTS; k++) {
     const values: string[] = [];
     let unknown = false;
+    let widest = 1;
+    const token = (value: string) => {
+      if (value === UNKNOWN) {
+        unknown = true;
+        return UNKNOWN;
+      }
+      if (TOKEN_BASE + values.length > TOKEN_LAST) return value;
+      values.push(value);
+      return String.fromCharCode(TOKEN_BASE + values.length - 1);
+    };
+    const pick = (options: readonly string[]) => {
+      widest = Math.max(widest, options.length);
+      return options[Math.min(k, options.length - 1)] as string;
+    };
+    const valuesOf = (name: string, depth: number): string[] => {
+      const options = choices.get(name.toUpperCase());
+      if (options === undefined || options.length === 0) return [UNKNOWN];
+      // A value naming another variable (`X=$HOME`) is followed, a few levels deep.
+      return options.map((v) => (depth < MAX_DEPTH ? expand(v, depth + 1) : v));
+    };
     const expand = (text: string, depth: number): string =>
-      text.replace(VARIABLE, (whole, ...groups: (string | undefined)[]) => {
-        const name = (groups.slice(0, 6).find((g) => g !== undefined) ?? "").toUpperCase();
-        if (groups[4] !== undefined) {
-          unknown = true;
-          return UNKNOWN;
+      text.replace(VARIABLE, (whole, ...g: (string | undefined)[]) => {
+        if (g[2] !== undefined || g[9] !== undefined) return token(UNKNOWN);
+        // A subscript is unknown, or one of the elements the command assigns the array.
+        if (g[3] !== undefined)
+          return token(pick([UNKNOWN, ...(assigned.get(g[3].toUpperCase()) ?? [])]));
+        if (g[4] !== undefined) {
+          const own = valuesOf(g[4], depth);
+          const word = expand(g[6] as string, depth + 1);
+          const op = (g[5] as string).replace(":", "");
+          return token(pick(op === "+" ? [word, ""] : [...own, word]));
         }
-        if (NOT_PATHS.has(name)) return whole;
-        const options = choices.get(name);
-        if (options === undefined || options.length === 0) {
-          unknown = true;
-          return UNKNOWN;
-        }
-        const value = options[Math.min(k, options.length - 1)] as string;
-        // A value naming another variable (`X=$HOME`) is followed, a few levels deep.
-        const inner = depth < MAX_DEPTH ? expand(value, depth + 1) : value;
-        values.push(inner);
-        return String.fromCharCode(TOKEN_BASE + values.length - 1);
+        const name = (g[0] ?? g[1] ?? g[7] ?? g[8] ?? g[10] ?? "") as string;
+        if (NOT_PATHS.has(name.toUpperCase())) return whole;
+        return token(pick(valuesOf(name, depth)));
       });
     const text = expand(command, 0);
     const restore = (word: string) => {
       let w = word;
       // A value may itself hold a token of a value expanded inside it.
-      for (let round = 0; round <= MAX_DEPTH && /[\uE100-\uE1FF]/.test(w); round++)
-        w = w.replace(/[\uE100-\uE1FF]/g, (c) => values[c.charCodeAt(0) - TOKEN_BASE] ?? c);
+      for (let round = 0; round <= MAX_DEPTH && /[\uE100-\uF8FF]/.test(w); round++)
+        w = w.replace(TOKEN, (c) => values[c.charCodeAt(0) - TOKEN_BASE] ?? c);
       return w;
     };
-    if (!out.some((e) => e.text === text)) out.push({ text, restore, unknown });
+    if (!out.some((e) => e.text === text && e.restore(e.text) === restore(text)))
+      out.push({ text, restore, unknown });
+    if (k + 1 >= widest) break;
   }
   return out;
 }
@@ -200,26 +273,213 @@ export function substitutionBodies(command: string): string[] {
   return out;
 }
 
-/** An interpreter given its program on the command line (`python -c`, `node -e`, `perl -e`, ...). */
-const ONE_LINER =
-  /(?:^|[\s;&|(\x60"'])(?:python[\d.]*|py|pypy[\d.]*|node|nodejs|deno|bun|perl|ruby|php|lua|osascript|rscript)(?:\.exe)?\s+(?:[^;&|\n]*\s)?(?:-c|-e|-E|-p|-r|-x|--eval|--print|eval)(?:\s|$)/i;
-/** Calls that join or look up a path at run time, in a shell or an interpreter one-liner. */
-const ASSEMBLY =
-  /join-path|::combine|getfolderpath|expandenvironmentvariables|expanduser|expandvars|os\.path|path\.join|homedir|path\.home|getenv|environ|process\.env|\bxargs\b|foreach-object|\|\s*%|\beval\b|\biex\b|invoke-expression|\bsource\b/i;
-
 /**
- * Whether a command assembles text at run time, so that its words are also
- * judged floating (rule 2): a substitution, an unknown variable, an
- * interpreter one-liner, a path-joining call, `eval`, `iex`, `source`,
- * `xargs` or `ForEach-Object`.
+ * The pipelines of a command, each a list of its stages' texts: split at
+ * unquoted `;`, `&&`, `||`, a single `&` and newlines, then at `|`. Quotes,
+ * escapes and parentheses (a substitution, a subshell) keep their text in
+ * one stage. A redirection's `&` (`2>&1`, `&>`) and `|&` are not separators.
  */
-export function assemblesText(command: string, expansions: readonly Expansion[]): boolean {
-  return (
-    /\$\(|\x60|<\(|>\(/.test(command) ||
-    expansions.some((e) => e.unknown) ||
-    ONE_LINER.test(command) ||
-    ASSEMBLY.test(command)
-  );
+export function pipelines(text: string): string[][] {
+  const out: string[][] = [];
+  let stages: string[] = [];
+  let current = "";
+  let quote: string | undefined;
+  let depth = 0;
+  const endStage = () => {
+    if (current.trim() !== "") stages.push(current.trim());
+    current = "";
+  };
+  const endPipeline = () => {
+    endStage();
+    if (stages.length > 0) out.push(stages);
+    stages = [];
+  };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i] as string;
+    if (quote !== undefined) {
+      current += c;
+      if (c === "\\" && quote === '"') {
+        current += text[i + 1] ?? "";
+        i++;
+      } else if (c === quote) quote = undefined;
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      quote = c;
+      current += c;
+    } else if (c === "\\") {
+      current += c + (text[i + 1] ?? "");
+      i++;
+    } else if (c === "(") {
+      depth++;
+      current += c;
+    } else if (c === ")") {
+      depth = Math.max(0, depth - 1);
+      current += c;
+    } else if (depth > 0) current += c;
+    else if (c === "|" && text[i + 1] === "|") {
+      endPipeline();
+      i++;
+    } else if (c === "|") {
+      endStage();
+      if (text[i + 1] === "&") i++;
+    } else if (c === ";" || c === "\n" || c === "\r") endPipeline();
+    else if (c === "&" && text[i + 1] === "&") {
+      endPipeline();
+      i++;
+    } else if (c === "&" && /[<>]/.test(text[i - 1] ?? "")) current += c;
+    else if (c === "&" && text[i + 1] === ">") current += c;
+    else if (c === "&") endPipeline();
+    else current += c;
+  }
+  endPipeline();
+  return out;
+}
+
+/** Commands that run the command after them, skipped to find a stage's name. */
+const STAGE_WRAPPERS = new Set(["env", "sudo", "command", "exec", "nohup", "time", "nice", "doas"]);
+
+/** A stage's words, its command name (path, `.exe` and case removed) first, wrappers skipped. */
+function stageWords(stage: string): string[] {
+  const words = stage.split(/\s+/).filter(Boolean);
+  let i = 0;
+  while (
+    i < words.length &&
+    (STAGE_WRAPPERS.has(baseName(words[i] as string)) ||
+      /^[A-Za-z_]\w*=/.test(words[i] as string) ||
+      (i > 0 &&
+        /^-/.test(words[i] as string) &&
+        STAGE_WRAPPERS.has(baseName(words[i - 1] as string))))
+  )
+    i++;
+  return words.slice(i);
+}
+const baseName = (word: string) =>
+  (
+    word
+      .replace(/^["']|["']$/g, "")
+      .split(/[\\/]/)
+      .pop() ?? ""
+  )
+    .toLowerCase()
+    .replace(/\.exe$/, "");
+
+/** Shells and interpreters that run a program read from stdin when given no script. */
+const STDIN_RUNNERS = new Set([
+  "sh",
+  "bash",
+  "zsh",
+  "dash",
+  "ksh",
+  "ash",
+  "fish",
+  "pwsh",
+  "powershell",
+  "cmd",
+  "python",
+  "python3",
+  "python2",
+  "py",
+  "node",
+  "nodejs",
+  "deno",
+  "bun",
+  "perl",
+  "ruby",
+  "php",
+  "lua",
+  "iex",
+  "invoke-expression",
+  "source",
+  "eval",
+]);
+/** Options of those runners that give the program on the command line or name a script. */
+const PROGRAM_GIVEN =
+  /^(?:-c|-[A-Za-z]*c|-e|-E|-m|-p|-r|-x|--eval|--print|-command|-file|-f|\/c|\/k)$/i;
+
+/** Whether a stage runs a program read from stdin (`sh`, `bash -s`, `python -`, `iex`). */
+function readsProgram(stage: string): boolean {
+  const [name, ...args] = stageWords(stage);
+  if (name === undefined) return false;
+  const runner = baseName(name);
+  if (!STDIN_RUNNERS.has(runner) && !/^python[\d.]*$/.test(runner)) return false;
+  if (runner === "iex" || runner === "invoke-expression") return true;
+  if (args.some((a) => PROGRAM_GIVEN.test(a)) && !/-command\s+-(\s|$)/i.test(stage)) return false;
+  // Any argument that is not an option (or `-`) names a script file: run by name.
+  return args.every((a) => a.startsWith("-"));
+}
+
+/** Commands that read paths from stdin and open them. */
+function readsPaths(stage: string): boolean {
+  const words = stageWords(stage);
+  const name = baseName(words[0] ?? "");
+  if (
+    ["xargs", "cpio", "%", "foreach-object", "gc", "get-content", "select-string", "sls"].includes(
+      name,
+    )
+  )
+    return true;
+  if (
+    ["copy-item", "cpi", "remove-item", "ri", "invoke-item", "ii", "move-item", "mi"].includes(name)
+  )
+    return true;
+  const text = words.join(" ");
+  if (/(^|\s)--files0-from(=|\s|$)/.test(text)) return true;
+  if (name === "tar" && /(^|\s)(?:-T\s*-|--files-from(?:=|\s+)-)(\s|$)/.test(text)) return true;
+  if (name === "zip" && /(^|\s)-@(\s|$)/.test(text)) return true;
+  if (name === "rsync" && /(^|\s)--files-from(?:=|\s+)-(\s|$)/.test(text)) return true;
+  return false;
+}
+
+/** Data-only sinks: what they print is data, never a command or a path opened. */
+const SINKS = new Set([
+  "jq",
+  "yq",
+  "head",
+  "tail",
+  "less",
+  "more",
+  "wc",
+  "sort",
+  "uniq",
+  "cut",
+  "tr",
+  "od",
+  "hexdump",
+  "grep",
+  "egrep",
+  "fgrep",
+  "column",
+  "fold",
+  "nl",
+  "tee",
+  "base64",
+  "sha256sum",
+  "sha1sum",
+  "md5sum",
+  "shasum",
+  "strings",
+  "fmt",
+  "select-object",
+  "measure-object",
+  "convertfrom-json",
+  "format-table",
+  "format-list",
+  "out-string",
+  "out-null",
+  "out-file",
+  "set-content",
+  "add-content",
+  "sort-object",
+]);
+
+/** Whether a stage only consumes data: a sink (and `xxd` only without `-r`). */
+function isSink(stage: string): boolean {
+  const words = stageWords(stage);
+  const name = baseName(words[0] ?? "");
+  if (name === "xxd") return !words.some((w) => /^-[a-z]*r/.test(w));
+  if (name === "base64") return !words.some((w) => /^(?:-[A-Za-z]*[dD]|--decode)/.test(w));
+  return SINKS.has(name);
 }
 
 /** Decoders whose output is a command or a path only when something uses it. */
@@ -230,26 +490,78 @@ const CLI_DECODERS = [
   /(?:^|[\s|;&(\x60])certutil(?:\.exe)?(?:\s[^|;&\n]*?)?\s[-/]decode(?:hex)?\b/i,
   /(?:^|[\s|;&(\x60])uudecode\b/i,
 ];
-/** Decoders and string builders inside a program, judged as unjudgeable wherever they stand. */
-const PROGRAM_DECODERS =
-  /frombase64string|b64decode|b32decode|b85decode|a85decode|unhexlify|bytes\.fromhex|\.fromhex\(|\batob\s*\(|buffer\.from\s*\([^)]*,\s*['"](?:base64|base64url|hex)['"]|codecs\.decode|\[scriptblock\]::create|string\.fromcharcode|\[char\]\s*\d|\bchr\s*\(\s*\d/i;
-/** Transforms that hide a path only when fed to a substitution or a command: reversal, rot13, escapes. */
-const WEAK_TRANSFORMS = [
+/** Transforms that hide a path: reversal, rot13, escapes, a format filled from arguments. */
+const TRANSFORMS = [
   /(?:^|[\s|;&(\x60])rev(?:\s|$)/,
   /(?:^|[\s|;&(\x60])tr\s+['"]?(?:[A-Za-z]-[A-Za-z])+['"]?\s+['"]?(?:[A-Za-z]-[A-Za-z])+/,
   /(?:^|[\s|;&(\x60])printf\s[^|;&\n]*\\(?:x[0-9A-Fa-f]|[0-7]{3}|u[0-9A-Fa-f])/,
+  /(?:^|[\s|;&(\x60])printf\s+(?:'[^']*%[^']*'|"[^"]*%[^"]*"|\S*%\S*)\s+\S/,
   /(?:^|[\s|;&(\x60])echo\s+-[a-zA-Z]*e[a-zA-Z]*\s[^|;&\n]*\\(?:x[0-9A-Fa-f]|[0-7]{3})/,
 ];
-/** A command that runs text it is given: eval, a shell, an interpreter, xargs, iex, ForEach-Object. */
-const EXECUTOR =
-  /(?:^|[\s;&(])(?:eval|iex|invoke-expression|source)(?:\s|$)|\|\s*(?:sudo\s+)?(?:eval|iex|invoke-expression|sh|bash|zsh|dash|ksh|ash|fish|pwsh|powershell|cmd|xargs|python[\d.]*|node|perl|ruby|php|%|foreach-object)(?:\.exe)?\b/i;
-/** The argument `eval`, `iex` or `Invoke-Expression` is given, up to the end of its segment. */
-const EVAL_ARGUMENT = /(?:^|[\s;&|(])(eval|iex|invoke-expression)\s+([^;&|\n]*)/gi;
+/** Decoders and string builders inside a program. */
+const PROGRAM_DECODERS =
+  /frombase64string|b64decode|b32decode|b85decode|a85decode|unhexlify|bytes\.fromhex|\.fromhex\(|\batob\s*\(|buffer\.from\s*\([^)]*,\s*['"](?:base64|base64url|hex)['"]|codecs\.decode|string\.fromcharcode|\[char\]\s*\d|\bchr\s*\(\s*\d/i;
+/** Whether a stage's output is decoded or transformed text. */
+const tainted = (stage: string) =>
+  CLI_DECODERS.some((d) => d.test(stage)) || TRANSFORMS.some((t) => t.test(stage));
+
+/** A literal emitter: one plain command whose output a shell is meant to run (`ssh-agent -s`, `kubectl completion bash`). */
+function literalEmitter(body: string): boolean {
+  if (!/^\s*[\w.\-/]+(?:\s+[\w.\-=/:]+)*\s*$/.test(body)) return false;
+  const words = body.trim().split(/\s+/);
+  return (
+    baseName(words[0] ?? "") === "ssh-agent" ||
+    words.slice(1).some((w) => /^(?:completion|init|hook|env|shellenv)$/.test(w))
+  );
+}
+
+/** Whether a stage is a literal `echo` (or a quoted literal for PowerShell): text with nothing computed. */
+function literalEcho(stage: string): boolean {
+  const words = stageWords(stage);
+  const name = baseName(words[0] ?? "");
+  if (/^@?'/.test(stage.trim())) return !/\$\(/.test(stage);
+  if (name !== "echo" && name !== "write-output") return false;
+  return !/[$\x60\\%\uE000]/.test(stage) && !words.slice(1).some((w) => /^-[a-z]*e/.test(w));
+}
+
+/** An interpreter given its program on the command line (`python -c`, `node -e`, `perl -e`, ...). */
+const ONE_LINER =
+  /(?:^|[\s;&|(\x60"'])(?:python[\d.]*|py|pypy[\d.]*|node|nodejs|deno|bun|perl|ruby|php|lua|osascript|rscript)(?:\.exe)?\s+(?:[^;&|\n]*\s)?(?:-c|-e|-E|-p|-r|-x|-ne|-pe|--eval|--print|eval)(?:\s|$)/i;
+/** A one-liner opening a file or running a command. */
+const OPENS_OR_RUNS =
+  /\bopen\s*\(|readfile|read_text|read_bytes|createreadstream|file\.read|io\.read|fopen|file_get_contents|readalltext|readalllines|readallbytes|get-content|os\.system|subprocess|popen|\bexec(?:sync|file)?\s*\(|\bspawn|child_process|\bsystem\s*\(|\bopen\s+\w+\s*,|<\$?\w*>/i;
+/** A one-liner computing text: joins, formats, path lookups, decoders. */
+const COMPUTES =
+  /['"]\s*\+|\+\s*['"]|['"]\s*%\s*[\w('"]|\bf['"]|\$\{|\.format\(|join\(|-join|expanduser|expandvars|homedir|path\.home|environ|getenv|process\.env|\benv\{|\benv\[/i;
+/** Calls that join or look up a path at run time, in a shell or an interpreter one-liner. */
+const ASSEMBLY =
+  /join-path|::combine|getfolderpath|expandenvironmentvariables|expanduser|expandvars|os\.path|path\.join|homedir|path\.home|getenv|environ|process\.env|\bxargs\b|foreach-object|\|\s*%|\beval\b|\biex\b|invoke-expression|\bsource\b|-exec(?:dir)?\b/i;
+
+/**
+ * Whether a command assembles text at run time, so that its words are also
+ * judged floating (rule 2): a substitution, an unknown variable, an
+ * interpreter one-liner, a path-joining call, `eval`, `iex`, `source`,
+ * `xargs`, `find -exec` or `ForEach-Object`.
+ */
+export function assemblesText(command: string, expansions: readonly Expansion[]): boolean {
+  return (
+    /\$\(|\x60|<\(|>\(/.test(command) ||
+    expansions.some((e) => e.unknown) ||
+    ONE_LINER.test(command) ||
+    ASSEMBLY.test(command)
+  );
+}
+
+/** The argument `eval`, `iex`, `Invoke-Expression`, `source` or `.` is given, up to the end of its segment. */
+const RUN_ARGUMENT = /(?:^|[\s;&|(])(eval|iex|invoke-expression|source|\.)\s+([^;&|\n]*)/gi;
 /** A shell's script argument or a PowerShell command that is wholly a variable or a substitution. */
 const COMPUTED_SCRIPT =
   /(?:^|[\s;&|(])(?:sh|bash|zsh|dash|ksh|ash|fish)(?:\.exe)?\s+(?:-[A-Za-z]+\s+)*-[A-Za-z]*c\s+["']?(?:\$\(|\x60|\uE000)|(?:^|[\s;&|(])(?:pwsh|powershell)(?:\.exe)?\s+(?:-\S+\s+)*?-(?:c|command)\s+["']?(?:\$\(|\(|\uE000|\$[A-Za-z_])/i;
-/** A shell or `source` reading a process substitution: `bash <(curl ...)`, `source <(...)`. */
-const PROCESS_SCRIPT = /(?:^|[\s;&|(])(?:sh|bash|zsh|dash|ksh|ash|fish|source|\.)\s+<\(/i;
+/** A shell reading a process substitution (`bash <(curl ...)`): the body, to judge as an emitter. */
+const PROCESS_SCRIPT = /(?:^|[\s;&|(])(?:sh|bash|zsh|dash|ksh|ash|fish)\s+<\(([^)]*)\)/gi;
+/** A here-string to a shell or an interpreter: its text. */
+const HERE_STRING =
+  /(?:^|[\s;&|(])(?:sh|bash|zsh|dash|ksh|ash|fish|python[\d.]*|py|node|perl|ruby|php|pwsh|powershell)(?:\.exe)?(?:\s+-\S+)*\s*<<<\s*(.*)/gi;
 /** A PowerShell encoded command and its payload. */
 const ENCODED =
   /(?:^|[\s;&|(\x60"'])(?:pwsh|powershell)(?:\.exe)?\s(?:[^|;&\n]*?\s)?-(e|ec|en[a-z]*)\s+["']?([^\s"';&|]*)/gi;
@@ -267,7 +579,7 @@ const encodedFlag = (flag: string) =>
 function decodesToText(payload: string): boolean {
   if (!/^[A-Za-z0-9+/]+={0,2}$/.test(payload) || payload.length % 4 === 1) return false;
   const text = Buffer.from(payload, "base64").toString("utf16le");
-  return text.length > 0 && /^[\t\n\r\x20-\x7e\u00a0-\u02ff\u2000-\u206f]*$/.test(text);
+  return text.length > 0 && /^[\t\n\r\x20-\x7e\u00A0-\u02FF\u2000-\u206F]*$/.test(text);
 }
 
 /** The text of each PowerShell encoded command in `command` that decodes to readable text. */
@@ -281,42 +593,86 @@ export function decodedCommands(command: string): string[] {
   return out;
 }
 
+/** Why one pipeline makes computed text a command or a path, or undefined. */
+function pipelineReason(stages: readonly string[], later: string): string | undefined {
+  // A shell or interpreter reading its program from stdin must be fed a literal echo (HOOK2-4).
+  for (let i = 1; i < stages.length; i++)
+    if (readsProgram(stages[i] as string)) {
+      const before = stages.slice(0, i);
+      if (before.length !== 1 || !literalEcho(before[0] as string))
+        return "a shell reading a program that is not a literal echo";
+    }
+  const first = stages.findIndex(tainted);
+  if (first < 0) return undefined;
+  const after = stages.slice(first + 1);
+  if (after.some((s) => readsProgram(s) || readsPaths(s)))
+    return "decoded text fed to a command that runs it or opens it";
+  if (!after.every(isSink)) return "decoded text fed to a stage that is no data-only sink";
+  // Written to a file the command then runs.
+  const target = /(?:^|[^<>&\d])>>?\s*["']?([^\s"';&|]+)/.exec(stages.at(-1) as string)?.[1];
+  if (target !== undefined) {
+    const named = target.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    const run = new RegExp(
+      `(?:^|[\\s;&|(])(?:(?:sh|bash|zsh|dash|ksh|ash|fish|source|\\.|python[\\d.]*|node|perl|ruby|pwsh|powershell)\\s+(?:-\\S+\\s+)*["']?(?:\\./)?${named}|(?:\\./)${named}|chmod\\s+\\S+\\s+["']?${named})`,
+    );
+    if (run.test(later)) return "decoded text written to a file the command runs";
+  }
+  return undefined;
+}
+
 /**
- * Why a command cannot be judged (rule 3), or undefined. Each reason is a
- * text a reader can check against the command; the caller refuses the
- * command while any path is protected.
+ * Why a command makes computed or decoded text a command, a command name or
+ * a path (rule 3), or undefined. Each reason is a text a reader can check
+ * against the command; the caller refuses the command while any path is
+ * protected.
  */
 export function unjudgeable(command: string, expansions: readonly Expansion[]): string | undefined {
   const texts = [command, ...expansions.map((e) => e.text)];
-  if (PROGRAM_DECODERS.test(command)) return "a decoder or string builder inside a program";
-  const bodies = texts.flatMap(substitutionBodies);
-  for (const decoder of CLI_DECODERS) {
-    const m = decoder.exec(command);
-    if (m === null) continue;
-    const after = command.slice((m.index ?? 0) + m[0].length);
-    if (
-      bodies.some((b) => decoder.test(b)) ||
-      /\|/.test(after) ||
-      EXECUTOR.test(command) ||
-      /\$\(|\x60|<\(/.test(command)
-    )
-      return "a decoder whose output is used";
-  }
-  for (const transform of WEAK_TRANSFORMS) {
-    if (bodies.some((b) => transform.test(b))) return "a transformed string in a substitution";
-    const m = transform.exec(command);
-    if (m !== null && EXECUTOR.test(command.slice(m.index ?? 0)))
-      return "a transformed string fed to a command";
-  }
   for (const text of texts) {
-    for (const m of text.matchAll(EVAL_ARGUMENT)) {
+    // Decoded or transformed text in a substitution becomes a command or an argument.
+    for (const body of substitutionBodies(text))
+      if (pipelines(body).some((p) => p.some(tainted))) return "decoded text in a substitution";
+    const all = pipelines(text);
+    for (let p = 0; p < all.length; p++) {
+      const later = all
+        .slice(p + 1)
+        .map((s) => s.join(" | "))
+        .join("; ");
+      const reason = pipelineReason(all[p] as string[], later);
+      if (reason !== undefined) return reason;
+    }
+    for (const m of text.matchAll(RUN_ARGUMENT)) {
+      const verb = (m[1] as string).toLowerCase();
       const argument = m[2] as string;
-      const powershell = /^(?:iex|invoke-expression)$/i.test(m[1] as string);
-      if (/\$\(|\x60|<\(|\uE000/.test(argument) || (powershell && /\(/.test(argument)))
-        return `${(m[1] as string).toLowerCase()} of a computed argument`;
+      const powershell = verb === "iex" || verb === "invoke-expression";
+      // `source` and `.` of a file are a script run by name; only computed text counts.
+      if (powershell && /\(/.test(argument.replace(/\$\(([^)]*)\)/g, "")))
+        return `${verb} of a computed argument`;
+      if (/\uE000/.test(argument) && (verb === "eval" || powershell))
+        return `${verb} of a computed argument`;
+      if (/\$\(|\x60|<\(/.test(argument) && !substitutionBodies(argument).every(literalEmitter))
+        return `${verb} of a computed argument`;
     }
     if (COMPUTED_SCRIPT.test(text)) return "a shell script that is wholly computed";
-    if (PROCESS_SCRIPT.test(text)) return "a shell reading a process substitution";
+    for (const m of text.matchAll(PROCESS_SCRIPT))
+      if (!literalEmitter(m[1] as string)) return "a shell reading a process substitution";
+    for (const m of text.matchAll(HERE_STRING))
+      if (/\$\(|\x60|\uE000/.test(m[1] as string)) return "a here-string of computed text";
+    if (
+      ONE_LINER.test(text) &&
+      OPENS_OR_RUNS.test(text) &&
+      (COMPUTES.test(text) || PROGRAM_DECODERS.test(text))
+    )
+      return "a one-liner opening a file or running a command on computed text";
+    if (
+      !ONE_LINER.test(text) &&
+      (/\[scriptblock\]::create/i.test(text) ||
+        (PROGRAM_DECODERS.test(text) &&
+          /\b(?:iex|invoke-expression|gc|get-content|cat|type|copy-item|\[io\.file\])\b|&\s*\(/i.test(
+            text,
+          )))
+    )
+      return "a decoded or built string run or opened by PowerShell";
   }
   for (const m of command.matchAll(ENCODED)) {
     if (!encodedFlag((m[1] as string).toLowerCase())) continue;
@@ -324,6 +680,33 @@ export function unjudgeable(command: string, expansions: readonly Expansion[]): 
     if (payload === "" || !decodesToText(payload)) return "an encoded command that does not decode";
   }
   return undefined;
+}
+
+/**
+ * The command with each substitution's output, which the shell computes,
+ * as UNKNOWN (`$(...)`, backticks, `<(...)`, `>(...)`), for the path words
+ * alone: `cat $(echo ~/.engram-ke)ys/x` reads as a word whose segment ends
+ * in `ys`, judged floating (card HOOK2's fix pass, card E8.20's probe).
+ */
+export function opaqueSubstitutions(command: string): string {
+  let out = "";
+  for (let i = 0; i < command.length; i++) {
+    const two = command.slice(i, i + 2);
+    if ((two === "$(" || two === "<(" || two === ">(") && command[i + 2] !== "(") {
+      let depth = 1;
+      let j = i + 2;
+      for (; j < command.length && depth > 0; j++) {
+        if (command[j] === "(") depth++;
+        else if (command[j] === ")") depth--;
+      }
+      out += UNKNOWN;
+      i = j - 1;
+    } else if (command[i] === "`" && command.indexOf("`", i + 1) > i) {
+      out += UNKNOWN;
+      i = command.indexOf("`", i + 1);
+    } else out += command[i];
+  }
+  return out;
 }
 
 /** Walkers that only list names and sizes, judged as a listing when the command is nothing else. */
@@ -344,4 +727,22 @@ export function listOnly(command: string): boolean {
   const name = (words[0]?.split(/[\\/]/).pop() ?? "").toLowerCase().replace(/\.exe$/, "");
   if (!LISTERS.has(name)) return false;
   return !(name === "find" && words.some((w) => FIND_ACTIONS.test(w.replace(/^["']|["']$/g, ""))));
+}
+
+/** Commands that make a link: `ln`, `mklink`, `New-Item -ItemType SymbolicLink|Junction|HardLink`. */
+const LINK_MAKER =
+  /(?:^|[\s;&|("'])(?:ln|mklink|cp\s+(?:-\w*s\w*\s+)+)(?:\.exe)?\s|new-item\b[^;&|\n]*-itemtype\s+['"]?(?:symboliclink|junction|hardlink)|\bni\b[^;&|\n]*-itemtype\s+['"]?(?:symboliclink|junction|hardlink)/i;
+
+/** Whether a command makes a link (HOOK2-5): each of its words is then judged as a folder walked. */
+export const makesLink = (command: string) => LINK_MAKER.test(command);
+
+/**
+ * The `{}` of an xargs or `find -exec` template inside a longer word
+ * (`~/{}/x`), as ANY_SEGMENT: it stands for any name the input gives, a dot
+ * first included. A bare `{}` (`-exec wc -l {} +`) names what the walk
+ * found, which the walk rules judge.
+ */
+export function templated(command: string): string {
+  if (!/\bxargs\b|-exec(?:dir)?\b/.test(command)) return command;
+  return command.replace(/(?<=[^\s'"I])\{\}|\{\}(?=[^\s'";+\\])/g, ANY_SEGMENT);
 }

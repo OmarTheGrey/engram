@@ -7,7 +7,8 @@
 // towards blocking. The command is first normalised the way a shell would
 // read it, without running anything: a backslash-newline continuation is
 // joined, `$'...'` (ANSI-C) quoting is decoded (so a path spelled in it is
-// checked too), cmd's `^` escape is dropped, and brace expansion
+// checked too: the path check reads the command through decodeShellQuoting,
+// with `$"..."` as `"..."`, card HOOK2), cmd's `^` escape is dropped, and brace expansion
 // (`me{m,}0`, `mem{0..1}`) is expanded. It is then cut into words at
 // whitespace and at every shell operator (`;`, `&`, `|`, parentheses,
 // braces, `$`, backticks, redirections), quotes are dropped, so a
@@ -98,6 +99,21 @@ function decodeEscapes(s: string): string {
     }
   }
   return out;
+}
+
+/**
+ * The command with bash's `$'...'` quoting decoded into a single-quoted
+ * literal and its locale quoting `$"..."` read as `"..."` (card HOOK2,
+ * review finding HOOK2-3), for the path check: `~/$'\x2e'engram-keys` is
+ * `~/'.engram-keys'`.
+ */
+export function decodeShellQuoting(command: string): string {
+  return command
+    .replace(
+      /\$'((?:[^'\\]|\\.)*)'?/gs,
+      (_, body: string) => `'${decodeEscapes(body).replaceAll("'", "'\\''")}'`,
+    )
+    .replace(/\$"/g, '"');
 }
 
 /** `$'...'` quoting decoded in place, the way bash reads it. */
