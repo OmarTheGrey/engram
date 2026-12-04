@@ -1,49 +1,64 @@
 # @engram/mcp
 
-How Claude Code and Codex reach the plane (ADR [0022](../../docs/decisions/0022-other-harnesses-through-mcp.md)): an MCP server with the same governed tools pi has, and a Claude Code PreToolUse hook that blocks direct store access. pi stays the reference harness; these are the supported others. Back to the [root README](../../README.md).
+How any agent harness reaches the plane (ADR [0022](../../docs/decisions/0022-other-harnesses-through-mcp.md), ADR XXXX `docs/decisions/XXXX-mcp-agent-profile.md`): an MCP server that gives an agent every operation of the platform as a tool, and the Claude Code and Codex PreToolUse hooks that block direct store access. pi stays the reference harness; Claude Code, Codex, Cursor, VS Code, Gemini CLI, Windsurf, opencode, Claude Desktop and any other MCP client are supported through this server. Back to the [root README](../../README.md).
+
+## Two profiles
+
+| profile | what it lists | when |
+|---|---|---|
+| `agent` | every route of the HTTP API but `/bypass` as a tool (33 tools in seven toolsets), each with annotations, structured content and a `next:` line on every error; server instructions; the resources `engram://context`, `engram://policy` and `engram://item/{id}` | `engram mcp` by default: the product surface |
+| `c7` | condition C7's four tools (`memory_write`, `memory_read`, `memory_explain`, `memory_simulate`), byte for byte the definitions of `@engram/tag` and `@engram/pi-extension/tools`; `--supersede`, `--why-not` and `--review` add their tools | `engram mcp --tools c7`, and `createMcpServer`'s default |
+
+The agent profile's toolsets: `core` (always: `memory_context`, `memory_read`, `memory_get`, `memory_check`, `memory_write`, `memory_explain`, `memory_why_not`), `versions` (`memory_supersede`), `audit` (`memory_simulate`, `memory_events`, `memory_who_can_read`, `memory_diff`, `memory_export`), `review` (`memory_approvals`, `memory_approve`, `memory_reject`, `memory_promote`, `memory_grants`), `quality` (`memory_lint`, `memory_findings`, `memory_resolve_finding`, `memory_sources`, `memory_lineage`, `memory_conflicts`, `memory_resolve_conflict`), `procedures` (`memory_procedures`, `memory_procedure_check`, `memory_procedure_admit`, `memory_distill`), `policy` (`memory_policy`, `memory_policy_test`, `memory_policy_diff`, `memory_retain`). `--toolsets review,audit` lists core and those.
 
 ## Rules
 
-- **Every call is one fixed actor, labelled source `model`** (decision D4 of ADR [0004](../../docs/decisions/0004-provenance-and-source-trust.md)). The actor is named at launch (`--as`, `--member`) over stdio, and by the session's credential over HTTP, never by the model.
-- **The server holds no policy logic.** Each tool call is one call of the generated client (`@engram/sdk`) to the HTTP API's route table, in process or to a running `engram serve`.
-- **Verified over HTTP.** The streamable HTTP transport binds to 127.0.0.1 and runs behind the HTTP API's guards. It takes `engram serve`'s credential flags (`--keys`, or `--issuer` with `--jwks` and `--subjects`), and each session is then the actor its credential names; without them it needs `--insecure-loopback` (card E8.12, ADR [0042](../../docs/decisions/0042-verified-actors.md)).
-- **The hook fails closed.** A block whose event cannot be recorded is still a deny, and an input that is not a PreToolUse object is denied.
-- **The limits are stated, not hidden.** Every `memory_read` through this server is filtered by scope and grants like any other read. What nothing on this path governs is what the harness already holds in its context: MCP has no equivalent of pi's `context` handler, so a harness here gets governed tools without the context filter (condition C7). Codex has no hook, so a store command is not blocked there. A hook cannot see a store reached through a path or a name a command computes at run time.
+- **Identity is fixed at launch, never chosen by the model** (decision D4 of ADR [0004](../../docs/decisions/0004-provenance-and-source-trust.md)). The principal is named by `--as` and `--member` over stdio, and by the session's credential over HTTP. No tool parameter names an actor, a source or a provenance kind.
+- **Content is the model's; governance is delegated.** Every write of content (memory_write, a supersede close) is made with source `model`. Under `--authority delegated` (the agent profile's default) every governance act (approvals, grants, promotion, resolves, retention, procedures) is made as the same principal with source `user`, attested in `event_attestations` with method `delegated`; under `--authority model` everything is model and the plane denies what it reserves to a person. The plane decides every act either way: an agent still cannot approve its own write.
+- **Irreversible acts take two calls.** memory_reject, memory_retain and a retiring memory_resolve_finding answer first with the plan and a confirm token (this session, five minutes, these exact arguments); the second call carries it.
+- **Recalled content reaches a model only in the memory tag.** memory_read and memory_get render the tag; their structured content is metadata only; every other answer withholds item content (`content_withheld: true`).
+- **The server holds no policy logic.** Each tool is one or a few calls of the generated client (`@engram/sdk`) to the HTTP API's route table, in process or to a running `engram serve`.
+- **Verified over HTTP.** The streamable HTTP transport binds to 127.0.0.1 behind the HTTP API's guards, takes `engram serve`'s credential flags, and each session is then its credential's actor; without them it needs `--insecure-loopback` (card E8.12, ADR [0042](../../docs/decisions/0042-verified-actors.md)), and then a replay is refused (ADR 0046). Delegated authority over `--http` with credentials is not offered yet (backlog).
+- **The hooks fail closed.** A block whose event cannot be recorded is still a deny, and an input that is not a PreToolUse object is denied.
+- **The limits are stated, not hidden.** The plane governs what these tools return, not what the harness already holds in its context: MCP has no equivalent of pi's `context` handler (condition C7), and `memory_context` says so. A hook cannot see a store reached through a path or a name a command computes at run time.
 
 ## Main modules
 
 | module | what it holds |
 |---|---|
-| `src/server.ts` | `createMcpServer(options)` and `toolList()`: the tools `memory_write`, `memory_read`, `memory_explain` and `memory_simulate`, with the definitions and wording of `@engram/tag` (write and read) and `@engram/pi-extension/tools` (explain and simulate), so the model sees the same tools on every path; `memory_simulate` replays the calls this server made. With `--supersede` it also lists `memory_supersede` (card L6): the supersession plan, and each close the agent accepts written through the gate as source `model`; it is off by default, so the four tools stay condition C7's |
-| `src/transports.ts` | `serveStdio` (Claude Code and Codex launch it as a child process) and `serveHttp` (streamable HTTP on a loopback port, one server per MCP session, sessions capped and expired) |
-| `src/hook.ts` | `claudeCodeHook`: reads Claude Code's PreToolUse JSON on stdin, denies a Bash or PowerShell command that names a store and a file tool on a path inside a store root, guards the log, `.mcp.json` and `.claude/settings*.json`, and records each block as one `bypass_blocked` event. The checks are core's `shellBypass` and `toolBypass`, the same as the pi extension's |
+| `src/server.ts` | `createMcpServer(options)` and `toolList()`: the c7 profile's tools and dispatch, and the switch to the agent profile (`tools: "agent"`) |
+| `src/agent/tools.ts` | the agent profile's 33 tools: definition, annotations, toolset, who each acts as, a minimal valid call, the confirm plan of an irreversible act, and its run; `ROUTE_TOOLS`, the route each answers |
+| `src/agent/kit.ts` | what every agent-profile tool shares: the `AgentTool` type (also `extraTools`'), the `next:` table, content withholding, confirm tokens |
+| `src/agent/profile.ts` | the listing, the dispatch (argument checks, the replay guard, confirm tokens), the two actors and their attestation, memory_simulate over the session's recording, resources and prompts |
+| `src/instructions.ts` | the server instructions, built from the listed tools, under 2,500 characters |
+| `src/resources.ts` | one registry of resources, templates and prompts; card E8.19 adds its skill and prompts there |
+| `src/transports.ts` | `serveStdio` (a harness launches it as a child process) and `serveHttp` (streamable HTTP on a loopback port, one server per MCP session, sessions capped and expired) |
+| `src/hook.ts` | the Claude Code and Codex PreToolUse hooks: core's `shellBypass` and `toolBypass`, each block one `bypass_blocked` event |
 
 ## Use
 
-Through the CLI:
-
 ```sh
-engram mcp --as person:dana --member person:dana --root memory --owner dana          # stdio
+engram mcp --as person:dana --member person:dana --root memory --owner dana          # stdio, the agent profile
+engram mcp --as person:dana --member person:dana --root memory --owner dana --tools c7            # condition C7's four tools
+engram mcp --as person:dana --member person:dana --root memory --owner dana --authority model     # governance stays the model's
+engram mcp --as person:dana --member person:dana --root memory --owner dana --toolsets audit      # core and audit only
 engram mcp --as person:dana --member person:dana --root memory --owner dana --http 7314 --insecure-loopback   # streamable HTTP on loopback, unauthenticated
 engram mcp --root memory --owner dana --http 7314 --keys keys.json                      # each HTTP session as its API key's actor
 engram hook claude-code --root "$CLAUDE_PROJECT_DIR/memory" --as person:dana          # the hook, reading stdin
 ```
 
-Working project configurations are in [`fixtures/harness/`](../../fixtures/harness/README.md): `claude-code/.mcp.json` and `claude-code/.claude/settings.json` (the server and the hook on every tool), and `codex/config.toml` (the server only). With `engram serve` running, give `--server <url>` in place of the workspace flags (`--root`, `--owner`, `--db`, `--policy`), since the server's own flags name the workspace; the hook then also needs `--protect <file>` naming the log the server writes, which it cannot infer.
+With `engram serve` running, give `--server <url>` in place of the workspace flags; `ENGRAM_TOKEN` is then a model-sourced key of the principal and `ENGRAM_AUTHORITY_TOKEN` a user-sourced key of the same principal, which governance acts are made with (without it the server falls back to `--authority model` and says so). Working project configurations are in [`fixtures/harness/`](../../fixtures/harness/README.md). The library: `createMcpServer({ client, actor, now, newId, tools: "agent", authority, toolsets, extraTools, extraRegistry })`.
 
 ## Test
 
 ```sh
-pnpm --filter mcp exec vitest run
-make test-e2e        # builds the inspector and needs Chromium (pnpm exec playwright install chromium); includes the handshake from both fixtures and the hook
+pnpm exec vitest run --project @engram/mcp
+make test-e2e        # builds the inspector and needs Chromium; includes the handshake from both fixtures, both profiles, and the hooks
 ```
 
-`test/mcp.test.ts` covers the tools and their results, `test/hook.test.ts` the hook's blocks, `test/sessions.test.ts` the HTTP sessions, `test/mcp.test.ts` also that explain refuses another actor's read id (only a read's maker may explain it), `test/auth.test.ts` and `test/attestation.test.ts` the verified HTTP sessions, `test/supersede.test.ts` `memory_supersede`, `test/explain-audit.test.ts` that neither `memory_read` nor `memory_explain` carries the audit counts of items out of the reader's reach, and `test/rv5.test.ts` the review fixes of card RV5. The end-to-end test `test/e2e/mcp.e2e.test.ts` launches each fixture's command and runs initialize, list tools, a write, a read and explain.
+`test/agent.test.ts` covers both profiles: the c7 snapshot, the agent listing (annotations, the description budget, the route table, toolsets), the instructions, each tool's path through an MCP client, delegated authority and its attestation, confirm tokens, every error class's `next:` line, the resources and `extraTools`. `test/leakage-agent-profile.test.ts` is card E8.16's leak suite over the agent profile; `test/leakage.test.ts` the c7 profile's. `test/mcp.test.ts` covers the c7 tools over every transport, `test/hook.test.ts` and `test/codex-hook.test.ts` the hooks, `test/sessions.test.ts` the HTTP sessions, `test/auth.test.ts` and `test/attestation.test.ts` the verified HTTP sessions, `test/supersede.test.ts`, `test/why-not.test.ts` and `test/review.test.ts` the c7 extras, `test/explain-audit.test.ts` that no read or explain carries the counts of items out of reach, and `test/rv5.test.ts` card RV5's fixes. The end-to-end test `test/e2e/mcp.e2e.test.ts` launches each fixture's command and runs initialize (reading the instructions), list tools, a write, a read and explain, for both profiles.
 
 ## What is next
 
-From the second absorb plan ([`docs/tasks/absorb-plan-2.md`](../../docs/tasks/absorb-plan-2.md)), none merged yet:
-
-- Card E8.17: Codex under the gate. Codex has PreToolUse hooks (a finding of 2026-11-25), so it gets a hook beside Claude Code's, with an idempotent installer.
-- Card E8.16: a cross-surface parity and leak suite, this server against the HTTP API and pi.
-- Card E8.8: approvals on every surface, this server among them.
+- Card E8.19: one-command install for any harness, and the Engram skill (a resource and prompts in this registry).
+- Card E8.20: the CLI operations without a route (import, erase, keys, log verify, doctor, discover, installs) as `extraTools`.
