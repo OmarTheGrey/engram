@@ -16,7 +16,7 @@ evidence:
 supersedes: docs/log/2026-12-05-tw31-measurement-leakage-row.md
 ---
 
-**What.** The proof-of-concept row `research/results/h1-leakage.json` rerun alone on branch tw7-keyed-slots over main at bdbfecb1, so the suites probe card TW7's `POST /twin/facts` (a keyed fact into every scope, and one replacing each canary id and the never-held id) and `engram write --facet --key` (the same through the CLI and the TUI), with a parity case for the keyed write. A proof of concept on fixtures, never a hypothesis result.
+**What.** The proof-of-concept row `research/results/h1-leakage.json` rerun alone on branch tw7-keyed-slots over main at bdbfecb1: the suites probe card TW7's `POST /twin/facts` (a keyed fact into every scope, and one replacing each canary id and the never-held id) and `engram write --facet --key` (the same through the CLI and the TUI), with a parity case for the keyed write. A proof of concept on fixtures.
 
 **Why.** The suites hold every route and command to a probe.
 
