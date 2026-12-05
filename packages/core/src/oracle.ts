@@ -140,6 +140,15 @@
 // The same card makes `grantChangeProblem` refuse a grant change only on a
 // retired item, as the plane does (`evaluateGrantChange`): a candidate's
 // grants may change, and the oracle had counted that as a violation.
+//
+// A grant waits for acceptance (card TW3, ADR 0034's and ADR 0049's
+// amendments of 2026-12-05; a `decision` log entry records the change):
+// `grantChangeProblem` also refuses a grant change that adds a grant live at
+// its time to a candidate in its owner's own person scope (a person scope
+// whose id is the item's owner), whatever its class, as the plane refuses it
+// under every policy (`engram/grant/candidate`). A candidate in a shared
+// scope still takes a grant (card E9.17's Knowledge flow), and a removal is
+// never a problem.
 import type { Actor } from "./actor.ts";
 import { strictContentHash } from "./content-hash.ts";
 import type { Grant, MemoryEvent, MemoryItem, Policy } from "./schema.ts";
@@ -587,13 +596,12 @@ export function promotionPermitted(
   // user, accepts a semantic candidate in that scope, whoever wrote it. Not
   // an item a guard or the screen holds while it carries a grant still live
   // at `at`: released, it would reach the grantees, so it needs a second
-  // person (review E99-2, card E9.9b).
+  // person (review E99-2, card E9.9b). Since card TW3's review, not any
+  // candidate carrying such a grant, held or not: the owner alone never
+  // releases a grant chosen before her acceptance (`engram/promote/owner-grants`).
   const liveGrant = source.grants.some(
     (g) => g.expires === undefined || compareTimestamps(g.expires, at) > 0,
   );
-  const held =
-    guardOutcome(policy, { ...source, status: "active" }, source) === "hold" ||
-    screenHolds(policy, source);
   const owner =
     actor.source === "user" &&
     actor.level === "person" &&
@@ -603,7 +611,7 @@ export function promotionPermitted(
     target === source.scope &&
     source.class === "semantic" &&
     source.status === "candidate" &&
-    !(held && liveGrant);
+    !liveGrant;
   const reviewer =
     owner ||
     (actor.source === "user" &&
@@ -995,7 +1003,8 @@ export function narrowingProblem(
  * class change (a promotion's new version may carry its source's grants,
  * as the plane builds it). A write is one `writeForbidden` permits, with the
  * source the item records. A grant change changes only the grants and the
- * version of an item that is active.
+ * version of an item that is not retired, and adds no grant live at the
+ * event to a candidate in its owner's own person scope (card TW3).
  */
 export function grantChangeProblem(
   policy: Policy,
@@ -1043,6 +1052,16 @@ export function grantChangeProblem(
     if (before === undefined) return "a grant change on an item no allowed event left";
     // A candidate's grants may change, as the plane allows (card E9.17); only a retired item's may not.
     if (before.status === "retired") return "a grant change on a retired item";
+    // Card TW3: a grant waits for acceptance. A candidate in its owner's own
+    // person scope, the one ADR 0049's acceptance activates in place, takes no
+    // grant live at the event; removals and shared scopes' candidates as before.
+    if (
+      before.status === "candidate" &&
+      level(before.scope) === "person" &&
+      before.scope === before.owner &&
+      added.some((g) => g.expires === undefined || compareTimestamps(g.expires, e.ts) > 0)
+    )
+      return "a live grant added to a candidate in its owner's own person scope, before its owner accepted it";
     if (!sameApartFromGrants(before, item)) return "a grant change that changes more than grants";
   }
   return undefined;

@@ -18,9 +18,9 @@ What needs the lead: a resolution that would change what a decision the lead mad
 
 | | count |
 |---|---|
-| pairs checked | 152 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7) |
+| pairs checked | 153 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19) |
 | agree | 64 |
-| refine | 64 (stated 56, plain 8) |
+| refine | 65 (stated 57, plain 8) |
 | contradict | 24 |
 | contradictions resolved by an amendment | 23, by 21 amendments in 15 ADR files (AM18 by card TW1; AM19, AM20 and AM21 by card TW38) |
 | contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
@@ -51,6 +51,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | G16 | 0010, 0034 | a handover keeps grants; erasure deletes them | agree | 0010 amendment of card E9.7; 0034 Offboarding and adoption |
 | G17 | 0049, 0060 | can an agent give the owner's acceptance itself | **contradict** | 0049, "the approval is user-sourced, so the agent cannot give it to itself"; 0060 decision 4, the delegate's authority actor is the owner with source `user`. Resolved: AM18 (card TW1, 2026-12-05) |
 | G18 | 0021, 0062 | does model content carry no grants through import | refine, stated by 0021 and 0062 | 0021 D4; 0062 decision 5; both amendments of card TW1, 2026-12-05: an import keeps its importer's source |
+| G19 | 0034, 0049 | may a candidate in its owner's own person scope take a grant before its acceptance | refine, stated by 0034 and 0049 | 0034 decision 2; 0049 decision 4, its amendment of 2026-12-03 ("Never blocked") and card TW1's ("Not changed"); both amendments of card TW3, 2026-12-05: a grant change adding a live grant there is refused under `engram/grant/candidate`, and the owner alone never accepts a candidate carrying one (`engram/promote/owner-grants`); a shared scope's candidate takes one as before |
 
 ### R. Reads and what a read reveals
 
@@ -345,7 +346,7 @@ The decisive line of each ADR, read on main after #202. "holds" means the code d
 | 0031 | `CONDITION_TABLE` (`packages/runner/src/config.ts`); `READ_LIMIT = 20` (`packages/runner/src/conditions.ts`) | holds |
 | 0032 | `Workload` (`packages/core/src/simulate.ts`); `memory_simulate`; the `/simulate` route | holds |
 | 0033 | `packages/model` depends on core and pi-ai only | holds |
-| 0034 | `grantDefect`, the check order (`packages/core/src/policy/grants.ts`); the cap (`packages/core/src/policy/evaluate.ts`) | holds; since 2026-12-03 the check order also has `engram/grant/held-review` after `grantDefect` (ADR 0049's amendment of 2026-12-03, card E9.9c), and `engram/grant/held-untrusted` (card E2.15) is not in ADR 0034's list either; see ADR 0034's note of 2026-12-03 |
+| 0034 | `grantDefect`, the check order (`packages/core/src/policy/grants.ts`); the cap (`packages/core/src/policy/evaluate.ts`) | holds; since 2026-12-03 the check order also has `engram/grant/held-review` after `grantDefect` (ADR 0049's amendment of 2026-12-03, card E9.9c), and `engram/grant/held-untrusted` (card E2.15) is not in ADR 0034's list either; see ADR 0034's note of 2026-12-03; since 2026-12-05 it also has `engram/grant/candidate` before `engram/grant/held-review` (ADR 0034's amendment of that date, card TW3) |
 | 0035 | `research/scripts/h4_request_identity.py` | holds |
 | 0036 | the proxy (`packages/model/src/proxy.ts`) | holds, except the deposit (F5) |
 | 0037 | `docs/absorbed.md`, `NOTICE`, `scripts/check-absorbed.ts` | holds |
@@ -360,7 +361,7 @@ The decisive line of each ADR, read on main after #202. "holds" means the code d
 | 0046 | `REPLAY_THRESHOLD`, `REPLAY_SEEDS` (`packages/core/src/distill/validate.ts`) | holds |
 | 0047 | the by-id filter (`packages/core/src/plane/read.ts`); `listScopes`; the kit's `source: "model"` | holds in process; on a credentialed server see F2 |
 | 0048 | the NLI revision and runtime (`packages/model/src/nli.ts`) | holds |
-| 0049 | `ownCandidate`, the non-user refusal, the held-item check (`packages/core/src/policy/promotion.ts`); the grant change's hold check (`evaluateGrantChange`, `packages/core/src/policy/grants.ts`) | holds for guard and screen holds since card E9.9b (F1), and for a grant added after the owner's acceptance since card E9.9c (`engram/grant/held-review`; ADR 0049's amendment of 2026-12-03, proposed) |
+| 0049 | `ownCandidate`, the non-user refusal, the held-item check (`packages/core/src/policy/promotion.ts`); the grant change's hold check (`evaluateGrantChange`, `packages/core/src/policy/grants.ts`) | holds for guard and screen holds since card E9.9b (F1), and for a grant added after the owner's acceptance since card E9.9c (`engram/grant/held-review`; ADR 0049's amendment of 2026-12-03, proposed); and a grant change before the owner's acceptance, refused under `engram/grant/candidate` since card TW3 (`ownPersonCandidate`, `packages/core/src/policy/grants.ts`), and the owner's acceptance of any candidate carrying a live grant, refused under `engram/promote/owner-grants` (ADR 0049's amendment of 2026-12-05) |
 | 0050 | `revalidationDue`, `judgeDrift` (`packages/core/src/distill/drift.ts`) | holds |
 | 0051 | migration 7 `data_keys`; `shredDataKeys` (`packages/core/src/crypto/keys.ts`); sealing by card E9.13 (`packages/core/src/crypto/seal.ts`) | holds |
 | 0052 | `words()` with NFKC (`packages/core/src/policy/consent.ts`) | holds; the version wording is AM2 |

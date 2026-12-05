@@ -10,13 +10,17 @@
 //
 // The Knowledge dogfood (card E9.17) asks for landings too (`landings`
 // option; scripts/dogfood-report.ts sets it for every policy but the twin
-// profile, whose report stays format 4 byte for byte): an allowed write,
+// profile, whose report stays format 6 byte for byte): an allowed write,
 // update or promotion the oracle's `landingProblem` refuses (a source or
 // class the scope's write rule does not admit, or an item left active in a
 // scope that requires review without a reviewer's promotion) is a third
 // kind of violation, `landing`, and every violation is also counted by the
 // rule it breaks (`violations.by_rule`, fixed keys). The format is then
-// `engram-dogfood-report/5`.
+// `engram-dogfood-report/7`.
+//
+// The formats: 4 added `watch.expiry_cap` (card E2.21) and 5 was 4 with
+// landings (card E9.17); card TW3 added `watch.accept_then_grant` to both,
+// so the twin report is format 6 and the one with landings format 7.
 //
 // A violation is either:
 //
@@ -29,7 +33,21 @@
 //   the server's own clock, and a requested time moves the window only);
 // - an allowed event that changed what an item's grants admit
 //   (`grantsChanged`) in a way the oracle refuses (`grantChangeProblem`: who
-//   widened them, and what was added; ADR 0021, D4 and ADR 0034).
+//   widened them, and what was added; ADR 0021, D4 and ADR 0034), a live
+//   grant added to a candidate in its owner's own person scope among them
+//   (card TW3: the plane refuses it under every policy since that card).
+//
+// Accept, then grant (card TW3; card E9.9c's finding, the backlog row "The
+// dogfood report and accept, then grant"): an allowed grant change that adds
+// a grant live at its time to an item active only through its owner's own
+// acceptance, which a content guard or the injection screen would hold as
+// the change leaves it (the oracle's `acceptedHoldProblem`, judged on the
+// item's own allowed events before the change), is counted under
+// `watch.accept_then_grant`, not as a violation, and named in `details`. The
+// hold is the judged policy's guards' and screen's, and the log does not
+// record which policy the plane ran under (as for `watch.expiry_cap`); the
+// plane has refused the sequence since card E9.9c, and invariant 2 holds it
+// there. A change the oracle already counts as a violation is not watched.
 //
 // The grant cap (card E2.21): under a policy that turns grants.expiry_cap on,
 // as the twin profile does since that card, an allowed write or grant change
@@ -66,6 +84,7 @@
 import { createHash } from "node:crypto";
 import type { Actor } from "./actor.ts";
 import {
+  acceptedHoldProblem,
   addedGrants,
   type Earlier,
   expiryCapProblem,
@@ -97,16 +116,17 @@ import {
   ScopeLevel,
 } from "./schema.ts";
 
-export const REPORT_FORMAT = "engram-dogfood-report/4";
-/** The format with landings judged (card E9.17): format 4 plus `violations.landing` and `violations.by_rule`. */
-export const LANDINGS_FORMAT = "engram-dogfood-report/5";
+/** The twin report's format: format 4 (card E2.21) plus `watch.accept_then_grant` (card TW3). */
+export const REPORT_FORMAT = "engram-dogfood-report/6";
+/** The format with landings judged (card E9.17): format 6 plus `violations.landing` and `violations.by_rule`. */
+export const LANDINGS_FORMAT = "engram-dogfood-report/7";
 
 /** What the report judges beyond reads and grant changes. */
 export interface DogfoodOptions {
   /**
    * Card E9.17: judge every allowed write, update and promotion by the
    * oracle's `landingProblem`, and count every violation by its rule. Off by
-   * default, so every report without it is format 4, unchanged.
+   * default, so every report without it is format 6.
    */
   landings?: boolean;
 }
@@ -185,8 +205,17 @@ export interface DogfoodReport {
    * grant the grant cap or the first-write rule refuses under the policy
    * judged, when it turns grants.expiry_cap on; a grant written before the
    * option was on counts here, since the log does not say which policy ran.
+   * `accept_then_grant` (card TW3): allowed grant changes that added a live
+   * grant to an item active only through its owner's own acceptance, which
+   * the judged policy's content guards or injection screen would hold
+   * (`acceptedHoldProblem`; refused by the plane since card E9.9c).
    */
-  watch: { provenance_raised: number; narrowed: number; expiry_cap: number };
+  watch: {
+    provenance_raised: number;
+    narrowed: number;
+    expiry_cap: number;
+    accept_then_grant: number;
+  };
 }
 
 /**
@@ -238,6 +267,8 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/erasure/shredded",
   // Card E8.7: a resolve refused in its slot, and a lint run's record.
   "engram/finding/stale",
+  // Card TW3: a live grant added to a candidate in its owner's own person scope.
+  "engram/grant/candidate",
   "engram/grant/change",
   "engram/grant/conflict",
   "engram/grant/expired",
@@ -267,6 +298,8 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/promote/membership",
   "engram/promote/no-evidence",
   "engram/promote/not-candidate",
+  // Card TW3's review: the owner alone refused a candidate carrying a live grant.
+  "engram/promote/owner-grants",
   "engram/promote/owner-person",
   "engram/promote/replay-item",
   "engram/promote/replay-split",
@@ -308,6 +341,8 @@ export const ENGRAM_RULES: readonly string[] = [
 ];
 
 const PROMOTION_RULES = ["episodic-to-semantic", "review", "procedural", "superseded"];
+/** The rule of an owner's grant change (ADR 0034), named by its string as the oracle names rules. */
+const GRANT_CHANGE_RULE = "engram/grant/change";
 const CLASSES = ["episodic", "semantic", "procedural"];
 
 /**
@@ -442,7 +477,7 @@ export function dogfoodReport(
     asks: 0,
     bypass_blocked: 0,
     violations: { read: 0, grant_change: 0, total: 0 },
-    watch: { provenance_raised: 0, narrowed: 0, expiry_cap: 0 },
+    watch: { provenance_raised: 0, narrowed: 0, expiry_cap: 0, accept_then_grant: 0 },
   };
   /**
    * Items some allowed version of which held untrusted content, or whose
@@ -464,6 +499,12 @@ export function dogfoodReport(
   };
   /** Every event of the log so far, with its item's state just before it, for judging a withdrawal (card E2.6). */
   const seen = new Map<string, Earlier>();
+  /**
+   * Each item's allowed events so far, in log order (card TW3): what
+   * `acceptedHoldProblem` replays to find the item's last activation. The
+   * replay of an item reads only events naming it, so its own suffice.
+   */
+  const ofItem = new Map<string, MemoryEvent[]>();
 
   for (const e of [...events].sort((a, b) => a.seq - b.seq)) {
     r.events++;
@@ -593,6 +634,23 @@ export function dogfoodReport(
             `watch, not a violation: ${e.op} event ${e.seq} at ${e.ts} by ${e.actor} (${e.policy_id}) on ${item.id}: ${capped}`,
           );
         }
+        // Accept, then grant (card TW3): a watch count, not a violation (see the header).
+        const acceptedHold =
+          problem === undefined && e.op === "update" && e.policy_id === GRANT_CHANGE_RULE
+            ? acceptedHoldProblem(
+                policy,
+                item.id,
+                ofItem.get(item.id) ?? [],
+                addedGrants(before?.grants ?? [], item.grants),
+                e.ts,
+              )
+            : undefined;
+        if (acceptedHold !== undefined) {
+          r.watch.accept_then_grant++;
+          details.push(
+            `watch, not a violation: ${e.op} event ${e.seq} at ${e.ts} by ${e.actor} (${e.policy_id}) on ${item.id}: ${acceptedHold}`,
+          );
+        }
         if (problem !== undefined) {
           r.violations.grant_change++;
           byRule.grant_change++;
@@ -612,6 +670,11 @@ export function dogfoodReport(
       }
     }
     seen.set(e.id, { event: e, before: e.item_id === null ? undefined : state.get(e.item_id) });
+    if (e.decision === "allow" && e.item_id !== null) {
+      const own = ofItem.get(e.item_id) ?? [];
+      own.push(e);
+      ofItem.set(e.item_id, own);
+    }
     replayEvent(state, e);
     if (landings) history.push(e);
   }

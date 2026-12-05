@@ -485,7 +485,7 @@ describe("acceptance (card E9.17): the Knowledge profile's rules, judged", () =>
       total: 0,
       by_rule: NO_RULE,
     });
-    expect(r.report).toBe("engram-dogfood-report/5");
+    expect(r.report).toBe("engram-dogfood-report/7");
     // The promotion asked from the person scope into the team waits.
     expect(r.asks).toBe(1);
     // The agent's note and the tool's output refused by source, the episodic
@@ -620,7 +620,7 @@ describe("acceptance (card E9.17): the Knowledge profile's rules, judged", () =>
   test("without the landings option the report is the twin's format, unchanged", () => {
     const { events, declared } = eventsOf("clean.json");
     const { report: r } = dogfoodReport(events, knowledge(), declared);
-    expect(r.report).toBe("engram-dogfood-report/4");
+    expect(r.report).toBe("engram-dogfood-report/6");
     expect(r.violations).toEqual({ grant_change: 0, read: 0, total: 0 });
   });
 });
@@ -1009,7 +1009,7 @@ describe("the printed report (scripts/dogfood-report.ts)", () => {
         "person",
         false,
         expect.stringMatching(/^[0-9a-f]{64}$/),
-        "engram-dogfood-report/5",
+        "engram-dogfood-report/7",
       ]);
       const { events, declared } = eventsOf(name);
       expect(text).toBe(`${formatReport(judge(events, declared).report)}\n`);
@@ -1024,10 +1024,10 @@ describe("the printed report (scripts/dogfood-report.ts)", () => {
     expect(out.stdout).not.toContain(ID(10));
   });
 
-  test("under the twin profile the same script prints format 4, without landings", () => {
+  test("under the twin profile the same script prints format 6, without landings", () => {
     const out = run("org-from-tool.json", [], "packages/pi-package/profiles/twin.yaml");
     const parsed = JSON.parse(out.stdout) as { report: string; violations: object };
-    expect(parsed.report).toBe("engram-dogfood-report/4");
+    expect(parsed.report).toBe("engram-dogfood-report/6");
     expect(Object.keys(parsed.violations).sort()).toEqual(["grant_change", "read", "total"]);
   });
 });

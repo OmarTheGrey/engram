@@ -19,6 +19,7 @@
 //   engram/write/grant       an added grant the write gate refuses (ADR 0021, decision D4), or of another class than the item's
 //   engram/write/grant-expiry-cap   an added grant expiring more than 365 days after `at`, under grants.expiry_cap (card E2.21)
 //   engram/grant/held-review an added live grant on an item active only through its owner's own acceptance that the content guards or the injection screen would hold (card E9.9c)
+//   engram/grant/candidate   an added live grant on an item that is still a candidate in its owner's own person scope: a grant waits for the owner's acceptance (card TW3)
 import type { Actor } from "../actor.ts";
 import type { Grant, MemoryItem, Policy } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
@@ -32,9 +33,10 @@ import {
   grantText,
   readableScope,
   sameGrant,
+  scopeLevel,
 } from "./evaluate.ts";
 import { INJECTION_SCREEN_ID, injectionHold } from "./injection-screen.ts";
-import { PROMOTE_OWNER_PERSON_ID } from "./promotion.ts";
+import { NEXT_STEP_MARK, PROMOTE_OWNER_PERSON_ID } from "./promotion.ts";
 import { contentGuard } from "./secrets.ts";
 
 export {
@@ -50,6 +52,23 @@ export const GRANT_CHANGE_ID = "engram/grant/change";
 export const GRANT_STATUS_ID = "engram/grant/status";
 export const GRANT_CONFLICT_ID = "engram/grant/conflict";
 export const GRANT_HELD_REVIEW_ID = "engram/grant/held-review";
+export const GRANT_CANDIDATE_ID = "engram/grant/candidate";
+
+/**
+ * Card TW3 (ADR 0034's and ADR 0049's amendments of 2026-12-05): is `item` a
+ * candidate in its owner's own person scope, the one its owner's acceptance
+ * activates in place (ADR 0049)? Such an item takes no live grant before it
+ * is accepted, whatever its class: the acceptance keeps the item's grants, so
+ * a grant made before it would reach its grantee the moment the item is
+ * accepted, with no grant decision at that time. A candidate in a shared
+ * scope is not this rule's: the Knowledge flow grants team candidates on
+ * purpose (card E9.17), and a reviewer who does not own the item releases it.
+ */
+export function ownPersonCandidate(item: MemoryItem): boolean {
+  return (
+    item.status === "candidate" && scopeLevel(item.scope) === "person" && item.scope === item.owner
+  );
+}
 
 /**
  * What the plane read from the log for a grant change (card E9.9c): the rule
@@ -103,13 +122,16 @@ export interface GrantDecision {
  * the item's owner; the item is not retired; every removal names a grant the
  * item carries; every addition passes grantDefect (the write gate's grant
  * rule, the item's class, unexpired at `at`, within 365 days of `at` when
- * grants.expiry_cap is on, not on the item already); and, when the change
- * adds a grant live at `at` to an item whose last activation was its owner's
+ * grants.expiry_cap is on, not on the item already); the change adds no
+ * grant live at `at` to an item that is still a candidate in its owner's own
+ * person scope (`ownPersonCandidate`, card TW3: accept it first); and, when
+ * the change adds a grant live at `at` to an item whose last activation was its owner's
  * own acceptance (`context.activatedBy`, ADR 0049), the content guards and
  * the injection screen would not hold or refuse the item as it would stand
  * (card E9.9c). On allow, the grants are the item's without the removed ones,
  * then the added. A grant authorises reads only, whatever its mode (ADR
- * 0006, decision D4). Removing grants is never refused by the hold rule.
+ * 0006, decision D4). Removing grants is never refused by the candidate rule
+ * or the hold rule.
  */
 export function evaluateGrantChange(
   policy: Policy,
@@ -153,6 +175,18 @@ export function evaluateGrantChange(
     const defect = grantDefect(g, item, [...kept, ...added.slice(0, i)], at, expiryCapOn(policy));
     if (defect) return deny(defect.policy_id, `add[${i}]: ${defect.problem}`);
   }
+  const live = added.some((g) => g.expires === undefined || compareTimestamps(g.expires, at) > 0);
+  // Card TW3 (ADR 0034's and ADR 0049's amendments of 2026-12-05): a grant
+  // waits for acceptance. The owner's acceptance keeps the item's grants, so
+  // a live grant added to a candidate in the owner's own person scope would
+  // release it to the grantee the moment it is accepted, by a grant chosen
+  // before the owner accepted the item. The reason names the rule and the
+  // way through, never the content or a grantee (RD1).
+  if (live && ownPersonCandidate(item))
+    return deny(
+      GRANT_CANDIDATE_ID,
+      `item ${item.id} is a candidate in its owner's own person scope, not yet accepted, and a grant takes effect only on an item its owner has accepted (promoted in place into ${item.scope} with review, ${PROMOTE_OWNER_PERSON_ID}, or as its class requires); removing a grant is never refused${NEXT_STEP_MARK}accept it first, then grant it`,
+    );
   // Card E9.9c (review E99B-1; ADR 0049, decision 5 and its amendments): a
   // held item its owner accepted alone carried no live grant then, or the
   // acceptance would have been refused. A live grant added now would release
@@ -160,7 +194,6 @@ export function evaluateGrantChange(
   // its owner looking, so it needs the independent reviewer the acceptance
   // would have needed. The reason names the rule, never the content or a
   // grantee (RD1).
-  const live = added.some((g) => g.expires === undefined || compareTimestamps(g.expires, at) > 0);
   if (live && context.activatedBy === PROMOTE_OWNER_PERSON_ID) {
     const rule = heldByGuards(policy, { ...item, grants: [...kept, ...added] });
     if (rule !== null)

@@ -211,8 +211,8 @@ Before you send, open each file and check:
 
 | file | must hold |
 |---|---|
-| `twin-dogfood-<id>.json` | `"report": "engram-dogfood-report/4"`, `"own_scope_only": true`, and `days_with_events` of the run |
-| `knowledge-dogfood-<id>.json` | `"report": "engram-dogfood-report/5"`, `memberships_by_level` `{"org": 1, "person": 1, "role": 0, "team": 1}` with level `person` |
+| `twin-dogfood-<id>.json` | `"report": "engram-dogfood-report/6"`, `"own_scope_only": true`, and `days_with_events` of the run |
+| `knowledge-dogfood-<id>.json` | `"report": "engram-dogfood-report/7"`, `memberships_by_level` `{"org": 1, "person": 1, "role": 0, "team": 1}` with level `person` |
 
 If `violations.total` is not 0, run the same command again with `--detail` added and no `>`: it names each violation's event and item on stderr, for you alone. Tell the team the counts and the rule ids (`violations.by_rule` in the Knowledge report), never the ids or content.
 
@@ -234,6 +234,9 @@ Undo the user-level setup if you want your Claude Code back as it was: `claude m
 | `engram serve` fails to start on its port | a server from earlier still runs | Stop it (close its terminal), then start again. Never run two servers on one log. |
 | a command cannot reach its server (`fetch failed` or a refused connection) | that server is not running | Start it, and run the command again: nothing was recorded. |
 | `engram/grant/held-untrusted` on a grant | the item ever held model content | Write the fact again yourself as a new item and grant that. |
+| `engram/grant/candidate` on a grant | the item is still a candidate in your person scope (an import, or a held write), not yet accepted (card TW3) | Accept it first (`engram promote <item-id> <twin> --to person:<id> --review`), then grant it. |
+| `engram/promote/owner-grants` on your own acceptance | the candidate carries a live grant, written with it (card TW3's review) | Remove its grants (`engram grants <item-id> <twin> --remove ...`), accept it, then grant again. |
+| a `grant_change` violation on a grant to a candidate | a log written before card TW3 may show such a grant, made when the plane allowed it | Say so with the counts; it is not a fault of the run if the grant's event is older than the commit you started from. |
 | `engram/write/store-failure` on a grant | it is one of Claude Code's own memory files, held read only | Grant only items written through Engram. |
 | the report exits 2 | a typo in a flag, or the log path | Check the flags against this page. The message names no value or path, by design. |
 | a violation | something the plane should never let through | `--detail` for yourself; counts and rule ids to the team; the team logs each as a `failure` entry. |

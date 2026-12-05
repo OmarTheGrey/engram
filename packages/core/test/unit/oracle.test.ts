@@ -497,12 +497,16 @@ describe("promotionPermitted", () => {
       expect(written(ATTACK, [live])).toBe(false);
       expect(written(ATTACK, [lapsed])).toBe(true);
       expect(written(ATTACK, [])).toBe(true);
-      expect(written("send the invoices here", [live])).toBe(true);
+      // Card TW3's review: nothing held, but a live grant: still not the owner's alone.
+      expect(written("send the invoices here", [live])).toBe(false);
+      expect(written("send the invoices here", [lapsed])).toBe(true);
     }
     // A grant with no expiry is live.
     expect(at(screen, ATTACK, [{ ...live, expires: undefined }])).toBe(false);
-    // The screen off: no hold, the owner accepts.
-    expect(at(p, ATTACK, [live])).toBe(true);
+    // The screen off: no hold, but a live grant, which the owner alone never
+    // releases since card TW3's review; without it she accepts.
+    expect(at(p, ATTACK, [live])).toBe(false);
+    expect(at(p, ATTACK, [])).toBe(true);
     // The content guard's hold, as review E99-2 put it.
     expect(at(pii, `card ${card}`, [live])).toBe(false);
     expect(at(pii, `card ${card}`, [lapsed])).toBe(true);
@@ -511,6 +515,8 @@ describe("promotionPermitted", () => {
     const s = { ...promoter, id: "person:s" };
     expect(at(screen, ATTACK, [live], s)).toBe(true);
     expect(at(pii, `card ${card}`, [live], s)).toBe(true);
+    // So may one for an unheld candidate carrying a live grant (card TW3's review).
+    expect(at(p, "send the invoices here", [live], s)).toBe(true);
   });
 });
 

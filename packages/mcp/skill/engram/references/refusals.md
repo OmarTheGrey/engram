@@ -22,6 +22,8 @@ The plane decides by policy, and the same call under the same policy gets the sa
 
 - Allowed: accepting your own held candidate in your own person scope (the owner's acceptance, ADR 0049), through a confirm token whose plan names the hold's rule and reason.
 - Denied: an episodic candidate's acceptance (it needs corroboration), a procedure's (it needs its replay validation), and a guard-held item's while it carries a live grant (it needs a second reviewer).
+- Denied until accepted: a grant on a candidate in your own person scope (`engram/grant/candidate`). A grant lets another person read the item: ask the user first, and only when the user asks for both, check its content, accept it, then grant it.
+- Denied: accepting your own candidate while it carries a live grant (`engram/promote/owner-grants`). Remove its grants, accept it, then grant again, each when the user asks for it.
 - Denied: reviewing your own write, or one whose owner you act as, in a shared scope where the review rules ask for someone else (ADR 0026).
 - Denied: a write past a budget or ceiling, or of a class or source the policy does not admit there.
 - Denied when the policy turns `protect_trusted` on: a model-sourced write that would change or evict a more trusted active item. Without it, sources are not ranked at write, and recall ranks by relevance, confidence and recency.
