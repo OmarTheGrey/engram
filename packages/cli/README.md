@@ -24,6 +24,7 @@ The `engram` command and its terminal interface. It calls core and the adapters 
 | `engram supersede <itemId>` | propose end dates for the versions an item supersedes; `--accept <id>` writes each accepted close through the gate, and nothing is retired (card L6) |
 | `engram grants <itemId> --add <grant> --remove <grant>` | one governed grant change as the item's owner, a grant written `<to>[,class=..][,mode=..][,expires=..]` (card E8.15a) |
 | `engram who-can-read <itemId>` or `--scope <scope>` | who can read an item or a scope, each reader with the rule or grant admitting them; answered only to one who may read it (card E2.13) |
+| `engram twin profile [--person <person:id>] [--budget <n>]` | what a person's twin holds, by facet, read as the actor: confirmed facts apart from guessed ones, the rest by class, within a budget; a colleague sees only what was granted to it (card TW6). `engram write --facet <facet> --key <key>` writes a fact, checked first by core's record check |
 | `engram scopes` | the scopes the actor can see, by membership or through a grant; a read (card E8.15a over E8.14's route) |
 | `engram events [--after <seq>] [--attestations]` | the events the actor may see, each with its decision, rule and reason (card E8.15a); `--attestations` adds whose act each was: your key, your agent, you or an agent unverified (card TW4) |
 | `engram retain --scope <scope>` | sweep one scope's retention: expired items retired, budgets enforced |

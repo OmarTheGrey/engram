@@ -18,9 +18,9 @@ What needs the lead: a resolution that would change what a decision the lead mad
 
 | | count |
 |---|---|
-| pairs checked | 156 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10) |
+| pairs checked | 157 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; one by card TW6, row S17) |
 | agree | 65 |
-| refine | 67 (stated 59, plain 8) |
+| refine | 68 (stated 60, plain 8) |
 | contradict | 24 |
 | contradictions resolved by an amendment | 23, by 21 amendments in 15 ADR files (AM18 by card TW1; AM19, AM20 and AM21 by card TW38) |
 | contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
@@ -241,6 +241,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | S14 | 0013, 0035 | no registered condition uses a store's search | agree | 0035 decision 1 |
 | S15 | 0014, 0028 | a `git` command inside the MemFS repository | refine, plain (0014's later amendments block it) | 0028 Consequences; 0014 cards RV3 and RV7 amendments |
 | S16 | 0022, 0047 | framework and MCP writes are source `model` in process | agree | 0047 decision 6 |
+| S17 | 0060, 0063 | the twin's MCP tools against the agent profile's description budget | refine, stated by 0060 | 0060 decisions 2, 3 and 13 and its amendment of card TW6 (2026-12-05): a `twin` toolset with its own budget of 2,000 characters, the rest held to 6,500; 0063 decisions 1 and 11 |
 
 ### X. Experiments and statistics
 
