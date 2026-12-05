@@ -366,7 +366,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The actor's memory bundle (card E9.8, docs/bundle.md): the items core's bundleRows picks, each with its visible events; one read event by the actor records the export (Plane.export). */
+        /** The actor's memory bundle (card E9.8, docs/bundle.md): the items core's bundleRows picks, each with its visible events and its portability class (card TW31); `portable` keeps the provided and observed rows only. One read event by the actor records the export (Plane.export), counting the rows per class and what a portable export left out. */
         post: operations["export"];
         delete?: never;
         options?: never;
@@ -1737,20 +1737,45 @@ export interface components {
                 /** @constant */
                 schema_version: 1;
             }[];
+            /**
+             * @description The row's portability class (card TW31, docs/bundle.md): provided (the person wrote or imported it), observed (a document or a tool recorded it), inferred (a model or a compaction wrote it), external (another person's words) or adopted (found in a store folder, never written or accepted by the person). Computed at export, never stored; an import never reads it.
+             * @enum {string}
+             */
+            portability: "provided" | "observed" | "inferred" | "external" | "adopted";
         };
         ExportRequest: {
             actor: components["schemas"]["Actor"];
+            /** @description Keep the provided and observed rows only, leaving out the inferred, external and adopted (card TW31). Default false: every class. */
+            portable?: boolean;
         };
-        /** @description The actor's memory bundle (docs/bundle.md): every item in its own person scope and its own items in the other scopes the read matrix lets it read, of every status, ordered by id, each with the events naming it that the actor may see. `engram export` writes it as JSONL, a header line then one row per line. */
+        /** @description The actor's memory bundle (docs/bundle.md), version 2: every item in its own person scope and its own items in the other scopes the read matrix lets it read, of every status, ordered by id, each with the events naming it that the actor may see and its portability class; with `portable`, the provided and observed rows only. `engram export` writes it as JSONL, a header line then one row per line. */
         ExportResponse: {
             /** @constant */
             format: "engram-bundle";
             /** @constant */
-            version: 1;
+            version: 2;
             /** Format: date-time */
             exported_at: string;
             exported_by: string;
             policy: string;
+            /** @description Whether the export kept the provided and observed rows only. */
+            portable: boolean;
+            /** @description The rows of each class the bundle holds. */
+            classes: {
+                provided: number;
+                observed: number;
+                inferred: number;
+                external: number;
+                adopted: number;
+            };
+            /** @description The rows of each class a portable export left out; all zero otherwise. */
+            omitted: {
+                provided: number;
+                observed: number;
+                inferred: number;
+                external: number;
+                adopted: number;
+            };
             rows: components["schemas"]["BundleRow"][];
         };
         LintRequest: {

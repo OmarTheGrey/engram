@@ -817,6 +817,13 @@ export const OPTIONS = {
       control: "text",
       card: "E9.16",
     }),
+    portable: flag({
+      type: "boolean",
+      label: "Portable only",
+      help: "keep the provided and observed rows only: leave out what a model inferred, another person wrote, or adoption found in a store and you never took up",
+      control: "toggle",
+      card: "TW31",
+    }),
   },
   import: {
     ...STORE_OPTIONS,
@@ -2111,8 +2118,12 @@ export const REGISTRY: readonly CommandSpec[] = [
       "  --out <file>                write the bundle there (default stdout)",
       "  --recipient <age1...>       encrypt with age to this public key; repeatable",
       "  --passphrase-file <file>    encrypt with age and the passphrase on its first line",
+      "  --portable                  keep the provided and observed rows only (card TW31)",
       "  the bundle holds every item of the actor's own person scope and the actor's own items",
       "  in the other scopes the read matrix lets it read, of every status, each with its events",
+      "  and its portability class: provided (you wrote or imported it), observed (a document or",
+      "  a tool recorded it), inferred (a model or a compaction wrote it), external (another",
+      "  person's words) or adopted (found in a store, never written or accepted by you)",
     ],
     listedIn: ["actor"],
     exitCodes: [{ code: 0, when: "exported" }, PLANE_EXITS.error, PLANE_EXITS.usage],
@@ -2133,7 +2144,8 @@ export const REGISTRY: readonly CommandSpec[] = [
     home: false,
     group: "data",
     positionals: [{ name: "person", label: "Subject", required: true }],
-    options: omit(OPTIONS.export, ["subject"]),
+    // A subject access export keeps every class (card TW31).
+    options: omit(OPTIONS.export, ["subject", "portable"]),
     parse: OPTIONS.export,
     allowPositionals: true,
     helpSection: [

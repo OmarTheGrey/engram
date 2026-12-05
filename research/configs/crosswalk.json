@@ -2005,6 +2005,42 @@
           "why": "the record lists the plane's technical measures the policy turns on"
         }
       ]
+    },
+    {
+      "id": "C54",
+      "claim": "Each row of an exported bundle carries a portability class computed at export from what the plane recorded: provided (user or import content the person made, or adopted content the person then wrote or accepted), observed (document and tool content), inferred (model and compaction content), external (external content, or a user or import statement another principal made) and adopted (content adoption found in a store and the person never took up); engram export --portable keeps the provided and observed rows and counts the rest, the subject access export keeps every class, and an import never reads a row's class.",
+      "source": "docs/tasks/TW31.md; docs/bundle.md (Portability classes); ADR 0063 decision 4",
+      "invariant": null,
+      "tests": [
+        {
+          "file": "packages/cli/test/subject-export.test.ts",
+          "describe": ["portability classes (card TW31)"],
+          "it": "the subject export carries every row's class and keeps every class; --portable keeps the provided and observed only"
+        },
+        {
+          "file": "packages/cli/test/import-export.test.ts",
+          "describe": ["bundle version 2 (card TW31)"],
+          "it": "classes an imported row from the plane's record, never from the class the file states"
+        },
+        {
+          "file": "packages/core/test/unit/portable.test.ts",
+          "describe": ["portabilityClass (card TW31)"],
+          "it": "maps every provenance kind made by the person"
+        },
+        {
+          "file": "packages/core/test/unit/portable.test.ts",
+          "describe": ["bundleRows: the class of each row (card TW31)"],
+          "it": "classes adopted content as adopted until the person writes it through the plane"
+        }
+      ],
+      "limits": "The mapping from kind and maker to class is a judgement, not the law's text, and no policy option overrides it. A document or tool row is observed whoever recorded it. Who made an item's content is read from the plane's own log; a user-sourced actor's identity is self-asserted without credentials (ADR 0027). A subject access bundle imported elsewhere by the person becomes the person's own import there, whatever class each row had. Article 20(4), the rights of others, is the reason external content is left out, but it is not quoted here.",
+      "obligations": [
+        {
+          "id": "GDPR-20-1",
+          "relation": "bears on",
+          "why": "a portable bundle holds the data the person provided, with what was observed, and leaves out what a model inferred, as structured JSONL another workspace imports"
+        }
+      ]
     }
   ]
 }

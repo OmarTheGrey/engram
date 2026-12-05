@@ -216,6 +216,9 @@ describe("portability classes (card TW31)", () => {
       ]);
       expect(r.code, r.err).toBe(0);
     };
+    // dana's first read adopts the folder's four memories (decision D8).
+    const read = await cli(["read", ...store, ...DANA]);
+    expect(read.out).toContain("imported 4 of 4 memories: 4 allowed");
     await write(DANA, "Dana prefers short code reviews.");
     await write(SAM, "Sam thinks Dana should own the release notes.");
     const template = JSON.parse(

@@ -803,14 +803,20 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     name: "memory_export",
     title: "Memory export",
     description:
-      "Your memory bundle as the export gives it: each item you own or hold in your person scope, every status, with its events; content withheld (memory_get shows an item). Records one read event.",
-    parameters: Type.Object({}),
+      "Your memory bundle as the export gives it: each item you own or hold in your person scope, every status, with its events and portability class; content withheld (memory_get shows an item). portable: the provided and observed rows only. Records one read event.",
+    parameters: Type.Object({
+      portable: Type.Optional(
+        Type.Boolean({ description: "keep the provided and observed rows only" }),
+      ),
+    }),
     annotations: RO,
     toolset: "audit",
     acts: actsOf("export"),
     example: {},
-    async run(_args, ctx) {
-      const answer = await post(ctx.client)("/api/v1/export", { body: { actor: ctx.content } });
+    async run(args, ctx) {
+      const answer = await post(ctx.client)("/api/v1/export", {
+        body: { actor: ctx.content, ...(args.portable === true ? { portable: true } : {}) },
+      });
       if (answer.data === undefined) return failed(this as AgentTool, answer);
       return answered(withheld(answer.data) as Record<string, unknown>);
     },

@@ -18,9 +18,9 @@ What needs the lead: a resolution that would change what a decision the lead mad
 
 | | count |
 |---|---|
-| pairs checked | 158 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9) |
+| pairs checked | 159 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9; one by card TW31, row P7) |
 | agree | 65 |
-| refine | 69 (stated 61, plain 8) |
+| refine | 70 (stated 62, plain 8) |
 | contradict | 24 |
 | contradictions resolved by an amendment | 23, by 21 amendments in 15 ADR files (AM18 by card TW1; AM19, AM20 and AM21 by card TW38) |
 | contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
@@ -115,6 +115,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | P4 | 0026, 0040 | one trust order, `external` last | agree | `TRUST_ORDER` in `packages/core/src/policy/promotion.ts` |
 | P5 | 0029, 0004 | each MEM-INV-Bench channel maps to a kind | agree | 0029 amendments |
 | P6 | 0004, 0047 | the kit's source follows D4 | agree | 0047 decision 6 cites D4 |
+| P7 | 0004, 0063 | is content adoption found the person's own when exported | refine, stated by 0063 | 0004 amendment of card RV4: adoption records a record at `import` at most, the store's owner as its actor; 0063 amendment of card TW31, 2026-12-05: an export classes it `adopted`, never `provided`, until the person writes it through the plane or accepts it, from the log and not from the kind |
 
 ### W. The write gate and content guards
 

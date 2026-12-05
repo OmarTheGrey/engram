@@ -48,6 +48,7 @@ import { changeGrants } from "./plane/grants.ts";
 import { type LintOptions, type LintReport, lint } from "./plane/lint.ts";
 import { promote } from "./plane/promote.ts";
 import { filteredRead, readOne, storedExplanations } from "./plane/read.ts";
+import type { BundleOptions } from "./portable.ts";
 
 export { accessTime } from "./plane/read.ts";
 
@@ -592,10 +593,12 @@ export interface Plane {
   /**
    * The actor's memory bundle (card E9.8, docs/bundle.md): the rows core's
    * bundleRows picks, and one read event by the actor, naming no item and no
-   * scope, that records the export (review finding E9.8-3). Refuses an
-   * invalid actor or time with InvalidCallError.
+   * scope, that records the export (review finding E9.8-3). Each row carries
+   * its portability class, and `{ portable: true }` keeps the provided and
+   * observed rows only, the reason counting what it left out (card TW31).
+   * Refuses an invalid actor or time with InvalidCallError.
    */
-  export(actor: Actor, at: string): Promise<ExportResult>;
+  export(actor: Actor, at: string, options?: BundleOptions): Promise<ExportResult>;
   /**
    * Who can read one item at `at` (card E2.13): a symbolic set of readers,
    * each entry with the read matrix row or the grant that admits it,
@@ -727,7 +730,7 @@ export function createPlane(deps: PlaneDeps): Plane {
       // backlog work ("Plane.distill and the /distill route").
       throw new NotImplementedYet("distill", "backlog");
     },
-    export: (actor, at) => exportBundle(deps, actor, at),
+    export: (actor, at, options) => exportBundle(deps, actor, at, options),
     whoCanReadItem: (actor, itemId, at) => whoCanReadItem(deps, actor, itemId, at),
     whoCanRead: (actor, scope, at) => whoCanRead(deps, actor, scope, at),
     events: () => allEvents(deps.db),

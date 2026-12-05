@@ -98,11 +98,13 @@ describe("subjectClosure", () => {
     const w = await workload();
     const { items, view: v } = view(w);
     expect(currentItems(w.db).map((i) => i.id)).toHaveLength(7);
-    const closure = subjectClosure(omar, items, [id(1), id(2)], v);
+    const closure = subjectClosure(omar, items, [id(1), id(2)], v, w.plane.events());
+    // Each shown item carries its class as omar's own export would class it
+    // (card TW31): sara wrote both, so they are her statements, external.
     expect(closure).toEqual({
       shown: [
-        { id: id(3), from: [id(2)] },
-        { id: id(6), from: [] },
+        { id: id(3), from: [id(2)], portability: "external" },
+        { id: id(6), from: [], portability: "external" },
       ],
       withheld: 2,
     });
@@ -127,6 +129,7 @@ describe("subjectAccessReport", () => {
       by_status: { active: 2 },
       by_class: { semantic: 2 },
       by_level: { person: 1, team: 1 },
+      by_portability: { provided: 2, observed: 0, inferred: 0, external: 0, adopted: 0 },
     });
     expect(report.decisions).toEqual({ total: 2, by_op: { write: { allow: 2 } } });
     expect(report.derived.withheld).toBe(2);

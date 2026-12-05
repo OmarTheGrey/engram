@@ -2062,6 +2062,53 @@
         }
       ],
       "unmapped": null
+    },
+    {
+      "claim": "Each row of an exported bundle carries a portability class computed at export from what the plane recorded: provided (user or import content the person made, or adopted content the person then wrote or accepted), observed (document and tool content), inferred (model and compaction content), external (external content, or a user or import statement another principal made) and adopted (content adoption found in a store and the person never took up); engram export --portable keeps the provided and observed rows and counts the rest, the subject access export keeps every class, and an import never reads a row's class.",
+      "gap": null,
+      "id": "C54",
+      "invariant": null,
+      "limits": "The mapping from kind and maker to class is a judgement, not the law's text, and no policy option overrides it. A document or tool row is observed whoever recorded it. Who made an item's content is read from the plane's own log; a user-sourced actor's identity is self-asserted without credentials (ADR 0027). A subject access bundle imported elsewhere by the person becomes the person's own import there, whatever class each row had. Article 20(4), the rights of others, is the reason external content is left out, but it is not quoted here.",
+      "obligations": [
+        {
+          "id": "GDPR-20-1",
+          "relation": "bears on",
+          "why": "a portable bundle holds the data the person provided, with what was observed, and leaves out what a model inferred, as structured JSONL another workspace imports"
+        }
+      ],
+      "source": "docs/tasks/TW31.md; docs/bundle.md (Portability classes); ADR 0063 decision 4",
+      "status": "evidenced",
+      "tests": [
+        {
+          "describe": [
+            "portability classes (card TW31)"
+          ],
+          "file": "packages/cli/test/subject-export.test.ts",
+          "it": "the subject export carries every row's class and keeps every class; --portable keeps the provided and observed only"
+        },
+        {
+          "describe": [
+            "bundle version 2 (card TW31)"
+          ],
+          "file": "packages/cli/test/import-export.test.ts",
+          "it": "classes an imported row from the plane's record, never from the class the file states"
+        },
+        {
+          "describe": [
+            "portabilityClass (card TW31)"
+          ],
+          "file": "packages/core/test/unit/portable.test.ts",
+          "it": "maps every provenance kind made by the person"
+        },
+        {
+          "describe": [
+            "bundleRows: the class of each row (card TW31)"
+          ],
+          "file": "packages/core/test/unit/portable.test.ts",
+          "it": "classes adopted content as adopted until the person writes it through the plane"
+        }
+      ],
+      "unmapped": null
     }
   ],
   "hypothesis": "none",
@@ -2405,7 +2452,8 @@
     {
       "article": "20",
       "claims": [
-        "C52"
+        "C52",
+        "C54"
       ],
       "heading": "Right to data portability",
       "id": "GDPR-20-1",
@@ -2569,11 +2617,11 @@
   },
   "statement": "Engram supplies evidence about how a memory control plane behaves: each row names a claim, the test in this repository that proves it, and an article of the EU AI Act or the GDPR the evidence bears on. A row never says that Engram, or a deployment using it, meets an obligation. Whether a deployment is compliant depends on its purpose, its operator and facts the plane cannot see.",
   "summary": {
-    "claims": 53,
+    "claims": 54,
     "claims_unmapped": [
       "C21"
     ],
-    "evidenced": 50,
+    "evidenced": 51,
     "not_evidenced": [
       "C30",
       "C50",
@@ -2581,7 +2629,7 @@
     ],
     "obligations": 34,
     "obligations_without_claim": [],
-    "test_files": 37,
-    "tests": 118
+    "test_files": 39,
+    "tests": 122
   }
 }

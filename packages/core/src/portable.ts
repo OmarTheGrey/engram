@@ -31,10 +31,42 @@
 // content) hold for it as for a direct write. The status is candidate, or
 // retired for a retired row, never more; grants are dropped; the id is new
 // and the version 1.
+//
+// Portability classes (card TW31, ADR 0063 decision 4, docs/bundle.md
+// "Portability classes"): each row carries the class of its item, computed
+// at export from what the plane recorded and never stored (no schema
+// change), so a bundle never states its own class to an import, which
+// ignores it. The class follows the provenance kind, and, for the kinds a
+// person's own statement or an observation carries, who made the item's
+// current content as the log records it (`contentMaker`):
+//
+// - `inferred`: a model's or a compaction's output (`model`, `compaction`),
+//   whoever wrote it. Under card TW1 an agent's import is `model` content,
+//   so its rows are inferred.
+// - `external`: words another person wrote (`external`), and a `user` or
+//   `import` statement whose content another principal made: it is that
+//   principal's statement, not the person's (GDPR Article 20(4)).
+// - `adopted`: content that came in by adoption from a store folder and that
+//   the person never wrote through the plane or accepted (TW6's standing of
+//   the same name): the plane cannot tell who wrote a record it found, and
+//   adoption records the store's owner as its actor, so the kind alone
+//   (`import`, adoption's cap) would call it provided.
+// - `provided`: `user` and `import` content the person made: written by the
+//   person, or by the person's import actor `import:<person>`, or adopted and
+//   then written anew or accepted by the person.
+// - `observed`: `document` and `tool` content, what a source or a tool
+//   recorded of the person's work, which the guidance on Article 20 counts
+//   with the provided (`docs/research/twin/04-products-and-governance.md`).
+//
+// A portable bundle (`--portable`) keeps the provided and observed rows and
+// leaves out the inferred, external and adopted ones; the subject access
+// export keeps every class. The mapping is a judgement, not the law's text.
+import { z } from "zod";
 import type { Actor } from "./actor.ts";
-import { contentHash } from "./content-hash.ts";
+import { contentHash, strictContentHash } from "./content-hash.ts";
 import type { Db } from "./db/db.ts";
 import { allEvents, currentItems } from "./events.ts";
+import { ADOPTION_PREFIX } from "./plane/commit.ts";
 import { accessTime } from "./plane/read.ts";
 import { grantMatches, readableScope, scopeLevel } from "./policy/evaluate.ts";
 import { leastTrusted } from "./policy/promotion.ts";
@@ -47,14 +79,162 @@ import {
 } from "./schema.ts";
 import { type EventView, eventVisibleTo, idShownTo } from "./visible.ts";
 
-/** The bundle format's name and version (docs/bundle.md); an importer refuses any other. */
+/**
+ * The bundle format's name and version (docs/bundle.md). Version 2 (card
+ * TW31) adds each row's portability class and the header's counts; an
+ * importer reads versions 1 and 2 and refuses any other.
+ */
 export const BUNDLE_FORMAT = "engram-bundle";
-export const BUNDLE_VERSION = 1;
+export const BUNDLE_VERSION = 2;
+/** The bundle versions an importer reads. */
+export const BUNDLE_VERSIONS_READ: readonly number[] = [1, 2];
 
-/** One row of a bundle: an item and the decision events on it, without their item state. */
+/** A row's portability class (card TW31; see the module comment). */
+export const PortabilityClass = z.enum(["provided", "observed", "inferred", "external", "adopted"]);
+export type PortabilityClass = z.infer<typeof PortabilityClass>;
+/** Every class, in the order a count lists them. */
+export const PORTABILITY_CLASSES: readonly PortabilityClass[] = PortabilityClass.options;
+/** How many rows of each class, every class named. */
+export type ClassCounts = Record<PortabilityClass, number>;
+
+/** Whether a class is kept by a portable bundle: the provided and the observed. */
+export function isPortable(c: PortabilityClass): boolean {
+  return c === "provided" || c === "observed";
+}
+
+/**
+ * Who made an item's current content, as the log records it: `person`, the
+ * exporter (or its import actor, or the exporter accepting it); `adopted`,
+ * adoption from a store, never taken up by the person; `other`, any other
+ * principal, or nothing the log can name.
+ */
+export type ContentMaker = "person" | "adopted" | "other";
+
+/**
+ * An item's portability class from its provenance kind and the maker of its
+ * content (see the module comment). Pure: the mapping for every kind.
+ */
+export function portabilityClass(kind: Kind, maker: ContentMaker): PortabilityClass {
+  if (kind === "model" || kind === "compaction") return "inferred";
+  if (kind === "external") return "external";
+  if (maker === "adopted") return "adopted";
+  if (kind === "document" || kind === "tool") return "observed";
+  return maker === "person" ? "provided" : "external";
+}
+
+const isAdoption = (e: Pick<MemoryEvent, "reason">) => e.reason.startsWith(ADOPTION_PREFIX);
+
+/** Whether `actor` acts as `person`: the person, or the person's import actor. */
+const actsAs = (person: string, actor: string) => actor === person || actor === `import:${person}`;
+
+/**
+ * The maker of each item's current content, as `person` is the exporter, from
+ * the log's allowed events (see the module comment). Reading an item's
+ * events in log order, the first allowed event that carries the content the
+ * item holds now made it, since the content last changed:
+ *
+ * - an adoption (its reason starts ADOPTION_PREFIX): `adopted`, whatever
+ *   actor adoption recorded (the store's owner, whoever read);
+ * - a promotion that made the id (a new version in another scope or class):
+ *   the person when the person promoted it, else the maker of its source
+ *   (the first id its lineage names), so a reviewer's promotion does not
+ *   change whose statement it is;
+ * - anything else: the person when its actor acts as the person, else
+ *   `other`.
+ *
+ * An adopted item becomes the person's by a later allowed write or
+ * promotion of the same content by the person that is not an adoption: the
+ * person wrote it through the plane, or accepted it. Unknown is `other`.
+ */
+export function contentMakers(
+  person: string,
+  items: readonly MemoryItem[],
+  events: readonly MemoryEvent[],
+): (item: MemoryItem) => ContentMaker {
+  const byId = new Map(items.map((i) => [i.id, i]));
+  const eventsOf = new Map<string, MemoryEvent[]>();
+  for (const e of events) {
+    if (e.decision !== "allow" || e.item_id === null) continue;
+    const list = eventsOf.get(e.item_id) ?? [];
+    list.push(e);
+    eventsOf.set(e.item_id, list);
+  }
+  const known = new Map<string, ContentMaker>();
+  const makerOf = (item: MemoryItem, visiting: Set<string>): ContentMaker => {
+    const held = known.get(item.id);
+    if (held !== undefined) return held;
+    if (visiting.has(item.id)) return "other";
+    visiting.add(item.id);
+    const current = strictContentHash(item.content);
+    let maker: ContentMaker | undefined;
+    for (const e of eventsOf.get(item.id) ?? []) {
+      const carried = e.item ?? undefined;
+      if (carried !== undefined && strictContentHash(carried.content) !== current) {
+        maker = undefined;
+        continue;
+      }
+      if (maker === undefined) {
+        if (carried === undefined) continue;
+        if (isAdoption(e)) maker = "adopted";
+        else if (e.op === "promote" && !actsAs(person, e.actor)) {
+          const source =
+            carried.lineage[0] === undefined ? undefined : byId.get(carried.lineage[0]);
+          maker = source === undefined ? "other" : makerOf(source, visiting);
+        } else maker = actsAs(person, e.actor) ? "person" : "other";
+        continue;
+      }
+      if (
+        maker === "adopted" &&
+        !isAdoption(e) &&
+        actsAs(person, e.actor) &&
+        (e.op === "write" || e.op === "promote")
+      )
+        maker = "person";
+    }
+    visiting.delete(item.id);
+    const out = maker ?? "other";
+    known.set(item.id, out);
+    return out;
+  };
+  return (item) => makerOf(item, new Set());
+}
+
+/** A classifier of items for `person`'s export over the projection and the log. */
+export function portabilityOf(
+  person: string,
+  items: readonly MemoryItem[],
+  events: readonly MemoryEvent[],
+): (item: MemoryItem) => PortabilityClass {
+  const maker = contentMakers(person, items, events);
+  return (item) => portabilityClass(item.provenance.kind, maker(item));
+}
+
+/** The rows of each class, every class named, in PORTABILITY_CLASSES order. */
+export function classCounts(rows: readonly Pick<BundleRow, "portability">[]): ClassCounts {
+  const out = Object.fromEntries(PORTABILITY_CLASSES.map((c) => [c, 0])) as ClassCounts;
+  for (const r of rows) out[r.portability] += 1;
+  return out;
+}
+
+/**
+ * One row of a bundle: an item, the decision events on it without their item
+ * state, and its portability class (version 2, card TW31).
+ */
 export interface BundleRow {
   item: MemoryItem;
   events: Omit<MemoryEvent, "item">[];
+  portability: PortabilityClass;
+}
+
+/**
+ * A row as an import reads it: version 1 rows carry no class, and an import
+ * never reads one (card TW31).
+ */
+export type ImportRow = Pick<BundleRow, "item"> & Partial<Omit<BundleRow, "item">>;
+
+/** What a bundle's rows choose: with `portable`, the provided and observed rows only. */
+export interface BundleOptions {
+  portable?: boolean;
 }
 
 /** Whether `item` belongs in `actor`'s bundle under `policy` (see the module comment). */
@@ -73,9 +253,12 @@ export function bundleRows(
   actor: Actor,
   items: readonly MemoryItem[],
   events: readonly MemoryEvent[],
+  options: BundleOptions = {},
 ): BundleRow[] {
+  const classOf = portabilityOf(actor.id, items, events);
   const chosen = items
     .filter((item) => exportable(policy, actor, item))
+    .filter((item) => !options.portable || isPortable(classOf(item)))
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   const byItem = new Map<string, Omit<MemoryEvent, "item">[]>(chosen.map((i) => [i.id, []]));
   for (const event of events) {
@@ -84,7 +267,11 @@ export function bundleRows(
     const { item: _state, ...rest } = event;
     list.push(rest);
   }
-  return chosen.map((item) => ({ item, events: byItem.get(item.id) ?? [] }));
+  return chosen.map((item) => ({
+    item,
+    events: byItem.get(item.id) ?? [],
+    portability: classOf(item),
+  }));
 }
 
 type Kind = Provenance["kind"];
@@ -121,8 +308,12 @@ export interface ImportSource {
   ref: string;
 }
 
-/** A bundle row as an import source (see the module comment). */
-export function bundleSource(row: BundleRow): ImportSource {
+/**
+ * A bundle row as an import source (see the module comment). Its class, if
+ * any, is never read: the plane classes the imported item from what it
+ * records (card TW31).
+ */
+export function bundleSource(row: ImportRow): ImportSource {
   const { item } = row;
   return {
     class: item.class,
@@ -223,7 +414,7 @@ export function servedImport(
  */
 export function importedWrite(
   importer: Importer,
-  row: BundleRow | ImportSource,
+  row: ImportRow | ImportSource,
   at: { id: string; scope: string; lineage: string[] },
 ): { actor: Actor; item: MemoryItem } {
   const source = "item" in row ? bundleSource(row) : row;
@@ -350,10 +541,15 @@ export function subjectRefusal(actor: Actor, subject: string): string | undefine
   return undefined;
 }
 
-/** One derived item the subject may be shown: its id and the ids it derives from that the subject may see. */
+/**
+ * One derived item the subject may be shown: its id, the ids it derives from
+ * that the subject may see, and its portability class as the subject's own
+ * export would class it (card TW31).
+ */
 export interface DerivedShown {
   id: string;
   from: string[];
+  portability: PortabilityClass;
 }
 
 /** The derived items of a bundle: named where the subject may see them, a count otherwise. */
@@ -367,14 +563,17 @@ const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id 
 /**
  * The closure of `bundleIds` over `items` (the projection), as `subject` is
  * shown it at `view.at` (see the comment above). Shown items are ordered by
- * id, each with its `from` ids sorted, only those the subject may see.
+ * id, each with its `from` ids sorted, only those the subject may see, and
+ * its class from `events` (the log).
  */
 export function subjectClosure(
   subject: Actor,
   items: readonly MemoryItem[],
   bundleIds: readonly string[],
   view: EventView,
+  events: readonly MemoryEvent[] = [],
 ): SubjectClosure {
+  const classOf = portabilityOf(subject.id, items, events);
   const derived = derivedFrom(items, bundleIds);
   const reached = new Set([...bundleIds, ...derived.map((i) => i.id)]);
   const visible = new Set<string>(bundleIds);
@@ -387,7 +586,7 @@ export function subjectClosure(
       continue;
     }
     const from = [...new Set(item.lineage.filter((id) => reached.has(id) && visible.has(id)))];
-    shown.push({ id: item.id, from: from.sort() });
+    shown.push({ id: item.id, from: from.sort(), portability: classOf(item) });
   }
   return { shown, withheld };
 }
@@ -432,12 +631,13 @@ export interface SubjectAccessReport {
    * matrix does not let it read. Membership is as the caller asserts it.
    */
   scopes: { read: string[]; not_read: number };
-  /** The bundle's items, counted by status, class and scope level. */
+  /** The bundle's items, counted by status, class, scope level and portability class (card TW31). */
   items: {
     total: number;
     by_status: Record<string, number>;
     by_class: Record<string, number>;
     by_level: Record<string, number>;
+    by_portability: ClassCounts;
   };
   /** The decisions on them the bundle carries, counted by operation and decision. */
   decisions: { total: number; by_op: Record<string, Record<string, number>> };
@@ -481,6 +681,7 @@ export const SUBJECT_ACCESS_NOTES = [
   "evidence for a controller answering GDPR Articles 15 and 20, not a certification that the request was answered in full",
   "the subject is the actor the caller names (on the CLI, --as as this machine asserts it, not authenticated), and the scopes read are the memberships the caller names",
   "the bundle holds the subject's person scope and the subject's own items in the other scopes read, of every status, each with the decisions on it the subject may see",
+  "each row carries its portability class (provided, observed, inferred, external, adopted), computed from what the plane recorded; the subject access export keeps every class, and engram export --portable keeps the provided and observed only (card TW31)",
   "items outside the bundle (derived from it, owned in scopes not read, granted to the subject) are named only where the subject may ask for them by id, and counted otherwise, a retire reason naming a successor included (card RD2)",
   "items other people wrote about the subject in scopes the subject does not own are not found: the plane does not know whom an item is about",
 ] as const;
@@ -540,9 +741,10 @@ export function subjectAccessReport(
       by_status: tally(rows.map((r) => r.item.status)),
       by_class: tally(rows.map((r) => r.item.class)),
       by_level: tally(rows.map((r) => scopeLevel(r.item.scope))),
+      by_portability: classCounts(rows),
     },
     decisions: byOpOf(rows.flatMap((r) => r.events)),
-    derived: subjectClosure(subject, items, [...inBundle], view),
+    derived: subjectClosure(subject, items, [...inBundle], view, events),
     owned_elsewhere: accounted(subject, items, accountedFor, (i) => i.owner === subject.id, view),
     granted: accounted(
       subject,

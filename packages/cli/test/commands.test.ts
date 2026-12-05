@@ -237,8 +237,12 @@ engram export options (the bundle format: docs/bundle.md in the repository):
   --out <file>                write the bundle there (default stdout)
   --recipient <age1...>       encrypt with age to this public key; repeatable
   --passphrase-file <file>    encrypt with age and the passphrase on its first line
+  --portable                  keep the provided and observed rows only (card TW31)
   the bundle holds every item of the actor's own person scope and the actor's own items
   in the other scopes the read matrix lets it read, of every status, each with its events
+  and its portability class: provided (you wrote or imported it), observed (a document or
+  a tool recorded it), inferred (a model or a compaction wrote it), external (another
+  person's words) or adopted (found in a store, never written or accepted by you)
 
 export --subject options (card E9.16; on this machine only; never --server):
   --subject person:<id>       the subject, who is also the actor (--as defaults to it); the

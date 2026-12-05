@@ -2,24 +2,40 @@
 // line, then one row per line, each an item and the decision events on it.
 // Parsing only: what an import makes of a row is core's (importedWrite,
 // packages/core/src/portable.ts; AGENTS.md rule 1), and the gate decides.
+//
+// Versions 1 and 2 are read (card TW31). Version 2 adds each row's
+// portability class and the header's `portable`, `classes` and `omitted`.
+// Both are read strictly, each with exactly its own fields. A row's class is
+// checked for its form and then never used: the plane classes the imported
+// item from what it records, so a bundle never states its own class.
 import {
   BUNDLE_FORMAT,
-  BUNDLE_VERSION,
+  BUNDLE_VERSIONS_READ,
   type BundleRow,
+  type ClassCounts,
+  type ImportRow,
   MemoryEvent,
   MemoryItem,
+  PORTABILITY_CLASSES,
+  PortabilityClass,
   Timestamp,
 } from "@engram/core";
 import { UsageError } from "../setup.ts";
 
-/** The first line of a bundle (docs/bundle.md). */
+/** The first line of a bundle (docs/bundle.md); version 1 has no portable, classes or omitted. */
 export interface BundleHeader {
   format: typeof BUNDLE_FORMAT;
   version: number;
   exported_at: string;
   exported_by: string;
   policy: string;
+  /** Version 2: whether the export kept the portable classes only. */
+  portable?: boolean;
   rows: number;
+  /** Version 2: the rows of each class the bundle holds. */
+  classes?: ClassCounts;
+  /** Version 2: the rows of each class a portable export left out. */
+  omitted?: ClassCounts;
 }
 
 const BundleEvent = MemoryEvent.omit({ item: true });
@@ -29,16 +45,34 @@ export const MAX_INPUT_BYTES = 64 * 1024 * 1024;
 
 /** The bundle a call to the export route answered with, as JSONL text with a final newline. */
 export function bundleText(header: Omit<BundleHeader, "rows">, rows: readonly BundleRow[]): string {
-  const head: BundleHeader = { ...header, rows: rows.length };
+  const { classes, omitted, ...rest } = header;
+  // The header's fields in the order docs/bundle.md gives them.
+  const head: BundleHeader = {
+    ...rest,
+    rows: rows.length,
+    ...(classes === undefined ? {} : { classes }),
+    ...(omitted === undefined ? {} : { omitted }),
+  };
   return [head, ...rows].map((line) => `${JSON.stringify(line)}\n`).join("");
 }
 
+/** The fields of each version's header and rows, sorted. */
+const HEADER_FIELDS: Record<number, string> = {
+  1: "exported_at,exported_by,format,policy,rows,version",
+  2: "classes,exported_at,exported_by,format,omitted,policy,portable,rows,version",
+};
+const ROW_FIELDS: Record<number, string> = { 1: "events,item", 2: "events,item,portability" };
+const ROW_WORDS: Record<number, string> = {
+  1: "item and events",
+  2: "item, events and portability",
+};
+
 /**
  * The header and rows of a bundle's text; a UsageError naming the line on
- * anything that is not a version 1 bundle, so nothing is imported from a
- * file that only half parses.
+ * anything that is not a version 1 or 2 bundle, so nothing is imported from
+ * a file that only half parses.
  */
-export function parseBundle(text: string): { header: BundleHeader; rows: BundleRow[] } {
+export function parseBundle(text: string): { header: BundleHeader; rows: ImportRow[] } {
   const lines = text.split(/\r?\n/).filter((l) => l.trim() !== "");
   const json = (line: string, n: number): unknown => {
     try {
@@ -56,20 +90,22 @@ export function parseBundle(text: string): { header: BundleHeader; rows: BundleR
       `line 1: not an Engram bundle (format ${JSON.stringify(format ?? null)}, expected "${BUNDLE_FORMAT}"); for a pasted Claude memory list use --claude <file>`,
     );
   const version = (head as { version?: unknown }).version;
-  if (version !== BUNDLE_VERSION)
+  if (typeof version !== "number" || !BUNDLE_VERSIONS_READ.includes(version))
     throw new UsageError(
-      `line 1: bundle version ${JSON.stringify(version)}; this engram reads version ${BUNDLE_VERSION} only`,
+      `line 1: bundle version ${JSON.stringify(version)}; this engram reads versions ${BUNDLE_VERSIONS_READ.join(" and ")}`,
     );
   const header = head as Record<string, unknown>;
-  const problem = headerProblem(header);
+  const problem = headerProblem(header, version);
   if (problem) throw new UsageError(`line 1: the header ${problem}`);
   const seen = new Map<string, number>();
   const rows = rest.map((line, i) => {
     const n = i + 2;
-    const raw = json(line, n) as { item?: unknown; events?: unknown } | null;
+    const raw = json(line, n) as { item?: unknown; events?: unknown; portability?: unknown } | null;
     const keys = raw !== null && typeof raw === "object" ? Object.keys(raw).sort() : [];
-    if (keys.join(",") !== "events,item")
-      throw new UsageError(`line ${n}: a row is an object of exactly item and events`);
+    if (keys.join(",") !== ROW_FIELDS[version])
+      throw new UsageError(
+        `line ${n}: a version ${version} row is an object of exactly ${ROW_WORDS[version]}`,
+      );
     const item = MemoryItem.safeParse(raw?.item);
     if (!item.success)
       throw new UsageError(`line ${n}: the item fails its schema: ${issues(item.error)}`);
@@ -80,30 +116,64 @@ export function parseBundle(text: string): { header: BundleHeader; rows: BundleR
         throw new UsageError(`line ${n}: events[${k}] fails its schema: ${issues(event.error)}`);
       return event.data;
     });
+    const portability = version === 1 ? undefined : PortabilityClass.safeParse(raw?.portability);
+    if (portability !== undefined && !portability.success)
+      throw new UsageError(
+        `line ${n}: portability is not one of ${PORTABILITY_CLASSES.join(", ")}: ${JSON.stringify(raw?.portability)}`,
+      );
     const twice = seen.get(item.data.id);
     if (twice !== undefined)
       throw new UsageError(
         `line ${n}: item ${item.data.id} is already on line ${twice}; a bundle holds each item once`,
       );
     seen.set(item.data.id, n);
-    return { item: item.data, events } as BundleRow;
+    return {
+      item: item.data,
+      events,
+      ...(portability === undefined ? {} : { portability: portability.data }),
+    } as ImportRow;
   });
   if (rows.length !== header.rows)
     throw new UsageError(
       `the header counts ${header.rows} rows and the bundle holds ${rows.length}; it is incomplete`,
     );
+  if (version === 2) {
+    const held = header.classes as ClassCounts;
+    for (const c of PORTABILITY_CLASSES) {
+      const n = rows.filter((r) => r.portability === c).length;
+      if (held[c] !== n)
+        throw new UsageError(
+          `the header counts ${held[c]} ${c} rows and the bundle holds ${n}; it is incomplete or edited`,
+        );
+    }
+  }
   return { header: header as unknown as BundleHeader, rows };
 }
 
-/** Why a parsed header is not a version 1 header, or null. */
-function headerProblem(h: Record<string, unknown>): string | null {
+/** Whether `v` counts every class and nothing else, each a non-negative integer. */
+const isClassCounts = (v: unknown): boolean =>
+  typeof v === "object" &&
+  v !== null &&
+  !Array.isArray(v) &&
+  Object.keys(v).sort().join(",") === [...PORTABILITY_CLASSES].sort().join(",") &&
+  Object.values(v).every((n) => Number.isInteger(n) && (n as number) >= 0);
+
+/** Why a parsed header is not a header of `version`, or null. */
+function headerProblem(h: Record<string, unknown>, version: number): string | null {
   const keys = Object.keys(h).sort().join(",");
-  if (keys !== "exported_at,exported_by,format,policy,rows,version")
-    return "has fields other than format, version, exported_at, exported_by, policy and rows";
+  if (keys !== HEADER_FIELDS[version])
+    return version === 1
+      ? "has fields other than format, version, exported_at, exported_by, policy and rows"
+      : "has fields other than format, version, exported_at, exported_by, policy, portable, rows, classes and omitted";
   if (!Timestamp.safeParse(h.exported_at).success) return "names no valid exported_at time";
   if (typeof h.exported_by !== "string" || h.exported_by === "") return "names no exporter";
   if (typeof h.policy !== "string") return "names no policy";
   if (!Number.isInteger(h.rows) || (h.rows as number) < 0) return "counts no rows";
+  if (version === 2) {
+    if (typeof h.portable !== "boolean") return "says neither true nor false for portable";
+    if (!isClassCounts(h.classes)) return "counts no rows per class in classes";
+    if (!isClassCounts(h.omitted)) return "counts no rows per class in omitted";
+  }
   return null;
 }
 

@@ -299,33 +299,36 @@ describe("bundleRows: the class of each row (card TW31)", () => {
     ]);
   });
 
-  it("follows a promotion another made back to its source, and counts the person's own promotion as hers", async () => {
-    const w = fresh(open());
-    await w.plane.write(as(omar, "user"), item(31, { scope: "person:omar" }), AT);
-    await w.plane.write(
-      as(sara, "user"),
-      item(32, { scope: "person:omar", owner: "person:sara" }),
-      AT,
-    );
-    const lift = async (who: typeof omar, n: number) => {
-      const r = await w.plane.promote(as(who, "user"), id(n), "team:platform", AT, {
+  it("follows a reviewer's promotion back to its source: it does not change whose content it is", async () => {
+    const inner = createFakeAdapter();
+    await inner.write(item(42, { scope: "person:omar", kind: "user" }));
+    const db = openSqlite(":memory:");
+    migrate(db);
+    let n = 0;
+    const deps = { db, adapter: inner, policy: open(), newId: () => id(900_000 + ++n) };
+    const plane = createPlane(deps);
+    await adoptStoreItems(deps, omar, "person:omar", AT);
+    await plane.write(as(omar, "user"), item(43, { scope: "person:omar" }), AT);
+    const lift = async (n: number) => {
+      const r = await plane.promote(as(sara, "user"), id(n), "team:platform", AT, {
         review: true,
       });
       expect(r.event.decision, r.event.reason).toBe("allow");
-      return r.item as MemoryItem;
+      return (r.item as MemoryItem).id;
     };
-    // sara promotes omar's item: the team version is omar's statement still.
-    const fromOmar = await lift(sara, 31);
-    // omar promotes sara's item: his own act, so he stands behind it.
-    const fromSara = await lift(omar, 32);
-    const all = bundleRows(w.policy, omar, currentItems(w.db), w.plane.events());
-    const classOf = (i: string) => all.find((r) => r.item.id === i)?.portability;
-    expect(classOf(fromOmar.id)).toBe("provided");
-    expect(classOf(fromSara.id)).toBe("provided");
-    // sara owns the version omar lifted: her statement, provided, in her bundle.
-    const saraRows = bundleRows(w.policy, sara, currentItems(w.db), w.plane.events());
-    expect(saraRows.find((r) => r.item.id === fromSara.id)?.portability).toBe("provided");
-    expect(saraRows.find((r) => r.item.id === fromOmar.id)).toBeUndefined();
+    // sara, a reviewer, lifts an adopted memory and omar's own statement.
+    const adopted = await lift(42);
+    const stated = await lift(43);
+    const rows = bundleRows(deps.policy, omar, currentItems(db), plane.events());
+    const classOf = (i: string) => rows.find((r) => r.item.id === i)?.portability;
+    expect([classOf(adopted), classOf(stated)]).toEqual(["adopted", "provided"]);
+    // Had omar made the promotion himself, it would be his act: contentMakers
+    // reads a promotion by the person as the person's.
+    const events = plane
+      .events()
+      .map((e) => (e.op === "promote" && e.item_id === adopted ? { ...e, actor: omar.id } : e));
+    const mine = bundleRows(deps.policy, omar, currentItems(db), events);
+    expect(mine.find((r) => r.item.id === adopted)?.portability).toBe("provided");
   });
 
   it("Plane.export says in its reason what each class counts and what portable left out", async () => {

@@ -40,10 +40,12 @@ export class ExportScreen extends SurfaceScreen {
     const rows: Row[] = [
       {
         kind: "para",
-        text: `The bundle holds the items ${this.ctx.ws.actorLabel().replace(/ \(.*\)$/, "")} owns, with their events.`,
+        text: `The bundle holds the items ${this.ctx.ws.actorLabel().replace(/ \(.*\)$/, "")} owns, with their events and each one's portability class.`,
       },
       { kind: "text", lines: [""] },
       { kind: "field", id: "out", hint: "the bundle file; the TUI never writes it to the screen" },
+      // Card TW31: what the person may take elsewhere, the provided and observed rows.
+      { kind: "field", id: "portable", hint: "provided and observed rows only" },
       {
         kind: "choice",
         id: "encryption",

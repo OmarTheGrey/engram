@@ -28,15 +28,18 @@ import {
   type Grant,
   Id,
   type Importer,
+  type ImportRow,
   type ImportSource,
   importActor,
   importedWrite,
   importOrder,
+  isPortable,
   type LintFinding,
   MemoryClass,
   type MemoryEvent,
   type MemoryItem,
   mapLineage,
+  PORTABILITY_CLASSES,
   type PolicyDiff,
   PRESETS,
   PROFILE_BUDGET_MAX,
@@ -1597,6 +1600,12 @@ export function whoCanReadCommand(args: string[], io: Io): Promise<number> {
  * the decisions on it, and the items derived from it in other scopes, named
  * where the subject may ask for them by id, counted otherwise. The closure
  * reads the log on this machine, so never with --server.
+ *
+ * Every row carries its portability class (card TW31), which core computes;
+ * the summary line counts the rows per class. With `--portable` the bundle
+ * keeps the provided and observed rows only, and the summary says what it
+ * left out. A subject access export keeps every class, so --subject refuses
+ * --portable.
  */
 export const EXPORT = plane({
   options: OPTIONS.export,
@@ -1610,7 +1619,12 @@ export const EXPORT = plane({
           : readPassphrase(io.cwd, values["passphrase-file"]),
     };
     const subject = values.subject;
+    const portable = values.portable === true;
     if (subject !== undefined) {
+      if (portable)
+        throw new UsageError(
+          "--subject with --portable: a subject access export keeps every class; export with --portable without --subject for a portable bundle",
+        );
       if (values.out === undefined)
         throw new UsageError(
           "--subject needs --out <file>: the bundle goes to the file and the report to stdout",
@@ -1638,9 +1652,10 @@ export const EXPORT = plane({
       keys,
       out: values.out,
       subject,
+      portable,
     };
   },
-  request: (_p, actor) => ({ actor: must(actor) }),
+  request: (p, actor) => ({ actor: must(actor), ...(p.portable ? { portable: true } : {}) }),
   call: async (conn, body) =>
     result(await conn.client.POST("/api/v1/export", { body })) as unknown as {
       rows: BundleRow[];
@@ -1658,7 +1673,9 @@ export const EXPORT = plane({
         : p.keys.recipients.length > 0
           ? `, encrypted to ${plural(p.keys.recipients.length, "recipient")}`
           : "";
-    const line = `exported ${plural(rows.length, "item")} with ${plural(events, "event")} as ${must(actor).id} under ${header.policy} to ${p.out}${sealed}\n`;
+    const line =
+      `exported ${plural(rows.length, "item")} with ${plural(events, "event")} as ${must(actor).id} under ${header.policy} to ${p.out}${sealed}\n` +
+      classLines(header);
     if (p.subject === undefined || !conn.workspace) return { code: 0, out: line };
     const ws = conn.workspace;
     const report = subjectAccessOf(
@@ -1672,6 +1689,27 @@ export const EXPORT = plane({
   },
 });
 
+/**
+ * The rows per portability class a bundle's header counts, and for a portable
+ * export what it left out (card TW31); nothing for a header without counts.
+ */
+export function classLines(header: Omit<BundleHeader, "rows">): string {
+  const { classes, omitted } = header;
+  if (classes === undefined || omitted === undefined) return "";
+  const kept =
+    header.portable === true ? PORTABILITY_CLASSES.filter(isPortable) : PORTABILITY_CLASSES;
+  const lines = [`  by portability class: ${kept.map((c) => `${c} ${classes[c]}`).join(", ")}`];
+  if (header.portable === true)
+    lines.push(
+      `  left out as not portable: ${PORTABILITY_CLASSES.filter((c) => !isPortable(c))
+        .map((c) => `${c} ${omitted[c]}`)
+        .join(
+          ", ",
+        )}${omitted.adopted > 0 ? " (accept an adopted memory, by writing it through the plane, to make it yours)" : ""}`,
+    );
+  return `${lines.join("\n")}\n`;
+}
+
 /** The subject access report as `engram export --subject` prints it. */
 export function subjectText(r: SubjectAccessReport): string {
   const counts = (m: Record<string, number>) =>
@@ -1682,13 +1720,16 @@ export function subjectText(r: SubjectAccessReport): string {
     `subject access export for ${r.subject} at ${r.at} under ${r.policy.id} v${r.policy.version}`,
     `  scopes read: ${r.scopes.read.join(", ") || "none"}${r.scopes.not_read > 0 ? `; ${r.scopes.not_read} named but not readable at the person level` : ""}`,
     `  items: ${r.items.total} (${counts(r.items.by_status)}); by class: ${counts(r.items.by_class)}; by scope level: ${counts(r.items.by_level)}`,
+    `  by portability class: ${PORTABILITY_CLASSES.map((c) => `${c} ${r.items.by_portability[c]}`).join(", ")}`,
     `  decisions on them: ${r.decisions.total}`,
   ];
   for (const [op, by] of Object.entries(r.decisions.by_op)) lines.push(`    ${op}: ${counts(by)}`);
   const d = r.derived;
   lines.push(`derived items in other scopes: ${d.shown.length + d.withheld}`);
   for (const x of d.shown)
-    lines.push(`  ${x.id}${x.from.length === 0 ? "" : ` from ${x.from.join(", ")}`}`);
+    lines.push(
+      `  ${x.id} (${x.portability})${x.from.length === 0 ? "" : ` from ${x.from.join(", ")}`}`,
+    );
   if (d.withheld > 0) lines.push(`  ${d.withheld} more out of your reach: counted, not named`);
   for (const [label, a] of [
     ["your own items in scopes not read", r.owned_elsewhere],
@@ -1710,7 +1751,7 @@ export interface Planned {
   from: string;
   scope: string;
   lineage: readonly string[];
-  source: BundleRow | ImportSource;
+  source: ImportRow | ImportSource;
   /** What the parser changed about the row, reported beside its decision. */
   note: string | null;
 }
