@@ -2,8 +2,9 @@
 // one fails when the thing it checks is removed or broken. Checks that read
 // the repository run against a copy of the files they read, so a test can
 // break one without touching the checkout.
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { cp, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { existsSync, readdirSync, readFileSync, utimesSync } from "node:fs";
+import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createFakeAdapter, createLettaAdapter, createMcpMemoryAdapter } from "@engram/adapters";
 import {
@@ -20,9 +21,11 @@ import { describe, expect, it } from "vitest";
 import {
   BENCH_FIXTURES,
   checkLettaAdapter,
+  checkLocalModels,
   checkMcpMemoryAdapter,
   checkMem0Adapter,
   DEPS,
+  LOCAL_MODELS,
   PINS,
   PROVIDER_KEYS,
   parsePins,
@@ -208,6 +211,7 @@ describe("engram doctor on this checkout", () => {
       "provider keys",
       "benchmark pins",
       "pi pin",
+      "local model",
       "node",
       "harness memory",
       "serve",
@@ -637,9 +641,76 @@ describe("engram doctor, each check red", () => {
       nodeVersion: "24.0.0",
       repo: undefined,
     });
-    for (const name of ["provider keys", "benchmark pins", "pi pin"])
+    for (const name of ["provider keys", "benchmark pins", "pi pin", "local model"])
       expect(out).toMatch(
         new RegExp(`^skip\\s+${name}\\s+not run from a repository checkout`, "m"),
       );
+  });
+});
+
+describe("engram doctor: the local model (card TW48), reported, never a failure", () => {
+  /** A checkout holding only a registry of one tiny model, and the models folder it names. */
+  const checkout = async (bytes: string) => {
+    const repo = await tempDir();
+    const sha = createHash("sha256").update(bytes).digest("hex");
+    await mkdir(join(repo, "research", "configs"), { recursive: true });
+    await writeFile(
+      join(repo, LOCAL_MODELS),
+      JSON.stringify({
+        models: [{ name: "tiny", file: "tiny.gguf", bytes: bytes.length, sha256: sha }],
+      }),
+    );
+    return { repo, sha, file: join(repo, ".engram", "models", "tiny", "tiny.gguf") };
+  };
+
+  it("absent: a skip naming the command that fetches it", async () => {
+    const { repo } = await checkout("weights");
+    const [status, detail] = await checkLocalModels(repo, {});
+    expect(status).toBe("skip");
+    expect(detail).toMatch(/no local model in .*models; make local-model fetches tiny/);
+  });
+
+  it("present as pinned: ok, with its path and sha256; ENGRAM_LOCAL_MODELS names another folder", async () => {
+    const { repo, sha, file } = await checkout("weights");
+    await mkdir(join(repo, ".engram", "models", "tiny"), { recursive: true });
+    await writeFile(file, "weights");
+    expect(await checkLocalModels(repo, {})).toEqual([
+      "ok",
+      `local/tiny at ${file}, sha256 ${sha} as pinned (hashed now)`,
+    ]);
+    const elsewhere = await tempDir();
+    expect((await checkLocalModels(repo, { ENGRAM_LOCAL_MODELS: elsewhere }))[0]).toBe("skip");
+  });
+
+  it("hashes once: the sidecar vouches until the file changes, or --rehash-models asks (review fix pass)", async () => {
+    const { repo, sha, file } = await checkout("weights");
+    await mkdir(join(repo, ".engram", "models", "tiny"), { recursive: true });
+    await writeFile(file, "weights");
+    await checkLocalModels(repo, {});
+    expect(JSON.parse(readFileSync(`${file}.verified.json`, "utf8"))).toMatchObject({
+      bytes: 7,
+      sha256: sha,
+    });
+    expect((await checkLocalModels(repo, {}))[1]).toMatch(/as at its last full check/);
+    expect((await checkLocalModels(repo, {}, true))[1]).toMatch(/hashed now/);
+    // Same size, other bytes, a later time: the sidecar no longer vouches.
+    await writeFile(file, "weightz");
+    const later = new Date(Date.now() + 5000);
+    utimesSync(file, later, later);
+    expect((await checkLocalModels(repo, {}))[0]).toBe("warn");
+  });
+
+  it("present and different: a warning, not a failure", async () => {
+    const { repo, file } = await checkout("weights");
+    await mkdir(join(repo, ".engram", "models", "tiny"), { recursive: true });
+    await writeFile(file, "weightz");
+    const [status, detail] = await checkLocalModels(repo, {});
+    expect(status).toBe("warn");
+    expect(detail).toMatch(/sha256 [0-9a-f]{64}, not the pinned .*make local-model/);
+  });
+
+  it("this checkout's registry reads, and doctor does not fail for a model that is not there", async () => {
+    const [status] = await checkLocalModels(REPO, { ENGRAM_LOCAL_MODELS: await tempDir() });
+    expect(status).toBe("skip");
   });
 });

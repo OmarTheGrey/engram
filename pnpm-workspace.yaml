@@ -20,3 +20,7 @@ allowBuilds:
   # The local NLI scorer's runtime (card L7, packages/model). Its CPU binaries ship in the
   # tarball; the install script only fetches the CUDA provider on Linux, which Engram does not use.
   onnxruntime-node: false
+  # The local model's runtime (card TW48, packages/model). Its prebuilt CPU, CUDA and Vulkan
+  # binaries are optional packages (@node-llama-cpp/win-x64 and the rest); the install script
+  # would only build llama.cpp from source when no prebuilt binary fits, which Engram never does.
+  node-llama-cpp: false

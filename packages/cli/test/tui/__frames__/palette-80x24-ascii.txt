@@ -5,17 +5,17 @@
 |   |                                                                      |ry |
 |   | > Promote an item             engram promote <itemId>                |   |
 |   |   Stage your own prompts      engram ingest stage                    |   |
-|   |   Harness memory              engram discover                        |ts |
-|   |   Scan sessions and exports   engram ingest scan                     |.  |
+|   |   Doctor                      engram doctor                          |ts |
+|   |   Harness memory              engram discover                        |.  |
+|   |   Scan sessions and exports   engram ingest scan                     |   |
 |   |   Export an audit report      engram audit export                    |   |
 |   |   Check a write               engram check                           |   |
 |   |   Write a memory              engram write                           |   |
-|   |   Grants on an item           engram grants <itemId>                 |   |
-|   |   Read one item               engram read --item <id>                |t, |
-| 2 |   Who can read                engram who-can-read                    |   |
+|   |   Grants on an item           engram grants <itemId>                 |t, |
+| 2 |   Read one item               engram read --item <id>                |   |
+|   |   Who can read                engram who-can-read                    |   |
 |   |   Retention sweep             engram retain                          |   |
 |   |   Reject a request            engram review reject <itemId>          |   |
-|   |   Read and explain            engram read [query]                    |   |
 |   |                                                                      |   |
 |   | enter open   tab fill   esc close                                    |   |
 +---+----------------------------------------------------------------------+---+

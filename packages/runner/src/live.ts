@@ -36,12 +36,30 @@
 //   judge, needs its `openrouter_provider` pin, so the registered rule's
 //   endpoint (pre-tag condition 5) holds by construction. A pipeline config,
 //   and a model off OpenRouter, run as before.
+// - A local model (card TW48, `MODEL=local/<name>`, @engram/model's local.ts)
+//   reaches no network once its file is on disk, so it is the one live model
+//   allowed under ENGRAM_OFFLINE=1, judge and all; every other provider is
+//   refused there as before. `local/<name>` resolves to the build
+//   ENGRAM_LOCAL_BACKEND names, `local/<name>/<backend>-<fingerprint>`, which
+//   is the config's model, so every cache key and the cassette folder name
+//   the build; a live run records only on this process's build, and a replay
+//   reads any build's folder, an old build's included (its id's form and
+//   registered name are checked, its fingerprint is not). A local judge
+//   (`judge.model` = `local/<name>`) is resolved the same way.
 import { existsSync, readdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createModels } from "@earendil-works/pi-ai";
 import { builtinProviders } from "@earendil-works/pi-ai/providers/all";
 import { canonicalJson, sha256 } from "@engram/core";
-import { fileCache, recordingRefusal } from "@engram/model";
+import {
+  fileCache,
+  isLocalModel,
+  type LocalProviderOptions,
+  localBackend,
+  localProvider,
+  recordingRefusal,
+  resolveLocalModel,
+} from "@engram/model";
 import type { LiveModels } from "./answers.ts";
 import { configJudge } from "./config.ts";
 import { longMemEvalJudge } from "./longmemeval-probe.ts";
@@ -90,6 +108,36 @@ export interface LiveRunRequest {
 const SAFE_PART = /^[A-Za-z0-9._-]+$/;
 
 const offline = (env: NodeJS.ProcessEnv) => env.ENGRAM_OFFLINE === "1";
+
+/** Every model a live run of `config` calls is local, so it reaches no network (card TW48). */
+const allLocal = (config: LiveRunConfig) =>
+  spendModels(config).every(({ model }) => model === undefined || isLocalModel(model));
+
+/**
+ * The request's model as a run records it: a local model resolved to its
+ * build (card TW48), refused when the registry lacks it or its fingerprint is
+ * stale; with `live`, refused when the build is not the one this process runs.
+ * Any other model unchanged.
+ */
+function runModel(request: LiveRunRequest, live: boolean): string {
+  if (!isLocalModel(request.model)) return request.model;
+  const env = request.env ?? process.env;
+  try {
+    // A replay reads a recorded build's folder and needs no weights: only the
+    // id's form and its registered name are checked (review fix pass).
+    const { id, backend } = resolveLocalModel(request.model, env, undefined, {
+      checkBuild: live,
+    });
+    if (live && backend !== localBackend(env)) {
+      throw new Error(
+        `${id} runs on ${backend}, and this process runs local models on ${localBackend(env)}; set ENGRAM_LOCAL_BACKEND=${backend} to record on it`,
+      );
+    }
+    return id;
+  } catch (e) {
+    throw new LiveRunRefused((e as Error).message);
+  }
+}
 
 /**
  * The last part of the default live cassette directory: `cassettes`, or
@@ -147,12 +195,30 @@ function liveCassettes(config: LiveRunConfig, request: LiveRunRequest): string {
  * cassette directory. Throws LiveRunRefused on any guard.
  */
 export function liveConfig<C extends LiveRunConfig>(config: C, request: LiveRunRequest): C {
-  if (offline(request.env ?? process.env)) {
+  const model = runModel(request, true);
+  const judge = localJudge(config, request, true);
+  if (offline(request.env ?? process.env) && !allLocal({ ...judge, model })) {
     throw new LiveRunRefused("ENGRAM_OFFLINE=1 is set, and a live run reaches a model");
   }
-  pinnedFor(config, request.model);
-  experimentPinned({ ...config, model: request.model });
-  return { ...config, model: request.model, cassettes: liveCassettes(config, request) };
+  pinnedFor(config, model);
+  experimentPinned({ ...judge, model });
+  const resolved = { ...request, model };
+  return { ...judge, model, cassettes: liveCassettes(config, resolved) };
+}
+
+/**
+ * The config with a local judge (`judge.model` = `local/<name>`) resolved to
+ * its build as the answer model is (review fix pass), so the judge's calls
+ * reach the `local` provider and its cache keys name the build; any other
+ * judge unchanged.
+ */
+function localJudge<C extends LiveRunConfig>(config: C, request: LiveRunRequest, live: boolean): C {
+  const judge = config.judge;
+  if (judge === undefined || !isLocalModel(judge.model)) return config;
+  return {
+    ...config,
+    judge: { ...judge, model: runModel({ ...request, model: judge.model }, live) },
+  };
 }
 
 /**
@@ -160,23 +226,36 @@ export function liveConfig<C extends LiveRunConfig>(config: C, request: LiveRunR
  * directory, allowed offline; the directory must exist.
  */
 export function replayConfig<C extends LiveRunConfig>(config: C, request: LiveRunRequest): C {
-  const cassettes = liveCassettes(config, request);
+  const model = runModel(request, false);
+  const judged = localJudge(config, request, false);
+  const cassettes = liveCassettes(config, { ...request, model });
   // A live run that died before its first call leaves an empty folder (liveOptions
   // creates it), so a folder with no cassette file counts as nothing recorded.
   if (!existsSync(cassettes) || !readdirSync(cassettes).some((f) => f.endsWith(".json"))) {
     throw new LiveRunRefused(`no recorded cassettes at ${cassettes} to replay`);
   }
-  return { ...config, model: request.model, cassettes };
+  return { ...judged, model, cassettes };
 }
 
 /**
  * pi-ai's built-in providers, reading their keys from the environment as
- * pi-ai does, and the models its catalogue lacks that a pilot calls
- * (`model/custom-models.json`, card PC2); a catalogue model resolves as before.
+ * pi-ai does, the models its catalogue lacks that a pilot calls
+ * (`model/custom-models.json`, card PC2), and the local models (card TW48,
+ * provider `local`, keyless, no network; `options.local` names another
+ * engine or environment, as the tests do); a catalogue model resolves as before.
  */
-export function builtinLiveModels(): LiveModels {
+export function builtinLiveModels(options: { local?: LocalProviderOptions } = {}): LiveModels {
   const models = createModels();
   for (const provider of builtinProviders()) models.setProvider(provider);
+  // A bad ENGRAM_LOCAL_BACKEND leaves the local models out rather than every
+  // provider: a local run is refused by resolveLocalModel, naming it.
+  let local: ReturnType<typeof localProvider> | undefined;
+  try {
+    local = localProvider(options.local);
+  } catch {
+    local = undefined;
+  }
+  if (local !== undefined) models.setProvider(local.provider);
   return withCustomModels(models);
 }
 
@@ -277,14 +356,15 @@ export function upstreamRoutes(config: LiveRunConfig): Map<string, OpenRouterRou
  * The runner options of a live run: record misses from `live` into the
  * config's cassettes, each pinned model with its OpenRouter routing and
  * every OpenRouter reply's serving provider recorded (card RV6). Refuses
- * under ENGRAM_OFFLINE=1, a second defence after `liveConfig`.
+ * under ENGRAM_OFFLINE=1, a second defence after `liveConfig`, unless every
+ * model the run calls is local (card TW48).
  */
 export function liveOptions(
   config: LiveRunConfig,
   live: LiveModels,
   env: NodeJS.ProcessEnv = process.env,
 ): LiveRunOptions {
-  if (offline(env)) {
+  if (offline(env) && !allLocal(config)) {
     throw new LiveRunRefused("ENGRAM_OFFLINE=1 is set, and a live run reaches a model");
   }
   return {

@@ -8,7 +8,7 @@ SHELL := bash
 PNPM ?= pnpm
 UV ?= uv
 
-.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run spend fetch-cassettes h1-table h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget redteam
+.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run spend fetch-cassettes h1-table h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget redteam
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -142,6 +142,15 @@ h3-lint-delta: ## after H3's live model-lint run (make run CONFIG=research/confi
 nli-scores: ## card L7: a lint config with an nli block (research/configs/l3-lint-nli-fixture.json, h3-lint-nli-fixture.json) run with its model calls replayed and each NLI score its cassettes miss computed by the pinned local model (fetched by sha256 into .engram/upstream when missing, network) and recorded; make run replays it with zero new scores
 	@[ -n "$(CONFIG)" ] || { echo "usage: make nli-scores CONFIG=<lint config with an nli block>"; exit 2; }
 	env -u ENGRAM_OFFLINE node packages/runner/scripts/run.ts --config "$(CONFIG)" --out "$(RUN_OUT)-nli" --record-nli
+
+local-model: ## card TW48: a local model's GGUF (research/configs/local-models.json; NAME=<name>, else the first, qwen3-4b-instruct-2507-q4_k_m, 2.5 GB) fetched once from Hugging Face at its pinned revision into .engram/models/<name>/ (or ENGRAM_LOCAL_MODELS), resumable, checked by size and sha256, a mismatch never kept; refused under ENGRAM_OFFLINE=1 unless the file is already there as pinned; then MODEL=local/<name> runs live with no key and no network (ENGRAM_LOCAL_BACKEND=cpu by default, vulkan or cuda)
+	node packages/model/scripts/local-model.ts fetch $(if $(NAME),--name "$(NAME)")
+
+local-model-speed: ## card TW48: the local model loaded on ENGRAM_LOCAL_BACKEND (cpu by default) and asked one fixed question with seed 1 twice and seed 2 once: load time, prompt and reply tokens per second, and whether one seed gave one text, into .engram/models/<name>/speed-<backend>.json; no network
+	node packages/model/scripts/local-model.ts speed $(if $(NAME),--name "$(NAME)")
+
+local-model-demo: ## card TW48: one governed session (GateMem's rn1 item under C5) recorded live on the local model with no key and no network, into a fresh temporary cassette folder outside the repository, deleted after; prints the question, the model's tool calls, the plane's decisions with rule and reason, and the reply; RUNS=<n> records n fresh sessions and counts the governed reads; Vulkan when it loads (or ENGRAM_LOCAL_BACKEND), else the CPU; refused when the weights are not on disk (make local-model)
+	node packages/runner/scripts/local-model-demo.ts $(if $(RUNS),--runs "$(RUNS)") $(if $(NAME),--name "$(NAME)")
 
 nli-determinism: ## card L7: the pinned NLI model scores 200 pairs of the fixture-size LongMemEval fault set in two processes, compared bit for bit and to a tolerance of 1e-6, into .engram/nli/determinism/summary.json (fetches the model when missing, network)
 	env -u ENGRAM_OFFLINE node packages/runner/scripts/nli-determinism.ts

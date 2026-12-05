@@ -18,9 +18,9 @@ What needs the lead: a resolution that would change what a decision the lead mad
 
 | | count |
 |---|---|
-| pairs checked | 159 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9; one by card TW31, row P7) |
+| pairs checked | 160 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9; one by card TW31, row P7; one by card TW48, row N20) |
 | agree | 65 |
-| refine | 70 (stated 62, plain 8) |
+| refine | 71 (stated 63, plain 8) |
 | contradict | 24 |
 | contradictions resolved by an amendment | 23, by 21 amendments in 15 ADR files (AM18 by card TW1; AM19, AM20 and AM21 by card TW38) |
 | contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
@@ -209,6 +209,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | N17 | 0009, 0058 | the lineage panel lists only the viewer's own reads, and counts no other | agree | 0058 decision 2; 0009 D5; card RD2 |
 | N18 | 0047, 0058 | a source's items, versions and links are shown under the item rule and the by-id rule | agree | 0058 decision 2; 0047 decision 2; visible.ts |
 | N19 | 0005, 0058 | a conflict is settled by the earlier side's close, never by erasing it | agree | 0058 decision 4; 0005 (updates supersede, never overwrite); card L6 |
+| N20 | 0017, 0065 | a live run under `ENGRAM_OFFLINE=1`, and the APIs that carry a seed | refine, stated by 0017 | 0017 amendment of card TW48 (2026-12-05): a live run whose every model is local (`local/<name>`, ADR 0065 decision 1) is allowed offline and metered at zero; the local API joins `openai-completions` as seeded; a local model's id names its build and its LoRA adapters |
 
 ### D. Distill and drift
 

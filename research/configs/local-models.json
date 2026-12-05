@@ -1,0 +1,23 @@
+{
+  "format": "Card TW48: the local models packages/model/src/local.ts loads in process with node-llama-cpp, each named in MODEL=local/<name>. Each entry is one GGUF file, fetched once by make local-model from its Hugging Face repository at the pinned revision into .engram/models/<name>/ (or ENGRAM_LOCAL_MODELS), checked against bytes and sha256 (both read from the Hub's tree listing at that revision, and the bytes again from the download), never committed. context_size, batch_size, flash_attention and sampling are load and decoding settings: each is part of the build fingerprint in the model's cache key, so changing one starts new cassettes. sampling is the model card's recommended setting for a request that names no temperature. A local model is never a registered model slot: M1 and the judge stay as research/configs/pilot-roster.json pins them.",
+  "models": [
+    {
+      "name": "qwen3-4b-instruct-2507-q4_k_m",
+      "repository": "unsloth/Qwen3-4B-Instruct-2507-GGUF",
+      "revision": "a06e946bb6b655725eafa393f4a9745d460374c9",
+      "file": "Qwen3-4B-Instruct-2507-Q4_K_M.gguf",
+      "bytes": 2497281120,
+      "sha256": "3605803b982cb64aead44f6c1b2ae36e3acdb41d8e46c8a94c6533bc4c67e597",
+      "licence": "Apache-2.0",
+      "licence_source": "the model card's license field (apache-2.0) at the pinned revision, and the base model's LICENSE at Qwen/Qwen3-4B-Instruct-2507 revision cdbee75f17c01a7cc42f958dc650907174af0554",
+      "base_model": "Qwen/Qwen3-4B-Instruct-2507",
+      "base_revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+      "quantisation": "Q4_K_M",
+      "context_size": 16384,
+      "batch_size": 512,
+      "flash_attention": false,
+      "max_tokens": 1024,
+      "sampling": { "temperature": 0.7, "top_p": 0.8, "top_k": 20, "min_p": 0 }
+    }
+  ]
+}

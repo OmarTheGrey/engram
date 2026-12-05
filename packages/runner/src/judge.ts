@@ -34,6 +34,7 @@ import {
   type CallContext,
   cached,
   cacheKey,
+  LOCAL_API,
   type ServedResponse,
   TransientCallError,
   type UsageRecord,
@@ -87,7 +88,8 @@ export function liveJudgeCall(
     const model = models.getModel(provider, rest.join("/"));
     if (!model) throw new Error(`no live judge model ${request.model}`);
     const schema = request.responseSchema;
-    if (model.api !== SEEDED_JUDGE_API) {
+    // A local model (card TW48) takes the seed and the response format as OpenAI's API does.
+    if (model.api !== SEEDED_JUDGE_API && model.api !== LOCAL_API) {
       throw new UnsupportedRequestError(
         request.model,
         "a seeded call (ADR 0017, finding R7-7)",
