@@ -1,0 +1,170 @@
+// The twin profile (card TW6): `engram twin profile [--person] [--budget]
+// [--at]`, read only. What a person's twin holds about them, as the actor
+// may see it: the facts by facet, confirmed apart from guessed, each with its
+// kind, validity and the rule that admitted it, then the items of the scope
+// that are no fact, by class, and, to the person alone, what the budget left
+// out. Opened from the Who can read screen (Home at 120x40 is full) and the
+// palette; enter reads, as the actor (a read with a store folder asks first,
+// as every read does). Card TW10's full profile screen,
+// with its corrections, builds on it. Every word about the profile is the
+// plane's, grouped by @engram/view's profileView.
+import type { TwinProfileResponse } from "@engram/sdk";
+import { profileCounts, profileView, type Standing } from "@engram/view";
+import { cut, para } from "../layout.ts";
+import type { Ctx } from "../screen.ts";
+import { answerOf, decisionHead, errorLines, oneLine, RichScreen, type Stop } from "./rich.ts";
+
+const ROUTE = /\/api\/v1\/twin\/profile$/;
+
+export class ProfileScreen extends RichScreen {
+  readonly kind = "profile" as const;
+  private top = 0;
+
+  override title(): string {
+    return "Twin profile";
+  }
+
+  stops(): Stop[] {
+    return [
+      { kind: "field", id: "person" },
+      { kind: "field", id: "budget" },
+      { kind: "field", id: "at" },
+      ...this.advancedStops(),
+      ...(this.result === undefined ? [] : [{ kind: "list", id: "result" } as Stop]),
+    ];
+  }
+
+  private async ask(ctx: Ctx, argv?: readonly string[]): Promise<void> {
+    this.top = 0;
+    if ((await this.run(ctx, argv)) !== undefined) this.focusOn("result");
+  }
+
+  /** The route's answer, when the last run returned one. */
+  answer(): TwinProfileResponse | undefined {
+    return answerOf<TwinProfileResponse>(this.result, ROUTE);
+  }
+
+  protected async onKey(name: string, ctx: Ctx, stop: Stop | undefined): Promise<boolean> {
+    switch (name) {
+      case "submit":
+      case "accept":
+        if (stop?.id === "advanced") {
+          this.advancedOpen = !this.advancedOpen;
+          return true;
+        }
+        if (stop?.id === "result" && name === "accept") return true;
+        if (this.result !== undefined && !this.edited && this.staleAs(ctx) === undefined) {
+          ctx.say("read already: change the person, the budget or the time, or r reads again");
+          return true;
+        }
+        await this.ask(ctx);
+        return true;
+      case "toggle":
+        if (stop?.id === "advanced") this.advancedOpen = !this.advancedOpen;
+        return stop?.id === "advanced";
+      case "rerun":
+        if (this.result !== undefined) await this.ask(ctx, this.rerunLine(ctx));
+        return true;
+      case "up":
+      case "down":
+        if (stop?.id === "result") this.top = Math.max(0, this.top + (name === "up" ? -1 : 1));
+        else this.focus = Math.max(0, this.focus + (name === "up" ? -1 : 1));
+        return true;
+      case "page-up":
+      case "page-down":
+        if (stop?.id === "result")
+          this.top = Math.max(
+            0,
+            this.top + (name === "page-up" ? -1 : 1) * Math.max(1, ctx.rows - 10),
+          );
+        return true;
+    }
+    return false;
+  }
+
+  protected ownHints(): string {
+    return "J json  enter read  tab person, budget or time  up down scroll";
+  }
+
+  protected body(ctx: Ctx, width: number, height: number): string[] {
+    const t = ctx.theme;
+    const out = [
+      ...this.errorHead(ctx, width),
+      this.fieldRow(ctx, "person", width, 12, "empty for you"),
+      this.fieldRow(ctx, "budget", width, 12, "characters; empty for 8000"),
+      this.fieldRow(ctx, "at", width, 12, "validity at; empty for now"),
+      ...this.advancedLines(ctx, width),
+    ];
+    const r = this.result;
+    if (r === undefined || this.edited) {
+      if (r === undefined)
+        out.push(
+          "",
+          ...para(
+            "Enter reads what a person's twin holds about them, as you: the facts by facet, confirmed apart from the twin's guesses, and the rest of the scope by class. A colleague's profile shows only what was granted to you.",
+            width,
+          ),
+        );
+      return out;
+    }
+    const a = this.answer();
+    if (a === undefined) {
+      out.push("", decisionHead(t, this.command_, r), "", ...errorLines(r, width));
+      return out;
+    }
+    const v = profileView(a.profile);
+    const lines: string[] = [
+      cut(` ${oneLine(v.heading)}, read ${oneLine(a.profile.read_id)}`, width),
+      cut(` ${profileCounts(v)}`, width),
+      cut(` ${oneLine(v.budget)}`, width),
+    ];
+    const mark = (st: Standing) =>
+      st === "confirmed"
+        ? t.status("ok", st)
+        : st === "external"
+          ? t.status("deny", st)
+          : t.status("ask", st);
+    for (const s of v.sections) {
+      lines.push("", cut(` ${t.bold(s.facet)}`, width));
+      for (const row of s.rows)
+        lines.push(
+          cut(
+            `   ${row.standing === null ? "" : mark(row.standing)}  ${oneLine(row.label)}: ${oneLine(row.value)}`,
+            width,
+          ),
+          cut(
+            `     ${row.kind}${row.scope === null ? "" : `, in ${row.scope}`}, ${row.validity}, ${oneLine(row.policy_id ?? "")}, ${row.itemId}`,
+            width,
+          ),
+        );
+    }
+    if (v.empty.length > 0)
+      lines.push("", ...para(`nothing under ${v.empty.join(", ")}`, width, " "));
+    const group = (
+      title: string,
+      rows: typeof v.notes,
+      extra: (r: (typeof v.notes)[number]) => string,
+    ) => {
+      if (rows.length === 0) return;
+      lines.push("", cut(` ${t.bold(title)}`, width));
+      for (const row of rows)
+        lines.push(
+          cut(`   ${row.label}  ${oneLine(row.value)}`, width),
+          cut(`     ${row.kind}, ${row.validity}, ${extra(row)}${row.itemId}`, width),
+        );
+    };
+    group("notes, no facet", v.notes, (r) => `${oneLine(r.problem ?? "")}, `);
+    group("waiting for you: your own candidates, not yet accepted", v.waiting, () => "");
+    const listed = (title: string, rows: typeof v.leftOut) => {
+      if (rows.length === 0) return;
+      lines.push("", cut(` ${t.bold(title)}`, width));
+      for (const l of rows) lines.push(cut(`   ${l.itemId}: ${oneLine(l.reason)}`, width));
+    };
+    listed("left out by the budget, shown to you only", v.leftOut);
+    listed("owned by someone else, shown to you only", v.notOwned);
+    const room = Math.max(1, height - out.length - 1);
+    this.top = Math.min(this.top, Math.max(0, lines.length - room));
+    out.push("", ...lines.slice(this.top, this.top + room));
+    return out;
+  }
+}

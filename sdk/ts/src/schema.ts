@@ -646,6 +646,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/twin/profile": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A person's twin profile as the actor may see it (card TW6, ADR 0063 decision 11): one read through the plane as the actor, its items of the person's scope arranged by facet, confirmed apart from guessed, each with its id, kind, validity and the rule that admitted it, the rest by class, within a budget in characters; a colleague gets only what was granted to it, and what was left out is told to the owner alone. With a store, the same sweep and adoption as /read run first. */
+        post: operations["twinProfile"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bypass": {
         parameters: {
             query?: never;
@@ -1444,6 +1461,135 @@ export interface components {
              * @description The time validity windows are judged at, UTC ISO 8601, when the reader asks what was true at another time. The read itself happens at the server's clock: its event's ts, and the time status, ttl and grant expiry are judged at. It sweeps nothing, and the read event's reason records it.
              */
             at?: string;
+        };
+        /** @description One profile fact: its record's facet, key and value, and how the read admitted it. */
+        ProfileFactEntry: {
+            item_id: string;
+            version: number;
+            scope: string;
+            /** @enum {string} */
+            kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+            /** @enum {string} */
+            standing: "confirmed" | "adopted" | "guessed" | "external";
+            /** Format: date-time */
+            valid_from: string;
+            valid_to: string | null;
+            policy_id: string;
+            grants_used: string[];
+            chars: number;
+            /** @enum {string} */
+            facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+            key: string;
+            value: string | string[];
+        };
+        /** @description An item the person owns that is not a profile fact (text, a record with no valid facet, an episodic or procedural item), listed by class. */
+        UnfacetedEntry: {
+            item_id: string;
+            version: number;
+            scope: string;
+            /** @enum {string} */
+            kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+            /** @enum {string} */
+            standing: "confirmed" | "adopted" | "guessed" | "external";
+            /** Format: date-time */
+            valid_from: string;
+            valid_to: string | null;
+            policy_id: string;
+            grants_used: string[];
+            chars: number;
+            /** @enum {string} */
+            class: "episodic" | "semantic" | "procedural";
+            content: string | {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            problem: string;
+        };
+        FacetSection: {
+            confirmed: components["schemas"]["ProfileFactEntry"][];
+            adopted: components["schemas"]["ProfileFactEntry"][];
+            guessed: components["schemas"]["ProfileFactEntry"][];
+            external: components["schemas"]["ProfileFactEntry"][];
+        };
+        /** @description A person's twin profile as the reader may see it (card TW6, ADR 0063 decision 11): the facts by facet, each with its standing (confirmed, adopted, guessed, external), id, kind, validity and the rule that admitted it, the person's other items by class, within a budget in characters; the person's own held candidates and what was left out, to the person alone. */
+        TwinProfile: {
+            person: string;
+            reader: string;
+            read_id: string;
+            /** Format: date-time */
+            at: string;
+            /** Format: date-time */
+            valid_at: string;
+            facets: {
+                identity: components["schemas"]["FacetSection"];
+                expertise: components["schemas"]["FacetSection"];
+                projects: components["schemas"]["FacetSection"];
+                people: components["schemas"]["FacetSection"];
+                decisions: components["schemas"]["FacetSection"];
+                preferences: components["schemas"]["FacetSection"];
+                tone: components["schemas"]["FacetSection"];
+                boundaries: components["schemas"]["FacetSection"];
+                employment: components["schemas"]["FacetSection"];
+            };
+            unfaceted: {
+                semantic: components["schemas"]["UnfacetedEntry"][];
+                episodic: components["schemas"]["UnfacetedEntry"][];
+                procedural: components["schemas"]["UnfacetedEntry"][];
+            };
+            waiting: {
+                item_id: string;
+                version: number;
+                scope: string;
+                /** @enum {string} */
+                class: "episodic" | "semantic" | "procedural";
+                /** @enum {string} */
+                kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+                facet: ("identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment") | null;
+                content: string | {
+                    [key: string]: components["schemas"]["JsonValue"];
+                };
+                /** Format: date-time */
+                valid_from: string;
+                valid_to: string | null;
+            }[] | null;
+            not_owned: {
+                item_id: string;
+                reason: string;
+            }[] | null;
+            budget: {
+                /** @constant */
+                unit: "characters";
+                limit: number;
+                used: number;
+                omitted: number;
+                cut: number;
+                left_out: {
+                    item_id: string;
+                    reason: string;
+                }[] | null;
+            };
+        };
+        TwinProfileRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description The person whose profile is read, as their person scope: person:<id>. The reader is always the actor; a colleague gets only what was granted to it. */
+            person: string;
+            /** @description The most characters of content the profile holds; 8000 when omitted. */
+            budget?: number;
+            /**
+             * Format: date-time
+             * @description The time validity windows are judged at, UTC ISO 8601, when the reader asks what was true at another time. The read itself happens at the server's clock: its event's ts, and the time status, ttl and grant expiry are judged at. It sweeps nothing, and the read event's reason records it.
+             */
+            at?: string;
+        };
+        /** @description The profile, the read that made it, and, with a store, what the workspace did before the read as its owner (as for /read). */
+        TwinProfileResponse: {
+            profile: components["schemas"]["TwinProfile"];
+            /** @description The read event, as its reader is shown it (card RD2): its reason counts only what the reader could reach. */
+            event: components["schemas"]["MemoryEvent"];
+            /** @description The read's filtered count, as /read answers it: reachable items of any scope the read filter removed. */
+            filtered: number;
+            sync: components["schemas"]["StoreSync"] | null;
+            /** @description The policy the read was decided under: <id> v<version>. */
+            policy: string;
         };
         /** @description A point in the log: after an event seq, or at a time. */
         DiffPoint: {
@@ -5620,6 +5766,93 @@ export interface operations {
             };
             /** @description the workspace has no store */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinProfile: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinProfileRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinProfileResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

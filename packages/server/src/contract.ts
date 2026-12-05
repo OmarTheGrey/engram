@@ -20,6 +20,7 @@ import {
   DiffPoint,
   DiffSide,
   Explanation,
+  FacetSection,
   FindingAction,
   Grant,
   JsonValue,
@@ -29,6 +30,9 @@ import {
   Policy,
   PolicyChange,
   PolicyDiff,
+  PROFILE_BUDGET,
+  PROFILE_BUDGET_MAX,
+  ProfileFactEntry,
   ProvenanceKind,
   ReadCounts,
   ReaderEntry,
@@ -38,6 +42,8 @@ import {
   SupersessionChain,
   SupersessionProposal,
   Timestamp,
+  TwinProfile,
+  UnfacetedEntry,
   WhoCanReadAnswer,
   Widening,
   Workload,
@@ -464,6 +470,48 @@ export const ExplainAbsentRequest = z.strictObject({
   at: validAt,
 });
 export const WhoCanReadScopeRequest = z.strictObject({ actor: Actor, scope: z.string() });
+
+/**
+ * The twin profile read (card TW6, ADR 0063 decision 11): core's answer,
+ * under its own names, with the sync and policy a read answers with.
+ */
+export { FacetSection, ProfileFactEntry, TwinProfile, UnfacetedEntry };
+export const TwinProfileRequest = z.strictObject({
+  actor: Actor,
+  person: z.string().meta({
+    description:
+      "The person whose profile is read, as their person scope: person:<id>. The reader is always the actor; a colleague gets only what was granted to it.",
+  }),
+  budget: z
+    .int()
+    .min(1)
+    .max(PROFILE_BUDGET_MAX)
+    .optional()
+    .meta({
+      description: `The most characters of content the profile holds; ${PROFILE_BUDGET} when omitted.`,
+    }),
+  at: validAt,
+});
+export const TwinProfileResponse = z
+  .strictObject({
+    profile: TwinProfile,
+    event: MemoryEvent.meta({
+      description:
+        "The read event, as its reader is shown it (card RD2): its reason counts only what the reader could reach.",
+    }),
+    filtered: z.int().nonnegative().meta({
+      description:
+        "The read's filtered count, as /read answers it: reachable items of any scope the read filter removed.",
+    }),
+    sync: StoreSync.nullable(),
+    policy: z
+      .string()
+      .meta({ description: "The policy the read was decided under: <id> v<version>." }),
+  })
+  .meta({
+    description:
+      "The profile, the read that made it, and, with a store, what the workspace did before the read as its owner (as for /read).",
+  });
 
 /** The diff between two snapshots of a scope (card E8.10): core's answer, under its own name. */
 export { DiffCounts, DiffEntry, DiffPoint, DiffSide, ScopeDiff };
@@ -1014,6 +1062,12 @@ export const COMPONENTS = {
   WhoCanReadScopeRequest,
   AbsenceExplanation,
   ExplainAbsentRequest,
+  ProfileFactEntry,
+  UnfacetedEntry,
+  FacetSection,
+  TwinProfile,
+  TwinProfileRequest,
+  TwinProfileResponse,
   DiffPoint,
   DiffSide,
   DiffEntry,

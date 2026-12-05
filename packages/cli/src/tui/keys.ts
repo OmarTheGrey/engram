@@ -31,6 +31,8 @@ export const EVERYWHERE: readonly ScreenKind[] = [
   "supersede",
   "why-not",
   "review",
+  // Card TW6.
+  "profile",
   "surface",
 ];
 
@@ -52,6 +54,8 @@ export const RICH: readonly ScreenKind[] = [
   "supersede",
   "why-not",
   "review",
+  // Card TW6.
+  "profile",
 ];
 
 /** The rich screens that show a command's result, with its plain and JSON views. */
@@ -264,6 +268,7 @@ export const KEYS: readonly KeyAction[] = [
       "supersede",
       "why-not",
       "review",
+      "profile",
       "surface",
     ],
   },
@@ -396,6 +401,14 @@ export const KEYS: readonly KeyAction[] = [
     label: "S",
     description: "supersede: the selected item's chain",
     where: ["read", "item"],
+  },
+  {
+    // Card TW6's review: the twin profile, from the memory screens.
+    action: "twin-profile",
+    keys: ["shift+t"],
+    label: "T",
+    description: "the twin profile: what a person's twin holds, as you may see it",
+    where: ["read", "who"],
   },
   {
     // Card E2.17.

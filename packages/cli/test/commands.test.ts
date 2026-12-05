@@ -31,6 +31,7 @@ commands:
   erase             offboard a person: hand over their roles, erase their person scope; a signed receipt
   who-can-read      who can read an item or a scope, each reader with the rule or grant admitting it
   scopes            the scopes the actor can see, by membership or through a grant
+  twin profile      what a person's twin holds, by facet, as the actor may see it
   serve             serve the HTTP API to authenticated callers, or on loopback with --insecure-loopback
   mcp               the MCP server for any agent harness, as one fixed principal
   mcp install <harness>  put Engram into an agent harness: the MCP entry, the skill, the rules, idempotently
@@ -89,6 +90,8 @@ write options:
   --file <item.json>          a JSON item; the flags and defaults fill the fields it leaves out
   --id <uuidv7>  --scope <scope>  --class <episodic|semantic>
   --confidence <0..1>  --valid-from <iso>  --valid-to <iso>
+  --facet <facet> --key <key>  a twin profile fact {facet, key, value: the content}, checked
+                              before it is sent (card TW6)
   the plane records a write as source user by the acting principal, whatever the item claims
 
 check options:
@@ -182,6 +185,20 @@ scopes options:
   read matrix lets the actor's level read, and the scope of each item a read would admit
   through a live grant (card E8.14's route). It is a read: one read event, and with a
   store folder the same sweep and adoption as engram read first
+
+twin profile options (card TW6):
+  --person <person:id>        whose profile, by default the actor's own; read as the actor,
+                              so a colleague sees only the facts granted to it
+  --budget <characters>       the most characters of content it holds (default 8000); how
+                              many were omitted is told to all, which and why to the person
+  --at <iso>                  the time validity windows are judged at, as for read
+  with the store and actor options above: one read narrowed to the person's scope and the
+  person's own items elsewhere, with a store folder after the same sweep and adoption as
+  engram read; facts by facet (identity, expertise, projects, people, decisions,
+  preferences, tone, boundaries, employment), each confirmed (the person wrote it through
+  the plane, or accepted it), adopted (found in a store folder), guessed (model,
+  compaction) or external; notes apart by class; the person's own candidates waiting for
+  them; engram write --facet <facet> --key <key> --content <value> adds a confirmed fact
 
 simulate options:
   --workload <workload.json>  a recorded workload: {id, actors, steps} (default empty)
@@ -305,8 +322,8 @@ mcp options:
                               one model-sourced actor. Over --server, ENGRAM_AUTHORITY_TOKEN is the
                               user-sourced key of the same actor; over --http with credentials, model
   --toolsets <list>           agent profile: only these toolsets beside core, comma-separated
-                              (versions, audit, review, quality, procedures, policy, and the CLI's
-                              data, keys, machine; default all)
+                              (versions, audit, review, quality, procedures, policy, twin, and the
+                              CLI's data, keys, machine; default all)
   --allow-path <folder>       agent profile: a folder the CLI tools (import, erase, keys, log and
                               audit checks, doctor, installs) may also use, beside the project, the
                               workspace's .engram folder and ~/.engram-keys; repeatable

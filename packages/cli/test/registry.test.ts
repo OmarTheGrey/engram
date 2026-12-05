@@ -103,6 +103,8 @@ const ADDED = [
   // Card TW21.
   "ingest scan",
   "ingest stage",
+  // Card TW6.
+  "twin profile",
 ];
 
 describe("HELP from the registry", () => {
@@ -231,6 +233,10 @@ describe("the registry's entries", () => {
       ["scopes", {}, {}, "audit"],
       ["scopes", ROOT, {}, "state"],
       ["scopes", {}, SERVER, "state"],
+      // Card TW6: a read, so a store folder or a server may adopt and sweep.
+      ["twin profile", {}, {}, "audit"],
+      ["twin profile", ROOT, {}, "state"],
+      ["twin profile", {}, SERVER, "state"],
       ["write", {}, {}, "state"],
       ["check", ROOT, ROOT, "none"],
       ["promote", {}, {}, "state"],

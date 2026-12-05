@@ -5,7 +5,7 @@ description: Use Engram, the governed memory behind the engram MCP server, with 
 
 # Engram
 
-Engram is a control plane above memory stores. Every write is checked against policy, every read is filtered by scope and grants, every decision is logged with its rule and reason, and every recall can be explained. You reach it only through the `engram` MCP server's tools, named `memory_*`. You act alone: decide, act, and report what you did. Never ask the user for permission the plane already decides.
+Engram is a control plane above memory stores. Every write is checked against policy, every read is filtered by scope and grants, every decision is logged with its rule and reason, and every recall can be explained. You reach it only through the `engram` MCP server's tools, named `memory_*` (and `twin_*` for the twin). You act alone: decide, act, and report what you did. Never ask the user for permission the plane already decides.
 
 Read this file whole once per session. The long parts are in `references/`:
 
@@ -59,6 +59,8 @@ When the user tells you something worth keeping, or you learn a durable fact in 
 4. `memory_write` with one fact as `content`, the `scope`, the `class`, a `confidence` from 0 to 1, and `ref` naming where it came from (a URL, a file path, a ticket, `user:said` for something the user told you).
 5. Read the decision in the result: `allow` (stored, active), `hold` (stored as a candidate awaiting review: do not rely on it), `deny` (not stored). A write is never answered `ask`.
 6. Report the write and its decision in your reply.
+
+A fact about how the user works (who they are at work, what they know, their projects, people, decisions, preferences, tone, boundaries or employment) is a twin profile fact: add `facet` (one of those nine) and `key` (lower-case words such as `work_skills`) to `memory_write`, with the value as `content`. It lands as the twin's guess. It becomes a confirmed fact only when the user writes it themselves (`engram write --facet <facet> --key <key> --content <value>` at their own terminal); tell them the command. `twin_profile` shows what the twin holds about the user by facet, or about a colleague as much as that colleague granted you (`references/loops.md`).
 
 Never write secrets, credentials, tokens, private keys, or another person's personal data. The policy's screens hold or deny them, and a denied secret is still a secret you put in a call.
 

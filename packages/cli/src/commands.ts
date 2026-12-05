@@ -24,6 +24,7 @@ import {
   type BundleRow,
   type CaseReport,
   CaseSuiteError,
+  checkProfileFact,
   type Grant,
   Id,
   type Importer,
@@ -38,6 +39,7 @@ import {
   mapLineage,
   type PolicyDiff,
   PRESETS,
+  PROFILE_BUDGET_MAX,
   parseCaseSuite,
   type QueuedRequest,
   Scope,
@@ -46,9 +48,11 @@ import {
   subjectAccessOf,
   subjectRefusal,
   Timestamp,
+  type TwinProfile,
   type WhoCanReadAnswer,
 } from "@engram/core";
 import type { EventAttestation } from "@engram/sdk";
+import { profileLines } from "@engram/view";
 import { type Connection, connect, result, serverOf } from "./connect.ts";
 import {
   absenceLines,
@@ -492,8 +496,23 @@ function prepareWrite(values: Values<typeof OPTIONS.write>, io: Io) {
       throw new UsageError(`--file ${values.file}: ${(e as Error).message}`);
     }
   }
-  const content = values.content ?? base.content;
+  let content = values.content ?? base.content;
   if (content === undefined) throw new UsageError("give the item with --content or --file");
+  // Card TW6: a twin profile fact, checked by core's record check before it is sent.
+  if (values.facet !== undefined || values.key !== undefined) {
+    if (values.facet === undefined || values.key === undefined)
+      throw new UsageError(
+        "give --facet and --key together: a twin profile fact is {facet, key, value: the content}",
+      );
+    if ((values.class ?? base.class ?? "semantic") !== "semantic")
+      throw new UsageError("--facet: a twin profile fact is a semantic item");
+    const checked = checkProfileFact({ facet: values.facet, key: values.key, value: content });
+    if (!checked.ok)
+      throw new UsageError(
+        `--facet ${values.facet} --key ${values.key}: not a twin profile fact: ${checked.problem}`,
+      );
+    content = checked.fact;
+  }
   // A person at the CLI writes as source user; the plane sets the item's
   // provenance kind and actor from this (decision D4).
   const actor = buildActor(values, values.owner, "user");
@@ -1429,6 +1448,87 @@ export const WHO_CAN_READ = plane({
     out: p.json ? json(a) : text([...whoCanReadLines(a, must(actor)), logHint(conn)]),
   }),
 });
+
+/** The person a profile is asked of: person:<id>, a bare id read as one, the actor when absent. */
+function personOf(value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  const person = value.includes(":") ? value : `person:${value}`;
+  if (!person.startsWith("person:") || !Scope.safeParse(person).success)
+    throw new UsageError(`--person ${value} is not a person scope: give person:<id>`);
+  return person;
+}
+
+/** The answer of POST /twin/profile. */
+interface TwinProfileAnswer {
+  profile: TwinProfile;
+  event: MemoryEvent;
+  filtered: number;
+  sync: StoreSync | null;
+  policy: string;
+}
+
+/**
+ * `engram twin profile` (card TW6): one call to POST /twin/profile as the
+ * actor, the store swept and adopted as its owner first as for a read; the
+ * profile by facet, confirmed apart from guessed, the rest by class, what the
+ * budget left out named to the person alone.
+ */
+export const TWIN_PROFILE = plane({
+  options: OPTIONS["twin profile"],
+  allowPositionals: false,
+  prepare(values, _positionals, io) {
+    const validAt = checkTime("--at", values.at);
+    const budget = checkNumber("--budget", values.budget);
+    if (
+      budget !== undefined &&
+      (!Number.isInteger(budget) || budget < 1 || budget > PROFILE_BUDGET_MAX)
+    )
+      throw new UsageError(
+        `--budget ${values.budget} is not a whole number of characters from 1 to ${PROFILE_BUDGET_MAX}`,
+      );
+    return {
+      io,
+      flags: values,
+      session: { requireStore: false, readOnlyStore: true },
+      actor: () => buildActor(values, values.owner),
+      json: values.json === true,
+      validAt,
+      budget,
+      person: personOf(values.person),
+    };
+  },
+  request: (p, actor) => ({
+    actor: must(actor),
+    person: p.person ?? must(actor).id,
+    ...(p.budget === undefined ? {} : { budget: p.budget }),
+    ...(p.validAt === undefined ? {} : { at: p.validAt }),
+  }),
+  call: async (conn, body) =>
+    result(
+      await conn.client.POST("/api/v1/twin/profile", { body }),
+    ) as unknown as TwinProfileAnswer,
+  print(p, _actor, r, conn) {
+    if (p.json) return { code: 0, out: json({ ...r, log: logLabel(conn) }) };
+    const [head, counts, ...rest] = profileLines(r.profile);
+    const lines = [
+      `${head} under ${r.policy}`,
+      ...(r.sync ? syncLines(r.sync) : []),
+      counts ?? "",
+      `  ${r.event.reason}`,
+      ...rest,
+      "",
+      logHint(conn, r.profile.read_id),
+    ];
+    return { code: 0, out: text(lines) };
+  },
+});
+
+/** `engram twin <subcommand>` (card TW6): profile so far; later twin cards add theirs. */
+export function twinCommand(args: string[], io: Io): Promise<number> {
+  const [sub, ...rest] = args;
+  if (sub === "profile") return runPlane(TWIN_PROFILE, rest, io);
+  throw new UsageError(`engram twin takes profile, not ${JSON.stringify(sub ?? "")}`);
+}
 
 export function readCommand(args: string[], io: Io): Promise<number> {
   return runPlane(READ, args, io);

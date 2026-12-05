@@ -290,6 +290,14 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
   memory_policy: () => [{ args: {} }],
   memory_policy_test: () => [{ args: { suite: { suite: "probe", cases: [] } } }],
   memory_policy_diff: () => [{ args: { candidate: "strict" } }],
+  // Card TW6: the actor's own profile, dana's, fred's, and one of a person no one holds.
+  twin_profile: () => [
+    { args: {} },
+    ...[...SCOPES.filter((s) => s.startsWith("person:")), "person:nobody"].map((person) => ({
+      args: { person },
+    })),
+    { args: { person: "person:dana", budget: 1 } },
+  ],
 };
 
 /** Tools no probe calls, each with its reason; none. */

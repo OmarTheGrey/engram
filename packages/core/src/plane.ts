@@ -142,6 +142,7 @@ export {
   offboard,
   REDACTED,
 } from "./plane/offboard.ts";
+export { isAdoptionEvent, itemOrigins, originOf } from "./plane/origins.ts";
 export { PROMOTE_CONFLICT_ID } from "./plane/promote.ts";
 export { inWriteQueue, NestedWriteQueueError } from "./plane/queue.ts";
 export {
@@ -152,6 +153,7 @@ export {
   readByIdTarget,
   readCounts,
   readerCounts,
+  readNarrowedBy,
   readValidAt,
   shownReadReason,
 } from "./plane/read-reason.ts";
@@ -196,6 +198,60 @@ export interface ReadQuery {
    * event's reason (readValidAt), since the event has no field for it.
    */
   valid_at?: string;
+  /**
+   * Narrows the read (card TW6, the twin's reads): absent, the read is byte
+   * for byte what it was before the option existed. Present, the read's
+   * candidates are only the items reachable as before that also match it,
+   * judged where the read filter decides and before ranking, so an item it
+   * narrows out is neither returned, explained, counted in the reason nor
+   * counted for utility; and an item the reader reaches only through a
+   * grant the read filter does not admit (an expired grant, a grant of
+   * another class) is dropped before counting, as a by-id read drops it
+   * (ADR 0047's amendment of card TW6), so the reader's answer and its read
+   * event are the same whether such items exist or not. The event's reason
+   * ends with `; narrowed by <what>`, naming which parts were given, never
+   * a scope, an owner or content.
+   */
+  within?: ReadWithin;
+}
+
+/**
+ * What a narrowed read keeps (ReadQuery.within). An item matches when its
+ * scope is one of `scopes` or its owner is `owner` (at least one of the two
+ * is given), and, when `classes` is given, its class is one of them.
+ */
+export interface ReadWithin {
+  scopes?: readonly string[];
+  owner?: string;
+  classes?: readonly ("episodic" | "semantic" | "procedural")[];
+  /**
+   * Also answer, for each returned item, how its current content came into
+   * the plane (ReadResult.origins), from the log's own events, never from a
+   * field a store file can forge.
+   */
+  origins?: boolean;
+  /**
+   * Also answer the reader's own held candidates among the narrowed items
+   * (ReadResult.held): items the reader owns, in a scope it may read as a
+   * member, whose status is candidate. They are shown apart, never returned
+   * as items, explained or counted for utility.
+   */
+  held?: boolean;
+}
+
+/**
+ * How an item's current content came into the plane (ReadWithin.origins),
+ * read from the log: `adopted`, its first write was an adoption from a store
+ * (the record was found in the store, not written through the plane);
+ * `by_owner`, its first write was made through the plane by the item's
+ * owner; `accepted`, the owner has promoted (accepted) it since. The first
+ * write of the current content is the earliest allowed write since the
+ * content last changed.
+ */
+export interface ItemOrigin {
+  adopted: boolean;
+  by_owner: boolean;
+  accepted: boolean;
 }
 
 export interface WriteResult {
@@ -240,6 +296,10 @@ export interface ReadResult {
    */
   filtered: number;
   event: MemoryEvent;
+  /** On a read with `within.origins`: each returned item's origin, by id. Absent on any other read. */
+  origins?: Record<string, ItemOrigin>;
+  /** On a read with `within.held`: the reader's own held candidates among the narrowed items. Absent on any other read. */
+  held?: MemoryItem[];
 }
 
 /** The decision a write would get, without committing it (decision D12). */

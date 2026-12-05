@@ -39,6 +39,7 @@ import type {
   Replay,
   ResolveFindingResponse,
   ScopeDiff,
+  TwinProfileResponse,
   WhoCanReadAnswer,
 } from "./api/index.ts";
 
@@ -152,6 +153,23 @@ export async function fetchWhoCanRead(
 ): Promise<WhoCanReadAnswer> {
   const { data, error, response } = await client.POST("/api/v1/who-can-read/item", {
     body: { actor: viewer, item_id: itemId },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/**
+ * A person's twin profile as the viewer may see it (card TW6): one read as
+ * the viewer through POST /twin/profile, asked only when the viewer opens it,
+ * so the lanes' read stays the inspection's one read until then.
+ */
+export async function fetchProfile(
+  client: EngramClient,
+  viewer: Actor,
+  person: string,
+): Promise<TwinProfileResponse> {
+  const { data, error, response } = await client.POST("/api/v1/twin/profile", {
+    body: { actor: viewer, person },
   });
   if (data === undefined) fail(response, error);
   return data;

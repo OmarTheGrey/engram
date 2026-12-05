@@ -58,6 +58,8 @@ write options:
   --file <item.json>          a JSON item; the flags and defaults fill the fields it leaves out
   --id <uuidv7>  --scope <scope>  --class <episodic|semantic>
   --confidence <0..1>  --valid-from <iso>  --valid-to <iso>
+  --facet <facet> --key <key>  a twin profile fact {facet, key, value: the content}, checked
+                              before it is sent (card TW6)
   the plane records a write as source user by the acting principal, whatever the item claims
 
 promote options:
@@ -155,8 +157,8 @@ mcp options:
                               one model-sourced actor. Over --server, ENGRAM_AUTHORITY_TOKEN is the
                               user-sourced key of the same actor; over --http with credentials, model
   --toolsets <list>           agent profile: only these toolsets beside core, comma-separated
-                              (versions, audit, review, quality, procedures, policy, and the CLI's
-                              data, keys, machine; default all)
+                              (versions, audit, review, quality, procedures, policy, twin, and the
+                              CLI's data, keys, machine; default all)
   --allow-path <folder>       agent profile: a folder the CLI tools (import, erase, keys, log and
                               audit checks, doctor, installs) may also use, beside the project, the
                               workspace's .engram folder and ~/.engram-keys; repeatable

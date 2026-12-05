@@ -66,7 +66,12 @@ export type ReadCounts = z.infer<typeof ReadCounts>;
  * `out_of_reach` give the form a reader is shown (card RD2), its count
  * clause OUT_OF_REACH_WITHHELD, as shownReadReason makes it.
  */
-export function formatReadReason(counts: ReadCounts, validAt?: string, byId?: string): string {
+export function formatReadReason(
+  counts: ReadCounts,
+  validAt?: string,
+  byId?: string,
+  narrowedBy?: string,
+): string {
   const c = counts;
   return (
     `returned ${c.returned} of ${c.candidates} candidates; ${c.filtered} filtered ` +
@@ -79,12 +84,25 @@ export function formatReadReason(counts: ReadCounts, validAt?: string, byId?: st
       : `${c.out_of_reach} projected ${c.out_of_reach === 1 ? "item" : "items"} outside the reader's reach ` +
         "were not candidates") +
     (validAt === undefined ? "" : `${VALID_AT_CLAUSE}${validAt}`) +
+    (narrowedBy === undefined ? "" : `${NARROWED_CLAUSE}${narrowedBy}`) +
     (byId === undefined ? "" : `${BY_ID_CLAUSE}${byId}`)
   );
 }
 
+/**
+ * What a narrowed read (ReadQuery.within, card TW6) was narrowed by, as its
+ * reason names it ("scope", "scope and owner", "scope, owner and class"),
+ * else null: for any other read, any other event, and a reason the plane did
+ * not write.
+ */
+export function readNarrowedBy(event: Pick<MemoryEvent, "op" | "reason">): string | null {
+  if (event.op !== "read" || parseReadReason(event.reason) === null) return null;
+  return REASON.exec(event.reason)?.[12] ?? null;
+}
+
 const VALID_AT_CLAUSE = "; validity windows judged at ";
 const BY_ID_CLAUSE = "; read by id ";
+const NARROWED_CLAUSE = "; narrowed by ";
 
 /** What a reader is shown in place of the out-of-reach count (card RD2). */
 export const OUT_OF_REACH_WITHHELD =
@@ -94,7 +112,7 @@ const OUT_OF_REACH_COUNT =
   /\d+ projected (?:item|items) outside the reader's reach were not candidates/;
 
 const REASON =
-  /^returned (\d+) of (\d+) candidates; (\d+) filtered \((\d+) outside the validity window, (\d+) not active, (\d+) past their ttl, (\d+) by a grant's class or expiry\); (?:(\d+) cut by the read limit; )?(?:(\d+) projected (item|items) outside the reader's reach were not candidates|items outside the reader's reach are not counted for the reader)(?:; validity windows judged at (\S+))?(?:; read by id (\S+))?$/;
+  /^returned (\d+) of (\d+) candidates; (\d+) filtered \((\d+) outside the validity window, (\d+) not active, (\d+) past their ttl, (\d+) by a grant's class or expiry\); (?:(\d+) cut by the read limit; )?(?:(\d+) projected (item|items) outside the reader's reach were not candidates|items outside the reader's reach are not counted for the reader)(?:; validity windows judged at (\S+))?(?:; narrowed by ((?:scope|owner|class)(?:(?:, | and )(?:owner|class))*))?(?:; read by id (\S+))?$/;
 
 /**
  * A read event's reason as its reader is shown it (card RD2): formatReadReason's
@@ -124,7 +142,7 @@ export function readValidAt(event: Pick<MemoryEvent, "op" | "reason">): string |
  */
 export function readByIdTarget(event: Pick<MemoryEvent, "op" | "reason">): string | null {
   if (event.op !== "read" || parseReadReason(event.reason) === null) return null;
-  return REASON.exec(event.reason)?.[12] ?? null;
+  return REASON.exec(event.reason)?.[13] ?? null;
 }
 
 /**

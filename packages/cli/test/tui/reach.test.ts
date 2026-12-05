@@ -254,6 +254,16 @@ const PATHS: Readonly<
       await h.press("R");
     },
   },
+  "twin profile": {
+    from: "the read screen, T on a selected item (and the Who can read screen's button)",
+    drive: async (h) => {
+      await h.press("r", SAVE);
+      if (h.overlay() === "confirm") await h.press("y");
+      // The read moves the focus to its lanes or its result, off the query field.
+      await h.text();
+      await h.press("T");
+    },
+  },
   "log checkpoint": {
     from: "the log verify screen, Checkpoint the log",
     drive: async (h) => {

@@ -21,17 +21,17 @@
 |   [e] Events      |   MCP server                  engram mcp                                     |                   |
 |   [f] Verify the l|   Explain a read              engram explain <readId>                        |                   |
 | 4 Data            |   Subject access export       engram export --subject <person>               |                   |
-|   [x] Export a bun|   Lint a scope                engram lint                                    |                   |
-|   [i] Import a bun|   Supersede                   engram supersede <itemId>                      |                   |
-|   [I] Scan session|   Install into a harness      engram mcp install <harness>                   |                   |
-|   [G] Stage your o|   Install a hook              engram hook install <harness>                  |                   |
-| 5 Surfaces        |   Serve the API and inspector engram serve                                   |                   |
-|   [h] Serve the AP|   Import a bundle             engram import <bundle>                         |                   |
-|   [m] MCP server  |   Approval queue              engram review                                  |                   |
-|   [b] Claude Code |   Record of processing        engram audit ropa                              |                   |
-|   [a] Keys        |   Scopes you can see          engram scopes                                  |                   |
-| 6 Machine         |   Approve a request           engram review approve <itemId>                 |                   |
-|   [d] Doctor      |   Verify an audit report      engram audit verify                            |                   |
+|   [x] Export a bun|   Twin profile                engram twin profile                            |                   |
+|   [i] Import a bun|   Lint a scope                engram lint                                    |                   |
+|   [I] Scan session|   Supersede                   engram supersede <itemId>                      |                   |
+|   [G] Stage your o|   Install into a harness      engram mcp install <harness>                   |                   |
+| 5 Surfaces        |   Install a hook              engram hook install <harness>                  |                   |
+|   [h] Serve the AP|   Serve the API and inspector engram serve                                   |                   |
+|   [m] MCP server  |   Import a bundle             engram import <bundle>                         |                   |
+|   [b] Claude Code |   Approval queue              engram review                                  |                   |
+|   [a] Keys        |   Record of processing        engram audit ropa                              |                   |
+| 6 Machine         |   Scopes you can see          engram scopes                                  |                   |
+|   [d] Doctor      |   Approve a request           engram review approve <itemId>                 |                   |
 |   [D] Harness memo|                                                                              |                   |
 +-------------------| enter open   tab fill   esc close                                            |-------------------+
  - doctor not run th+------------------------------------------------------------------------------+

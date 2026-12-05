@@ -316,6 +316,11 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
   policyDiff: () => [{ body: { candidate: loadPreset("permissive") } }],
   supersede: ({ actor }) =>
     byId((id) => ({ body: { actor, item_id: id, accept: [] }, asks: [id] })),
+  // Card TW6: a twin profile of every person scope, the actor's own and one no one holds.
+  twinProfile: ({ actor }) =>
+    ["person:dana", "person:fred", actor.id, "person:nobody"].map((person) => ({
+      body: { actor, person },
+    })),
   bypass: ({ actor }) => [
     { body: { actor, bypass: { command: "cat person:dana", store: "fake", route: "command" } } },
   ],
@@ -791,6 +796,20 @@ Canary procedure ${canary.nonce}. Use when probing.
           [],
         );
       }
+      // Card TW6: dana's twin profile, on the canary workspace and on one
+      // holding only what the reader reaches: a colleague's profile is the
+      // same whether the facts it was not granted exist or not.
+      const profile = { body: { actor: probe.actor, person: DANA.id } };
+      compare(
+        `twinProfile ${probe.name} (reach)`,
+        await (await served()).call(ROUTE("twinProfile"), profile),
+        [],
+        await (await served((REACH[probe.name] as () => MemoryItem[])())).call(
+          ROUTE("twinProfile"),
+          profile,
+        ),
+        [],
+      );
       // A read with text, on the canary workspace and on one holding only
       // what the reader reaches (card RD2: no count of the rest).
       const read = { body: { actor: probe.actor, text: "canary" } };

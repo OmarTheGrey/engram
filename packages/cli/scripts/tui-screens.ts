@@ -500,6 +500,46 @@ export const SCREENS: ScreenSpec[] = [
     },
   },
   {
+    name: "profile",
+    keys: "r, ctrl+s, y, T (on the read screen), ctrl+s",
+    shows:
+      "The twin profile (card TW6): what the person's twin holds, read as them, the facts by facet with each one's standing apart and counted, the notes with no facet, and what waits for the person.",
+    variants: ["dark"],
+    expect: ["twin profile of", "expertise", "notes, no facet"],
+    drive: async (d) => {
+      // Two facts of dana's own, written as `engram write --facet --key` writes them.
+      const ws = [
+        "--db",
+        "engram.db",
+        "--root",
+        "mem",
+        "--owner",
+        "dana",
+        "--policy",
+        "policy.yaml",
+      ];
+      for (const [facet, key, value] of [
+        ["expertise", "work_skills", "release engineering; Postgres"],
+        ["preferences", "code_review", "numbered comments, one thread per issue"],
+      ] as const) {
+        const r = await d.app.runNow([
+          "write",
+          "--facet",
+          facet,
+          "--key",
+          key,
+          "--content",
+          value,
+          ...ws,
+        ]);
+        if (r.code !== 0) throw new Error(`profile shot: the fact was not written: ${r.err}`);
+      }
+      await readAll(d);
+      await d.press("T", CTRL_S);
+      if (d.app.overlayOnTop()?.kind === "confirm") await d.press("y");
+    },
+  },
+  {
     name: "write-allow",
     keys: "w, type the content, tab to Check, enter, ctrl+s, y",
     shows:

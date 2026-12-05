@@ -210,6 +210,14 @@ export class ReadScreen extends RichScreen {
         }
         openOnItem(ctx, ITEM_COMMAND[name] as string, item.id);
         return true;
+      case "twin-profile": {
+        // Card TW6's review: the profile of the selected item's owner when a person owns it, else your own.
+        const spec = command("twin profile");
+        if (spec === undefined) return true;
+        const owner = item?.owner ?? "";
+        ctx.openCommand(spec, owner.startsWith("person:") ? { person: owner } : {});
+        return true;
+      }
       case "why-not": {
         // Card E2.17: an item the read left out is not in the lanes, so the
         // screen opens with this read's query and time; the item is typed.

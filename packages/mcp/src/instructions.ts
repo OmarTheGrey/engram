@@ -102,6 +102,11 @@ const LINES: readonly Line[] = [
     text: "The full guide is the resource engram://skill (and engram://skill/{file} for its references); read it once per session.",
   },
   {
+    // Card TW6: the twin toolset.
+    needs: ["twin_profile"],
+    text: "twin_profile shows what a person's twin holds by facet, as you may see it; memory_write with facet and key adds a fact to it as the twin's guess.",
+  },
+  {
     needs: ["memory_events", "memory_get"],
     text: "memory_events is the audit trail you may see (attested: true adds whose act each was); item content stays out of audit answers, and memory_get shows it.",
   },
