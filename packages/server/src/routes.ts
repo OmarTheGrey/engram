@@ -43,6 +43,7 @@ import {
   subjectAccessOf,
   subjectRefusal,
   syncBeforeRead,
+  twinProfile,
   verifyChain,
   visibleEvents,
   writeClosures,
@@ -858,6 +859,27 @@ export const ROUTES: readonly Route[] = [
         at,
       );
       return { ...plan, ...written };
+    },
+  }),
+  route<z.infer<typeof C.TwinProfileRequest>>({
+    id: "twinProfile",
+    acts: "content",
+    method: "post",
+    path: "/twin/profile",
+    summary:
+      "A person's twin profile as the actor may see it (card TW6, ADR 0063 decision 11): one read through the plane as the actor, its items of the person's scope arranged by facet, confirmed apart from guessed, each with its id, kind, validity and the rule that admitted it, the rest by class, within a budget in characters; a colleague gets only what was granted to it, and what was left out is told to the owner alone. With a store, the same sweep and adoption as /read run first.",
+    request: C.TwinProfileRequest,
+    response: C.TwinProfileResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) => {
+      const at = now();
+      const sync = await syncStore(workspace, body.actor, at);
+      const profile = await twinProfile(workspace.plane, body.actor, body.person, {
+        at,
+        ...(body.at === undefined ? {} : { valid_at: body.at }),
+        ...(body.budget === undefined ? {} : { budget: body.budget }),
+      });
+      return { profile, sync, policy: policyLabel(workspace) };
     },
   }),
   route<z.infer<typeof C.BypassRequest>>({

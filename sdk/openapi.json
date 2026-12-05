@@ -4053,6 +4053,110 @@
         }
       }
     },
+    "/api/v1/twin/profile": {
+      "post": {
+        "operationId": "twinProfile",
+        "summary": "A person's twin profile as the actor may see it (card TW6, ADR 0063 decision 11): one read through the plane as the actor, its items of the person's scope arranged by facet, confirmed apart from guessed, each with its id, kind, validity and the rule that admitted it, the rest by class, within a budget in characters; a colleague gets only what was granted to it, and what was left out is told to the owner alone. With a store, the same sweep and adoption as /read run first.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinProfileRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinProfileResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/bypass": {
       "post": {
         "operationId": "bypass",
@@ -7661,6 +7765,469 @@
           "item_id"
         ],
         "additionalProperties": false
+      },
+      "ProfileFactEntry": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "document",
+              "tool",
+              "model",
+              "import",
+              "compaction",
+              "external"
+            ]
+          },
+          "standing": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "guessed",
+              "external"
+            ]
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "policy_id": {
+            "type": "string"
+          },
+          "grants_used": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "chars": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "item_id",
+          "version",
+          "kind",
+          "standing",
+          "valid_from",
+          "valid_to",
+          "policy_id",
+          "grants_used",
+          "chars",
+          "key",
+          "value"
+        ],
+        "additionalProperties": false,
+        "description": "One profile fact: its record's key and value, and how the read admitted it."
+      },
+      "UnfacetedEntry": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "document",
+              "tool",
+              "model",
+              "import",
+              "compaction",
+              "external"
+            ]
+          },
+          "standing": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "guessed",
+              "external"
+            ]
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "policy_id": {
+            "type": "string"
+          },
+          "grants_used": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "chars": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "class": {
+            "type": "string",
+            "enum": [
+              "episodic",
+              "semantic",
+              "procedural"
+            ]
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                }
+              }
+            ]
+          },
+          "problem": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "version",
+          "kind",
+          "standing",
+          "valid_from",
+          "valid_to",
+          "policy_id",
+          "grants_used",
+          "chars",
+          "class",
+          "content",
+          "problem"
+        ],
+        "additionalProperties": false,
+        "description": "An item of the person's scope that is not a profile fact (text, a record with no valid facet, an episodic or procedural item), listed by class."
+      },
+      "FacetSection": {
+        "type": "object",
+        "properties": {
+          "confirmed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileFactEntry"
+            }
+          },
+          "guessed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileFactEntry"
+            }
+          },
+          "external": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileFactEntry"
+            }
+          }
+        },
+        "required": [
+          "confirmed",
+          "guessed",
+          "external"
+        ],
+        "additionalProperties": false
+      },
+      "TwinProfile": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "type": "string"
+          },
+          "reader": {
+            "type": "string"
+          },
+          "read_id": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "valid_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "facets": {
+            "type": "object",
+            "properties": {
+              "identity": {
+                "$ref": "#/components/schemas/FacetSection"
+              },
+              "expertise": {
+                "$ref": "#/components/schemas/FacetSection"
+              },
+              "projects": {
+                "$ref": "#/components/schemas/FacetSection"
+              },
+              "people": {
+                "$ref": "#/components/schemas/FacetSection"
+              },
+              "decisions": {
+                "$ref": "#/components/schemas/FacetSection"
+              },
+              "preferences": {
+                "$ref": "#/components/schemas/FacetSection"
+              },
+              "tone": {
+                "$ref": "#/components/schemas/FacetSection"
+              },
+              "boundaries": {
+                "$ref": "#/components/schemas/FacetSection"
+              },
+              "employment": {
+                "$ref": "#/components/schemas/FacetSection"
+              }
+            },
+            "required": [
+              "identity",
+              "expertise",
+              "projects",
+              "people",
+              "decisions",
+              "preferences",
+              "tone",
+              "boundaries",
+              "employment"
+            ],
+            "additionalProperties": false
+          },
+          "unfaceted": {
+            "type": "object",
+            "properties": {
+              "semantic": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/UnfacetedEntry"
+                }
+              },
+              "episodic": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/UnfacetedEntry"
+                }
+              },
+              "procedural": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/UnfacetedEntry"
+                }
+              }
+            },
+            "required": [
+              "semantic",
+              "episodic",
+              "procedural"
+            ],
+            "additionalProperties": false
+          },
+          "budget": {
+            "type": "object",
+            "properties": {
+              "unit": {
+                "type": "string",
+                "const": "characters"
+              },
+              "limit": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              "used": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "omitted": {
+                "anyOf": [
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 9007199254740991
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "left_out": {
+                "anyOf": [
+                  {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "item_id": {
+                          "type": "string"
+                        },
+                        "reason": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "item_id",
+                        "reason"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "unit",
+              "limit",
+              "used",
+              "omitted",
+              "left_out"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "person",
+          "reader",
+          "read_id",
+          "at",
+          "valid_at",
+          "facets",
+          "unfaceted",
+          "budget"
+        ],
+        "additionalProperties": false,
+        "description": "A person's twin profile as the reader may see it (card TW6, ADR 0063 decision 11): the facts by facet, confirmed apart from guessed, each with its id, kind, validity and the rule that admitted it, the rest of the scope by class, within a budget in characters."
+      },
+      "TwinProfileRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "person": {
+            "type": "string",
+            "description": "The person whose profile is read, as their person scope: person:<id>. The reader is always the actor; a colleague gets only what was granted to it."
+          },
+          "budget": {
+            "description": "The most characters of content the profile holds; 8000 when omitted.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200000
+          },
+          "at": {
+            "description": "The time validity windows are judged at, UTC ISO 8601, when the reader asks what was true at another time. The read itself happens at the server's clock: its event's ts, and the time status, ttl and grant expiry are judged at. It sweeps nothing, and the read event's reason records it.",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "actor",
+          "person"
+        ],
+        "additionalProperties": false
+      },
+      "TwinProfileResponse": {
+        "type": "object",
+        "properties": {
+          "profile": {
+            "$ref": "#/components/schemas/TwinProfile"
+          },
+          "sync": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoreSync"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "policy": {
+            "type": "string",
+            "description": "The policy the read was decided under: <id> v<version>."
+          }
+        },
+        "required": [
+          "profile",
+          "sync",
+          "policy"
+        ],
+        "additionalProperties": false,
+        "description": "The profile, and, with a store, what the workspace did before the read as its owner (as for /read)."
       },
       "DiffPoint": {
         "anyOf": [

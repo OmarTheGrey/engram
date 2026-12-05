@@ -93,4 +93,6 @@ export * from "./schema.ts";
 export * from "./simulate.ts";
 export * from "./supersede.ts";
 export * from "./time.ts";
+export * from "./twin/facets.ts";
+export * from "./twin/profile.ts";
 export * from "./visible.ts";

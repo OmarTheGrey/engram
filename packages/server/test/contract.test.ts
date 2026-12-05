@@ -482,6 +482,27 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(C.WhoCanReadAnswer.parse(refused.data).answered).toBe(false);
   });
 
+  it("twinProfile: the owner's facts by facet; an outsider's answer names none of them (card TW6)", async () => {
+    const { client } = testWorkspace();
+    const fact = itemFor(40, { content: { facet: "expertise", key: "domains", value: "billing" } });
+    await client.POST("/api/v1/items", {
+      body: { actor: { ...dana, source: "user" }, item: fact },
+    });
+    const { data, response } = await client.POST("/api/v1/twin/profile", {
+      body: { actor: dana, person: "person:dana" },
+    });
+    hit.add("twinProfile");
+    expect(response.status).toBe(200);
+    const body = C.TwinProfileResponse.parse(data);
+    expect(body.profile.facets.expertise.confirmed.map((e) => e.item_id)).toEqual([fact.id]);
+    const outsider = await client.POST("/api/v1/twin/profile", {
+      body: { actor: eve, person: "person:dana" },
+    });
+    const shown = C.TwinProfileResponse.parse(outsider.data);
+    expect(JSON.stringify(shown)).not.toContain(String(fact.id));
+    expect(shown.profile.budget.omitted).toBeNull();
+  });
+
   it("retain: a member sweeps its scope; a non-member gets a deny event", async () => {
     const { client } = testWorkspace();
     const own = await client.POST("/api/v1/retain", {
