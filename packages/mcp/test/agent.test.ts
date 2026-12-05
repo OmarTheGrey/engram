@@ -59,14 +59,20 @@ const AGENT = [
   "memory_policy",
   "memory_policy_test",
   "memory_policy_diff",
+  "twin_profile",
 ];
 
 /** The next: line of `outcome` for a session listing every tool, under delegation. */
 const FULL = new Set(AGENT);
 const N = (outcome: Outcome) => nextLine(outcome, {}, FULL, true);
 
-/** The most characters the agent profile's descriptions take together (ADR 0060). */
+/** The most characters the agent profile's descriptions take together, the twin toolset apart (ADR 0060). */
 const DESCRIPTION_BUDGET = 6_500;
+/**
+ * The twin toolset's own budget (card TW6, ADR 0060's amendment of
+ * 2026-12-05): every twin tool of the plan's cards, TW6's twin_profile first.
+ */
+const TWIN_DESCRIPTION_BUDGET = 2_000;
 
 const nextOf = (text: string) => text.split("\n").filter((l) => l.startsWith("next: "));
 
@@ -119,11 +125,14 @@ describe("the agent profile's listing", () => {
     ]);
   });
 
-  it(`keeps its descriptions under ${DESCRIPTION_BUDGET} characters together, each under 300`, () => {
-    const list = agentToolList();
-    const total = list.reduce((n, t) => n + t.description.length, 0);
-    expect(total).toBeLessThanOrEqual(DESCRIPTION_BUDGET);
-    for (const t of list) expect(t.description.length, t.name).toBeLessThan(300);
+  it(`keeps its descriptions under ${DESCRIPTION_BUDGET} characters together and the twin toolset's under ${TWIN_DESCRIPTION_BUDGET}, each under 300`, () => {
+    const tools = agentTools();
+    const sum = (ts: typeof tools) => ts.reduce((n, t) => n + t.description.length, 0);
+    expect(sum(tools.filter((t) => t.toolset !== "twin"))).toBeLessThanOrEqual(DESCRIPTION_BUDGET);
+    const twin = tools.filter((t) => t.toolset === "twin");
+    expect(twin.map((t) => t.name)).toContain("twin_profile");
+    expect(sum(twin)).toBeLessThanOrEqual(TWIN_DESCRIPTION_BUDGET);
+    for (const t of agentToolList()) expect(t.description.length, t.name).toBeLessThan(300);
   });
 
   it("names no actor, source or provenance kind in any parameter", () => {
@@ -192,7 +201,7 @@ describe("the agent profile's listing", () => {
 
 describe("the agent profile's instructions", () => {
   it("are sent at initialize, under budget, and name only the tools listed", async () => {
-    for (const toolsets of [undefined, [], ["audit"], ["versions"]]) {
+    for (const toolsets of [undefined, [], ["audit"], ["versions"], ["twin"]]) {
       const { mcp } = await agentClient(await agentWorkspace(), DANA_X, {
         ...(toolsets === undefined ? {} : { toolsets }),
       });
@@ -200,7 +209,7 @@ describe("the agent profile's instructions", () => {
       const text = mcp.getInstructions() ?? "";
       expect(text).toBe(instructionsFor(listed));
       expect(text.length).toBeLessThanOrEqual(INSTRUCTIONS_BUDGET);
-      const named = [...new Set(text.match(/memory_[a-z_]+/g) ?? [])];
+      const named = [...new Set(text.match(/(?:memory|twin)_[a-z_]+/g) ?? [])];
       expect(
         named.filter((n) => !listed.includes(n)),
         String(toolsets),

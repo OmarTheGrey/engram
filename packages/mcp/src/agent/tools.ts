@@ -17,16 +17,19 @@ import { createHash } from "node:crypto";
 import {
   APPROVAL_REFUSED_ID,
   type Explanation,
+  FACETS,
   GRANT_CANDIDATE_ID,
   loadPreset,
   type MemoryEvent,
   type MemoryItem,
   type PresetName,
+  profileFactOf,
+  type TwinProfile,
   type WorkloadStep,
 } from "@engram/core";
 import type { EngramClient } from "@engram/sdk";
 import { ROUTE_ACTS } from "@engram/server";
-import { recallDetails, tagRecall, writeResultText } from "@engram/tag";
+import { type RecalledItem, recallDetails, tagRecall, writeResultText } from "@engram/tag";
 import { type TSchema, Type } from "typebox";
 import {
   type ActorRole,
@@ -105,18 +108,42 @@ const Replay = Type.Object({
 
 const sha256 = (s: string) => `sha256:${createHash("sha256").update(s).digest("hex")}`;
 
+/**
+ * The content a write or a check sends: the text, or with `facet` and `key`
+ * the profile fact {facet, key, value} whose value is the text (card TW6).
+ */
+const contentOf = (args: Record<string, unknown>) =>
+  args.facet === undefined && args.key === undefined
+    ? args.content
+    : { facet: args.facet, key: args.key, value: args.content };
+
+/**
+ * Why a write's or a check's arguments are no profile fact (card TW6): facet
+ * and key come together, on a semantic item, and pass core's record check.
+ * Undefined when the arguments name no fact, or a valid one.
+ */
+function factProblem(args: Record<string, unknown>): string | undefined {
+  if (args.facet === undefined && args.key === undefined) return undefined;
+  if (args.facet === undefined || args.key === undefined)
+    return "give facet and key together, or neither";
+  if ((args.class ?? "semantic") !== "semantic") return "a profile fact is a semantic item";
+  const checked = profileFactOf(String(args.facet), String(args.key), args.content);
+  return checked.ok ? undefined : `not a profile fact: ${checked.problem}`;
+}
+
 /** The item a write or a check sends: the tool's parameters only, never an actor's or a source's. */
 function itemOf(args: Record<string, unknown>, ctx: ToolContext): Record<string, unknown> {
+  const content = contentOf(args);
   return {
     id: ctx.newId(),
     class: args.class ?? "semantic",
     scope: args.scope,
     owner: ctx.content.id,
-    content: args.content,
+    content,
     provenance: {
       kind: "model",
       ref: args.ref ?? `mcp:tool_call/${ctx.requestId}`,
-      hash: sha256(JSON.stringify({ scope: args.scope, content: args.content })),
+      hash: sha256(JSON.stringify({ scope: args.scope, content })),
       actor: ctx.content.id,
     },
     confidence: args.confidence ?? 0.5,
@@ -143,6 +170,17 @@ const ITEM_PARAMS = {
   valid_to: Type.Optional(Time()),
   supersedes: Type.Optional(
     Type.String({ description: "the id of an item you can read that this one replaces" }),
+  ),
+  facet: Type.Optional(
+    Type.Union(
+      FACETS.map((f) => Type.Literal(f)),
+      { description: "with key: a twin profile fact {facet, key, value: content}" },
+    ),
+  ),
+  key: Type.Optional(
+    Type.String({
+      description: "the fact's key, lower-case words joined by _ such as work_skills",
+    }),
   ),
 };
 
@@ -452,6 +490,9 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     acts: actsOf("checkWrite"),
     example: { scope: "person:<you>", content: "one fact" },
     async run(args, ctx) {
+      const problem = factProblem(args);
+      if (problem !== undefined)
+        return errorResult("invalid", `memory_check: ${problem}`, { example: this.example });
       const answer = await post(ctx.client)("/api/v1/items/check", {
         body: { actor: ctx.content, item: itemOf(args, ctx) },
       });
@@ -467,13 +508,16 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     name: "memory_write",
     title: "Memory write",
     description:
-      "Store one fact in the narrowest fitting scope, as source model. Optional: class, confidence, ref (its origin), valid_to, supersedes (the id of an item it replaces). A deny is final; a held write is stored as a candidate for review.",
+      "Store one fact in the narrowest fitting scope, as source model. Optional: class, confidence, ref (its origin), valid_to, supersedes (the id of an item it replaces), facet and key (a twin profile fact). A deny is final; a held write is stored as a candidate for review.",
     parameters: Type.Object(ITEM_PARAMS),
     annotations: WRITES,
     toolset: "core",
     acts: actsOf("write"),
     example: { scope: "person:<you>", content: "one fact" },
     async run(args, ctx) {
+      const problem = factProblem(args);
+      if (problem !== undefined)
+        return errorResult("invalid", `memory_write: ${problem}`, { example: this.example });
       const item = itemOf(args, ctx);
       const answer = await post(ctx.client)("/api/v1/items", {
         body: { actor: ctx.content, item },
@@ -1435,7 +1479,112 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       return answered(answer.data as Record<string, unknown>);
     },
   }),
+  tool({
+    name: "twin_profile",
+    title: "Twin profile",
+    description:
+      "What a twin holds about a person (default you), as you may see it: facts by facet, confirmed apart from guessed, each with id, kind, validity and rule, in the memory tag. A colleague's shows only what was granted to you.",
+    parameters: Type.Object({
+      person: Type.Optional(Type.String({ description: "person:<id>; you when absent" })),
+      budget: Type.Optional(
+        Type.Integer({
+          minimum: 1,
+          description: "the most characters of content; 8000 when absent",
+        }),
+      ),
+      at: Type.Optional(Time()),
+    }),
+    annotations: RO,
+    toolset: "twin",
+    acts: actsOf("twinProfile"),
+    example: {},
+    async run(args, ctx) {
+      const answer = await post(ctx.client)("/api/v1/twin/profile", {
+        body: {
+          actor: ctx.content,
+          person: args.person === undefined ? ctx.content.id : String(args.person),
+          ...(args.budget === undefined ? {} : { budget: Number(args.budget) }),
+          ...(args.at === undefined ? {} : { at: args.at }),
+        },
+      });
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      const p = (answer.data as { profile: TwinProfile }).profile;
+      ctx.record({ op: "read", as: "agent", at: p.at });
+      return { text: profileText(p), structured: profileMeta(p) };
+    },
+  }),
 ];
+
+/** Every entry of a profile in its order: the facts by facet, then the rest by class. */
+function profileEntries(p: TwinProfile) {
+  const facts = FACETS.flatMap((facet) =>
+    (["confirmed", "guessed", "external"] as const).flatMap((standing) =>
+      p.facets[facet][standing].map((e) => ({ facet, ...e })),
+    ),
+  );
+  const rest = (["semantic", "episodic", "procedural"] as const).flatMap((c) => p.unfaceted[c]);
+  return { facts, rest };
+}
+
+/**
+ * The profile as the model is shown it (card TW6): one line of counts, then
+ * every entry inside the memory tag, as data (ADR 0060, decision 6); a
+ * fact's line names its facet, key, standing and kind, then its value.
+ */
+function profileText(p: TwinProfile): string {
+  const { facts, rest } = profileEntries(p);
+  const items: RecalledItem[] = [
+    ...facts.map((e) => ({
+      item_id: e.item_id,
+      content: `${e.facet}.${e.key} (${e.standing}, ${e.kind}): ${typeof e.value === "string" ? e.value : e.value.join("; ")}`,
+      policy_id: e.policy_id,
+    })),
+    ...rest.map((e) => ({
+      item_id: e.item_id,
+      content: `${e.class}, no facet (${e.standing}, ${e.kind}): ${typeof e.content === "string" ? e.content : JSON.stringify(e.content)}`,
+      policy_id: e.policy_id,
+    })),
+  ].map((i, n) => ({ ...i, scope: p.person, rank: n + 1, score: 0 }));
+  const omitted =
+    p.budget.omitted === null || p.budget.omitted === 0
+      ? ""
+      : `, ${p.budget.omitted} left out by the budget`;
+  const head = `twin profile of ${p.person} as ${p.reader}: ${facts.length} fact${facts.length === 1 ? "" : "s"}, ${rest.length} other item${rest.length === 1 ? "" : "s"}, ${p.budget.used} of ${p.budget.limit} characters${omitted}`;
+  return `${head}\n${tagRecall({ read_id: p.read_id, policy_id: p.policy_id, filtered: p.filtered, items, explanations: [] })}`;
+}
+
+/** The profile's metadata (decision 6): ids, facets, standings, kinds, validity and rules; never a key, value or content. */
+function profileMeta(p: TwinProfile): Record<string, unknown> {
+  const meta = (
+    e:
+      | TwinProfile["facets"]["identity"]["confirmed"][number]
+      | TwinProfile["unfaceted"]["semantic"][number],
+  ) => ({
+    item_id: e.item_id,
+    standing: e.standing,
+    kind: e.kind,
+    valid_from: e.valid_from,
+    valid_to: e.valid_to,
+    policy_id: e.policy_id,
+  });
+  return {
+    read_id: p.read_id,
+    person: p.person,
+    reader: p.reader,
+    policy_id: p.policy_id,
+    filtered: p.filtered,
+    facets: Object.fromEntries(
+      FACETS.map((f) => [
+        f,
+        (["confirmed", "guessed", "external"] as const).flatMap((s) => p.facets[f][s].map(meta)),
+      ]),
+    ),
+    unfaceted: Object.fromEntries(
+      (["semantic", "episodic", "procedural"] as const).map((c) => [c, p.unfaceted[c].map(meta)]),
+    ),
+    budget: p.budget,
+  };
+}
 
 /** The toolsets `--toolsets` names, in order; `core` is always listed. */
 export const TOOLSETS = [
@@ -1446,6 +1595,7 @@ export const TOOLSETS = [
   "quality",
   "procedures",
   "policy",
+  "twin",
 ] as const;
 
 /**
@@ -1488,6 +1638,7 @@ export const ROUTE_TOOLS: Readonly<Record<string, string>> = {
   simulate: "memory_simulate",
   distill: "memory_distill",
   supersede: "memory_supersede",
+  twinProfile: "twin_profile",
   viewer: "memory_context",
   health: "memory_context",
 };

@@ -120,6 +120,15 @@ export const TwinProfile = z
     reader: z.string(),
     /** The read event that made it; Plane.explain(reader, read_id) explains every item. */
     read_id: z.string(),
+    /** The read event's rule, as a read answers with it. */
+    policy_id: z.string(),
+    /**
+     * The read's filtered count, as a read answers with it: reachable items
+     * of any scope the read filter removed (not active, past their ttl,
+     * outside their validity window, or reached through a grant that does
+     * not admit them). It counts nothing out of the reader's reach.
+     */
+    filtered: z.int().nonnegative(),
     /** The read's time. */
     at: Timestamp,
     /** The time validity windows were judged at. */
@@ -299,6 +308,8 @@ export function profileOf(
     person,
     reader: reader.id,
     read_id: read.event.id,
+    policy_id: read.event.policy_id,
+    filtered: read.filtered,
     at: read.event.ts,
     valid_at: options.valid_at ?? options.at,
     facets,
