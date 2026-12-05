@@ -175,3 +175,17 @@ describe("the twin profile (card TW6)", () => {
     expect(mine.facets.preferences.confirmed.map((e) => e.item_id)).toEqual([id(1)]);
   });
 });
+
+// Card TW31's export classes a row by its kind: before card TW61 the
+// person's re-save of her agent's text exported as "provided".
+describe("the portable export (card TW31)", () => {
+  test("a guess the person saves again, unchanged, exports as inferred and stays out of a portable bundle", async () => {
+    const env = fresh(TWIN);
+    await env.plane.write(agent, note(), AT[0]);
+    await env.plane.write(dana, next(env), AT[1]);
+    const all = await env.plane.export(dana, AT[2]);
+    expect(all.rows.map((r) => [r.item.id, r.portability])).toEqual([[id(1), "inferred"]]);
+    const portable = await env.plane.export(dana, AT[2], { portable: true });
+    expect(portable.rows).toEqual([]);
+  });
+});
