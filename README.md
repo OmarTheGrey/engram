@@ -32,6 +32,11 @@ The store's own code is not changed: it keeps the bytes, and the plane keeps the
 
 The latest additions, newest first. Every entry is one merged pull request; the decision records are in [`docs/decisions/`](docs/decisions/README.md) and the step-by-step record in [`docs/log/`](docs/log/).
 
+### 4 December 2026, later: the dogfood run book
+
+- **The dogfood run book** (#243, [`docs/dogfood-runbook.md`](docs/dogfood-runbook.md)). Both dogfoods, twin and Knowledge, as steps in order for each member: day 0 (the two servers, a user-level install of the MCP server and the hook, Claude Code's auto memory off, the hook check), the daily and weekly acts with their exact commands, a day 7 check, the day 14 reports and what to check in each before sending it, undoing the setup, and a troubleshooting table. Every command was rehearsed on scratch home folders. For this run the agent gets 28 of the 52 tools (no erase, import, keys, installers, log or audit tools), and members make grants themselves, since the report cannot tell an agent's grant from its owner's. [`docs/dogfood.md`](docs/dogfood.md) stays the reference for the limits and the report's fields.
+- **An install over a server writes an entry that starts** (#242, ADR [0061](docs/decisions/0061-installing-engram-into-any-harness.md) amended). Found by the run book's rehearsal: `engram mcp install --server <url> --root <folder>` wrote a server entry that `engram mcp` refused to start. Over `--server` the entry now carries no workspace flag; with `--hook`, `--root` goes to the hook alone, and any other workspace flag is refused with a pointer to `engram serve`.
+
 ### 4 December 2026: any agent, any harness, every operation
 
 - **The agent-native MCP server** (#235, ADR [0060](docs/decisions/0060-mcp-agent-profile.md)). `engram mcp` now serves an agent profile: every operation of the HTTP API as one of 33 tools, with `memory_context` as the first call (who the session acts as, its scopes, the policy, the limits). Every tool carries MCP annotations, structured results, and on a refusal one `next:` line saying what to do. The server sends its own operating instructions and serves `engram://context`, `engram://policy` and `engram://item/{id}`. Recalled content reaches the model only inside the memory tag. `--tools c7` keeps the original four tools byte for byte; `--toolsets` trims the listing.
