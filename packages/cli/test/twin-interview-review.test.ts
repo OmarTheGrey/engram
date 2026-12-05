@@ -84,7 +84,7 @@ describe("finding 1 at the CLI: a re-answer and who reads the earlier answer", (
       /the earlier answer's grant \(person:sam\) not carried: a grant was consent to the old wording/,
     );
     const last = writes(db).at(-1);
-    expect(last?.reason).toMatch(/does not carry the 1 grant of version 2/);
+    expect(last?.reason).toMatch(/does not carry the 1 live grant of version 2/);
   });
 });
 

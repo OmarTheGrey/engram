@@ -108,12 +108,50 @@ describe("finding 1: a re-answer and the earlier answer's grants", () => {
     expect(a.dropped).toEqual({ grants: 1, grantees: [SAM.id] });
     expect(a.message).toMatch(/grant was not carried: a grant was consent to the old wording/);
     expect(a.event?.reason).toMatch(
-      /this version does not carry the 1 grant of version 2: a grant was consent to what the item said/,
+      /this version does not carry the 1 live grant of version 2: a grant was consent to what the item said/,
     );
     expect(a.event?.reason).not.toContain(SAM.id);
     expect(a.event?.reason).not.toContain("payouts");
     expect(a.item?.grants).toEqual([]);
     expect(await samSees(plane, LATEST)).not.toContain(item.id);
+  });
+});
+
+describe("finding 1, the plane's note: only the owner's rewrite dropping a live grant says so", () => {
+  test("a rewrite dropping a grant that has expired, or keeping its grant, carries no note", async () => {
+    const { plane, newId } = twin();
+    const a = await answerInterview(plane, DANA, {
+      at: AT,
+      question: "team",
+      answer: "Billing",
+      newId,
+    });
+    const id = a.item?.id as string;
+    const g = await plane.changeGrants(
+      DANA,
+      id,
+      {
+        add: [{ to: SAM.id, class: "semantic", mode: "read", expires: "2026-12-05T10:30:00.000Z" }],
+      },
+      AT,
+    );
+    expect(g.event.decision, g.event.reason).toBe("allow");
+    const kept = await plane.write(
+      DANA,
+      { ...(g.item as MemoryItem), version: 3, valid_from: AT } as MemoryItem,
+      AT,
+    );
+    expect(kept.event.decision, kept.event.reason).toBe("allow");
+    expect(kept.event.reason).not.toMatch(/does not carry/);
+    const late = await answerInterview(plane, DANA, {
+      at: LATER,
+      question: "team",
+      answer: "Payments",
+      newId,
+    });
+    expect(late.event?.decision).toBe("allow");
+    expect(late.event?.reason).not.toMatch(/does not carry/);
+    expect(late.dropped.grants).toBe(0);
   });
 });
 
