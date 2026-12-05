@@ -127,6 +127,11 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 | FLAKE, E1.6c, E9.9c | the rebuild property under load (#218); log verify answers OK only on a checkpoint kept outside the log (#219); a grant change on an owner-accepted held item refused (#220) (round of 2026-12-03) | done | none |
 | B2 | MPBench pin | backlogged by the lead on 2026-10-22; MEM-INV-Bench runs in its place (ADR 0029) | an MPBench release |
 | BF1 | MPBench fallback | backlogged by the lead on 2026-10-22; MEM-INV-Bench runs in its place (ADR 0029) | none |
+| **The Twin plan, 2026-12-05 (`docs/tasks/twin-plan.md`, ADR 0063)** | | | |
+| TW1 | an import keeps its importer's source | done (#245) | none |
+| TW38 | a key an agent makes cannot outrank the agent | in work on 2026-12-05 | TW1 (merged) |
+| TW2 to TW36, TW39 to TW42 | the employee twin: the profile, the interview, asking the twin, ingestion of the person's own work, handover and the demonstration | not started | the plan's order (its section 7); TW30 waits for the dogfood's end, TW42 for H5's pilot |
+| TW37 | three evaluation proposals written into the pre-registration's proposals | not started; registering any is the lead's decision | none |
 | **The confirmatory design, not run in this thesis (ADR 0054; `docs/tasks/poc-plan.md`, section 5)** | | | |
 | X2 | H1 on GateMem at full size | confirmatory design, not run | none: H1's pilot (PC5) runs in its place |
 | X3 | H1 on MEM-INV-Bench at full size | confirmatory design, not run | none: H1's pilot runs every case |
@@ -583,6 +588,55 @@ Nine cards added by `docs/tasks/poc-plan.md` (ADR 0054), with card X22 brought f
 | PC8 | H3's pilot: model lints on the seeded-fault set | PC7's live runs ended, L10, the lint cap check | research/scripts/pilot_h3.py | `REPLAY=1`; `make test-repro` row |
 | PC9 | H5's pilot, and the read-out of all five | PC8's live runs ended, H5P approved, the H5 harness card | research/scripts/pilot_h5.py | `make results-register CHECK=1`; `make claims-ledger CHECK=1` |
 
+### The Twin plan, 2026-12-05
+
+Forty-two cards added by `docs/tasks/twin-plan.md` (ADR 0063): an employee digital twin built on the plane from the person's own words. The rows are in the plan's order; its sections 5 and 7 give the waves and what may run together, and each card's file in `docs/tasks/` names its exact acceptance command. No card moves a registered byte or bumps `schema_version`; card TW37 writes proposals only, and whether to register one is the lead's decision. TW1 merged on 2026-12-05 (#245).
+
+| Card | Goal | Depends | Files | Acceptance |
+|------|------|---------|-------|------------|
+| TW1 | An import keeps its importer's source | none | packages/core/src/portable.ts | `make test-one T=packages/cli/test/twin-import-source.test.ts` |
+| TW38 | A key an agent makes cannot outrank the agent | TW1 | the key tools, packages/server/src/keys.ts | agent-key-source test |
+| TW2 | The records agree: ADRs 0034, 0042 and 0049 against 0060, stale backlog rows and card statuses | TW1, TW38 | docs/decisions/, docs/tasks/ | `make lint-docs` |
+| TW3 | A grant waits for acceptance | none | packages/core/src/policy/grants.ts, packages/core/src/plane/grants.ts | grant-on-candidate test; `make test-invariants` |
+| TW4 | Whose act it was: the attestation on the timeline | none | packages/core/src/plane/, packages/server/src/routes.ts, packages/ui | attestation-view test |
+| TW5 | The delegation invariant | TW1, TW38 | packages/core/test/property/ | `make test-invariants` |
+| TW39 | The policy schema: the options this plan's cards need, all absent by default | none | packages/core/src/schema.ts, packages/core/src/policy/ | the policy schema's tests; `make api-check` |
+| TW6 | Twin facets and the profile read | none | packages/core/src/twin/ | profile test |
+| TW7 | Keyed slots: a preference replaces its predecessor | TW6 | packages/core/src/twin/slots.ts | slots test and property |
+| TW8 | The person confirms: a guess becomes the person's own statement | TW6, TW39, TW38 | packages/core/src/plane/confirm.ts | confirm test; `make test-invariants` |
+| TW9 | The interview: a twin from the person's own answers | TW6 | packages/core/src/twin/interview.ts, packages/cli, packages/pi-package | twin-interview test |
+| TW11 | Withhold and pause: what a twin keeps back | TW6 | packages/core/src/plane/read.ts | withhold test; `make test-invariants` |
+| TW40 | Declare an opt-out: consent on a surface | none | packages/core/src/policy/consent.ts | consent-declared test; `make test-invariants` |
+| TW12 | Grant a facet: one act, many grants | TW6, TW3 | packages/core/src/twin/ | grant-facet test |
+| TW10 | The profile screen: read, correct, retire, confirm | TW6, TW7, TW8, TW11 | packages/view, packages/ui, packages/cli/src/tui | `make test-e2e` |
+| TW13 | Ask the twin: evidence, read as the asker | TW6 | packages/core/src/plane/twin.ts | twin test; subset property |
+| TW14 | The owner's record of what was told to whom | TW4, TW13 | packages/core/src/plane/disclosures.ts | disclosures test |
+| TW15 | The answer contract and the AI label | TW13 | packages/tag/src/ | twin-answer test; crosswalk row |
+| TW16 | Ask the person: a refused question becomes a request | TW13 | packages/core/src/plane/approvals.ts | ask-owner test |
+| TW17 | The twin responder: prose under a citation check, recorded | TW13, TW14, TW15 | packages/pi-package, packages/pi-extension | scripted-model test |
+| TW18 | Hold for the owner before an answer leaves | TW14, TW16, TW17 | the approvals projection, packages/ui | `make test-e2e` |
+| TW19 | The voice profile, and drafting in the person's voice | TW6, TW8, TW15 | packages/core/src/twin/voice.ts | voice test |
+| TW20 | Purpose binding and the no-evaluation rule | TW39 | packages/core/src/policy/ | purpose test; invariant |
+| TW21 | `packages/ingest`: the person's own agent sessions, scan and stage | TW1 | packages/ingest/ (new) | sessions test |
+| TW22 | Mail, calendar and chat exports, third parties redacted | TW21 | packages/ingest/src/readers/ | mail test |
+| TW23 | Git and review history as evidence of expertise | TW21 | packages/ingest/src/readers/ | git test |
+| TW24 | Batch review of an ingest | TW21 | packages/core/src/plane/approvals.ts | approvals-batch test |
+| TW25 | Extraction as a runner job: typed candidates with verified spans | TW21, TW7 | packages/runner/src/extract.ts | `make run` on its fixture config, zero new calls |
+| TW26 | The consolidation pass: proposals, never silent rewrites | TW25, TW8 | packages/runner, packages/pi-package | fixture run |
+| TW27 | The handover interview and the successor's briefing | TW9 | packages/core/src/plane/briefing.ts | briefing test |
+| TW28 | The leaver's lifecycle: notice, last day, redirect, and who may finish it | TW13, TW27, TW39 | packages/core/src/plane/offboard.ts | offboard-lifecycle test; `make test-invariants` |
+| TW41 | The offboarding screen | TW28 | packages/view, packages/ui, packages/cli/src/tui | `make test-e2e` |
+| TW29 | Erasure reaches what was derived | TW28 | packages/core/src/plane/offboard.ts | offboard-derived test |
+| TW42 | Person content held out of distilled procedures | TW39, H5's pilot ended | packages/core/src/distill/ | held-candidate fixture |
+| TW30 | The twin profile after the dogfood: shredding on, the guards on | TW20, TW28, the dogfood's end | packages/pi-package/profiles/twin.yaml | the profile's policy suite; `engram policy diff` |
+| TW31 | Portability classes in the bundle: provided, observed, inferred | none | the export in packages/core/src/ | subject export test |
+| TW32 | Dana's twin: the demonstration workspace, its script and its run book | the D cards | fixtures/workspaces/twin-demo/, docs/twin-demo.md | `make twin-demo` |
+| TW33 | The deployment pack: facts for a DPIA screening and a works council | TW20, TW28 | packages/core/src/audit/ | golden kept byte for byte |
+| TW34 | The delegation chain of a token | none | packages/server/src/auth.ts | auth test |
+| TW35 | The Letta agent file: export and import | TW6 | packages/cli, docs/bundle.md | round-trip test |
+| TW36 | The A2A card, optional | TW13, TW14, TW15 | packages/a2a/ (new) | card test |
+| TW37 | The Twin evaluation proposals, written into the pre-registration's proposals | none | docs/research/preregistration.md, proposed section only | `make lint-docs` |
+
 ### Card prompt template
 
     You are implementing task card {ID} in the Engram repository. Read AGENTS.md first.
@@ -741,7 +795,7 @@ The list before 2026-12-03, kept as the record: 1. E9.7 twin offboarding automat
 
 Out of scope for the degree, listed so they are not forgotten when the company starts.
 
-- **Legal and consent design for workplace twins.** Deferred by decision. The scope split and grants exist as mechanisms; the policy work (what an employer may grant itself, deletion proofs, regional rules) is the first post-degree workstream.
+- **Legal and consent design for workplace twins.** Deferred by decision. The scope split and grants exist as mechanisms; the policy work (what an employer may grant itself, deletion proofs, regional rules) is the first post-degree workstream. On 2026-12-05 ADR 0063 (decision 13) lifted the deferral for mechanisms only: purpose binding (card TW20), the leaver's lifecycle (TW28) and the deployment pack (TW33). The legal work itself stays deferred.
 - **Third and fourth adapters.** Zep via Graphiti, LangGraph Store, Redis Agent Memory Server. Engineering against the conformance suite.
 - **Enterprise features.** SSO, retention proofs, on-premises deployment, key custody for signed event logs.
 - **Procedural memory beyond the gate.** Co-evolution of skills with the policy, as the literature now does; adopt rather than invent.
