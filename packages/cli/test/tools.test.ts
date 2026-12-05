@@ -261,10 +261,15 @@ describe("API keys", () => {
     const held = readFileSync(s.keys_file, "utf8");
     expect(held).not.toContain(secret);
     expect(r.structured.actor).toEqual({ ...DANA, source: "model" });
-    // The import actor's key, for imports over a served workspace.
-    const imp = await call("engram_key_create", { source: "import", for: "import" });
-    expect((imp.structured.actor as { id: string }).id).toBe("import:person:dana");
+    // The import actor's key, model-sourced: card TW38 refuses an import-sourced one.
+    const imp = await call("engram_key_create", { source: "model", for: "import" });
+    expect(imp.structured.actor).toEqual({ ...DANA, id: "import:person:dana", source: "model" });
     secrets.push(readFileSync(imp.structured.secret_file as string, "utf8").trim());
+    const above = await call("engram_key_create", { source: "import", for: "import" });
+    expect(above).toMatchObject({ ok: false, outcome: "deny" });
+    expect(above.next).toBe(
+      "an import key is the person's own to make, outside this session; tell the user so",
+    );
   });
 
   it("never writes a key over a file, and makes no key when its file is taken", async () => {

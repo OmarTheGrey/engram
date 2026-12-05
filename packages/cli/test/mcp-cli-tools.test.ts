@@ -21,7 +21,7 @@ import {
   ROUTES_TO_CLI_TOOLS,
 } from "@engram/mcp";
 import { createEngramClient } from "@engram/sdk";
-import { attestations, listen, openWorkspace, ROUTES } from "@engram/server";
+import { attestations, listen, openWorkspace, ROUTE_ACTS, ROUTES } from "@engram/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { type AgentWorkspace, agentClient } from "../../mcp/test/agent-helpers.ts";
 import { connect } from "../src/connect.ts";
@@ -156,6 +156,9 @@ describe("the listing", () => {
     for (const [route, tool] of Object.entries(ROUTES_TO_CLI_TOOLS)) {
       expect(CLI_NAMES, route).toContain(tool);
       expect(names, route).toContain(tool);
+      // Card TW38: the tool acts on its route's side of ADR 0060's division.
+      const cliTool = CLI_TOOLS.find((t) => t.name === tool);
+      expect(cliTool?.authority ? "authority" : "content", route).toBe(ROUTE_ACTS[route]);
     }
     for (const r of ROUTES)
       if (!(r.id in ROUTES_LEFT_OUT))

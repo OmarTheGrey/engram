@@ -12,10 +12,13 @@
 // level, a membership, a grant or a source (decision 3). The request's
 // actor must name the credential's id and level and may only narrow its
 // memberships; the source it sends is ignored and the credential's used
-// (decision 4). The binding is identity, not policy: the Plane still makes
-// every decision with the actor it is given (AGENTS.md rule 1).
+// (decision 4), except that a key marked for delegation is an agent's, so
+// every act of it but a governance act is the model's (card TW38, core's
+// actingSource). The
+// binding is identity, not policy: the Plane still makes every decision with
+// the actor it is given (AGENTS.md rule 1).
 import { readFileSync } from "node:fs";
-import type { Actor } from "@engram/core";
+import { type Actor, type ActRole, actingSource } from "@engram/core";
 import {
   createLocalJWKSet,
   createRemoteJWKSet,
@@ -274,11 +277,15 @@ export async function authenticate(
  * The actor an authenticated request acts as (ADR 0042 decisions 3 and 4):
  * the credential's id, level and source, with the memberships the request
  * names when they are a subset of the credential's. Another id, another
- * level or a membership the credential does not hold is refused.
+ * level or a membership the credential does not hold is refused. `act`
+ * names the credential's delegation mark and the route's side of ADR 0060's
+ * division, always given (no default): a delegate key's act carries source
+ * model unless it is a governance act (card TW38, failing closed).
  */
 export function bindActor(
   held: HeldActor,
   claimed: Actor,
+  act: { delegate: boolean; acts: ActRole },
 ): { ok: true; actor: Actor } | { ok: false; message: string } {
   if (claimed.id !== held.id)
     return {
@@ -302,7 +309,7 @@ export function bindActor(
       id: held.id,
       level: held.level,
       memberships: claimed.memberships,
-      source: held.source,
+      source: actingSource(held.source, act.delegate, act.acts),
     },
   };
 }

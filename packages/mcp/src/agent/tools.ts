@@ -10,7 +10,9 @@
 // written as the content actor (source model); a governance act is made as
 // the authority actor (source user under delegated authority) through the
 // authority client, inside ctx.asAuthority so its events are attested as
-// delegated. The plane decides every act either way.
+// delegated. The plane decides every act either way. Each tool's side of
+// that division is its route's (ROUTE_ACTS in the server's route table, card
+// TW38), the one list a delegate key's requests are recorded by too.
 import { createHash } from "node:crypto";
 import {
   APPROVAL_REFUSED_ID,
@@ -22,9 +24,11 @@ import {
   type WorkloadStep,
 } from "@engram/core";
 import type { EngramClient } from "@engram/sdk";
+import { ROUTE_ACTS } from "@engram/server";
 import { recallDetails, tagRecall, writeResultText } from "@engram/tag";
 import { type TSchema, Type } from "typebox";
 import {
+  type ActorRole,
   type AgentTool,
   type Annotations,
   type Answer,
@@ -349,6 +353,18 @@ export async function contextOf(ctx: ToolContext): Promise<Record<string, unknow
 }
 
 /** Every built-in agent-profile tool, in listing order. */
+/**
+ * A route's side of ADR 0060's division, from the server's route table (card
+ * TW38): the one list, so a tool and its route cannot disagree. A route the
+ * table lacks fails when the module loads.
+ */
+function actsOf(route: string): ActorRole {
+  const acts = ROUTE_ACTS[route];
+  if (acts === undefined)
+    throw new Error(`MCP agent profile: no route ${route} in the route table`);
+  return acts;
+}
+
 export const AGENT_TOOLS: readonly AgentTool[] = [
   tool({
     name: "memory_context",
@@ -358,7 +374,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     parameters: Type.Object({}),
     annotations: RO,
     toolset: "core",
-    acts: "content",
+    acts: actsOf("listScopes"),
     example: {},
     run: async (_args, ctx) => answered(await contextOf(ctx)),
   }),
@@ -370,7 +386,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     parameters: Type.Object({ query: Type.String(), at: Type.Optional(Time()) }),
     annotations: RO,
     toolset: "core",
-    acts: "content",
+    acts: actsOf("read"),
     example: { query: "release freeze" },
     async run(args, ctx) {
       const answer = await post(ctx.client)("/api/v1/read", {
@@ -394,7 +410,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     parameters: Type.Object({ item_id: Type.String(), at: Type.Optional(Time()) }),
     annotations: RO,
     toolset: "core",
-    acts: "content",
+    acts: actsOf("readById"),
     example: { item_id: "<an item id from memory_read>" },
     async run(args, ctx) {
       const itemId = String(args.item_id);
@@ -417,7 +433,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     parameters: Type.Object(ITEM_PARAMS),
     annotations: RO,
     toolset: "core",
-    acts: "content",
+    acts: actsOf("checkWrite"),
     example: { scope: "person:<you>", content: "one fact" },
     async run(args, ctx) {
       const answer = await post(ctx.client)("/api/v1/items/check", {
@@ -439,7 +455,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     parameters: Type.Object(ITEM_PARAMS),
     annotations: WRITES,
     toolset: "core",
-    acts: "content",
+    acts: actsOf("write"),
     example: { scope: "person:<you>", content: "one fact" },
     async run(args, ctx) {
       const item = itemOf(args, ctx);
@@ -487,7 +503,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     parameters: Type.Object({ read_id: Type.String() }),
     annotations: RO,
     toolset: "core",
-    acts: "content",
+    acts: actsOf("explain"),
     example: { read_id: "<the read_id of a memory_read>" },
     async run(args, ctx) {
       const readId = String(args.read_id);
@@ -513,7 +529,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     }),
     annotations: RO,
     toolset: "core",
-    acts: "content",
+    acts: actsOf("explainAbsent"),
     example: { item_id: "<an item id>", query: "release freeze" },
     async run(args, ctx) {
       const answer = await post(ctx.client)("/api/v1/explain-absent", {
@@ -543,7 +559,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     }),
     annotations: DESTRUCTIVE,
     toolset: "versions",
-    acts: "content",
+    acts: actsOf("supersede"),
     example: { item_id: "<the new version's id>" },
     async confirm(args, ctx) {
       const accept = (args.accept as string[] | undefined) ?? [];
@@ -607,7 +623,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     parameters: Type.Object({ candidate: Type.Optional(PRESET) }),
     annotations: RO,
     toolset: "audit",
-    acts: "none",
+    acts: actsOf("simulate"),
     example: { candidate: "strict" },
     // Built by the server, which holds the session's recording.
     run: async () => ({ text: "" }),
@@ -624,7 +640,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     }),
     annotations: RO,
     toolset: "audit",
-    acts: "content",
+    acts: actsOf("events"),
     example: { limit: 20 },
     async run(args, ctx) {
       const answer = await post(ctx.client)("/api/v1/events", {
@@ -657,7 +673,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     }),
     annotations: RO,
     toolset: "audit",
-    acts: "content",
+    acts: actsOf("whoCanReadItem"),
     example: { scope: "person:<you>" },
     async run(args, ctx) {
       if ((args.item_id === undefined) === (args.scope === undefined))
@@ -691,7 +707,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     }),
     annotations: RO,
     toolset: "audit",
-    acts: "content",
+    acts: actsOf("scopeDiff"),
     example: { scope: "person:<you>" },
     async run(args, ctx) {
       const point = (v: unknown) => (typeof v === "number" ? { seq: v } : { at: v });
@@ -717,7 +733,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     parameters: Type.Object({}),
     annotations: RO,
     toolset: "audit",
-    acts: "content",
+    acts: actsOf("export"),
     example: {},
     async run(_args, ctx) {
       const answer = await post(ctx.client)("/api/v1/export", { body: { actor: ctx.content } });
@@ -733,7 +749,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     parameters: Type.Object({}),
     annotations: RO,
     toolset: "review",
-    acts: "authority",
+    acts: actsOf("approvals"),
     example: {},
     async run(_args, ctx) {
       const answer = await ctx.asAuthority(() =>
@@ -756,7 +772,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     }),
     annotations: DESTRUCTIVE,
     toolset: "review",
-    acts: "authority",
+    acts: actsOf("approve"),
     example: { item_id: "<a queued item id>", to: "team:<id>", reviewed_version: 1 },
     confirm: (args, ctx) => acceptPlan(ctx, "approve", String(args.item_id), String(args.to)),
     async run(args, ctx) {
@@ -799,7 +815,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     }),
     annotations: DESTRUCTIVE,
     toolset: "review",
-    acts: "authority",
+    acts: actsOf("refuse"),
     example: { item_id: "<a queued item id>", reason: "why" },
     async confirm(args, ctx) {
       const itemId = String(args.item_id);
@@ -848,7 +864,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     }),
     annotations: DESTRUCTIVE,
     toolset: "review",
-    acts: "authority",
+    acts: actsOf("promote"),
     example: { item_id: "<an item id>", to: "team:<id>" },
     confirm: (args, ctx) => acceptPlan(ctx, "promote", String(args.item_id), String(args.to)),
     async run(args, ctx) {
@@ -888,7 +904,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     }),
     annotations: DESTRUCTIVE,
     toolset: "review",
-    acts: "authority",
+    acts: actsOf("changeGrants"),
     example: {
       item_id: "<an item you own>",
       add: [
@@ -928,7 +944,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     parameters: Type.Object({ scope: Type.String(), confirm: Type.Optional(Type.String()) }),
     annotations: DESTRUCTIVE,
     toolset: "policy",
-    acts: "authority",
+    acts: actsOf("retain"),
     example: { scope: "person:<you>" },
     async confirm(args, ctx) {
       const scope = String(args.scope);
@@ -982,7 +998,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     parameters: Type.Object({ scope: Type.String() }),
     annotations: WRITES,
     toolset: "quality",
-    acts: "content",
+    acts: actsOf("lint"),
     example: { scope: "person:<you>" },
     async run(args, ctx) {
       const answer = await post(ctx.client)("/api/v1/lint", {
@@ -1005,7 +1021,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     parameters: Type.Object({ scope: Type.Optional(Type.String()) }),
     annotations: RO,
     toolset: "quality",
-    acts: "content",
+    acts: actsOf("findings"),
     example: {},
     async run(args, ctx) {
       const answer = await post(ctx.client)("/api/v1/findings", { body: { actor: ctx.content } });
@@ -1038,7 +1054,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     }),
     annotations: DESTRUCTIVE,
     toolset: "quality",
-    acts: "authority",
+    acts: actsOf("resolveFinding"),
     example: { finding_id: "<a finding id>", action: "add-provenance", ref: "https://..." },
     async confirm(args, ctx) {
       if (args.action !== "retire") return undefined;
@@ -1087,7 +1103,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     parameters: Type.Object({}),
     annotations: RO,
     toolset: "quality",
-    acts: "content",
+    acts: actsOf("sources"),
     example: {},
     async run(_args, ctx) {
       const answer = await post(ctx.client)("/api/v1/knowledge/sources", {
@@ -1105,7 +1121,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     parameters: Type.Object({ ref: Type.String({ minLength: 1 }) }),
     annotations: RO,
     toolset: "quality",
-    acts: "content",
+    acts: actsOf("lineage"),
     example: { ref: "<a ref from memory_sources>" },
     async run(args, ctx) {
       const answer = await post(ctx.client)("/api/v1/knowledge/lineage", {
@@ -1123,7 +1139,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     parameters: Type.Object({}),
     annotations: RO,
     toolset: "quality",
-    acts: "content",
+    acts: actsOf("conflicts"),
     example: {},
     async run(_args, ctx) {
       const answer = await post(ctx.client)("/api/v1/knowledge/conflicts", {
@@ -1141,7 +1157,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     parameters: Type.Object({ finding_id: Type.String(), confirm: Type.Optional(Type.String()) }),
     annotations: DESTRUCTIVE,
     toolset: "quality",
-    acts: "authority",
+    acts: actsOf("resolveConflict"),
     example: { finding_id: "<a conflict's finding id>" },
     async confirm(args, ctx) {
       const answer = await post(ctx.client)("/api/v1/knowledge/conflicts", {
@@ -1189,7 +1205,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     parameters: Type.Object({}),
     annotations: RO,
     toolset: "procedures",
-    acts: "authority",
+    acts: actsOf("procedures"),
     example: {},
     async run(_args, ctx) {
       const answer = await ctx.asAuthority(() =>
@@ -1213,7 +1229,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     }),
     annotations: RO,
     toolset: "procedures",
-    acts: "authority",
+    acts: actsOf("checkProcedure"),
     replay: true,
     example: {
       item_id: "<a procedural item>",
@@ -1258,7 +1274,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     }),
     annotations: DESTRUCTIVE,
     toolset: "procedures",
-    acts: "authority",
+    acts: actsOf("admitProcedure"),
     replay: true,
     example: {
       item_id: "<a procedural item>",
@@ -1307,7 +1323,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     }),
     annotations: WRITES,
     toolset: "procedures",
-    acts: "none",
+    acts: actsOf("distill"),
     example: { sessions: [], method: { id: "awm", model: "provider/model", seed: 1 } },
     async run(args, ctx) {
       const answer = await post(ctx.client)("/api/v1/distill", {
@@ -1325,7 +1341,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     parameters: Type.Object({}),
     annotations: RO,
     toolset: "policy",
-    acts: "none",
+    acts: actsOf("policy"),
     example: {},
     async run(_args, ctx) {
       const answer = await get(ctx.client)("/api/v1/policy", {});
@@ -1344,7 +1360,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     }),
     annotations: RO,
     toolset: "policy",
-    acts: "none",
+    acts: actsOf("policyTest"),
     example: { suite: { suite: "mine", cases: [] } },
     async run(args, ctx) {
       const answer = await post(ctx.client)("/api/v1/policy/test", {
@@ -1365,7 +1381,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     parameters: Type.Object({ candidate: PolicyArg(), ceiling: Type.Optional(PolicyArg()) }),
     annotations: RO,
     toolset: "policy",
-    acts: "none",
+    acts: actsOf("policyDiff"),
     example: { candidate: "strict" },
     async run(args, ctx) {
       const answer = await post(ctx.client)("/api/v1/policy/diff", {

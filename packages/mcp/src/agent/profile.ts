@@ -106,7 +106,7 @@ const asCall = (r: ToolResult, listed: ReadonlySet<string>, delegated: boolean):
     r.next === undefined
       ? r.text
       : `${r.text}
-${nextLine(r.next.outcome, r.next, listed, delegated)}`;
+${r.next.line === undefined ? nextLine(r.next.outcome, r.next, listed, delegated) : `next: ${r.next.line}`}`;
   return {
     content: [{ type: "text", text }],
     ...(r.structured === undefined ? {} : { structuredContent: r.structured }),

@@ -109,6 +109,8 @@ export interface ToolAnswer {
   structured: Record<string, unknown>;
   /** For an error: deny (the plane's or the launch's), invalid (the arguments) or failure; invalid when absent. */
   outcome?: AnswerOutcome;
+  /** For an error: the tool's own `next:` line, in place of the outcome's (card TW38). */
+  next?: string;
 }
 
 /** The plan an irreversible act binds its confirm token to (card E8.18's tokens). */
@@ -183,20 +185,28 @@ export const refused = (
   text: string,
   structured: Record<string, unknown> = {},
   outcome: AnswerOutcome = "invalid",
+  next?: string,
 ): ToolAnswer => ({
   ok: false,
   text,
   structured: { refused: text, ...structured },
   outcome,
+  ...(next === undefined ? {} : { next }),
 });
 
-/** A refusal thrown inside a tool: run turns it into `refused`, with its outcome. */
+/**
+ * A refusal thrown inside a tool: run turns it into `refused`, with its
+ * outcome, and its own `next:` line when the outcome's would not say what to
+ * do instead (card TW38).
+ */
 export class ToolRefusal extends Error {
   readonly outcome: AnswerOutcome;
-  constructor(message: string, outcome: AnswerOutcome = "invalid") {
+  readonly next: string | undefined;
+  constructor(message: string, outcome: AnswerOutcome = "invalid", next?: string) {
     super(message);
     this.name = "ToolRefusal";
     this.outcome = outcome;
+    this.next = next;
   }
 }
 
@@ -251,7 +261,7 @@ export async function runTool(tool: CliTool, args: unknown, ctx: ToolContext): P
   try {
     return await tool.run(checkArgs(tool.inputSchema, args ?? {}), ctx);
   } catch (e) {
-    if (e instanceof ToolRefusal) return refused(e.message, {}, e.outcome);
+    if (e instanceof ToolRefusal) return refused(e.message, {}, e.outcome, e.next);
     // A usage error a command function raised names the argument to change.
     if (e instanceof UsageError) return refused(`${tool.name}: ${e.message}`);
     return refused(

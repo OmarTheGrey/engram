@@ -18,11 +18,11 @@ What needs the lead: a resolution that would change what a decision the lead mad
 
 | | count |
 |---|---|
-| pairs checked | 150 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18) |
+| pairs checked | 152 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7) |
 | agree | 64 |
 | refine | 64 (stated 56, plain 8) |
-| contradict | 22 |
-| contradictions resolved by an amendment | 21, by 18 amendments in 12 ADR files (AM18 by card TW1) |
+| contradict | 24 |
+| contradictions resolved by an amendment | 23, by 21 amendments in 15 ADR files (AM18 by card TW1; AM19, AM20 and AM21 by card TW38) |
 | contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
 | code findings, each with a backlog row | 17 |
 | questions for the lead | 4, all answered on 2026-12-01 (section "Questions for the lead") |
@@ -154,6 +154,8 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | I3 | 0006, 0026 | "the caller cannot" set its source | refine, stated by 0026 | 0026 P5-2 names 0006 |
 | I4 | 0022, 0027, 0042 | every MCP call is source `model` | agree | 0042 decision 4 |
 | I5 | 0002, 0042 | attestations in a side table, no schema change | agree | 0042 decision 8 |
+| I6 | 0042, 0060 | the source of a delegate key's content act | **contradict** | 0042 decision 4, the actor carries the mapping's source; 0060 decision 4, content the model writes is never the person's word, and decision 5 makes the delegate key the authority actor's. Resolved: AM19 and AM21 (card TW38, 2026-12-05) |
+| I7 | 0060, 0062 | can a key an agent makes outrank its content actor | **contradict** | 0062 decisions 8 and 10, a key for the import actor of source `import`; 0060 decision 4, the agent's content is `model`. Resolved: AM20 (card TW38, 2026-12-05) |
 
 ### O. Policy options and presets
 
@@ -288,6 +290,9 @@ Each is a dated section "Amendment (2026-12-01, card ADRC)" at the end of the la
 | AM16 | 0049 | 0049 decision 5's premise; 0039 decision 5; 0004 D4 | 0004 and 0039; decision 5's live-grant rule reaches screen holds by its own reason | 0049 decision 5's stated reason | `2026-12-01-adrc-decision-screen-hold-grants.md` |
 | AM17 | 0019 | 0013's "CI service containers" | 0019 card E0.4: no Docker | the lead's instruction of 2026-10-29 | `2026-12-01-adrc-decision-no-service-containers.md` |
 | AM18 | 0049 | 0049's "the agent cannot give it to itself"; 0060 decision 4 | 0060: the delegate accepts; the kind recorded at import keeps an agent's content ungrantable (ADR 0004's amendment of card TW1) | the lead's delegation of 2026-12-03; card TW1 | `2026-12-05-tw1-decision-import-keeps-importer-source.md` |
+| AM19 | 0042 | 0042 decision 4; 0060 decisions 4 and 5 | 0060's division: a delegate key's content act is `model`, its governance act `user`, chosen per route (`acts`) | the lead's delegation of 2026-12-03; card TW38 | `2026-12-05-tw38-decision-agent-key-never-outranks.md` |
+| AM20 | 0062 | 0062 decisions 8 and 10; 0060 decision 4 | 0060: a key an agent session makes is a model key, the import actor's model key or a delegate key | the lead's delegation of 2026-12-03; card TW38 | `2026-12-05-tw38-decision-agent-key-never-outranks.md` |
+| AM21 | 0060 | 0060 decisions 4 and 5, the delegate key as the authority actor's credential; 0042 decision 4 | 0060's division holds for the key itself: its content acts are `model`, one list of `acts` shared by routes and tools | the lead's delegation of 2026-12-03; card TW38 | `2026-12-05-tw38-decision-agent-key-never-outranks.md` |
 | AL1 | 0047 and 0042 | each other (pair R3) | both: the kit refuses a credential that is not `model` | the lead's answer of 2026-12-01, "Kit refuses non-model keys" | `2026-12-01-adrc-decision-lead-kit-refuses.md` |
 | AL2 | 0005 | its own decision, "latest valid version" (finding F3) | what a read returns: every admitted version whose window is open | the lead's answer of 2026-12-01, "Amend the wording now" | `2026-12-01-adrc-decision-lead-amends-reads.md` |
 
@@ -348,7 +353,7 @@ The decisive line of each ADR, read on main after #202. "holds" means the code d
 | 0039 | guards off by default (`packages/core/src/policy/secrets.ts`) | holds, except decisions 3 and 6 as worded (F9) |
 | 0040 | floor and shield (`packages/core/src/policy/trust.ts`) | holds |
 | 0041 | `exportCedar` (`packages/core/src/policy/cedar.ts`); the engine a development dependency only | holds |
-| 0042 | `bindActor` ignores the sent source (`packages/server/src/auth.ts`); the waiver (`packages/server/src/listen.ts`) | holds |
+| 0042 | `bindActor` ignores the sent source, and records a delegate key's content act as `model` by its route's `acts` (card TW38) (`packages/server/src/auth.ts`); the waiver (`packages/server/src/listen.ts`) | holds |
 | 0043 | `ENGRAM_OTLP_URL`, `ENGRAM_EXPORT_JSONL` only (`packages/server/src/export.ts`) | holds |
 | 0044 | pi-tui imported only under `packages/cli/src/tui` | holds |
 | 0045 | `AWM_SETTINGS` and the adapted instruction (`packages/core/src/distill/induce.ts`) | holds |

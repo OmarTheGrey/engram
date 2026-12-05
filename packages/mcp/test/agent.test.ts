@@ -7,7 +7,7 @@
 // delegated authority, and the plane still decides.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { attestations, ROUTES } from "@engram/server";
+import { attestations, ROUTE_ACTS, ROUTES } from "@engram/server";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Type } from "typebox";
@@ -152,6 +152,18 @@ describe("the agent profile's listing", () => {
     expect(Object.keys(ROUTES_LEFT_OUT)).toEqual(["bypass"]);
     // No stale entry.
     for (const k of Object.keys(ROUTE_TOOLS)) expect(ROUTES.map((r) => r.id)).toContain(k);
+  });
+
+  it("card TW38: each tool acts on its route's side of the division, the route table's one list", () => {
+    const tools = agentTools();
+    for (const [route, name] of Object.entries(ROUTE_TOOLS)) {
+      const acts = ROUTE_ACTS[route];
+      expect(acts, route).toBeDefined();
+      // memory_context also answers the surface's plumbing (viewer, health), which acts as no one.
+      if (acts === "none" && name === "memory_context") continue;
+      expect(tools.find((t) => t.name === name)?.acts, `${route} ${name}`).toBe(acts);
+    }
+    for (const r of ROUTES) expect(["content", "authority", "none"], r.id).toContain(r.acts);
   });
 
   it("trims by toolset, keeps core always, and refuses an unknown toolset", () => {
