@@ -7,8 +7,8 @@ These files are research notes, kept as written. They are evidence for the plan,
 ## How to read it
 
 1. **`../../tasks/twin-plan.md`** (outside this folder): the cards the project commits to for the twin, each with why and how.
-2. **`../../decisions/0063-the-employee-twin.md`**: the decision the plan rests on, with its alternatives.
-3. **The six reports**:
+2. **`../../decisions/0063-the-employee-twin.md`**: the decision the plan rests on, with its alternatives; and **`../../decisions/0065-the-employee-twin-reopened.md`**, which supersedes it in part after report 07 and adds the plan's wave 6.
+3. **The seven reports**:
 
 | file | what it answers |
 |---|---|
@@ -18,6 +18,7 @@ These files are research notes, kept as written. They are evidence for the plan,
 | `04-products-and-governance.md` | What commercial employee twins do, and what law, regulators, works councils and ethics writing require of one |
 | `05-papers.md` | What the 2024 to 2026 papers on twins of individual people show about fidelity, acting on someone's behalf, privacy and evaluation |
 | `06-ingestion-and-interop.md` | How a twin gets its material from a person's work, and how colleagues and agents ask it things |
+| `07-integration-reopened.md` | The build-or-integrate decision re-examined on 2026-12-05 after the lead removed the licence constraint and the code freeze: what each project set aside can now give, which showpieces and evaluations that opens, and cards TW44 to TW60 (taken into the plan the same day as wave 6, by ADR 0065) |
 
 ## How they were made
 
