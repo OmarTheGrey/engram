@@ -1,4 +1,4 @@
-// `engram events --attestations` (card TW4, ADR XXXX): beside each event the
+// `engram events --attestations` (card TW4, ADR 0066): beside each event the
 // actor may see, whose act it was, from POST /events/attestations. In
 // process every act is unattested (the CLI's own acts carry no row), never
 // shown as a person's; over --server with a key file, an act made with the

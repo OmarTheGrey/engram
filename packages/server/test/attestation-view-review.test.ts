@@ -1,4 +1,4 @@
-// The review of card TW4 (ADR XXXX), over the route: a refused governance act
+// The review of card TW4 (ADR 0066), over the route: a refused governance act
 // made under delegation states no source (finding 1), and a viewer whose
 // credential is marked for delegation, an agent under the person's id, is
 // shown no credential identifier, the person's own key's included (finding 3).

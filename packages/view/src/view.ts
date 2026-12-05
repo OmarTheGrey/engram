@@ -383,7 +383,7 @@ export function eventFields(e: MemoryEvent): [string, string][] {
   ];
 }
 
-// Whose act it was (card TW4, ADR XXXX): the attestation core's
+// Whose act it was (card TW4, ADR 0066): the attestation core's
 // eventAttestations gave the viewer for each event it may see, as a badge on
 // the timeline, a chip of the timeline's legend and lines in an event's
 // detail. The words only restate what the route answered: the method, the

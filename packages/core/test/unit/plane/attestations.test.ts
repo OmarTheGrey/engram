@@ -1,4 +1,4 @@
-// Card TW4 (ADR XXXX): whose act each event was. The projection joins the
+// Card TW4 (ADR 0066): whose act each event was. The projection joins the
 // events visibleEvents shows a viewer to the side table event_attestations
 // by seq: one entry per shown event, none for a hidden one; method and
 // surface for every shown event's row; the issuer and subject of the

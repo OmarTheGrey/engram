@@ -21,4 +21,4 @@ supersedes: none
 
 **Result.** Tests first (core, server, MCP). The acceptance test changed twice: its delegated grant lacked a class and was refused, which the old code mislabelled `user`; it now carries one and is allowed; an agent's model key no longer sees its own key id.
 
-**Consequence.** ADR XXXX decisions 3, 6 and 7 restated.
+**Consequence.** ADR 0066 decisions 3, 6 and 7 restated.

@@ -487,7 +487,7 @@ export const EventsRequest = z.strictObject({
 export const EventsResponse = z.strictObject({ events: z.array(MemoryEvent) });
 
 /**
- * Whose act each event was (card TW4, ADR XXXX): the request names the
+ * Whose act each event was (card TW4, ADR 0066): the request names the
  * viewer and, optionally, a page (after) or the seqs it asks about.
  */
 export const EventAttestationsRequest = z.strictObject({
@@ -536,7 +536,7 @@ export const EventAttestation = z
   })
   .meta({
     description:
-      "How one event's actor was verified (event_attestations, ADR 0042 decision 8), as its viewer is shown it (ADR XXXX).",
+      "How one event's actor was verified (event_attestations, ADR 0042 decision 8), as its viewer is shown it (ADR 0066).",
   });
 
 export const EventAttestationsResponse = z.strictObject({

@@ -7,13 +7,13 @@ chapter: design
 pillar: twin
 hypothesis: none
 evidence:
-  - docs/decisions/XXXX-whose-act-on-the-timeline.md
+  - docs/decisions/0066-whose-act-on-the-timeline.md
   - packages/core/src/plane/attestations.ts
   - packages/server/test/attestation-view.test.ts
 supersedes: none
 ---
 
-**What.** What a viewer sees of an event's attestation (ADR XXXX), decided by the orchestrating session under the lead's delegation of 2026-12-03.
+**What.** What a viewer sees of an event's attestation (ADR 0066), decided by the orchestrating session under the lead's delegation of 2026-12-03.
 
 **Why.** ADR 0042 records the rows and names no reader.
 

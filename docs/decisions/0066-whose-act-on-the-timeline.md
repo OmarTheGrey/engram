@@ -1,6 +1,6 @@
-# ADR XXXX: Whose act it was: each event's attestation, shown to a viewer who may see the event
+# ADR 0066: Whose act it was: each event's attestation, shown to a viewer who may see the event
 
-Status: accepted, 2026-12-05, by the orchestrating session under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-05; the lead may overturn it.
+Status: accepted, 2026-12-05, by the orchestrating session under the lead's instruction of 2026-12-03 ("Take any decisions necessary to close open items to the best of your judgement and leave nothing to me") after the card's review and fix pass (`docs/log/2026-12-05-orch-tw4-decision-accept-adr-0066.md`); the lead may overturn it
 Deciders: drafted by card TW4 (`docs/tasks/TW4.md`) and accepted by the orchestrating session under the lead's delegation
 Supersedes: nothing. It answers ADR 0060's backlog row ("a route that shows the attestation rows", decision 5) and refines ADR 0042 decision 8, which records the rows and says nothing of who may read them. It builds on ADR 0027 decision 7 and card RD1 (`visibleEvents`), ADR 0009 D5 and ADR 0047 decision 4 (a read is shown only to its maker), and card TW38's amendments of ADRs 0042 and 0060 (a delegate key's content acts are the model's).
 

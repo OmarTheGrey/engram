@@ -332,7 +332,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Whose act each event was (card TW4, ADR XXXX): for each event /events shows the actor, by seq, how its actor was verified (event_attestations): the method and surface, the source where the event states it, the issuer and subject of the actor's own credential only (never to a self-asserted actor), `unattested` for an event no served surface recorded and `withheld` for an adoption made on another's read. Nothing for an event the actor may not see. Appends no event. */
+        /** Whose act each event was (card TW4, ADR 0066): for each event /events shows the actor, by seq, how its actor was verified (event_attestations): the method and surface, the source where the event states it, the issuer and subject of the actor's own credential only (never to a self-asserted actor), `unattested` for an event no served surface recorded and `withheld` for an adoption made on another's read. Nothing for an event the actor may not see. Appends no event. */
         post: operations["eventAttestations"];
         delete?: never;
         options?: never;
@@ -1531,7 +1531,7 @@ export interface components {
             /** @description Only the events with these seqs; a seq the actor may not see, or the log never held, gives nothing. */
             seqs?: number[];
         };
-        /** @description How one event's actor was verified (event_attestations, ADR 0042 decision 8), as its viewer is shown it (ADR XXXX). */
+        /** @description How one event's actor was verified (event_attestations, ADR 0042 decision 8), as its viewer is shown it (ADR 0066). */
         EventAttestation: {
             seq: number;
             event_id: string;

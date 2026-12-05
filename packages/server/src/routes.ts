@@ -497,7 +497,7 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/events/attestations",
     summary:
-      "Whose act each event was (card TW4, ADR XXXX): for each event /events shows the actor, by seq, how its actor was verified (event_attestations): the method and surface, the source where the event states it, the issuer and subject of the actor's own credential only (never to a self-asserted actor), `unattested` for an event no served surface recorded and `withheld` for an adoption made on another's read. Nothing for an event the actor may not see. Appends no event.",
+      "Whose act each event was (card TW4, ADR 0066): for each event /events shows the actor, by seq, how its actor was verified (event_attestations): the method and surface, the source where the event states it, the issuer and subject of the actor's own credential only (never to a self-asserted actor), `unattested` for an event no served surface recorded and `withheld` for an adoption made on another's read. Nothing for an event the actor may not see. Appends no event.",
     request: C.EventAttestationsRequest,
     response: C.EventAttestationsResponse,
     errors: [400],

@@ -1,4 +1,4 @@
-// Card TW4 (ADR XXXX): whose act each event was, as the inspector and the
+// Card TW4 (ADR 0066): whose act each event was, as the inspector and the
 // terminal interface show it (@engram/view): a badge per way an act was
 // verified, never a person's for an unattested act; the detail's fields; and
 // the inspector's calls, which fetch exactly one attestation per event its

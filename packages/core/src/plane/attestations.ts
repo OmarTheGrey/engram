@@ -1,4 +1,4 @@
-// Whose act it was (card TW4, ADR XXXX): for each event a viewer may see,
+// Whose act it was (card TW4, ADR 0066): for each event a viewer may see,
 // how its actor was verified. An event records its actor's id and not its
 // source (the backlog row "An event's actor capacity"), so a person's act
 // and an agent's delegated act look alike on the timeline. A served surface
@@ -13,7 +13,7 @@
 // for an event it hides, and nothing that counts the rows outside the view.
 // A hidden seq and an absent one are answered alike: with nothing.
 //
-// What of each row (ADR XXXX):
+// What of each row (ADR 0066):
 // - The method (`jwt`, `api_key`, `insecure_loopback`, `delegated`) and the
 //   surface (`http`, `mcp_http`, `mcp_stdio`) of every shown event's row,
 //   a moved-out view's included: they say how the mover the viewer is shown

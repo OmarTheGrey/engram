@@ -1,4 +1,4 @@
-// Layer 6, card TW4 (ADR XXXX) and its review (finding 5): whose act it was,
+// Layer 6, card TW4 (ADR 0066) and its review (finding 5): whose act it was,
 // in the inspector in a real browser, on real acts. One log that attests
 // (attestingDb) holds: dana's act at a terminal (in process, no row), her
 // write with her own API key over the HTTP API (`api_key`), and her agent
