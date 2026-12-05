@@ -23,11 +23,13 @@ import { describe, expect, test } from "vitest";
 import type { Actor } from "../../src/actor.ts";
 import { migrate } from "../../src/db/migrate.ts";
 import { openSqlite } from "../../src/db/sqlite.ts";
+import { currentItems } from "../../src/events.ts";
 import { createPlane, type PlaneDeps } from "../../src/plane.ts";
 import { parsePolicy } from "../../src/policy/load.ts";
 import type { MemoryEvent, MemoryItem } from "../../src/schema.ts";
 import { factOf } from "../../src/twin/facets.ts";
 import { cardinalityOf, writeFact } from "../../src/twin/slots.ts";
+import { sqliteBackend } from "../db/backends.ts";
 import { seedFor } from "../generators.ts";
 
 const PROFILE = new URL("../../../pi-package/profiles/twin.yaml", import.meta.url);
@@ -46,6 +48,8 @@ const DANA: Actor = {
 const WRITERS: Record<string, Actor> = {
   dana: DANA,
   agent: { ...DANA, source: "model" },
+  // Since the review fix pass: the person's import actor writes her slot, as a proposal.
+  import: { ...DANA, id: "import:person:dana", source: "import" },
   sam: {
     id: "person:sam",
     level: "person",
@@ -76,7 +80,7 @@ interface Op {
 }
 
 const arbOp: fc.Arbitrary<Op> = fc.record({
-  who: fc.constantFrom("dana", "dana", "dana", "agent", "agent", "sam"),
+  who: fc.constantFrom("dana", "dana", "dana", "agent", "agent", "sam", "import"),
   slot: fc.integer({ min: 0, max: SLOTS.length - 1 }),
   value: fc.constantFrom("a", "b", "c", "d"),
   scope: fc.constantFrom("own", "own", "own", "role:lead"),
@@ -164,8 +168,17 @@ describe("keyed slots (card TW7)", () => {
             const was = before.get(e.item.id);
             expect(was, "an allowed event on an item the call did not write").toBeDefined();
             expect(actor.source, "a close by an actor not user-sourced").toBe("user");
-            expect(e.item.owner).toBe(actor.id);
+            expect(e.item.owner).toBe(actor.id.replace(/^import:/, ""));
             expect(e.actor).toBe(actor.id);
+            // A close (only valid_to moves, earlier) or, since the review fix
+            // pass, a retirement: of a guess that starts after the new fact,
+            // or of a pending proposal the person's write answered.
+            if (e.item.status === "retired") {
+              const { status: _s, version: _v, store_ref: _r, ...rest } = e.item;
+              const { status: _ws, version: _wv, store_ref: _wr, ...wasRest } = was as MemoryItem;
+              expect(rest).toEqual(wasRest);
+              continue;
+            }
             const { valid_to: to, version: _v, store_ref: _r, ...rest } = e.item;
             const { valid_to: wasTo, version: _wv, store_ref: _wr, ...wasRest } = was as MemoryItem;
             expect(rest).toEqual(wasRest);
@@ -202,4 +215,72 @@ describe("keyed slots (card TW7)", () => {
       { numRuns: RUNS, seed: seedFor(ONE_OPEN) },
     );
   }, 240_000);
+});
+
+const TWO_HANDLES =
+  "keyed writes racing on two handles of one log leave one open window in a single-valued slot";
+
+describe("keyed slots on two handles (card TW7's review fix pass, finding 1)", () => {
+  test(TWO_HANDLES, async () => {
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(
+          fc.record({
+            who: fc.constantFrom("dana", "dana", "agent"),
+            value: fc.constantFrom("a", "b", "c"),
+            handle: fc.boolean(),
+          }),
+          { minLength: 2, maxLength: 8 },
+        ),
+        async (ops) => {
+          const [one, two] = sqliteBackend.pair();
+          migrate(one);
+          const store = createFakeAdapter();
+          let n = 0;
+          const deps = (db: typeof one, base: number): PlaneDeps => ({
+            db,
+            adapter: store,
+            policy: POLICY,
+            newId: () => ID(base + ++n),
+          });
+          const a = deps(one, 100_000);
+          const b = deps(two, 200_000);
+          createPlane(a);
+          createPlane(b);
+          try {
+            // Two at a time, each at its own instant, one on each handle it names.
+            for (let i = 0; i < ops.length; i += 2)
+              await Promise.all(
+                ops
+                  .slice(i, i + 2)
+                  .map((op, j) =>
+                    writeFact(
+                      op.handle ? a : b,
+                      WRITERS[op.who] as Actor,
+                      {
+                        fact: {
+                          facet: "preferences",
+                          key: "meetings",
+                          value: `${op.value}${i + j}`,
+                        },
+                      },
+                      t(i + j),
+                    ),
+                  ),
+              );
+            const facts = [...currentItems(one)].filter(
+              (i) => i.status === "active" && factOf(i).ok,
+            );
+            for (const x of facts)
+              for (const y of facts)
+                if (x.id < y.id) expect(overlap(x, y), `${x.id} and ${y.id} overlap`).toBe(false);
+          } finally {
+            one.close();
+            two.close();
+          }
+        },
+      ),
+      { numRuns: Number(process.env.ENGRAM_SLOTS_RUNS ?? 60), seed: seedFor(TWO_HANDLES) },
+    );
+  }, 600_000);
 });

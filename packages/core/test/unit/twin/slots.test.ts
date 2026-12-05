@@ -11,7 +11,8 @@
 // - a model's proposal for an occupied slot is a candidate that closes
 //   nothing, and the profile shows it waiting, with what it would replace;
 // - a co-holder's write, and an agent's, close nothing;
-// - identical content is no new statement: nothing is written;
+// - identical content is no new statement: nothing is written (a success,
+//   no event, since the review fix pass);
 // - the cases card L6 sends to review refuse the keyed write, each with one
 //   deny event naming the case;
 // - a list-valued key keeps several facts open, and closes only one named.
@@ -29,7 +30,6 @@ import {
   cardinalityOf,
   type FactWritten,
   SLOT_REVIEW_ID,
-  SLOT_UNCHANGED_ID,
   writeFact,
 } from "../../../src/twin/slots.ts";
 
@@ -88,7 +88,7 @@ async function readIds(plane: Plane, actor: Actor, at: string, validAt?: string)
 }
 
 const landed = (w: FactWritten) => {
-  expect(w.event.decision, w.event.reason).toBe("allow");
+  expect(w.event?.decision, w.event?.reason).toBe("allow");
   expect(w.item).not.toBeNull();
   return w.item as MemoryItem;
 };
@@ -127,12 +127,12 @@ describe("a keyed write by the person supersedes the slot's open fact", () => {
     expect(close?.item?.version).toBe(2);
     expect(close?.item?.status).toBe("active");
     // Each step names the other and the card; neither names the key or a value.
-    expect(w.event.reason).toContain(first.id);
-    expect(w.event.reason).toContain("card TW7");
+    expect(w.event?.reason).toContain(first.id);
+    expect(w.event?.reason).toContain("card TW7");
     expect(close?.event.reason).toContain(next.id);
     expect(close?.event.reason).toContain("card TW7");
     reasonsKeepContent(
-      [w.event, close?.event as MemoryEvent],
+      [w.event as MemoryEvent, close?.event as MemoryEvent],
       ["meetings", "mornings", "afternoons"],
     );
 
@@ -158,7 +158,7 @@ describe("a keyed write by the person supersedes the slot's open fact", () => {
     ]);
     expect(w.closes[0]?.event.decision).toBe("allow");
     // The link is recorded in the reasons instead.
-    expect(w.event.reason).toContain(guess.id);
+    expect(w.event?.reason).toContain(guess.id);
     expect(w.closes[0]?.event.reason).toContain(fact.id);
     expect(w.closes[0]?.event.reason).toContain("model");
 
@@ -174,7 +174,7 @@ describe("a keyed write by the person supersedes the slot's open fact", () => {
     expect(refused.decision).toBe("deny");
   });
 
-  test("identical content is no new statement: nothing is written, one deny event says so", async () => {
+  test("identical content is no new statement: nothing is written and no event, a success that names the fact", async () => {
     const { plane, deps } = twin();
     const first = landed(await writeFact(deps, DANA, { fact: MEETINGS("mornings") }, OCT));
     const before = plane.events().length;
@@ -182,11 +182,11 @@ describe("a keyed write by the person supersedes the slot's open fact", () => {
     expect(w.outcome).toBe("unchanged");
     expect(w.item).toBeNull();
     expect(w.closes).toEqual([]);
-    expect(w.event.decision).toBe("deny");
-    expect(w.event.policy_id).toBe(SLOT_UNCHANGED_ID);
-    expect(w.event.reason).toContain(first.id);
+    // Review fix pass, finding 6: an unchanged value is a success with no event.
+    expect(w.event).toBeNull();
+    expect(w.message).toContain(first.id);
     expect(w.proposal.action).toBe("abort");
-    expect(plane.events().length).toBe(before + 1);
+    expect(plane.events().length).toBe(before);
     expect(await readIds(plane, DANA, DEC)).toEqual([first.id]);
   });
 });
@@ -221,7 +221,7 @@ describe("only the person's own user-sourced write supersedes", () => {
     expect(same.outcome).toBe("unchanged");
     expect(same.proposal.action).toBe("abort");
     expect(same.proposal.same_as?.item_id).toBe(fact.id);
-    expect(same.event.policy_id).toBe(SLOT_UNCHANGED_ID);
+    expect(same.event).toBeNull();
 
     const empty = await writeFact(
       deps,
@@ -261,9 +261,9 @@ describe("the cases card L6 sends to review refuse the keyed write", () => {
     const w = await writeFact(deps, DANA, { fact: MEETINGS("afternoons") }, OCT);
     expect(w.outcome).toBe("review");
     expect(w.item).toBeNull();
-    expect(w.event.decision).toBe("deny");
-    expect(w.event.policy_id).toBe(SLOT_REVIEW_ID);
-    expect(w.event.reason).toContain(first.id);
+    expect(w.event?.decision).toBe("deny");
+    expect(w.event?.policy_id).toBe(SLOT_REVIEW_ID);
+    expect(w.event?.reason).toContain(first.id);
     expect(await readIds(plane, DANA, DEC)).toEqual([first.id]);
   });
 
@@ -272,7 +272,7 @@ describe("the cases card L6 sends to review refuse the keyed write", () => {
     landed(await writeFact(deps, DANA, { fact: MEETINGS("mornings") }, NOV));
     const w = await writeFact(deps, DANA, { fact: MEETINGS("afternoons"), valid_from: OCT }, DEC);
     expect(w.outcome).toBe("review");
-    expect(w.event.policy_id).toBe(SLOT_REVIEW_ID);
+    expect(w.event?.policy_id).toBe(SLOT_REVIEW_ID);
   });
 
   test("a bounded fact inside an open one: closing it would end it after the new one stops", async () => {
@@ -285,7 +285,7 @@ describe("the cases card L6 sends to review refuse the keyed write", () => {
       NOV,
     );
     expect(w.outcome).toBe("review");
-    expect(w.event.policy_id).toBe(SLOT_REVIEW_ID);
+    expect(w.event?.policy_id).toBe(SLOT_REVIEW_ID);
   });
 
   test("a new fact the gate holds as a candidate closes nothing", async () => {
