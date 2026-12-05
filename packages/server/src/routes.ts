@@ -12,6 +12,7 @@
 // with 501 naming the card, `backlog` while none does.
 import {
   type Actor,
+  type ActRole,
   acceptedClosures,
   accessTime,
   admitProcedure,
@@ -98,6 +99,14 @@ export class UnverifiedActorError extends Error {
 export interface Route<Req = unknown> {
   /** The operation id in the OpenAPI document. */
   id: string;
+  /**
+   * Which side of ADR 0060's division the route is on (card TW38): content
+   * (a write or read of content, made as the agent), authority (a governance
+   * act), or none. The one list: the MCP agent profile's tools take theirs
+   * from it (ROUTE_ACTS), and a request made with a key marked for
+   * delegation records a content act as the model's (core's actingSource).
+   */
+  acts: ActRole;
   method: Method;
   /** Under /api/v1, OpenAPI style: `/explain/{readId}`. */
   path: string;
@@ -144,6 +153,7 @@ async function syncStore(workspace: Workspace, reader: Actor, now: string) {
 export const ROUTES: readonly Route[] = [
   route<z.infer<typeof C.WriteRequest>>({
     id: "write",
+    acts: "content",
     method: "post",
     path: "/items",
     summary: "Write one item through the write gate; 200 with the decision's event.",
@@ -159,6 +169,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.WriteRequest>>({
     id: "checkWrite",
+    acts: "content",
     method: "post",
     path: "/items/check",
     summary: "The decision a write would get now, with nothing stored and no event (decision D12).",
@@ -172,6 +183,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.ReadRequest>>({
     id: "read",
+    acts: "content",
     method: "post",
     path: "/read",
     summary:
@@ -194,6 +206,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.ReadByIdRequest>>({
     id: "readById",
+    acts: "content",
     method: "post",
     path: "/read/{itemId}",
     summary:
@@ -213,6 +226,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.ScopesRequest>>({
     id: "listScopes",
+    acts: "content",
     method: "post",
     path: "/scopes",
     summary:
@@ -234,6 +248,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.ExplainRequest>>({
     id: "explain",
+    acts: "content",
     method: "post",
     path: "/explain/{readId}",
     summary:
@@ -252,6 +267,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.ExplainAbsentRequest>>({
     id: "explainAbsent",
+    acts: "content",
     method: "post",
     path: "/explain-absent",
     summary:
@@ -268,6 +284,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.PromoteRequest>>({
     id: "promote",
+    acts: "authority",
     method: "post",
     path: "/promote",
     summary: "Promote an item through the promotion gate (ADR 0026); 200 with the decision.",
@@ -281,6 +298,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.ApprovalsRequest>>({
     id: "approvals",
+    acts: "authority",
     method: "post",
     path: "/approvals",
     summary:
@@ -295,6 +313,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.ApproveRequest>>({
     id: "approve",
+    acts: "authority",
     method: "post",
     path: "/approvals/approve",
     summary:
@@ -310,6 +329,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.RefuseRequest>>({
     id: "refuse",
+    acts: "authority",
     method: "post",
     path: "/approvals/refuse",
     summary:
@@ -325,6 +345,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.ProceduresRequest>>({
     id: "procedures",
+    acts: "authority",
     method: "post",
     path: "/procedures",
     summary:
@@ -343,6 +364,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.CheckProcedureRequest>>({
     id: "checkProcedure",
+    acts: "authority",
     method: "post",
     path: "/procedures/check",
     summary:
@@ -358,6 +380,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.AdmitProcedureRequest>>({
     id: "admitProcedure",
+    acts: "authority",
     method: "post",
     path: "/procedures/admit",
     summary:
@@ -388,6 +411,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.GrantRequest>>({
     id: "changeGrants",
+    acts: "authority",
     method: "post",
     path: "/grants",
     summary:
@@ -405,6 +429,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.WhoCanReadItemRequest>>({
     id: "whoCanReadItem",
+    acts: "content",
     method: "post",
     path: "/who-can-read/item",
     summary:
@@ -417,6 +442,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.WhoCanReadScopeRequest>>({
     id: "whoCanRead",
+    acts: "content",
     method: "post",
     path: "/who-can-read/scope",
     summary:
@@ -429,6 +455,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.RetainRequest>>({
     id: "retain",
+    acts: "authority",
     method: "post",
     path: "/retain",
     summary: "Sweep one scope's retention as a member of it (ADR 0025).",
@@ -439,6 +466,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.EventsRequest>>({
     id: "events",
+    acts: "content",
     method: "post",
     path: "/events",
     summary:
@@ -463,6 +491,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.DiffRequest>>({
     id: "scopeDiff",
+    acts: "content",
     method: "post",
     path: "/diff",
     summary:
@@ -485,6 +514,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.ExportRequest>>({
     id: "export",
+    acts: "content",
     method: "post",
     path: "/export",
     summary:
@@ -513,6 +543,7 @@ export const ROUTES: readonly Route[] = [
   // signed by the caller, who holds the operator's key.
   route<z.infer<typeof C.ExportSubjectRequest>>({
     id: "exportSubject",
+    acts: "content",
     method: "post",
     path: "/export/subject",
     summary:
@@ -540,6 +571,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.EraseRequest>>({
     id: "erase",
+    acts: "authority",
     method: "post",
     path: "/erase",
     summary:
@@ -566,6 +598,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.AuditExportRequest>>({
     id: "auditExport",
+    acts: "content",
     method: "post",
     path: "/audit/export",
     summary:
@@ -599,6 +632,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route({
     id: "policy",
+    acts: "none",
     method: "get",
     path: "/policy",
     summary: "The policy the workspace decides with.",
@@ -611,6 +645,7 @@ export const ROUTES: readonly Route[] = [
   // and the diff compares two policy documents.
   route<z.infer<typeof C.PolicyTestRequest>>({
     id: "policyTest",
+    acts: "none",
     method: "post",
     path: "/policy/test",
     summary:
@@ -623,6 +658,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.PolicyDiffRequest>>({
     id: "policyDiff",
+    acts: "none",
     method: "post",
     path: "/policy/diff",
     summary:
@@ -635,6 +671,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.LintRequest>>({
     id: "lint",
+    acts: "content",
     method: "post",
     path: "/lint",
     summary:
@@ -652,6 +689,7 @@ export const ROUTES: readonly Route[] = [
   // the gate decides the write.
   route<z.infer<typeof C.FindingsRequest>>({
     id: "findings",
+    acts: "content",
     method: "post",
     path: "/findings",
     summary:
@@ -666,6 +704,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.ResolveFindingRequest>>({
     id: "resolveFinding",
+    acts: "authority",
     method: "post",
     path: "/findings/resolve",
     summary:
@@ -682,6 +721,7 @@ export const ROUTES: readonly Route[] = [
   // which the gate decides.
   route<z.infer<typeof C.SourcesRequest>>({
     id: "sources",
+    acts: "content",
     method: "post",
     path: "/knowledge/sources",
     summary:
@@ -695,6 +735,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.LineageRequest>>({
     id: "lineage",
+    acts: "content",
     method: "post",
     path: "/knowledge/lineage",
     summary:
@@ -707,6 +748,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.ConflictsRequest>>({
     id: "conflicts",
+    acts: "content",
     method: "post",
     path: "/knowledge/conflicts",
     summary:
@@ -721,6 +763,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.ResolveConflictRequest>>({
     id: "resolveConflict",
+    acts: "authority",
     method: "post",
     path: "/knowledge/conflicts/resolve",
     summary:
@@ -733,6 +776,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.SimulateRequest>>({
     id: "simulate",
+    acts: "none",
     method: "post",
     path: "/simulate",
     summary:
@@ -745,6 +789,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.DistillRequest>>({
     id: "distill",
+    acts: "none",
     method: "post",
     path: "/distill",
     summary:
@@ -760,6 +805,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.SupersedeRequest>>({
     id: "supersede",
+    acts: "content",
     method: "post",
     path: "/supersede",
     summary:
@@ -793,6 +839,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.BypassRequest>>({
     id: "bypass",
+    acts: "content",
     method: "post",
     path: "/bypass",
     summary:
@@ -806,6 +853,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route({
     id: "viewer",
+    acts: "none",
     method: "get",
     path: "/viewer",
     summary:
@@ -820,6 +868,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route({
     id: "health",
+    acts: "none",
     method: "get",
     path: "/health",
     summary: "The server answers.",
@@ -828,3 +877,8 @@ export const ROUTES: readonly Route[] = [
     handler: async () => ({ status: "ok", schema_version: 1 }),
   }),
 ];
+
+/** Each route's side of ADR 0060's division, by id (card TW38): the one list the MCP agent profile reads. */
+export const ROUTE_ACTS: Readonly<Record<string, ActRole>> = Object.fromEntries(
+  ROUTES.map((r) => [r.id, r.acts]),
+);

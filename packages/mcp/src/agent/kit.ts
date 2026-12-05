@@ -8,12 +8,21 @@
 // lists, so an agent always knows what to do after a refusal. An
 // irreversible act declares a `confirm` plan, and the dispatch makes it two
 // calls with a ConfirmTokens token bound to that plan (decision 9).
-import { type Actor, MODEL_LINT_IDS, NLI_LINT_IDS, type WorkloadStep } from "@engram/core";
+import {
+  type Actor,
+  type ActRole,
+  MODEL_LINT_IDS,
+  NLI_LINT_IDS,
+  type WorkloadStep,
+} from "@engram/core";
 import type { EngramClient } from "@engram/sdk";
 import type { TSchema } from "typebox";
 
-/** Who a tool acts as: the content actor (source model), the authority actor, or no actor. */
-export type ActorRole = "content" | "authority" | "none";
+/**
+ * Who a tool acts as: the content actor (source model), the authority actor,
+ * or no actor; core's ActRole, which the server's route table also names.
+ */
+export type ActorRole = ActRole;
 
 /** MCP's tool annotations, every one set on every agent-profile tool (decision 6). */
 export interface Annotations {
@@ -64,8 +73,12 @@ export interface ToolResult {
   text: string;
   structured?: Record<string, unknown>;
   isError?: boolean;
-  /** The `next:` line the dispatch appends, rendered for the session's listing. */
-  next?: { outcome: Outcome; example?: Record<string, unknown>; card?: string };
+  /**
+   * The `next:` line the dispatch appends, rendered for the session's listing;
+   * `line`, a tool's own next step, replaces the outcome's when the outcome's
+   * would not say what to do instead (card TW38's key refusal).
+   */
+  next?: { outcome: Outcome; example?: Record<string, unknown>; card?: string; line?: string };
 }
 
 /**
@@ -146,7 +159,7 @@ export function nextLine(
 export function errorResult(
   outcome: Outcome,
   what: string,
-  fill: { example?: Record<string, unknown>; card?: string } = {},
+  fill: { example?: Record<string, unknown>; card?: string; line?: string } = {},
   structured?: Record<string, unknown>,
 ): ToolResult {
   return {

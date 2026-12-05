@@ -58,3 +58,5 @@ A token confirms exactly one plan, once, in this session. Changed arguments need
 ## Secrets
 
 A tool that creates a secret (an API key, a private key) writes it to a file with owner-only permissions and returns its path and a masked id. Never copy a secret into a memory, an argument or a reply.
+
+An API key you make, where the server lists the key tool, never outranks this session: a model key (for you, or for your import actor), or a delegate key of source user for governance acts. A server records what a delegate key writes as content as model, as it records your own writes; only its governance acts are the person's, attested as delegated. An import, document or tool key is the person's to make at a terminal; the key tool refuses it, so do not ask for one, and tell the person instead.

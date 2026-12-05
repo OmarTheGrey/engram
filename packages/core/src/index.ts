@@ -1,4 +1,5 @@
 // The plane: schema, events, policy, lints, explain, distill. No store I/O, no model calls.
+export * from "./acts.ts";
 export * from "./adapter.ts";
 export * from "./audit/dsse.ts";
 export * from "./audit/report.ts";

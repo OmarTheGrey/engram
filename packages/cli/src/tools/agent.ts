@@ -100,7 +100,10 @@ export function agentToolOf(tool: CliTool, launch: McpLaunch): AgentTool {
       return errorResult(
         outcome,
         answer.text,
-        outcome === "invalid" ? { example: tool.example } : {},
+        {
+          ...(outcome === "invalid" ? { example: tool.example } : {}),
+          ...(answer.next === undefined ? {} : { line: answer.next }),
+        },
         structured,
       );
     },

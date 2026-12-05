@@ -236,6 +236,19 @@ describe("a source sent on an authenticated call is ignored (closes ADR 0040's l
       actor: { id: DANA.id, level: "person", memberships: ["person:dana"], source: "user" },
     });
   });
+
+  it("card TW38: bindActor gives a delegate key's content act source model, and keeps every other act's", () => {
+    const claimed = { ...asDana, level: "person" as const, source: "user" as const };
+    const sourceOf = (delegate: boolean, acts: "content" | "authority" | "none") => {
+      const bound = bindActor(DANA, claimed, { delegate, acts });
+      return bound.ok ? bound.actor.source : undefined;
+    };
+    expect(sourceOf(true, "content")).toBe("model");
+    expect(sourceOf(true, "authority")).toBe("user");
+    expect(sourceOf(true, "none")).toBe("user");
+    for (const acts of ["content", "authority", "none"] as const)
+      expect(sourceOf(false, acts), acts).toBe("user");
+  });
 });
 
 describe("a JWT of the configured issuer acts as its mapped subject's actor", () => {

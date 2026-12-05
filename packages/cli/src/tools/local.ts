@@ -194,13 +194,13 @@ export const KEY_CREATE: CliTool = {
   example: { source: "model" },
   command: "key create",
   description:
-    "Create an API key engram serve accepts, for this session's own principal (or its import actor) at its own level and memberships, never wider. The key goes to an owner-only file; the answer gives its path, id and masked form, never the key.",
+    "Create an API key engram serve accepts for this session's principal (or its import actor) at its level and memberships. It never outranks this session: a model key, or a user key for governance acts whose content is recorded as model. Goes to an owner-only file; answers its path, id and masked form.",
   inputSchema: schema(
     {
       source: {
         type: "string",
         description:
-          "the provenance of what the key writes: model for the agent's content, user for governance acts, import for imports",
+          "model: the agent's content (with for import, its import actor's); user: a delegate key for governance acts, whose writes of content the server records as model; import is the person's to make at a terminal, refused here",
         enum: ["model", "user", "import"],
       },
       for: {
@@ -220,11 +220,21 @@ export const KEY_CREATE: CliTool = {
   authority: true,
   async run(args, ctx) {
     authorityOf(ctx, "creating an API key");
-    // Finding E8.20-4: a user-sourced key is the delegate's, always marked so
-    // (the server attests its acts as delegated); an import actor's never is.
+    // Card TW38: a key this session makes never outranks it. An import key
+    // would record what it writes as imported, above the model content this
+    // session writes, so it is the person's to make at a terminal; a user key
+    // is always the delegate's (finding E8.20-4), whose content acts a server
+    // records as model and whose governance acts it attests as delegated.
+    if (args.source === "import")
+      throw new ToolRefusal(
+        "a key this session makes never outranks it: an import-sourced key would record what it writes as imported, above this session's own content (model); this session may make a model key, its import actor's model key (for import), or a delegate key (source user) whose content the server records as model",
+        "deny",
+        "the person makes such a key at a terminal with engram key create; tell the user so",
+      );
+    // Finding E8.20-4: an import actor's key is never user-sourced.
     if (args.source === "user" && args.for === "import")
       throw new ToolRefusal(
-        "an import actor's key is never user-sourced: give source import (or model) with for import",
+        "an import actor's key is never user-sourced: give source model with for import",
       );
     const keys = keysFile(ctx, args);
     // Confined to the secrets and key folders, never over a file (E8.20-4).
@@ -264,7 +274,7 @@ export const KEY_CREATE: CliTool = {
     const masked = maskKey(made.id, made.key.slice(-4));
     return {
       ok: true,
-      text: `${this.name}: key ${masked} for ${actor.id} (source ${args.source as string}), expires ${expires}; the key is in ${secret}, readable by its owner only; ${keys} holds its hash`,
+      text: `${this.name}: key ${masked} for ${actor.id} (source ${args.source as string}), expires ${expires}; the key is in ${secret}, readable by its owner only; ${keys} holds its hash; ${args.source === "user" ? "a delegate key: its governance acts are the person's, attested delegated, and what it writes as content is recorded as model" : "what it writes is recorded as model"}, so it never outranks this session`,
       structured: {
         id: made.id,
         key: masked,
@@ -272,6 +282,7 @@ export const KEY_CREATE: CliTool = {
         keys_file: keys,
         actor: { ...actor, source: args.source },
         delegate: args.source === "user",
+        content_recorded_as: "model",
         expires,
       },
     };
