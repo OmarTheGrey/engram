@@ -234,9 +234,9 @@ export const OptionSwitch = z.enum(["off", "on"]);
 
 // Card E2.14 of the second absorb plan: the options seven later cards build
 // on, added under ADR 0002's decision D2. Each is optional with no default,
-// and absent means today's behaviour. Nothing builds any of them yet, so the
-// loader (policy/load.ts, NOT_BUILT_YET) refuses every present value, naming
-// the card that builds it; that card lifts its own refusal.
+// and absent means today's behaviour. The loader refused every present value
+// (policy/options.ts, NOT_BUILT_YET) until the card that builds it lifted its
+// own refusal; every one of the seven is built now.
 
 /** Options of the model-based lints (ADR 0008). */
 export const ModelLintOptions = z.strictObject({
@@ -263,6 +263,17 @@ export const DriftOptions = z.strictObject({
   period: Ttl.optional(),
 });
 
+/**
+ * The person-content check of a candidate procedure (card TW42 of the Twin
+ * plan, added unbuilt by card TW39): card D3's admission refuses a candidate
+ * whose body overlaps an item of its person scope above `threshold`, a
+ * model-free overlap above 0 and at most 1 (how the overlap is measured is
+ * TW42's).
+ */
+export const PersonContentCheck = z.strictObject({
+  threshold: z.number().gt(0).lte(1),
+});
+
 /** Options of procedural memory beyond its admission rule (ADRs 0011 and 0026). */
 export const ProcedureOptions = z.strictObject({
   /**
@@ -273,6 +284,12 @@ export const ProcedureOptions = z.strictObject({
   safety_scan: SafetyScanMode.optional(),
   /** Re-validation and retirement of admitted procedures (card D4). Absent is off. */
   drift: DriftOptions.optional(),
+  /**
+   * Person content held out of distilled procedures (card TW42). Absent is
+   * card D3's admission and card D5's scan as today. Refused by the loader
+   * until card TW42 builds it (policy/options.ts).
+   */
+  person_content: PersonContentCheck.optional(),
 });
 
 /** A person scope, `person:<id>`. */
@@ -344,6 +361,79 @@ export const GrantOptions = z.strictObject({
   expiry_cap: OptionSwitch.optional(),
 });
 
+// Card TW39 of the Twin plan (ADR 0063): the options four of that plan's
+// cards read, added under ADR 0002's decision D2 on card E2.14's model. Each
+// is optional with no default, and absent means today's behaviour; nothing
+// builds any of them yet, so the loader (policy/options.ts, NOT_BUILT_YET)
+// refuses every present value, naming the card that builds it: TW8
+// (`confirmation`), TW20 (`purposes`), TW28 (`offboarding`) and TW42
+// (`procedures.person_content`, above). Each card lifts its own refusal.
+
+/**
+ * Who may confirm a guess as the person's own statement (card TW8, ADR 0063
+ * decision 5). Refused by the loader as a whole block until card TW8 builds it.
+ */
+export const ConfirmationOptions = z.strictObject({
+  /**
+   * `on` lets an actor holding the person's delegated authority confirm; its
+   * acts are attested as delegated and counted apart. Absent is off: only the
+   * person, at a user-sourced surface, confirms.
+   */
+  delegated: OptionSwitch.optional(),
+});
+
+/**
+ * A purpose a read may declare (card TW20): a lowercase word, its parts
+ * joined by hyphens (`evaluation`, `customer-support`), so a read event's
+ * reason carries it as one token.
+ */
+export const Purpose = z.string().regex(/^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/);
+
+/** One purpose a policy forbids on scope levels, even through a grant (card TW20). */
+export const PurposeForbid = z.strictObject({
+  purpose: Purpose,
+  levels: z.array(ScopeLevel).min(1),
+});
+
+/**
+ * Purpose binding (card TW20, ADR 0063 decision 13): the closed list of
+ * purposes a read may declare, and the levels each forbidden purpose may not
+ * read. The loader also refuses a purpose listed twice, a second forbid
+ * entry for one purpose, and a forbidden purpose outside `list`, which no
+ * read could declare. Absent: no read declares a purpose, and every read
+ * decides as today. Refused by the loader as a whole block until card TW20
+ * builds it.
+ */
+export const Purposes = z.strictObject({
+  list: z.array(Purpose).min(1),
+  forbid: z.array(PurposeForbid).optional(),
+});
+
+/** A person principal, `person:<id>`: an actor who is a person, never an agent or a role. */
+export const PersonPrincipal = z.string().regex(/^person:[A-Za-z0-9._\-/]+$/);
+
+/**
+ * The leaver's lifecycle (card TW28, ADR 0063 decision 13). Absent: only the
+ * leaver offboards, with no notice and no redirect. Refused by the loader as a
+ * whole block until card TW28 builds it, an empty block too, since a present
+ * block already means a redirect window.
+ */
+export const OffboardingOptions = z.strictObject({
+  /**
+   * Days after the last day for which an asker is told the leaver's
+   * successors and nothing else, 1 to 90. Absent within a present block is
+   * 30, applied by card TW28's evaluator and never as a schema default, so
+   * parsing writes nothing.
+   */
+  redirect_days: z.int().min(1).max(90).optional(),
+  /**
+   * The persons who may complete an offboarding the leaver cannot, with a
+   * reason; named by principal id, never derived from a claim (ADR 0042,
+   * decision 3). Absent: only the leaver offboards.
+   */
+  completers: z.array(PersonPrincipal).min(1).optional(),
+});
+
 /** Typed policy objects evaluated by one pure function (ADR 0006). */
 export const Policy = z.strictObject({
   id: z.string().min(1),
@@ -373,6 +463,9 @@ export const Policy = z.strictObject({
   erasure: ErasureOptions.optional(),
   approval: Approval.optional(),
   grants: GrantOptions.optional(),
+  confirmation: ConfirmationOptions.optional(),
+  purposes: Purposes.optional(),
+  offboarding: OffboardingOptions.optional(),
   schema_version: schemaVersion,
 });
 
@@ -425,6 +518,9 @@ export type Trust = z.infer<typeof Trust>;
 export type ProcedureOptions = z.infer<typeof ProcedureOptions>;
 export type Consent = z.infer<typeof Consent>;
 export type Approval = z.infer<typeof Approval>;
+export type ConfirmationOptions = z.infer<typeof ConfirmationOptions>;
+export type Purposes = z.infer<typeof Purposes>;
+export type OffboardingOptions = z.infer<typeof OffboardingOptions>;
 export type Grant = z.infer<typeof Grant>;
 export type Explanation = z.infer<typeof Explanation>;
 export type LintFinding = z.infer<typeof LintFinding>;

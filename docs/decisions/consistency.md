@@ -173,6 +173,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | O4 | 0034, 0040 | new options off in every registered preset | agree | 0034 amendment of card E2.21; 0040 decision 5 |
 | O5 | 0008, 0018 | `near-duplicate-tier` is its own lint id, off in every preset | refine, plain | 0008 D2; 0018 card L5 note |
 | O6 | 0050, 0053 | `procedures.drift` and the approval block off unless set | agree | 0050 decision 5; 0053 decision 9 |
+| O7 | 0002, 0063 | the Twin plan's options (`confirmation`, `purposes`, `offboarding`, `procedures.person_content`) additive, optional, absent from every preset and profile, refused until built | agree | 0002 card TW39 amendment; 0063 decisions 5, 12 and 13; cards TW8, TW20, TW28 and TW42 build them |
 
 ### C. The Cedar export
 
@@ -322,7 +323,7 @@ The decisive line of each ADR, read on main after #202. "holds" means the code d
 | ADR | decisive code | |
 |---|---|---|
 | 0001 | four tools, the gate in `tool_call` (`packages/pi-extension/src/extension.ts`); core imports no pi package | holds; Pi Durable is built for GateMem session runs by card RN2 (ADR 0056); the RPC live view is not built (F14) |
-| 0002 | `SCHEMA_VERSION = 1` (`packages/core/src/schema.ts`); `NOT_BUILT_YET` is empty since card E9.13 (`packages/core/src/policy/options.ts`) | holds |
+| 0002 | `SCHEMA_VERSION = 1` (`packages/core/src/schema.ts`); `NOT_BUILT_YET` was emptied by card E9.13 and holds card TW39's four rows since 2026-12-05, naming TW8, TW20, TW28 and TW42 (`packages/core/src/policy/options.ts`) | holds |
 | 0003 | append-only `events`, `BEGIN IMMEDIATE` (`packages/core/src/db/sqlite.ts`); per-user default log (`packages/server/src/workspace.ts`) | holds |
 | 0004 | the source overwrites the kind (`packages/core/src/plane/write.ts`) | holds, with behaviour no ADR records (F10) |
 | 0005 | `compareTimestamps` (`packages/core/src/time.ts`); the access clock (`packages/core/src/plane/read.ts`) | holds, except "latest valid version" (F3) |

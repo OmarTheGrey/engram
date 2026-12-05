@@ -2,10 +2,11 @@
 //
 // structuralChanges reads each policy as a keyed tree: write rules by scope
 // level, read matrix rows by reader, retention rules by level and class,
-// approval routes by scope, and every list of words (sources, classes,
-// levels, lints, approvers, opt-outs) as a set. A change is one path of that
-// tree whose value differs, so a reordered list is no change and a moved rule
-// is a change of its fields, not a removal and an addition.
+// approval routes by scope, purpose forbid entries by purpose, and every
+// list of words (sources, classes, levels, lints, approvers, opt-outs,
+// purposes, completers) as a set. A change is one path of that tree whose
+// value differs, so a reordered list is no change and a moved rule is a
+// change of its fields, not a removal and an addition.
 //
 // ceilingWidenings says where a candidate allows more than a ceiling: where
 // the plane could decide some request more openly under the candidate (the
@@ -49,6 +50,12 @@
 // widening: they report and gate nothing at the write gate, the read filter,
 // a sweep or a promotion, and erasure decides how, not whether, a scope is
 // erased.
+//
+// Card TW39's blocks (confirmation, purposes with its forbid entries keyed by
+// purpose, offboarding, and procedures.person_content inside procedures) are
+// in the keyed tree, so structuralChanges lists them. Nothing builds them
+// yet, so policyDiff refuses a policy that sets one (refuseUnloadable), and
+// what widens under each is its card's to add here: TW8, TW20, TW28, TW42.
 //
 // "More open" has two readings (verification N3). A sweep is compared item
 // by item: one that keeps an item the ceiling's sweep retires is more open,
@@ -164,6 +171,30 @@ export function keyedPolicy(p: Policy): Record<string, Json> {
           { ...r, approvers: sortedSet(r.approvers) },
         ]),
       ),
+    };
+  // Card TW39's blocks (procedures.person_content rides in `procedures`,
+  // copied whole above): lists as sets, forbid entries keyed by purpose.
+  if (p.confirmation !== undefined) tree.confirmation = p.confirmation;
+  if (p.purposes !== undefined)
+    tree.purposes = {
+      list: sortedSet(p.purposes.list),
+      ...(p.purposes.forbid === undefined
+        ? {}
+        : {
+            forbid: Object.fromEntries(
+              p.purposes.forbid.map(({ purpose, levels }) => [
+                purpose,
+                { levels: sortedSet(levels) },
+              ]),
+            ),
+          }),
+    };
+  if (p.offboarding !== undefined)
+    tree.offboarding = {
+      ...p.offboarding,
+      ...(p.offboarding.completers === undefined
+        ? {}
+        : { completers: sortedSet(p.offboarding.completers) }),
     };
   return JSON.parse(JSON.stringify(tree)) as Record<string, Json>;
 }

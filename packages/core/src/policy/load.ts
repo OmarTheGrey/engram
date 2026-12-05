@@ -185,6 +185,9 @@ const OPTION_BLOCKS: readonly (readonly string[])[] = [
   ["erasure"],
   ["approval"],
   ["grants"],
+  // Card TW39: confirmation.delegated is a switch, and a purpose is a word.
+  ["confirmation"],
+  ["purposes"],
 ];
 const inOptionBlock = (path: PolicyPath) =>
   OPTION_BLOCKS.some((block) => block.every((seg, i) => path[i] === seg));
@@ -328,6 +331,31 @@ function semanticProblems(policy: Policy): Located[] {
     }
   }
   for (const { path, message } of notBuiltOptions(policy)) out.push({ path, atKey: true, message });
+  // Card TW39: the purposes block's own checks, which the schema cannot
+  // state. A read declares only a listed purpose (card TW20), so a purpose
+  // listed twice is a mistake, a forbidden purpose outside the list is a rule
+  // that never applies, and two forbid entries for one purpose would split
+  // one rule in two.
+  if (policy.purposes !== undefined) {
+    const { list, forbid = [] } = policy.purposes;
+    list.forEach((purpose, i) => {
+      if (list.indexOf(purpose) < i)
+        out.push({
+          path: ["purposes", "list", i],
+          message: `a second entry for purpose ${purpose}`,
+        });
+    });
+    forbid.forEach(({ purpose }, i) => {
+      const path = ["purposes", "forbid", i, "purpose"];
+      if (forbid.findIndex((r) => r.purpose === purpose) < i)
+        out.push({ path, message: `a second forbid entry for purpose ${purpose}` });
+      if (!list.includes(purpose))
+        out.push({
+          path,
+          message: `purpose "${purpose}" is forbidden but not in purposes.list; a read can declare only a listed purpose, so this rule would never apply`,
+        });
+    });
+  }
   // Card E9.12: an opt-out that could never cover a write.
   for (const problem of consentProblems(policy)) out.push(problem);
   // Card D4: drift retires on ADR 0011's two thresholds, so a policy that
