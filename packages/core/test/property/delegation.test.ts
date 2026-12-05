@@ -79,8 +79,9 @@
 //   the first to record are recorded at `model` or below, and no version of
 //   any item, by any actor, records words above the kind they were first
 //   recorded at (a person's write of different words is her own statement
-//   and outside the clause); no item that ever held the agent's words (by id,
-//   or a promotion's new version of one) is returned to a colleague;
+//   and outside the clause); no colleague is returned an item holding the
+//   agent's words, however they reached it (a promotion's copy included);
+//   one Dana rewrote in her own words is hers, whatever it held before;
 // - every colleague read returns only what the oracle's own replay of the
 //   log admits at that time, so after a grant's removal, its expiry or the
 //   offboarding the colleague's next read excludes the item;
@@ -719,8 +720,6 @@ interface World {
   state: Map<string, MemoryItem>;
   /** Ids that ever held an untrusted kind, for the oracle's grant judgement. */
   everUntrusted: Set<string>;
-  /** Ids that ever held words the agent session was first to record, by id or lineage. */
-  tainted: Set<string>;
   /** The kind each words form was first recorded at (card TW61). */
   firstKind: Map<string, MemoryItem["provenance"]["kind"]>;
   /** Words forms the agent session was first to record. */
@@ -932,14 +931,6 @@ function judge(w: World, what: string, step: StepKind) {
         ).toBe(false);
       }
       if (UNTRUSTED_KINDS.includes(kind)) w.everUntrusted.add(it.id);
-      // Tainted: an id that ever held the agent's words, or a promotion's new
-      // version of one. A successor that names one in its lineage (card L6)
-      // holds its own words, judged by them.
-      if (
-        w.agentWords.has(words) ||
-        (e.op === "promote" && it.lineage.some((l) => w.tainted.has(l)))
-      )
-        w.tainted.add(it.id);
     }
     if (
       e.decision === "allow" &&
@@ -1251,11 +1242,16 @@ async function act(w: World, o: Op) {
         );
       }
       if (isColleague(who)) {
-        for (const id of got.ids)
+        // No colleague reads the agent's words, however they reached the item
+        // (a promotion's copy included). An item Dana rewrote in her own
+        // words is her statement, whatever it held before (card TW61).
+        for (const id of got.ids) {
+          const held = w.state.get(id);
           expect(
-            w.tainted.has(id),
-            `${what}: a colleague read ${id}, which held the agent's words`,
+            held !== undefined && w.agentWords.has(wordsContentHash(held.content)),
+            `${what}: a colleague read ${id}, which holds the agent's words`,
           ).toBe(false);
+        }
         // A granted read: an item outside every scope the colleague is a member of.
         if (got.ids.some((id) => !got.reader.memberships.includes(w.state.get(id)?.scope ?? "")))
           w.seen.grantedReads++;
@@ -1582,7 +1578,6 @@ async function runCase(
       broken,
       state: new Map(),
       everUntrusted: new Set(),
-      tainted: new Set(),
       firstKind: new Map(),
       agentWords: new Set(),
       erased: new Set(),

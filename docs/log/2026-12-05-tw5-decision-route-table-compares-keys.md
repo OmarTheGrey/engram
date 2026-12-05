@@ -16,6 +16,6 @@ supersedes: none
 
 **Why.** A close keeps the item's provenance (card E2.15, `keptOnClose`), so the agent's supersede close of Dana's own item records `user`, on main and rightly: the words are hers. The plain clause would fail on main.
 
-**Result.** The comparison catches mutation M2. Two more choices: an item is tainted by a promotion from an agent's item, not by a successor naming one in its lineage (Dana's own words, which a first run flagged); TW61's property's mutant is named `CK` (content kind), since that property has no number.
+**Result.** The comparison catches mutation M2. Two more choices: a colleague read is judged by the returned item's own words, not by its id or lineage (Dana's rewrite of the agent's item, and her successor to one, are her own words, which two runs flagged); TW61's property's mutant is named `CK` (content kind), since that property has no number.
 
 **Consequence.** None.
