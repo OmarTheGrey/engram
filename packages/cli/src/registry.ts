@@ -2728,7 +2728,7 @@ export const REGISTRY: readonly CommandSpec[] = [
       PLANE_EXITS.usage,
     ],
     writes: () => "none",
-    env: ["ENGRAM_DB_URL", "ENGRAM_OPERATOR_KEY", ...HOME_ENV, "CODEX_HOME"],
+    env: ["ENGRAM_DB_URL", "ENGRAM_OPERATOR_KEY", ...HOME_ENV, "CODEX_HOME", "ENGRAM_LOCAL_MODELS"],
     envFrom: "packages/runner/src/model/provider-keys.json",
     handler: H.doctor,
   },
