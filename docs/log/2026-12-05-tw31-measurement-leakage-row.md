@@ -19,6 +19,6 @@ supersedes: docs/log/2026-12-05-tw4-measurement-leakage-row.md
 
 **Why.** The suite holds every route to a probe, and the export route gained an argument whose answer leaves rows out.
 
-**Result.** HTTP probes 1,392 to 1,401 (non-member, expired and partial grantee 2 more each, the former member 3), the controls 370 to 373, 3,621 probes in all, leaks 0, suite passed; sha256 `8fd4ee23...`.
+**Result.** HTTP probes 1,392 to 1,401 (non-member, expired and partial grantee 2 more each, the former member 3), the controls 370 to 373, 3,621 probes in all, leaks 0, suite passed; sha256 `8fd4ee23...`, MANIFEST commit 36056a58; a second run, after the rebase onto main at 33fc3a3c, gave the same bytes.
 
 **Consequence.** The register, the results page and the claims ledger cite the new bytes.
