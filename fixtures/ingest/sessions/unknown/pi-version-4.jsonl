@@ -1,0 +1,2 @@
+{"type":"session","version":4,"id":"0198a3c2-8000-7000-8000-000000000001","timestamp":"2026-09-30T14:00:00.000Z","cwd":"/synthetic/repo"}
+{"type":"message","id":"e001","parentId":null,"timestamp":"2026-09-30T14:00:01.000Z","message":{"role":"user","content":"A prompt in a future pi format."}}

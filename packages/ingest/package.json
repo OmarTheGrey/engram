@@ -1,0 +1,16 @@
+{
+  "name": "@engram/ingest",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Readers of a person's own agent sessions and chat exports, the source cache and the staging plan; no policy, no model, no pi.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "test": "vitest run --passWithNoTests"
+  },
+  "dependencies": {
+    "@engram/core": "workspace:*"
+  }
+}

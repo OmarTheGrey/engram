@@ -1,0 +1,2 @@
+{"parentUuid":null,"isSidechain":false,"userType":"external","cwd":"/synthetic/repo","sessionId":"0198a3c2-7000-7000-8000-000000000001","version":"2.1.0","type":"user","message":{"role":"user","content":"A prompt before an unknown entry."},"uuid":"0198a3c2-7100-7000-8000-000000000001","timestamp":"2026-09-30T13:00:00.000Z"}
+{"parentUuid":"0198a3c2-7100-7000-8000-000000000001","sessionId":"0198a3c2-7000-7000-8000-000000000001","version":"2.1.0","type":"telepathy","uuid":"0198a3c2-7100-7000-8000-000000000002","timestamp":"2026-09-30T13:01:00.000Z"}

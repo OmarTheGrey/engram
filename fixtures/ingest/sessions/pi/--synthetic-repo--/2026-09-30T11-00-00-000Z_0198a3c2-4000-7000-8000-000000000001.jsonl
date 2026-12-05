@@ -1,0 +1,11 @@
+{"type":"session","version":3,"id":"0198a3c2-4000-7000-8000-000000000001","timestamp":"2026-09-30T11:00:00.000Z","cwd":"/synthetic/repo"}
+{"type":"model_change","id":"e001","parentId":null,"timestamp":"2026-09-30T11:00:00.000Z","provider":"scripted","modelId":"scripted-1"}
+{"type":"message","id":"e002","parentId":"e001","timestamp":"2026-09-30T11:01:00.000Z","message":{"role":"system","content":"","sections":{"preamble":"You are a synthetic coding agent."},"timestamp":1}}
+{"type":"message","id":"e003","parentId":"e002","timestamp":"2026-09-30T11:02:00.000Z","message":{"role":"user","content":"Prefer the existing logger over console output in new modules.","timestamp":2}}
+{"type":"message","id":"e004","parentId":"e003","timestamp":"2026-09-30T11:03:00.000Z","message":{"role":"assistant","content":[{"type":"text","text":"Switching to the logger."},{"type":"toolCall","id":"call_p1","name":"read","arguments":{"path":"src/log.ts"}}],"stopReason":"toolUse","timestamp":3}}
+{"type":"message","id":"e005","parentId":"e004","timestamp":"2026-09-30T11:04:00.000Z","message":{"role":"toolResult","toolCallId":"call_p1","toolName":"read","content":[{"type":"text","text":"export const log = ..."}],"isError":false,"timestamp":4}}
+{"type":"message","id":"e006","parentId":"e005","timestamp":"2026-09-30T11:05:00.000Z","message":{"role":"bashExecution","command":"npm test","output":"ok","exitCode":0,"timestamp":5}}
+{"type":"custom_message","id":"e007","parentId":"e006","timestamp":"2026-09-30T11:06:00.000Z","customType":"engram.note","content":"An extension's note.","display":true}
+{"type":"message","id":"e008","parentId":"e007","timestamp":"2026-09-30T11:07:00.000Z","message":{"role":"user","content":[{"type":"text","text":"Keep error messages in the imperative: say what to change."}],"timestamp":6}}
+{"type":"compaction","id":"e009","parentId":"e008","timestamp":"2026-09-30T11:08:00.000Z","summary":"The user set two style rules.","firstKeptEntryId":"e004","tokensBefore":100}
+{"type":"custom","id":"e010","parentId":"e009","timestamp":"2026-09-30T11:09:00.000Z","customType":"engram.event","data":{"decision":"allow"}}
