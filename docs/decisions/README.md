@@ -57,7 +57,7 @@ Every ADR, 0001 to 0033, is accepted by the lead, and the lead is its decider. A
 | 0049 | In a person scope only, its owner, acting as user, accepts a candidate of that scope; acceptance never raises trust | accepted, 2026-11-25, under the lead's instruction (card E9.9) |
 | 0050 | A changed environment hash re-validates an admitted procedure; drift retires on the success floor after min-trials (partly supersedes 0011) | accepted under the lead's delegation, 2026-11-28 (card D4) |
 | 0051 | Crypto-shredded erasure: a data key per person scope, wrapped under an operator key behind an injected provider; shredding adds to redaction and replaces nothing | accepted under the lead's delegation, 2026-11-29 (card E9.11) |
-| 0052 | Consent opt-outs are declared in the policy document and match whole words of the content | accepted under the lead's delegation, 2026-11-29 (card E9.12) |
+| 0052 | Consent opt-outs are declared in the policy document and match whole words of the content; a person also declares their own on a surface (amendment of card TW40) | accepted under the lead's delegation, 2026-11-29 (card E9.12); amended 2026-12-05 (card TW40) |
 | 0053 | The approval queue is a projection over the log; a decided or expired request closes its item's version | accepted under the lead's delegation, 2026-11-29 (card E2.19) |
 | 0054 | A systems thesis with pilot-size proofs of concept; the full benchmark programme is not run | accepted, 2026-11-29: the lead's five answers, carried out under the delegation (`docs/tasks/poc-plan.md`) |
 | 0055 | Open lint findings are a projection over the log; each resolve is a governed write that never raises provenance | accepted under the lead's instruction of 2026-12-03 (card E8.7) |

@@ -277,6 +277,13 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/bypass/foreign-result",
   "engram/bypass/store-command",
   "engram/bypass/store-path",
+  // Card TW40: a person's declaration or withdrawal of a consent opt-out.
+  "engram/consent/declare",
+  "engram/consent/duplicate",
+  "engram/consent/limit",
+  "engram/consent/owner",
+  "engram/consent/unknown",
+  "engram/consent/withdraw",
   "engram/drift/membership",
   "engram/drift/not-due",
   "engram/drift/off",

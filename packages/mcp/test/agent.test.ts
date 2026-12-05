@@ -63,6 +63,10 @@ const AGENT = [
   "twin_interview",
   "twin_interview_answer",
   "twin_fact",
+  // Card TW40, in the twin toolset.
+  "memory_consent",
+  "memory_consent_declare",
+  "memory_consent_withdraw",
 ];
 
 /** The next: line of `outcome` for a session listing every tool, under delegation. */

@@ -4,6 +4,7 @@
 // `run`; only the layout and the result's drawing are the screen's own.
 import type { CommandSpec, Values } from "../../registry.ts";
 import type { Ctx, Screen } from "../screen.ts";
+import { ConsentScreen } from "./consent.ts";
 import { EventsScreen, PolicyScreen } from "./events.ts";
 import { GrantsScreen } from "./grants.ts";
 import { InterviewScreen } from "./interview.ts";
@@ -35,6 +36,8 @@ const SCREENS: Readonly<Record<string, Make>> = {
   "twin profile": (s, c, v, p) => new ProfileScreen(s, c, v, p),
   // Card TW9: the twin interview, one question at a time.
   "twin interview": (s, c, v, p) => new InterviewScreen(s, c, v, p),
+  // Card TW40: what is not recorded; declare and withdraw also have their generated forms.
+  "consent list": (s, c, v, p) => new ConsentScreen(s, c, v, p),
 };
 
 /** The commands with a screen of their own here. */

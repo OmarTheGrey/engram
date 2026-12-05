@@ -328,6 +328,55 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
     },
   },
+  {
+    // Card TW40, ADR 0052's amendment of 2026-12-05 (plane/consent.ts). One
+    // row per consent opt-out a person declared for their own person scope
+    // with `engram consent declare` (or its route and tool): its id, the
+    // scope, the opt-out's fields as ADR 0052 shapes them (a topic, a
+    // provenance source, a window, carve-outs as a JSON array), who declared
+    // it and when, and the seq of the event that records the declaration.
+    // A withdrawal deletes the row; an offboarding of the person deletes
+    // every row naming them (side-tables.ts). The write gate reads the rows
+    // of a scope only after that scope's marks show a declaration
+    // (plane/consent.ts declaredLookup). A side table, as migrations 6 to 8
+    // are: no event body, item or explanation changes and schema_version
+    // stays (AGENTS.md rule 5). Not a projection: rebuild() leaves it alone.
+    // Card TW40 merged before cards TW8 and TW11, so it holds id 9.
+    id: 9,
+    name: "consent opt-outs a person declared (card TW40)",
+    up: {
+      sqlite: `
+      CREATE TABLE consent_opt_outs (
+        id TEXT PRIMARY KEY,
+        scope TEXT NOT NULL,
+        topic TEXT,
+        source TEXT,
+        window_since TEXT,
+        window_until TEXT,
+        except_topics TEXT,
+        declared_by TEXT NOT NULL,
+        declared_at TEXT NOT NULL,
+        declared_seq INTEGER NOT NULL
+      );
+      CREATE INDEX consent_opt_outs_scope ON consent_opt_outs (scope, declared_seq);
+    `,
+      postgres: `
+      CREATE TABLE consent_opt_outs (
+        id TEXT COLLATE "C" PRIMARY KEY,
+        scope TEXT COLLATE "C" NOT NULL,
+        topic TEXT,
+        source TEXT,
+        window_since TEXT,
+        window_until TEXT,
+        except_topics TEXT,
+        declared_by TEXT COLLATE "C" NOT NULL,
+        declared_at TEXT NOT NULL,
+        declared_seq BIGINT NOT NULL
+      );
+      CREATE INDEX consent_opt_outs_scope ON consent_opt_outs (scope, declared_seq);
+    `,
+    },
+  },
 ];
 
 /**

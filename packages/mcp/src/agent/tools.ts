@@ -16,6 +16,7 @@
 import { createHash } from "node:crypto";
 import {
   APPROVAL_REFUSED_ID,
+  CONSENT_OWNER_ID,
   checkProfileFact,
   type Explanation,
   FACETS,
@@ -1742,6 +1743,103 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       return "outcome" in w ? factResult(w) : w;
     },
   }),
+  // Card TW40 (ADR 0052's amendment of 2026-12-05): what is not recorded in
+  // the person's scope. Declaring narrows it, a governance act the agent may
+  // make for its person; only the person widens it again, so a withdrawal
+  // is made as the content actor, which the plane refuses.
+  tool({
+    name: "memory_consent",
+    title: "Memory consent",
+    description:
+      "What is not recorded in your person scope: the opt-outs your person declared and the policy's, each with its id, topic, source, window and whether it holds now. Do not write what one covers.",
+    parameters: Type.Object({ scope: Type.Optional(Type.String()) }),
+    annotations: RO,
+    toolset: "twin",
+    acts: actsOf("consent"),
+    example: {},
+    async run(args, ctx) {
+      const answer = await post(ctx.client)("/api/v1/consent", {
+        body: { actor: ctx.content, ...(args.scope === undefined ? {} : { scope: args.scope }) },
+      });
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      const a = answer.data as { answered: boolean; reason: string } & Record<string, unknown>;
+      if (!a.answered) return errorResult("unknown", `memory_consent: ${a.reason}`, {}, a);
+      return answered(a);
+    },
+  }),
+  tool({
+    name: "memory_consent_declare",
+    title: "Memory consent declare",
+    description:
+      "Declare an opt-out for your person when they ask not to be recorded: a topic, a source (from), a window (until alone: Incognito) or none (everything). Covered writes are then refused. Only your person can withdraw it.",
+    parameters: Type.Object({
+      topic: Type.Optional(Type.String({ description: "whole words of the content" })),
+      from: Type.Optional(
+        Type.Union(
+          ["user", "document", "tool", "model", "import", "compaction", "external"].map((k) =>
+            Type.Literal(k),
+          ),
+          { description: "only writes recorded from this source" },
+        ),
+      ),
+      since: Type.Optional(Time()),
+      until: Type.Optional(Time()),
+      except_topics: Type.Optional(Type.Array(Type.String())),
+    }),
+    annotations: WRITES,
+    toolset: "twin",
+    acts: actsOf("declareConsent"),
+    example: { topic: "salary" },
+    async run(args, ctx) {
+      const optOut = {
+        scope: ctx.authority.id,
+        ...(args.from === undefined ? {} : { source: args.from }),
+        ...Object.fromEntries(
+          ["topic", "since", "until", "except_topics"]
+            .filter((k) => args[k] !== undefined)
+            .map((k) => [k, args[k]]),
+        ),
+      };
+      const answer = await ctx.asAuthority(() =>
+        post(ctx.authorityClient)("/api/v1/consent/declare", {
+          body: { actor: ctx.authority, opt_out: optOut },
+        }),
+      );
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      return gateResult(answer.data as { event: MemoryEvent } & Record<string, unknown>);
+    },
+  }),
+  tool({
+    name: "memory_consent_withdraw",
+    title: "Memory consent withdraw",
+    description:
+      "Withdraw an opt-out by id. Only the person, acting as user, lifts one: an agent's call is refused, so tell your person the command the refusal names.",
+    parameters: Type.Object({ id: Type.String() }),
+    annotations: WRITES,
+    toolset: "twin",
+    acts: actsOf("withdrawConsent"),
+    example: { id: "<an opt-out id from memory_consent>" },
+    async run(args, ctx) {
+      const id = String(args.id);
+      const answer = await post(ctx.client)("/api/v1/consent/withdraw", {
+        body: { actor: ctx.content, id },
+      });
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      const data = answer.data as { event: MemoryEvent } & Record<string, unknown>;
+      // The restraint an opt-out puts on the agent is not the agent's to
+      // lift: the person runs the command, which the next line names.
+      if (data.event.decision === "deny" && data.event.policy_id === CONSENT_OWNER_ID)
+        return errorResult(
+          "deny",
+          refusal(data.event),
+          {
+            line: `only your person lifts an opt-out; tell them to run engram consent withdraw ${id} if they want it recorded again, and do not write what it covers meanwhile.`,
+          },
+          data,
+        );
+      return gateResult(data);
+    },
+  }),
 ];
 
 /**
@@ -1916,6 +2014,9 @@ export const ROUTE_TOOLS: Readonly<Record<string, string>> = {
   checkProcedure: "memory_procedure_check",
   admitProcedure: "memory_procedure_admit",
   changeGrants: "memory_grants",
+  consent: "memory_consent",
+  declareConsent: "memory_consent_declare",
+  withdrawConsent: "memory_consent_withdraw",
   whoCanReadItem: "memory_who_can_read",
   whoCanRead: "memory_who_can_read",
   retain: "memory_retain",

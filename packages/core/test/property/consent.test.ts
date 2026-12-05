@@ -31,10 +31,10 @@ import { migrate } from "../../src/db/migrate.ts";
 import { openSqlite } from "../../src/db/sqlite.ts";
 import { itemById } from "../../src/items.ts";
 import { type Actor, createPlane } from "../../src/plane.ts";
-import { CONSENT_ID } from "../../src/policy/consent.ts";
+import { CONSENT_DECLARE_ID, CONSENT_ID, CONSENT_WITHDRAW_ID } from "../../src/policy/consent.ts";
 import type { MemoryEvent, MemoryItem, Policy } from "../../src/schema.ts";
 import { seedFor } from "../generators.ts";
-import { consentForbids } from "./oracle.ts";
+import { consentForbids, declaredConsentForbids } from "./oracle.ts";
 
 const RUNS = 200;
 
@@ -437,4 +437,189 @@ describe("consent at the write gate (card E9.12)", () => {
       { numRuns: 60, seed: seedFor("consent-off") },
     );
   }, 120_000);
+});
+
+// Card TW40 (ADR 0052's amendment of 2026-12-05): opt-outs a person declares
+// through the plane, judged by the oracle's own reading
+// (`declaredConsentForbids`) beside the policy's. Its own seed and its own
+// draws; the two properties above draw exactly as before. The oracle's
+// declared opt-outs are the ones this run saw declared and not withdrawn,
+// never the plane's table.
+
+type DeclaredShape = OptOut & { id: string };
+
+type DStep =
+  | Step
+  | { op: "declare"; optOut: OptOut; source: Kind; at: string }
+  | { op: "withdraw"; pick: number; source: Kind; at: string };
+
+const arbDStep: fc.Arbitrary<DStep> = fc.oneof(
+  { weight: 6, arbitrary: arbStep },
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      op: fc.constant("declare" as const),
+      optOut: arbOptOut,
+      source: fc.constantFrom<Kind>("user", "user", "model", "import"),
+      at: fc.constantFrom(...INSTANTS),
+    }),
+  },
+  {
+    weight: 1,
+    arbitrary: fc.record({
+      op: fc.constant("withdraw" as const),
+      pick: fc.integer({ min: 0, max: 3 }),
+      source: fc.constantFrom<Kind>("user", "user", "model"),
+      at: fc.constantFrom(...INSTANTS),
+    }),
+  },
+);
+
+interface DeclaredSeen {
+  declared: number;
+  declareRefused: number;
+  withdrawn: number;
+  withdrawRefused: number;
+  deniedByDeclared: number;
+  deniedByPolicyFirst: number;
+  allowedAfterWithdrawal: number;
+}
+
+const UNKNOWN_OPT_OUT = "01920000-0000-7000-8000-000000999999";
+
+/** Runs `steps` under `policy`, declaring and withdrawing through the plane, each write judged against both readings. */
+async function runDeclared(policy: Policy, steps: DStep[], seen: DeclaredSeen): Promise<void> {
+  const { db, plane } = open(policy);
+  const declared: DeclaredShape[] = [];
+  const withdrawnOnce: DeclaredShape[] = [];
+  let k = 0;
+  for (const step of steps) {
+    const actor = actorFor(step.source);
+    if (step.op === "declare") {
+      const before = plane.events().length;
+      const r = await plane.declareConsent(actor, step.optOut, step.at);
+      expect(plane.events()).toHaveLength(before + 1);
+      const duplicate = declared.some(
+        (o) => JSON.stringify(sortKeys(o, true)) === JSON.stringify(sortKeys(step.optOut, false)),
+      );
+      const mayDeclare = step.source === "user" && step.optOut.scope === actor.id && !duplicate;
+      expect(r.decision, r.event.reason).toBe(mayDeclare ? "allow" : "deny");
+      if (r.decision === "allow") {
+        expect(r.event.policy_id).toBe(CONSENT_DECLARE_ID);
+        declared.push({ ...step.optOut, id: r.opt_out?.id as string });
+        seen.declared++;
+      } else seen.declareRefused++;
+      continue;
+    }
+    if (step.op === "withdraw") {
+      const target = declared[step.pick % Math.max(1, declared.length)];
+      const before = plane.events().length;
+      const r = await plane.withdrawConsent(actor, target?.id ?? UNKNOWN_OPT_OUT, step.at);
+      expect(plane.events()).toHaveLength(before + 1);
+      const mayWithdraw = target !== undefined && step.source === "user";
+      expect(r.decision, r.event.reason).toBe(mayWithdraw ? "allow" : "deny");
+      if (r.decision === "allow" && target) {
+        expect(r.event.policy_id).toBe(CONSENT_WITHDRAW_ID);
+        declared.splice(declared.indexOf(target), 1);
+        withdrawnOnce.push(target);
+        seen.withdrawn++;
+      } else seen.withdrawRefused++;
+      continue;
+    }
+    const before = itemById(db, idOf(step.slot));
+    const nonce = `nonce${++k}q`;
+    let item: MemoryItem;
+    if (step.op === "write")
+      item = before
+        ? ({
+            ...before,
+            scope: step.scope,
+            content: withNonce(step.content, nonce),
+            status: step.status,
+            version: before.version + 1,
+            store_ref: null,
+          } as MemoryItem)
+        : newItem(step.slot, step.scope, withNonce(step.content, nonce), step.source, step.status);
+    else if (!before) continue;
+    else
+      item = {
+        ...before,
+        status: step.op === "retire" ? "retired" : step.status,
+        version: before.version + 1,
+        store_ref: null,
+      } as MemoryItem;
+    const judged = { ...item, provenance: { ...item.provenance, kind: step.source } } as MemoryItem;
+    const byPolicy = consentForbids(policy, judged, before, step.at);
+    const byDeclared = declaredConsentForbids(declared, judged, before, step.at);
+    const checked = await plane.checkWrite(actor, item, step.at);
+    const { event } = await plane.write(actor, item, step.at);
+    expect(checked.decision, event.reason).toBe(event.decision);
+    expect(checked.policy_id).toBe(event.policy_id);
+
+    if (event.decision === "allow") {
+      expect(byPolicy, event.reason).toBeUndefined();
+      expect(byDeclared, event.reason).toBeUndefined();
+      if (declaredConsentForbids(withdrawnOnce, judged, before, step.at) !== undefined)
+        seen.allowedAfterWithdrawal++;
+    }
+    if (byPolicy !== undefined || byDeclared !== undefined) {
+      expect(event.decision).toBe("deny");
+      expect(event.policy_id === CONSENT_ID || EARLIER.has(event.policy_id), event.policy_id).toBe(
+        true,
+      );
+    }
+    if (event.policy_id !== CONSENT_ID) continue;
+    expect(event.reason).not.toContain(nonce);
+    expect(event.item ?? null).toBeNull();
+    expect(itemById(db, item.id)).toEqual(before);
+    if (byPolicy !== undefined) {
+      // The policy's own opt-outs are judged first, word for word as before.
+      expect(event.reason).toContain(`consent.opt_outs[${byPolicy}] of policy ${policy.id}`);
+      if (byDeclared !== undefined) seen.deniedByPolicyFirst++;
+    } else {
+      expect(byDeclared).toBeDefined();
+      expect(event.reason).toContain(`declared opt-out ${byDeclared} of ${item.scope}`);
+      expect(event.reason).not.toContain("consent.opt_outs[");
+      const o = declared.find((d) => d.id === byDeclared);
+      for (const t of [...(o?.topic ? [o.topic] : []), ...(o?.except_topics ?? [])])
+        expect(event.reason).not.toContain(t);
+      seen.deniedByDeclared++;
+    }
+  }
+}
+
+/** An opt-out's fields in a fixed order, carve-outs sorted, without its id: what makes two declarations the same. */
+function sortKeys(o: OptOut | DeclaredShape, dropId: boolean): Record<string, unknown> {
+  const { id: _id, ...rest } = o as DeclaredShape;
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(dropId ? rest : o).sort()) {
+    const v = (rest as Record<string, unknown>)[key];
+    out[key] = Array.isArray(v) ? [...new Set(v as string[])].sort() : v;
+  }
+  return out;
+}
+
+describe("declared opt-outs at the write gate (card TW40)", () => {
+  test("no allowed write matches a declared or a policy opt-out standing at its time, and every consent refusal names the one the oracle finds", async () => {
+    const seen: DeclaredSeen = {
+      declared: 0,
+      declareRefused: 0,
+      withdrawn: 0,
+      withdrawRefused: 0,
+      deniedByDeclared: 0,
+      deniedByPolicyFirst: 0,
+      allowedAfterWithdrawal: 0,
+    };
+    await fc.assert(
+      fc.asyncProperty(
+        fc.array(arbOptOut, { maxLength: 2 }),
+        fc.array(arbDStep, { minLength: 1, maxLength: 16 }),
+        async (optOuts, steps) => {
+          await runDeclared({ ...basePolicy(), consent: { opt_outs: optOuts } }, steps, seen);
+        },
+      ),
+      { numRuns: RUNS, seed: seedFor("consent-declared") },
+    );
+    for (const [what, n] of Object.entries(seen)) expect(n, what).toBeGreaterThan(0);
+  }, 180_000);
 });

@@ -83,6 +83,9 @@ const ACTION_WORD: Readonly<Record<string, string>> = {
   "audit export": "Export",
   "review approve": "Approve",
   "review reject": "Reject",
+  // Card TW40.
+  "consent declare": "Declare",
+  "consent withdraw": "Withdraw",
   // Card OKP's commands (#214), their words by card TUI-W.
   "operator-key create": "Create",
   "operator-key rotate": "Rotate",
@@ -352,6 +355,31 @@ function ownConfirmation(
           ...(typeof flags.note === "string"
             ? [`The reason the event records: "${flags.note}".`]
             : []),
+        ],
+      };
+    }
+    // Card TW40: an opt-out narrows what is recorded; a withdrawal widens it again.
+    case "consent declare": {
+      const what = [
+        ...(typeof flags.topic === "string" ? [`a write naming "${flags.topic}"`] : []),
+        ...(typeof flags.source === "string" ? [`a write from source ${flags.source}`] : []),
+        ...(typeof flags.for === "string" ? [`every write for the next ${flags.for}`] : []),
+        ...(typeof flags.until === "string" ? [`every write until ${flags.until}`] : []),
+        ...(flags.all === true ? ["every write"] : []),
+      ];
+      return {
+        ...base,
+        lines: [
+          `Declares an opt-out of your person scope as ${actor}: from now ${what.length === 0 ? "what it names" : what.join(", ")} is refused, not recorded, until you withdraw it or its window ends. The plane decides and records it as one event.`,
+        ],
+      };
+    }
+    case "consent withdraw": {
+      const id = positionalsOf(spec, argv)[0] ?? "the opt-out";
+      return {
+        ...base,
+        lines: [
+          `Withdraws opt-out ${id} as ${actor}: writes it held back are recorded again from now; nothing held back before is recovered. Only you, acting as user, lift an opt-out; the plane decides and records it as one event.`,
         ],
       };
     }

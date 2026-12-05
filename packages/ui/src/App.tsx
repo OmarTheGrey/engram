@@ -50,6 +50,10 @@
 // The Knowledge screens (card E9.3): at `#/knowledge` (Knowledge.tsx), the
 // sources the viewer's items cite, a source's lineage to the items and the
 // viewer's reads of them, and the open conflicts, each settled through the plane.
+//
+// What is not recorded (card TW40): at `#/consent` (Consent.tsx), the opt-outs
+// of the viewer's own person scope, declared or the policy's, each declared one
+// withdrawn and a new one declared through the plane.
 
 import {
   DIFF_HASH,
@@ -84,6 +88,7 @@ import {
 } from "@engram/view";
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
 import type { Actor, EngramClient, Grant, MemoryEvent } from "./api/index.ts";
+import { Consent } from "./Consent.tsx";
 import { type KeyHolder, takeKey } from "./credential.ts";
 import {
   ApiError,
@@ -113,6 +118,8 @@ const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
 /** The queue's page, which @engram/view's routes do not name. */
 const QUEUE_HASH = "#/queue";
+/** Card TW40: what is not recorded in the viewer's own person scope. */
+const CONSENT_HASH = "#/consent";
 
 export function App({ client, credential }: { client: EngramClient; credential?: KeyHolder }) {
   const [viewer, setViewer] = useState<Actor | null>(null);
@@ -235,6 +242,9 @@ export function App({ client, credential }: { client: EngramClient; credential?:
           </a>{" "}
           <a href={KNOWLEDGE_HASH} data-testid="nav-knowledge">
             Knowledge
+          </a>{" "}
+          <a href={CONSENT_HASH} data-testid="nav-consent">
+            Not recorded
           </a>
         </nav>
         {ready && <ViewerPicker viewer={viewer} onChange={chooseViewer} />}
@@ -266,6 +276,9 @@ export function App({ client, credential }: { client: EngramClient; credential?:
         </Suspense>
       )}
       {viewer !== null && hash === QUEUE_HASH && <Queue client={client} viewer={viewer} />}
+      {viewer !== null && hash === CONSENT_HASH && (
+        <Consent key={viewer.id} client={client} viewer={viewer} />
+      )}
       {viewer !== null && procedures !== null && (
         <Procedures client={client} viewer={viewer} route={procedures} />
       )}
@@ -281,6 +294,7 @@ export function App({ client, credential }: { client: EngramClient; credential?:
       {inspection !== null &&
         route.page === "workspace" &&
         hash !== QUEUE_HASH &&
+        hash !== CONSENT_HASH &&
         hash !== DIFF_HASH &&
         hash !== FINDINGS_HASH &&
         hash !== KNOWLEDGE_HASH &&

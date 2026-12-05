@@ -21,7 +21,7 @@
 //   engram/write/default-deny       no write rule for the item's scope level (D6)
 //   engram/write/downgrade          a less trusted source rewrites or retires a more trusted item (ADR 0040, policy/trust.ts)
 //   engram/write/injection-screen   held as a candidate by the injection screen (ADR 0039, policy/injection-screen.ts)
-//   engram/write/consent            an opt-out of the person scope covers the write (card E9.12, policy/consent.ts)
+//   engram/write/consent            an opt-out of the person scope covers the write (card E9.12, policy/consent.ts), the policy's or one the person declared (card TW40)
 //   engram/write/schema             the item failed the schema
 //   engram/write/store-failure      the store failed after the gate allowed the write (D6)
 //   engram/read/default-deny        no read matrix row for the actor's level (D6)
@@ -34,7 +34,7 @@ import { contentHash } from "../content-hash.ts";
 import { canonicalJson } from "../model.ts";
 import type { Grant, MemoryItem, Policy, ScopeLevel } from "../schema.ts";
 import { addSeconds, compareTimestamps } from "../time.ts";
-import { CONSENT_ID, consentRefusal } from "./consent.ts";
+import { CONSENT_ID, consentRefusal, type DeclaredLookup } from "./consent.ts";
 import { INJECTION_SCREEN_ID, injectionHold } from "./injection-screen.ts";
 import { itemExpiry } from "./retention.ts";
 import { contentGuard } from "./secrets.ts";
@@ -285,7 +285,10 @@ export interface WriteDecision {
  * (`engram/write/consent`), whatever the write rule would say, so it lands
  * neither active nor as a candidate. Its window is judged at `at`, or at
  * `options.consentAt` for a caller that passes no `at` (the promotion gate,
- * which judges grants without a time).
+ * which judges grants without a time). `options.declared` is the plane's
+ * lookup of the opt-outs a person declared for their scope (card TW40,
+ * plane/consent.ts), judged after the policy's own; absent, as for the
+ * policy case runner, the gate judges the policy's alone.
  */
 export function evaluateWrite(
   policy: Policy,
@@ -294,7 +297,7 @@ export function evaluateWrite(
   existing: MemoryItem | undefined,
   retired: ReadonlyMap<string, string>,
   at?: string,
-  options: { promotion?: boolean; consentAt?: string } = {},
+  options: { promotion?: boolean; consentAt?: string; declared?: DeclaredLookup } = {},
 ): WriteDecision {
   const level = scopeLevel(item.scope);
   const policy_id = `${policy.id}/write/${level}`;
@@ -459,7 +462,13 @@ export function evaluateWrite(
   // Consent (card E9.12): off unless the policy has the block. Only a member
   // of the item's scope gets here, so the reason, which names the opt-out
   // and never the content, reaches no one outside it.
-  const optedOut = consentRefusal(policy, item, existing, at ?? options.consentAt);
+  const optedOut = consentRefusal(
+    policy,
+    item,
+    existing,
+    at ?? options.consentAt,
+    options.declared,
+  );
   if (optedOut !== null) return deny("consent", optedOut, CONSENT_ID);
 
   const rule = policy.write.find((r) => r.scope === level);

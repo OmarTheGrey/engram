@@ -29,6 +29,8 @@ const GOVERNANCE = [
   "memory_resolve_conflict",
   "memory_procedure_check",
   "memory_procedure_admit",
+  // Card TW40: declaring an opt-out narrows what is recorded, for the person.
+  "memory_consent_declare",
 ];
 
 /** The tools whose irreversible calls take a confirm token. */
@@ -112,6 +114,11 @@ const LINES: readonly Line[] = [
     // Card TW9: the interview.
     needs: ["twin_interview_answer"],
     text: "twin_interview_answer writes an interview answer as the twin's guess, until the user answers it themselves.",
+  },
+  {
+    // Card TW40: a person's opt-outs; an agent narrows, never widens.
+    needs: ["memory_consent_declare"],
+    text: "If the user asks not to be recorded (a topic, or Incognito until a time), call memory_consent_declare; only the user lifts it.",
   },
   {
     needs: ["memory_events", "memory_get"],

@@ -39,6 +39,7 @@ import {
   LintFinding,
   MemoryEvent,
   MemoryItem,
+  OptOut,
   Policy,
   PolicyChange,
   PolicyDiff,
@@ -473,6 +474,57 @@ export const GrantResponse = z.strictObject({
 });
 
 export const RetainRequest = z.strictObject({ actor: Actor, scope: z.string() });
+
+// Consent a person declares (card TW40, ADR 0052's amendment of 2026-12-05):
+// ADR 0052's opt-out shape, under names of its own so the policy's own
+// schema is not rewritten as references to them.
+export const ConsentOptOut = OptOut.meta({
+  description:
+    "A consent opt-out (ADR 0052): the person scope it covers, and optionally a topic (whole words of the content), a provenance source, a window (since inclusive, until exclusive) and carve-out topics. One that sets none covers every write to the scope; one with only a window is Incognito.",
+});
+export const DeclaredOptOut = OptOut.extend({
+  id: z.string().meta({ description: "The opt-out's id, as a refusal and a withdrawal name it." }),
+  declared_by: z.string(),
+  declared_at: Timestamp,
+  declared_seq: z.int().nonnegative().meta({ description: "The seq of the declaring event." }),
+}).meta({ description: "An opt-out a person declared for their person scope (card TW40)." });
+export const ConsentDeclareRequest = z.strictObject({ actor: Actor, opt_out: ConsentOptOut });
+export const ConsentWithdrawRequest = z.strictObject({
+  actor: Actor,
+  id: z.string().meta({ description: "The id of an opt-out the actor declared." }),
+});
+export const ConsentChangeResponse = z
+  .strictObject({
+    decision: z.enum(["allow", "deny"]),
+    opt_out: DeclaredOptOut.nullable(),
+    event: MemoryEvent,
+  })
+  .meta({
+    description:
+      "A declaration or withdrawal (card TW40): the decision, the opt-out declared or withdrawn (null on a deny), and the change's one gate event.",
+  });
+export const ConsentListRequest = z.strictObject({
+  actor: Actor,
+  scope: z
+    .string()
+    .optional()
+    .meta({ description: "The person scope; the actor's own id when absent." }),
+});
+export const ConsentListResponse = z
+  .strictObject({
+    answered: z.boolean(),
+    reason: z.string(),
+    scope: z.string(),
+    policy: z.string(),
+    declared: z.array(DeclaredOptOut.extend({ active: z.boolean() })),
+    policy_opt_outs: z.array(
+      z.strictObject({ index: z.int().nonnegative(), opt_out: ConsentOptOut, active: z.boolean() }),
+    ),
+  })
+  .meta({
+    description:
+      "What is not being recorded in a person scope now (card TW40): the opt-outs declared there and the policy's own, each with whether its window holds. Answered only to a member who may read the scope; anyone else gets answered false and empty lists. Appends no event.",
+  });
 
 // Who can read this memory (card E2.13): core's answer, under its own name.
 export { ReaderEntry, WhoCanReadAnswer };
@@ -1236,6 +1288,13 @@ export const COMPONENTS = {
   GrantRequest,
   GrantResponse,
   RetainRequest,
+  ConsentOptOut,
+  DeclaredOptOut,
+  ConsentDeclareRequest,
+  ConsentWithdrawRequest,
+  ConsentChangeResponse,
+  ConsentListRequest,
+  ConsentListResponse,
   ReaderEntry,
   WhoCanReadAnswer,
   WhoCanReadItemRequest,

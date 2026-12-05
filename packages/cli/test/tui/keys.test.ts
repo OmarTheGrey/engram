@@ -212,6 +212,10 @@ describe("the frame's keys", () => {
         "twin profile",
         // The twin interview: the profile screen's Interview button (card TW9).
         "twin interview",
+        // What is not recorded, on the policy screen, and its two acts (card TW40).
+        "consent list",
+        "consent declare",
+        "consent withdraw",
       ]).toContain(s.name);
     await wide.quit();
   });

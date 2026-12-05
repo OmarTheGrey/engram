@@ -469,6 +469,8 @@ function treeRows(value: unknown, open: ReadonlySet<string>, path = "", depth = 
 const POLICY_ACTIONS = [
   ["button:policy-test", "policy test", "Test cases"],
   ["button:policy-diff", "policy diff", "Diff against a ceiling"],
+  // Card TW40: what the policy and the person hold back from the record.
+  ["button:consent", "consent list", "What is not recorded"],
 ] as const;
 
 export class PolicyScreen extends RichScreen {
@@ -618,7 +620,7 @@ export class PolicyScreen extends RichScreen {
     out.push(
       cut(` ${on === "find" ? ">" : " "}Find [ ${find.render(24, on === "find")} ]`, width),
       cut(
-        ` ${POLICY_ACTIONS.map(([id, , label]) => this.button(ctx, id, label)).join("  ")}   a suite of cases, or a candidate against a ceiling`,
+        ` ${POLICY_ACTIONS.map(([id, , label]) => this.button(ctx, id, label)).join("  ")}   cases, a candidate, the opt-outs`,
         width,
       ),
       "",

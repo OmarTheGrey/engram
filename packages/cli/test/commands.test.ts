@@ -19,6 +19,7 @@ commands:
   explain <readId>  the explanations a read recorded
   explain --absent <id> [query]  why an item is not in the read a query would make now: the first stage that kept it out
   events            the events the actor may see, each with its decision, rule and reason
+  consent           declare, list or withdraw an opt-out: what is not recorded in your scope
   retain            sweep one scope's retention: expired items retired, budgets enforced
   lint              run the policy's deterministic lints over a scope, each finding with its reason
   simulate          replay a recorded workload under the policy and a candidate; compare them
@@ -174,6 +175,21 @@ explain --absent options:
                               the store flags read takes, the store's own search does the match.
                               No sweep, no event; exit 1 when refused. engram mcp --why-not
                               lists the same answer as the memory_why_not tool
+
+consent options (card TW40; ADR 0052 and its amendment):
+  list [--scope <scope>]      the opt-outs of your person scope (or another you may read as a
+                              member): those you declared and the policy's own, each with
+                              whether its window holds now; nothing is appended
+  declare [--topic <words>] [--source <kind>] [--since <time>] [--until <time>]
+          [--for <duration>] [--except <topic>]... [--all]
+                              declare an opt-out for your own person scope, as its person
+                              acting as user: a write naming the topic, from the source or
+                              inside the window is refused (engram/write/consent); --until
+                              alone or --for alone is Incognito, do not record until then;
+                              --all covers every write; one gate event
+  withdraw <id>               withdraw an opt-out you declared; only you, acting as user,
+                              lift one, never an agent; one gate event
+  with the store and actor options above; exit 1 on deny
 
 retain options:
   --scope <scope>             the scope to sweep, as a user-sourced member of it; exit 1 if refused

@@ -62,11 +62,15 @@ import { profileLines } from "@engram/view";
 import { type Connection, connect, result, serverOf } from "./connect.ts";
 import {
   absenceLines,
+  type ConsentChangeAnswer,
+  type ConsentListAnswer,
   caseReportLines,
+  consentLines,
   decisionLines,
   eventsLines,
   explanationLines,
   grantLines,
+  optOutWords,
   plural,
   policyDiffLines,
   policyLines,
@@ -1048,6 +1052,173 @@ export const GRANTS = plane({
   }),
 });
 
+/** The subcommands of `engram consent` (card TW40). */
+const CONSENT_USAGE =
+  "give a subcommand: engram consent [list] | declare [--topic <words>] [--source <kind>] [--since <time>] [--until <time>] [--for <duration>] [--except <topic>]... [--all] | withdraw <id>";
+
+/** A time flag of a window: a UTC time, or a date alone read as its midnight UTC. */
+function windowTime(flag: string, value: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  return checkTime(flag, /^\d{4}-\d{2}-\d{2}$/.test(value) ? `${value}T00:00:00Z` : value);
+}
+
+const DURATION_UNITS: Readonly<Record<string, number>> = {
+  m: 60_000,
+  h: 3_600_000,
+  d: 86_400_000,
+  w: 604_800_000,
+};
+
+/** --for's length in milliseconds: a whole number of minutes, hours, days or weeks. */
+function durationOf(value: string): number {
+  const m = /^([1-9]\d{0,5})([mhdw])$/.exec(value.trim());
+  if (m === null)
+    throw new UsageError(
+      `--for ${JSON.stringify(value)} is not a length such as 30m, 2h, 1d or 1w (minutes, hours, days, weeks)`,
+    );
+  return Number(m[1]) * (DURATION_UNITS[m[2] as string] as number);
+}
+
+/**
+ * `engram consent [list] | declare | withdraw <id>` (card TW40, ADR 0052's
+ * amendment): a person's consent opt-outs through the generated client.
+ * list is one POST /consent and appends nothing; declare is POST
+ * /consent/declare for the actor's own person scope, as user; withdraw is
+ * POST /consent/withdraw. --for <length> is Incognito: the window from the
+ * call's time for that long. The plane decides each, one gate event. Exit 0
+ * when listed or allowed, 1 when refused or denied.
+ */
+export const CONSENT = plane({
+  options: OPTIONS.consent,
+  allowPositionals: true,
+  prepare(values, positionals, io) {
+    const [given, ...rest] = positionals;
+    const sub = given ?? "list";
+    if (sub !== "list" && sub !== "declare" && sub !== "withdraw")
+      throw new UsageError(CONSENT_USAGE);
+    const shape = ["topic", "source", "since", "until", "for", "except", "all"] as const;
+    if (sub !== "declare")
+      for (const flag of shape)
+        if (values[flag] !== undefined)
+          throw new UsageError(`--${flag} is declare's: engram consent ${sub} takes none`);
+    if (sub !== "list" && values.scope !== undefined)
+      throw new UsageError(
+        "--scope is list's: you declare and withdraw opt-outs of your own person scope only",
+      );
+    if (sub === "list" && rest.length > 0)
+      throw new UsageError("engram consent list takes no positional argument");
+    if (sub === "declare" && rest.length > 0)
+      throw new UsageError("engram consent declare takes no positional argument; use --topic");
+    if (sub === "withdraw" && (rest.length !== 1 || !Id.safeParse(rest[0]).success))
+      throw new UsageError(
+        "give exactly one opt-out id, as engram consent list names it: engram consent withdraw <id>",
+      );
+    if (values.scope !== undefined && !Scope.safeParse(values.scope).success)
+      throw new UsageError(`--scope ${values.scope} is not a scope (person:<id>)`);
+    const clock = callClock(values, io);
+    const actor = buildActor(values, values.owner, "user");
+    let window: { since?: string; until?: string } = {};
+    if (sub === "declare") {
+      if (values.for !== undefined && (values.since !== undefined || values.until !== undefined))
+        throw new UsageError("--for sets the window from now: give it, or --since and --until");
+      window =
+        values.for !== undefined
+          ? {
+              since: clock.at,
+              until: new Date(Date.parse(clock.at) + durationOf(values.for)).toISOString(),
+            }
+          : {
+              ...(values.since === undefined ? {} : { since: windowTime("--since", values.since) }),
+              ...(values.until === undefined ? {} : { until: windowTime("--until", values.until) }),
+            };
+      const any =
+        values.topic !== undefined ||
+        values.source !== undefined ||
+        window.since !== undefined ||
+        window.until !== undefined ||
+        (values.except ?? []).length > 0;
+      if (!any && values.all !== true)
+        throw new UsageError(
+          "give what not to record: --topic, --source, a window (--until, --for), or --all for every write",
+        );
+      if (any && values.all === true)
+        throw new UsageError("--all is an opt-out of every write: give it alone");
+    }
+    return {
+      io: clock.io,
+      flags: values,
+      session:
+        sub === "list"
+          ? { requireStore: false, readOnlyStore: true }
+          : ({ requireStore: false } as const),
+      actor: () => actor,
+      json: values.json === true,
+      sub,
+      id: rest[0] ?? "",
+      scope: values.scope,
+      optOut: {
+        ...(values.topic === undefined ? {} : { topic: values.topic }),
+        ...(values.source === undefined ? {} : { source: values.source }),
+        ...window,
+        ...((values.except ?? []).length === 0
+          ? {}
+          : { except_topics: [...(values.except ?? [])] }),
+      },
+    };
+  },
+  request: (p, actor) => {
+    const who = must(actor);
+    if (p.sub === "list")
+      return {
+        route: "list" as const,
+        body: { actor: who, ...(p.scope === undefined ? {} : { scope: p.scope }) },
+      };
+    if (p.sub === "withdraw") return { route: "withdraw" as const, body: { actor: who, id: p.id } };
+    return {
+      route: "declare" as const,
+      body: { actor: who, opt_out: { scope: who.id, ...p.optOut } },
+    };
+  },
+  call: async (conn, request) => {
+    if (request.route === "list")
+      return {
+        kind: "list" as const,
+        list: result(
+          await conn.client.POST("/api/v1/consent", { body: request.body }),
+        ) as unknown as ConsentListAnswer,
+      };
+    const answer =
+      request.route === "withdraw"
+        ? result(await conn.client.POST("/api/v1/consent/withdraw", { body: request.body }))
+        : result(
+            await conn.client.POST("/api/v1/consent/declare", {
+              body: request.body as never,
+            }),
+          );
+    return { kind: "change" as const, change: answer as unknown as ConsentChangeAnswer };
+  },
+  print: (p, _actor, answer, conn) => {
+    if (answer.kind === "list")
+      return {
+        code: answer.list.answered ? 0 : 1,
+        out: p.json ? json(answer.list) : text([...consentLines(answer.list), logHint(conn)]),
+      };
+    const c = answer.change;
+    return {
+      code: c.decision === "allow" ? 0 : 1,
+      out: p.json
+        ? json(c)
+        : text([
+            ...decisionLines(c.event as unknown as MemoryEvent, null),
+            ...(c.opt_out === null
+              ? []
+              : [`opt-out ${c.opt_out.id} of ${c.opt_out.scope}: ${optOutWords(c.opt_out)}`]),
+            logHint(conn),
+          ]),
+    };
+  },
+});
+
 /**
  * `engram explain <readId>`: the explanations a read recorded. Or `engram
  * explain --absent <id> [query]` (card E2.17): why the item is not in the
@@ -1650,6 +1821,9 @@ export function supersedeCommand(args: string[], io: Io): Promise<number> {
 }
 export function grantsCommand(args: string[], io: Io): Promise<number> {
   return runPlane(GRANTS, args, io);
+}
+export function consentCommand(args: string[], io: Io): Promise<number> {
+  return runPlane(CONSENT, args, io);
 }
 export function explainCommand(args: string[], io: Io): Promise<number> {
   return runPlane(EXPLAIN, args, io);

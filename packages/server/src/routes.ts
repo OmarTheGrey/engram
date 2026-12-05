@@ -452,6 +452,52 @@ export const ROUTES: readonly Route[] = [
         now(),
       ),
   }),
+  route<z.infer<typeof C.ConsentListRequest>>({
+    id: "consent",
+    acts: "content",
+    method: "post",
+    path: "/consent",
+    summary:
+      "What is not being recorded in a person scope now (card TW40): the consent opt-outs its person declared and the policy's own, each with whether its window holds. Answered only to a member who may read the scope. Appends no event.",
+    request: C.ConsentListRequest,
+    response: C.ConsentListResponse,
+    errors: [400],
+    handler: ({ workspace, body, now }) =>
+      workspace.plane.consent(body.actor, body.scope ?? body.actor.id, now()),
+  }),
+  route<z.infer<typeof C.ConsentDeclareRequest>>({
+    id: "declareConsent",
+    // A governance act (ADR 0060, decision 4; ADR 0052's amendment): an
+    // opt-out only narrows what is recorded, so an agent under delegated
+    // authority may declare one for its person, as user, attested as delegated.
+    acts: "authority",
+    method: "post",
+    path: "/consent/declare",
+    summary:
+      "Declare a consent opt-out for the actor's own person scope (card TW40, ADR 0052's amendment): a topic, a source, a window (Incognito) or carve-outs. Only the person acting as user declares; from then on a covered write is denied under engram/write/consent. 200 with the decision's gate event.",
+    request: C.ConsentDeclareRequest,
+    response: C.ConsentChangeResponse,
+    errors: [400],
+    handler: ({ workspace, body, now }) =>
+      workspace.plane.declareConsent(body.actor, body.opt_out, now()),
+  }),
+  route<z.infer<typeof C.ConsentWithdrawRequest>>({
+    id: "withdrawConsent",
+    // Not a governance act an agent may make: a withdrawal widens what is
+    // recorded again, and the restraint an opt-out puts on an agent is not
+    // the agent's to lift (ADR 0052's amendment). On the content side, a
+    // delegate key's call is the model's, which the plane refuses.
+    acts: "content",
+    method: "post",
+    path: "/consent/withdraw",
+    summary:
+      "Withdraw a consent opt-out the actor declared (card TW40): only the person acting as user lifts one, never an agent. An id naming no opt-out of the actor's own is refused alike, naming no scope. 200 with the decision's gate event.",
+    request: C.ConsentWithdrawRequest,
+    response: C.ConsentChangeResponse,
+    errors: [400],
+    handler: ({ workspace, body, now }) =>
+      workspace.plane.withdrawConsent(body.actor, body.id, now()),
+  }),
   route<z.infer<typeof C.WhoCanReadItemRequest>>({
     id: "whoCanReadItem",
     acts: "content",

@@ -66,6 +66,7 @@ import type { Db } from "../db/db.ts";
 import { appendEvent, applyEvent, erases, eventsByItem } from "../events.ts";
 import { itemById } from "../items.ts";
 import type { PlaneDeps } from "../plane.ts";
+import { CONSENT_DECLARE_ID } from "../policy/consent.ts";
 import { STORE_FAILURE_ID, sameGrant, scopeLevel } from "../policy/evaluate.ts";
 import { GRANT_CONFLICT_ID } from "../policy/grants.ts";
 import type { Grant, MemoryEvent, MemoryItem } from "../schema.ts";
@@ -216,16 +217,48 @@ export function touchedSince(
 /** The clause a report's reason ends with, naming the begin mark it closes (P50-5). */
 export const closesClause = (beginId: string) => `closes the erasure begun at event ${beginId}`;
 
-/** The allowed offboarding marks of `scope`, in log order. */
-function marks(db: Db, scope: string): MemoryEvent[] {
+/**
+ * The allowed marks of a person scope, in log order: the events that name
+ * the scope and no item, which an offboarding appends (begin and report,
+ * op retire) and a consent declaration or withdrawal appends (card TW40, op
+ * gate). One statement; the callers keep the ones they ask about.
+ */
+export function scopeMarks(db: Db, scope: string): MemoryEvent[] {
   return db
     .prepare(
-      `SELECT body FROM events WHERE scope_from = ? AND op = 'retire'
+      `SELECT body FROM events WHERE scope_from = ? AND op IN ('retire', 'gate')
        AND item_id IS NULL AND decision = 'allow' ORDER BY seq`,
     )
     .all(scope)
-    .map((r) => parseEvent(db, r.body))
-    .filter((e) => e.policy_id === OFFBOARD_BEGIN_ID || e.policy_id === OFFBOARD_REPORT_ID);
+    .map((r) => parseEvent(db, r.body));
+}
+
+/** Reads a scope's marks (scopeMarks), once per scope for one decision when memoised. */
+export type MarksOf = (scope: string) => readonly MemoryEvent[];
+
+/**
+ * A reader of scope marks that reads each scope once (card TW40): one
+ * decision's consent lookup and its erasure check share one statement, so a
+ * write into a person scope that never held a declaration asks the log
+ * nothing it did not ask before.
+ */
+export function memoMarks(db: Db): MarksOf {
+  const read = new Map<string, readonly MemoryEvent[]>();
+  return (scope) => {
+    let ms = read.get(scope);
+    if (ms === undefined) {
+      ms = scopeMarks(db, scope);
+      read.set(scope, ms);
+    }
+    return ms;
+  };
+}
+
+/** The allowed offboarding marks of `scope`, in log order. */
+function marks(db: Db, scope: string, marksOf?: MarksOf): MemoryEvent[] {
+  return (marksOf ?? ((s: string) => scopeMarks(db, s)))(scope).filter(
+    (e) => e.policy_id === OFFBOARD_BEGIN_ID || e.policy_id === OFFBOARD_REPORT_ID,
+  );
 }
 
 /**
@@ -237,11 +270,11 @@ function marks(db: Db, scope: string): MemoryEvent[] {
  * clause existed closes every mark before it. A mark appended after the
  * named one stays open until its own report.
  */
-export function erasureOpen(db: Db, scope: string): boolean {
+export function erasureOpen(db: Db, scope: string, marksOf?: MarksOf): boolean {
   if (scopeLevel(scope) !== "person") return false;
   const open = new Set<string>();
   const openAt = new Map<string, Set<string>>();
-  for (const e of marks(db, scope)) {
+  for (const e of marks(db, scope, marksOf)) {
     if (e.policy_id === OFFBOARD_BEGIN_ID) {
       open.add(e.id);
       openAt.set(e.id, new Set(open));
@@ -300,6 +333,13 @@ export interface Basis {
   head: number;
   items: readonly string[];
   scopes: readonly string[];
+  /**
+   * The person scopes whose declared opt-outs the decision read (card TW40,
+   * plane/consent.ts): a declaration in one of them after the head makes
+   * the decision stale, as an offboarding begun after it does. Absent when
+   * the gate judged no write by consent.
+   */
+  consent?: readonly string[];
 }
 
 /** The basis of a decision taken now on `items` into `scopes`. */
@@ -323,9 +363,18 @@ export function staleness(
       ? `item ${itemId} changed on another handle of this log (now version ${now.version}, ${now.status}) after the decision`
       : `item ${itemId} was erased or removed on another handle of this log after the decision`;
   }
-  for (const scope of basis.scopes)
-    if (erasureBegunSince(db, scope, basis.head))
+  for (const scope of basis.scopes) {
+    if (scopeLevel(scope) !== "person") continue;
+    // One read of the scope's marks answers both questions (card TW40).
+    const ms = scopeMarks(db, scope);
+    if (ms.some((e) => e.policy_id === OFFBOARD_BEGIN_ID && e.seq > basis.head))
       return `an offboarding began erasing ${scope} after the decision`;
+    if (
+      basis.consent?.includes(scope) &&
+      ms.some((e) => e.policy_id === CONSENT_DECLARE_ID && e.seq > basis.head)
+    )
+      return `an opt-out of ${scope} was declared after the decision`;
+  }
   return null;
 }
 

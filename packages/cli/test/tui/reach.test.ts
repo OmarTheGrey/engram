@@ -183,6 +183,40 @@ const PATHS: Readonly<
       await pressOn(h, "reject");
     },
   },
+  // Card TW40: what is not recorded, reached from the policy screen.
+  "consent list": {
+    from: "the policy screen, What is not recorded",
+    drive: async (h) => {
+      await h.press("y");
+      await pressOn(h, "button:consent");
+    },
+  },
+  "consent declare": {
+    from: "what is not recorded, d with a topic typed",
+    drive: async (h) => {
+      await h.press("y");
+      await pressOn(h, "button:consent");
+      await h.focusField("topic");
+      await h.type("salary");
+      await h.focusField("declare");
+      await h.press("d");
+    },
+  },
+  "consent withdraw": {
+    from: "what is not recorded, x on a declared opt-out",
+    drive: async (h) => {
+      const cwd = h.io.cwd;
+      const d = await cli(
+        ["consent", "declare", "--topic", "salary", "--owner", "dana", "--db", "engram.db"],
+        { cwd, home: cwd },
+      );
+      expect(d.code, d.err).toBe(0);
+      await h.press("y");
+      await pressOn(h, "button:consent");
+      await h.focusField("declared");
+      await h.press("x");
+    },
+  },
   "policy test": {
     from: "the policy screen, Test cases",
     drive: async (h) => {
