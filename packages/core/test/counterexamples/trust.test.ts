@@ -170,7 +170,7 @@ describe("GH-38 lattice: a co-member who is not the owner, writer kind by victim
       expect(after?.owner).toBe(SCOPE);
     });
 
-    test("GH-38 retire: a rewrite to status retired is allowed; the item leaves reads at the writer's kind", async () => {
+    test("GH-38 retire: a rewrite to status retired is allowed; the item leaves reads at the writer's kind, never above the victim's", async () => {
       const { plane, db, stored } = await withVictim(victim, { class: "semantic" });
       const result = await plane.write(
         coMember(writer),
@@ -181,7 +181,11 @@ describe("GH-38 lattice: a co-member who is not the owner, writer kind by victim
       expect(result.event.policy_id).toBe("trust/write/person");
       const after = itemById(db, id(1));
       expect(after?.status).toBe("retired");
-      expect(after?.provenance.kind).toBe(recorded(writer, victim));
+      // The retire keeps the victim's content, so since card TW61 the kind
+      // recorded is never above the victim's: the less trusted of the
+      // writer's and the victim's. Before card TW61 a more trusted writer's
+      // retire recorded the writer's kind.
+      expect(after?.provenance.kind).toBe(leastTrusted([recorded(writer, victim), victim]));
       const read = await plane.read(owner(), { text: "fact", at: LATER });
       expect(read.items.map((i) => i.id)).not.toContain(id(1));
     });

@@ -132,11 +132,19 @@ describe("(a) no grant on an item that held untrusted content (finding E14-F3)",
     expect(await samReads(env)).toEqual([]);
   });
 
+  // Since card TW61 the re-save no longer raises the item: identical content
+  // keeps the least trusted kind recorded for it, so the item is still
+  // model and the grant change is refused as on any model item
+  // (engram/write/grant, ADR 0004 decision D4), before the held-untrusted
+  // rule is reached. Before card TW61 the re-save recorded user and this
+  // test expected engram/grant/held-untrusted.
   test("the agent's words saved again by Dana, then a grant change: refused", async () => {
     const env = await agentThenDana((held) => ({ ...held, version: held.version + 1 }));
     expect(env.again.event.decision).toBe("allow");
+    expect(env.again.item?.provenance.kind).toBe("model");
     const change = await env.plane.changeGrants(dana, id(1), { add: [toSam] }, LATER);
-    expect(change.event.policy_id).toBe(GRANT_HELD_UNTRUSTED_ID);
+    expect(change.event.decision).toBe("deny");
+    expect(change.event.policy_id).toBe("engram/write/grant");
     expect(await samReads(env)).toEqual([]);
   });
 

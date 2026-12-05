@@ -39,7 +39,7 @@
 import { z } from "zod";
 import { type Actor, checkCall } from "../actor.ts";
 import type { StoreRef } from "../adapter.ts";
-import { contentHash } from "../content-hash.ts";
+import { contentHash, wordsContentHash } from "../content-hash.ts";
 import { DataKeyShreddedError, dataKeyState } from "../crypto/keys.ts";
 import {
   ensureScopeKey,
@@ -65,9 +65,10 @@ import {
 import { leastTrusted } from "../policy/promotion.ts";
 import { ITEM_TTL_ID } from "../policy/retention.ts";
 import { unattestedFloor } from "../policy/trust.ts";
-import { Id, type MemoryEvent, MemoryItem, type Policy, Scope } from "../schema.ts";
+import { Id, type MemoryEvent, MemoryItem, type Policy, ProvenanceKind, Scope } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
 import {
+  ADOPT_WITHDRAWN_ID,
   type Basis,
   canonical,
   ERASING_ID,
@@ -95,6 +96,8 @@ export const SHREDDED_SCOPE_ID = "engram/erasure/shredded";
 export const ADOPT_SEALED_ID = "engram/adopt/sealed";
 
 type Kind = MemoryItem["provenance"]["kind"];
+/** The least trusted kind of all, which no floor can lower (card TW61). */
+const leastTrustedKind = (): Kind => leastTrusted(ProvenanceKind.options);
 
 const StoreRefShape = z.object({ adapter: z.string().min(1), key: z.string().min(1) });
 
@@ -242,6 +245,138 @@ export function keptOnClose(
   return [
     { ...recorded, provenance: p } as MemoryItem,
     `provenance kept as item ${existing.id} holds it (kind ${p.kind}, actor ${p.actor}): a close changes only valid_to, not who the content came from; the gate judged the close at the closer's own provenance, ${recorded.provenance.kind} by ${recorded.provenance.actor}`,
+  ];
+}
+
+/**
+ * Who first said a content (card TW61, ADR 0004's amendment of 2026-12-05 and
+ * its review fix pass): the earliest allowed version, by log sequence, that
+ * held these words, on the item or on an item its lineage names, with its
+ * kind, item, version, sequence number, provenance actor and model.
+ */
+export interface ContentFloor {
+  kind: Kind;
+  item: string;
+  version: number;
+  seq: number;
+  actor: string;
+  model?: string;
+}
+
+/** How a withdrawal names the adoption it withdraws (commit.ts, `withdrawsClause`). */
+const WITHDRAWS = /withdraws the adoption at event (\S+?)(?= |$|;|\))/;
+
+/**
+ * The first allowed version of item `id` holding the words `key`, or null.
+ * Only write and promote events are read, since only they bring words to an
+ * item (an update, retire or eviction carries the words already there), and
+ * the read stops at the first match. A version an adoption recorded and a
+ * later withdrawal took back (`engram/adopt/withdrawn`, card E2.6) never
+ * stood: the withdrawals are found by their rule id in the stored body
+ * before any body is opened.
+ */
+function firstHolding(db: Db, id: string, key: string): ContentFloor | null {
+  const rows = db
+    .prepare(
+      "SELECT seq, id, body FROM events WHERE item_id = ? AND decision = 'allow' AND op IN ('write', 'promote') ORDER BY seq",
+    )
+    .all(id);
+  const withdrawn = new Set<string>();
+  for (const row of rows) {
+    const body = String(row.body);
+    if (!body.includes(ADOPT_WITHDRAWN_ID)) continue;
+    const e = JSON.parse(body) as MemoryEvent;
+    const named = e.policy_id === ADOPT_WITHDRAWN_ID ? WITHDRAWS.exec(e.reason)?.[1] : undefined;
+    if (named !== undefined) withdrawn.add(named);
+  }
+  for (const row of rows) {
+    if (withdrawn.has(String(row.id))) continue;
+    const it = parseEvent(db, row.body).item;
+    if (!it || it.id !== id || wordsContentHash(it.content) !== key) continue;
+    return {
+      kind: it.provenance.kind,
+      item: id,
+      version: it.version,
+      seq: Number(row.seq),
+      actor: it.provenance.actor,
+      ...(it.provenance.model === undefined ? {} : { model: it.provenance.model }),
+    };
+  }
+  return null;
+}
+
+/**
+ * The floor of `content` for a write of item `id` (card TW61 and its review
+ * fix pass): the first allowed version, by log sequence, that held these
+ * words (the words form, `wordsContentHash`: case, width, spacing and
+ * punctuation aside), on the item itself or on an item its lineage names,
+ * followed transitively through each named item's lineage as the projection
+ * holds it, as `heldUntrusted` follows lineage; or null when none held them.
+ * An item the lineage names is read only when `canRead` admits its scope:
+ * the kind recorded tells the writer whether that item held these words, so
+ * an item the writer may not read is never consulted. A lineage entry that
+ * names no item (a document's path, a ref) is passed over.
+ */
+export function contentFloor(
+  db: Db,
+  id: string,
+  content: MemoryItem["content"],
+  lineage: readonly string[] = [],
+  canRead: (scope: string) => boolean = () => true,
+): ContentFloor | null {
+  const key = wordsContentHash(content);
+  let floor = firstHolding(db, id, key);
+  const seen = new Set<string>([id]);
+  const queue = [...lineage];
+  for (let a = queue.shift(); a !== undefined; a = queue.shift()) {
+    if (seen.has(a)) continue;
+    seen.add(a);
+    const named = itemById(db, a);
+    if (!named || !canRead(named.scope)) continue;
+    queue.push(...named.lineage);
+    const first = firstHolding(db, a, key);
+    if (first && (floor === null || first.seq < floor.seq)) floor = first;
+  }
+  return floor;
+}
+
+const MODEL_KINDS: ReadonlySet<Kind> = new Set(["model", "compaction"]);
+
+/**
+ * The item as the plane records it under `floor` (card TW61): the kind is the
+ * less trusted of the kind the write path set and the kind of the version
+ * that first held these words. When that lowers it, the provenance names the
+ * actor of that version, keeps the writer's ref, and names the model that
+ * wrote the words (that version's, else the writer's) only for a model or
+ * compaction kind; the note says whose words they were first and that only
+ * the person's confirmation (card TW8) can make them hers, naming no content
+ * and no way round the rule. A write that submits words the plane already
+ * holds states nothing new (ADR 0063, decision 5). Never raises.
+ */
+export function withContentFloor(
+  item: MemoryItem,
+  note: string,
+  floor: ContentFloor | null | undefined,
+): [MemoryItem, string] {
+  if (!floor) return [item, note];
+  const was = item.provenance.kind;
+  const kind = leastTrusted([was, floor.kind]);
+  if (kind === was) return [item, note];
+  const { model: _m, ...rest } = item.provenance;
+  const model = MODEL_KINDS.has(kind) ? (floor.model ?? item.provenance.model) : undefined;
+  const provenance = {
+    ...rest,
+    kind,
+    actor: floor.actor,
+    ...(model === undefined ? {} : { model }),
+  };
+  const where =
+    floor.item === item.id
+      ? `on this item as ${floor.kind} content by version ${floor.version}`
+      : `on an item this item's lineage names as ${floor.kind} content by version ${floor.version} of item ${floor.item}`;
+  return [
+    { ...item, provenance } as MemoryItem,
+    `${note}; provenance kind ${kind} kept: these words were first recorded ${where} (actor ${floor.actor}), and a write that submits words the plane already holds states nothing new, so it is recorded at that kind, not at ${was} (card TW61, ADR 0004); next: saving these words again cannot make them the writer's own; the confirm act of card TW8, not built yet, will; to state the fact oneself, write it in one's own words`,
   ];
 }
 
@@ -609,6 +744,9 @@ export interface WriteJudgement {
  * case runner (policy/cases.ts, card E2.20, review E2.20-5), so a case is
  * judged exactly as the plane judges the write before any refusal that
  * reads the log (planeRefusal, the held-untrusted rule, the budget).
+ * `floor` is the floor of the item's content on its id (contentFloor, card
+ * TW61), which the caller reads from the log: the kind is lowered to it
+ * before the gate runs, so the gate judges the write at the kind recorded.
  */
 export function judgeWrite(
   policy: Policy,
@@ -618,9 +756,13 @@ export function judgeWrite(
   retired: ReadonlyMap<string, string>,
   at: string,
   adopted?: [MemoryItem, string],
+  floor?: ContentFloor | null,
 ): WriteJudgement {
   const adopting = adopted !== undefined;
-  let [item, provenanceNote] = adopted ?? withPlaneProvenance(actor, input, policy, existing);
+  let [item, provenanceNote] = withContentFloor(
+    ...(adopted ?? withPlaneProvenance(actor, input, policy, existing)),
+    floor,
+  );
   let decision = evaluateWrite(policy, actor, item, existing, retired, at);
   // The import cap only lowers the kind recorded (card E2.15): a write the
   // gate refuses at the attested `import` stays refused, so a rule that
@@ -718,6 +860,20 @@ function decideWrite(
     ? adoptedItem(actor, parsed.data, existing, sameContent(parsed.data))
     : undefined;
   const retired = retiredContent(deps.db, parsed.data.scope);
+  // Card TW61: words the plane already holds for this id, or for an item its
+  // lineage names, keep the kind of the version that first held them. Read
+  // only for a writer who may read the item's scope (any other is refused
+  // opaquely by the gate, and its reason must tell nothing of the item's
+  // history), and not when the kind the write would record is already the
+  // least trusted, which no floor can lower.
+  const lineage = [...parsed.data.lineage, ...(existing?.lineage ?? [])];
+  const canRead = (scope: string) => readableScope(deps.policy, actor, scope);
+  const provisional = (capped ?? withPlaneProvenance(actor, parsed.data, deps.policy, existing))[0]
+    .provenance.kind;
+  const floor =
+    (existing ? canRead(existing.scope) : lineage.length > 0) && provisional !== leastTrustedKind()
+      ? contentFloor(deps.db, parsed.data.id, parsed.data.content, lineage, canRead)
+      : null;
   const { item, provenanceNote, decision } = judgeWrite(
     deps.policy,
     actor,
@@ -726,6 +882,7 @@ function decideWrite(
     retired,
     at,
     capped,
+    floor,
   );
   if (decision.decision === "allow") {
     // A landing that trust.protect_trusted keeps from evicting a more trusted
@@ -754,11 +911,20 @@ function decideWrite(
     !adopting && decision.decision === "allow" && recordAs
       ? recordAs(judged, kept ? kept[1] : provenanceNote)
       : null;
+  // What a close or a planned write keeps is floored too (card TW61), so no
+  // path records the content above the least trusted kind recorded for it. A
+  // denied write records nothing, and its reason stays as the gate gave it
+  // (the import cap's second judgement puts back the attested `import`).
+  const [final, finalNote] = withContentFloor(
+    recorded ? recorded[0] : judged,
+    recorded ? recorded[1] : kept ? kept[1] : provenanceNote,
+    decision.decision === "allow" ? floor : null,
+  );
   return {
     kind: "evaluated",
-    item: recorded ? recorded[0] : judged,
+    item: final,
     decision,
-    provenanceNote: recorded ? recorded[1] : kept ? kept[1] : provenanceNote,
+    provenanceNote: finalNote,
     basis: { head, items: [item.id], scopes },
     isNew: existing === undefined,
   };

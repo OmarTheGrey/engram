@@ -6,7 +6,7 @@ import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, it } from "vitest";
 import { migrate } from "../../src/db/migrate.ts";
 import { openSqlite } from "../../src/db/sqlite.ts";
-import { allEvents, currentItems } from "../../src/events.ts";
+import { allEvents, appendEvent, currentItems } from "../../src/events.ts";
 import {
   classOf,
   importMark,
@@ -408,10 +408,34 @@ describe("the review fix pass (card TW31)", () => {
       AT,
     );
     expect(again.event.decision, again.event.reason).toBe("allow");
+    // Since card TW61 the plane records the re-save at model itself.
+    expect(again.item?.provenance.kind).toBe("model");
     const rows = bundleRows(w.policy, omar, currentItems(w.db), w.plane.events());
     expect(rows.map((r) => [r.item.id, r.portability])).toEqual([[id(51), "inferred"]]);
-    expect(rows[0]?.portability_reason).toMatch(/^inferred: kind \w+/);
-    expect(rows[0]?.portability_reason).toContain("kind model recorded for the same content");
+    expect(rows[0]?.portability_reason).toMatch(/^inferred: kind model; /);
+    // A log written before card TW61, whose re-save was recorded at user, is
+    // still read as the agent's: planted here as that plane wrote it. Before
+    // card TW61 the plane's own write reached this clause, and this test
+    // asserted it on that write.
+    const raised = currentItems(w.db).find((i) => i.id === id(51)) as MemoryItem;
+    appendEvent(w.db, {
+      id: id(800_051),
+      ts: AT,
+      op: "write",
+      item_id: id(51),
+      actor: omar.id,
+      scope_from: null,
+      scope_to: raised.scope,
+      decision: "allow",
+      reason: "provenance set by the plane: source user (a log written before card TW61)",
+      policy_id: "test/write/person",
+      schema_version: 1,
+      item: { ...raised, version: 3, provenance: { ...raised.provenance, kind: "user" } },
+    });
+    const old = bundleRows(w.policy, omar, currentItems(w.db), w.plane.events());
+    expect(old.map((r) => [r.item.id, r.portability])).toEqual([[id(51), "inferred"]]);
+    expect(old[0]?.portability_reason).toMatch(/^inferred: kind \w+/);
+    expect(old[0]?.portability_reason).toContain("kind model recorded for the same content");
     const portable = await w.plane.export(omar, AT, { portable: true });
     expect(portable.rows).toEqual([]);
     expect(portable.omitted.inferred).toBe(1);

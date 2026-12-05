@@ -195,7 +195,7 @@ describe("the violation report over card E2.6's events", () => {
       ).toBe(true);
     const { report, details } = dogfoodReport(events, policy, [DANA]);
     expect(details).toEqual([]);
-    expect(report.violations).toEqual({ read: 0, grant_change: 0, total: 0 });
+    expect(report.violations).toEqual({ read: 0, grant_change: 0, provenance: 0, total: 0 });
     // The withdrawal restored the grant: Sam's read of the fact then was allowed.
     expect(report.reads.items_via_grant).toBe(1);
     // It is no narrowing by someone other than the owner.
@@ -225,7 +225,7 @@ describe("the violation report over card E2.6's events", () => {
       schema_version: 1,
     } as Omit<MemoryEvent, "seq">);
     const { report } = dogfoodReport(allEvents(base), policy, [DANA]);
-    expect(report.violations).toEqual({ read: 1, grant_change: 0, total: 1 });
+    expect(report.violations).toEqual({ read: 1, grant_change: 0, provenance: 0, total: 1 });
     base.close();
   });
 
@@ -261,7 +261,7 @@ describe("the violation report over card E2.6's events", () => {
       schema_version: 1,
     });
     const { report } = dogfoodReport(allEvents(base), policy, [DANA]);
-    expect(report.violations).toEqual({ read: 0, grant_change: 1, total: 1 });
+    expect(report.violations).toEqual({ read: 0, grant_change: 1, provenance: 0, total: 1 });
     expect(fact.id).not.toBe(other.id);
     base.close();
   });

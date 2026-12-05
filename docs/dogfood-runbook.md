@@ -211,8 +211,8 @@ Before you send, open each file and check:
 
 | file | must hold |
 |---|---|
-| `twin-dogfood-<id>.json` | `"report": "engram-dogfood-report/6"`, `"own_scope_only": true`, and `days_with_events` of the run |
-| `knowledge-dogfood-<id>.json` | `"report": "engram-dogfood-report/7"`, `memberships_by_level` `{"org": 1, "person": 1, "role": 0, "team": 1}` with level `person` |
+| `twin-dogfood-<id>.json` | `"report": "engram-dogfood-report/8"`, `"own_scope_only": true`, and `days_with_events` of the run |
+| `knowledge-dogfood-<id>.json` | `"report": "engram-dogfood-report/9"`, `memberships_by_level` `{"org": 1, "person": 1, "role": 0, "team": 1}` with level `person` |
 
 If `violations.total` is not 0, run the same command again with `--detail` added and no `>`: it names each violation's event and item on stderr, for you alone. Tell the team the counts and the rule ids (`violations.by_rule` in the Knowledge report), never the ids or content.
 

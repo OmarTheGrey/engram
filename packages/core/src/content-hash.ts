@@ -98,3 +98,46 @@ export function normaliseContentStrict(content: MemoryItem["content"]): string {
 export function strictContentHash(content: MemoryItem["content"]): string {
   return `sha256:${createHash("sha256").update(normaliseContentStrict(content)).digest("hex")}`;
 }
+
+// A third form, the words form (card TW61's review fix pass): the merging
+// form with every punctuation mark (Unicode general category P: full stops,
+// commas, quotes, dashes, brackets and the like) read as a space, so a
+// trailing period or an added comma does not make new words. It is a form of
+// its own, not a change to the merging form, because the merging form decides
+// the retired-content rule, confirmations and the duplicate lint, whose
+// registered decisions must not move. It is used only where merging lowers a
+// provenance kind and never raises one: the content floor of Plane.write
+// (plane/write.ts) and the read side's origin of content (plane/origins.ts).
+// What still counts as new words: any change of a letter, a digit or a symbol
+// (currency, mathematical and other signs, category S, are words here), of
+// word order, or of where words break; "10.5" and "105" read alike here,
+// which only ever keeps the lower kind.
+
+const PUNCTUATION = /\p{P}+/gu;
+
+const wordsText = (s: string) =>
+  normaliseText(s).replace(PUNCTUATION, " ").replace(/\s+/g, " ").trim();
+
+function wordsCanonical(value: unknown): unknown {
+  if (typeof value === "string") return wordsText(value);
+  if (Array.isArray(value)) return value.map(wordsCanonical);
+  if (value !== null && typeof value === "object")
+    return Object.fromEntries(
+      Object.entries(value)
+        .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+        .map(([k, v]) => [k, wordsCanonical(v)]),
+    );
+  return value;
+}
+
+/** The words normal form: the merging form, punctuation read as space (keys kept as written). */
+export function normaliseContentWords(content: MemoryItem["content"]): string {
+  return typeof content === "string"
+    ? `text:${wordsText(content)}`
+    : `json:${JSON.stringify(wordsCanonical(content))}`;
+}
+
+/** `sha256:<hex>` of the words normal form. */
+export function wordsContentHash(content: MemoryItem["content"]): string {
+  return `sha256:${createHash("sha256").update(normaliseContentWords(content)).digest("hex")}`;
+}

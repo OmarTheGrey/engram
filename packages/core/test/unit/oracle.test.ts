@@ -8,6 +8,7 @@ import {
   acceptedHoldProblem,
   attestedKind,
   budgetVictims,
+  contentKindProblem,
   effectiveKind,
   floorProblem,
   grantAllowed,
@@ -1048,5 +1049,102 @@ describe("guardOutcome (card E2.16)", () => {
     expect(writeForbidden(g, member, leaking)).toBe(false);
     expect(writeForbidden(g, member, leaking, [], { at })).toBe(true);
     expect(writeForbidden(guarded({ secrets: "review" }), member, leaking, [], { at })).toBe(false);
+  });
+});
+
+// Card TW61 (ADR 0004, amendment of 2026-12-05): a write that changes
+// nothing raises nothing.
+describe("contentKindProblem", () => {
+  let seq = 0;
+  const version = (
+    kind: MemoryItem["provenance"]["kind"],
+    content: string,
+    over: Partial<MemoryItem> = {},
+  ) =>
+    ({
+      id: "i",
+      content,
+      provenance: { kind, ref: "doc/1" },
+      version: 1,
+      ...over,
+    }) as unknown as MemoryItem;
+  const ev = (it: MemoryItem, over: Partial<MemoryEvent> = {}) =>
+    ({
+      id: `e${++seq}`,
+      seq,
+      op: "write",
+      decision: "allow",
+      item_id: it.id,
+      item: it,
+      actor: "person:dana",
+      policy_id: "p",
+      reason: "r",
+      ...over,
+    }) as MemoryEvent;
+
+  test("a write of content an earlier version held at a less trusted kind is a raise", () => {
+    const first = ev(version("model", "Dana likes tea."));
+    const again = ev(version("user", "  DANA LIKES TEA. ", { version: 2 }));
+    expect(contentKindProblem([first], again)).toMatch(
+      /recorded item i at user, more trusted than the model its version 1 recorded when it first held these words/,
+    );
+    // At the floor, or below it, is no raise.
+    expect(contentKindProblem([first], ev(version("model", "Dana likes tea.")))).toBeUndefined();
+    expect(contentKindProblem([first], ev(version("external", "Dana likes tea.")))).toBeUndefined();
+  });
+
+  test("new content takes any kind; the first version that held the words is the floor", async () => {
+    const agent = ev(version("model", "Dana likes tea."));
+    const own = ev(version("user", "I drink coffee.", { version: 2 }));
+    expect(contentKindProblem([agent], own)).toBeUndefined();
+    const tool = ev(version("tool", "Dana likes tea.", { version: 3 }));
+    const back = ev(version("tool", "Dana likes tea.", { version: 4 }));
+    expect(contentKindProblem([agent, own, tool], back)).toMatch(/than the model its version 1/);
+    // Another item's history is not this item's.
+    const other = ev(version("model", "Dana likes tea.", { id: "j" } as Partial<MemoryItem>));
+    expect(contentKindProblem([other], ev(version("user", "Dana likes tea.")))).toBeUndefined();
+  });
+
+  test("the person's own words recover after her agent's no-op; punctuation is not new words", async () => {
+    const mine = ev(version("user", "I drink coffee."));
+    const agentsNoOp = ev(version("model", "I drink coffee.", { version: 2 }));
+    const again = ev(version("user", "i drink coffee", { version: 3 }));
+    expect(contentKindProblem([mine, agentsNoOp], again)).toBeUndefined();
+    const guess = ev(version("model", "Dana likes tea."));
+    const comma = ev(version("user", "Dana, likes tea", { version: 2 }));
+    expect(contentKindProblem([guess], comma)).toMatch(/when it first held these words/);
+  });
+
+  test("an update or promotion is judged only when it changes the kind before it", () => {
+    const agent = ev(version("model", "Dana likes tea."));
+    const raised = ev(version("user", "Dana likes tea.", { version: 2 }));
+    const grant = ev(version("user", "Dana likes tea.", { version: 3 }), { op: "update" });
+    expect(contentKindProblem([agent, raised], grant)).toBeUndefined();
+    const accept = ev(version("user", "Dana likes tea.", { version: 2 }), { op: "promote" });
+    expect(contentKindProblem([agent], accept)).toMatch(/promote event/);
+  });
+
+  test("retires, denials, the plane's recovery and erased copies are not judged", () => {
+    const agent = ev(version("model", "Dana likes tea."));
+    const user = version("user", "Dana likes tea.", { version: 2 });
+    expect(contentKindProblem([agent], ev(user, { op: "retire" }))).toBeUndefined();
+    expect(contentKindProblem([agent], ev(user, { decision: "deny" }))).toBeUndefined();
+    for (const policy_id of ["engram/adopt/withdrawn", "engram/adopt/narrowed"])
+      expect(contentKindProblem([agent], ev(user, { policy_id }))).toBeUndefined();
+    // An erasure redacts every copy alike: no floor, and nothing judged.
+    const erased = (kind: MemoryItem["provenance"]["kind"]) =>
+      version(kind, "[erased]", { provenance: { kind, ref: "[erased]" } } as Partial<MemoryItem>);
+    expect(contentKindProblem([ev(erased("model"))], ev(erased("user")))).toBeUndefined();
+  });
+
+  test("a version a withdrawal took back is no floor", () => {
+    const adopted = ev(version("import", "Dana likes tea."));
+    const withdrawal = ev(version("user", "Dana likes tea.", { version: 2 }), {
+      policy_id: "engram/adopt/withdrawn",
+      reason: `the store write failed; this withdraws the adoption at event ${adopted.id} and puts the item back`,
+    });
+    const rewrite = ev(version("user", "Dana likes tea.", { version: 3 }));
+    expect(contentKindProblem([adopted, withdrawal], rewrite)).toBeUndefined();
+    expect(contentKindProblem([adopted], rewrite)).toMatch(/than the import its version 1/);
   });
 });

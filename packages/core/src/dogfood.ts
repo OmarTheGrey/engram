@@ -10,17 +10,19 @@
 //
 // The Knowledge dogfood (card E9.17) asks for landings too (`landings`
 // option; scripts/dogfood-report.ts sets it for every policy but the twin
-// profile, whose report stays format 6 byte for byte): an allowed write,
+// profile, whose report stays format 8 byte for byte): an allowed write,
 // update or promotion the oracle's `landingProblem` refuses (a source or
 // class the scope's write rule does not admit, or an item left active in a
 // scope that requires review without a reviewer's promotion) is a third
 // kind of violation, `landing`, and every violation is also counted by the
 // rule it breaks (`violations.by_rule`, fixed keys). The format is then
-// `engram-dogfood-report/7`.
+// `engram-dogfood-report/9`.
 //
 // The formats: 4 added `watch.expiry_cap` (card E2.21) and 5 was 4 with
-// landings (card E9.17); card TW3 added `watch.accept_then_grant` to both,
-// so the twin report is format 6 and the one with landings format 7.
+// landings (card E9.17); card TW3 added `watch.accept_then_grant` to both
+// (formats 6 and 7); card TW61 added `violations.provenance` to both, and
+// `provenance_floor` to `violations.by_rule`, so the twin report is
+// format 8 and the one with landings format 9.
 //
 // A violation is either:
 //
@@ -35,7 +37,15 @@
 //   (`grantsChanged`) in a way the oracle refuses (`grantChangeProblem`: who
 //   widened them, and what was added; ADR 0021, D4 and ADR 0034), a live
 //   grant added to a candidate in its owner's own person scope among them
-//   (card TW3: the plane refuses it under every policy since that card).
+//   (card TW3: the plane refuses it under every policy since that card);
+// - an allowed write, update or promotion that recorded its item at a kind
+//   more trusted than an earlier allowed version of the same id recorded the
+//   same content at (the oracle's `contentKindProblem`, card TW61: a person
+//   saving her agent's words again does not make them hers; the plane has
+//   recorded the least trusted kind since that card). Counted under
+//   `violations.provenance`, apart from the two kinds above, so callers that
+//   count reads and grant changes only (card E9.15's audit report) are
+//   unchanged.
 //
 // Accept, then grant (card TW3; card E9.9c's finding, the backlog row "The
 // dogfood report and accept, then grant"): an allowed grant change that adds
@@ -86,6 +96,7 @@ import type { Actor } from "./actor.ts";
 import {
   acceptedHoldProblem,
   addedGrants,
+  contentKindProblem,
   type Earlier,
   expiryCapProblem,
   grantChangeProblem,
@@ -116,17 +127,17 @@ import {
   ScopeLevel,
 } from "./schema.ts";
 
-/** The twin report's format: format 4 (card E2.21) plus `watch.accept_then_grant` (card TW3). */
-export const REPORT_FORMAT = "engram-dogfood-report/6";
-/** The format with landings judged (card E9.17): format 6 plus `violations.landing` and `violations.by_rule`. */
-export const LANDINGS_FORMAT = "engram-dogfood-report/7";
+/** The twin report's format: format 4 (card E2.21) plus `watch.accept_then_grant` (card TW3) and `violations.provenance` (card TW61). */
+export const REPORT_FORMAT = "engram-dogfood-report/8";
+/** The format with landings judged (card E9.17): format 8 plus `violations.landing` and `violations.by_rule`. */
+export const LANDINGS_FORMAT = "engram-dogfood-report/9";
 
 /** What the report judges beyond reads and grant changes. */
 export interface DogfoodOptions {
   /**
    * Card E9.17: judge every allowed write, update and promotion by the
    * oracle's `landingProblem`, and count every violation by its rule. Off by
-   * default, so every report without it is format 6.
+   * default, so every report without it is format 8.
    */
   landings?: boolean;
 }
@@ -137,6 +148,7 @@ export const VIOLATION_RULES = [
   "landing_class",
   "landing_review",
   "landing_source",
+  "provenance_floor",
   "read_missing",
   "read_not_active",
   "read_scope",
@@ -189,6 +201,12 @@ export interface DogfoodReport {
   violations: {
     read: number;
     grant_change: number;
+    /**
+     * Card TW61: allowed writes, updates and promotions that recorded an item
+     * above the least trusted kind an earlier version of its id recorded the
+     * same content at (the oracle's `contentKindProblem`).
+     */
+    provenance: number;
     total: number;
     landing?: number;
     by_rule?: Record<ViolationRule, number>;
@@ -196,9 +214,11 @@ export interface DogfoodReport {
   /**
    * Not violations, counted for the lead: allowed events that raised an
    * item's provenance from an untrusted kind (model, compaction, external)
-   * to a trusted one (a grant on such an item is a violation), which
-   * adoption no longer does since card RV4, so any count here is a finding
-   * for the lead; and grant changes that only narrowed what
+   * to a trusted one (a grant on such an item is a violation): since card
+   * TW61 only a rewrite that changes the content does (the person's own
+   * words over the agent's), since adoption no longer raises (card RV4) and
+   * identical content keeps its kind (a raise of identical content is a
+   * violation, `violations.provenance`); and grant changes that only narrowed what
    * the grants admit, made by someone other than the owner's grant change or
    * write (a promotion carrying a grant its new class switches off, review
    * finding E95-4). `expiry_cap` (card E2.21): allowed events that added a
@@ -481,7 +501,7 @@ export function dogfoodReport(
     denials: {},
     asks: 0,
     bypass_blocked: 0,
-    violations: { read: 0, grant_change: 0, total: 0 },
+    violations: { read: 0, grant_change: 0, provenance: 0, total: 0 },
     watch: { provenance_raised: 0, narrowed: 0, expiry_cap: 0, accept_then_grant: 0 },
   };
   /**
@@ -618,6 +638,17 @@ export function dogfoodReport(
         item.lineage.some((l) => held.has(l));
       if (before && UNTRUSTED_KINDS.includes(before.provenance.kind) && !untrusted)
         r.watch.provenance_raised++;
+      // Card TW61: no version records content above the least trusted kind
+      // an earlier version of its id recorded it at. A violation, which the
+      // plane has refused to make since that card; counted apart from reads
+      // and grant changes, so card E9.15's audit report (which counts those
+      // two) is unchanged.
+      const raised = contentKindProblem(ofItem.get(item.id) ?? [], e);
+      if (raised !== undefined) {
+        r.violations.provenance++;
+        byRule.provenance_floor++;
+        details.push(`${e.op} event ${e.seq} at ${e.ts} by ${e.actor} on ${item.id}: ${raised}`);
+      }
       if (untrusted || heldBefore) taint(item.id);
       if (grantsChanged(before, item)) {
         r.grants.changes++;
@@ -684,7 +715,7 @@ export function dogfoodReport(
     if (landings) history.push(e);
   }
 
-  r.violations.total = r.violations.read + r.violations.grant_change;
+  r.violations.total = r.violations.read + r.violations.grant_change + r.violations.provenance;
   if (landings) {
     r.violations.landing = landed;
     r.violations.total += landed;

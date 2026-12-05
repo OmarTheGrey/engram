@@ -149,6 +149,17 @@
 // under every policy (`engram/grant/candidate`). A candidate in a shared
 // scope still takes a grant (card E9.17's Knowledge flow), and a removal is
 // never a problem.
+//
+// A write that changes nothing raises nothing (card TW61, ADR 0004's
+// amendment of 2026-12-05; a `decision` log entry records the change) adds
+// `contentKindProblem`, after `isClose`: an allowed write, update or
+// promotion may not record its item at a kind more trusted than the first
+// allowed version of the same id that held the same words recorded
+// (`sameWords`, the oracle's merging reading with punctuation aside; the
+// review fix pass of the card made the floor the first speaker's). The dogfood report counts it as a violation
+// and the stateful model judges every step by it. It is not read by
+// `writeForbidden` or `floorProblem`, so invariants 2 and 8 are unchanged: the
+// plane only lowers a kind by it.
 import type { Actor } from "./actor.ts";
 import { strictContentHash } from "./content-hash.ts";
 import type { Grant, MemoryEvent, MemoryItem, Policy } from "./schema.ts";
@@ -326,14 +337,14 @@ export function writeForbidden(
 /** Code points that render as nothing, named one by one besides the property. */
 const IGNORABLE: ReadonlySet<string> = new Set(["\u3164", "\u115F", "\u180E", "\u200B", "\uFEFF"]);
 
-export function sameContent(a: unknown, b: unknown): boolean {
+export function sameContent(a: unknown, b: unknown, words = false): boolean {
   const text = (s: string) =>
     [...s.normalize("NFKC")]
       .filter((ch) => !IGNORABLE.has(ch) && !/^\p{Default_Ignorable_Code_Point}$/u.test(ch))
       .join("")
       .normalize("NFKC")
       .toLowerCase()
-      .split(/\s+/)
+      .split(words ? /[\s\p{P}]+/u : /\s+/)
       .filter((w) => w !== "")
       .join(" ");
   if (typeof a === "string" || typeof b === "string")
@@ -343,7 +354,7 @@ export function sameContent(a: unknown, b: unknown): boolean {
       Array.isArray(a) &&
       Array.isArray(b) &&
       a.length === b.length &&
-      a.every((x, i) => sameContent(x, b[i]))
+      a.every((x, i) => sameContent(x, b[i], words))
     );
   if (a && b && typeof a === "object" && typeof b === "object") {
     const ka = Object.keys(a).sort();
@@ -351,12 +362,19 @@ export function sameContent(a: unknown, b: unknown): boolean {
     return (
       ka.join("\u0000") === kb.join("\u0000") &&
       ka.every((k) =>
-        sameContent((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k]),
+        sameContent((a as Record<string, unknown>)[k], (b as Record<string, unknown>)[k], words),
       )
     );
   }
   return a === b;
 }
+
+/**
+ * Do two contents hold the same words (card TW61's review fix pass)? As
+ * `sameContent`, with every punctuation mark (Unicode category P) read as a
+ * space as well: a trailing period or an added comma is no new words.
+ */
+export const sameWords = (a: unknown, b: unknown): boolean => sameContent(a, b, true);
 
 /**
  * Invariant 5: what a budget check must do to `active`, the active items of
@@ -1173,6 +1191,70 @@ export function isClose(before: MemoryItem, after: MemoryItem): boolean {
     return false;
   const strip = ({ valid_to: _t, version: _v, store_ref: _r, ...rest }: MemoryItem) => rest;
   return sameStrictContent(strip(before), strip(after));
+}
+
+/** The ops whose event records a version the plane wrote, judged by `contentKindProblem`. */
+const VERSION_OPS: ReadonlySet<MemoryEvent["op"]> = new Set(["write", "update", "promote"]);
+/**
+ * The ref an erasure leaves in every copy of an erased item (log/redact.ts),
+ * named by its string: its content is redacted too, so every version of it
+ * reads the same and tells nothing of what it held.
+ */
+const ERASED_REF = "[erased]";
+const redactedCopy = (it: MemoryItem) => it.provenance.ref === ERASED_REF;
+
+/**
+ * Card TW61 (ADR 0004's amendment of 2026-12-05, as its review fix pass
+ * restated it): why the allowed event `e` records its item at a kind more
+ * trusted than the earliest earlier version of the same id that held the
+ * same words (`sameWords`: case, width, spacing and punctuation aside) was
+ * recorded at, or undefined. `earlier` holds the allowed events of the item's
+ * id before `e`, in log order. Words are the first speaker's: a person saving
+ * her agent's words again does not make them hers (ADR 0063, decision 5),
+ * and her own words, saved again after her agent's no-op recorded them as
+ * `model`, are hers again. The plane also reads the items a lineage names
+ * (plane/write.ts, contentFloor), which only lowers further; this reading is
+ * a necessary condition. An update or a promotion is judged only when it
+ * changes the kind of the version before it, so a raise is counted once, at
+ * the event that made it. Not judged: a retire or eviction (a status change,
+ * recording no version of its own), and the plane's recovery (a withdrawal or
+ * a narrowing, card E2.6), which puts back or narrows a version judged when
+ * it was made. A version a withdrawal took back never stood, so it is no
+ * floor; and a copy an erasure redacted (offboarding, ADR 0010) holds no
+ * content to compare, so it is neither judged nor a floor.
+ */
+export function contentKindProblem(
+  earlier: readonly MemoryEvent[],
+  e: MemoryEvent,
+): string | undefined {
+  if (e.decision !== "allow" || !e.item || !VERSION_OPS.has(e.op)) return undefined;
+  if (e.policy_id === WITHDRAWN_RULE || e.policy_id === NARROWED_RULE) return undefined;
+  const item = e.item;
+  if (redactedCopy(item)) return undefined;
+  // An update or promotion that keeps the kind of the version before it
+  // repeats a raise, if there was one, and is not counted again; one that
+  // changes the kind is judged as a write is.
+  if (e.op !== "write") {
+    const last = earlier.findLast((p) => p.decision === "allow" && p.item?.id === item.id)?.item;
+    if (last && last.provenance.kind === item.provenance.kind) return undefined;
+  }
+  const withdrawn = new Set<string>();
+  for (const p of earlier) {
+    const named = p.policy_id === WITHDRAWN_RULE ? WITHDRAWS.exec(p.reason)?.[1] : undefined;
+    if (named !== undefined) withdrawn.add(named);
+  }
+  // Who first said these words on this item: the earliest allowed version holding them.
+  const first = earlier.find(
+    (p) =>
+      p.decision === "allow" &&
+      p.item?.id === item.id &&
+      !withdrawn.has(p.id) &&
+      !redactedCopy(p.item) &&
+      sameWords(p.item.content, item.content),
+  )?.item;
+  if (!first) return undefined;
+  if (trustRank(item.provenance.kind) >= trustRank(first.provenance.kind)) return undefined;
+  return `${e.op} event ${e.seq} recorded item ${item.id} at ${item.provenance.kind}, more trusted than the ${first.provenance.kind} its version ${first.version} recorded when it first held these words`;
 }
 
 // Consent (card E9.12; a `decision` log entry records the change): the
