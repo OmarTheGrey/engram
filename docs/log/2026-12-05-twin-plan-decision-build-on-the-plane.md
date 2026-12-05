@@ -16,6 +16,6 @@ supersedes: none
 
 **Why.** No project found is both permissively licensed and able to work under `Plane.read` and `Plane.write`; a trained model cannot honour a grant or be erased an item at a time.
 
-**Result.** Fourteen decisions. Authorship decides what can be shared. A twin is asked as the asker and answers with cited evidence under an AI label. The owner sees what was told to whom. An employer never reads a person scope. No registered byte moves.
+**Result.** Authorship decides what can be shared. A twin is asked as the asker and answers with cited evidence under an AI label. The owner sees what was told to whom. An employer never reads a person scope. No registered byte moves.
 
-**Consequence.** Forty-two cards, TW1 to TW42. Lifted: the deferral of the legal and consent design, for mechanisms only, and ingestion's wait for Gate D. Waiting for the lead: whether to register card TW37's proposals.
+**Consequence.** Forty-three cards, TW1 to TW43. Lifted: the deferral of the legal and consent design, for mechanisms only, and ingestion's wait for Gate D. Waiting for the lead: how the freeze reads, and whether to register card TW37's proposals.

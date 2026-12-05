@@ -100,7 +100,7 @@ Sources: route table `packages/server/src/routes.ts` (grants 392, who-can-read 4
   - An event records the actor's id only, not its source (backlog line 145), so Dana's act and her twin's look alike. The attestation rows that tell them apart have no route (ADR 0060 decision 5, "a route that shows the attestation rows is a backlog row").
 - **Attach points.**
   - An owner access log as a projection over the log, in the pattern of `packages/core/src/plane/approvals.ts` (ADR 0053) and `findings.ts` (ADR 0055).
-  - A disclosure rule in `packages/core/src/visible.ts`. This changes ADR 0034 decision 9 and ADR 0047 D5 disclosure, so it needs an ADR.
+  - A disclosure rule in `packages/core/src/visible.ts`. This changes ADR 0034 decision 9 and ADR 0047 decision 4 disclosure, so it needs an ADR.
   - A route in `packages/server/src/routes.ts` and a screen in `packages/ui`.
   - An answer record. Two options: a model-content write into Dana's person scope (allowed there), or a new event op, which is a schema change (rule 5).
 
@@ -261,7 +261,7 @@ Sources: route table `packages/server/src/routes.ts` (grants 392, who-can-read 4
 
    If confirmed, agent-authored text reaches a grantee as the owner's consented import. A test in `packages/mcp/test/` or `packages/cli/test/` would settle it.
 2. **Who speaks for an employer?** Should offboarding, role membership and grants on role items allow an organisation actor (an admin) under policy, or stay person-only until the deferred legal design? This decides G4 and needs an ADR.
-3. **Should an owner see reads of her own items by grantees?** It is a disclosure change against ADR 0047 D5 and ADR 0034 decision 9 (G2).
+3. **Should an owner see reads of her own items by grantees?** It is a disclosure change against ADR 0047 decision 4 and ADR 0034 decision 9 (G2).
 4. **Should twin knowledge the person has reviewed become shareable?** Today held-untrusted is permanent. Should owner review lift it, for example by a new id with an explicit lineage break recorded as an event? This is the crux of G1, G4 and G5, and it reverses a rule the lead accepted (E2.15), so it needs an ADR.
 5. **Do the ADRs need a consistency pass?** ADR 0034 decision 8 and ADR 0049 decision 3 should be amended to cite ADR 0060's delegated authority. Card ADRC's consistency table does not list this pair.
 6. **Are three backlog rows stale?**

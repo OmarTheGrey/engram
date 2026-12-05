@@ -39,4 +39,6 @@ Is quote stripping (cutting the quoted reply from an owner's mail) reliable enou
 ## Notes
 The npm licence field and the LICENSE file disagree for mailparser and imapflow; the convention says the file is the fact.
 
+For postalsys/postal-mime, GitHub's API reports the licence as NOASSERTION, while its package.json says MIT-0 and the licence file is `LICENSE.txt` (checked with `gh api` on 2026-12-05). Card TW22 rereads that file at the version it depends on.
+
 Related notes: `repo-doc-parsers-ts.md` (the earlier note on document parsers reachable from TypeScript; it does not cover mail or calendar formats).

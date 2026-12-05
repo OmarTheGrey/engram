@@ -2,7 +2,7 @@
 
 Status: not started. Paths: packages/core/test/property/delegation.test.ts (new), Makefile (the `test-invariants` target), AGENTS.md and CLAUDE.md (that command's line), docs/log/2026-12-*-tw5-*.md.
 
-From `docs/tasks/twin-plan.md`, pull request 6 of 42 (ADR 0063, decisions 4 and 5: authorship decides what can be shared, and an agent cannot make the person's statement; `docs/research/twin/02-litreview.md`, b1 "Delegation is attenuation" and TW-LR-6; `docs/research/absorb/18c-multi-agent-sharing.md`, AB-GAP3-2). Lane: product. Wave: 0. Effort: M. Read AGENTS.md, the plan's entry for this card and ADR 0063 before starting, then `docs/conventions/testing.md`, ADR 0060 decision 4, the headers of `packages/core/test/property/invariants.test.ts`, `stateful.test.ts` and `chain.test.ts`, and cards TW1 and TW38.
+From `docs/tasks/twin-plan.md`, pull request 6 of 43 (ADR 0063, decisions 4 and 5: authorship decides what can be shared, and an agent cannot make the person's statement; `docs/research/twin/02-litreview.md`, b1 "Delegation is attenuation" and TW-LR-6; `docs/research/absorb/18c-multi-agent-sharing.md`, AB-GAP3-2). Lane: product. Wave: 0. Effort: M. Read AGENTS.md, the plan's entry for this card and ADR 0063 before starting, then `docs/conventions/testing.md`, ADR 0060 decision 4, the headers of `packages/core/test/property/invariants.test.ts`, `stateful.test.ts` and `chain.test.ts`, and cards TW1 and TW38.
 
 Goal: The eleventh invariant (ten exist; the plan's "a tenth" predates the approval queue's, card E2.19): over random operations, an agent session acting for a person never reads an item the person could not read, never makes a grant the person could not make, and never leaves content more trusted than `model` behind it, on SQLite and embedded Postgres. Tests only; a counterexample is a finding and a card, not a fix here.
 
@@ -18,7 +18,7 @@ What the code allows and what the model needs:
 
 Steps:
 
-1. Acceptance first: `packages/core/test/property/delegation.test.ts` with its generator and properties, run with `make test-invariants` after the Makefile's target lists it; on main with TW1 and TW38 merged it passes, and it prints seed and counterexample on failure.
+1. Acceptance first: `packages/core/test/property/delegation.test.ts` with its generator and properties, run with `make test-invariants` after the Makefile's target lists it; on main with TW1 and TW38 merged it passes, and it prints seed and counterexample on failure. The file reads `ENGRAM_DELEGATION_RUNS=<n>` for its run count and `ENGRAM_DELEGATION_SEED=<seed>` to replay a failure, as `stateful.test.ts` reads `ENGRAM_STATEFUL_RUNS` and `ENGRAM_STATEFUL_SEED`; both are required, and AGENTS.md's `make test-invariants` line names them.
 2. Guards against vacuity, as the other invariants require: each run must reach an allowed delegated acceptance, an allowed delegated grant, a denied content-actor grant, an agent import and a colleague's granted read.
 3. A vacuity check: the same model against two deliberately broken planes (an import that ignores the importer's source, as before TW1; a grant change that skips the source check) must fail, as `stateful.test.ts` does.
 4. Makefile: the file added to `test-invariants`; AGENTS.md and CLAUDE.md: the command's line names the eleventh invariant (one PR, `make lint-docs` checks the two files are equal).
@@ -30,10 +30,10 @@ Depends on: TW1 (merged as #245), TW38.
 
 Decision: none, unless the oracle needs a function it lacks (`packages/core/src/oracle.ts` is the lead's): then a `decision` entry, and the orchestrator's second review of the oracle change, as for card E9.9c.
 
-Acceptance: `make test-invariants`: the eleventh invariant holds on SQLite and embedded Postgres over its default runs, and a deep run (`ENGRAM_DELEGATION_RUNS=<n>`, if the file follows the stateful model's knobs) finds no counterexample.
+Acceptance: `make test-invariants`: the eleventh invariant holds on SQLite and embedded Postgres over its default runs, and a deep run, `ENGRAM_DELEGATION_RUNS=2000 make test-invariants`, finds no counterexample; a failure prints the seed that `ENGRAM_DELEGATION_SEED` replays.
 
 Risks: The authority actor's acts are the person's by design (ADR 0060 decision 4), so "a grant the person could not make" reduces to the person's own rules; the property's value is in the content-origin tracking and the import and key paths. A counterexample may be a design question for the lead rather than a bug; it is logged and stopped here, not fixed.
 
-Guard: Tests only. No source file under `packages/*/src` changes, so no path a registered condition reaches moves, and no MANIFEST row, preset, condition, config, fault set, fixture or cassette is touched; `git diff --stat` shows the test file, the Makefile, AGENTS.md, CLAUDE.md and log entries only. No policy option. No `schema_version` bump. `packages/pi-package/profiles/twin.yaml` is not changed. The existing invariants' seeds and draws are unchanged, since the new property is a file of its own.
+Guard: Tests only. No source file under `packages/*/src` changes, so no path a registered condition reaches moves, and no MANIFEST row, preset, condition, config, fault set, fixture or cassette is touched; `git diff --stat` shows the test file, the Makefile, AGENTS.md, CLAUDE.md and log entries only. No policy option. No `schema_version` bump. `packages/pi-package/profiles/twin.yaml` is not changed. The existing invariants' seeds and draws are unchanged, since the new property is a file of its own. The freeze: this card adds files and edits none a pilot config runs (checked: a new test file under `packages/core/test/property/`, the Makefile's `test-invariants` target, AGENTS.md and CLAUDE.md; no file under `packages/*/src`, and no migration).
 
 Out of scope: any fix a counterexample calls for; spawned child agents with narrower memberships (no harness builds one today); twin-to-twin delegation.

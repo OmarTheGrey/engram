@@ -129,8 +129,8 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 | BF1 | MPBench fallback | backlogged by the lead on 2026-10-22; MEM-INV-Bench runs in its place (ADR 0029) | none |
 | **The Twin plan, 2026-12-05 (`docs/tasks/twin-plan.md`, ADR 0063)** | | | |
 | TW1 | an import keeps its importer's source | done (#245) | none |
-| TW38 | a key an agent makes cannot outrank the agent | in work on 2026-12-05 | TW1 (merged) |
-| TW2 to TW36, TW39 to TW42 | the employee twin: the profile, the interview, asking the twin, ingestion of the person's own work, handover and the demonstration | not started | the plan's order (its section 7); TW30 waits for the dogfood's end, TW42 for H5's pilot |
+| TW38 | a key an agent makes cannot outrank the agent | built on 2026-12-05; held, once reviewed, for the lead's reading of the freeze | TW1 (merged) |
+| TW2 to TW36, TW39 to TW43 | the employee twin: the profile, the interview, asking the twin, ingestion of the person's own work, handover and the demonstration | not started | the plan's order and the freeze (its section 7): thirty-three of the cards edit code a pilot config runs and merge on the lead's reading of the freeze or after the last pilot's live runs end; TW30 waits for the dogfood's end |
 | TW37 | three evaluation proposals written into the pre-registration's proposals | not started; registering any is the lead's decision | none |
 | **The confirmatory design, not run in this thesis (ADR 0054; `docs/tasks/poc-plan.md`, section 5)** | | | |
 | X2 | H1 on GateMem at full size | confirmatory design, not run | none: H1's pilot (PC5) runs in its place |
@@ -590,14 +590,14 @@ Nine cards added by `docs/tasks/poc-plan.md` (ADR 0054), with card X22 brought f
 
 ### The Twin plan, 2026-12-05
 
-Forty-two cards added by `docs/tasks/twin-plan.md` (ADR 0063): an employee digital twin built on the plane from the person's own words. The rows are in the plan's order; its sections 5 and 7 give the waves and what may run together, and each card's file in `docs/tasks/` names its exact acceptance command. No card moves a registered byte or bumps `schema_version`; card TW37 writes proposals only, and whether to register one is the lead's decision. TW1 merged on 2026-12-05 (#245).
+Forty-three cards added by `docs/tasks/twin-plan.md` (ADR 0063): an employee digital twin built on the plane from the person's own words. The rows are in the plan's order; its section 7 gives the waves, the dates, and how the lead's freeze of 2026-12-01 sorts the cards into those that merge when ready and those that wait for the pilots to end. Each card's file in `docs/tasks/` names its exact acceptance command. No card moves a registered byte or bumps `schema_version`; card TW37 writes proposals only, and whether to register one is the lead's decision. TW1 merged on 2026-12-05 (#245).
 
 | Card | Goal | Depends | Files | Acceptance |
 |------|------|---------|-------|------------|
 | TW1 | An import keeps its importer's source | none | packages/core/src/portable.ts | `make test-one T=packages/cli/test/twin-import-source.test.ts` |
 | TW38 | A key an agent makes cannot outrank the agent | TW1 | the key tools, packages/server/src/keys.ts | agent-key-source test |
 | TW2 | The records agree: ADRs 0034, 0042 and 0049 against 0060, stale backlog rows and card statuses | TW1, TW38 | docs/decisions/, docs/tasks/ | `make lint-docs` |
-| TW3 | A grant waits for acceptance | none | packages/core/src/policy/grants.ts, packages/core/src/plane/grants.ts | grant-on-candidate test; `make test-invariants` |
+| TW3 | A grant waits for acceptance | none | packages/core/src/policy/grants.ts, packages/core/src/dogfood.ts | grant-on-candidate test; `make test-invariants` |
 | TW4 | Whose act it was: the attestation on the timeline | none | packages/core/src/plane/, packages/server/src/routes.ts, packages/ui | attestation-view test |
 | TW5 | The delegation invariant | TW1, TW38 | packages/core/test/property/ | `make test-invariants` |
 | TW39 | The policy schema: the options this plan's cards need, all absent by default | none | packages/core/src/schema.ts, packages/core/src/policy/ | the policy schema's tests; `make api-check` |
@@ -615,6 +615,7 @@ Forty-two cards added by `docs/tasks/twin-plan.md` (ADR 0063): an employee digit
 | TW16 | Ask the person: a refused question becomes a request | TW13 | packages/core/src/plane/approvals.ts | ask-owner test |
 | TW17 | The twin responder: prose under a citation check, recorded | TW13, TW14, TW15 | packages/pi-package, packages/pi-extension | scripted-model test |
 | TW18 | Hold for the owner before an answer leaves | TW14, TW16, TW17 | the approvals projection, packages/ui | `make test-e2e` |
+| TW43 | Ask a twin from the inspector and the terminal: the colleague's side | TW13, TW15, TW16 | packages/view, packages/ui, packages/cli/src/tui | `make test-e2e` |
 | TW19 | The voice profile, and drafting in the person's voice | TW6, TW8, TW15 | packages/core/src/twin/voice.ts | voice test |
 | TW20 | Purpose binding and the no-evaluation rule | TW39 | packages/core/src/policy/ | purpose test; invariant |
 | TW21 | `packages/ingest`: the person's own agent sessions, scan and stage | TW1 | packages/ingest/ (new) | sessions test |
