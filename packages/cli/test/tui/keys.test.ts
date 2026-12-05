@@ -202,8 +202,6 @@ describe("the frame's keys", () => {
         "operator-key rotate",
         // The installer on the MCP screen (card E8.19).
         "mcp install",
-        // The twin profile on the Who can read screen (card TW6).
-        "twin profile",
       ]).toContain(s.name);
     await wide.quit();
   });

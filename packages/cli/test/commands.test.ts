@@ -189,14 +189,16 @@ scopes options:
 twin profile options (card TW6):
   --person <person:id>        whose profile, by default the actor's own; read as the actor,
                               so a colleague sees only the facts granted to it
-  --budget <characters>       the most characters of content it holds (default 8000); what
-                              it leaves out is named, with its reason, to the person alone
+  --budget <characters>       the most characters of content it holds (default 8000); how
+                              many were omitted is told to all, which and why to the person
   --at <iso>                  the time validity windows are judged at, as for read
-  with the store and actor options above: one read, with a store folder after the same
-  sweep and adoption as engram read; facts by facet (identity, expertise, projects,
-  people, decisions, preferences, tone, boundaries, employment), confirmed (user, import,
-  document, tool) apart from guessed (model), the rest of the scope by class; engram write
-  --facet <facet> --key <key> --content <value> adds a confirmed fact
+  with the store and actor options above: one read narrowed to the person's scope and the
+  person's own items elsewhere, with a store folder after the same sweep and adoption as
+  engram read; facts by facet (identity, expertise, projects, people, decisions,
+  preferences, tone, boundaries, employment), each confirmed (the person wrote it through
+  the plane, or accepted it), adopted (found in a store folder), guessed (model,
+  compaction) or external; notes apart by class; the person's own candidates waiting for
+  them; engram write --facet <facet> --key <key> --content <value> adds a confirmed fact
 
 simulate options:
   --workload <workload.json>  a recorded workload: {id, actors, steps} (default empty)

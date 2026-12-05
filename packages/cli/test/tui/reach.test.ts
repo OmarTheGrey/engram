@@ -33,6 +33,7 @@ const HOME_SET = [
   "explain",
   "who-can-read",
   "scopes",
+  "twin profile",
   "retain",
   "lint",
   "simulate",
@@ -254,13 +255,6 @@ const PATHS: Readonly<
       await h.press("R");
     },
   },
-  "twin profile": {
-    from: "the Who can read screen, Twin profile",
-    drive: async (h) => {
-      await h.press("n");
-      await pressOn(h, "button:twin-profile");
-    },
-  },
   "log checkpoint": {
     from: "the log verify screen, Checkpoint the log",
     drive: async (h) => {
@@ -394,6 +388,25 @@ describe("card TUI-W: every command is reachable without typing its name", () =>
     // a misspelt or renamed key fails here rather than skipping (card TUI-W's review, TUI-W-5).
     for (const name of Object.keys(PATHS))
       if (!PENDING.has(name)) expect(command(name), name).toBeDefined();
+  });
+
+  it("card TW6: reaches the twin profile from Home (T) and from the Who can read screen", async () => {
+    for (const drive of [
+      async (h: Harness) => h.press("T"),
+      async (h: Harness) => {
+        await h.press("n");
+        await pressOn(h, "button:twin-profile");
+      },
+    ]) {
+      const h = await usable();
+      const seen = watch(h, "twin profile");
+      await drive(h);
+      expect(reached(h, seen, "twin profile"), JSON.stringify({ seen, top: topSpec(h) })).toBe(
+        true,
+      );
+      await h.press(ESC);
+      await h.quit();
+    }
   });
 
   for (const [name, path] of Object.entries(PATHS))

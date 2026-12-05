@@ -1462,31 +1462,35 @@ export interface components {
              */
             at?: string;
         };
-        /** @description One profile fact: its record's key and value, and how the read admitted it. */
+        /** @description One profile fact: its record's facet, key and value, and how the read admitted it. */
         ProfileFactEntry: {
             item_id: string;
             version: number;
+            scope: string;
             /** @enum {string} */
             kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
             /** @enum {string} */
-            standing: "confirmed" | "guessed" | "external";
+            standing: "confirmed" | "adopted" | "guessed" | "external";
             /** Format: date-time */
             valid_from: string;
             valid_to: string | null;
             policy_id: string;
             grants_used: string[];
             chars: number;
+            /** @enum {string} */
+            facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
             key: string;
             value: string | string[];
         };
-        /** @description An item of the person's scope that is not a profile fact (text, a record with no valid facet, an episodic or procedural item), listed by class. */
+        /** @description An item the person owns that is not a profile fact (text, a record with no valid facet, an episodic or procedural item), listed by class. */
         UnfacetedEntry: {
             item_id: string;
             version: number;
+            scope: string;
             /** @enum {string} */
             kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
             /** @enum {string} */
-            standing: "confirmed" | "guessed" | "external";
+            standing: "confirmed" | "adopted" | "guessed" | "external";
             /** Format: date-time */
             valid_from: string;
             valid_to: string | null;
@@ -1502,10 +1506,11 @@ export interface components {
         };
         FacetSection: {
             confirmed: components["schemas"]["ProfileFactEntry"][];
+            adopted: components["schemas"]["ProfileFactEntry"][];
             guessed: components["schemas"]["ProfileFactEntry"][];
             external: components["schemas"]["ProfileFactEntry"][];
         };
-        /** @description A person's twin profile as the reader may see it (card TW6, ADR 0063 decision 11): the facts by facet, confirmed apart from guessed, each with its id, kind, validity and the rule that admitted it, the rest of the scope by class, within a budget in characters. */
+        /** @description A person's twin profile as the reader may see it (card TW6, ADR 0063 decision 11): the facts by facet, each with its standing (confirmed, adopted, guessed, external), id, kind, validity and the rule that admitted it, the person's other items by class, within a budget in characters; the person's own held candidates and what was left out, to the person alone. */
         TwinProfile: {
             person: string;
             reader: string;
@@ -1530,12 +1535,33 @@ export interface components {
                 episodic: components["schemas"]["UnfacetedEntry"][];
                 procedural: components["schemas"]["UnfacetedEntry"][];
             };
+            waiting: {
+                item_id: string;
+                version: number;
+                scope: string;
+                /** @enum {string} */
+                class: "episodic" | "semantic" | "procedural";
+                /** @enum {string} */
+                kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+                facet: ("identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment") | null;
+                content: string | {
+                    [key: string]: components["schemas"]["JsonValue"];
+                };
+                /** Format: date-time */
+                valid_from: string;
+                valid_to: string | null;
+            }[] | null;
+            not_owned: {
+                item_id: string;
+                reason: string;
+            }[] | null;
             budget: {
                 /** @constant */
                 unit: "characters";
                 limit: number;
                 used: number;
-                omitted: number | null;
+                omitted: number;
+                cut: number;
                 left_out: {
                     item_id: string;
                     reason: string;

@@ -154,12 +154,3 @@ export function factOf(item: Pick<MemoryItem, "class" | "content">): FactCheck {
     return { ok: false, problem: `it is ${item.class}: a profile fact is a semantic item` };
   return checkProfileFact(item.content);
 }
-
-/**
- * A fact's record from a facet, a key and a value as a surface takes them,
- * checked: what `engram write --facet --key` and the agent profile's
- * memory_write call before they write. The record is `fact` when ok.
- */
-export function profileFactOf(facet: string, key: string, value: unknown): FactCheck {
-  return checkProfileFact({ facet, key, value });
-}

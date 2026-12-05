@@ -29,7 +29,10 @@ describe("twin_profile", () => {
     const factId = String(wrote.structured.item_id);
     const r = await call("twin_profile");
     expect(r.isError).toBe(false);
-    expect(r.text).toMatch(/^twin profile of person:dana as person:dana: 1 fact, 3 other items/);
+    // Dana's three person notes and the team note she owns, which a profile includes (card TW6's review).
+    expect(r.text).toMatch(
+      /^twin profile of person:dana as person:dana: 1 fact \(0 confirmed, 0 adopted, 1 guessed, 0 external\), 4 notes, 0 waiting for you/,
+    );
     expect(r.text).toContain("<engram:memory read_id=");
     expect(r.text).toContain("expertise.work_skills (guessed, model): TypeScript and Postgres");
     expect(r.text).toContain(FIXTURE[0]);
@@ -46,17 +49,19 @@ describe("twin_profile", () => {
     expect(explained.isError).toBe(false);
   });
 
-  it("shows a colleague nothing of a profile it was not granted, as for a person no one holds", async () => {
+  it("shows a colleague only what it may read of the person: her team note, none of her person scope", async () => {
     const ws = await agentWorkspace();
     const sam = await agentClient(ws, SAM);
     const dana = await sam.call("twin_profile", { person: "person:dana" });
-    const nobody = await sam.call("twin_profile", { person: "person:nobody" });
     expect(dana.isError).toBe(false);
     for (const f of FIXTURE) expect(dana.text).not.toContain(f);
-    const blind = (t: string) =>
-      t.replace(/person:(dana|nobody)/g, "<p>").replace(/read_id="[^"]+"/, "");
-    expect(blind(dana.text)).toBe(blind(nobody.text));
-    expect((dana.structured.budget as { omitted: unknown }).omitted).toBeNull();
+    expect(dana.text).toContain("The team ships on Thursdays.");
+    expect(dana.text).toMatch(/: 0 facts .*, 1 note, /);
+    expect(dana.text).not.toContain("waiting");
+    expect((dana.structured.budget as { omitted: unknown }).omitted).toBe(0);
+    expect(dana.structured.not_owned).toBeNull();
+    const nobody = await sam.call("twin_profile", { person: "person:nobody" });
+    expect(nobody.text).toMatch(/: 0 facts .*, 0 notes, /);
   });
 
   it("refuses a person that is not a person scope as invalid", async () => {

@@ -24,6 +24,7 @@ import {
   type BundleRow,
   type CaseReport,
   CaseSuiteError,
+  checkProfileFact,
   type Grant,
   Id,
   type Importer,
@@ -40,7 +41,6 @@ import {
   PRESETS,
   PROFILE_BUDGET_MAX,
   parseCaseSuite,
-  profileFactOf,
   type QueuedRequest,
   Scope,
   type SimReport,
@@ -506,7 +506,7 @@ function prepareWrite(values: Values<typeof OPTIONS.write>, io: Io) {
       );
     if ((values.class ?? base.class ?? "semantic") !== "semantic")
       throw new UsageError("--facet: a twin profile fact is a semantic item");
-    const checked = profileFactOf(values.facet, values.key, content);
+    const checked = checkProfileFact({ facet: values.facet, key: values.key, value: content });
     if (!checked.ok)
       throw new UsageError(
         `--facet ${values.facet} --key ${values.key}: not a twin profile fact: ${checked.problem}`,

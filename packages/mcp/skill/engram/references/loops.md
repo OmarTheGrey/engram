@@ -291,7 +291,7 @@ expect: allow
 
 ## A twin profile fact, and the profile
 
-A fact about the user's work goes under one of nine facets (identity, expertise, projects, people, decisions, preferences, tone, boundaries, employment) with a short key, so the user's twin can show it by facet. What you write is the twin's guess (source model): only the user's own word, at the CLI or by confirming it, makes it a confirmed fact.
+A fact about the user's work goes under one of nine facets (identity, expertise, projects, people, decisions, preferences, tone, boundaries, employment) with a short key, so the user's twin can show it by facet. What you write is the twin's guess (source model): it becomes a confirmed fact only when the user writes it themselves, at their own terminal: `engram write --facet expertise --key work_skills --content "TypeScript and Postgres"`.
 
 ```engram-call
 tool: memory_write

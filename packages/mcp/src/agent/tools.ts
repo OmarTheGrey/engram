@@ -16,6 +16,7 @@
 import { createHash } from "node:crypto";
 import {
   APPROVAL_REFUSED_ID,
+  checkProfileFact,
   type Explanation,
   FACETS,
   GRANT_CANDIDATE_ID,
@@ -23,7 +24,6 @@ import {
   type MemoryEvent,
   type MemoryItem,
   type PresetName,
-  profileFactOf,
   type TwinProfile,
   type WorkloadStep,
 } from "@engram/core";
@@ -127,7 +127,7 @@ function factProblem(args: Record<string, unknown>): string | undefined {
   if (args.facet === undefined || args.key === undefined)
     return "give facet and key together, or neither";
   if ((args.class ?? "semantic") !== "semantic") return "a profile fact is a semantic item";
-  const checked = profileFactOf(String(args.facet), String(args.key), args.content);
+  const checked = checkProfileFact({ facet: args.facet, key: args.key, value: args.content });
   return checked.ok ? undefined : `not a profile fact: ${checked.problem}`;
 }
 
@@ -1522,52 +1522,65 @@ interface ProfileAnswer {
   filtered: number;
 }
 
-/** Every entry of a profile in its order: the facts by facet, then the rest by class. */
+const STANDINGS = ["confirmed", "adopted", "guessed", "external"] as const;
+
+/** Every entry of a profile in its order: the facts by facet and standing, then the notes by class. */
 function profileEntries(p: TwinProfile) {
   const facts = FACETS.flatMap((facet) =>
-    (["confirmed", "guessed", "external"] as const).flatMap((standing) =>
-      p.facets[facet][standing].map((e) => ({ facet, ...e })),
-    ),
+    STANDINGS.flatMap((standing) => p.facets[facet][standing]),
   );
   const rest = (["semantic", "episodic", "procedural"] as const).flatMap((c) => p.unfaceted[c]);
   return { facts, rest };
 }
 
+const valueText = (v: string | string[]) => (typeof v === "string" ? v : v.join("; "));
+const contentWords = (c: string | Record<string, unknown>) =>
+  typeof c === "string" ? c : JSON.stringify(c);
+
 /**
  * The profile as the model is shown it (card TW6): one line of counts, then
- * every entry inside the memory tag, as data (ADR 0060, decision 6); a
- * fact's line names its facet, key, standing and kind, then its value.
+ * every entry inside the memory tag, as data (ADR 0060, decision 6): a
+ * fact's line names its facet, key, standing and kind, then its value; a
+ * note its class and kind. The person's own held candidates are counted in
+ * the first line and named by id in structured content (`waiting`), never
+ * shown as recalled memory: the read did not admit them.
  */
 function profileText({ profile: p, event, filtered }: ProfileAnswer): string {
   const { facts, rest } = profileEntries(p);
   const items: RecalledItem[] = [
     ...facts.map((e) => ({
       item_id: e.item_id,
-      content: `${e.facet}.${e.key} (${e.standing}, ${e.kind}): ${typeof e.value === "string" ? e.value : e.value.join("; ")}`,
+      scope: e.scope,
+      content: `${e.facet}.${e.key} (${e.standing}, ${e.kind}): ${valueText(e.value)}`,
       policy_id: e.policy_id,
     })),
     ...rest.map((e) => ({
       item_id: e.item_id,
-      content: `${e.class}, no facet (${e.standing}, ${e.kind}): ${typeof e.content === "string" ? e.content : JSON.stringify(e.content)}`,
+      scope: e.scope,
+      content: `note, ${e.class}, no facet (${e.kind}): ${contentWords(e.content)}`,
       policy_id: e.policy_id,
     })),
-  ].map((i, n) => ({ ...i, scope: p.person, rank: n + 1, score: 0 }));
-  const omitted =
-    p.budget.omitted === null || p.budget.omitted === 0
-      ? ""
-      : `, ${p.budget.omitted} left out by the budget`;
-  const head = `twin profile of ${p.person} as ${p.reader}: ${facts.length} fact${facts.length === 1 ? "" : "s"}, ${rest.length} other item${rest.length === 1 ? "" : "s"}, ${p.budget.used} of ${p.budget.limit} characters${omitted}`;
+  ].map((i, n) => ({ ...i, rank: n + 1, score: 0 }));
+  const count = (s: (typeof STANDINGS)[number]) => facts.filter((e) => e.standing === s).length;
+  const head = [
+    `twin profile of ${p.person} as ${p.reader}: ${facts.length} fact${facts.length === 1 ? "" : "s"} (${STANDINGS.map((s) => `${count(s)} ${s}`).join(", ")})`,
+    `${rest.length} note${rest.length === 1 ? "" : "s"}`,
+    ...(p.waiting === null ? [] : [`${p.waiting.length} waiting for you`]),
+    `${p.budget.used} of ${p.budget.limit} characters`,
+    ...(p.budget.omitted === 0 ? [] : [`${p.budget.omitted} omitted`]),
+  ].join(", ");
   return `${head}\n${tagRecall({ read_id: p.read_id, policy_id: event.policy_id, filtered, items, explanations: [] })}`;
 }
 
+type Entry =
+  | TwinProfile["facets"]["identity"]["confirmed"][number]
+  | TwinProfile["unfaceted"]["semantic"][number];
+
 /** The profile's metadata (decision 6): ids, facets, standings, kinds, validity and rules; never a key, value or content. */
 function profileMeta({ profile: p, event, filtered }: ProfileAnswer): Record<string, unknown> {
-  const meta = (
-    e:
-      | TwinProfile["facets"]["identity"]["confirmed"][number]
-      | TwinProfile["unfaceted"]["semantic"][number],
-  ) => ({
+  const meta = (e: Entry) => ({
     item_id: e.item_id,
+    scope: e.scope,
     standing: e.standing,
     kind: e.kind,
     valid_from: e.valid_from,
@@ -1581,14 +1594,21 @@ function profileMeta({ profile: p, event, filtered }: ProfileAnswer): Record<str
     policy_id: event.policy_id,
     filtered,
     facets: Object.fromEntries(
-      FACETS.map((f) => [
-        f,
-        (["confirmed", "guessed", "external"] as const).flatMap((s) => p.facets[f][s].map(meta)),
-      ]),
+      FACETS.map((f) => [f, STANDINGS.flatMap((s) => p.facets[f][s].map(meta))]),
     ),
     unfaceted: Object.fromEntries(
       (["semantic", "episodic", "procedural"] as const).map((c) => [c, p.unfaceted[c].map(meta)]),
     ),
+    waiting:
+      p.waiting === null
+        ? null
+        : p.waiting.map((e) => ({
+            item_id: e.item_id,
+            scope: e.scope,
+            facet: e.facet,
+            kind: e.kind,
+          })),
+    not_owned: p.not_owned,
     budget: p.budget,
   };
 }

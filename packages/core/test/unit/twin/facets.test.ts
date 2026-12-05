@@ -10,7 +10,6 @@ import {
   FACT_VALUE_MAX,
   factOf,
   MEMOBASE_WORK_KEYS,
-  profileFactOf,
   SUGGESTED_KEYS,
 } from "../../../src/twin/facets.ts";
 
@@ -111,7 +110,7 @@ describe("checkProfileFact", () => {
   });
 });
 
-describe("factOf and profileFactOf", () => {
+describe("factOf and the key format", () => {
   test("a profile fact is a semantic item: an episodic or procedural one never is", () => {
     const content = { facet: "tone", key: "register", value: "plain" };
     expect(factOf({ class: "semantic", content }).ok).toBe(true);
@@ -120,11 +119,8 @@ describe("factOf and profileFactOf", () => {
     expect(factOf({ class: "procedural", content: { body: "b", tools: [] } }).ok).toBe(false);
   });
 
-  test("profileFactOf checks a facet, key and value as a surface takes them", () => {
-    expect(profileFactOf("employment", "title", "Staff engineer")).toEqual({
-      ok: true,
-      fact: { facet: "employment", key: "title", value: "Staff engineer" },
-    });
-    expect(profileFactOf("salary", "base", "x").ok).toBe(false);
+  test("FACT_KEY is the key format a surface checks before it writes", () => {
+    for (const k of ["work_skills", "a", "defers-to.security", "x1"]) expect(k).toMatch(FACT_KEY);
+    for (const k of ["Work", "_x", "x_", "a b", ""]) expect(k).not.toMatch(FACT_KEY);
   });
 });

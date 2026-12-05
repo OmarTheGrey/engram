@@ -279,19 +279,25 @@ describe.skipIf(skip !== undefined)("the twin screens on the twin fixture worksp
     );
     expect(await row.getAttribute("data-standing")).toBe("confirmed");
     expect(await row.textContent()).toContain("domains: release engineering");
-    // The workload's plain notes are no facts; the agent's note is the twin's guess.
-    const other = await panel
-      .getByTestId("profile-other-row")
+    // The workload's plain notes are no facts: their own heading, no standing word, and the
+    // role note dana owns is among them (card TW6's review: the person's own items elsewhere).
+    const notes = await panel
+      .getByTestId("profile-note-row")
+      .evaluateAll((rows) => rows.map((r) => r.getAttribute("data-id")));
+    expect(notes).toEqual(expect.arrayContaining([ONE, SIX, THREE]));
+    // Each standing shown apart with its count.
+    const counts = await panel
+      .getByTestId("profile-standing")
       .evaluateAll((rows) =>
-        rows.map((r) => [r.getAttribute("data-id"), r.getAttribute("data-standing")]),
+        rows.map((r) => [r.getAttribute("data-standing"), r.textContent?.replace(/\D+/g, "")]),
       );
-    expect(other).toEqual(
-      expect.arrayContaining([
-        [ONE, "confirmed"],
-        [SIX, "guessed"],
-      ]),
-    );
-    expect(await panel.getByTestId("profile-budget").textContent()).toContain("nothing left out");
+    expect(counts).toEqual([
+      ["confirmed", "1"],
+      ["adopted", "0"],
+      ["guessed", "0"],
+      ["external", "0"],
+    ]);
+    expect(await panel.getByTestId("profile-budget").textContent()).toContain("nothing omitted");
   });
 
   it("shows the grantee, through a grant, only what is granted to it now", async () => {
@@ -329,11 +335,13 @@ describe.skipIf(skip !== undefined)("the twin screens on the twin fixture worksp
     await panel.getByTestId("profile-open").click();
     await panel.getByTestId("profile-body").waitFor();
     const shown = await panel
-      .locator('[data-testid="profile-row"], [data-testid="profile-other-row"]')
+      .locator('[data-testid="profile-row"], [data-testid="profile-note-row"]')
       .evaluateAll((rows) => rows.map((r) => r.getAttribute("data-id")));
     expect(shown).toEqual([ONE]);
     expect(await panel.getByTestId("profile-left-out").count()).toBe(0);
-    expect(await panel.getByTestId("profile-budget").textContent()).not.toContain("left out");
+    expect(await panel.getByTestId("profile-not-owned").count()).toBe(0);
+    expect(await panel.getByTestId("profile-waiting").count()).toBe(0);
+    expect(await panel.getByTestId("profile-counts").textContent()).not.toContain("waiting");
   });
 
   it("fetched nothing but its own server, with no error on the page", () => {

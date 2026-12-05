@@ -42,6 +42,8 @@ export const LETTERS: Readonly<Record<string, string>> = {
   explain: "E",
   "who-can-read": "n",
   scopes: "u",
+  // Card TW6.
+  "twin profile": "T",
   retain: "t",
   lint: "l",
   simulate: "s",

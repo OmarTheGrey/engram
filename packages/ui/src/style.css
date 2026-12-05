@@ -974,3 +974,10 @@ input:focus-visible {
 .standing.external {
   color: var(--deny);
 }
+.profile .standings {
+  display: flex;
+  gap: 0.75rem;
+}
+.standing.adopted {
+  color: var(--accent);
+}

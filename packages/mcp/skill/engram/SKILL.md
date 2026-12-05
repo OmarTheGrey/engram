@@ -60,7 +60,7 @@ When the user tells you something worth keeping, or you learn a durable fact in 
 5. Read the decision in the result: `allow` (stored, active), `hold` (stored as a candidate awaiting review: do not rely on it), `deny` (not stored). A write is never answered `ask`.
 6. Report the write and its decision in your reply.
 
-A fact about how the user works (who they are at work, what they know, their projects, people, decisions, preferences, tone, boundaries or employment) is a twin profile fact: add `facet` (one of those nine) and `key` (lower-case words such as `work_skills`) to `memory_write`, with the value as `content`. It lands as the twin's guess; the user's own word makes it confirmed. `twin_profile` shows what the twin holds about the user by facet, or about a colleague as much as that colleague granted you (`references/loops.md`).
+A fact about how the user works (who they are at work, what they know, their projects, people, decisions, preferences, tone, boundaries or employment) is a twin profile fact: add `facet` (one of those nine) and `key` (lower-case words such as `work_skills`) to `memory_write`, with the value as `content`. It lands as the twin's guess. It becomes a confirmed fact only when the user writes it themselves (`engram write --facet <facet> --key <key> --content <value>` at their own terminal); tell them the command. `twin_profile` shows what the twin holds about the user by facet, or about a colleague as much as that colleague granted you (`references/loops.md`).
 
 Never write secrets, credentials, tokens, private keys, or another person's personal data. The policy's screens hold or deny them, and a denied secret is still a secret you put in a call.
 

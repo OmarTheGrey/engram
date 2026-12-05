@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<title>engram tui: profile</title>
+<style>
+html,body{margin:0;background:#1e1e1e}
+pre{margin:0;padding:12px;display:inline-block;color:#d4d4d4;background:#1e1e1e;
+font:14px/normal 'Cascadia Mono','Cascadia Code',Consolas,'DejaVu Sans Mono','Liberation Mono',Menlo,monospace;
+font-variant-ligatures:none}
+</style></head><body>
+<pre id="frame"><span style="color:#1e1e1e;background:#d4d4d4"> engram  Twin profile                                                   in process  log engram.db  person:dana (person) </span>
+   Person       [                                          ]  empty for you                                             
+   Budget       [                                          ]  characters; empty for 8000                                
+   Judge validi [                                          ]  validity at; empty for now                                
+   ▸ Advanced: id, the test clock and this command's workspace flags                                                    
+                                                                                                                        
+ twin profile of person:dana as person:dana, read 01960000-0000-7000-8000-000000005005                                  
+ 2 facts (2 confirmed, 0 adopted, 0 guessed, 0 external), 8 notes, 0 waiting for you                                    
+ 478 of 8000 characters, nothing omitted                                                                                
+                                                                                                                        
+ <span style="font-weight:bold">expertise</span>                                                                                                              
+   <span style="color:#00a67a">✓</span> confirmed  work_skills: release engineering; Postgres                                                              
+     user, since 2026-10-29, fixture.inspector/read/person, 01960000-0000-7000-8000-000000005001                        
+                                                                                                                        
+ <span style="font-weight:bold">preferences</span>                                                                                                            
+   <span style="color:#00a67a">✓</span> confirmed  code_review: numbered comments, one thread per issue                                                    
+     user, since 2026-10-29, fixture.inspector/read/person, 01960000-0000-7000-8000-000000005003                        
+                                                                                                                        
+ nothing under identity, projects, people, decisions, tone, boundaries, employment                                      
+                                                                                                                        
+ <span style="font-weight:bold">notes, no facet</span>                                                                                                        
+   semantic  Dana's onboarding notes for Eve: start with the deploy checklist.                                          
+     user, since 2026-10-23, its content is text, not a record {facet, key, value}, 01940000-0000-7000-8000-000000000009
+   semantic  Dana might take Friday off.                                                                                
+     user, since 2026-10-23, its content is text, not a record {facet, key, value}, 01940000-0000-7000-8000-000000000010
+   semantic  Dana met the auditors this morning.                                                                        
+     user, since 2026-10-20, its content is text, not a record {facet, key, value}, 01940000-0000-7000-8000-000000000004
+   semantic  The release freeze starts on Friday.                                                                       
+     user, since 2026-10-20, its content is text, not a record {facet, key, value}, 01940000-0000-7000-8000-000000000002
+   semantic  Dana may move to the platform team.                                                                        
+     user, since 2026-10-20, its content is text, not a record {facet, key, value}, 01940000-0000-7000-8000-000000000005
+   semantic  Dana prefers tea in the morning.                                                                           
+     user, since 2026-10-01, its content is text, not a record {facet, key, value}, 01940000-0000-7000-8000-000000000001
+   semantic  The September sprint goal was the migration.                                                               
+$ engram twin profile --db engram.db --policy policy.ya...na --member person:dana --member team:core --root mem   exit 0
+ ? help  J json  enter read  tab person, budget or time  up down scroll  ; commands  esc back                           </pre>
+</body></html>

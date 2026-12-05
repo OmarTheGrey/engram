@@ -6,7 +6,14 @@
 // rule, then the scope's other items by class, and what the budget left out,
 // which the plane names to the person alone. Card TW10's full profile
 // screen, with its corrections, builds on it. Nothing here decides anything.
-import { profileView } from "@engram/view";
+import {
+  PROFILE_STANDINGS,
+  type ProfileRow,
+  type ProfileView,
+  profileCounts,
+  profileView,
+  STANDING_WORDS,
+} from "@engram/view";
 import { useState } from "react";
 import type { Actor, EngramClient, TwinProfileResponse } from "./api/index.ts";
 import { fetchProfile } from "./data.ts";
@@ -48,40 +55,76 @@ export function ProfilePanel({
   );
 }
 
+function Rows({ rows, testid }: { rows: ProfileRow[]; testid: string }) {
+  return (
+    <ul>
+      {rows.map((r) => (
+        <li key={r.itemId} data-testid={testid} data-id={r.itemId} data-standing={r.standing ?? ""}>
+          {r.standing !== null && (
+            <>
+              <span className={`standing ${r.standing}`}>{r.standing}</span>{" "}
+            </>
+          )}
+          <strong>{r.label}</strong>: {r.value}
+          <br />
+          <span className="muted">
+            {r.kind}
+            {r.scope === null ? "" : `, in ${r.scope}`}, {r.validity}
+            {r.policy_id === null ? "" : `, ${r.policy_id}`}
+            {r.problem === undefined ? "" : `; ${r.problem}`}
+          </span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+function Listed({
+  title,
+  rows,
+  testid,
+}: {
+  title: string;
+  rows: ProfileView["leftOut"];
+  testid: string;
+}) {
+  if (rows.length === 0) return null;
+  return (
+    <div data-testid={testid}>
+      <h5>{title}</h5>
+      <ul>
+        {rows.map((l) => (
+          <li key={l.itemId}>
+            <code>{l.itemId}</code>: {l.reason}
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
 function ProfileBody({ answer }: { answer: TwinProfileResponse }) {
   const v = profileView(answer.profile);
-  const c = v.counts;
   return (
     <div data-testid="profile-body">
       <p className="muted">
         {v.heading}, from one read through the plane (read{" "}
         <code data-testid="profile-read">{answer.profile.read_id}</code>):{" "}
-        <span data-testid="profile-counts">
-          {c.facts} facts ({c.confirmed} confirmed, {c.guessed} guessed, {c.external} external),{" "}
-          {c.other} other
-        </span>
-        ; <span data-testid="profile-budget">{v.budget}</span>.
+        <span data-testid="profile-counts">{profileCounts(v)}</span>;{" "}
+        <span data-testid="profile-budget">{v.budget}</span>.
       </p>
+      <ul className="standings" data-testid="profile-standings">
+        {PROFILE_STANDINGS.map((st) => (
+          <li key={st} data-testid="profile-standing" data-standing={st} title={STANDING_WORDS[st]}>
+            <span className={`standing ${st}`}>{st}</span>{" "}
+            <span data-testid="profile-standing-count">{v.counts[st]}</span>
+          </li>
+        ))}
+      </ul>
       {v.sections.map((s) => (
         <div key={s.facet} data-testid="profile-facet" data-facet={s.facet}>
           <h5>{s.facet}</h5>
-          <ul>
-            {s.rows.map((r) => (
-              <li
-                key={r.itemId}
-                data-testid="profile-row"
-                data-id={r.itemId}
-                data-standing={r.standing}
-              >
-                <span className={`standing ${r.standing}`}>{r.standing}</span>{" "}
-                <strong>{r.label}</strong>: {r.value}
-                <br />
-                <span className="muted">
-                  {r.kind}, {r.validity}, {r.policy_id}
-                </span>
-              </li>
-            ))}
-          </ul>
+          <Rows rows={s.rows} testid="profile-row" />
         </div>
       ))}
       {v.empty.length > 0 && (
@@ -89,40 +132,28 @@ function ProfileBody({ answer }: { answer: TwinProfileResponse }) {
           Nothing under {v.empty.join(", ")}.
         </p>
       )}
-      {v.other.length > 0 && (
-        <div data-testid="profile-other">
-          <h5>Not facts, by class</h5>
-          <ul>
-            {v.other.map((r) => (
-              <li
-                key={r.itemId}
-                data-testid="profile-other-row"
-                data-id={r.itemId}
-                data-standing={r.standing}
-              >
-                <span className={`standing ${r.standing}`}>{r.standing}</span>{" "}
-                <strong>{r.label}</strong>: {r.value}
-                <br />
-                <span className="muted">
-                  {r.kind}, {r.validity}, {r.policy_id}; {r.problem}
-                </span>
-              </li>
-            ))}
-          </ul>
+      {v.notes.length > 0 && (
+        <div data-testid="profile-notes">
+          <h5>Notes, no facet</h5>
+          <Rows rows={v.notes} testid="profile-note-row" />
         </div>
       )}
-      {v.own && v.leftOut.length > 0 && (
-        <div data-testid="profile-left-out">
-          <h5>Left out, shown to you only</h5>
-          <ul>
-            {v.leftOut.map((l) => (
-              <li key={l.itemId}>
-                <code>{l.itemId}</code>: {l.reason}
-              </li>
-            ))}
-          </ul>
+      {v.waiting.length > 0 && (
+        <div data-testid="profile-waiting">
+          <h5>Waiting for you: your own candidates, not yet accepted</h5>
+          <Rows rows={v.waiting} testid="profile-waiting-row" />
         </div>
       )}
+      <Listed
+        title="Left out by the budget, shown to you only"
+        rows={v.leftOut}
+        testid="profile-left-out"
+      />
+      <Listed
+        title="Owned by someone else, shown to you only"
+        rows={v.notOwned}
+        testid="profile-not-owned"
+      />
     </div>
   );
 }

@@ -7777,6 +7777,9 @@
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
           },
+          "scope": {
+            "type": "string"
+          },
           "kind": {
             "type": "string",
             "enum": [
@@ -7793,6 +7796,7 @@
             "type": "string",
             "enum": [
               "confirmed",
+              "adopted",
               "guessed",
               "external"
             ]
@@ -7828,6 +7832,20 @@
             "minimum": 0,
             "maximum": 9007199254740991
           },
+          "facet": {
+            "type": "string",
+            "enum": [
+              "identity",
+              "expertise",
+              "projects",
+              "people",
+              "decisions",
+              "preferences",
+              "tone",
+              "boundaries",
+              "employment"
+            ]
+          },
           "key": {
             "type": "string"
           },
@@ -7848,6 +7866,7 @@
         "required": [
           "item_id",
           "version",
+          "scope",
           "kind",
           "standing",
           "valid_from",
@@ -7855,11 +7874,12 @@
           "policy_id",
           "grants_used",
           "chars",
+          "facet",
           "key",
           "value"
         ],
         "additionalProperties": false,
-        "description": "One profile fact: its record's key and value, and how the read admitted it."
+        "description": "One profile fact: its record's facet, key and value, and how the read admitted it."
       },
       "UnfacetedEntry": {
         "type": "object",
@@ -7871,6 +7891,9 @@
             "type": "integer",
             "exclusiveMinimum": 0,
             "maximum": 9007199254740991
+          },
+          "scope": {
+            "type": "string"
           },
           "kind": {
             "type": "string",
@@ -7888,6 +7911,7 @@
             "type": "string",
             "enum": [
               "confirmed",
+              "adopted",
               "guessed",
               "external"
             ]
@@ -7954,6 +7978,7 @@
         "required": [
           "item_id",
           "version",
+          "scope",
           "kind",
           "standing",
           "valid_from",
@@ -7966,12 +7991,18 @@
           "problem"
         ],
         "additionalProperties": false,
-        "description": "An item of the person's scope that is not a profile fact (text, a record with no valid facet, an episodic or procedural item), listed by class."
+        "description": "An item the person owns that is not a profile fact (text, a record with no valid facet, an episodic or procedural item), listed by class."
       },
       "FacetSection": {
         "type": "object",
         "properties": {
           "confirmed": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProfileFactEntry"
+            }
+          },
+          "adopted": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ProfileFactEntry"
@@ -7992,6 +8023,7 @@
         },
         "required": [
           "confirmed",
+          "adopted",
           "guessed",
           "external"
         ],
@@ -8092,6 +8124,145 @@
             ],
             "additionalProperties": false
           },
+          "waiting": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "item_id": {
+                      "type": "string"
+                    },
+                    "version": {
+                      "type": "integer",
+                      "exclusiveMinimum": 0,
+                      "maximum": 9007199254740991
+                    },
+                    "scope": {
+                      "type": "string"
+                    },
+                    "class": {
+                      "type": "string",
+                      "enum": [
+                        "episodic",
+                        "semantic",
+                        "procedural"
+                      ]
+                    },
+                    "kind": {
+                      "type": "string",
+                      "enum": [
+                        "user",
+                        "document",
+                        "tool",
+                        "model",
+                        "import",
+                        "compaction",
+                        "external"
+                      ]
+                    },
+                    "facet": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "enum": [
+                            "identity",
+                            "expertise",
+                            "projects",
+                            "people",
+                            "decisions",
+                            "preferences",
+                            "tone",
+                            "boundaries",
+                            "employment"
+                          ]
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    },
+                    "content": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {
+                            "$ref": "#/components/schemas/JsonValue"
+                          }
+                        }
+                      ]
+                    },
+                    "valid_from": {
+                      "type": "string",
+                      "format": "date-time",
+                      "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                    },
+                    "valid_to": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "format": "date-time",
+                          "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+                        },
+                        {
+                          "type": "null"
+                        }
+                      ]
+                    }
+                  },
+                  "required": [
+                    "item_id",
+                    "version",
+                    "scope",
+                    "class",
+                    "kind",
+                    "facet",
+                    "content",
+                    "valid_from",
+                    "valid_to"
+                  ],
+                  "additionalProperties": false,
+                  "description": "One of the person's own held candidates: waiting for the person to accept or refuse it (ADR 0049)."
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "not_owned": {
+            "anyOf": [
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "item_id": {
+                      "type": "string"
+                    },
+                    "reason": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "item_id",
+                    "reason"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "budget": {
             "type": "object",
             "properties": {
@@ -8110,16 +8281,14 @@
                 "maximum": 9007199254740991
               },
               "omitted": {
-                "anyOf": [
-                  {
-                    "type": "integer",
-                    "minimum": 0,
-                    "maximum": 9007199254740991
-                  },
-                  {
-                    "type": "null"
-                  }
-                ]
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "cut": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
               },
               "left_out": {
                 "anyOf": [
@@ -8153,6 +8322,7 @@
               "limit",
               "used",
               "omitted",
+              "cut",
               "left_out"
             ],
             "additionalProperties": false
@@ -8166,10 +8336,12 @@
           "valid_at",
           "facets",
           "unfaceted",
+          "waiting",
+          "not_owned",
           "budget"
         ],
         "additionalProperties": false,
-        "description": "A person's twin profile as the reader may see it (card TW6, ADR 0063 decision 11): the facts by facet, confirmed apart from guessed, each with its id, kind, validity and the rule that admitted it, the rest of the scope by class, within a budget in characters."
+        "description": "A person's twin profile as the reader may see it (card TW6, ADR 0063 decision 11): the facts by facet, each with its standing (confirmed, adopted, guessed, external), id, kind, validity and the rule that admitted it, the person's other items by class, within a budget in characters; the person's own held candidates and what was left out, to the person alone."
       },
       "TwinProfileRequest": {
         "type": "object",

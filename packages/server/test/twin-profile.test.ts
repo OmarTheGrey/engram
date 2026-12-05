@@ -71,7 +71,8 @@ describe("POST /twin/profile", () => {
       body: { actor: sam, person: "person:dana", budget: 5 },
     });
     expect(data?.profile.facets.expertise.confirmed).toEqual([]);
-    expect(data?.profile.budget).toMatchObject({ limit: 5, omitted: null, left_out: null });
+    // The count is of sam's own admitted facts, shown to every reader; the list is dana's alone.
+    expect(data?.profile.budget).toMatchObject({ limit: 5, omitted: 1, cut: 0, left_out: null });
     const whole = await env.client.POST("/api/v1/twin/profile", {
       body: { actor: sam, person: "person:dana" },
     });

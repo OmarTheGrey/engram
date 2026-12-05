@@ -43,7 +43,7 @@
 import { type Actor, ExplainDeniedError, InvalidCallError, UnknownReadError } from "../actor.ts";
 import { strictContentHash } from "../content-hash.ts";
 import { appendEvent, currentItems } from "../events.ts";
-import type { PlaneDeps, ReadQuery, ReadResult } from "../plane.ts";
+import type { PlaneDeps, ReadQuery, ReadResult, ReadWithin } from "../plane.ts";
 import {
   evaluateRead,
   type ReadCheck,
@@ -51,9 +51,18 @@ import {
   readableScope,
   readRuleId,
 } from "../policy/evaluate.ts";
-import { type Explanation, Id, type MemoryItem, SCHEMA_VERSION } from "../schema.ts";
+import {
+  type Explanation,
+  Id,
+  MemoryClass,
+  type MemoryItem,
+  Principal,
+  SCHEMA_VERSION,
+  Scope,
+} from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
 import { disclosedGrantsUsed, disclosedItem } from "../visible.ts";
+import { itemOrigins } from "./origins.ts";
 import { formatReadReason, shownReadReason } from "./read-reason.ts";
 import { matchesQuery, queryTerms, retrieve, scoreComponents } from "./retrieve.ts";
 import { checkCall } from "./write.ts";
@@ -142,6 +151,57 @@ function current(
 }
 
 /**
+ * Refuses a narrowing (ReadQuery.within, card TW6) no read can honour: it
+ * names neither scopes nor an owner, or a scope, owner or class that is not
+ * one, so a malformed call never reads more than it asked for.
+ */
+function checkWithin(within: unknown): void {
+  const fail = (why: string) => {
+    throw new InvalidCallError(`Plane.read: invalid within: ${why}`);
+  };
+  if (within === null || typeof within !== "object" || Array.isArray(within))
+    fail("expected an object");
+  const w = within as Record<string, unknown>;
+  for (const k of Object.keys(w))
+    if (!["scopes", "owner", "classes", "origins", "held"].includes(k)) fail(`unknown field ${k}`);
+  if (w.scopes === undefined && w.owner === undefined) fail("give scopes, an owner, or both");
+  if (
+    w.scopes !== undefined &&
+    (!Array.isArray(w.scopes) || w.scopes.some((x) => !Scope.safeParse(x).success))
+  )
+    fail("scopes must be a list of scopes");
+  if (w.owner !== undefined && !Principal.safeParse(w.owner).success)
+    fail("owner must be a principal");
+  if (
+    w.classes !== undefined &&
+    (!Array.isArray(w.classes) || w.classes.some((x) => !MemoryClass.safeParse(x).success))
+  )
+    fail("classes must be a list of classes");
+  for (const k of ["origins", "held"])
+    if (w[k] !== undefined && typeof w[k] !== "boolean") fail(`${k} must be true or false`);
+}
+
+/** Whether an item is one a narrowed read keeps (ReadWithin). */
+function withinMatches(within: ReadWithin, item: MemoryItem): boolean {
+  const kept =
+    (within.scopes?.includes(item.scope) ?? false) ||
+    (within.owner !== undefined && item.owner === within.owner);
+  return kept && (within.classes === undefined || within.classes.includes(item.class));
+}
+
+/** The reason's clause naming what a narrowed read was narrowed by, never a value. */
+function withinWords(within: ReadWithin): string {
+  const parts = [
+    ...(within.scopes === undefined ? [] : ["scope"]),
+    ...(within.owner === undefined ? [] : ["owner"]),
+    ...(within.classes === undefined ? [] : ["class"]),
+  ];
+  return parts.length === 1
+    ? (parts[0] as string)
+    : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+}
+
+/**
  * Plane.readById (card E8.14): the read below restricted to the projected
  * item under `itemId`, with no query text. A malformed id is refused with
  * InvalidCallError before the log is touched, as a malformed actor or time is.
@@ -197,6 +257,8 @@ export async function filteredRead(
       only === undefined ? "read (valid_at)" : "readById (valid_at)",
     );
   const validAt = query.valid_at ?? requested;
+  const within = query.within;
+  if (within !== undefined) checkWithin(within);
   const snapshot = currentItems(db);
   const reach = snapshot.filter((i) => reachable(policy, actor, i));
   // The readable scopes the actor belongs to: the store is never asked about
@@ -226,7 +288,7 @@ export async function filteredRead(
   // so a hit or share counts only for an item whose content is unchanged
   // since; an item whose content changed or that is new is matched by the
   // plane over its current content (final recheck of PR #41).
-  const { items, explanations, filtered, event } = db.transaction(() => {
+  const result = db.transaction(() => {
     // Under the log's lock: the head cannot move before this read is appended.
     const at = accessTime(db, requested);
     const projected = currentItems(db);
@@ -234,14 +296,24 @@ export async function filteredRead(
     const outOfReach = projected.length - live.length;
     const match = current(searched, snapshot, live, query.text);
     const hitRank = new Map(match?.order.map((id, r) => [id, r]));
+    // A narrowed read (card TW6) keeps the items its narrowing matches and,
+    // as a by-id read does, drops an item reached only through a grant the
+    // read filter does not admit before anything is counted. Absent, `pool`
+    // is `live` and the read is the one it always was.
+    const pool =
+      within === undefined
+        ? live
+        : live.filter(
+            (i) => withinMatches(within, i) && byIdCandidate(policy, actor, i, at, validAt),
+          );
     const candidates =
       only !== undefined
-        ? live.filter((i) => i.id === only && byIdCandidate(policy, actor, i, at, validAt))
+        ? pool.filter((i) => i.id === only && byIdCandidate(policy, actor, i, at, validAt))
         : core
-          ? live.filter((i) => matchesQuery(i, terms))
+          ? pool.filter((i) => matchesQuery(i, terms))
           : match
-            ? live.filter((i) => hitRank.has(i.id))
-            : live;
+            ? pool.filter((i) => hitRank.has(i.id))
+            : pool;
 
     const counts: Record<ReadCheck, number> = {
       scope: 0,
@@ -325,6 +397,7 @@ export async function filteredRead(
       },
       compareTimestamps(validAt, at) === 0 ? undefined : validAt,
       only,
+      within === undefined ? undefined : withinWords(within),
     );
     const appended = appendEvent(db, {
       id: newId(),
@@ -346,14 +419,31 @@ export async function filteredRead(
     for (const e of explanations) insert.run(appended.id, e.rank, e.item_id, JSON.stringify(e));
     // The reader is shown its read event without the out-of-reach count
     // (card RD2, read-reason.ts); the log keeps it.
-    return {
+    const result: ReadResult = {
       items: admitted.map((a) => disclosedItem(actor, a.item, view)),
       explanations,
       filtered,
       event: { ...appended, reason: shownReadReason(appended.reason) },
     };
+    // Asked for on a narrowed read only (card TW6): the returned items'
+    // origins from the log, and the reader's own held candidates apart.
+    if (within?.origins === true)
+      result.origins = itemOrigins(
+        db,
+        admitted.map((a) => a.item),
+      );
+    if (within?.held === true)
+      result.held = candidates
+        .filter(
+          (i) =>
+            i.status === "candidate" &&
+            i.owner === actor.id &&
+            readableScope(policy, actor, i.scope),
+        )
+        .map((i) => disclosedItem(actor, i, view));
+    return result;
   });
-  return { items, explanations, filtered, event };
+  return result;
 }
 
 /**

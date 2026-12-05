@@ -529,5 +529,5 @@ What card ADRC found where an ADR and the code, or an ADR and a later document, 
 
 | item | what is left | where it is recorded |
 |---|---|---|
-| A read narrowed to one scope | open: a twin profile is a read with no query text, so it returns and records every item its reader may read and counts once toward each one's utility (ADR 0025); under the core retrieval pipeline with a limit it is cut across all scopes. An optional scope on `ReadQuery`, absent by default, would close both; it changes `Plane.read`, which registered conditions reach, so it needs its proof that no registered byte moves | `docs/log/2026-12-05-tw6-finding-profile-read-counts-utility.md` |
-| The TUI screenshot of the profile | open: `make tui-screens` (Chromium) has no shot of the profile screen; card TW10's editing screen is the one to shoot | `packages/cli/src/tui/screens/profile.ts` |
+| A read narrowed to one scope | done by card TW6's review fix pass: `ReadQuery.within`, absent by default; the profile reads through it, and the rows and replays that reach `Plane.read` were rerun unchanged | `docs/log/2026-12-05-tw6-decision-narrowed-read.md` |
+| A plain read's count of grant-reached items | open: a plain read still counts an item reached only through a grant the filter does not admit (ADR 0047), so a former grantee learns a grant once existed; card TW13 reads narrowed, and changing the plain read is the lead's call | `docs/log/2026-12-05-tw6-finding-plain-read-counts-expired-grants.md` |

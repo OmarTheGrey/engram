@@ -18,9 +18,9 @@ What needs the lead: a resolution that would change what a decision the lead mad
 
 | | count |
 |---|---|
-| pairs checked | 157 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; one by card TW6, row S17) |
+| pairs checked | 158 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9) |
 | agree | 65 |
-| refine | 68 (stated 60, plain 8) |
+| refine | 69 (stated 61, plain 8) |
 | contradict | 24 |
 | contradictions resolved by an amendment | 23, by 21 amendments in 15 ADR files (AM18 by card TW1; AM19, AM20 and AM21 by card TW38) |
 | contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
@@ -65,6 +65,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | R6 | 0005, 0025 | ttl never touches `valid_to` | agree | 0025 decision |
 | R7 | 0005, 0027 | the access clock is the server's and never before the log's head | agree | both amendments of card RV5; item 19 |
 | R8 | 0027, 0057 | a write moving an item out of a scope is on that scope's timeline, shown as a move out under a fixed rule id; the scope diff counts it | refine, stated | 0027 amendment of 2026-12-03 (card E8.10, V2-7); 0057 decision 3 and Consequences |
+| R9 | 0009, 0047 | does a read count an item reached only through a grant that does not admit it | refine, stated by 0047 | 0009 decision D5; 0047's by-id rule, extended by its amendment of card TW6 (2026-12-05) to a narrowed read (`ReadQuery.within`); a plain read counts as before |
 
 ### E. Erasure and offboarding
 

@@ -500,7 +500,8 @@ describe("the routes, through the generated client, on the fake store", () => {
     });
     const shown = C.TwinProfileResponse.parse(outsider.data);
     expect(JSON.stringify(shown)).not.toContain(String(fact.id));
-    expect(shown.profile.budget.omitted).toBeNull();
+    expect(shown.profile.budget.left_out).toBeNull();
+    expect(shown.profile.budget.omitted).toBe(0);
   });
 
   it("retain: a member sweeps its scope; a non-member gets a deny event", async () => {

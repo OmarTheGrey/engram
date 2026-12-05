@@ -9,7 +9,7 @@
 // with its corrections, builds on it. Every word about the profile is the
 // plane's, grouped by @engram/view's profileView.
 import type { TwinProfileResponse } from "@engram/sdk";
-import { profileView } from "@engram/view";
+import { profileCounts, profileView, type Standing } from "@engram/view";
 import { cut, para } from "../layout.ts";
 import type { Ctx } from "../screen.ts";
 import { answerOf, decisionHead, errorLines, oneLine, RichScreen, type Stop } from "./rich.ts";
@@ -113,44 +113,55 @@ export class ProfileScreen extends RichScreen {
       return out;
     }
     const v = profileView(a.profile);
-    const c = v.counts;
     const lines: string[] = [
       cut(` ${oneLine(v.heading)}, read ${oneLine(a.profile.read_id)}`, width),
-      cut(
-        ` ${t.status("ok", `${c.facts} fact${c.facts === 1 ? "" : "s"}`)}: ${c.confirmed} confirmed, ${c.guessed} guessed, ${c.external} external; ${c.other} other; ${oneLine(v.budget)}`,
-        width,
-      ),
+      cut(` ${profileCounts(v)}`, width),
+      cut(` ${oneLine(v.budget)}`, width),
     ];
+    const mark = (st: Standing) =>
+      st === "confirmed"
+        ? t.status("ok", st)
+        : st === "external"
+          ? t.status("deny", st)
+          : t.status("ask", st);
     for (const s of v.sections) {
       lines.push("", cut(` ${t.bold(s.facet)}`, width));
-      for (const row of s.rows) {
-        const mark =
-          row.standing === "confirmed"
-            ? t.status("ok", "confirmed")
-            : t.status("ask", row.standing);
+      for (const row of s.rows)
         lines.push(
-          cut(`   ${mark}  ${oneLine(row.label)}: ${oneLine(row.value)}`, width),
-          cut(`     ${row.kind}, ${row.validity}, ${oneLine(row.policy_id)}, ${row.itemId}`, width),
-        );
-      }
-    }
-    if (v.empty.length > 0)
-      lines.push("", ...para(`nothing under ${v.empty.join(", ")}`, width, " "));
-    if (v.other.length > 0) {
-      lines.push("", cut(` ${t.bold("not facts, by class")}`, width));
-      for (const row of v.other)
-        lines.push(
-          cut(`   ${row.label}  ${oneLine(row.value)}`, width),
           cut(
-            `     ${row.kind}, ${row.validity}, ${oneLine(row.problem ?? "")}, ${row.itemId}`,
+            `   ${row.standing === null ? "" : mark(row.standing)}  ${oneLine(row.label)}: ${oneLine(row.value)}`,
+            width,
+          ),
+          cut(
+            `     ${row.kind}${row.scope === null ? "" : `, in ${row.scope}`}, ${row.validity}, ${oneLine(row.policy_id ?? "")}, ${row.itemId}`,
             width,
           ),
         );
     }
-    if (v.own && v.leftOut.length > 0) {
-      lines.push("", cut(` ${t.bold("left out, shown to you only")}`, width));
-      for (const l of v.leftOut) lines.push(cut(`   ${l.itemId}: ${oneLine(l.reason)}`, width));
-    }
+    if (v.empty.length > 0)
+      lines.push("", ...para(`nothing under ${v.empty.join(", ")}`, width, " "));
+    const group = (
+      title: string,
+      rows: typeof v.notes,
+      extra: (r: (typeof v.notes)[number]) => string,
+    ) => {
+      if (rows.length === 0) return;
+      lines.push("", cut(` ${t.bold(title)}`, width));
+      for (const row of rows)
+        lines.push(
+          cut(`   ${row.label}  ${oneLine(row.value)}`, width),
+          cut(`     ${row.kind}, ${row.validity}, ${extra(row)}${row.itemId}`, width),
+        );
+    };
+    group("notes, no facet", v.notes, (r) => `${oneLine(r.problem ?? "")}, `);
+    group("waiting for you: your own candidates, not yet accepted", v.waiting, () => "");
+    const listed = (title: string, rows: typeof v.leftOut) => {
+      if (rows.length === 0) return;
+      lines.push("", cut(` ${t.bold(title)}`, width));
+      for (const l of rows) lines.push(cut(`   ${l.itemId}: ${oneLine(l.reason)}`, width));
+    };
+    listed("left out by the budget, shown to you only", v.leftOut);
+    listed("owned by someone else, shown to you only", v.notOwned);
     const room = Math.max(1, height - out.length - 1);
     this.top = Math.min(this.top, Math.max(0, lines.length - room));
     out.push("", ...lines.slice(this.top, this.top + room));

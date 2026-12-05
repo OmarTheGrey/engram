@@ -186,7 +186,7 @@ describe("twinProfile: the owner's profile", () => {
     expect(p.facets.preferences.guessed).toEqual([
       expect.objectContaining({ item_id: ID(5), kind: "model", standing: "guessed" }),
     ]);
-    expect(p.facets.people).toEqual({ confirmed: [], guessed: [], external: [] });
+    expect(p.facets.people).toEqual({ confirmed: [], adopted: [], guessed: [], external: [] });
   });
 
   test("lists an item with no valid facet apart, by class, with why it is not a fact", async () => {
@@ -267,11 +267,12 @@ describe("twinProfile: a colleague's profile of the person", () => {
     for (const s of ALL.filter((x) => x.granted !== true)) expect(text).not.toContain(ID(s.n));
   });
 
-  test("over the budget a colleague is told no count and no ids: only the owner is", async () => {
+  test("over the budget a colleague is told how many of its own facts were left out, and no ids: only the owner is", async () => {
     const tight = { at: AT, budget: 10 };
     const full = await twinProfile(await twinWith(ALL), SAM, "person:dana", tight);
     const only = await twinProfile(await twinWith(GRANTED), SAM, "person:dana", tight);
-    expect(full.budget.omitted).toBeNull();
+    // Card TW6's review fix pass: the count is of the reader's own admitted facts, shown to all.
+    expect(full.budget.omitted).toBe(GRANTED.length);
     expect(full.budget.left_out).toBeNull();
     expect(shape(full)).toEqual(shape(only));
   });
