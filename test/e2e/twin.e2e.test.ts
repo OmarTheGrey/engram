@@ -237,6 +237,63 @@ describe.skipIf(skip !== undefined)("the twin screens on the twin fixture worksp
       .waitFor();
   });
 
+  it("card TW6: opens dana's twin profile on her person lane, a fact under its facet and the rest by class", async () => {
+    // A profile fact of dana's own, written through the plane as the workload's writes are.
+    const fact = ids([7])[0] as string;
+    const written = await fixture.workspace.plane.write(
+      fixture.workload.actors.dana as Parameters<typeof fixture.workspace.plane.write>[0],
+      {
+        id: fact,
+        class: "semantic",
+        scope: "person:dana",
+        owner: "person:dana",
+        content: { facet: "expertise", key: "domains", value: "release engineering" },
+        provenance: {
+          kind: "user",
+          ref: "e2e",
+          hash: `sha256:${"0".repeat(64)}`,
+          actor: "person:dana",
+        },
+        confidence: 0.9,
+        valid_from: fixture.workload.now,
+        valid_to: null,
+        ttl: null,
+        grants: [],
+        version: 1,
+        lineage: [],
+        status: "active",
+        store_ref: null,
+        schema_version: 1,
+      },
+      fixture.workload.now,
+    );
+    expect(written.event.decision).toBe("allow");
+    const panel = page.locator('[data-testid="profile-panel"][data-person="person:dana"]');
+    const reads = fixture.workspace.plane.events().filter((e) => e.op === "read").length;
+    await panel.getByTestId("profile-open").click();
+    await panel.getByTestId("profile-body").waitFor();
+    // One read through the plane, as the viewer, made when the panel opened.
+    expect(fixture.workspace.plane.events().filter((e) => e.op === "read").length).toBe(reads + 1);
+    const row = panel.locator(
+      `[data-testid="profile-facet"][data-facet="expertise"] [data-testid="profile-row"][data-id="${fact}"]`,
+    );
+    expect(await row.getAttribute("data-standing")).toBe("confirmed");
+    expect(await row.textContent()).toContain("domains: release engineering");
+    // The workload's plain notes are no facts; the agent's note is the twin's guess.
+    const other = await panel
+      .getByTestId("profile-other-row")
+      .evaluateAll((rows) =>
+        rows.map((r) => [r.getAttribute("data-id"), r.getAttribute("data-standing")]),
+      );
+    expect(other).toEqual(
+      expect.arrayContaining([
+        [ONE, "confirmed"],
+        [SIX, "guessed"],
+      ]),
+    );
+    expect(await panel.getByTestId("profile-budget").textContent()).toContain("nothing left out");
+  });
+
   it("shows the grantee, through a grant, only what is granted to it now", async () => {
     await page.getByTestId("viewer-id").fill("person:sam");
     await page.getByTestId("viewer-memberships").fill("person:sam");
@@ -265,6 +322,18 @@ describe.skipIf(skip !== undefined)("the twin screens on the twin fixture worksp
         .getByTestId("grant-add")
         .count(),
     ).toBe(0);
+  });
+
+  it("card TW6: shows the grantee dana's twin profile with only what is granted to it, and no count of the rest", async () => {
+    const panel = page.locator('[data-testid="profile-panel"][data-person="person:dana"]');
+    await panel.getByTestId("profile-open").click();
+    await panel.getByTestId("profile-body").waitFor();
+    const shown = await panel
+      .locator('[data-testid="profile-row"], [data-testid="profile-other-row"]')
+      .evaluateAll((rows) => rows.map((r) => r.getAttribute("data-id")));
+    expect(shown).toEqual([ONE]);
+    expect(await panel.getByTestId("profile-left-out").count()).toBe(0);
+    expect(await panel.getByTestId("profile-budget").textContent()).not.toContain("left out");
   });
 
   it("fetched nothing but its own server, with no error on the page", () => {

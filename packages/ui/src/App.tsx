@@ -82,7 +82,7 @@ import {
   type TimelineFilter,
   viewerFrom,
 } from "@engram/view";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
 import type { Actor, EngramClient, Grant, MemoryEvent } from "./api/index.ts";
 import { type KeyHolder, takeKey } from "./credential.ts";
 import {
@@ -99,6 +99,7 @@ import { Findings } from "./Findings.tsx";
 import { Knowledge } from "./Knowledge.tsx";
 import { reasonAndNext } from "./next-step.ts";
 import { Procedures } from "./Procedures.tsx";
+import { ProfilePanel } from "./Profile.tsx";
 import { EventDetail, Pair } from "./parts.tsx";
 import { Queue } from "./Queue.tsx";
 import { ScopeDiffScreen } from "./ScopeDiff.tsx";
@@ -285,6 +286,8 @@ export function App({ client, credential }: { client: EngramClient; credential?:
         procedures === null && (
           <main>
             <Lanes
+              client={client}
+              viewer={inspection.viewer}
               lanes={inspection.lanes}
               readId={inspection.read.event.id}
               policy={inspection.read.policy}
@@ -425,12 +428,16 @@ function ViewerPicker({
 }
 
 function Lanes({
+  client,
+  viewer,
   lanes,
   readId,
   policy,
   outcome,
   onGrant,
 }: {
+  client: EngramClient;
+  viewer: Actor;
   lanes: Lane[];
   readId: string;
   policy: string;
@@ -457,7 +464,23 @@ function Lanes({
           ) : (
             <div className="lane-row">
               {group.lanes.map((lane) => (
-                <LaneView key={lane.scope} lane={lane} outcome={outcome} onGrant={onGrant} />
+                <LaneView
+                  key={lane.scope}
+                  lane={lane}
+                  outcome={outcome}
+                  onGrant={onGrant}
+                  profile={
+                    // Card TW6: a person scope's lane offers that person's twin profile, read as the viewer.
+                    lane.kind === "person" ? (
+                      <ProfilePanel
+                        key={`${viewer.id} ${lane.scope}`}
+                        client={client}
+                        viewer={viewer}
+                        person={lane.scope}
+                      />
+                    ) : null
+                  }
+                />
               ))}
             </div>
           )}
@@ -471,16 +494,19 @@ function LaneView({
   lane,
   outcome,
   onGrant,
+  profile,
 }: {
   lane: Lane;
   outcome: GrantOutcome | null;
   onGrant: (itemId: string, change: GrantChangeRequest) => void;
+  profile: ReactNode;
 }) {
   return (
     <div className="lane" data-testid="lane" data-scope={lane.scope} data-kind={lane.kind}>
       <h4>
         {lane.scope} <span className="muted">{lane.member ? "member" : "through a grant"}</span>
       </h4>
+      {profile}
       {lane.items.length === 0 && <p className="muted">nothing to read</p>}
       {lane.items.map((item) => (
         <article key={item.id} className="card" data-testid="lane-item" data-id={item.id}>

@@ -35,6 +35,7 @@ import type { Plane, ReadResult } from "../plane.ts";
 import {
   JsonValue,
   MemoryClass,
+  type MemoryEvent,
   type MemoryItem,
   ProvenanceKind,
   Scope,
