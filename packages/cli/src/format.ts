@@ -197,7 +197,8 @@ export function eventsLines(
       `  ${e.seq} ${e.ts} ${e.op} ${e.decision} by ${e.actor} in ${scopeText(e)}, item ${e.item_id ?? "none"}`,
       `    ${e.reason} (${e.policy_id})`,
     );
-    if (bySeq !== undefined) lines.push(`    whose act: ${attestationLine(bySeq.get(e.seq))}`);
+    if (bySeq !== undefined)
+      lines.push(`    whose act: ${attestationLine(bySeq.get(e.seq), e.actor === actor.id)}`);
   }
   return lines;
 }

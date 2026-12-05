@@ -25,7 +25,7 @@ The `engram` command and its terminal interface. It calls core and the adapters 
 | `engram grants <itemId> --add <grant> --remove <grant>` | one governed grant change as the item's owner, a grant written `<to>[,class=..][,mode=..][,expires=..]` (card E8.15a) |
 | `engram who-can-read <itemId>` or `--scope <scope>` | who can read an item or a scope, each reader with the rule or grant admitting them; answered only to one who may read it (card E2.13) |
 | `engram scopes` | the scopes the actor can see, by membership or through a grant; a read (card E8.15a over E8.14's route) |
-| `engram events [--after <seq>] [--attestations]` | the events the actor may see, each with its decision, rule and reason (card E8.15a); `--attestations` adds whose act each was: your key, your agent, unattested (card TW4) |
+| `engram events [--after <seq>] [--attestations]` | the events the actor may see, each with its decision, rule and reason (card E8.15a); `--attestations` adds whose act each was: your key, your agent, you or an agent unverified (card TW4) |
 | `engram retain --scope <scope>` | sweep one scope's retention: expired items retired, budgets enforced |
 | `engram lint --scope <scope>` | the policy's deterministic lints over one scope; exit 1 on a finding |
 | `engram simulate --workload <file> --policy <p> --candidate <p>` | replay a recorded workload under two policies on scratch logs and stores; `--json` for the report |

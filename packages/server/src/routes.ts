@@ -501,11 +501,13 @@ export const ROUTES: readonly Route[] = [
     request: C.EventAttestationsRequest,
     response: C.EventAttestationsResponse,
     errors: [400],
-    handler: async ({ workspace, body, now, selfAsserted }) => ({
+    handler: async ({ workspace, body, now, selfAsserted, credentialDelegate }) => ({
       attestations: eventAttestations(workspace.deps, body.actor, now(), {
         ...(body.after === undefined ? {} : { after: body.after }),
         ...(body.seqs === undefined ? {} : { seqs: body.seqs }),
-        credentials: selfAsserted !== true,
+        // No credential identifier to a self-asserted actor, nor to an agent's
+        // key marked for delegation (review of card TW4, finding 3).
+        credentials: selfAsserted !== true && credentialDelegate !== true,
       }),
     }),
   }),

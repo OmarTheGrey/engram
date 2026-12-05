@@ -138,6 +138,7 @@ export default function ItemPage({
                 event={selected}
                 attestation={inspection.attestations.get(selected.seq)}
                 attested
+                viewer={inspection.viewer.id}
               />
             )}
             {active === null && selected === null && (
@@ -153,6 +154,7 @@ export default function ItemPage({
               prefix="item-"
               events={naming}
               attestations={inspection.attestations}
+              viewer={inspection.viewer.id}
               filter={filter}
               onFilter={setFilter}
               selected={selected}

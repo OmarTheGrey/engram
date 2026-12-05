@@ -23,7 +23,9 @@
 // - The issuer and subject (a token's issuer and subject, an API key's id)
 //   only of the viewer's own credential (the row's actor is the viewer's id),
 //   and never to a self-asserted viewer (`credentials: false`: the loopback
-//   waiver, where anyone may claim any id).
+//   waiver, where anyone may claim any id), nor to an agent acting under the
+//   person's id: a model-sourced viewer, or one whose credential is marked
+//   for delegation (`credentials: false` again).
 // - An event a store's adoption appended on a reader's behalf (its reason
 //   starts ADOPTION_PREFIX; its actor is the store's owner whoever read,
 //   ADR 0042 decision 8) is `withheld` to anyone but the reader its row names,
@@ -45,11 +47,13 @@
 //   (`provenance set by the plane: source <kind>`, plane/write.ts
 //   withPlaneProvenance): the actor's source as the plane recorded it. A
 //   moved-out view's reason is fixed words, so it states none.
-// - `delegated_governance`: a delegated act that is a governance act keeps
-//   the person's `user` (ADR 0060 decision 4; card TW38's acts.ts): every
+// - `delegated_governance`: an allowed delegated governance act keeps the
+//   person's `user` (ADR 0060 decision 4; card TW38's acts.ts): every
 //   delegated row of the MCP server's own surfaces (it attests only its
 //   authority actor's acts), and over HTTP a promotion, an ask of one, or an
-//   update but the plane's own narrowing after an adoption.
+//   update. Only an allow proves a user source passed the gate, so a refusal
+//   or an ask states none; nor does any event under an `engram/adopt/` rule,
+//   the plane's own work inside the request.
 // - `delegated_content`: a delegated read, lint or bypass record over HTTP
 //   is a content act, which a delegate key makes as the model (actingSource).
 // Anything else (a retirement over HTTP, which a sweep and a write's budget
@@ -123,6 +127,13 @@ const MCP_SURFACES: ReadonlySet<string> = new Set(["mcp_stdio", "mcp_http"]);
 /** The ops of a content act over HTTP: what a delegate key makes as the model (card TW38). */
 const CONTENT_OPS: ReadonlySet<MemoryEvent["op"]> = new Set(["read", "lint", "bypass_blocked"]);
 
+/**
+ * The prefix of the plane's own adoption rules (adopt.ts, commit.ts,
+ * write.ts: `engram/adopt/...`), never a requester's act; taken from one of
+ * them, so the dogfood report's list of rule ids stays exact.
+ */
+const ADOPT_RULES = ADOPT_NARROWED_ID.slice(0, ADOPT_NARROWED_ID.lastIndexOf("/") + 1);
+
 /** The ops of a governance act over HTTP (ADR 0060 decision 4). */
 const GOVERNANCE_OPS: ReadonlySet<MemoryEvent["op"]> = new Set(["promote", "gate", "update"]);
 
@@ -135,13 +146,21 @@ export function attestedSource(
     const note = PLANE_NOTE.exec(shown.reason);
     if (note) return { source: note[1] as Kind, source_basis: "provenance" };
   }
-  if (row?.method !== "delegated") return { source: null, source_basis: null };
-  if (MCP_SURFACES.has(row.surface))
-    return { source: "user", source_basis: "delegated_governance" };
-  if (GOVERNANCE_OPS.has(shown.op) && shown.policy_id !== ADOPT_NARROWED_ID)
-    return { source: "user", source_basis: "delegated_governance" };
+  const none = { source: null, source_basis: null };
+  if (row?.method !== "delegated") return none;
+  // The plane's own events inside a request (an adoption's narrowing, a
+  // withdrawal of a stale write, a retraction) are no act of the requester's
+  // side (review of card TW4, finding 2).
+  if (shown.policy_id.startsWith(ADOPT_RULES)) return none;
+  // Only an allowed governance act proves a user source passed the gate; a
+  // refusal may be of a model source (review of card TW4, finding 1).
+  const governance = MCP_SURFACES.has(row.surface) || GOVERNANCE_OPS.has(shown.op);
+  if (governance)
+    return shown.decision === "allow"
+      ? { source: "user", source_basis: "delegated_governance" }
+      : none;
   if (CONTENT_OPS.has(shown.op)) return { source: "model", source_basis: "delegated_content" };
-  return { source: null, source_basis: null };
+  return none;
 }
 
 const none = (shown: MemoryEvent, status: AttestationStatus): EventAttestation => ({
@@ -175,7 +194,11 @@ export function attestationsShownTo(
   const after = query.after ?? -1;
   const asked = query.seqs === undefined ? undefined : new Set(query.seqs);
   const made = new Map(events.map((e) => [e.seq, e]));
-  const verified = query.credentials !== false;
+  // A self-asserted viewer, and a model-sourced one (an agent under its
+  // person's id: the MCP server's content actor, or a key marked for
+  // delegation on a content route), see no credential identifier (review of
+  // card TW4, finding 3); the surface also passes false for a delegate key.
+  const verified = query.credentials !== false && viewer.source !== "model";
   return visibleEvents(viewer, events, view)
     .filter((e) => e.seq > after && (asked === undefined || asked.has(e.seq)))
     .map((shown) => {

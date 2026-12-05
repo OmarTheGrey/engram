@@ -97,7 +97,7 @@ async function scene() {
       {
         actor: asDana,
         item_id: team(1).id,
-        add: [{ to: "person:eve", mode: "read" }],
+        add: [{ to: "person:eve", class: "semantic", mode: "read", expires: EXPIRES }],
       },
       delegate.key,
     ),
@@ -277,9 +277,12 @@ describe("card TW4: the attestation of each event a viewer may see", () => {
       issuer: ISSUER,
       subject: "sub-eve",
     });
-    expect(agent.body.attestations.find((a) => a.seq === s.acts.byAgent.seq)?.subject).toBe(
-      s.keys.agent.record.id,
-    );
+    // A model-sourced viewer is an agent, shown no credential identifier at all,
+    // its own key's included (review of card TW4, finding 3).
+    expect(agent.body.attestations.find((a) => a.seq === s.acts.byAgent.seq)).toMatchObject({
+      own: true,
+      subject: null,
+    });
     // And no other's, anywhere in its answer.
     for (const other of [s.keys.agent.record.id, "sub-eve", ISSUER])
       expect(dana.text).not.toContain(other);

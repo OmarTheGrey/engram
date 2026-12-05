@@ -355,9 +355,10 @@ export class EventsScreen extends RichScreen {
     // Whose act each was (card TW4), when the run asked: a column of its own.
     const attested = this.attested();
     const marks = this.attestations();
+    const me = viewerOf(ctx)?.id;
     const whose = (e: MemoryEvent) =>
-      attested ? fit(attestationBadge(marks.get(e.seq))?.label ?? "-", 13) : "";
-    const whoseHead = attested ? fit("whose act", 14) : "";
+      attested ? fit(attestationBadge(marks.get(e.seq), e.actor === me)?.label ?? "-", 18) : "";
+    const whoseHead = attested ? fit("whose act", 19) : "";
     const head = wide
       ? ` ${fit("seq", 6)}${fit("time", 10)}${fit("op", 9)}${fit("decision", 10)}${fit("actor", 16)}${whoseHead}${fit("scope", 24)}${fit("policy id", 34)}reason`
       : ` ${fit("seq", 6)}${fit("time", 10)}${fit("op", 9)}${fit("decision", 10)}${whoseHead}${fit("scope", 16)}policy id`;
@@ -389,7 +390,7 @@ export class EventsScreen extends RichScreen {
           ...eventFields(chosen),
           ["policy id", oneLine(chosen.policy_id)],
           ["reason", oneLine(chosen.reason)],
-          ...(attested ? attestationFields(marks.get(chosen.seq)) : []),
+          ...(attested ? attestationFields(marks.get(chosen.seq), chosen.actor === me) : []),
         ];
         for (const [k = "", v = ""] of rows) {
           const [first = "", ...rest] = para(oneLine(v), width - 12, "");
@@ -403,7 +404,9 @@ export class EventsScreen extends RichScreen {
           ),
         );
         out.push(...firstLines(para(`reason  ${oneLine(chosen.reason)}`, width), 2));
-        const badge = attested ? attestationBadge(marks.get(chosen.seq)) : null;
+        const badge = attested
+          ? attestationBadge(marks.get(chosen.seq), chosen.actor === me)
+          : null;
         if (badge !== null)
           out.push(...firstLines(para(`whose act  ${badge.label}: ${badge.title}`, width), 1));
       }

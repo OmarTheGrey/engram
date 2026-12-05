@@ -304,6 +304,7 @@ export function App({ client, credential }: { client: EngramClient; credential?:
               <EventTable
                 events={inspection.events}
                 attestations={inspection.attestations}
+                viewer={inspection.viewer.id}
                 filter={filter}
                 onFilter={setFilter}
                 selected={selected}
@@ -319,6 +320,7 @@ export function App({ client, credential }: { client: EngramClient; credential?:
                     event={selected}
                     attestation={inspection.attestations.get(selected.seq)}
                     attested
+                    viewer={inspection.viewer.id}
                   />
                   {explain !== null && <Explain view={explain} />}
                 </>

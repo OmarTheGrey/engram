@@ -5,7 +5,7 @@
 // timeline shows.
 import {
   attestationBadge,
-  attestationCounts,
+  attestationChips,
   attestationFields,
   attestationLine,
   attestationsBySeq,
@@ -61,7 +61,7 @@ describe("attestationBadge", () => {
     );
     expect(theirs).toMatchObject({ kind: "delegated", label: "delegated" });
     expect(theirs?.title).toContain("on person:dana's delegated authority");
-    expect(theirs?.title).toContain("a governance act keeps the person's source");
+    expect(theirs?.title).toContain("an allowed governance act keeps the person's source");
   });
 
   it("marks a model-sourced credential's act as an agent's key", () => {
@@ -71,7 +71,7 @@ describe("attestationBadge", () => {
     });
   });
 
-  it("never shows an unattested act as a person's, nor a self-asserted one as verified", () => {
+  it("review finding 4: tells an agent's unverified act from a person's, and either from one that states no source", () => {
     const none = at({
       status: "unattested",
       method: null,
@@ -80,9 +80,21 @@ describe("attestationBadge", () => {
       own: false,
       subject: null,
     });
-    expect(attestationBadge(none)).toMatchObject({ kind: "unattested", label: "unattested" });
-    expect(attestationBadge(none)?.title).toContain("not shown as anyone's verified act");
-    expect(attestationBadge({ ...none, source: "model" })?.label).toBe("unattested, model");
+    const agent = attestationBadge({ ...none, source: "model" });
+    expect(agent).toMatchObject({ kind: "agent-unverified", label: "agent, unverified" });
+    expect(attestationBadge(none, true)).toMatchObject({
+      kind: "person-unverified",
+      label: "you, unverified",
+    });
+    expect(attestationBadge(none, false)).toMatchObject({
+      kind: "person-unverified",
+      label: "person, unverified",
+    });
+    for (const b of [agent, attestationBadge(none, true)])
+      expect(b?.title).toContain("nobody verified it");
+    const sourceless = { ...none, source: null, source_basis: null };
+    expect(attestationBadge(sourceless)).toMatchObject({ kind: "unattested", label: "unattested" });
+    expect(attestationBadge(sourceless)?.title).toContain("not shown as anyone's verified act");
     expect(attestationBadge(at({ method: "insecure_loopback" }))).toMatchObject({
       kind: "self-asserted",
       label: "self-asserted",
@@ -96,12 +108,15 @@ describe("attestationBadge", () => {
     expect(
       attestationBadge(at({ status: "withheld", method: null, requester: null, source: null })),
     ).toMatchObject({ kind: "withheld", label: "withheld" });
+    const withheld = attestationBadge(at({ status: "withheld" }))?.title ?? "";
+    expect(withheld).toContain("a store's adoption on a read");
+    expect(withheld).toContain("a row naming neither the event's actor nor you");
     expect(attestationBadge(undefined)).toBeNull();
     expect(attestationLine(undefined)).toBe("not loaded");
   });
 });
 
-describe("attestationFields and attestationCounts", () => {
+describe("attestationFields and attestationChips", () => {
   it("lists the credential only when the route gave it, and the source with its basis", () => {
     expect(attestationFields(base)).toEqual([
       ["whose act", "your key"],
@@ -117,14 +132,25 @@ describe("attestationFields and attestationCounts", () => {
     expect(attestationFields(undefined)).toEqual([["whose act", "not loaded"]]);
   });
 
-  it("counts each kind", () => {
-    const counts = attestationCounts([
+  it("review finding 4: a chip says exactly what its badges say, counted apart per word", () => {
+    const unattested = { status: "unattested" as const, method: null, requester: null, own: false };
+    const marks = attestationsBySeq([
       base,
-      at({ seq: 2, method: "delegated", delegated: true }),
-      at({ seq: 3, status: "unattested", method: null }),
+      at({ seq: 2, method: "delegated", delegated: true, source: "model" }),
+      at({ seq: 3, ...unattested }),
+      at({ seq: 4, ...unattested, source: "model" }),
+      at({ seq: 5, ...unattested, source: "model" }),
     ]);
-    expect(counts).toMatchObject({ verified: 1, delegated: 1, unattested: 1, withheld: 0 });
-    expect(attestationsBySeq([base]).get(1)).toBe(base);
+    const events = [1, 2, 3, 4, 5].map((seq) => ({ seq, actor: "person:dana" }));
+    const chips = attestationChips(events, marks, "person:dana");
+    expect(chips.map((c) => [c.label, c.count])).toEqual([
+      ["your key", 1],
+      ["your agent", 1],
+      ["you, unverified", 1],
+      ["agent, unverified", 2],
+    ]);
+    for (const e of events)
+      expect(chips.map((c) => c.label)).toContain(attestationBadge(marks.get(e.seq), true)?.label);
   });
 });
 

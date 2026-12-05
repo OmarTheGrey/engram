@@ -37,6 +37,7 @@ export { loadPreset, migrate, openSqlite, readCounts } from "@engram/core";
 export {
   attestingDb,
   builtUi,
+  createApp,
   // Card E8.8: a server with credentials for the inspector's key.
   createKey,
   DELEGATION_HEADER,

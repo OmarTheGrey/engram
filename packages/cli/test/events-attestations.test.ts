@@ -54,7 +54,7 @@ describe("engram events --attestations", () => {
     const lines = r.out.split("\n");
     expect(lines[0]).toBe("events person:dana may see: 1 event");
     expect(lines[3]).toMatch(
-      /^ {4}whose act: unattested: No served surface recorded who made this/,
+      /^ {4}whose act: you, unverified: Your act by the source its write states/,
     );
     expect(r.out).toContain("source user, as the plane recorded it on the write");
     const json = await cli(["events", "--owner", "dana", "--db", db, "--attestations", "--json"]);

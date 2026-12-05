@@ -334,7 +334,7 @@ tbody tr[data-testid$="timeline-row"] {
 }
 
 .event-table .col-whose {
-  width: 118px;
+  width: 150px;
 }
 
 /* Whose act (card TW4): a badge per event, the same in the legend and the detail. */
@@ -391,6 +391,33 @@ tbody tr[data-testid$="timeline-row"] {
 /* An agent's own key: a square mark. */
 .whose-agent::before {
   border-radius: 1px;
+}
+
+/* Unverified (review of card TW4, finding 4): a person's or an agent's act no
+   surface verified, in its hue but dashed and hollow, never the verified look. */
+.whose-person-unverified,
+.whose-agent-unverified {
+  background: transparent;
+  border-style: dashed;
+}
+
+.whose-person-unverified {
+  color: var(--verified);
+}
+
+.whose-agent-unverified {
+  color: var(--agent);
+}
+
+.whose-person-unverified::before {
+  background: transparent;
+  box-shadow: 0 0 0 1.5px currentColor inset;
+}
+
+.whose-agent-unverified::before {
+  border-radius: 1px;
+  background: transparent;
+  box-shadow: 0 0 0 1.5px currentColor inset;
 }
 
 .whose-self-asserted {
@@ -484,6 +511,14 @@ tbody tr[data-testid$="timeline-row"] {
 
 .whose-act-self-asserted {
   border-left-color: var(--asserted);
+}
+
+.whose-act-person-unverified {
+  border-left: 4px dashed var(--verified);
+}
+
+.whose-act-agent-unverified {
+  border-left: 4px dashed var(--agent);
 }
 
 button.sort {

@@ -24,12 +24,15 @@ export function EventDetail({
   event,
   attestation,
   attested = false,
+  viewer,
 }: {
   event: MemoryEvent;
   /** Whose act it was (card TW4), when the timeline was given attestations. */
   attestation?: EventAttestation;
   /** Whether the timeline was given attestations, so a missing one reads "not loaded". */
   attested?: boolean;
+  /** The viewer's id, so an unverified act of its own reads as its own. */
+  viewer?: string;
 }) {
   return (
     <section data-testid="event-detail">
@@ -41,7 +44,7 @@ export function EventDetail({
           </Pair>
         ))}
       </dl>
-      {attested && <WhoseAct attestation={attestation} />}
+      {attested && <WhoseAct attestation={attestation} mine={event.actor === viewer} />}
       {event.item_id !== null && (
         <p>
           <a href={itemHref(event.item_id)} data-testid="event-item-open">
@@ -57,8 +60,14 @@ export function EventDetail({
  * Whose act an event was (card TW4): the badge, the sentence that explains
  * it, and the attestation's fields as the route gave them to the viewer.
  */
-export function WhoseAct({ attestation }: { attestation: EventAttestation | undefined }) {
-  const badge = attestationBadge(attestation);
+export function WhoseAct({
+  attestation,
+  mine = false,
+}: {
+  attestation: EventAttestation | undefined;
+  mine?: boolean;
+}) {
+  const badge = attestationBadge(attestation, mine);
   return (
     <section
       className={`whose-act whose-act-${badge?.kind ?? "none"}`}
@@ -71,7 +80,7 @@ export function WhoseAct({ attestation }: { attestation: EventAttestation | unde
       </h3>
       {badge !== null && <p data-testid="whose-act-sentence">{badge.title}</p>}
       <dl>
-        {attestationFields(attestation)
+        {attestationFields(attestation, mine)
           .filter(([term]) => term !== "whose act")
           .map(([term, value]) => (
             <Pair key={term} term={term}>

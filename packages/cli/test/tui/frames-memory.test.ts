@@ -343,14 +343,14 @@ const ATTESTATIONS = [
     source: "model",
     source_basis: "provenance",
   }),
-  attestation(10, UNATTESTED),
+  attestation(10, { ...UNATTESTED, source: "user", source_basis: "provenance" }),
   attestation(11, {
     method: "delegated",
     delegated: true,
     surface: "mcp_stdio",
     subject: null,
-    source: "user",
-    source_basis: "delegated_governance",
+    source: null,
+    source_basis: null,
   }),
   attestation(13, UNATTESTED),
 ];
