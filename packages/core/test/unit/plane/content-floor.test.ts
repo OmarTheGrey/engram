@@ -9,6 +9,7 @@ import { contentFloor, withContentFloor } from "../../../src/plane/write.ts";
 import type { Actor } from "../../../src/plane.ts";
 import { parsePolicy } from "../../../src/policy/load.ts";
 import type { MemoryItem } from "../../../src/schema.ts";
+import { twinProfile } from "../../../src/twin/profile.ts";
 import { fresh, id } from "./helpers.ts";
 
 const TWIN = parsePolicy(
@@ -154,5 +155,23 @@ describe("the opaque refusal", () => {
     const w = await env.plane.write(lee, next(env, { scope: "person:lee", owner: lee.id }), AT[1]);
     expect(w.event.decision).toBe("deny");
     expect(w.event.reason).not.toMatch(/card TW61|kept from version/);
+  });
+});
+
+// Card TW6's profile reads a fact's standing from its kind: before card TW61
+// the person's re-save of her agent's guess showed it as "confirmed".
+describe("the twin profile (card TW6)", () => {
+  test("a guess the person saves again, unchanged, stays guessed; her own words are confirmed", async () => {
+    const env = fresh(TWIN);
+    const record = { facet: "preferences", key: "name", value: "Danny" };
+    await env.plane.write(agent, note({ content: record }), AT[0]);
+    const again = await env.plane.write(dana, next(env), AT[1]);
+    expect(again.item?.provenance.kind).toBe("model");
+    const p = await twinProfile(env.plane, dana, PERSON, { at: AT[1] });
+    expect(p.facets.preferences.guessed.map((e) => e.item_id)).toEqual([id(1)]);
+    expect(p.facets.preferences.confirmed).toEqual([]);
+    await env.plane.write(dana, next(env, { content: { ...record, value: "Dana" } }), AT[2]);
+    const mine = await twinProfile(env.plane, dana, PERSON, { at: AT[2] });
+    expect(mine.facets.preferences.confirmed.map((e) => e.item_id)).toEqual([id(1)]);
   });
 });
