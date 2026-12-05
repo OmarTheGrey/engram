@@ -36,7 +36,7 @@ import {
   scopeLevel,
 } from "./evaluate.ts";
 import { INJECTION_SCREEN_ID, injectionHold } from "./injection-screen.ts";
-import { PROMOTE_OWNER_PERSON_ID } from "./promotion.ts";
+import { NEXT_STEP_MARK, PROMOTE_OWNER_PERSON_ID } from "./promotion.ts";
 import { contentGuard } from "./secrets.ts";
 
 export {
@@ -185,7 +185,7 @@ export function evaluateGrantChange(
   if (live && ownPersonCandidate(item))
     return deny(
       GRANT_CANDIDATE_ID,
-      `item ${item.id} is a candidate in its owner's own person scope, not yet accepted; a grant takes effect only on an item its owner has accepted, so accept it first (promote it in place into ${item.scope} with review, ${PROMOTE_OWNER_PERSON_ID}, or as its class requires), then grant it; removing a grant is never refused`,
+      `item ${item.id} is a candidate in its owner's own person scope, not yet accepted, and a grant takes effect only on an item its owner has accepted (promoted in place into ${item.scope} with review, ${PROMOTE_OWNER_PERSON_ID}, or as its class requires); removing a grant is never refused${NEXT_STEP_MARK}accept it first, then grant it`,
     );
   // Card E9.9c (review E99B-1; ADR 0049, decision 5 and its amendments): a
   // held item its owner accepted alone carried no live grant then, or the

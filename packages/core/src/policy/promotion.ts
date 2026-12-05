@@ -20,6 +20,8 @@
 //   engram/promote/duplicate                     an active item of the target class already holds the content there
 //   engram/promote/no-evidence                   too few confirmations, no reviewer, or no validation record
 //   engram/promote/reviewer                      the actor asked to approve but is not a reviewer
+//   engram/promote/owner-grants                  the owner alone asked to accept a candidate of her own
+//                                                person scope that carries a live grant (card TW3's review)
 //   engram/promote/owner-person                  the owner accepts a candidate in their own person
 //                                                scope, as user (card E9.9, ADR 0049)
 //   engram/promote/validation-source             a replay validation record presented by an actor that
@@ -92,6 +94,23 @@ export const PROMOTE_NOT_CANDIDATE_ID = "engram/promote/not-candidate";
 export const PROMOTE_NO_EVIDENCE_ID = "engram/promote/no-evidence";
 export const PROMOTE_REVIEWER_ID = "engram/promote/reviewer";
 export const PROMOTE_OWNER_PERSON_ID = "engram/promote/owner-person";
+/** Card TW3's review: the owner alone never accepts a candidate that carries a live grant. */
+export const PROMOTE_OWNER_GRANTS_ID = "engram/promote/owner-grants";
+
+/**
+ * Card TW3's review, finding 5: a reason that has a next step for its actor
+ * ends with this mark and the step in words, so a surface can show the step
+ * on a line of its own (the CLI, the inspector). Content-free, as the reason.
+ */
+export const NEXT_STEP_MARK = "; next step: ";
+
+/** A reason split into what was decided and its next step in words, when it has one. */
+export function nextStepOf(reason: string): { reason: string; next: string | null } {
+  const at = reason.lastIndexOf(NEXT_STEP_MARK);
+  return at === -1
+    ? { reason, next: null }
+    : { reason: reason.slice(0, at), next: reason.slice(at + NEXT_STEP_MARK.length) };
+}
 /** The rule an owner's acceptance is decided by, as its reasons name it (ADR 0049). */
 export const OWNER_PERSON_RULE = "owner accepts in own person scope";
 export const PROMOTE_VALIDATION_SOURCE_ID = "engram/promote/validation-source";
@@ -677,6 +696,19 @@ export function evaluatePromotion(
       `item ${item.id} carries at least one live grant and ${screened ? "the injection screen" : "the content guard"} held it (${write.policy_id}); releasing it to others needs a reviewer who does not own it, a user-sourced member of ${target} (${OWNER_PERSON_RULE} stops at grants)`,
       PROMOTE_REVIEWER_ID,
     );
+  // Card TW3's review (finding 1; ADR 0049's amendment of 2026-12-05): with a
+  // live grant the owner alone never accepts, whatever held the candidate or
+  // however it came to carry the grant (a first write, a rewrite, an active
+  // granted item rewritten to a candidate). The acceptance keeps the grants,
+  // so it would release the item to a grantee chosen before it, with no grant
+  // decision then. A held item goes to the independent reviewer above; any
+  // other is refused here. No count of the grants (review E99B-2).
+  if (accepting && live)
+    return deny(
+      "reviewer",
+      `item ${item.id} carries at least one live grant, and its owner alone accepts only an item that carries none, so that no grant chosen before the acceptance takes effect by it (${OWNER_PERSON_RULE}); removing a grant is never refused${NEXT_STEP_MARK}remove its grants, accept it, then grant again`,
+      PROMOTE_OWNER_GRANTS_ID,
+    );
   if (evidence.review && !accepting) {
     const problem = reviewerProblem(actor, item, target, evidence.authors, counted.confirmers);
     if (problem) return deny("reviewer", problem, PROMOTE_REVIEWER_ID);
@@ -760,7 +792,7 @@ export function evaluatePromotion(
       ...base,
       decision: "allow",
       check: "accepted",
-      reason: `item ${item.id} becomes active in ${target}: ${OWNER_PERSON_RULE}; accepted by ${actor.id}, acting as user; trust unchanged (provenance ${item.provenance.kind}, confidence ${item.confidence}); ${hold}`,
+      reason: `item ${item.id} becomes active in ${target}: ${OWNER_PERSON_RULE}; accepted by ${actor.id}, acting as user; trust unchanged (provenance ${item.provenance.kind}, confidence ${item.confidence}); ${hold}; it carries no live grant, so no one else reads it by this acceptance`,
       policy_id: PROMOTE_OWNER_PERSON_ID,
       transition,
       promoted,

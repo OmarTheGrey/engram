@@ -298,6 +298,8 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/promote/membership",
   "engram/promote/no-evidence",
   "engram/promote/not-candidate",
+  // Card TW3's review: the owner alone refused a candidate carrying a live grant.
+  "engram/promote/owner-grants",
   "engram/promote/owner-person",
   "engram/promote/replay-item",
   "engram/promote/replay-split",

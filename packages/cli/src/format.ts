@@ -14,6 +14,7 @@ import type {
   StepOutcome,
   WhoCanReadAnswer,
 } from "@engram/core";
+import { nextStepOf } from "@engram/core";
 
 const n4 = (x: number) => x.toFixed(4);
 
@@ -45,10 +46,14 @@ export function preview(item: MemoryItem): string {
 }
 
 export function decisionLines(event: MemoryEvent, item: MemoryItem | null): string[] {
+  // A reason that gives its actor a next step prints it on a line of its own
+  // (card TW3's review: accept first, then grant).
+  const { reason, next } = nextStepOf(event.reason);
   const lines = [
     `${event.op} ${event.id} at ${event.ts} by ${event.actor}`,
-    `${event.decision}: ${event.reason}`,
+    `${event.decision}: ${reason}`,
     `policy ${event.policy_id}`,
+    ...(next === null ? [] : [`next step: ${next}`]),
   ];
   if (item) {
     const ref = item.store_ref ? `${item.store_ref.adapter}:${item.store_ref.key}` : "nowhere";

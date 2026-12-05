@@ -4,9 +4,12 @@
 // update event in the plane's log, which the viewer's timeline then shows,
 // and the grantee's lanes follow it; and the view functions that group the
 // lanes into person and role scopes and read the add-grant form.
+
+import { NEXT_STEP_MARK as CORE_NEXT_STEP_MARK } from "@engram/core";
 import { describe, expect, it } from "vitest";
 import type { Actor, Grant } from "../src/api/index.ts";
 import { changeGrants, inspect } from "../src/data.ts";
+import { NEXT_STEP_MARK, reasonAndNext } from "../src/next-step.ts";
 import {
   EMPTY_DRAFT,
   grantFrom,
@@ -232,5 +235,44 @@ describe("the view functions", () => {
     expect(grantLabel({ to: "agent:pi", mode: "read_write" })).toBe(
       "agent:pi: any class, read_write, no expiry",
     );
+  });
+});
+
+// Card TW3 and its review (finding 5): a grant on an item still a candidate
+// in the viewer's own person scope is refused, and the editor shows the next
+// step in words, apart from the reason (src/next-step.ts).
+describe("a grant on a candidate from the inspector (card TW3)", () => {
+  it("is a deny under engram/grant/candidate whose reason gives the next step: accept first, then grant", async () => {
+    const { client, viewer, workspace } = await twinWorkspace();
+    const first = workspace.plane.events().find((e) => e.item_id === ONE && e.item)?.item;
+    const candidate = {
+      ...(first as NonNullable<typeof first>),
+      id: "01970000-0000-7000-8000-000000000099",
+      content: "Dana keeps the release notes in the wiki.",
+      status: "candidate" as const,
+      grants: [],
+      version: 1,
+      store_ref: null,
+    } as NonNullable<typeof first>;
+    const w = await workspace.plane.write(
+      { ...viewer, source: "user" },
+      candidate,
+      "2026-11-19T12:00:00Z",
+    );
+    expect(w.item?.status).toBe("candidate");
+    const r = await changeGrants(client, viewer, candidate.id, { add: [toSam] });
+    const shown = grantOutcome(candidate.id, r);
+    expect(shown).toMatchObject({ decision: "deny", policyId: "engram/grant/candidate" });
+    const { reason, next } = reasonAndNext(shown.reason);
+    expect(next).toBe("accept it first, then grant it");
+    expect(reason).not.toContain("next step");
+    expect(reason).not.toContain("wiki");
+  });
+
+  it("a reason with no next step gives none; the mark is core's", async () => {
+    const { client, viewer } = await twinWorkspace();
+    const r = await changeGrants(client, viewer, ONE as string, { add: [toSam] });
+    expect(reasonAndNext(r.event.reason).next).toBeNull();
+    expect(NEXT_STEP_MARK).toBe(CORE_NEXT_STEP_MARK);
   });
 });

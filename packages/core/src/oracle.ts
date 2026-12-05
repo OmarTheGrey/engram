@@ -596,13 +596,12 @@ export function promotionPermitted(
   // user, accepts a semantic candidate in that scope, whoever wrote it. Not
   // an item a guard or the screen holds while it carries a grant still live
   // at `at`: released, it would reach the grantees, so it needs a second
-  // person (review E99-2, card E9.9b).
+  // person (review E99-2, card E9.9b). Since card TW3's review, not any
+  // candidate carrying such a grant, held or not: the owner alone never
+  // releases a grant chosen before her acceptance (`engram/promote/owner-grants`).
   const liveGrant = source.grants.some(
     (g) => g.expires === undefined || compareTimestamps(g.expires, at) > 0,
   );
-  const held =
-    guardOutcome(policy, { ...source, status: "active" }, source) === "hold" ||
-    screenHolds(policy, source);
   const owner =
     actor.source === "user" &&
     actor.level === "person" &&
@@ -612,7 +611,7 @@ export function promotionPermitted(
     target === source.scope &&
     source.class === "semantic" &&
     source.status === "candidate" &&
-    !(held && liveGrant);
+    !liveGrant;
   const reviewer =
     owner ||
     (actor.source === "user" &&

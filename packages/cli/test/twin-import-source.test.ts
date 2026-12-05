@@ -281,3 +281,41 @@ describe("TW1: a person's own import at the CLI is unchanged", () => {
     expect(bob.out).toContain("Tuesday mornings");
   });
 });
+
+// Card TW3 and its review (finding 5): a grant waits for acceptance, and the
+// CLI's refusal shows the next step in words on a line of its own.
+describe("TW3: at the CLI, a grant on the owner's own import waits for her acceptance", () => {
+  it("refused under engram/grant/candidate with a next step line; accepted, then granted, bob reads it", async () => {
+    const p = await place();
+    const store = ["--store", "files", "--root", p.root, "--owner", "dana", "--db", p.db];
+    const as = (a: Actor) => ["--as", a.id, ...a.memberships.flatMap((m) => ["--member", m])];
+    const pol = ["--policy", TWIN];
+    const imp = await cli(["import", "--claude", p.file, ...store, ...as(DANA), ...pol, "--json"]);
+    expect(imp.code, imp.err).toBe(0);
+    const id = Object.values(JSON.parse(imp.out).id_map as Record<string, string>)[0] as string;
+    const grant = () =>
+      cli([
+        ...["grants", id, "--add", `person:bob,class=semantic,mode=read,expires=${EXPIRES}`],
+        ...store,
+        ...as(DANA),
+        ...pol,
+      ]);
+    const early = await grant();
+    expect(early.code).toBe(1);
+    expect(early.out).toContain("policy engram/grant/candidate");
+    expect(early.out.split("\n")).toContain("next step: accept it first, then grant it");
+    expect(early.out).toMatch(/^deny: .*removing a grant is never refused$/m);
+    expect(early.out).not.toContain("Tuesday");
+    const own = await cli([
+      ...["promote", id, "--to", "person:dana", "--review"],
+      ...store,
+      ...as(DANA),
+      ...pol,
+    ]);
+    expect(own.code, own.out).toBe(0);
+    expect(own.out).toContain("it carries no live grant");
+    expect((await grant()).code).toBe(0);
+    const bob = await cli(["read", "--item", id, ...store, ...as(BOB), ...pol]);
+    expect(bob.out).toContain("Tuesday mornings");
+  });
+});

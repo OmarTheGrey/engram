@@ -21,7 +21,7 @@ When authority is `model`, every tool below answers deny. Report that once; do n
 ## Grant or revoke access
 
 1. `memory_who_can_read` on the item, to see who reads it now.
-2. `memory_grants` with the item id and the grant to add (`to`, optionally `class`, `mode`, `expires`) or the grant id to remove. Only the item's owner may change its grants. It takes a confirm token whose plan lists each grant. A candidate in your own person scope takes no grant until it is accepted (`engram/grant/candidate`): its `next:` line says to check it, accept it (step 3 of the section above), then grant it. Removing a grant is never refused.
+2. `memory_grants` with the item id and the grant to add (`to`, optionally `class`, `mode`, `expires`) or the grant id to remove. Only the item's owner may change its grants. It takes a confirm token whose plan lists each grant. A candidate in your own person scope takes no grant until it is accepted (`engram/grant/candidate`): a grant lets another person read it, so ask the user first; its `next:` line says to check it, accept it (step 3 of the section above), then grant it. Your own candidate that carries a live grant is not yours to accept (`engram/promote/owner-grants`): remove its grants, accept it, then grant again. Removing a grant is never refused.
 3. `memory_who_can_read` again to confirm.
 
 ## Promote or widen

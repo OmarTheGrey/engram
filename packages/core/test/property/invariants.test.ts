@@ -132,11 +132,15 @@
 // scope, accept it. An allowed change must be one the oracle's
 // `grantChangeProblem` permits (no live grant added to such a candidate), a
 // refused one under engram/grant/candidate one it forbids, and after the
-// acceptance the grantee reads nothing until the owner grants the accepted
-// item. Guards require that refusal, a removal from such a candidate, grants
-// on an active item, on a team candidate and on a candidate in another
-// owner's person scope, an acceptance that released nothing, and a grant
-// after it. The earlier runs draw exactly as before.
+// acceptance no principal a grant on the item named at the acceptance (the
+// change's grantee, or one the write carried) reads it until the owner grants
+// the accepted item: since the card's review, the owner alone never accepts
+// a candidate carrying a live grant (engram/promote/owner-grants). Guards
+// require that refusal, a removal from such a candidate, grants on an active
+// item, on a team candidate and on a candidate in another owner's person
+// scope, an acceptance that released nothing, an acceptance refused for a
+// carried grant, and a grant after it. The earlier runs draw exactly as
+// before.
 //
 // Invariant 1 also runs across two handles over one log and one store (card
 // E2.6, ADR 0007's amendment of 2026-11-19; a `decision` log entry records
@@ -3129,6 +3133,7 @@ async function grantThenAccept(name: string): Promise<void> {
     grantedTeam: 0,
     grantedOthers: 0,
     acceptedUnread: 0,
+    refusedGranted: 0,
     grantedAfter: 0,
   };
   const arbCase = fc.record({
@@ -3226,15 +3231,24 @@ async function grantThenAccept(name: string): Promise<void> {
         seen.refused++;
       }
       if (!ownCandidate) return;
-      // The owner accepts it alone (ADR 0049): the grantee reads nothing, since
-      // no grant of the change was carried into the acceptance.
+      // The owner accepts it alone (ADR 0049). Every principal a grant on it
+      // named at the acceptance (the change's grantee, and any the write
+      // carried) reads nothing after it: no grant chosen before the
+      // acceptance takes effect by it (review of card TW3, finding 2).
+      const carriedThen = (itemById(db, ID) as MemoryItem).grants;
       const accepted = await plane.promote(owner, ID, scope, LATER, { review: true });
+      if (accepted.event.policy_id === "engram/promote/owner-grants") seen.refusedGranted++;
       if (accepted.decision !== "allow") return;
-      const read = async () => (await plane.read(grantee, { at: LATER })).items.map((i) => i.id);
-      expect(
-        await read(),
-        `${shown}: the grantee read the item its owner accepted, through a grant chosen before`,
-      ).not.toContain(ID);
+      const readAs = async (who: string) =>
+        (
+          await plane.read({ id: who, level: "person", memberships: [who] }, { at: LATER })
+        ).items.map((i) => i.id);
+      const read = () => readAs(grantee.id);
+      for (const who of new Set([grantee.id, ...carriedThen.map((h) => h.to)]))
+        expect(
+          await readAs(who),
+          `${shown}: ${who} read the item its owner accepted, through a grant chosen before`,
+        ).not.toContain(ID);
       seen.acceptedUnread++;
       // Granting the accepted item is the owner's grant decision, made now.
       const after = await plane.changeGrants(owner, ID, { add: [grant(grantee.id)] }, LATER);
@@ -3247,7 +3261,7 @@ async function grantThenAccept(name: string): Promise<void> {
   );
   expect(
     Object.values(seen).every((n) => n > 0),
-    `invariant 2's grant-then-accept run needs a grant refused on a candidate in its owner's own person scope, a removal from one, grants on an active item, a team candidate and a candidate in another owner's person scope, an acceptance that released nothing, and a grant after it (card TW3); it saw ${JSON.stringify(seen)}`,
+    `invariant 2's grant-then-accept run needs a grant refused on a candidate in its owner's own person scope, a removal from one, grants on an active item, a team candidate and a candidate in another owner's person scope, an acceptance that released nothing, an acceptance refused for a grant the item carried, and a grant after it (card TW3); it saw ${JSON.stringify(seen)}`,
   ).toBe(true);
 }
 

@@ -92,6 +92,7 @@ import {
 import { EventTable } from "./EventTable.tsx";
 import { Findings } from "./Findings.tsx";
 import { Knowledge } from "./Knowledge.tsx";
+import { reasonAndNext } from "./next-step.ts";
 import { Procedures } from "./Procedures.tsx";
 import { EventDetail, Pair } from "./parts.tsx";
 import { Queue } from "./Queue.tsx";
@@ -553,7 +554,16 @@ function Grants({
           data-event={outcome.eventId}
         >
           <span className={`decision ${outcome.decision}`}>{outcome.decision}</span>{" "}
-          <code data-testid="grant-outcome-policy">{outcome.policyId}</code>: {outcome.reason}
+          <code data-testid="grant-outcome-policy">{outcome.policyId}</code>:{" "}
+          {reasonAndNext(outcome.reason).reason}
+          {reasonAndNext(outcome.reason).next !== null && (
+            <>
+              <br />
+              <strong data-testid="grant-outcome-next">
+                Next step: {reasonAndNext(outcome.reason).next}
+              </strong>
+            </>
+          )}
         </p>
       )}
     </div>
