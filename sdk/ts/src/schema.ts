@@ -1554,9 +1554,13 @@ export interface components {
              */
             at?: string;
         };
-        /** @description The profile, and, with a store, what the workspace did before the read as its owner (as for /read). */
+        /** @description The profile, the read that made it, and, with a store, what the workspace did before the read as its owner (as for /read). */
         TwinProfileResponse: {
             profile: components["schemas"]["TwinProfile"];
+            /** @description The read event, as its reader is shown it (card RD2): its reason counts only what the reader could reach. */
+            event: components["schemas"]["MemoryEvent"];
+            /** @description The read's filtered count, as /read answers it: reachable items of any scope the read filter removed. */
+            filtered: number;
             sync: components["schemas"]["StoreSync"] | null;
             /** @description The policy the read was decided under: <id> v<version>. */
             policy: string;

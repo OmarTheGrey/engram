@@ -36,7 +36,9 @@ export type ScreenKind =
   // Card E2.17: why not this item.
   | "why-not"
   // Card E8.8: the approval queue.
-  | "review";
+  | "review"
+  // Card TW6: the twin profile.
+  | "profile";
 
 /** The overlays, which take the keys while open. */
 export type OverlayKind = "help" | "palette" | "confirm";

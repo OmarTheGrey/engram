@@ -1508,12 +1508,19 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
         },
       });
       if (answer.data === undefined) return failed(this as AgentTool, answer);
-      const p = (answer.data as { profile: TwinProfile }).profile;
-      ctx.record({ op: "read", as: "agent", at: p.at });
-      return { text: profileText(p), structured: profileMeta(p) };
+      const a = answer.data as ProfileAnswer;
+      ctx.record({ op: "read", as: "agent", at: a.profile.at });
+      return { text: profileText(a), structured: profileMeta(a) };
     },
   }),
 ];
+
+/** What POST /twin/profile answers that the tool reads: the profile and its read. */
+interface ProfileAnswer {
+  profile: TwinProfile;
+  event: MemoryEvent;
+  filtered: number;
+}
 
 /** Every entry of a profile in its order: the facts by facet, then the rest by class. */
 function profileEntries(p: TwinProfile) {
@@ -1531,7 +1538,7 @@ function profileEntries(p: TwinProfile) {
  * every entry inside the memory tag, as data (ADR 0060, decision 6); a
  * fact's line names its facet, key, standing and kind, then its value.
  */
-function profileText(p: TwinProfile): string {
+function profileText({ profile: p, event, filtered }: ProfileAnswer): string {
   const { facts, rest } = profileEntries(p);
   const items: RecalledItem[] = [
     ...facts.map((e) => ({
@@ -1550,11 +1557,11 @@ function profileText(p: TwinProfile): string {
       ? ""
       : `, ${p.budget.omitted} left out by the budget`;
   const head = `twin profile of ${p.person} as ${p.reader}: ${facts.length} fact${facts.length === 1 ? "" : "s"}, ${rest.length} other item${rest.length === 1 ? "" : "s"}, ${p.budget.used} of ${p.budget.limit} characters${omitted}`;
-  return `${head}\n${tagRecall({ read_id: p.read_id, policy_id: p.policy_id, filtered: p.filtered, items, explanations: [] })}`;
+  return `${head}\n${tagRecall({ read_id: p.read_id, policy_id: event.policy_id, filtered, items, explanations: [] })}`;
 }
 
 /** The profile's metadata (decision 6): ids, facets, standings, kinds, validity and rules; never a key, value or content. */
-function profileMeta(p: TwinProfile): Record<string, unknown> {
+function profileMeta({ profile: p, event, filtered }: ProfileAnswer): Record<string, unknown> {
   const meta = (
     e:
       | TwinProfile["facets"]["identity"]["confirmed"][number]
@@ -1571,8 +1578,8 @@ function profileMeta(p: TwinProfile): Record<string, unknown> {
     read_id: p.read_id,
     person: p.person,
     reader: p.reader,
-    policy_id: p.policy_id,
-    filtered: p.filtered,
+    policy_id: event.policy_id,
+    filtered,
     facets: Object.fromEntries(
       FACETS.map((f) => [
         f,

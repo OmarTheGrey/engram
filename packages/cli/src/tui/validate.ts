@@ -26,6 +26,7 @@ import {
   SCOPES,
   SIMULATE,
   SUPERSEDE,
+  TWIN_PROFILE,
   WHO_CAN_READ,
   WRITE,
 } from "../commands.ts";
@@ -71,6 +72,8 @@ const PLANE: Readonly<Record<string, Preparing>> = {
 const SUBCOMMANDS: Readonly<Record<string, Preparing>> = {
   "policy test": POLICY_TEST,
   "policy diff": POLICY_DIFF,
+  // Card TW6: twinCommand dispatches on profile.
+  "twin profile": TWIN_PROFILE,
 };
 
 /** The id a check hands prepare in place of a fresh one: a valid UUIDv7 no run uses. */

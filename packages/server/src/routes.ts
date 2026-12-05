@@ -34,6 +34,7 @@ import {
   procedureQueue,
   REPLAY_THRESHOLD,
   readerCounts,
+  readTwinProfile,
   resolveConflict,
   resolveFinding,
   runCaseSuite,
@@ -43,7 +44,6 @@ import {
   subjectAccessOf,
   subjectRefusal,
   syncBeforeRead,
-  twinProfile,
   verifyChain,
   visibleEvents,
   writeClosures,
@@ -874,12 +874,12 @@ export const ROUTES: readonly Route[] = [
     handler: async ({ workspace, body, now }) => {
       const at = now();
       const sync = await syncStore(workspace, body.actor, at);
-      const profile = await twinProfile(workspace.plane, body.actor, body.person, {
+      const read = await readTwinProfile(workspace.plane, body.actor, body.person, {
         at,
         ...(body.at === undefined ? {} : { valid_at: body.at }),
         ...(body.budget === undefined ? {} : { budget: body.budget }),
       });
-      return { profile, sync, policy: policyLabel(workspace) };
+      return { ...read, sync, policy: policyLabel(workspace) };
     },
   }),
   route<z.infer<typeof C.BypassRequest>>({

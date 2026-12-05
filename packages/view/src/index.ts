@@ -7,5 +7,6 @@ export * from "./diff.ts";
 export * from "./findings.ts";
 export * from "./knowledge.ts";
 export * from "./procedures.ts";
+export * from "./profile.ts";
 export * from "./provenance.ts";
 export * from "./view.ts";

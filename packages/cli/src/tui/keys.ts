@@ -31,6 +31,8 @@ export const EVERYWHERE: readonly ScreenKind[] = [
   "supersede",
   "why-not",
   "review",
+  // Card TW6.
+  "profile",
   "surface",
 ];
 
@@ -52,6 +54,8 @@ export const RICH: readonly ScreenKind[] = [
   "supersede",
   "why-not",
   "review",
+  // Card TW6.
+  "profile",
 ];
 
 /** The rich screens that show a command's result, with its plain and JSON views. */
@@ -264,6 +268,7 @@ export const KEYS: readonly KeyAction[] = [
       "supersede",
       "why-not",
       "review",
+      "profile",
       "surface",
     ],
   },

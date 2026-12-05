@@ -313,6 +313,12 @@ const USER_OPS = (readId: string): UserOp[] => [
     http: { path: "/scopes", body: { actor: SAM } },
   },
   {
+    // Card TW6.
+    name: "twin profile, as a grantee",
+    argv: ["twin", "profile", "--person", DANA.id, ...as(SAM)],
+    http: { path: "/twin/profile", body: { actor: SAM, person: DANA.id } },
+  },
+  {
     name: "supersede, the plan",
     argv: ["supersede", byLabel("superseded-new").id, ...as(DANA)],
     http: {
@@ -583,6 +589,11 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
     ...[...SCOPES, "team:nobody"].map((s) => ["who-can-read", "--scope", s]),
   ],
   scopes: () => [["scopes"]],
+  // Card TW6: a twin profile of every person scope, the actor's own and one no one holds.
+  "twin profile": (a) =>
+    ["person:dana", "person:fred", a.id, "person:nobody"].map((p) => [
+      ...["twin", "profile", "--person", p],
+    ]),
 };
 const seededReadId = () => seeded.danaReadId;
 

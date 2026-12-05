@@ -254,6 +254,13 @@ const PATHS: Readonly<
       await h.press("R");
     },
   },
+  "twin profile": {
+    from: "the Who can read screen, Twin profile",
+    drive: async (h) => {
+      await h.press("n");
+      await pressOn(h, "button:twin-profile");
+    },
+  },
   "log checkpoint": {
     from: "the log verify screen, Checkpoint the log",
     drive: async (h) => {

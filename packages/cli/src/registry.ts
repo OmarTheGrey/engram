@@ -14,7 +14,7 @@
 // The handlers are reached through a dynamic import, so this module imports
 // no command module and the command modules may import their option objects
 // from here without an import cycle.
-import { ProvenanceKind, ScopeLevel } from "@engram/core";
+import { FACETS, ProvenanceKind, ScopeLevel } from "@engram/core";
 import { READER_NAMES } from "@engram/ingest";
 import { SERVER_URL_ENV } from "./connect.ts";
 import type { Io } from "./run.ts";
@@ -338,6 +338,24 @@ export const WRITE_OPTIONS = {
     control: "time",
     defaultText: "open",
   }),
+  // Card TW6: a twin profile fact, {facet, key, value: the content}.
+  facet: flag({
+    type: "string",
+    label: "Twin facet",
+    help: "with --key: a twin profile fact under this facet, its value the content",
+    control: "choice",
+    choices: FACETS,
+    advanced: true,
+    card: "TW6",
+  }),
+  key: flag({
+    type: "string",
+    label: "Fact key",
+    help: "with --facet: the fact's key, lower-case words joined by _ such as work_skills",
+    control: "text",
+    advanced: true,
+    card: "TW6",
+  }),
 };
 
 /** The credential flags of a served surface (ADR 0042), shared by serve, mcp and doctor. */
@@ -468,7 +486,7 @@ const MCP_OFFERS = {
   toolsets: flag({
     type: "string",
     label: "Toolsets",
-    help: "list only these toolsets beside core, comma-separated: versions, audit, review, quality, procedures, policy, data, keys, machine",
+    help: "list only these toolsets beside core, comma-separated: versions, audit, review, quality, procedures, policy, twin, data, keys, machine",
     control: "text",
     defaultText: "all",
     advanced: true,
@@ -727,6 +745,31 @@ export const OPTIONS = {
       card: "E2.20",
     }),
     json: JSON_OUT,
+    ...CLIENT_OPTIONS,
+  },
+  // Card TW6: a person's twin profile, read as the actor.
+  "twin profile": {
+    ...STORE_OPTIONS,
+    as: AS,
+    level: LEVEL,
+    member: MEMBER,
+    at: { ...AT, label: "Judge validity windows at" },
+    person: flag({
+      type: "string",
+      label: "Person",
+      help: "whose profile: person:<id>",
+      control: "scope",
+      defaultText: "the actor",
+      card: "TW6",
+    }),
+    budget: flag({
+      type: "string",
+      label: "Budget",
+      help: "the most characters of content the profile holds",
+      control: "number",
+      defaultText: "8000",
+      card: "TW6",
+    }),
     ...CLIENT_OPTIONS,
   },
   scopes: {
@@ -1442,6 +1485,7 @@ const H = {
   import: handler(async () => (await import("./commands.ts")).importCommand),
   erase: handler(async () => (await import("./erase.ts")).eraseCommand),
   whoCanRead: handler(async () => (await import("./commands.ts")).whoCanReadCommand),
+  twin: handler(async () => (await import("./commands.ts")).twinCommand),
   serve: handler(async () => (await import("./serve.ts")).serveCommand),
   mcp: handler(async () => (await import("./mcp.ts")).mcpCommand),
   hook: handler(async () => (await import("./hook.ts")).hookCommand),
@@ -1576,6 +1620,8 @@ export const REGISTRY: readonly CommandSpec[] = [
       "  --file <item.json>          a JSON item; the flags and defaults fill the fields it leaves out",
       "  --id <uuidv7>  --scope <scope>  --class <episodic|semantic>",
       "  --confidence <0..1>  --valid-from <iso>  --valid-to <iso>",
+      "  --facet <facet> --key <key>  a twin profile fact {facet, key, value: the content}, checked",
+      "                              before it is sent (card TW6)",
       "  the plane records a write as source user by the acting principal, whatever the item claims",
     ],
     listedIn: ["store", "actor", "export"],
@@ -2245,6 +2291,38 @@ export const REGISTRY: readonly CommandSpec[] = [
     handler: H.scopes,
   },
   {
+    name: "twin profile",
+    title: "Twin profile",
+    usage: "twin profile",
+    summary: "what a person's twin holds, by facet, as the actor may see it",
+    listed: true,
+    // Home at 120x40 is full; the Who can read screen reaches it, and the palette (card TW6).
+    home: false,
+    group: "memory",
+    positionals: [],
+    options: OPTIONS["twin profile"],
+    allowPositionals: true,
+    helpSection: [
+      "twin profile options (card TW6):",
+      "  --person <person:id>        whose profile, by default the actor's own; read as the actor,",
+      "                              so a colleague sees only the facts granted to it",
+      "  --budget <characters>       the most characters of content it holds (default 8000); what",
+      "                              it leaves out is named, with its reason, to the person alone",
+      "  --at <iso>                  the time validity windows are judged at, as for read",
+      "  with the store and actor options above: one read, with a store folder after the same",
+      "  sweep and adoption as engram read; facts by facet (identity, expertise, projects,",
+      "  people, decisions, preferences, tone, boundaries, employment), confirmed (user, import,",
+      "  document, tool) apart from guessed (model), the rest of the scope by class; engram write",
+      "  --facet <facet> --key <key> --content <value> adds a confirmed fact",
+    ],
+    helpAfter: "scopes",
+    listedIn: [],
+    exitCodes: [{ code: 0, when: "answered" }, PLANE_EXITS.error, PLANE_EXITS.usage],
+    writes: (v, ws) => (touchesStore(v, ws) ? "state" : "audit"),
+    env: PLANE_ENV,
+    handler: H.twin,
+  },
+  {
     name: "serve",
     title: "Serve the API and inspector",
     usage: "serve",
@@ -2307,8 +2385,8 @@ export const REGISTRY: readonly CommandSpec[] = [
       "                              one model-sourced actor. Over --server, ENGRAM_AUTHORITY_TOKEN is the",
       "                              user-sourced key of the same actor; over --http with credentials, model",
       "  --toolsets <list>           agent profile: only these toolsets beside core, comma-separated",
-      "                              (versions, audit, review, quality, procedures, policy, and the CLI's",
-      "                              data, keys, machine; default all)",
+      "                              (versions, audit, review, quality, procedures, policy, twin, and the",
+      "                              CLI's data, keys, machine; default all)",
       "  --allow-path <folder>       agent profile: a folder the CLI tools (import, erase, keys, log and",
       "                              audit checks, doctor, installs) may also use, beside the project, the",
       "                              workspace's .engram folder and ~/.engram-keys; repeatable",

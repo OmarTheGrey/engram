@@ -120,15 +120,7 @@ export const TwinProfile = z
     reader: z.string(),
     /** The read event that made it; Plane.explain(reader, read_id) explains every item. */
     read_id: z.string(),
-    /** The read event's rule, as a read answers with it. */
-    policy_id: z.string(),
-    /**
-     * The read's filtered count, as a read answers with it: reachable items
-     * of any scope the read filter removed (not active, past their ttl,
-     * outside their validity window, or reached through a grant that does
-     * not admit them). It counts nothing out of the reader's reach.
-     */
-    filtered: z.int().nonnegative(),
+
     /** The read's time. */
     at: Timestamp,
     /** The time validity windows were judged at. */
@@ -308,8 +300,6 @@ export function profileOf(
     person,
     reader: reader.id,
     read_id: read.event.id,
-    policy_id: read.event.policy_id,
-    filtered: read.filtered,
     at: read.event.ts,
     valid_at: options.valid_at ?? options.at,
     facets,
@@ -325,22 +315,48 @@ export function profileOf(
 }
 
 /**
- * The twin profile of `person` as `reader` may see it: one Plane.read by the
- * reader, at `options.at`, with no query text, arranged by profileOf. An
- * invalid reader, time, person or budget is refused with InvalidCallError
- * before the log is touched.
+ * The profile with the read that made it: the read event as its reader is
+ * shown it (card RD2) and the read's filtered count, which a surface answers
+ * with as /read does. Both are the read's, over every scope the reader
+ * reaches; the profile holds only the person's scope.
  */
-export async function twinProfile(
+export interface TwinProfileRead {
+  profile: TwinProfile;
+  event: MemoryEvent;
+  filtered: number;
+}
+
+/**
+ * The twin profile of `person` as `reader` may see it, with its read: one
+ * Plane.read by the reader, at `options.at`, with no query text, arranged by
+ * profileOf. An invalid reader, time, person or budget is refused with
+ * InvalidCallError before the log is touched.
+ */
+export async function readTwinProfile(
   plane: Pick<Plane, "read">,
   reader: Actor,
   person: string,
   options: TwinProfileOptions,
-): Promise<TwinProfile> {
+): Promise<TwinProfileRead> {
   checkCall(reader, options?.at, "twinProfile");
   checkProfileCall(person, options.budget);
   const read = await plane.read(reader, {
     at: options.at,
     ...(options.valid_at === undefined ? {} : { valid_at: options.valid_at }),
   });
-  return profileOf(read, reader, person, options);
+  return {
+    profile: profileOf(read, reader, person, options),
+    event: read.event,
+    filtered: read.filtered,
+  };
+}
+
+/** The twin profile of `person` as `reader` may see it (readTwinProfile's profile). */
+export async function twinProfile(
+  plane: Pick<Plane, "read">,
+  reader: Actor,
+  person: string,
+  options: TwinProfileOptions,
+): Promise<TwinProfile> {
+  return (await readTwinProfile(plane, reader, person, options)).profile;
 }

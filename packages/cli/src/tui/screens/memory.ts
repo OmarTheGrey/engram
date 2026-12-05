@@ -7,6 +7,7 @@ import type { Ctx, Screen } from "../screen.ts";
 import { EventsScreen, PolicyScreen } from "./events.ts";
 import { GrantsScreen } from "./grants.ts";
 import { ItemScreen } from "./item.ts";
+import { ProfileScreen } from "./profile.ts";
 import { ExplainScreen, ReadScreen } from "./read.ts";
 import { ReviewScreen } from "./review.ts";
 import { SupersedeScreen, WhoScreen } from "./who.ts";
@@ -29,6 +30,8 @@ const SCREENS: Readonly<Record<string, Make>> = {
   "explain --absent": (s, c, v, p) => new WhyNotScreen(s, c, v, p),
   // Card E8.8: the approval queue; approve and reject also have their generated forms.
   "review list": (s, c, v, p) => new ReviewScreen(s, c, v, p),
+  // Card TW6: the twin profile, read only.
+  "twin profile": (s, c, v, p) => new ProfileScreen(s, c, v, p),
 };
 
 /** The commands with a screen of their own here. */

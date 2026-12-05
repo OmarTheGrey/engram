@@ -495,6 +495,14 @@ export const TwinProfileRequest = z.strictObject({
 export const TwinProfileResponse = z
   .strictObject({
     profile: TwinProfile,
+    event: MemoryEvent.meta({
+      description:
+        "The read event, as its reader is shown it (card RD2): its reason counts only what the reader could reach.",
+    }),
+    filtered: z.int().nonnegative().meta({
+      description:
+        "The read's filtered count, as /read answers it: reachable items of any scope the read filter removed.",
+    }),
     sync: StoreSync.nullable(),
     policy: z
       .string()
@@ -502,7 +510,7 @@ export const TwinProfileResponse = z
   })
   .meta({
     description:
-      "The profile, and, with a store, what the workspace did before the read as its owner (as for /read).",
+      "The profile, the read that made it, and, with a store, what the workspace did before the read as its owner (as for /read).",
   });
 
 /** The diff between two snapshots of a scope (card E8.10): core's answer, under its own name. */

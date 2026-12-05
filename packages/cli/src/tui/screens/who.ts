@@ -14,7 +14,7 @@
 import type { WhoCanReadAnswer } from "@engram/sdk";
 import { readerView } from "@engram/view";
 import type { SupersedeAnswer } from "../../format.ts";
-import type { CommandSpec, Values } from "../../registry.ts";
+import { type CommandSpec, command, type Values } from "../../registry.ts";
 import { madeAsOther } from "../actor.ts";
 import { cut, para } from "../layout.ts";
 import type { RunResult } from "../runner.ts";
@@ -44,6 +44,8 @@ export class WhoScreen extends RichScreen {
       { kind: "field", id: "pos:itemId" },
       { kind: "field", id: "scope" },
       ...this.advancedStops(),
+      // Card TW6: the twin profile, reached from here, since Home is full.
+      { kind: "button", id: "button:twin-profile", label: "Twin profile" },
       ...(this.result === undefined ? [] : [{ kind: "list", id: "result" } as Stop]),
     ];
   }
@@ -57,6 +59,10 @@ export class WhoScreen extends RichScreen {
   }
 
   protected async onKey(name: string, ctx: Ctx, stop: Stop | undefined): Promise<boolean> {
+    if (stop?.id === "button:twin-profile" && (name === "accept" || name === "toggle")) {
+      ctx.openCommand(command("twin profile") as CommandSpec);
+      return true;
+    }
     switch (name) {
       case "submit":
       case "accept":
@@ -97,6 +103,10 @@ export class WhoScreen extends RichScreen {
       this.fieldRow(ctx, "pos:itemId", width, 8, "an item id, or leave it empty and give a scope"),
       this.fieldRow(ctx, "scope", width, 8, "or a scope: every item in it"),
       ...this.advancedLines(ctx, width),
+      cut(
+        ` ${this.button(ctx, "button:twin-profile", "Twin profile")}   what a person's twin holds, as you may see it`,
+        width,
+      ),
     ];
     const r = this.result;
     if (r === undefined || this.edited) {

@@ -8206,6 +8206,16 @@
           "profile": {
             "$ref": "#/components/schemas/TwinProfile"
           },
+          "event": {
+            "description": "The read event, as its reader is shown it (card RD2): its reason counts only what the reader could reach.",
+            "$ref": "#/components/schemas/MemoryEvent"
+          },
+          "filtered": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991,
+            "description": "The read's filtered count, as /read answers it: reachable items of any scope the read filter removed."
+          },
           "sync": {
             "anyOf": [
               {
@@ -8223,11 +8233,13 @@
         },
         "required": [
           "profile",
+          "event",
+          "filtered",
           "sync",
           "policy"
         ],
         "additionalProperties": false,
-        "description": "The profile, and, with a store, what the workspace did before the read as its owner (as for /read)."
+        "description": "The profile, the read that made it, and, with a store, what the workspace did before the read as its owner (as for /read)."
       },
       "DiffPoint": {
         "anyOf": [
