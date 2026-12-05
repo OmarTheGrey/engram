@@ -12,24 +12,24 @@
 │   [E] Explain a re│   Write a memory              engram write                                   │                   │
 │   [n] Who can read│   Grants on an item           engram grants <itemId>                         │                   │
 │   [u] Scopes you c│   Read one item               engram read --item <id>                        │                   │
-│ 2 Policy          │   Who can read                engram who-can-read                            │                   │
-│   [t] Retention sw│   Retention sweep             engram retain                                  │                   │
-│   [l] Lint a scope│   Reject a request            engram review reject <itemId>                  │                   │
-│   [s] Simulate a p│   Read and explain            engram read [query]                            │                   │
-│   [y] Policy in fo│   Export a bundle             engram export                                  │                   │
-│ 3 Audit           │   Erase a person              engram erase                                   │                   │
-│   [e] Events      │   MCP server                  engram mcp                                     │                   │
-│   [f] Verify the l│   Explain a read              engram explain <readId>                        │                   │
-│ 4 Data            │   Subject access export       engram export --subject <person>               │                   │
+│   [T] Twin profile│   Who can read                engram who-can-read                            │                   │
+│ 2 Policy          │   Retention sweep             engram retain                                  │                   │
+│   [t] Retention sw│   Reject a request            engram review reject <itemId>                  │                   │
+│   [l] Lint a scope│   Read and explain            engram read [query]                            │                   │
+│   [s] Simulate a p│   Export a bundle             engram export                                  │                   │
+│   [y] Policy in fo│   Erase a person              engram erase                                   │                   │
+│ 3 Audit           │   MCP server                  engram mcp                                     │                   │
+│   [e] Events      │   Explain a read              engram explain <readId>                        │                   │
+│   [f] Verify the l│   Subject access export       engram export --subject <person>               │                   │
+│ 4 Data            │   Twin profile                engram twin profile                            │                   │
 │   [x] Export a bun│   Lint a scope                engram lint                                    │                   │
 │   [i] Import a bun│   Supersede                   engram supersede <itemId>                      │                   │
 │   [I] Scan session│   Install into a harness      engram mcp install <harness>                   │                   │
 │   [G] Stage your o│   Install a hook              engram hook install <harness>                  │                   │
 │ 5 Surfaces        │   Serve the API and inspector engram serve                                   │                   │
 │   [h] Serve the AP│   Import a bundle             engram import <bundle>                         │                   │
-│   [m] MCP server  │   Approval queue              engram review                                  │                   │
-│   [b] Claude Code │                                                                              │                   │
-│   ▾ 4 more below: │ enter open   tab fill   esc close                                            │                   │
+│   [m] MCP server  │                                                                              │                   │
+│   ▾ 5 more below: │ enter open   tab fill   esc close                                            │                   │
 └───────────────────└──────────────────────────────────────────────────────────────────────────────┘───────────────────┘
  · doctor not run this session: d   log engram.db   policy fixture.inspector v1
 $ engram read --db engram.db --policy policy.yaml --owner dana --member person:dana --member team:core --root mem

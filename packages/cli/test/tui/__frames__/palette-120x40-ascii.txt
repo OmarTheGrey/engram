@@ -12,15 +12,16 @@
 |   [E] Explain a re|   Write a memory              engram write                                   |r: a log it cannot |
 |   [n] Who can read|   Grants on an item           engram grants <itemId>                         |t answer; 2 usage: |
 |   [u] Scopes you c|   Read one item               engram read --item <id>                        | a 501 naming a    |
-| 2 Policy          |   Who can read                engram who-can-read                            |                   |
-|   [t] Retention sw|   Retention sweep             engram retain                                  |                   |
-|   [l] Lint a scope|   Reject a request            engram review reject <itemId>                  |                   |
-|   [s] Simulate a p|   Read and explain            engram read [query]                            |                   |
-|   [y] Policy in fo|   Export a bundle             engram export                                  |d                  |
-| 3 Audit           |   Erase a person              engram erase                                   |                   |
-|   [e] Events      |   MCP server                  engram mcp                                     |                   |
-|   [f] Verify the l|   Explain a read              engram explain <readId>                        |                   |
-| 4 Data            |   Subject access export       engram export --subject <person>               |                   |
+|   [T] Twin profile|   Who can read                engram who-can-read                            |                   |
+| 2 Policy          |   Retention sweep             engram retain                                  |                   |
+|   [t] Retention sw|   Reject a request            engram review reject <itemId>                  |                   |
+|   [l] Lint a scope|   Read and explain            engram read [query]                            |                   |
+|   [s] Simulate a p|   Export a bundle             engram export                                  |d                  |
+|   [y] Policy in fo|   Erase a person              engram erase                                   |                   |
+| 3 Audit           |   MCP server                  engram mcp                                     |                   |
+|   [e] Events      |   Explain a read              engram explain <readId>                        |                   |
+|   [f] Verify the l|   Subject access export       engram export --subject <person>               |                   |
+| 4 Data            |   Twin profile                engram twin profile                            |                   |
 |   [x] Export a bun|   Lint a scope                engram lint                                    |                   |
 |   [i] Import a bun|   Supersede                   engram supersede <itemId>                      |                   |
 |   [I] Scan session|   Install into a harness      engram mcp install <harness>                   |                   |
@@ -31,8 +32,7 @@
 |   [b] Claude Code |   Record of processing        engram audit ropa                              |                   |
 |   [a] Keys        |   Scopes you can see          engram scopes                                  |                   |
 | 6 Machine         |   Approve a request           engram review approve <itemId>                 |                   |
-|   [d] Doctor      |   Verify an audit report      engram audit verify                            |                   |
-|   [D] Harness memo|                                                                              |                   |
+|   v 2 more below: |                                                                              |                   |
 +-------------------| enter open   tab fill   esc close                                            |-------------------+
  - doctor not run th+------------------------------------------------------------------------------+
  store files mem    owner dana    member of the actor's own scope    workspace not saved    decision export off

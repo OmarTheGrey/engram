@@ -21,24 +21,24 @@ font-variant-ligatures:none}
 │   [E] Expl│   q  quit                                      L  line mode, for screen readers              │           │
 │   [n] Who │   up k  move up                                down j  move down                             │           │
 │   [u] Scop│   pgup  page up                                pgdn  page down                               │           │
-│ 2 Policy  │   home  first                                  end  last                                     │           │
-│   [t] Rete│   enter  open                                  1-6  jump to a group                          │           │
-│   [l] Lint│ Everywhere                                                                                   │           │
-│   [s] Simu│   ? (ctrl+g in a field)  this help             ; or alt+p (alt+p in a field)  commands       │           │
-│   [y] Poli│   ctrl+o  workspace                            esc  back                                     │           │
-│ 3 Audit   │   c (alt+c in a field)  copy the command line  ctrl+l  redraw the screen                     │           │
-│   [e] Even│   ctrl+c  quit now                                                                           │           │
-│   [f] Veri│   The mouse is off (--no-mouse): the terminal's own selection works.                         │           │
-│ 4 Data    │   In a text field every printable key types; ctrl+g opens this help.                         │           │
-│   [x] Expo│ engram read [query]                                                                          │           │
-│   [i] Impo│   read through the plane and explain every returned item                                     │           │
-│   [I] Scan└──────────────────────────────────────────────────────────────────────────────────────────────┘           │
+│   [T] Twin│   home  first                                  end  last                                     │           │
+│ 2 Policy  │   enter  open                                  1-6  jump to a group                          │           │
+│   [t] Rete│ Everywhere                                                                                   │           │
+│   [l] Lint│   ? (ctrl+g in a field)  this help             ; or alt+p (alt+p in a field)  commands       │           │
+│   [s] Simu│   ctrl+o  workspace                            esc  back                                     │           │
+│   [y] Poli│   c (alt+c in a field)  copy the command line  ctrl+l  redraw the screen                     │           │
+│ 3 Audit   │   ctrl+c  quit now                                                                           │           │
+│   [e] Even│   The mouse is off (--no-mouse): the terminal's own selection works.                         │           │
+│   [f] Veri│   In a text field every printable key types; ctrl+g opens this help.                         │           │
+│ 4 Data    │ engram read [query]                                                                          │           │
+│   [x] Expo│   read through the plane and explain every returned item                                     │           │
+│   [i] Impo└──────────────────────────────────────────────────────────────────────────────────────────────┘           │
+│   [I] Scan sessions and exports                    ││                                                                │
 │   [G] Stage your own prompts                       ││                                                                │
 │ 5 Surfaces                                         ││                                                                │
 │   [h] Serve the API and inspector                  ││                                                                │
 │   [m] MCP server                                   ││                                                                │
-│   [b] Claude Code hook setup                       ││                                                                │
-│   ▾ 4 more below: pgdn                             ││                                                                │
+│   ▾ 5 more below: pgdn                             ││                                                                │
 └────────────────────────────────────────────────────┘└────────────────────────────────────────────────────────────────┘
  · doctor not run this session: d   log engram.db   policy fixture.inspector v1                                         
 $ engram read --db engram.db --policy policy.yaml --owner dana --member person:dana --member team:core --root mem       
