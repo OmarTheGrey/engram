@@ -208,6 +208,34 @@ describe("grantChangeProblem", () => {
     );
   });
 
+  // Card TW3: a grant waits for acceptance, as the plane refuses it
+  // (engram/grant/candidate), under every policy.
+  test("no live grant added to a candidate in its owner's own person scope; a removal, or a shared scope's candidate, as before", () => {
+    const own = { ...before, status: "candidate" as const };
+    expect(judge(change({}, { ...granted, status: "candidate" }), own)).toMatch(
+      /candidate in its owner's own person scope/,
+    );
+    // A removal adds nothing.
+    const held = { ...granted, status: "candidate" as const };
+    expect(judge(change({}, item({ status: "candidate", version: 3 })), held)).toBeUndefined();
+    // A candidate in a shared scope (the Knowledge flow, card E9.17).
+    const team = { ...own, scope: "team:x" };
+    expect(
+      judge(change({}, { ...granted, status: "candidate", scope: "team:x" }), team),
+    ).toBeUndefined();
+    // A candidate in a person scope that is not its owner's.
+    const other = { ...own, owner: "person:lee" };
+    expect(
+      grantChangeProblem(
+        TWIN,
+        { ...DANA, id: "person:lee" },
+        other,
+        change({ actor: "person:lee" }, { ...granted, status: "candidate", owner: "person:lee" }),
+        false,
+      ),
+    ).toBeUndefined();
+  });
+
   test("a class change keeps no grant of another class", () => {
     const g = { ...toSam, class: "semantic" as const };
     const reclassed = item({ class: "episodic", grants: [g], version: 3 });

@@ -122,6 +122,22 @@
 // and a guard requires a refusal there. The four earlier runs draw exactly as
 // before.
 //
+// Grant, then accept (card TW3, ADR 0034's and ADR 0049's amendments of
+// 2026-12-05; a `decision` log entry records the change): a sixth run of
+// invariant 2, under the twin profile with its own seed and counters, writes
+// an item into its owner's own person scope, a person scope another member
+// owns it in, or a team scope, as a candidate or not, sometimes carrying a
+// grant, then has its owner, as user, add a grant, remove the one it carries,
+// or both, and, where the item is a candidate in its owner's own person
+// scope, accept it. An allowed change must be one the oracle's
+// `grantChangeProblem` permits (no live grant added to such a candidate), a
+// refused one under engram/grant/candidate one it forbids, and after the
+// acceptance the grantee reads nothing until the owner grants the accepted
+// item. Guards require that refusal, a removal from such a candidate, grants
+// on an active item, on a team candidate and on a candidate in another
+// owner's person scope, an acceptance that released nothing, and a grant
+// after it. The earlier runs draw exactly as before.
+//
 // Invariant 1 also runs across two handles over one log and one store (card
 // E2.6, ADR 0007's amendment of 2026-11-19; a `decision` log entry records
 // the change): a walk of two handles' operations, an offboarding among them,
@@ -189,6 +205,7 @@ import {
   attestedKind,
   budgetVictims,
   floorProblem,
+  grantChangeProblem,
   grantsAlike,
   guardOutcome,
   pastTtl,
@@ -975,6 +992,7 @@ describe("invariants", () => {
       `invariant 2 needs writes that land, writes it forbids, and writes the policy's rule admits that are forbidden only by a grant without a class, a grant without an expiry, source isolation, retired content, or the grant cap and first-write rule; it saw ${JSON.stringify(seen)}`,
     ).toBe(true);
     await promotionsLandOnlyWherePermitted(`${I2}, promotions`);
+    await grantThenAccept(`${I2}, grant then accept`);
   }, 240_000);
 
   // Card E2.16 (ADR 0039; a `decision` log entry records the change):
@@ -3093,6 +3111,143 @@ async function promotionsLandOnlyWherePermitted(name: string) {
   expect(
     Object.values(thenSeen).every((n) => n > 0),
     `invariant 2's accept-then-grant run needs a grant refused on a held item its owner accepted, a grant added after an owner's acceptance of an item nothing held, a grant added after a reviewer's release of a held item, a removal from an owner-accepted held item (card E9.9c), and a refusal where the item was first active with clean text (review E99C-1); it saw ${JSON.stringify(thenSeen)}`,
+  ).toBe(true);
+}
+
+/**
+ * Card TW3: invariant 2's run of grant, then accept, under the twin profile
+ * (see the header). Its own seed and counters.
+ */
+async function grantThenAccept(name: string): Promise<void> {
+  const twin = parsePolicy(readFileSync(TWIN_PROFILE, "utf8"), "twin.yaml");
+  const AT = "2026-11-10T09:00:00Z";
+  const LATER = "2026-11-11T09:00:00Z";
+  const seen = {
+    refused: 0,
+    removed: 0,
+    grantedActive: 0,
+    grantedTeam: 0,
+    grantedOthers: 0,
+    acceptedUnread: 0,
+    grantedAfter: 0,
+  };
+  const arbCase = fc.record({
+    where: fc.constantFrom("own", "others", "team"),
+    status: fc.constantFrom("candidate", "active"),
+    cls: fc.constantFrom("semantic", "episodic"),
+    carried: fc.boolean(),
+    change: fc.constantFrom("add", "remove", "both"),
+    days: fc.integer({ min: 1, max: 60 }),
+  });
+  const ID = "01920000-0000-7000-8000-000000000301";
+  await fc.assert(
+    fc.asyncProperty(arbCase, async (c) => {
+      const { db, plane } = freshPlane(twin);
+      // A team takes no episodic class under the twin profile.
+      const cls = c.where === "team" ? "semantic" : c.cls;
+      const scope = c.where === "team" ? "team:x" : "person:a";
+      const ownerId = c.where === "others" ? "person:b" : "person:a";
+      const owner: Actor = {
+        id: ownerId,
+        level: "person",
+        memberships: [...new Set([ownerId, scope])],
+        source: "user",
+      };
+      const grantee: Actor = { id: "person:g", level: "person", memberships: ["person:g"] };
+      const grant = (to: string): Grant => ({
+        to,
+        class: cls,
+        mode: "read",
+        expires: addSeconds(AT, c.days * 86400) as string,
+      });
+      const written = await plane.write(
+        owner,
+        {
+          id: ID,
+          class: cls,
+          scope,
+          owner: ownerId,
+          content: "the deploy freeze starts on Friday",
+          provenance: {
+            kind: "user",
+            ref: "cli",
+            hash: `sha256:${"0".repeat(64)}`,
+            actor: ownerId,
+          },
+          confidence: 0.9,
+          valid_from: "2026-10-01T00:00:00Z",
+          valid_to: null,
+          ttl: null,
+          grants: c.carried ? [grant("person:k")] : [],
+          version: 1,
+          lineage: [],
+          status: c.status,
+          store_ref: null,
+          schema_version: 1,
+        } as MemoryItem,
+        AT,
+      );
+      expect(written.event.decision, written.event.reason).toBe("allow");
+      const before = itemById(db, ID) as MemoryItem;
+      const carried = before.grants;
+      const change =
+        c.change !== "add" && carried.length > 0
+          ? c.change === "remove"
+            ? { remove: carried }
+            : { remove: carried, add: [grant(grantee.id)] }
+          : { add: [grant(grantee.id)] };
+      const ownCandidate =
+        before.status === "candidate" && scope === "person:a" && ownerId === "person:a";
+      const shown = `${JSON.stringify(c)}: a ${before.status} ${cls} item of ${ownerId} in ${scope}, change ${JSON.stringify(change)}`;
+      const g = await plane.changeGrants(owner, ID, change, AT);
+      if (g.decision === "allow") {
+        expect(
+          grantChangeProblem(twin, owner, before, g.event, false),
+          `${shown}: an allowed grant change the oracle forbids; ${g.event.reason}`,
+        ).toBeUndefined();
+        if (change.add === undefined) {
+          if (ownCandidate) seen.removed++;
+        } else if (before.status === "active") seen.grantedActive++;
+        else if (scope === "team:x") seen.grantedTeam++;
+        else if (ownerId === "person:b") seen.grantedOthers++;
+      } else if (g.event.policy_id === "engram/grant/candidate") {
+        // The refusal was one the oracle requires: allowed, it would be a problem.
+        const added = [...carried.filter(() => change.remove === undefined), grant(grantee.id)];
+        const flipped = {
+          ...g.event,
+          decision: "allow" as const,
+          policy_id: "engram/grant/change",
+          item: { ...before, grants: added, version: before.version + 1 },
+        };
+        expect(
+          grantChangeProblem(twin, owner, before, flipped, false),
+          `${shown}: refused under engram/grant/candidate, which the oracle does not require`,
+        ).toBeDefined();
+        seen.refused++;
+      }
+      if (!ownCandidate) return;
+      // The owner accepts it alone (ADR 0049): the grantee reads nothing, since
+      // no grant of the change was carried into the acceptance.
+      const accepted = await plane.promote(owner, ID, scope, LATER, { review: true });
+      if (accepted.decision !== "allow") return;
+      const read = async () => (await plane.read(grantee, { at: LATER })).items.map((i) => i.id);
+      expect(
+        await read(),
+        `${shown}: the grantee read the item its owner accepted, through a grant chosen before`,
+      ).not.toContain(ID);
+      seen.acceptedUnread++;
+      // Granting the accepted item is the owner's grant decision, made now.
+      const after = await plane.changeGrants(owner, ID, { add: [grant(grantee.id)] }, LATER);
+      if (after.decision === "allow") {
+        expect(await read(), `${shown}: a grant after acceptance admitted no read`).toContain(ID);
+        seen.grantedAfter++;
+      }
+    }),
+    { numRuns: RUNS / 4, seed: seedFor(name) },
+  );
+  expect(
+    Object.values(seen).every((n) => n > 0),
+    `invariant 2's grant-then-accept run needs a grant refused on a candidate in its owner's own person scope, a removal from one, grants on an active item, a team candidate and a candidate in another owner's person scope, an acceptance that released nothing, and a grant after it (card TW3); it saw ${JSON.stringify(seen)}`,
   ).toBe(true);
 }
 

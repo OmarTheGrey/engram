@@ -23,7 +23,8 @@
 // policy but the twin profile the report also judges landings (writes,
 // updates and promotions the oracle refuses: a source or class the scope's
 // rule does not admit, or review skipped) and counts every violation by its
-// rule, as format 5; under the twin profile it stays format 4, unchanged.
+// rule, as format 7; under the twin profile it is format 6, without landings
+// (card TW3 added `watch.accept_then_grant` to both, formats 4 and 5 before).
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -37,7 +38,7 @@ import { Scope, ScopeLevel } from "../src/schema.ts";
 
 const REPO = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 const TWIN = join(REPO, "packages/pi-package/profiles/twin.yaml");
-/** The twin profile's id: its report stays format 4 (card E9.17). */
+/** The twin profile's id: its report is judged without landings, format 6 (cards E9.17 and TW3). */
 const TWIN_ID = "profile.twin";
 
 /** A refusal whose message names no value the member gave. */

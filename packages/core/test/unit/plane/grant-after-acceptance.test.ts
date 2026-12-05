@@ -12,7 +12,11 @@ import { describe, expect, test } from "vitest";
 import { currentItems } from "../../../src/events.ts";
 import { itemById } from "../../../src/items.ts";
 import type { Actor } from "../../../src/plane.ts";
-import { GRANT_CHANGE_ID, GRANT_HELD_REVIEW_ID } from "../../../src/policy/grants.ts";
+import {
+  GRANT_CANDIDATE_ID,
+  GRANT_CHANGE_ID,
+  GRANT_HELD_REVIEW_ID,
+} from "../../../src/policy/grants.ts";
 import { INJECTION_SCREEN_ID } from "../../../src/policy/injection-screen.ts";
 import { loadPreset } from "../../../src/policy/load.ts";
 import { PROMOTE_OWNER_PERSON_ID, PROMOTE_REVIEWER_ID } from "../../../src/policy/promotion.ts";
@@ -297,13 +301,19 @@ describe("card E9.9c: what stays allowed", () => {
     expect(g.decision).toBe("allow");
   });
 
-  test("a grant on the held candidate, before any acceptance, is allowed as before; the owner's acceptance is then refused (card E9.9b)", async () => {
+  // Card TW3 refuses a grant on a candidate in its owner's own person scope
+  // before any acceptance; the order grant, then acceptance, of card E9.9b
+  // is reached now only by writing the candidate with its grant.
+  test("a grant on the held candidate, before any acceptance, is refused (card TW3); written with the grant, the owner's acceptance is refused (card E9.9b)", async () => {
     const { plane } = await held(SCREENED, INJECTION_SCREEN_ID, "tool");
     const g = await plane.changeGrants(dana, id(1), { add: [TO_SAM] }, AT);
-    expect(g.decision).toBe("allow");
+    expect(g.decision).toBe("deny");
+    expect(g.event.policy_id).toBe(GRANT_CANDIDATE_ID);
     expect(await readsOf(plane, sam)).toEqual([]);
-    const own = await plane.promote(dana, id(1), "person:dana", LATER, { review: true });
+
+    const granted = await held(SCREENED, INJECTION_SCREEN_ID, "tool", ATTACK, [TO_SAM]);
+    const own = await granted.plane.promote(dana, id(1), "person:dana", LATER, { review: true });
     expect(own.event.policy_id).toBe(PROMOTE_REVIEWER_ID);
-    expect(await readsOf(plane, sam)).toEqual([]);
+    expect(await readsOf(granted.plane, sam)).toEqual([]);
   });
 });
