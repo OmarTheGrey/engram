@@ -537,6 +537,38 @@ describe("the routes, through the generated client, on the fake store", () => {
     }
   });
 
+  it("twinFact: the person's keyed write supersedes the slot's fact; a bad fact is 400 (card TW7)", async () => {
+    const { client, workspace } = testWorkspace();
+    const meetings = (value: string) => ({ facet: "preferences", key: "meetings", value });
+    const first = await client.POST("/api/v1/twin/facts", {
+      body: {
+        actor: { ...dana, source: "user" },
+        fact: meetings("mornings"),
+        valid_from: "2026-10-01T00:00:00Z",
+      },
+    });
+    hit.add("twinFact");
+    expect(first.response.status).toBe(200);
+    const a = C.TwinFactResponse.parse(first.data);
+    expect(a.outcome).toBe("appended");
+    const second = await client.POST("/api/v1/twin/facts", {
+      body: { actor: { ...dana, source: "user" }, fact: meetings("afternoons") },
+    });
+    const b = C.TwinFactResponse.parse(second.data);
+    expect(b.outcome).toBe("superseded");
+    expect(b.closes.map((c) => [c.item_id, c.event.decision])).toEqual([[a.item?.id, "allow"]]);
+    expect(b.open).toEqual([b.item?.id]);
+    const count = workspace.plane.events().length;
+    const bad = await client.POST("/api/v1/twin/facts", {
+      body: {
+        actor: { ...dana, source: "user" },
+        fact: { facet: "hobbies", key: "k", value: "v" },
+      },
+    });
+    expect(bad.response.status).toBe(400);
+    expect(workspace.plane.events().length).toBe(count);
+  });
+
   it("retain: a member sweeps its scope; a non-member gets a deny event", async () => {
     const { client } = testWorkspace();
     const own = await client.POST("/api/v1/retain", {

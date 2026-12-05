@@ -92,7 +92,13 @@ write options:
   --id <uuidv7>  --scope <scope>  --class <episodic|semantic>
   --confidence <0..1>  --valid-from <iso>  --valid-to <iso>
   --facet <facet> --key <key>  a twin profile fact {facet, key, value: the content}, checked
-                              before it is sent (card TW6)
+                              before it is sent (card TW6), written as a keyed write (card
+                              TW7): it closes the slot's open fact of a single-valued key at
+                              its start, or adds beside a list's; the same value writes nothing
+  --replaces <id>             with --facet: a fact of a list-valued slot to close; repeatable
+  --keep-both                 with --facet: a plain write beside the slot's facts, closing nothing
+  a replaced fact's grants are not carried: its grantee reads nothing of the slot now, and the
+  old value at a past --at through the closed fact's grant; an unchanged value exits 0
   the plane records a write as source user by the acting principal, whatever the item claims
 
 check options:
@@ -199,7 +205,9 @@ twin profile options (card TW6):
   preferences, tone, boundaries, employment), each confirmed (the person wrote it through
   the plane, or accepted it), adopted (found in a store folder), guessed (model,
   compaction) or external; notes apart by class; the person's own candidates waiting for
-  them; engram write --facet <facet> --key <key> --content <value> adds a confirmed fact
+  them, each with what accepting it would do to its slot (card TW7); engram write --facet
+  <facet> --key <key> --content <value> adds a confirmed fact, closing the slot's earlier
+  value, which --at a past time still shows
 
 twin interview options (card TW9):
   with the store and actor options above: thirteen questions over eight topics (who you

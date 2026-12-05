@@ -25,6 +25,8 @@ import {
   type CaseReport,
   CaseSuiteError,
   checkProfileFact,
+  correctsOf,
+  type FactWritten,
   type Grant,
   Id,
   type Importer,
@@ -505,6 +507,21 @@ function prepareWrite(values: Values<typeof OPTIONS.write>, io: Io) {
   }
   let content = values.content ?? base.content;
   if (content === undefined) throw new UsageError("give the item with --content or --file");
+  // Card TW7: --replaces and --keep-both belong to engram write's keyed write.
+  const flags = values as Record<string, unknown>;
+  const replaces = (flags.replaces as string[] | undefined) ?? [];
+  const keepBoth = flags["keep-both"] === true;
+  if ((replaces.length > 0 || keepBoth) && values.facet === undefined)
+    throw new UsageError(
+      `${replaces.length > 0 ? "--replaces" : "--keep-both"} takes --facet and --key: it is about a twin profile fact's slot`,
+    );
+  if (replaces.length > 0 && keepBoth)
+    throw new UsageError(
+      "give --replaces or --keep-both, not both: a plain write replaces nothing",
+    );
+  for (const r of replaces)
+    if (!Id.safeParse(r).success)
+      throw new UsageError(`--replaces ${r}: expected the id of a fact, a UUIDv7`);
   // Card TW6: a twin profile fact, checked by core's record check before it is sent.
   if (values.facet !== undefined || values.key !== undefined) {
     if (values.facet === undefined || values.key === undefined)
@@ -519,6 +536,17 @@ function prepareWrite(values: Values<typeof OPTIONS.write>, io: Io) {
         `--facet ${values.facet} --key ${values.key}: not a twin profile fact: ${checked.problem}`,
       );
     content = checked.fact;
+    // A keyed fact is a new item: from --file it takes its grants, nothing that rewrites one.
+    const rewrites = ["lineage", "ttl", "status", "version"].filter(
+      (k) =>
+        base[k] !== undefined &&
+        JSON.stringify(base[k]) !==
+          JSON.stringify({ lineage: [], ttl: null, status: "active", version: 1 }[k]),
+    );
+    if (!keepBoth && rewrites.length > 0)
+      throw new UsageError(
+        `--file: a keyed fact (card TW7) is a new item; its ${rewrites.join(", ")} cannot be set; add --keep-both to write the JSON item as a plain write`,
+      );
   }
   // A person at the CLI writes as source user; the plane sets the item's
   // provenance kind and actor from this (decision D4).
@@ -551,8 +579,54 @@ function prepareWrite(values: Values<typeof OPTIONS.write>, io: Io) {
     store_ref: null,
     schema_version: 1,
   };
-  return { io: clock.io, at, actor, item, json: values.json === true };
+  // Card TW7: a fact is a keyed write (POST /twin/facts) unless --keep-both.
+  const keyed =
+    values.facet !== undefined && !keepBoth
+      ? {
+          fact: content,
+          scope: item.scope,
+          id: item.id,
+          confidence: item.confidence,
+          ref: "engram-cli",
+          valid_from: item.valid_from,
+          valid_to: item.valid_to,
+          ...(replaces.length === 0 ? {} : { replaces }),
+          ...(item.grants.length === 0 ? {} : { grants: item.grants }),
+        }
+      : null;
+  return { io: clock.io, at, actor, item, keyed, json: values.json === true };
 }
+
+/** The lines a keyed write prints (card TW7): the slot and outcome, the write, each close, what is open. */
+function factLines(w: FactWritten): string[] {
+  const s = w.slot;
+  const lines = [
+    `keyed write in the slot of ${s.person} in ${s.scope}, facet ${s.facet}, key ${s.key} (${s.cardinality === "single" ? "single-valued" : "a list"}): ${w.outcome}`,
+    w.message,
+    `proposal ${w.proposal.line}: ${w.proposal.reason}`,
+    ...(w.event === null ? [] : decisionLines(w.event, w.item)),
+  ];
+  const corrects = w.item === null ? [] : correctsOf(w.item.provenance.ref);
+  if (corrects.length > 0)
+    lines.push(`corrects the twin's guess ${corrects.join(", ")}, recorded with the new fact`);
+  for (const c of w.closes)
+    lines.push(
+      `${c.how === "closed" ? "close" : "retire"} ${c.item_id}: ${c.event.decision} (${c.event.policy_id})${c.how === "closed" && c.item?.valid_to ? `, valid to ${c.item.valid_to}` : ""}; ${c.linked ? "named in the new fact's lineage" : c.held === null ? "not in its lineage" : `not in its lineage: it held ${c.held} content`}`,
+    );
+  for (const a of w.answered)
+    lines.push(
+      `answered ${a.item_id}: ${a.event.decision} (${a.event.policy_id}): a pending proposal for this slot, retired`,
+    );
+  for (const g of w.grants_not_carried)
+    lines.push(
+      `grants of ${g.item_id} not carried to the new fact: ${g.grants.map((x) => x.to).join(", ")} still read the old value as of its time, and read nothing of this slot now; grant the new fact again with engram grants`,
+    );
+  lines.push(`open in the slot now: ${w.open.length === 0 ? "none" : w.open.join(", ")}`);
+  return lines;
+}
+
+/** The outcomes of a keyed write that write nothing because something stops it: exit 1. */
+const FACT_REFUSED = new Set(["review", "stale", "denied"]);
 
 /** `engram write`: one item through the write gate. Exit 0 on allow, 1 otherwise. */
 export const WRITE = plane({
@@ -562,18 +636,35 @@ export const WRITE = plane({
     const w = prepareWrite(values, io);
     return { ...w, flags: values, session: { requireStore: true }, actor: () => w.actor };
   },
-  request: (p, actor) => ({ actor: must(actor), item: p.item }),
-  call: async (conn, body) =>
-    result(await conn.client.POST("/api/v1/items", { body })) as unknown as {
-      item: MemoryItem | null;
-      event: MemoryEvent;
-    },
-  print: (p, _actor, { item: stored, event }, conn) => ({
-    code: event.decision === "allow" ? 0 : 1,
-    out: p.json
-      ? json({ event, item: stored })
-      : text([...decisionLines(event, stored), logHint(conn)]),
-  }),
+  // Card TW7: a fact goes to the keyed write's route, anything else to /items.
+  request: (p, actor): { path: "/api/v1/items" | "/api/v1/twin/facts"; body: unknown } =>
+    p.keyed === null
+      ? { path: "/api/v1/items", body: { actor: must(actor), item: p.item } }
+      : { path: "/api/v1/twin/facts", body: { actor: must(actor), ...p.keyed } },
+  call: async (conn, { path, body }) => {
+    const post = conn.client.POST as unknown as (
+      path: string,
+      init: { body: unknown },
+    ) => Promise<Parameters<typeof result>[0]>;
+    return result(await post(path, { body })) as
+      | FactWritten
+      | { item: MemoryItem | null; event: MemoryEvent };
+  },
+  print: (p, _actor, answer, conn) => {
+    if ("outcome" in answer)
+      return {
+        // An unchanged value is a success (card TW7's review fix pass, finding 6).
+        code: FACT_REFUSED.has(answer.outcome) ? 1 : 0,
+        out: p.json ? json(answer) : text([...factLines(answer), logHint(conn)]),
+      };
+    const { item: stored, event } = answer;
+    return {
+      code: event.decision === "allow" ? 0 : 1,
+      out: p.json
+        ? json({ event, item: stored })
+        : text([...decisionLines(event, stored), logHint(conn)]),
+    };
+  },
 });
 
 /**

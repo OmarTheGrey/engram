@@ -15,7 +15,7 @@ The `engram` command and its terminal interface. It calls core and the adapters 
 
 | command | what it does |
 |---|---|
-| `engram write` | write one item through the write gate (`--content` or `--file`, `--scope`, `--class`, `--confidence`, `--valid-from`, `--valid-to`) |
+| `engram write` | write one item through the write gate (`--content` or `--file`, `--scope`, `--class`, `--confidence`, `--valid-from`, `--valid-to`); with `--facet` and `--key`, a twin profile fact written as a keyed write (`POST /twin/facts`, card TW7): the person's new value closes the slot's earlier one, the same value writes nothing; `--replaces <id>` closes a list-valued slot's fact, `--keep-both` writes plainly beside it |
 | `engram read [query]` | adopt the store's own memories, then read through the plane and explain every returned item |
 | `engram read --item <id>` | one item by its id through the read filter, explained, with read's output (card E8.15a over E8.14's route) |
 | `engram check` | the decision `engram write` would get with the same flags: nothing stored, no event; exit 1 on deny or ask (card E8.15a) |

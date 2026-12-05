@@ -169,9 +169,11 @@ export async function fetchProfile(
   client: EngramClient,
   viewer: Actor,
   person: string,
+  at?: string,
 ): Promise<TwinProfileResponse> {
+  // Card TW7: `at`, the time validity windows are judged at, shows a slot's earlier value.
   const { data, error, response } = await client.POST("/api/v1/twin/profile", {
-    body: { actor: viewer, person },
+    body: { actor: viewer, person, ...(at === undefined || at === "" ? {} : { at }) },
   });
   if (data === undefined) fail(response, error);
   return data;

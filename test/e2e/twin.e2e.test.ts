@@ -14,6 +14,7 @@
 // missing browser skips with the reason printed; under CI (CI set) it fails.
 import { type Browser, chromium, type Locator, type Page } from "playwright";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { writeFact } from "../../packages/core/src/index.ts";
 import {
   builtUi,
   type Listening,
@@ -366,6 +367,50 @@ describe.skipIf(skip !== undefined)("the twin screens on the twin fixture worksp
         key: "work_skills",
         value: ["release trains", "change freezes"],
       });
+  });
+
+  it("card TW7: a keyed write closes dana's earlier preference; the panel shows the new value, a proposal waiting and, as of an earlier time, the old one", async () => {
+    const deps = fixture.workspace.deps;
+    const now = fixture.workload.now;
+    const before = new Date(Date.parse(now) - 86_400_000).toISOString();
+    const dana = fixture.workload.actors.dana as Parameters<typeof writeFact>[1];
+    const meetings = (value: string) => ({ facet: "preferences", key: "meetings", value });
+    const old = await writeFact(
+      deps,
+      dana,
+      { fact: meetings("mornings"), valid_from: before },
+      now,
+    );
+    const next = await writeFact(deps, dana, { fact: meetings("afternoons") }, now);
+    expect(next.outcome).toBe("superseded");
+    const proposed = await writeFact(
+      deps,
+      { ...dana, source: "model" },
+      { fact: meetings("evenings") },
+      now,
+    );
+    expect(proposed.outcome).toBe("proposed");
+    const panel = page.locator('[data-testid="profile-panel"][data-person="person:dana"]');
+    await panel.getByTestId("profile-open").click();
+    const row = (id: string) =>
+      panel.locator(
+        `[data-testid="profile-facet"][data-facet="preferences"] [data-testid="profile-row"][data-id="${id}"]`,
+      );
+    await row(next.item?.id as string).waitFor();
+    expect(await row(old.item?.id as string).count()).toBe(0);
+    const waiting = panel.locator(
+      `[data-testid="profile-waiting-row"][data-id="${proposed.item?.id}"]`,
+    );
+    expect(await waiting.getByTestId("profile-proposal").textContent()).toBe(
+      `update: would replace ${next.item?.id} (afternoons, user); it cannot be accepted as it stands: write the new value yourself, which ends ${next.item?.id} and answers this proposal`,
+    );
+    // As of the day before, the slot held the earlier value.
+    await panel.getByTestId("profile-at").fill(before);
+    await panel.getByTestId("profile-open").click();
+    await panel.getByTestId("profile-valid-at").waitFor();
+    await row(old.item?.id as string).waitFor();
+    expect(await row(next.item?.id as string).count()).toBe(0);
+    await panel.getByTestId("profile-at").fill("");
   });
 
   it("shows the grantee, through a grant, only what is granted to it now", async () => {

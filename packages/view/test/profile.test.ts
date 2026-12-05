@@ -33,9 +33,10 @@ function profile(over: Partial<TwinProfile> = {}): TwinProfile {
     facet: "expertise" as const,
     key: `k${n}`,
     value,
+    corrects: [] as string[],
   });
   facets.expertise = {
-    confirmed: [fact(1, "confirmed", ["TypeScript", "Postgres"])],
+    confirmed: [{ ...fact(1, "confirmed", ["TypeScript", "Postgres"]), corrects: ["id-9"] }],
     adopted: [{ ...fact(5, "adopted", "billing"), scope: "role:rm" }],
     guessed: [fact(2, "guessed", "billing")],
     external: [],
@@ -76,6 +77,25 @@ function profile(over: Partial<TwinProfile> = {}): TwinProfile {
         content: { facet: "tone", key: "register", value: "plain" },
         valid_from: "2026-11-06T00:00:00Z",
         valid_to: null,
+        proposal: {
+          action: "update",
+          facet: "tone",
+          key: "register",
+          value: "plain",
+          replaces: [
+            {
+              item_id: "id-3",
+              version: 1,
+              value: "formal",
+              valid_from: "2026-11-01T00:00:00Z",
+              valid_to: null,
+              kind: "model",
+            },
+          ],
+          same_as: null,
+          reason: "only person:dana's own user-sourced write supersedes",
+          line: "- UPDATE::plain",
+        },
       },
     ],
     not_owned: [{ item_id: "id-7", reason: "owned by person:hr, not person:dana: ..." }],
@@ -143,6 +163,13 @@ describe("profileView", () => {
     expect(own.waiting.map((r) => [r.itemId, r.label, r.policy_id])).toEqual([
       ["id-6", "tone", null],
     ]);
+    // Card TW7: what accepting it would do to its slot.
+    const waiting =
+      "update: would replace id-3 (formal, model); it cannot be accepted as it stands: write the new value yourself, which ends id-3 and answers this proposal";
+    expect(own.waiting[0]?.proposal).toBe(waiting);
+    expect(profileLines(profile())).toContain(`    ${waiting}`);
+    // Card TW7's review fix pass: a correction names the guess it corrected.
+    expect(own.sections[0]?.rows[0]?.corrects).toBe("corrects the twin's guess id-9");
     expect(own.leftOut).toEqual([{ itemId: "id-4", reason: "left out by the budget: ..." }]);
     expect(own.notOwned.map((l) => l.itemId)).toEqual(["id-7"]);
     const other = profileView(colleague());
@@ -166,7 +193,7 @@ describe("profileLines", () => {
       "3 facts (1 confirmed, 1 adopted, 1 guessed, 0 external), 1 note, 1 waiting for you; 30 of 100 characters, 3 omitted (2 cut by the read limit)",
     );
     expect(lines).toContain(
-      `  confirmed  k1: TypeScript; Postgres  (user, since 2026-11-01, ${RULE}, id-1)`,
+      `  confirmed  k1: TypeScript; Postgres  (user, since 2026-11-01, ${RULE}, id-1; corrects the twin's guess id-9)`,
     );
     expect(lines).toContain(
       `  adopted    k5: billing  (import, in role:rm, since 2026-11-05, ${RULE}, id-5)`,

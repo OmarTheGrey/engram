@@ -112,9 +112,15 @@ describe("the frame's keys", () => {
     expect(await h.text()).toContain("[ ?");
     await h.press("\x07");
     expect(h.overlay()).toBe("help");
-    // The command's own help section, from HELP verbatim, below the keys.
-    for (let i = 0; i < 30; i++) await h.press(DOWN);
-    expect(await h.text()).toContain("write options:");
+    // The command's own help section, from HELP verbatim, below the keys:
+    // scrolled to, however many lines the keys and the section take (card
+    // TW7 lengthened write's).
+    let seen = false;
+    for (let i = 0; i < 60 && !seen; i++) {
+      await h.press(DOWN);
+      seen = (await h.text()).includes("write options:");
+    }
+    expect(seen).toBe(true);
     await h.quit();
   });
 

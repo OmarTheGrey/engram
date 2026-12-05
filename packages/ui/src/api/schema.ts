@@ -697,6 +697,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/twin/facts": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A keyed write of one profile fact (card TW7): the slot is the writer, the scope, the facet and the key. The person's own user-sourced write supersedes the slot's open fact, closing it at the new fact's start by card L6's close, each step one write through the gate with its event; a guess is closed with no lineage link. Anyone else's write is a proposal: append, or an update that waits as a candidate. A value the slot holds, or a case card L6 sends to review, writes nothing but one deny event. With a store, the same sweep and adoption as /read run first. */
+        post: operations["twinFact"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bypass": {
         parameters: {
             query?: never;
@@ -1519,7 +1536,7 @@ export interface components {
              */
             at?: string;
         };
-        /** @description One profile fact: its record's facet, key and value, and how the read admitted it. */
+        /** @description One profile fact: its record's facet, key and value, the guesses it corrected, and how the read admitted it. */
         ProfileFactEntry: {
             item_id: string;
             version: number;
@@ -1538,6 +1555,7 @@ export interface components {
             facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
             key: string;
             value: string | string[];
+            corrects: string[];
         };
         /** @description An item the person owns that is not a profile fact (text, a record with no valid facet, an episodic or procedural item), listed by class. */
         UnfacetedEntry: {
@@ -1607,6 +1625,7 @@ export interface components {
                 /** Format: date-time */
                 valid_from: string;
                 valid_to: string | null;
+                proposal: components["schemas"]["SlotProposal"] | null;
             }[] | null;
             not_owned: {
                 item_id: string;
@@ -1805,6 +1824,117 @@ export interface components {
             /** @description The profile read that found the earlier answer. */
             read: components["schemas"]["MemoryEvent"];
             state: components["schemas"]["InterviewState"];
+            policy: string;
+        };
+        /** @description A profile fact's slot: its owner, scope, facet and key (card TW7). */
+        Slot: {
+            person: string;
+            scope: string;
+            /** @enum {string} */
+            facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+            key: string;
+            /** @enum {string} */
+            cardinality: "single" | "list";
+        };
+        SlotFactRef: {
+            item_id: string;
+            version: number;
+            value: string | string[];
+            /** Format: date-time */
+            valid_from: string;
+            valid_to: string | null;
+            /** @enum {string} */
+            kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+        };
+        /** @description A proposal for a profile fact's slot (card TW7): append, update (naming the facts it would replace) or abort (the slot holds the value), in the format ported from Memobase. */
+        SlotProposal: {
+            /** @enum {string} */
+            action: "append" | "update" | "abort";
+            /** @enum {string} */
+            facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+            key: string;
+            value: string | string[];
+            replaces: components["schemas"]["SlotFactRef"][];
+            same_as: components["schemas"]["SlotFactRef"] | null;
+            reason: string;
+            line: string;
+        };
+        /** @description One end a keyed write made, or tried (card TW7): the item, closed or retired, whether the new fact's lineage names it, the untrusted kind it held, and its write. */
+        FactClose: {
+            item_id: string;
+            /** @enum {string} */
+            how: "closed" | "retired";
+            linked: boolean;
+            held: ("user" | "document" | "tool" | "model" | "import" | "compaction" | "external") | null;
+            item: components["schemas"]["MemoryItem"] | null;
+            event: components["schemas"]["MemoryEvent"];
+            retention: components["schemas"]["MemoryEvent"][];
+        };
+        /** @description What a keyed write did (card TW7): superseded (the person's own write ended the slot's other facts), appended, proposed (a candidate that waits for the person), held (the gate held the new fact), unchanged (the slot holds the value: nothing written, no event, a success), review (one of the person's own facts is in the way: nothing written), stale (the slot kept changing on another handle) or denied; with a plain message, the slot, the proposal, the new fact's write, every end, the pending proposals answered and the slot's open facts after. */
+        FactWritten: {
+            /** @enum {string} */
+            outcome: "superseded" | "appended" | "proposed" | "held" | "unchanged" | "review" | "stale" | "denied";
+            message: string;
+            slot: components["schemas"]["Slot"];
+            proposal: components["schemas"]["SlotProposal"];
+            item: components["schemas"]["MemoryItem"] | null;
+            event: components["schemas"]["MemoryEvent"] | null;
+            retention: components["schemas"]["MemoryEvent"][];
+            closes: components["schemas"]["FactClose"][];
+            answered: components["schemas"]["FactClose"][];
+            open: string[];
+            grants_not_carried: {
+                item_id: string;
+                grants: components["schemas"]["Grant"][];
+            }[];
+        };
+        /** @description A keyed write of one profile fact (card TW7): the fact {facet, key, value} and, optionally, its scope, id, confidence, ref, validity window and the facts of its slot it replaces. Only the slot's person, writing as source user, supersedes; anyone else's write is a proposal. */
+        TwinFactRequest: {
+            /** @description The profile fact {facet, key, value} (card TW6): the facet from the closed list, the key lower-case words, the value a text or a list of texts. */
+            fact: {
+                [key: string]: unknown;
+            };
+            /** @description Where the fact lives; the writer's own person scope when omitted. */
+            scope?: string;
+            /**
+             * Format: uuid
+             * @description The new fact's id, a UUIDv7 the plane does not hold; a fresh one when omitted. A keyed write makes a new fact and never rewrites one.
+             */
+            id?: string;
+            confidence?: number;
+            /** @description Where the fact came from (its provenance ref); engram-twin-fact when omitted. */
+            ref?: string;
+            /**
+             * Format: date-time
+             * @description When the fact starts to hold; the call's time when omitted. Only the person's own user-sourced write may give a time after the call's.
+             */
+            valid_from?: string;
+            /** @description When it stops holding; open when omitted. */
+            valid_to?: string | null;
+            /** @description Facts of the slot this one replaces: for a list-valued key, the ones to close (or, from anyone but the person, to propose closing); for a single-valued key every fact in the new fact's window is replaced anyway. */
+            replaces?: string[];
+            /** @description Grants the new fact carries from its first write, judged by the write gate as any write's; a closed fact's grants are never carried over. */
+            grants?: components["schemas"]["Grant"][];
+            actor: components["schemas"]["Actor"];
+        };
+        /** @description What a keyed write did (card TW7), with every write's event as the writer is shown it, and the policy. */
+        TwinFactResponse: {
+            /** @enum {string} */
+            outcome: "superseded" | "appended" | "proposed" | "held" | "unchanged" | "review" | "stale" | "denied";
+            message: string;
+            slot: components["schemas"]["Slot"];
+            proposal: components["schemas"]["SlotProposal"];
+            item: components["schemas"]["MemoryItem"] | null;
+            event: components["schemas"]["MemoryEvent"] | null;
+            retention: components["schemas"]["MemoryEvent"][];
+            closes: components["schemas"]["FactClose"][];
+            answered: components["schemas"]["FactClose"][];
+            open: string[];
+            grants_not_carried: {
+                item_id: string;
+                grants: components["schemas"]["Grant"][];
+            }[];
+            /** @description The policy the writes were decided under: <id> v<version>. */
             policy: string;
         };
         /** @description A point in the log: after an event seq, or at a time. */
@@ -6224,6 +6354,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TwinInterviewAnswerResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinFact: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinFactRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinFactResponse"];
                 };
             };
             /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */

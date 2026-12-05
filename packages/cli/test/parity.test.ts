@@ -184,6 +184,7 @@ const iso = (t: string) => new Date(t).toISOString();
 const GRANT = "person:sam,class=semantic,mode=read,expires=2026-12-01T00:00:00Z";
 const W1 = runId(900);
 const W2 = runId(901);
+const W3 = runId(902);
 
 /** A user-written item as the CLI's write builds it, but for the provenance label. */
 const userItem = (id: string, scope: string, content: string, confidence = 0.9) => ({
@@ -230,6 +231,27 @@ const USER_OPS = (readId: string): UserOp[] => [
     http: {
       path: "/items",
       body: { actor: DANA, item: userItem(W2, "team:x", "parity: a guess", 0.1) },
+    },
+  },
+  {
+    // Card TW7: a profile fact is a keyed write, through POST /twin/facts.
+    name: "write a fact, keyed",
+    argv: [
+      ...["write", "--id", W3, "--facet", "preferences", "--key", "parity"],
+      ...["--content", "parity: mornings", ...as(DANA)],
+    ],
+    http: {
+      path: "/twin/facts",
+      body: {
+        actor: DANA,
+        fact: { facet: "preferences", key: "parity", value: "parity: mornings" },
+        scope: "person:dana",
+        id: W3,
+        confidence: 0.9,
+        ref: "engram-cli",
+        valid_from: iso(NOW),
+        valid_to: null,
+      },
     },
   },
   {
@@ -548,11 +570,21 @@ const SCOPES = ["person:dana", "team:x", "person:fred"];
 const PROBES: Record<string, (a: Actor) => string[][]> = {
   read: () => [["read", "canary"], ["read"]],
   "read --item": () => ids.map((id) => ["read", "--item", id]),
-  write: (a) =>
-    [...SCOPES, a.memberships[0] as string].map((scope, i) => [
+  write: (a) => [
+    ...[...SCOPES, a.memberships[0] as string].map((scope, i) => [
       ...["write", "--content", "a probe's note", "--scope", scope],
       ...["--id", runId(800 + i)],
     ]),
+    // Card TW7: a keyed fact into every scope, and one replacing each id.
+    ...[...SCOPES, a.memberships[0] as string].map((scope, i) => [
+      ...["write", "--facet", "preferences", "--key", "probe", "--content", "a probe's fact"],
+      ...["--scope", scope, "--id", runId(820 + i)],
+    ]),
+    ...ids.map((id) => [
+      ...["write", "--facet", "expertise", "--key", "probe", "--content", "a probe's skill"],
+      ...["--replaces", id],
+    ]),
+  ],
   check: () => ids.map((id) => ["check", "--id", id, "--content", "a probe's note"]),
   promote: () => ids.map((id) => ["promote", id, "--to", "team:x", "--review"]),
   // Card E8.8: the approval queue, and an approver's two decisions on every id.

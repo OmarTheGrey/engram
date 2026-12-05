@@ -6,8 +6,9 @@
 // the standing the plane gave it (confirmed, adopted, guessed, external),
 // shown apart with its count; the person's notes (no facet) have their own
 // heading and no standing word; the person's own candidates, waiting for
-// them, are a group of their own. Card TW10's full profile screen, with its
-// corrections, builds on it.
+// them, are a group of their own, each with its proposal (card TW7): what
+// accepting it would do to its slot, naming the facts it would replace.
+// Card TW10's full profile screen, with its corrections, builds on it.
 import type { TwinProfile } from "@engram/sdk";
 
 type Entry = TwinProfile["facets"]["identity"]["confirmed"][number];
@@ -55,6 +56,14 @@ export interface ProfileRow {
   policy_id: string | null;
   /** Why it is no fact; absent for a fact. */
   problem?: string;
+  /**
+   * A waiting candidate's proposal for its slot, in a line (card TW7): what
+   * it would append, replace or restate, and whether accepting it is
+   * possible; absent otherwise.
+   */
+  proposal?: string;
+  /** A fact's line about the twin's guesses it corrected (card TW7's review fix pass); absent otherwise. */
+  corrects?: string;
 }
 
 export interface ProfileSection {
@@ -114,12 +123,28 @@ function rowOf(p: TwinProfile, e: Entry | Other): ProfileRow {
         label: e.key,
         value: oneLine(typeof e.value === "string" ? e.value : e.value.join("; ")),
         standing: e.standing,
+        ...(e.corrects.length === 0
+          ? {}
+          : { corrects: `corrects the twin's guess ${e.corrects.join(", ")}` }),
       }
     : { ...base, label: e.class, value: text(e.content), standing: null, problem: e.problem };
 }
 
+/** A waiting candidate's proposal in a line (card TW7), naming each fact it would replace and its value. */
+export function proposalText(proposal: NonNullable<Waiting["proposal"]>): string {
+  const value = (v: string | string[]) => oneLine(typeof v === "string" ? v : v.join("; "));
+  if (proposal.action === "update") {
+    const ids = proposal.replaces.map((r) => r.item_id).join(", ");
+    return `update: would replace ${proposal.replaces.map((r) => `${r.item_id} (${value(r.value)}, ${r.kind})`).join(", ")}; it cannot be accepted as it stands: write the new value yourself, which ends ${ids} and answers this proposal`;
+  }
+  if (proposal.action === "abort")
+    return `abort: ${proposal.same_as?.item_id ?? "the slot"} holds this value already; nothing to accept`;
+  return "append: adds to its slot beside its facts, replacing nothing; accepting it lands it as it is";
+}
+
 function waitingRow(p: TwinProfile, e: Waiting): ProfileRow {
   return {
+    ...(e.proposal === null ? {} : { proposal: proposalText(e.proposal) }),
     itemId: e.item_id,
     label: e.facet === null ? e.class : e.facet,
     value: text(e.content),
@@ -189,7 +214,7 @@ export function profileCounts(v: ProfileView): string {
 
 /** A row on one line: `confirmed  key: value  (kind, since ..., rule, id)`. */
 export const profileRowText = (r: ProfileRow) =>
-  `${(r.standing ?? "").padEnd(9)}  ${r.label}: ${r.value}  (${r.kind}${r.scope === null ? "" : `, in ${r.scope}`}, ${r.validity}${r.policy_id === null ? "" : `, ${r.policy_id}`}, ${r.itemId})`;
+  `${(r.standing ?? "").padEnd(9)}  ${r.label}: ${r.value}  (${r.kind}${r.scope === null ? "" : `, in ${r.scope}`}, ${r.validity}${r.policy_id === null ? "" : `, ${r.policy_id}`}, ${r.itemId}${r.corrects === undefined ? "" : `; ${r.corrects}`})`;
 
 /** The profile as text lines, as `engram twin profile` prints it. */
 export function profileLines(p: TwinProfile): string[] {
@@ -206,7 +231,11 @@ export function profileLines(p: TwinProfile): string[] {
   }
   if (v.waiting.length > 0) {
     lines.push("", "waiting for you: your own candidates, not yet accepted");
-    for (const r of v.waiting) lines.push(`  ${profileRowText(r).trimStart()}`);
+    for (const r of v.waiting)
+      lines.push(
+        `  ${profileRowText(r).trimStart()}`,
+        ...(r.proposal === undefined ? [] : [`    ${r.proposal}`]),
+      );
   }
   if (v.leftOut.length > 0) {
     lines.push("", "left out by the budget (shown to you only)");

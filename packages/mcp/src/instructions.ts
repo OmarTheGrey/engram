@@ -102,9 +102,11 @@ const LINES: readonly Line[] = [
     text: "The full guide is the resource engram://skill (and engram://skill/{file} for its references); read it once per session.",
   },
   {
-    // Card TW6: the twin toolset.
-    needs: ["twin_profile"],
-    text: "twin_profile shows what a person's twin holds by facet, as you may see it; memory_write with facet and key adds a fact to it as the twin's guess.",
+    // Cards TW6 and TW7: the twin toolset, one line naming no tool (card
+    // TW7's review fix pass); each tool's description says the rest.
+    needs: [],
+    needsAny: ["twin_profile", "twin_fact"],
+    text: "A twin profile fact you add is the twin's guess, never the person's statement, and never replaces the person's own fact.",
   },
   {
     // Card TW9: the interview.

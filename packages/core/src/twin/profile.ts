@@ -56,6 +56,7 @@ import {
 } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
 import { FACETS, Facet, factOf } from "./facets.ts";
+import { correctsOf, SlotProposal, waitingProposal } from "./slots.ts";
 
 /**
  * How an item of a profile stands (card TW6, ADR 0063 decision 4):
@@ -128,10 +129,16 @@ export const ProfileFactEntry = z
     facet: Facet,
     key: z.string(),
     value: z.union([z.string(), z.array(z.string())]),
+    /**
+     * The twin's guesses this fact corrected (card TW7's review fix pass): the
+     * ids its provenance ref names, which the person's keyed write recorded
+     * when it ended them; empty for anything else.
+     */
+    corrects: z.array(z.string()),
   })
   .meta({
     description:
-      "One profile fact: its record's facet, key and value, and how the read admitted it.",
+      "One profile fact: its record's facet, key and value, the guesses it corrected, and how the read admitted it.",
   });
 export type ProfileFactEntry = z.infer<typeof ProfileFactEntry>;
 
@@ -161,10 +168,17 @@ export const WaitingEntry = z
     content: z.union([z.string(), z.record(z.string(), JsonValue)]),
     valid_from: Timestamp,
     valid_to: Timestamp.nullable(),
+    /**
+     * For a profile fact (card TW7): what accepting it would do to its slot
+     * now, against the slot's facts this profile lists: append, update
+     * (naming the facts it would replace) or abort (the slot holds the
+     * value). Null for a candidate that is no profile fact.
+     */
+    proposal: SlotProposal.nullable(),
   })
   .meta({
     description:
-      "One of the person's own held candidates: waiting for the person to accept or refuse it (ADR 0049).",
+      "One of the person's own held candidates: waiting for the person to accept or refuse it (ADR 0049), with what it would do to its slot (card TW7).",
   });
 export type WaitingEntry = z.infer<typeof WaitingEntry>;
 
@@ -288,8 +302,11 @@ function checkProfileCall(person: unknown, budget: unknown): void {
     );
 }
 
-/** What a waiting candidate shows: its record's facet when it is a fact. */
-function waitingOf(item: MemoryItem): WaitingEntry {
+/**
+ * What a waiting candidate shows: its record's facet when it is a fact, and
+ * its proposal against the slot's facts the read returned (card TW7).
+ */
+function waitingOf(item: MemoryItem, returned: readonly MemoryItem[]): WaitingEntry {
   const fact = factOf(item);
   return {
     item_id: item.id,
@@ -301,6 +318,7 @@ function waitingOf(item: MemoryItem): WaitingEntry {
     content: item.content as WaitingEntry["content"],
     valid_from: item.valid_from,
     valid_to: item.valid_to,
+    proposal: waitingProposal(item, returned),
   };
 }
 
@@ -352,7 +370,13 @@ export function arrangeProfile(
       placed.push({
         faceted: true,
         facet: fact.fact.facet,
-        entry: { ...base, facet: fact.fact.facet, key: fact.fact.key, value: fact.fact.value },
+        entry: {
+          ...base,
+          facet: fact.fact.facet,
+          key: fact.fact.key,
+          value: fact.fact.value,
+          corrects: correctsOf(item.provenance.ref),
+        },
       });
     else
       placed.push({
@@ -395,7 +419,9 @@ export function arrangeProfile(
     valid_at: readValidAt(read.event) ?? read.event.ts,
     facets,
     unfaceted,
-    waiting: owner ? (read.held ?? []).filter((i) => i.owner === person).map(waitingOf) : null,
+    waiting: owner
+      ? (read.held ?? []).filter((i) => i.owner === person).map((i) => waitingOf(i, read.items))
+      : null,
     not_owned: owner ? notOwned : null,
     budget: {
       unit: "characters",

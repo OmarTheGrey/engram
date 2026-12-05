@@ -4,8 +4,11 @@
 // and shows @engram/view's profileView of the answer: the facts by facet,
 // confirmed apart from guessed, each with its kind, validity and admitting
 // rule, then the scope's other items by class, and what the budget left out,
-// which the plane names to the person alone. Card TW10's full profile
-// screen, with its corrections, builds on it. Nothing here decides anything.
+// which the plane names to the person alone. A waiting candidate shows what
+// accepting it would do to its slot, and a time in "as of" reads the
+// profile as it stood then, so a fact a later one closed shows again (card
+// TW7). Card TW10's full profile screen, with its corrections, builds on it.
+// Nothing here decides anything.
 import {
   PROFILE_STANDINGS,
   type ProfileRow,
@@ -32,10 +35,11 @@ export function ProfilePanel({
   const [answer, setAnswer] = useState<TwinProfileResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [at, setAt] = useState("");
   const open = () => {
     setBusy(true);
     setError(null);
-    fetchProfile(client, viewer, person)
+    fetchProfile(client, viewer, person, at.trim())
       .then(setAnswer)
       .catch((e) => setError(message(e)))
       .finally(() => setBusy(false));
@@ -44,7 +48,17 @@ export function ProfilePanel({
     <section className="profile" data-testid="profile-panel" data-person={person}>
       <button type="button" data-testid="profile-open" onClick={open} disabled={busy}>
         {answer === null ? "Twin profile" : "Read the twin profile again"}
-      </button>
+      </button>{" "}
+      <label>
+        as of{" "}
+        <input
+          type="text"
+          data-testid="profile-at"
+          placeholder="now, or a time such as 2026-11-01T00:00:00Z"
+          value={at}
+          onChange={(e) => setAt(e.target.value)}
+        />
+      </label>
       {error !== null && (
         <p className="error" role="alert">
           {error}
@@ -73,6 +87,22 @@ function Rows({ rows, testid }: { rows: ProfileRow[]; testid: string }) {
             {r.policy_id === null ? "" : `, ${r.policy_id}`}
             {r.problem === undefined ? "" : `; ${r.problem}`}
           </span>
+          {r.corrects !== undefined && (
+            <>
+              <br />
+              <span className="muted" data-testid="profile-corrects">
+                {r.corrects}
+              </span>
+            </>
+          )}
+          {r.proposal !== undefined && (
+            <>
+              <br />
+              <span className="muted" data-testid="profile-proposal">
+                {r.proposal}
+              </span>
+            </>
+          )}
         </li>
       ))}
     </ul>
@@ -109,8 +139,15 @@ function ProfileBody({ answer }: { answer: TwinProfileResponse }) {
     <div data-testid="profile-body">
       <p className="muted">
         {v.heading}, from one read through the plane (read{" "}
-        <code data-testid="profile-read">{answer.profile.read_id}</code>):{" "}
-        <span data-testid="profile-counts">{profileCounts(v)}</span>;{" "}
+        <code data-testid="profile-read">{answer.profile.read_id}</code>
+        {answer.profile.valid_at === answer.profile.at ? (
+          ""
+        ) : (
+          <>
+            , as of <span data-testid="profile-valid-at">{answer.profile.valid_at}</span>
+          </>
+        )}
+        ): <span data-testid="profile-counts">{profileCounts(v)}</span>;{" "}
         <span data-testid="profile-budget">{v.budget}</span>.
       </p>
       <ul className="standings" data-testid="profile-standings">
