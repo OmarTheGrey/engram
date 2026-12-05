@@ -403,6 +403,14 @@ export const KEYS: readonly KeyAction[] = [
     where: ["read", "item"],
   },
   {
+    // Card TW6's review: the twin profile, from the memory screens.
+    action: "twin-profile",
+    keys: ["shift+t"],
+    label: "T",
+    description: "the twin profile: what a person's twin holds, as you may see it",
+    where: ["read", "who"],
+  },
+  {
     // Card E2.17.
     action: "why-not",
     keys: ["n"],

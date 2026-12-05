@@ -501,7 +501,7 @@ export const SCREENS: ScreenSpec[] = [
   },
   {
     name: "profile",
-    keys: "T, ctrl+s, y (the first read with a store folder asks)",
+    keys: "r, ctrl+s, y, T (on the read screen), ctrl+s",
     shows:
       "The twin profile (card TW6): what the person's twin holds, read as them, the facts by facet with each one's standing apart and counted, the notes with no facet, and what waits for the person.",
     variants: ["dark"],
@@ -534,6 +534,7 @@ export const SCREENS: ScreenSpec[] = [
         ]);
         if (r.code !== 0) throw new Error(`profile shot: the fact was not written: ${r.err}`);
       }
+      await readAll(d);
       await d.press("T", CTRL_S);
       if (d.app.overlayOnTop()?.kind === "confirm") await d.press("y");
     },

@@ -12,8 +12,8 @@
 |   |   Write a memory              engram write                           |   |
 |   |   Grants on an item           engram grants <itemId>                 |   |
 |   |   Read one item               engram read --item <id>                |t, |
-|   |   Who can read                engram who-can-read                    |   |
-| 2 |   Retention sweep             engram retain                          |   |
+| 2 |   Who can read                engram who-can-read                    |   |
+|   |   Retention sweep             engram retain                          |   |
 |   |   Reject a request            engram review reject <itemId>          |   |
 |   |   Read and explain            engram read [query]                    |   |
 |   |                                                                      |   |

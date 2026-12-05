@@ -59,7 +59,10 @@ export class WhoScreen extends RichScreen {
   }
 
   protected async onKey(name: string, ctx: Ctx, stop: Stop | undefined): Promise<boolean> {
-    if (stop?.id === "button:twin-profile" && (name === "accept" || name === "toggle")) {
+    if (
+      name === "twin-profile" ||
+      (stop?.id === "button:twin-profile" && (name === "accept" || name === "toggle"))
+    ) {
       ctx.openCommand(command("twin profile") as CommandSpec);
       return true;
     }

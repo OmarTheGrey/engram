@@ -17,7 +17,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** Card TW6's review fix pass: `ReadQuery.within`, the profile read narrowed through it, `standingOf` from the log, `omitted` with the read limit's cut, the person's waiting candidates, the interface named for later cards, the profile on the TUI's Home.
+**What.** Card TW6's review fix pass: `ReadQuery.within`, the profile read narrowed through it, `standingOf` from the log, `omitted` with the read limit's cut, the person's waiting candidates, the interface named for later cards, the profile on the TUI's read screen (T).
 
 **Why.** The independent review's eight items.
 

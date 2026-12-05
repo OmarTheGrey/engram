@@ -12,27 +12,27 @@
 |   [E] Expl+- Help: Home ---------------------------------------------------------------------------------+ it cannot |
 |   [n] Who | This screen                                                                                  |; 2 usage: |
 |   [u] Scop|   q  quit                                      L  line mode, for screen readers              |aming a    |
-|   [T] Twin|   up k  move up                                down j  move down                             |           |
-| 2 Policy  |   pgup  page up                                pgdn  page down                               |           |
-|   [t] Rete|   home  first                                  end  last                                     |           |
-|   [l] Lint|   enter  open                                  1-6  jump to a group                          |           |
-|   [s] Simu| Everywhere                                                                                   |           |
-|   [y] Poli|   ? (ctrl+g in a field)  this help             ; or alt+p (alt+p in a field)  commands       |           |
-| 3 Audit   |   ctrl+o  workspace                            esc  back                                     |           |
-|   [e] Even|   c (alt+c in a field)  copy the command line  ctrl+l  redraw the screen                     |           |
-|   [f] Veri|   ctrl+c  quit now                                                                           |           |
-| 4 Data    |   The mouse is off (--no-mouse): the terminal's own selection works.                         |           |
-|   [x] Expo|   In a text field every printable key types; ctrl+g opens this help.                         |           |
-|   [i] Impo| engram read [query]                                                                          |           |
-|   [I] Scan|   read through the plane and explain every returned item                                     |           |
-|   [G] Stag+----------------------------------------------------------------------------------------------+           |
-| 5 Surfaces                                                           ||                                              |
+| 2 Policy  |   up k  move up                                down j  move down                             |           |
+|   [t] Rete|   pgup  page up                                pgdn  page down                               |           |
+|   [l] Lint|   home  first                                  end  last                                     |           |
+|   [s] Simu|   enter  open                                  1-6  jump to a group                          |           |
+|   [y] Poli| Everywhere                                                                                   |           |
+| 3 Audit   |   ? (ctrl+g in a field)  this help             ; or alt+p (alt+p in a field)  commands       |           |
+|   [e] Even|   ctrl+o  workspace                            esc  back                                     |           |
+|   [f] Veri|   c (alt+c in a field)  copy the command line  ctrl+l  redraw the screen                     |           |
+| 4 Data    |   ctrl+c  quit now                                                                           |           |
+|   [x] Expo|   The mouse is off (--no-mouse): the terminal's own selection works.                         |           |
+|   [i] Impo|   In a text field every printable key types; ctrl+g opens this help.                         |           |
+|   [I] Scan| engram read [query]                                                                          |           |
+|   [G] Stag|   read through the plane and explain every returned item                                     |           |
+| 5 Surfaces+----------------------------------------------------------------------------------------------+           |
 |   [h] Serve the API and inspector     engram serve                   ||                                              |
 |   [m] MCP server                      engram mcp                     ||                                              |
 |   [b] Claude Code hook setup          engram hook claude-code        ||                                              |
 |   [a] Keys                            engram key list                ||                                              |
 | 6 Machine                                                            ||                                              |
-|   v 2 more below: pgdn                                               ||                                              |
+|   [d] Doctor                          engram doctor                  ||                                              |
+|   [D] Harness memory                  engram discover                ||                                              |
 +----------------------------------------------------------------------++----------------------------------------------+
  - doctor not run this session: d   log engram.db   policy preset.medium v1
  store files mem    owner dana    member of the actor's own scope    workspace not saved    decision export off

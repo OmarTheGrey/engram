@@ -2296,7 +2296,9 @@ export const REGISTRY: readonly CommandSpec[] = [
     usage: "twin profile",
     summary: "what a person's twin holds, by facet, as the actor may see it",
     listed: true,
-    // Card TW6's review: on Home (T), and from the Who can read screen.
+    // Home at 120x40 is full (card TW21's rows): T on the read screen and the
+    // Who can read screen reach it, and the palette (card TW6's review).
+    home: false,
     group: "memory",
     positionals: [],
     options: OPTIONS["twin profile"],
