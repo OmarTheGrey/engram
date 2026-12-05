@@ -18,9 +18,9 @@ What needs the lead: a resolution that would change what a decision the lead mad
 
 | | count |
 |---|---|
-| pairs checked | 153 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19) |
-| agree | 64 |
-| refine | 65 (stated 57, plain 8) |
+| pairs checked | 156 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10) |
+| agree | 65 |
+| refine | 67 (stated 59, plain 8) |
 | contradict | 24 |
 | contradictions resolved by an amendment | 23, by 21 amendments in 15 ADR files (AM18 by card TW1; AM19, AM20 and AM21 by card TW38) |
 | contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
@@ -157,6 +157,9 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | I5 | 0002, 0042 | attestations in a side table, no schema change | agree | 0042 decision 8 |
 | I6 | 0042, 0060 | the source of a delegate key's content act | **contradict** | 0042 decision 4, the actor carries the mapping's source; 0060 decision 4, content the model writes is never the person's word, and decision 5 makes the delegate key the authority actor's. Resolved: AM19 and AM21 (card TW38, 2026-12-05) |
 | I7 | 0060, 0062 | can a key an agent makes outrank its content actor | **contradict** | 0062 decisions 8 and 10, a key for the import actor of source `import`; 0060 decision 4, the agent's content is `model`. Resolved: AM20 (card TW38, 2026-12-05) |
+| I8 | 0042, 0066 | who may read an attestation row | refine, stated by 0066 | 0042 decision 8 records the rows and names no reader; 0066 decisions 1 to 4: a row is shown only beside an event `visibleEvents` shows, its issuer and subject to the credential's own actor only, never to a self-asserted viewer |
+| I9 | 0060, 0066 | an auditor tells a delegated act from a person's by the row | refine, stated by 0066 | 0060 decision 5, "a route that shows the attestation rows is a backlog row"; 0066 decision 7 is that route, with the CLI, the MCP tool, the inspector and the terminal interface; the source of a delegated act follows 0060 decision 4 and AM21 |
+| I10 | 0009, 0047, 0066 | a read is shown only to its maker | agree | 0009 D5; 0047 decision 4; 0066 decision 4 withholds an adoption a read made from anyone but its reader |
 
 ### O. Policy options and presets
 

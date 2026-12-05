@@ -323,6 +323,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/events/attestations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Whose act each event was (card TW4, ADR 0066): for each event /events shows the actor, by seq, how its actor was verified (event_attestations): the method and surface, the source where the event states it, the issuer and subject of the actor's own credential only (never to a self-asserted actor), `unattested` for an event no served surface recorded and `withheld` for an adoption made on another's read. Nothing for an event the actor may not see. Appends no event. */
+        post: operations["eventAttestations"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/diff": {
         parameters: {
             query?: never;
@@ -1506,6 +1523,42 @@ export interface components {
         };
         EventsResponse: {
             events: components["schemas"]["MemoryEvent"][];
+        };
+        EventAttestationsRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description Only events with a seq above this one. */
+            after?: number;
+            /** @description Only the events with these seqs; a seq the actor may not see, or the log never held, gives nothing. */
+            seqs?: number[];
+        };
+        /** @description How one event's actor was verified (event_attestations, ADR 0042 decision 8), as its viewer is shown it (ADR 0066). */
+        EventAttestation: {
+            seq: number;
+            event_id: string;
+            /**
+             * @description attested: a served surface recorded how the actor was verified; unattested: no surface did (an act made in process, or an MCP content write over stdio), never a person's; withheld: an adoption a read made, shown only to the reader its row names.
+             * @enum {string}
+             */
+            status: "attested" | "unattested" | "withheld";
+            /** @description http, mcp_http or mcp_stdio; null unless attested. */
+            surface: string | null;
+            /** @description jwt, api_key, insecure_loopback (self-asserted under the waiver) or delegated (an agent's act under a person's authority); null unless attested. */
+            method: string | null;
+            delegated: boolean;
+            /** @description The actor the surface authenticated. */
+            requester: string | null;
+            /** @description Whether the requester is the viewer. */
+            own: boolean;
+            /** @description The token's issuer, for the viewer's own credential only. */
+            issuer: string | null;
+            /** @description The token's subject or the API key's id, for the viewer's own credential only. */
+            subject: string | null;
+            /** @description The actor's source where the event states it or a decision fixes it; else null. */
+            source: ("user" | "document" | "tool" | "model" | "import" | "compaction" | "external") | null;
+            source_basis: ("provenance" | "delegated_governance" | "delegated_content") | null;
+        };
+        EventAttestationsResponse: {
+            attestations: components["schemas"]["EventAttestation"][];
         };
         PolicyResponse: {
             policy: components["schemas"]["Policy"];
@@ -3837,6 +3890,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["EventsResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    eventAttestations: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EventAttestationsRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["EventAttestationsResponse"];
                 };
             };
             /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */

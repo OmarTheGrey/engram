@@ -675,6 +675,26 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(C.EventsResponse.parse(theirs.data).events.map((e) => e.op)).toEqual(["read"]);
   });
 
+  it("eventAttestations (card TW4): one entry per event the viewer sees, unattested in process, nothing for another's", async () => {
+    const { client } = testWorkspace();
+    await client.POST("/api/v1/items", {
+      body: { actor: { ...dana, source: "user" }, item: itemFor(1) },
+    });
+    await client.POST("/api/v1/read", { body: { actor: eve } });
+    const mine = await client.POST("/api/v1/events/attestations", { body: { actor: dana } });
+    hit.add("eventAttestations");
+    const seen = C.EventAttestationsResponse.parse(mine.data).attestations;
+    expect(seen.map((a) => [a.seq, a.status, a.source])).toEqual([[0, "unattested", "user"]]);
+    const asked = await client.POST("/api/v1/events/attestations", {
+      body: { actor: dana, seqs: [1] },
+    });
+    expect(C.EventAttestationsResponse.parse(asked.data).attestations).toEqual([]);
+    const bad = await client.POST("/api/v1/events/attestations", {
+      body: { actor: dana, seqs: [-1] } as never,
+    });
+    expect(bad.response.status).toBe(400);
+  });
+
   it("policy: the workspace's policy and its label", async () => {
     const { client } = testWorkspace();
     const { data } = await client.GET("/api/v1/policy");

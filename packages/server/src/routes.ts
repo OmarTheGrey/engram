@@ -21,6 +21,7 @@ import {
   BUNDLE_VERSION,
   checkProcedure,
   currentItems,
+  eventAttestations,
   eventById,
   InvalidCallError,
   itemById,
@@ -489,6 +490,26 @@ export const ROUTES: readonly Route[] = [
       };
       return { events: visibleEvents(body.actor, events, view).filter((e) => e.seq > after) };
     },
+  }),
+  route<z.infer<typeof C.EventAttestationsRequest>>({
+    id: "eventAttestations",
+    acts: "content",
+    method: "post",
+    path: "/events/attestations",
+    summary:
+      "Whose act each event was (card TW4, ADR 0066): for each event /events shows the actor, by seq, how its actor was verified (event_attestations): the method and surface, the source where the event states it, the issuer and subject of the actor's own credential only (never to a self-asserted actor), `unattested` for an event no served surface recorded and `withheld` for an adoption made on another's read. Nothing for an event the actor may not see. Appends no event.",
+    request: C.EventAttestationsRequest,
+    response: C.EventAttestationsResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now, selfAsserted, credentialDelegate }) => ({
+      attestations: eventAttestations(workspace.deps, body.actor, now(), {
+        ...(body.after === undefined ? {} : { after: body.after }),
+        ...(body.seqs === undefined ? {} : { seqs: body.seqs }),
+        // No credential identifier to a self-asserted actor, nor to an agent's
+        // key marked for delegation (review of card TW4, finding 3).
+        credentials: selfAsserted !== true && credentialDelegate !== true,
+      }),
+    }),
   }),
   route<z.infer<typeof C.DiffRequest>>({
     id: "scopeDiff",

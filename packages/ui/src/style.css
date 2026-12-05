@@ -11,6 +11,15 @@
   --ask: #9a6700;
   --added-bg: #dcf5e3;
   --removed-bg: #fbe0dd;
+  /* Whose act (card TW4): one hue per way an act was verified. */
+  --verified: #2557c7;
+  --verified-bg: #e6edfb;
+  --delegated: #6d28d9;
+  --delegated-bg: #efe7fd;
+  --agent: #0f6f7f;
+  --agent-bg: #e0f3f5;
+  --asserted: #9a6700;
+  --asserted-bg: #fbf1dc;
   color-scheme: light dark;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-size: 14px;
@@ -29,6 +38,14 @@
     --ask: #e0b252;
     --added-bg: #1d3b28;
     --removed-bg: #4a221f;
+    --verified: #8fb0f7;
+    --verified-bg: #1d2a45;
+    --delegated: #c4a7fb;
+    --delegated-bg: #2e2147;
+    --agent: #6fd0dc;
+    --agent-bg: #143439;
+    --asserted: #e0b252;
+    --asserted-bg: #3a2f15;
   }
 }
 
@@ -314,6 +331,194 @@ tbody tr[data-testid$="timeline-row"] {
 
 .event-table .col-policy {
   width: 180px;
+}
+
+.event-table .col-whose {
+  width: 150px;
+}
+
+/* Whose act (card TW4): a badge per event, the same in the legend and the detail. */
+.whose {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 1px 8px 1px 18px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  position: relative;
+  vertical-align: middle;
+}
+
+.whose::before {
+  content: "";
+  position: absolute;
+  left: 7px;
+  top: 50%;
+  width: 7px;
+  height: 7px;
+  margin-top: -3.5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.whose-verified {
+  color: var(--verified);
+  background: var(--verified-bg);
+}
+
+.whose-delegated {
+  color: var(--delegated);
+  background: var(--delegated-bg);
+}
+
+/* A delegated act is an agent's on a person's authority: a ring, not a dot. */
+.whose-delegated::before {
+  background: transparent;
+  box-shadow: 0 0 0 2px currentColor inset;
+}
+
+.whose-agent {
+  color: var(--agent);
+  background: var(--agent-bg);
+}
+
+/* An agent's own key: a square mark. */
+.whose-agent::before {
+  border-radius: 1px;
+}
+
+/* Unverified (review of card TW4, finding 4): a person's or an agent's act no
+   surface verified, in its hue but dashed and hollow, never the verified look. */
+.whose-person-unverified,
+.whose-agent-unverified {
+  background: transparent;
+  border-style: dashed;
+}
+
+.whose-person-unverified {
+  color: var(--verified);
+}
+
+.whose-agent-unverified {
+  color: var(--agent);
+}
+
+.whose-person-unverified::before {
+  background: transparent;
+  box-shadow: 0 0 0 1.5px currentColor inset;
+}
+
+.whose-agent-unverified::before {
+  border-radius: 1px;
+  background: transparent;
+  box-shadow: 0 0 0 1.5px currentColor inset;
+}
+
+.whose-self-asserted {
+  color: var(--asserted);
+  background: var(--asserted-bg);
+  border-style: dashed;
+}
+
+.whose-unattested,
+.whose-withheld {
+  color: var(--muted);
+  background: transparent;
+  border-style: dashed;
+  font-weight: 500;
+}
+
+.whose-unattested::before,
+.whose-withheld::before {
+  background: transparent;
+  box-shadow: 0 0 0 1px currentColor inset;
+}
+
+.whose-withheld {
+  font-style: italic;
+}
+
+.whose-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0 0;
+  padding: 0;
+  border: none;
+}
+
+.whose-legend legend {
+  float: left;
+  margin-right: 4px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.whose-legend button.whose {
+  cursor: pointer;
+}
+
+.whose-legend button.whose[aria-pressed="true"] {
+  outline: 2px solid currentColor;
+  outline-offset: 1px;
+}
+
+.whose-count {
+  margin-left: 4px;
+  font-weight: 400;
+  opacity: 0.8;
+}
+
+.whose-act {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--muted);
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+.whose-act h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.whose-act p {
+  margin: 0 0 8px;
+}
+
+.whose-act-verified {
+  border-left-color: var(--verified);
+}
+
+.whose-act-delegated {
+  border-left-color: var(--delegated);
+}
+
+.whose-act-agent {
+  border-left-color: var(--agent);
+}
+
+.whose-act-self-asserted {
+  border-left-color: var(--asserted);
+}
+
+.whose-act-person-unverified {
+  border-left: 4px dashed var(--verified);
+}
+
+.whose-act-agent-unverified {
+  border-left: 4px dashed var(--agent);
 }
 
 button.sort {

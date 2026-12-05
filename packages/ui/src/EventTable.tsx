@@ -6,8 +6,23 @@
 // Rows are one line high (a long reason is cut, its full text in the event's
 // detail and the row's title); headers sort by mouse or keyboard, and a row
 // is selected by click, Enter or Space.
+//
+// Whose act it was (card TW4): when the attestations are given, a column of
+// badges (@engram/view's attestationBadge) tells a person's own act, an
+// agent's delegated act, an agent's own key, a self-asserted actor and an
+// act no served surface recorded apart at a glance, an unverified act as a
+// person's or an agent's by the source its write states, each badge's
+// sentence in its title; a row of chips above the table, each with the
+// badge's own word and count, filters by it (review of card TW4, finding 4).
 
-import { filterEvents, filterOptions, scopeText, type TimelineFilter } from "@engram/view";
+import {
+  attestationBadge,
+  attestationChips,
+  filterEvents,
+  filterOptions,
+  scopeText,
+  type TimelineFilter,
+} from "@engram/view";
 import {
   createColumnHelper,
   createSortedRowModel,
@@ -19,7 +34,7 @@ import {
 } from "@tanstack/react-table";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useMemo, useRef, useState } from "react";
-import type { MemoryEvent } from "./api/index.ts";
+import type { EventAttestation, MemoryEvent } from "./api/index.ts";
 
 const features = tableFeatures({
   rowSortingFeature,
@@ -27,16 +42,40 @@ const features = tableFeatures({
   sortFns: { text: sortFn_text },
 });
 const helper = createColumnHelper<typeof features, MemoryEvent>();
-const columns = helper.columns([
+const before = [
   helper.accessor("seq", { id: "seq", header: "seq" }),
   helper.accessor("ts", { id: "time", header: "time", sortFn: "text" }),
   helper.accessor("op", { id: "op", header: "op", sortFn: "text" }),
   helper.accessor("decision", { id: "decision", header: "decision", sortFn: "text" }),
   helper.accessor("actor", { id: "actor", header: "actor", sortFn: "text" }),
+];
+const after = [
   helper.accessor((e) => scopeText(e), { id: "scope", header: "scope", sortFn: "text" }),
   helper.accessor("policy_id", { id: "policy", header: "policy id", sortFn: "text" }),
   helper.accessor("reason", { id: "reason", header: "reason", enableSorting: false }),
-]);
+];
+
+/** The columns, with whose act each was when the attestations are given (card TW4). */
+const columnsFor = (
+  attestations: ReadonlyMap<number, EventAttestation> | undefined,
+  viewer: string | undefined,
+) =>
+  helper.columns(
+    attestations === undefined
+      ? [...before, ...after]
+      : [
+          ...before,
+          helper.accessor(
+            (e) => attestationBadge(attestations.get(e.seq), e.actor === viewer)?.label ?? "",
+            {
+              id: "whose",
+              header: "whose act",
+              sortFn: "text",
+            },
+          ),
+          ...after,
+        ],
+  );
 
 /** A row's height in pixels; the stylesheet holds every row to it. */
 const ROW_HEIGHT = 29;
@@ -64,6 +103,8 @@ export function EventTable({
   selected,
   onSelect,
   prefix = "",
+  attestations,
+  viewer,
 }: {
   events: readonly MemoryEvent[];
   filter: TimelineFilter;
@@ -72,9 +113,30 @@ export function EventTable({
   onSelect: (e: MemoryEvent) => void;
   /** Before every test id, so two tables can be told apart: "" on the workspace, "item-" on an item's page. */
   prefix?: string;
+  /** Whose act each event was, by seq (card TW4); without it the table has no such column. */
+  attestations?: ReadonlyMap<number, EventAttestation>;
+  /** The viewer's id, so an unverified act of its own reads as its own. */
+  viewer?: string;
 }) {
   const options = useMemo(() => filterOptions(events), [events]);
-  const shown = useMemo(() => filterEvents(events, filter), [events, filter]);
+  // The legend's chip chosen, by the badge's own word.
+  const [whose, setWhose] = useState<string | null>(null);
+  const badgeOf = (e: MemoryEvent) =>
+    attestationBadge(attestations?.get(e.seq), e.actor === viewer);
+  const shown = useMemo(
+    () =>
+      filterEvents(events, filter).filter(
+        (e) =>
+          whose === null ||
+          attestationBadge(attestations?.get(e.seq), e.actor === viewer)?.label === whose,
+      ),
+    [events, filter, whose, attestations, viewer],
+  );
+  const chips = useMemo(
+    () => (attestations === undefined ? [] : attestationChips(events, attestations, viewer)),
+    [events, attestations, viewer],
+  );
+  const columns = useMemo(() => columnsFor(attestations, viewer), [attestations, viewer]);
   const [sorting, setSorting] = useState<SortingState>([]);
   const table = useTable({
     features,
@@ -122,6 +184,25 @@ export function EventTable({
           {shown.length} of {events.length} events
         </span>
       </div>
+      {attestations !== undefined && (
+        <fieldset className="whose-legend" data-testid={`${prefix}whose-legend`}>
+          <legend>Whose act</legend>
+          {chips.map((chip) => (
+            <button
+              key={chip.label}
+              type="button"
+              className={`whose whose-${chip.kind}`}
+              aria-pressed={whose === chip.label}
+              data-testid={`${prefix}whose-chip`}
+              data-kind={chip.kind}
+              data-label={chip.label}
+              onClick={() => setWhose(whose === chip.label ? null : chip.label)}
+            >
+              {chip.label} <span className="whose-count">{chip.count}</span>
+            </button>
+          ))}
+        </fieldset>
+      )}
       <div className="table-scroll" ref={scroll} data-testid={`${prefix}timeline-scroll`}>
         <table className="event-table">
           <thead>
@@ -191,6 +272,11 @@ export function EventTable({
                   <td>{e.op}</td>
                   <td className={`decision ${e.decision}`}>{e.decision}</td>
                   <td>{e.actor}</td>
+                  {attestations !== undefined && (
+                    <td data-testid={`${prefix}whose-cell`} data-kind={badgeOf(e)?.kind ?? "none"}>
+                      <WhoseBadge attestation={attestations.get(e.seq)} mine={e.actor === viewer} />
+                    </td>
+                  )}
                   <td>{scopeText(e)}</td>
                   <td>
                     <code>{e.policy_id}</code>
@@ -210,5 +296,26 @@ export function EventTable({
         </table>
       </div>
     </>
+  );
+}
+
+/**
+ * One event's attestation as a badge (card TW4): its kind's style, its short
+ * label, and the sentence that explains it as its title.
+ */
+export function WhoseBadge({
+  attestation,
+  mine = false,
+}: {
+  attestation: EventAttestation | undefined;
+  /** Whether the event's actor is the viewer. */
+  mine?: boolean;
+}) {
+  const badge = attestationBadge(attestation, mine);
+  if (badge === null) return <span className="muted">-</span>;
+  return (
+    <span className={`whose whose-${badge.kind}`} title={badge.title} data-testid="whose-badge">
+      {badge.label}
+    </span>
   );
 }

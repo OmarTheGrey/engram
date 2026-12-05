@@ -48,6 +48,7 @@ import {
   Timestamp,
   type WhoCanReadAnswer,
 } from "@engram/core";
+import type { EventAttestation } from "@engram/sdk";
 import { type Connection, connect, result, serverOf } from "./connect.ts";
 import {
   absenceLines,
@@ -1056,21 +1057,35 @@ export const EVENTS = plane({
       actor: () => actor,
       json: values.json === true,
       after,
+      attestations: values.attestations === true,
     };
   },
   request: (p, actor) => ({
     actor: must(actor),
     ...(p.after === undefined ? {} : { after: p.after }),
+    attestations: p.attestations,
   }),
-  call: async (conn, body) =>
-    result(await conn.client.POST("/api/v1/events", { body })) as unknown as {
+  call: async (conn, { attestations, ...body }) => {
+    const answer = result(await conn.client.POST("/api/v1/events", { body })) as unknown as {
       events: MemoryEvent[];
-    },
+      attestations?: EventAttestation[];
+    };
+    if (!attestations) return answer;
+    // Card TW4: whose act each was, for the same page (one entry per event the
+    // actor may see, by seq; an event appended between the calls is not printed).
+    const attested = result(
+      await conn.client.POST("/api/v1/events/attestations", { body }),
+    ) as unknown as { attestations: EventAttestation[] };
+    return { ...answer, attestations: attested.attestations };
+  },
   print: (p, actor, answer, conn) => ({
     code: 0,
     out: p.json
       ? json(answer)
-      : text([...eventsLines(answer.events, must(actor), p.after), logHint(conn)]),
+      : text([
+          ...eventsLines(answer.events, must(actor), p.after, answer.attestations),
+          logHint(conn),
+        ]),
   }),
 });
 

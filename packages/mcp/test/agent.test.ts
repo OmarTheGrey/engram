@@ -7,7 +7,7 @@
 // delegated authority, and the plane still decides.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { attestations, ROUTE_ACTS, ROUTES } from "@engram/server";
+import { attestations, attested, ROUTE_ACTS, ROUTES } from "@engram/server";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Type } from "typebox";
@@ -554,6 +554,71 @@ describe("delegated authority: governance acts as the launch principal with sour
     const again = await delegated.act("memory_grants", { item_id: id(110), add: [grant] });
     expect(again.isError, again.text).toBe(false);
     expect(again.text).toMatch(/^engram: update allow:/);
+  });
+
+  it("card TW4: memory_events with attested tells the agent's delegated grant and its own content write from the person's acts", async () => {
+    const ws = await agentWorkspace();
+    const grant = {
+      to: "person:sam",
+      class: "semantic",
+      mode: "read",
+      expires: "2026-12-31T00:00:00.000Z",
+    };
+    const delegated = await agentClient(ws);
+    await delegated.act("memory_grants", { item_id: id(100), add: [grant] });
+    const granted = ws.workspace.plane.events().at(-1);
+    await delegated.call("memory_write", { scope: "person:dana", content: "z" });
+    const wrote = ws.workspace.plane.events().at(-1);
+    const r = await delegated.call("memory_events", { attested: true, limit: 500 });
+    expect(r.isError).toBe(false);
+    type Entry = { seq: number; attestation: Record<string, unknown> | null };
+    const events = r.structured.events as Entry[];
+    const of = (seq: number | undefined) => events.find((e) => e.seq === seq)?.attestation;
+    // Dana's seeded writes, made in process: unattested, the person's source as the note states it.
+    expect(of(0)).toMatchObject({ status: "unattested", method: null, source: "user" });
+    // The agent's grant under delegated authority: attested delegated, the person's governance act.
+    expect(of(granted?.seq)).toMatchObject({
+      status: "attested",
+      method: "delegated",
+      surface: "mcp_stdio",
+      delegated: true,
+      source: "user",
+      source_basis: "delegated_governance",
+    });
+    // The agent's own content write: no row, and the model's by its note.
+    expect(of(wrote?.seq)).toMatchObject({ status: "unattested", source: "model" });
+    // Without attested the answer is as before: no attestation field.
+    const plain = await delegated.call("memory_events", { limit: 1 });
+    expect((plain.structured.events as Record<string, unknown>[])[0]).not.toHaveProperty(
+      "attestation",
+    );
+  });
+
+  it("review of card TW4, finding 3: memory_events with attested over stdio never shows the person's token issuer or subject", async () => {
+    const ws = await agentWorkspace();
+    const dana = { ...DANA_X, source: "user" as const };
+    // The person's own act over HTTP with a token, attested as a served surface records it.
+    const byToken = (
+      await attested(
+        {
+          surface: "http",
+          method: "jwt",
+          actor: dana.id,
+          issuer: "https://issuer.example",
+          subject: "sub-dana-secret",
+        },
+        () => ws.workspace.plane.write(dana, userItem(120, "person:dana", "By token."), NOW),
+      )
+    ).event;
+    const delegated = await agentClient(ws);
+    const r = await delegated.call("memory_events", { attested: true, limit: 500 });
+    expect(r.isError).toBe(false);
+    const entry = (
+      r.structured.events as { seq: number; attestation: Record<string, unknown> | null }[]
+    ).find((e) => e.seq === byToken.seq)?.attestation;
+    expect(entry).toMatchObject({ method: "jwt", own: true, issuer: null, subject: null });
+    expect(r.text).not.toContain("sub-dana-secret");
+    expect(r.text).not.toContain("https://issuer.example");
   });
 
   it("memory_promote holds a widening to org for review; the owner may not approve it, another member may", async () => {

@@ -15,6 +15,8 @@ import type {
   WhoCanReadAnswer,
 } from "@engram/core";
 import { nextStepOf } from "@engram/core";
+import type { EventAttestation } from "@engram/sdk";
+import { attestationLine, attestationsBySeq } from "@engram/view";
 
 const n4 = (x: number) => x.toFixed(4);
 
@@ -180,14 +182,24 @@ export function scopeText(e: Pick<MemoryEvent, "scope_from" | "scope_to">): stri
  * seq, time, op, decision, actor, scope and item, and under it the reason
  * with the rule that decided.
  */
-export function eventsLines(events: MemoryEvent[], actor: Actor, after?: number): string[] {
+export function eventsLines(
+  events: MemoryEvent[],
+  actor: Actor,
+  after?: number,
+  attestations?: readonly EventAttestation[],
+): string[] {
   const since = after === undefined ? "" : ` after seq ${after}`;
   const lines = [`events ${actor.id} may see${since}: ${plural(events.length, "event")}`];
-  for (const e of events)
+  // Card TW4: whose act each was, by seq, when asked for (--attestations).
+  const bySeq = attestations === undefined ? undefined : attestationsBySeq(attestations);
+  for (const e of events) {
     lines.push(
       `  ${e.seq} ${e.ts} ${e.op} ${e.decision} by ${e.actor} in ${scopeText(e)}, item ${e.item_id ?? "none"}`,
       `    ${e.reason} (${e.policy_id})`,
     );
+    if (bySeq !== undefined)
+      lines.push(`    whose act: ${attestationLine(bySeq.get(e.seq), e.actor === actor.id)}`);
+  }
   return lines;
 }
 

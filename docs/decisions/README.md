@@ -70,6 +70,7 @@ Every ADR, 0001 to 0033, is accepted by the lead, and the lead is its decider. A
 | 0062 | Every CLI operation through the MCP: routes for core operations, CLI-supplied tools for local ones, secrets never in a result | accepted under the lead's instruction of 2026-12-03 (card E8.20) |
 | 0063 | The employee twin: built on the plane from the person's own words, asked as the asker, disclosed, and never a model of its own | accepted under the lead's instruction of 2026-12-03 (the Twin plan, `docs/tasks/twin-plan.md`) |
 | 0064 | Any open-source licence may be used, its terms kept on record | accepted on the lead's words of 2026-12-05; supersedes decisions 1 and 2 of ADR 0037 |
+| 0066 | Whose act it was: each event's attestation, shown only beside an event its viewer may see, a credential's identifiers to its own actor only, an adoption's to its reader only | accepted under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-05 (card TW4) |
 
 ---
 

@@ -18,7 +18,10 @@ import { tmpdir } from "node:os";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { PassThrough } from "node:stream";
 import { fileURLToPath } from "node:url";
+import { createEngramClient } from "@engram/sdk";
+import { createApp, createKey, openCredentials, openWorkspace } from "@engram/server";
 import xterm from "@xterm/headless";
+import { agentClient } from "../../mcp/test/agent-helpers.ts";
 import type { Values } from "../src/registry.ts";
 import { type Io, run } from "../src/run.ts";
 import { type App, startTui, type TuiOptions } from "../src/tui/app.ts";
@@ -151,6 +154,107 @@ export async function buildWorkspace(work: string): Promise<void> {
     );
     // A denied fixture write is part of the log (exit 1); anything else is a broken seed.
     if (code !== 0 && !said.includes("deny")) throw new Error(`seed write failed: ${said}`);
+  }
+}
+
+/** The item dana writes with her own API key, which her agent then grants (card TW4). */
+const KEYED_ITEM = "01960000-0000-7000-8000-000000009001";
+
+/**
+ * Whose act it was (card TW4's review, finding 5): on top of the CLI's own
+ * writes (unattested, dana's by their source), real attested acts on the
+ * same log: a write with dana's API key over the HTTP API, then her agent
+ * over stdio as `engram mcp` makes it (the agent profile in process): a
+ * content write (no row, the model's) and a grant under delegated authority
+ * (attested `delegated`, an allowed governance act). Only the Events screen
+ * is drawn on it, so the other screens keep their frames.
+ */
+export async function seedWhoseAct(work: string): Promise<void> {
+  const newId = counter("01960000-0000-7000-8000-", 9100);
+  const workspace = openWorkspace({
+    root: join(work, "mem"),
+    owner: "dana",
+    db: join(work, "engram.db"),
+    policy: join(work, "policy.yaml"),
+    cwd: work,
+    home: join(work, "home"),
+    env: {},
+    newId,
+  });
+  workspace.open();
+  try {
+    const dana = {
+      id: "person:dana",
+      level: "person" as const,
+      memberships: ["person:dana", "team:core"],
+      source: "user" as const,
+    };
+    const keys = join(work, "keys.json");
+    const { key } = createKey(keys, { actor: dana, expires: "2026-11-28T12:00:00.000Z", now: NOW });
+    const credentials = openCredentials({ keys }, (p) => p);
+    if (credentials === undefined) throw new Error("tui-screens: no credentials");
+    const base = "http://127.0.0.1:7313";
+    const served = createApp(workspace, {
+      port: 7313,
+      now: () => NOW,
+      auth: { mode: "credentials", credentials, resource: base },
+    });
+    const written = await served.fetch(
+      new Request(`${base}/api/v1/items`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+        body: JSON.stringify({
+          actor: { id: dana.id, level: dana.level, memberships: dana.memberships },
+          item: {
+            id: KEYED_ITEM,
+            class: "semantic",
+            scope: "person:dana",
+            owner: dana.id,
+            content: "Dana is on call the week of 2 November.",
+            provenance: {
+              kind: "user",
+              ref: "tui-screens",
+              hash: `sha256:${"0".repeat(64)}`,
+              actor: dana.id,
+            },
+            confidence: 0.9,
+            valid_from: "2026-10-01T00:00:00.000Z",
+            valid_to: null,
+            ttl: null,
+            grants: [],
+            version: 1,
+            lineage: [],
+            status: "active",
+            store_ref: null,
+            schema_version: 1,
+          },
+        }),
+      }),
+    );
+    if (written.status !== 200) throw new Error(`tui-screens: keyed write ${written.status}`);
+    const inProcess = createApp(workspace, { port: 7313, now: () => NOW });
+    const client = createEngramClient({ baseUrl: base, fetch: async (r) => inProcess.fetch(r) });
+    const agent = await agentClient({ client, newId } as never, {
+      id: dana.id,
+      level: dana.level,
+      memberships: dana.memberships,
+    });
+    const content = await agent.call("memory_write", {
+      scope: "person:dana",
+      content: "Dana asked for the release notes in bullet points.",
+      ref: "session:demo",
+    });
+    if (content.isError) throw new Error(`tui-screens: agent write ${content.text}`);
+    const granted = await agent.act("memory_grants", {
+      item_id: KEYED_ITEM,
+      add: [
+        { to: "person:sam", class: "semantic", mode: "read", expires: "2026-11-28T00:00:00.000Z" },
+      ],
+    });
+    if (granted.isError) throw new Error(`tui-screens: agent grant ${granted.text}`);
+    await agent.mcp.close();
+  } finally {
+    workspace.close();
   }
 }
 
@@ -347,6 +451,8 @@ export interface ScreenSpec {
   /** Text the frame must hold, so a screen never comes out blank or half drawn. */
   expect: string[];
   drive: (d: Driver) => Promise<void>;
+  /** More of the log, on top of the seeded workspace, for this screen alone. */
+  seed?: (work: string) => Promise<void>;
 }
 
 const ALL: Variant[] = ["dark", "light", "high-contrast", "ascii", "80col"];
@@ -459,9 +565,10 @@ export const SCREENS: ScreenSpec[] = [
     name: "events",
     keys: "e",
     shows:
-      "Events: the log as the actor may see it, each decision with its reason and policy id, filters and find.",
+      "Events: the log as the actor may see it, each decision with its reason and policy id and whose act it was (your key, your agent, you or an agent unverified), filters and find.",
     variants: ["dark"],
-    expect: ["events"],
+    expect: ["events", "your key", "your agent", "agent, unverified", "you, unverified"],
+    seed: seedWhoseAct,
     drive: (d) => d.press("e"),
   },
   {
@@ -726,6 +833,7 @@ const fileName = (name: string, v: Variant) => (v === "dark" ? name : `${name}-$
 /** The frame of one screen in one variant, on a fresh copy of the seeded workspace. */
 export async function shoot(spec: ScreenSpec, v: Variant, work: string): Promise<Shot> {
   await buildWorkspace(work);
+  await spec.seed?.(work);
   const { xt, text } = await session(work, v, spec.drive);
   for (const want of spec.expect)
     if (!text.includes(want))

@@ -84,9 +84,9 @@ Replay this session's memory calls under the current policy and a candidate pres
 
 ### `memory_events`
 
-The audit timeline you may see: each event's op, decision, rule, reason and ids, oldest first, item content withheld. Page with after (next_after) and limit (default 50); item_id filters.
+The audit timeline you may see: each event's op, decision, rule, reason and ids, oldest first, item content withheld. Page with after (next_after) and limit (default 50); item_id filters; attested adds whose act each was (method, delegated, source).
 
-- Arguments: `after` (optional): integer; `limit` (optional): integer; `item_id` (optional): string.
+- Arguments: `after` (optional): integer; `limit` (optional): integer; `item_id` (optional): string; `attested` (optional): boolean.
 - Read-only, idempotent. Acts as: you, source model.
 - A minimal call: `{"limit":20}`
 

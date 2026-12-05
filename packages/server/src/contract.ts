@@ -29,6 +29,7 @@ import {
   Policy,
   PolicyChange,
   PolicyDiff,
+  ProvenanceKind,
   ReadCounts,
   ReaderEntry,
   SCHEMA_VERSION,
@@ -484,6 +485,63 @@ export const EventsRequest = z.strictObject({
   }),
 });
 export const EventsResponse = z.strictObject({ events: z.array(MemoryEvent) });
+
+/**
+ * Whose act each event was (card TW4, ADR 0066): the request names the
+ * viewer and, optionally, a page (after) or the seqs it asks about.
+ */
+export const EventAttestationsRequest = z.strictObject({
+  actor: Actor,
+  after: z.int().nonnegative().optional().meta({
+    description: "Only events with a seq above this one.",
+  }),
+  seqs: z.array(z.int().nonnegative()).max(10_000).optional().meta({
+    description:
+      "Only the events with these seqs; a seq the actor may not see, or the log never held, gives nothing.",
+  }),
+});
+
+/** One event's attestation as its viewer is shown it (core's EventAttestation). */
+export const EventAttestation = z
+  .strictObject({
+    seq: z.int().nonnegative(),
+    event_id: z.string(),
+    status: z.enum(["attested", "unattested", "withheld"]).meta({
+      description:
+        "attested: a served surface recorded how the actor was verified; unattested: no surface did (an act made in process, or an MCP content write over stdio), never a person's; withheld: an adoption a read made, shown only to the reader its row names.",
+    }),
+    surface: z
+      .string()
+      .nullable()
+      .meta({ description: "http, mcp_http or mcp_stdio; null unless attested." }),
+    method: z.string().nullable().meta({
+      description:
+        "jwt, api_key, insecure_loopback (self-asserted under the waiver) or delegated (an agent's act under a person's authority); null unless attested.",
+    }),
+    delegated: z.boolean(),
+    requester: z.string().nullable().meta({ description: "The actor the surface authenticated." }),
+    own: z.boolean().meta({ description: "Whether the requester is the viewer." }),
+    issuer: z
+      .string()
+      .nullable()
+      .meta({ description: "The token's issuer, for the viewer's own credential only." }),
+    subject: z.string().nullable().meta({
+      description: "The token's subject or the API key's id, for the viewer's own credential only.",
+    }),
+    source: ProvenanceKind.nullable().meta({
+      description:
+        "The actor's source where the event states it or a decision fixes it; else null.",
+    }),
+    source_basis: z.enum(["provenance", "delegated_governance", "delegated_content"]).nullable(),
+  })
+  .meta({
+    description:
+      "How one event's actor was verified (event_attestations, ADR 0042 decision 8), as its viewer is shown it (ADR 0066).",
+  });
+
+export const EventAttestationsResponse = z.strictObject({
+  attestations: z.array(EventAttestation),
+});
 
 export const PolicyResponse = z.strictObject({ policy: Policy, label: z.string() });
 
@@ -954,6 +1012,9 @@ export const COMPONENTS = {
   DiffRequest,
   EventsRequest,
   EventsResponse,
+  EventAttestationsRequest,
+  EventAttestation,
+  EventAttestationsResponse,
   PolicyResponse,
   BundleRow,
   ExportRequest,

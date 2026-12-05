@@ -8,6 +8,7 @@
 // functions only group, filter what is already visible, read a form, and label.
 import type {
   Actor,
+  EventAttestation,
   ExplainResponse,
   Explanation,
   Grant,
@@ -380,6 +381,210 @@ export function eventFields(e: MemoryEvent): [string, string][] {
     ["from scope", e.scope_from ?? "-"],
     ["to scope", e.scope_to ?? "-"],
   ];
+}
+
+// Whose act it was (card TW4, ADR 0066): the attestation core's
+// eventAttestations gave the viewer for each event it may see, as a badge on
+// the timeline, a chip of the timeline's legend and lines in an event's
+// detail. The words only restate what the route answered: the method, the
+// surface, the requester, the viewer's own credential's id, and the source
+// with where it came from. An event with no row is never labelled as anyone's
+// verified act; one whose write states the model's source reads as an
+// agent's, one stating a person's as a person's, each "unverified" (review
+// of card TW4, finding 4). A badge, its legend chip and the terminal's line
+// use the same word for the same thing.
+
+/** What a badge is drawn as: one style per way an act was verified. */
+export type AttestationKind =
+  | "verified"
+  | "delegated"
+  | "agent"
+  | "self-asserted"
+  | "person-unverified"
+  | "agent-unverified"
+  | "unattested"
+  | "withheld";
+
+/** An event's attestation as a badge: its style, its short label and the sentence that explains it. */
+export interface AttestationBadge {
+  kind: AttestationKind;
+  label: string;
+  title: string;
+}
+
+/** The attestations a route answered, by event seq. */
+export function attestationsBySeq(
+  list: readonly EventAttestation[],
+): ReadonlyMap<number, EventAttestation> {
+  return new Map(list.map((a) => [a.seq, a]));
+}
+
+const SURFACES: Readonly<Record<string, string>> = {
+  http: "the HTTP API",
+  mcp_http: "the MCP server over HTTP",
+  mcp_stdio: "the MCP server over stdio",
+};
+
+const surfaceText = (surface: string | null) =>
+  surface === null ? "an unknown surface" : (SURFACES[surface] ?? surface);
+
+/** Where a shown source comes from, in words. */
+function sourceText(a: EventAttestation): string | null {
+  if (a.source === null) return null;
+  switch (a.source_basis) {
+    case "provenance":
+      return `source ${a.source}, as the plane recorded it on the write`;
+    case "delegated_governance":
+      return `source ${a.source}: an allowed governance act keeps the person's source (ADR 0060)`;
+    case "delegated_content":
+      return `source ${a.source}: an agent's content act is the model's (card TW38)`;
+    default:
+      return `source ${a.source}`;
+  }
+}
+
+/**
+ * The badge of one event's attestation, or null when none was loaded. `mine`
+ * says the event's actor is the viewer, so a person's unverified act reads
+ * `you, unverified`. The viewer's own credential reads `your ...`; a
+ * delegated act `your agent` to the person it acted for; an act whose
+ * source is `model` reads as an agent's; an unattested act is never a
+ * verified act, and a person's or an agent's only by the source it states.
+ */
+export function attestationBadge(
+  a: EventAttestation | undefined,
+  mine = false,
+): AttestationBadge | null {
+  if (a === undefined) return null;
+  const source = sourceText(a);
+  const tail = source === null ? "" : `; ${source}`;
+  if (a.status === "withheld")
+    return {
+      kind: "withheld",
+      label: "withheld",
+      title:
+        "How this act's requester was verified is withheld from you: it was made on someone else's request (a store's adoption on a read, shown only to that reader, or a row naming neither the event's actor nor you).",
+    };
+  if (a.status === "unattested") {
+    const unverified =
+      "no served surface recorded who made it (an act made in process, such as the CLI, or an agent's content write over stdio), so nobody verified it";
+    if (a.source === "model")
+      return {
+        kind: "agent-unverified",
+        label: "agent, unverified",
+        title: `An agent's act by the source its write states; ${unverified}${tail}.`,
+      };
+    if (a.source !== null)
+      return {
+        kind: "person-unverified",
+        label: mine ? "you, unverified" : "person, unverified",
+        title: `${mine ? "Your act" : "A person's act"} by the source its write states; ${unverified}${tail}.`,
+      };
+    return {
+      kind: "unattested",
+      label: "unattested",
+      title: `No served surface recorded who made this, and the event states no source: it is not shown as anyone's verified act.`,
+    };
+  }
+  const who = a.requester ?? "an unknown actor";
+  const over = surfaceText(a.surface);
+  if (a.delegated)
+    return {
+      kind: "delegated",
+      label: a.own ? "your agent" : "delegated",
+      title: `An agent's act on ${a.own ? "your" : `${who}'s`} delegated authority, attested over ${over}${tail}.`,
+    };
+  if (a.method === "insecure_loopback")
+    return {
+      kind: "self-asserted",
+      label: "self-asserted",
+      title: `${who} as the caller asserted it, under the loopback waiver over ${over}: nobody verified it${tail}.`,
+    };
+  const credential = a.method === "jwt" ? "token" : a.method === "api_key" ? "key" : a.method;
+  if (a.source === "model")
+    return {
+      kind: "agent",
+      label: `model ${credential}`,
+      title: `${who} by a model-sourced ${credential === "key" ? "API key" : credential}, over ${over}: an agent's own act${tail}.`,
+    };
+  return {
+    kind: "verified",
+    label: a.own ? `your ${credential}` : credential === "key" ? "API key" : String(credential),
+    title: `${who} by ${credential === "key" ? "API key" : credential === "token" ? "a token of the configured issuer" : credential}, over ${over}${tail}.`,
+  };
+}
+
+/** One line for a terminal: the badge's label, then its sentence. */
+export function attestationLine(a: EventAttestation | undefined, mine = false): string {
+  const badge = attestationBadge(a, mine);
+  return badge === null ? "not loaded" : `${badge.label}: ${badge.title}`;
+}
+
+/** The attestation's fields, labelled, for an event's detail panel. */
+export function attestationFields(
+  a: EventAttestation | undefined,
+  mine = false,
+): [string, string][] {
+  const badge = attestationBadge(a, mine);
+  if (a === undefined || badge === null) return [["whose act", "not loaded"]];
+  const rows: [string, string][] = [["whose act", badge.label]];
+  if (a.status !== "attested") return [...rows, ["verified", a.status], ...sourceRow(a)];
+  rows.push(
+    ["verified", a.method ?? "-"],
+    ["surface", surfaceText(a.surface)],
+    ["requester", a.requester ?? "-"],
+  );
+  if (a.issuer !== null) rows.push(["issuer", a.issuer]);
+  if (a.subject !== null) rows.push(["credential", a.subject]);
+  return [...rows, ...sourceRow(a)];
+}
+
+const sourceRow = (a: EventAttestation): [string, string][] => {
+  const text = sourceText(a);
+  return text === null ? [] : [["source", text]];
+};
+
+/** One chip of a timeline's legend: a badge's label and kind, and how many events carry it. */
+export interface AttestationChip {
+  kind: AttestationKind;
+  label: string;
+  count: number;
+}
+
+/** The order chips are shown in, by kind. */
+const CHIP_ORDER: readonly AttestationKind[] = [
+  "verified",
+  "delegated",
+  "agent",
+  "person-unverified",
+  "agent-unverified",
+  "self-asserted",
+  "unattested",
+  "withheld",
+];
+
+/**
+ * The legend of a timeline: one chip per badge label among `events`, with
+ * its count, so a chip says exactly what its badges say; `viewer` decides
+ * which acts are the viewer's own.
+ */
+export function attestationChips(
+  events: readonly Pick<MemoryEvent, "seq" | "actor">[],
+  attestations: ReadonlyMap<number, EventAttestation>,
+  viewer: string | undefined,
+): AttestationChip[] {
+  const chips = new Map<string, AttestationChip>();
+  for (const e of events) {
+    const badge = attestationBadge(attestations.get(e.seq), e.actor === viewer);
+    if (badge === null) continue;
+    const chip = chips.get(badge.label) ?? { kind: badge.kind, label: badge.label, count: 0 };
+    chip.count++;
+    chips.set(badge.label, chip);
+  }
+  return [...chips.values()].sort(
+    (x, y) =>
+      CHIP_ORDER.indexOf(x.kind) - CHIP_ORDER.indexOf(y.kind) || x.label.localeCompare(y.label),
+  );
 }
 
 // The explain view (card E8.6).

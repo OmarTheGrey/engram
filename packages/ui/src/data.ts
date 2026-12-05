@@ -5,9 +5,12 @@
 // events the server's visibleEvents gives the viewer (POST /events); explain
 // is Plane.explain as the viewer (POST /explain/{readId}); a grant change is
 // Plane.changeGrants as the viewer (POST /grants); who can read an item is
-// Plane.whoCanReadItem as the viewer (POST /who-can-read/item, card E2.13).
+// Plane.whoCanReadItem as the viewer (POST /who-can-read/item, card E2.13);
+// whose act each event was is core's eventAttestations as the viewer (POST
+// /events/attestations, card TW4).
 
 import {
+  attestationsBySeq,
   buildLanes,
   contentText,
   type ExplainView,
@@ -20,6 +23,7 @@ import type {
   ApprovalsResponse,
   DiffPoint,
   EngramClient,
+  EventAttestation,
   ExplainResponse,
   FindingAction,
   FindingsResponse,
@@ -80,6 +84,18 @@ export async function fetchTimeline(client: EngramClient, viewer: Actor): Promis
   });
   if (data === undefined) fail(response, error);
   return data.events;
+}
+
+/** Whose act each event the viewer may see was (card TW4): one attestation per event, by seq. */
+export async function fetchAttestations(
+  client: EngramClient,
+  viewer: Actor,
+): Promise<EventAttestation[]> {
+  const { data, error, response } = await client.POST("/api/v1/events/attestations", {
+    body: { actor: viewer },
+  });
+  if (data === undefined) fail(response, error);
+  return data.attestations;
 }
 
 /**
@@ -146,6 +162,8 @@ export interface Inspection {
   read: ReadResponse;
   lanes: Lane[];
   events: MemoryEvent[];
+  /** Whose act each event was, by seq (card TW4); asked after the timeline, so it covers every event in it. */
+  attestations: ReadonlyMap<number, EventAttestation>;
   /** Item contents the lanes returned, by id, for the explain view's rows. */
   contents: Map<string, string>;
 }
@@ -154,8 +172,9 @@ export interface Inspection {
 export async function inspect(client: EngramClient, viewer: Actor): Promise<Inspection> {
   const { read, lanes } = await readLanes(client, viewer);
   const events = await fetchTimeline(client, viewer);
+  const attestations = attestationsBySeq(await fetchAttestations(client, viewer));
   const contents = new Map(read.items.map((i) => [i.id, contentText(i)]));
-  return { viewer, read, lanes, events, contents };
+  return { viewer, read, lanes, events, attestations, contents };
 }
 
 // The approval queue (card E8.8): the requests Plane.approvals gives the

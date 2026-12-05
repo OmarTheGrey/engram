@@ -5,13 +5,20 @@
 // filterEvents, scopeText, eventFields from @engram/view), `/` to find in the
 // reasons, and `f` to follow: a poll every 2 s asking only for events after
 // the last seq seen, off by default, and only while the screen is open.
+// Since card TW4 it runs `engram events --attestations` by default, so each
+// event carries whose act it was (@engram/view's attestationBadge): a
+// column on a wide screen, a mark beside the selected event, and the
+// attestation's fields in its detail; the flag may be turned off in the form.
 //
 // Policy is `engram policy`: the policy in force and its label, as a
 // foldable tree of whatever GET /policy returned, read only. Opened from a
 // decision, it names the policy id it was opened at, verbatim, and reads
 // nothing into it.
-import type { MemoryEvent } from "@engram/sdk";
+import type { EventAttestation, MemoryEvent } from "@engram/sdk";
 import {
+  attestationBadge,
+  attestationFields,
+  attestationsBySeq,
   eventFields,
   explainTarget,
   filterEvents,
@@ -51,6 +58,7 @@ const FILTERS = ["scope", "op", "decision", "actor"] as const;
 type FilterKey = (typeof FILTERS)[number];
 
 const EVENTS_ROUTE = /\/api\/v1\/events$/;
+const ATTESTATIONS_ROUTE = /\/api\/v1\/events\/attestations$/;
 
 export class EventsScreen extends RichScreen {
   readonly kind = "events" as const;
@@ -60,6 +68,8 @@ export class EventsScreen extends RichScreen {
   private detail = false;
   /** Events a follow poll added after the screen's own run. */
   private more: MemoryEvent[] = [];
+  /** Their attestations, when the poll asked for them (card TW4). */
+  private moreAttested: EventAttestation[] = [];
   private follow: ReturnType<typeof setInterval> | undefined;
   private polling = false;
   /** The event seq to select once the events are in (Write's "Open the event"). */
@@ -72,7 +82,8 @@ export class EventsScreen extends RichScreen {
     positionals: readonly string[] = [],
     select?: number,
   ) {
-    super(spec, ctx, values, positionals);
+    // Whose act each event was, unless the values given say otherwise (card TW4).
+    super(spec, ctx, { attestations: true, ...values }, positionals);
     this.select = select;
     this.extras.set("find", new TextField(""));
   }
@@ -97,6 +108,7 @@ export class EventsScreen extends RichScreen {
     const r = await this.run(ctx, argv);
     if (r === undefined) return;
     this.more = [];
+    this.moreAttested = [];
     this.focusOn("events");
     const shown = this.shown();
     this.unseen = undefined;
@@ -125,6 +137,19 @@ export class EventsScreen extends RichScreen {
   events(): MemoryEvent[] {
     const first = answerOf<{ events: MemoryEvent[] }>(this.result, EVENTS_ROUTE)?.events ?? [];
     return [...first, ...this.more];
+  }
+
+  /** Each loaded event's attestation, by seq (card TW4); empty when the run did not ask for them. */
+  attestations(): ReadonlyMap<number, EventAttestation> {
+    const first =
+      answerOf<{ attestations: EventAttestation[] }>(this.result, ATTESTATIONS_ROUTE)
+        ?.attestations ?? [];
+    return attestationsBySeq([...first, ...this.moreAttested]);
+  }
+
+  /** Whether the run asked for attestations. */
+  private attested(): boolean {
+    return answerOf(this.result, ATTESTATIONS_ROUTE) !== undefined;
   }
 
   /** The events the filters keep, then those whose reason holds the text found. */
@@ -157,25 +182,33 @@ export class EventsScreen extends RichScreen {
     try {
       // After a change of actor, follow starts again as the actor now: all its events, then after them.
       if (madeAsOther(ctx.ws, this.result) !== undefined) {
-        const r = await ctx.peek(new Form(this.command_, ctx.ws).argv(ctx.ws));
+        const r = await ctx.peek(
+          new Form(this.command_, ctx.ws, this.attested() ? { attestations: true } : {}).argv(
+            ctx.ws,
+          ),
+        );
         if (!this.closed && answerOf(r, EVENTS_ROUTE) !== undefined) {
           this.result = r;
           this.more = [];
+          this.moreAttested = [];
           this.selected = Math.max(0, this.shown().length - 1);
           ctx.redraw();
         }
         return;
       }
       const last = this.events().at(-1)?.seq;
-      const form = new Form(
-        this.command_,
-        ctx.ws,
-        last === undefined ? {} : { after: String(last) },
-      );
+      const form = new Form(this.command_, ctx.ws, {
+        ...(last === undefined ? {} : { after: String(last) }),
+        ...(this.attested() ? { attestations: true } : {}),
+      });
       const r = await ctx.peek(form.argv(ctx.ws));
       const fresh = answerOf<{ events: MemoryEvent[] }>(r, EVENTS_ROUTE)?.events ?? [];
       if (!this.closed && fresh.length > 0) {
         this.more.push(...fresh);
+        this.moreAttested.push(
+          ...(answerOf<{ attestations: EventAttestation[] }>(r, ATTESTATIONS_ROUTE)?.attestations ??
+            []),
+        );
         ctx.redraw();
       }
     } finally {
@@ -319,11 +352,18 @@ export class EventsScreen extends RichScreen {
         out.push("", ` event ${this.unseen} is not one you may see; nothing is selected`);
       return out;
     }
+    // Whose act each was (card TW4), when the run asked: a column of its own.
+    const attested = this.attested();
+    const marks = this.attestations();
+    const me = viewerOf(ctx)?.id;
+    const whose = (e: MemoryEvent) =>
+      attested ? fit(attestationBadge(marks.get(e.seq), e.actor === me)?.label ?? "-", 18) : "";
+    const whoseHead = attested ? fit("whose act", 19) : "";
     const head = wide
-      ? ` ${fit("seq", 6)}${fit("time", 10)}${fit("op", 9)}${fit("decision", 10)}${fit("actor", 16)}${fit("scope", 24)}${fit("policy id", 34)}reason`
-      : ` ${fit("seq", 6)}${fit("time", 10)}${fit("op", 9)}${fit("decision", 10)}${fit("scope", 16)}policy id`;
+      ? ` ${fit("seq", 6)}${fit("time", 10)}${fit("op", 9)}${fit("decision", 10)}${fit("actor", 16)}${whoseHead}${fit("scope", 24)}${fit("policy id", 34)}reason`
+      : ` ${fit("seq", 6)}${fit("time", 10)}${fit("op", 9)}${fit("decision", 10)}${whoseHead}${fit("scope", 16)}policy id`;
     out.push(cut(head, width));
-    const detail = this.detail ? 13 : 4;
+    const detail = this.detail ? (attested ? 20 : 13) : attested ? 5 : 4;
     const room = Math.max(1, height - out.length - detail);
     const chosen = this.selectedEvent();
     const at = chosen === undefined ? -1 : shown.indexOf(chosen);
@@ -332,9 +372,10 @@ export class EventsScreen extends RichScreen {
       const mark = this.start + i === at ? ">" : " ";
       const decision = `${t.symbol(statusOf(e.decision))} ${fit(e.decision, 7)}`;
       const time = e.ts.slice(11, 19);
+      const who = attested ? `${whose(e)} ` : "";
       const text = wide
-        ? ` ${mark}${String(e.seq).padStart(4)} ${fit(time, 10)}${fit(e.op, 9)}${decision} ${fit(e.actor, 16)}${fit(scopeText(e), 23)} ${fit(safe(e.policy_id), 33)} ${oneLine(e.reason)}`
-        : ` ${mark}${String(e.seq).padStart(4)} ${fit(time, 10)}${fit(e.op, 9)}${decision} ${fit(scopeText(e), 15)} ${safe(e.policy_id)}`;
+        ? ` ${mark}${String(e.seq).padStart(4)} ${fit(time, 10)}${fit(e.op, 9)}${decision} ${fit(e.actor, 16)}${who}${fit(scopeText(e), 23)} ${fit(safe(e.policy_id), 33)} ${oneLine(e.reason)}`
+        : ` ${mark}${String(e.seq).padStart(4)} ${fit(time, 10)}${fit(e.op, 9)}${decision} ${who}${fit(scopeText(e), 15)} ${safe(e.policy_id)}`;
       out.push(
         this.start + i === at && on === "events" ? t.reverse(cut(text, width)) : cut(text, width),
       );
@@ -349,6 +390,7 @@ export class EventsScreen extends RichScreen {
           ...eventFields(chosen),
           ["policy id", oneLine(chosen.policy_id)],
           ["reason", oneLine(chosen.reason)],
+          ...(attested ? attestationFields(marks.get(chosen.seq), chosen.actor === me) : []),
         ];
         for (const [k = "", v = ""] of rows) {
           const [first = "", ...rest] = para(oneLine(v), width - 12, "");
@@ -362,6 +404,11 @@ export class EventsScreen extends RichScreen {
           ),
         );
         out.push(...firstLines(para(`reason  ${oneLine(chosen.reason)}`, width), 2));
+        const badge = attested
+          ? attestationBadge(marks.get(chosen.seq), chosen.actor === me)
+          : null;
+        if (badge !== null)
+          out.push(...firstLines(para(`whose act  ${badge.label}: ${badge.title}`, width), 1));
       }
     }
     return out;

@@ -199,11 +199,11 @@ Surfaces
                  tool definitions and memory tag; with --supersede also memory_supersede (card L6), off by default;
                  engram hook claude-code, a PreToolUse hook that blocks bypasses
   HTTP           packages/server, a Hono app over one route table (ADR 0027): /api/v1/items, /items/check, /read,
-                 /read/{itemId}, /scopes, /explain/{readId}, /promote, /grants, /supersede (card L6), /retain, /events (visibleEvents),
+                 /read/{itemId}, /scopes, /explain/{readId}, /promote, /grants, /supersede (card L6), /retain, /events (visibleEvents), /events/attestations (whose act each visible event was, card TW4, ADR 0066),
                  /policy, /lint, /findings and /findings/resolve (card E8.7), /knowledge/sources, /knowledge/lineage, /knowledge/conflicts and /knowledge/conflicts/resolve (card E9.3), /simulate, /diff (card E8.10), /distill (501 naming `backlog`: no card implements it yet), /bypass, /viewer, /health;
                  a decision is 200 with its event;
                  a bearer API key or token, or --insecure-loopback (ADR 0042); RFC 9728 metadata at
-                 /.well-known/oauth-protected-resource; each served event attested (event_attestations);
+                 /.well-known/oauth-protected-resource; each served event attested (event_attestations), each row shown only beside an event its viewer may see (ADR 0066);
                  loopback Host and Origin only, JSON bodies only, no CORS, 1 MiB bodies; OpenAPI generated
                  into sdk/openapi.json, the client into sdk/ts and packages/ui/src/api
   Frameworks     packages/tag (the memory tag, pure, no pi); packages/kit (a fixed actor, a namespace mapper, a typed rejection, every call one client request)

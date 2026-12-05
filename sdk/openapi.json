@@ -2067,6 +2067,110 @@
         }
       }
     },
+    "/api/v1/events/attestations": {
+      "post": {
+        "operationId": "eventAttestations",
+        "summary": "Whose act each event was (card TW4, ADR 0066): for each event /events shows the actor, by seq, how its actor was verified (event_attestations): the method and surface, the source where the event states it, the issuer and subject of the actor's own credential only (never to a self-asserted actor), `unattested` for an event no served surface recorded and `withheld` for an adoption made on another's read. Nothing for an event the actor may not see. Appends no event.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventAttestationsRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EventAttestationsResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/diff": {
       "post": {
         "operationId": "scopeDiff",
@@ -7875,6 +7979,164 @@
         },
         "required": [
           "events"
+        ],
+        "additionalProperties": false
+      },
+      "EventAttestationsRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "after": {
+            "description": "Only events with a seq above this one.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "seqs": {
+            "description": "Only the events with these seqs; a seq the actor may not see, or the log never held, gives nothing.",
+            "maxItems": 10000,
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            }
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "additionalProperties": false
+      },
+      "EventAttestation": {
+        "type": "object",
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "event_id": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "attested",
+              "unattested",
+              "withheld"
+            ],
+            "description": "attested: a served surface recorded how the actor was verified; unattested: no surface did (an act made in process, or an MCP content write over stdio), never a person's; withheld: an adoption a read made, shown only to the reader its row names."
+          },
+          "surface": {
+            "description": "http, mcp_http or mcp_stdio; null unless attested.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "method": {
+            "description": "jwt, api_key, insecure_loopback (self-asserted under the waiver) or delegated (an agent's act under a person's authority); null unless attested.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "delegated": {
+            "type": "boolean"
+          },
+          "requester": {
+            "description": "The actor the surface authenticated.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "own": {
+            "type": "boolean",
+            "description": "Whether the requester is the viewer."
+          },
+          "issuer": {
+            "description": "The token's issuer, for the viewer's own credential only.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "subject": {
+            "description": "The token's subject or the API key's id, for the viewer's own credential only.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "document",
+                  "tool",
+                  "model",
+                  "import",
+                  "compaction",
+                  "external"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The actor's source where the event states it or a decision fixes it; else null."
+          },
+          "source_basis": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "provenance",
+                  "delegated_governance",
+                  "delegated_content"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "seq",
+          "event_id",
+          "status",
+          "surface",
+          "method",
+          "delegated",
+          "requester",
+          "own",
+          "issuer",
+          "subject",
+          "source",
+          "source_basis"
+        ],
+        "additionalProperties": false,
+        "description": "How one event's actor was verified (event_attestations, ADR 0042 decision 8), as its viewer is shown it (ADR 0066)."
+      },
+      "EventAttestationsResponse": {
+        "type": "object",
+        "properties": {
+          "attestations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EventAttestation"
+            }
+          }
+        },
+        "required": [
+          "attestations"
         ],
         "additionalProperties": false
       },

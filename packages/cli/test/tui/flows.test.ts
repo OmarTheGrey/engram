@@ -422,7 +422,7 @@ describe("Events (8.16)", () => {
     let text = await h.text();
     expect(text).toMatch(/\d+ of \d+ events?/);
     expect(text).toContain("write");
-    expect(h.ran()).toEqual([["events", "--db", "engram.db", "--owner", "dana"]]);
+    expect(h.ran()).toEqual([["events", "--attestations", "--db", "engram.db", "--owner", "dana"]]);
     await h.focusField("filter:decision");
     await h.press(RIGHT);
     expect(await h.text()).toContain("decision [ allow");

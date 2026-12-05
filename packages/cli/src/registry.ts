@@ -643,6 +643,13 @@ export const OPTIONS = {
       defaultText: "every event",
       card: "E8.15a",
     }),
+    attestations: flag({
+      type: "boolean",
+      label: "Whose act",
+      help: "beside each event, how its actor was verified: the method, a delegated act told apart, the source where the event states it",
+      control: "toggle",
+      card: "TW4",
+    }),
     ...CLIENT_OPTIONS,
   },
   retain: {
@@ -1796,6 +1803,10 @@ export const REGISTRY: readonly CommandSpec[] = [
     helpSection: [
       "events options:",
       "  --after <seq>               only the events with a seq above this one (default every event)",
+      "  --attestations              beside each event, whose act it was (POST /events/attestations):",
+      "                              how its actor was verified (api key, token, delegated, self-asserted),",
+      "                              unattested for an act no served surface recorded, the source where the",
+      "                              event states it, and your own credential's id on your own acts",
       "  with --db, --policy and --as or --owner: the events naming a scope the actor may read",
       "  as a member, and those it made that name no scope; an item is shown only as a read",
       "  would return it. The log must exist; nothing is appended",

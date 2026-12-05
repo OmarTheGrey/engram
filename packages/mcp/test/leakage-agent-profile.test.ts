@@ -225,6 +225,9 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
     { args: {} },
     { args: { limit: 5 } },
     ...ids.map((id) => ({ args: { item_id: id }, asks: [id] })),
+    // Card TW4: whose act each was, beside every event and per item.
+    { args: { attested: true } },
+    ...ids.map((id) => ({ args: { item_id: id, attested: true }, asks: [id] })),
   ],
   memory_who_can_read: () => [
     ...SCOPES.map((scope) => ({ args: { scope } })),
