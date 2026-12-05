@@ -14,8 +14,8 @@
 |   |   Grants on an item           engram grants <itemId>                 |t, |
 | 2 |   Read one item               engram read --item <id>                |   |
 |   |   Who can read                engram who-can-read                    |   |
+|   |   Twin interview              engram twin interview                  |   |
 |   |   Retention sweep             engram retain                          |   |
-|   |   Reject a request            engram review reject <itemId>          |   |
 |   |                                                                      |   |
 |   | enter open   tab fill   esc close                                    |   |
 +---+----------------------------------------------------------------------+---+
