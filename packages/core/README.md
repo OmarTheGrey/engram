@@ -103,7 +103,7 @@ A profile fact's slot is its owner, scope, facet and key, compared exactly (ADR 
 
 ```sh
 pnpm --filter core exec vitest run          # the whole package
-make test-invariants                         # the nine invariants and the stateful model, against the real Plane
+make test-invariants                         # the eleven invariants and the stateful model, against the real Plane
 make test-one T=packages/core/test/unit/plane/write.test.ts
 ```
 
