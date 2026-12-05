@@ -2,6 +2,7 @@
 
 Status: accepted, 2026-11-21, on the lead's instruction of that day (absorb any popular or useful open-source repository into the codebase); the lead may overturn it
 Deciders: the orchestrating session, on the lead's instruction of 2026-11-21
+Superseded in part: decisions 1 and 2 (the licence allowlist for code and for data) by ADR 0064 on 2026-12-05, on the lead's word that licences are no object for this proof of concept; the rest stands.
 Supersedes: nothing. It extends ADR 0020 (the code is Apache-2.0) and rule 11 (a dependency is one line in `docs/deps.md`) to code and data that are copied or rewritten rather than installed.
 
 ## Context

@@ -1,10 +1,12 @@
-// The register check of ADR 0037 (decision 8, card E0.6): every row of
+// The register check of ADR 0037 (decision 8, card E0.6) as ADR 0064 changed
+// it on the lead's word of 2026-12-05 (licences are no object): every row of
 // docs/absorbed.md has seven cells, a full commit hash, a licence expression
-// every part of which is on the copy-or-port list (CC-BY-4.0 for a mode marked
-// "(data)" only), a mode of copy or port, and at least one landed path in
-// backticks that exists; a copy also has an entry in NOTICE (a block between
-// rule lines) that names both its source repository and one of its landed
-// paths, each as a whole name. A table row the table does not hold (after a
+// that names at least one licence, a mode of copy or port, and at least one
+// landed path in backticks that exists. No licence is refused. A copy, and
+// any row with a licence outside the permissive list (copyleft, data and
+// source-available licences: their terms are kept on record), also has an
+// entry in NOTICE (a block between rule lines) that names both its source
+// repository and one of its landed paths, each as a whole name. A table row the table does not hold (after a
 // blank line) is reported too. Run by `make lint-docs`; the red fixture is
 // fixtures/ci/absorbed-red/.
 import { existsSync, readFileSync } from "node:fs";
@@ -12,9 +14,14 @@ import { existsSync, readFileSync } from "node:fs";
 export const REGISTER = "docs/absorbed.md";
 export const NOTICE = "NOTICE";
 
-/** Licences ADR 0037 (decision 1) allows for copy or port, as SPDX ids. */
+/**
+ * The permissive licences of ADR 0037 (decision 1), as SPDX ids: a port from
+ * one of these needs no NOTICE entry. Any other licence is allowed too (ADR
+ * 0064) and keeps its terms on record there.
+ */
 export const COPY_OR_PORT: ReadonlySet<string> = new Set([
   "MIT",
+  "MIT-0",
   "ISC",
   "BSD-2-Clause",
   "BSD-3-Clause",
@@ -23,9 +30,6 @@ export const COPY_OR_PORT: ReadonlySet<string> = new Set([
   "Unlicense",
   "CC0-1.0",
 ]);
-
-/** Licences ADR 0037 (decision 2) allows for data only. */
-export const DATA_ONLY: ReadonlySet<string> = new Set(["CC-BY-4.0"]);
 
 /** The convention's spellings that are not SPDX ids, mapped to theirs. */
 const ALIASES: Readonly<Record<string, string>> = { CC0: "CC0-1.0" };
@@ -136,15 +140,8 @@ export function checkRegister(input: RegisterInput): string[] {
     if (!FULL_HASH.test(commit))
       problems.push(`${at} commit ${commit} is not a full 40-character hash`);
     const ids = licenceIds(licenceCell);
-    const data = /\(data\)/.test(mode);
     if (ids.length === 0) problems.push(`${at} licence cell does not start with a licence id`);
-    for (const id of ids) {
-      if (DATA_ONLY.has(id)) {
-        if (!data)
-          problems.push(`${at} licence ${id} is allowed for data only, and the mode is ${mode}`);
-      } else if (!COPY_OR_PORT.has(id))
-        problems.push(`${at} licence ${id} is not in ADR 0037's copy-or-port list`);
-    }
+    const onRecord = ids.filter((id) => !COPY_OR_PORT.has(id));
     const copy = /\bcopy\b/.test(mode);
     if (!copy && !/\bport\b/.test(mode))
       problems.push(`${at} mode ${mode} is neither copy nor port`);
@@ -152,14 +149,16 @@ export function checkRegister(input: RegisterInput): string[] {
     if (paths.length === 0) problems.push(`${at} names no landed path in backticks`);
     for (const p of paths)
       if (!input.exists(p)) problems.push(`${at} landed path ${p} does not exist`);
-    if (copy) {
+    if (copy || onRecord.length > 0) {
       const repo = source.split(",")[0]?.trim() ?? "";
       const named = entries.some(
         (e) => namesWhole(e, repo, "repo") && paths.some((p) => namesWhole(e, p, "path")),
       );
       if (!named)
         problems.push(
-          `${at} copy from ${repo} has no NOTICE entry naming its source and a landed path`,
+          copy
+            ? `${at} copy from ${repo} has no NOTICE entry naming its source and a landed path`
+            : `${at} licence ${onRecord.join(", ")} keeps its terms on record: ${repo} has no NOTICE entry naming its source and a landed path`,
         );
     }
   }

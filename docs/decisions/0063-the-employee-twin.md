@@ -58,6 +58,12 @@ What they found, in brief:
 
 14. **Text only, and no evaluation without registration.** Twin holds no voice, face or likeness. A later likeness feature would need its own ADR and, at the least, a separately signed licence naming specific uses, revocation that takes effect at once, no assignment to an employer, and destruction at departure. Measuring a twin's fidelity or leakage is a new benchmark: card TW37 writes three proposals into the pre-registration's section of proposed amendments, and none runs until the lead registers it. No card of this plan moves a registered preset, condition, config or result, and each keeps the lead's freeze of 2026-12-01 around the pilots (the plan's section 7); every new policy option is absent by default and from every registered preset; `packages/pi-package/profiles/twin.yaml` does not change while the members' dogfood runs.
 
+Amendments made on 2026-12-05, after the lead's words of that day (`docs/tasks/lead-decisions.md`, "The lead's answers, 2026-12-05"):
+
+- **Decisions 2 and 3 are reopened.** They chose to integrate no twin engine and to rule out fine-tuning and capture, in part because ADR 0037 kept AGPL and commercially licensed projects to ideas only. ADR 0064 lifts that rule. `docs/research/twin/07-integration-reopened.md` re-examines each project and each showpiece; a decision record that amends or supersedes these two decisions follows it. Until then the cards in work build on the plane as decided, which every outcome of that study keeps.
+- **Decision 14's last sentence** no longer holds as written: the lead lifted the pilots' freeze, so a card may edit any code, and reports in its log entry what pilot-run code it edited and how registered bytes were checked.
+- **The aim** the lead set is the most capable and most impressive Twin, so a card that offers a smaller and a fuller version builds the fuller.
+
 ## Alternatives considered
 
 - **Adopt a twin engine (Second Me, Honcho, Memobase) as the store or the builder.** Rejected. Their licences, their training of weights, or their merges made out of the plane's sight each break a rule this project is built on; and none has a permission model stronger than the plane's own (`03-open-source.md`, "Build or integrate").
