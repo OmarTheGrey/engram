@@ -53,6 +53,7 @@ export {
   type Erasure,
   eraseIngestCache,
   eraseWorkspace,
+  ingestCacheOf,
   type OutsideLog,
   shownReport,
   storeIdentity,

@@ -6,10 +6,23 @@
 // entries, so this reader is written against the fields that page and the
 // hooks page name and against the entry types two open-source readers parse,
 // each read at a pinned commit (docs/absorbed.md, card TW21):
-// daaain/claude-code-log (MIT) and openai/codex's
-// external-agent-migration reader of Claude Code sessions (Apache-2.0). It
-// ports their rules for telling a person's typed turn from what the harness
-// put into a `user` entry; no code is copied.
+// daaain/claude-code-log at fe9cbb2ca2a29a6bc1714d3f554e811285bdbb55 (MIT)
+// and openai/codex's external-agent-migration reader of Claude Code sessions
+// at 3ce8141ab3590a1afb0e5845e2e1e90647f36910 (Apache-2.0). It ports their
+// rules for telling a person's typed turn from what the harness put into a
+// `user` entry; no code is copied.
+//
+// A session no person drove is not the person's typing (card TW21's review,
+// finding 3): an entry whose `entrypoint` (the CLAUDE_CODE_ENTRYPOINT the
+// session ran under: `cli`, or an SDK's `sdk-cli`, `sdk-ts`, `sdk-py`) is
+// anything but `cli`, or whose `userType` is anything but `external`, is
+// counted as `automated` and never staged. The values are read from open
+// readers of the format, not from Anthropic's documentation, which names
+// neither field, so any value not known to be the interactive CLI fails
+// closed. The file's name must be its session's id (`<sessionId>.jsonl`, as
+// the directory page lays it out), so a transcript copied under another
+// name, or written by hand, is refused; a subagent's transcript, under a
+// `subagents` folder, is named for its agent and is all the agent's anyway.
 //
 // A `user` entry is the person's typed prompt only when none of these holds:
 // it is a subagent's (`isSidechain`, or the file lies in a `subagents`
@@ -30,7 +43,7 @@
 // that wrote it) has a major version outside TESTED_MAJORS refuses the file
 // with what it saw. Nothing of a refused file is read.
 import type { RecordAuthor } from "@engram/core";
-import { firstValues, jsonLines, textOf } from "../jsonl.ts";
+import { firstValues, jsonLinesOf } from "../jsonl.ts";
 import {
   AGENT,
   cleanText,
@@ -135,11 +148,12 @@ function looksLikeEntry(v: unknown): boolean {
 export const claudeCode: Reader = {
   name: "claude-code",
   formats: "Claude Code transcripts written by versions 1.x and 2.x",
-  recognises: (input) => firstValues(input.bytes).some(looksLikeEntry),
+  recognises: (input) => firstValues(input).some(looksLikeEntry),
   read(input: SourceInput): ReadResult {
-    const { lines, skipped } = jsonLines(textOf(input.bytes));
+    const { lines, stats } = jsonLinesOf(input);
     const subagentFile = /(^|[\\/])subagents[\\/]/.test(input.path);
     const versions = new Set<string>();
+    const sessions = new Set<string>();
     const records: IngestRecord[] = [];
     const add = (
       line: number,
@@ -168,6 +182,8 @@ export const claudeCode: Reader = {
         );
       const version = typeof value.version === "string" ? value.version : undefined;
       if (version !== undefined) versions.add(version);
+      if (typeof value.sessionId === "string" && value.isSidechain !== true)
+        sessions.add(value.sessionId);
       if (!KNOWN_TYPES.has(value.type))
         throw new UnknownFormatError(
           `claude-code transcript: unknown entry type "${value.type}" on line ${line} (Claude Code ${version ?? "version not stated"}); this reader knows ${KNOWN_TYPES.size} types, read from Claude Code 1.x and 2.x; nothing read from it`,
@@ -184,6 +200,12 @@ export const claudeCode: Reader = {
               `claude-code transcript: a user entry on line ${line} holds a block of unknown type "${isObject(block) ? String(block.type) : typeof block}" (Claude Code ${version ?? "version not stated"}); nothing read from it`,
             );
     }
+    // The file is named for its session (card TW21's review, finding 8).
+    const name = (input.path.split(/[\\/!]/).at(-1) ?? "").replace(/\.jsonl$/i, "");
+    if (!subagentFile && sessions.size > 0 && (sessions.size > 1 || !sessions.has(name)))
+      throw new UnknownFormatError(
+        `claude-code transcript: the file is named ${name}.jsonl but holds session ${[...sessions].sort().join(", ")}; Claude Code names a transcript for its session, so this one was copied, renamed or written by hand; nothing read from it`,
+      );
     for (const { line, value } of lines) {
       const v = value as Record<string, unknown>;
       const id = typeof v.uuid === "string" ? v.uuid : `line:${line}`;
@@ -221,6 +243,13 @@ export const claudeCode: Reader = {
         }
         if (v.isMeta === true) {
           add(line, id, PERSON(false), "injected", ts, text);
+          continue;
+        }
+        if (
+          (v.entrypoint !== undefined && v.entrypoint !== "cli") ||
+          (v.userType !== undefined && v.userType !== "external")
+        ) {
+          add(line, id, PERSON(false), "automated", ts, text);
           continue;
         }
         const turn = claudeUserText(text);
@@ -270,7 +299,7 @@ export const claudeCode: Reader = {
       reader: "claude-code",
       version: [...versions].sort().join(", ") || "not stated",
       records,
-      skipped,
+      skipped: stats.skipped,
     };
   },
 };

@@ -2,18 +2,24 @@
 // wrote, kept on the person's machine so a later check (card TW25's span
 // check, core's `checkSpan`) can reread the exact text a staged row came
 // from after its transcript is swept (Claude Code deletes transcripts after
-// `cleanupPeriodDays`, 30 by default). Per person, under the workspace's
-// `.engram/ingest/<person>/`, the folder name core's `personFolder` gives;
-// one file per source, `<sha256>.jsonl`, named by the source file's sha256:
-// a header line, then one line per record the gate allowed. Only those: a
-// tool's output, an agent's reply and a row the guards denied are never
-// cached, so a secret a transcript held does not move here. The folder is
-// the person's data outside the log: `engram erase` and POST /erase delete
-// it after the offboarding (packages/server/src/erase.ts,
-// `eraseIngestCache`), and the hook and
-// the MCP tools treat it as a protected place, so no agent's file tool can
-// write a record a span check would then trust. Never committed: it lives
-// under the home's or the log's `.engram` folder, never in a repository.
+// `cleanupPeriodDays`, 30 by default). Per log and per person (card TW21's
+// review, finding 2): `<.engram>/ingest/<ingestLogKey(the log's id)>/<person>/`,
+// the folder names core's `ingestLogKey` and `personFolder` give, so two
+// logs under one home never share a cache and an offboarding erases only its
+// own log's; one file per source, `<sha256>.jsonl`, named by the source
+// file's sha256: a header line naming the source's path, size and modified
+// time, then one line per record the gate allowed as the person's own
+// (`import`). Only those (finding 1): an agent's stage writes `model` rows,
+// which are never cached, so they never count as staged for the person; a
+// tool's output, an agent's reply and a row the screen or the gate refused
+// are never cached either, so a secret a transcript held does not move here.
+// The folder is the person's data outside the log: `engram erase` and POST
+// /erase delete it after the offboarding (packages/server/src/erase.ts,
+// `eraseIngestCache`), and the hook and the MCP tools treat it as a
+// protected place, so no agent's file tool can write a record a span check
+// would then trust. Never committed: it lives under the home's or the log's
+// `.engram` folder, never in a repository. For a Postgres log the cache lies
+// on the machine that ran the stage, and only an erasure run there finds it.
 import {
   appendFileSync,
   existsSync,
@@ -24,21 +30,27 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { dedupKey, personFolder, textSha256 } from "@engram/core";
-import type { IngestRecord } from "./reader.ts";
+import type { IngestRecord, SourceMeta } from "./reader.ts";
 
 export const CACHE_FORMAT = "engram.ingest-cache/1";
 
-/** One cached record: the record, its text's sha256, its dedup key, and the staged item's id. */
+/**
+ * One cached record: the record, its text's sha256, its dedup key, the
+ * staged item's id and batch, the kind the plane recorded (always `import`:
+ * only the person's own rows are cached), and the source file as found.
+ */
 export interface CachedRecord extends IngestRecord {
   text_sha256: string;
   dedup: string;
   item_id: string;
   batch: string;
+  kind_recorded: "import";
+  file: SourceMeta;
 }
 
 /**
- * The cache folder of `person` (a person scope) under a workspace's ingest
- * root (core's `ingestRoot`: `<.engram>/ingest`).
+ * The cache folder of `person` (a person scope) under a log's cache folder
+ * (`<.engram>/ingest/<ingestLogKey>`).
  */
 export const cacheFolder = (root: string, person: string): string =>
   join(root, personFolder(person));
@@ -75,14 +87,18 @@ export function cachedRecord(
 
 /** The dedup keys already staged for `person`, so a second stage of the same prompt stages nothing. */
 export const stagedKeys = (root: string, person: string): Set<string> =>
-  new Set(cachedRecords(root, person).map((r) => r.dedup));
+  new Set(
+    cachedRecords(root, person)
+      .filter((r) => r.kind_recorded === "import")
+      .map((r) => r.dedup),
+  );
 
 /** Appends a staged record to its source's cache file, made with its header when new. */
 export function cacheRecord(
   root: string,
   person: string,
   record: IngestRecord,
-  staged: { item_id: string; batch: string },
+  staged: { item_id: string; batch: string; file: SourceMeta },
 ): void {
   const folder = cacheFolder(root, person);
   mkdirSync(folder, { recursive: true });
@@ -90,13 +106,14 @@ export function cacheRecord(
   if (!existsSync(file))
     writeFileSync(
       file,
-      `${JSON.stringify({ format: CACHE_FORMAT, source: record.source, sha256: record.sha256 })}\n`,
+      `${JSON.stringify({ format: CACHE_FORMAT, source: record.source, ...staged.file })}\n`,
     );
   const cached: CachedRecord = {
     ...record,
     text_sha256: textSha256(record.text),
     dedup: dedupKey(record.text),
     ...staged,
+    kind_recorded: "import",
   };
   appendFileSync(file, `${JSON.stringify(cached)}\n`);
 }

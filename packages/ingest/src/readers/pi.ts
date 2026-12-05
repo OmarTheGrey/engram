@@ -20,7 +20,7 @@
 // Fails closed: a header version other than 3, or an entry type outside
 // ENTRY_TYPES, refuses the file. A message role outside the known ones is
 // counted as other ("Consumers should tolerate unknown custom roles").
-import { firstValues, jsonLines, textOf } from "../jsonl.ts";
+import { firstValues, type JsonLine, jsonLinesOf } from "../jsonl.ts";
 import {
   AGENT,
   cleanText,
@@ -70,13 +70,25 @@ export const pi: Reader = {
   name: "pi",
   formats: "pi session files, version 3",
   recognises(input) {
-    const [first] = firstValues(input.bytes, 1);
+    const [first] = firstValues(input, 1);
     return isObject(first) && first.type === "session" && typeof first.id === "string";
   },
   read(input: SourceInput): ReadResult {
-    const { lines, skipped } = jsonLines(textOf(input.bytes));
-    const [head, ...rest] = lines;
-    const header = head?.value;
+    const { lines, stats } = jsonLinesOf(input);
+    const [header] = firstValues(input, 1);
+    // Every entry after the header, streamed.
+    const rest: Iterable<JsonLine> = {
+      *[Symbol.iterator]() {
+        let first = true;
+        for (const l of lines) {
+          if (first) {
+            first = false;
+            continue;
+          }
+          yield l;
+        }
+      },
+    };
     if (!isObject(header) || header.type !== "session")
       throw new UnknownFormatError(
         "pi session: the first line is not a session header; nothing read from it",
@@ -168,6 +180,11 @@ export const pi: Reader = {
         kind === "injected" ? blocksText(e.content) : "",
       );
     }
-    return { reader: "pi", version: String(PI_SESSION_VERSION), records, skipped };
+    return {
+      reader: "pi",
+      version: String(PI_SESSION_VERSION),
+      records,
+      skipped: stats.skipped,
+    };
   },
 };

@@ -6,9 +6,10 @@
 // archive, an encrypted member, another compression method, a member whose
 // CRC-32 does not match or that inflates past its stated size is refused
 // with the reason (APPNOTE.TXT 6.3.10, sections 4.3.7, 4.3.12 and 4.3.16).
-// Member names are cleaned as mohamed-chs/convoviz cleans them (MIT, idea
-// only; docs/absorbed.md, card TW21): macOS resource forks and `.DS_Store`
-// are skipped.
+// Member names are cleaned as mohamed-chs/convoviz cleans them, ported from
+// its convoviz/source.py at a3eb44d97606ddbdac3feb14124d77ac8295eed7 (MIT;
+// docs/absorbed.md, card TW21): macOS resource forks and `.DS_Store` are
+// skipped.
 import { crc32, inflateRawSync } from "node:zlib";
 
 /** The largest member read, uncompressed: an export's conversations file is far below it. */

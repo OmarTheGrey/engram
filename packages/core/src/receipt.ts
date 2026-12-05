@@ -144,6 +144,17 @@ export type ReceiptTarget =
        * delete. Absent: atomic, as on every receipt before card CDEL.
        */
       conditional_delete?: "best-effort" | "none";
+    }
+  | {
+      /**
+       * Card TW21: a store of the person's that lies outside the log, which
+       * the issuer deleted after the offboarding (the ingest source cache):
+       * the files it deleted, or null when the deletion failed. The receipt
+       * states it and cannot prove it, since the log never held those files.
+       */
+      kind: "outside";
+      name: "ingest-cache";
+      files_deleted: number | null;
     };
 
 /** A wrapped data key's digest, read before the shred (wrappedKeyDigests): never the key. */
@@ -490,6 +501,16 @@ export function receiptLimits(
   const out: ReceiptLimit[] = [];
   const shredded = shred?.state === "shredded";
   for (const t of targets) {
+    if (t.kind === "outside") {
+      out.push({
+        target: t.name,
+        what:
+          t.files_deleted === null
+            ? "the person's ingest source cache, outside the log, could not be deleted when the person was offboarded; it still holds their staged prompts until someone deletes it by hand"
+            : `the issuer deleted ${t.files_deleted} files of the person's ingest source cache, outside the log, on the machine that offboarded them; the log never held them, so the receipt states this and cannot prove it, and a cache kept on another machine (a stage run there against the same log) is not reached`,
+      });
+      continue;
+    }
     if (t.kind === "log") {
       if (mode === "redact")
         out.push({
@@ -659,6 +680,8 @@ export interface ReceiptOptions {
   digest: DigestKeyring;
   /** The store the offboarding erased from. */
   adapter: Adapter;
+  /** Card TW21: the person's stores outside the log the issuer deleted after the offboarding. */
+  outside?: readonly Extract<ReceiptTarget, { kind: "outside" }>[];
   /**
    * The store's identity as its surface gives it (the CLI: its kind and its
    * canonical root): bound into the receipt as an HMAC under the digest key.
@@ -710,13 +733,16 @@ export function erasureReceipt(db: Db, options: ReceiptOptions): ReceiptStatemen
       );
     const ob = offboardingAt(db, options.begin, options.report);
     if (typeof ob === "string") throw new Error(`erasure receipt: ${ob}`);
-    const targets = receiptTargets(
-      db,
-      options.adapter,
-      options.storeIdentity === undefined
-        ? undefined
-        : { key: options.digest.current, of: options.storeIdentity },
-    );
+    const targets = [
+      ...receiptTargets(
+        db,
+        options.adapter,
+        options.storeIdentity === undefined
+          ? undefined
+          : { key: options.digest.current, of: options.storeIdentity },
+      ),
+      ...(options.outside ?? []),
+    ];
     const unnamed = unnamedStores(erasedOf(db, ob), targets);
     if (unnamed.length > 0)
       throw new Error(

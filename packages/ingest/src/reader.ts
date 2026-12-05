@@ -28,8 +28,11 @@ export type ReaderName = (typeof READER_NAMES)[number];
  * (`reasoning`); a tool call and its result; a vendor's system text
  * (`system`); a copy of a prompt recorded elsewhere in the same source
  * (`copy`); a prompt an agent wrote for a subagent (`subagent`); pasted or
- * uploaded content (`attachment`); a spoken turn transcribed (`voice`);
- * anything else the format holds (`other`: snapshots, settings, events).
+ * uploaded content (`attachment`); a spoken turn transcribed (`voice`); a
+ * human turn of a session no person drove (`automated`: an SDK or `exec`
+ * run, a session another agent started; card TW21's review, finding 3); a
+ * human turn the source names another author for (`named`); anything else
+ * the format holds (`other`: snapshots, settings, events).
  */
 export const RECORD_KINDS = [
   "prompt",
@@ -45,6 +48,8 @@ export const RECORD_KINDS = [
   "subagent",
   "attachment",
   "voice",
+  "automated",
+  "named",
   "other",
 ] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
@@ -66,17 +71,32 @@ export interface IngestRecord {
   locator: string;
 }
 
-/** One source file as a reader reads it: its bytes, their sha256, and a name to print. */
+/**
+ * One source as a reader reads it: a file on disk, streamed (`file`), or a
+ * ZIP member's bytes (`bytes`); its sha256, size and modified time, which
+ * scan and stage print and the cache keeps (card TW21's review, finding 8),
+ * and a name to print.
+ */
 export interface SourceInput {
   /** The path as printed (an export member as `<zip>!<member>`). */
   path: string;
-  bytes: Uint8Array;
+  /** The file to stream, absolute; absent for a ZIP member. */
+  file?: string;
+  /** A ZIP member's bytes; absent for a file on disk. */
+  bytes?: Uint8Array;
+  size: number;
+  /** The file's (or its ZIP's) modified time, ISO 8601 UTC; null when unknown. */
+  mtime: string | null;
   sha256: string;
 }
 
 /** What a reader read from one source. */
 export interface ReadResult {
   reader: ReaderName;
+  /** Set by the walk: the source as found (path, size, modified time, sha256). */
+  source?: SourceMeta;
+  /** Set by the walk: a session file outside its harness's own folders (`--allow-outside`). */
+  outside?: boolean;
   /** The format version the source says it is, as the reader names it (a CLI version, a schema version). */
   version: string;
   records: IngestRecord[];
@@ -92,6 +112,14 @@ export interface Reader {
   recognises(input: SourceInput): boolean;
   /** Every record of the source; an UnknownFormatError for a version or shape it does not know. */
   read(input: SourceInput): ReadResult;
+}
+
+/** A source as scan and stage print it and the cache keeps it. */
+export interface SourceMeta {
+  path: string;
+  size: number;
+  mtime: string | null;
+  sha256: string;
 }
 
 /** A source in a version or shape a reader was not written against: nothing is read from it. */

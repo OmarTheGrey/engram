@@ -483,16 +483,23 @@ ingest options (card TW21; Claude Code and Codex sessions, pi sessions, ChatGPT 
                               no plane call, no log opened, nothing written
   stage <path>...             write the person's own typed prompts, and nothing else, as import
                               candidates (semantic, each naming its source's sha256 and locator), each
-                              judged by the gate; in process only; the rows allowed are kept in the
-                              person's source cache beside the log, which engram erase deletes
+                              judged by the gate after a screen that leaves out any prompt holding a
+                              secret or personal data whatever the policy; in process only; the rows
+                              allowed are kept in the person's source cache for this log, which
+                              engram erase run on this machine deletes (for a Postgres log, the cache
+                              lies on the machine that ran stage, and the erasure must run there)
+  --dry-run                   stage: print what would be staged, each prompt's first line with its
+                              file and place; nothing staged
+  --allow-outside             stage: also stage session files outside Claude Code's, Codex's and pi's
+                              own folders (scan and stage flag them), after checking them
   --format <reader>           read only that format (default each file's shape decides)
   --scope <person:id>         stage: the person scope the rows go to (default the actor's own)
   --since <iso>               stage: only records written at or after this time
   --min-chars <n>             stage: only prompts of at least n characters (default 12)
   --confidence <0..1>         stage: each row's confidence (default 0.7)
-  a path is a file, a folder (walked for .jsonl, .json and .zip) or an export ZIP; a source in a
-  version or shape no reader knows is refused by name, never guessed; stage exits 1 if a row was
-  denied or a source refused
+  a path is a file, a folder (walked for .jsonl, .json and .zip) or an export ZIP; each source is
+  printed with its path, size and modified time; a version or shape no reader knows is refused by
+  name, never guessed; stage exits 1 if a row was denied, a source refused or one left outside
 
 tui options (card E8.15b; docs/design/tui.md):
   --no-color  --high-contrast  --ascii  --reduced-motion  --no-mouse

@@ -225,7 +225,9 @@ export function receiptSummary(s: ReceiptStatement): string[] {
       .map((t) =>
         t.kind === "log"
           ? `log (${t.backend})`
-          : `${t.name}${t.sealed ? ", sealed" : ""}${t.native_history ? ", with a history of its own" : ""}`,
+          : t.kind === "outside"
+            ? `${t.name} (outside the log: ${t.files_deleted === null ? "not deleted" : `${t.files_deleted} files deleted`})`
+            : `${t.name}${t.sealed ? ", sealed" : ""}${t.native_history ? ", with a history of its own" : ""}`,
       )
       .join("; ")}`,
   );
@@ -357,7 +359,7 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
     if (values.json) {
       // The events by seq, rule and decision: their bodies stay in the log.
       io.out(
-        `${JSON.stringify({ ...shownReport(report), receipt: values.receipt ?? null, ...(outside_log === undefined ? {} : { outside_log }), ...(reclaimed === undefined ? {} : { reclaimed }), ...(reclaimError === undefined ? {} : { reclaim_error: reclaimError }) }, null, 2)}\n`,
+        `${JSON.stringify({ ...shownReport(report, outside_log), receipt: values.receipt ?? null, ...(outside_log === undefined ? {} : { outside_log }), ...(reclaimed === undefined ? {} : { reclaimed }), ...(reclaimError === undefined ? {} : { reclaim_error: reclaimError }) }, null, 2)}\n`,
       );
     } else
       io.out(
@@ -371,7 +373,8 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
                 : "log reclaimed, but another connection kept the write-ahead log from being truncated: verify-receipt answers unchecked at the log's bytes until a truncating checkpoint runs with no other connection\n"
         }`,
       );
-    return reclaimError === undefined ? 0 : 1;
+    // Card TW21's review: a person's cache the erasure could not delete fails the command.
+    return reclaimError === undefined && outside_log?.ingest_cache_error === undefined ? 0 : 1;
   } finally {
     ws.close();
   }

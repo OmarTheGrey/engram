@@ -3,9 +3,10 @@
 // array of conversations whose messages lie in a `mapping` of nodes (note
 // docs/readings/litreview/repo-chatgpt-claude-memory-formats.md; OpenAI's
 // help article 7260999 names the files and states no format). The shapes
-// here follow two open-source readers of the export, read at a pinned commit
-// (docs/absorbed.md, card TW21): mohamed-chs/convoviz (MIT, its
-// docs/dev/export-format.md and parser) and pionxzh/chatgpt-exporter (MIT).
+// here follow two open-source readers of the export (docs/absorbed.md, card
+// TW21): mohamed-chs/convoviz at a3eb44d97606ddbdac3feb14124d77ac8295eed7
+// (MIT, its docs/dev/export-format.md and parser) and
+// pionxzh/chatgpt-exporter at 0e3768c32e82cbbede09b4f56ef59e5c0ed98d45 (MIT).
 // Rules ported from them, no code copied: the provider is told by shape (a
 // `mapping` object), never by the file's name; a node may have no message,
 // and since 2026 nodes list no children, so every node of the mapping is
@@ -17,13 +18,17 @@
 // `is_user_system_message`; its text is the string parts and the parts of
 // content type `text`. Not typed: `user_editable_context` (custom
 // instructions), a hidden message, a transcribed voice part
-// (`audio_transcription`: spoken, then transcribed by a model).
+// (`audio_transcription`: spoken, then transcribed by a model). A user
+// message with `author.name` set is not known to be the account holder's:
+// chatgpt-exporter's types document `name` only for tools (browser, python,
+// file_search), so a named user message is read as that name's and core's
+// authorship rule refuses it unless the name is one of the owner's ids.
 //
 // Fails closed: a conversation with no `mapping`, an author role outside
 // ROLES, or a user message whose content type is outside CONTENT_TYPES
 // refuses the file. The export carries no format version; an
 // `export_manifest.json` beside it, when read from a ZIP, names one.
-import { textOf } from "../jsonl.ts";
+import { headOf, wholeText } from "../jsonl.ts";
 import {
   AGENT,
   cleanText,
@@ -69,12 +74,24 @@ export function conversationsOf(value: unknown): unknown[] | undefined {
 
 /** Parses a JSON source, or undefined when it is not JSON. */
 export function parseJson(input: SourceInput): unknown {
+  // Recognition and reading parse the same source: once.
+  if (parsed.has(input)) return parsed.get(input);
+  let value: unknown;
   try {
-    return JSON.parse(textOf(input.bytes));
+    value = JSON.parse(wholeText(input));
   } catch {
-    return undefined;
+    value = undefined;
   }
+  parsed.set(input, value);
+  return value;
 }
+const parsed = new WeakMap<SourceInput, unknown>();
+
+/** Whether a source opens as a JSON document does (an array or an object, a byte order mark first allowed). */
+export const looksLikeJson = (input: SourceInput): boolean => {
+  const b = headOf(input, 1)[0];
+  return b === 0x5b || b === 0x7b || b === 0xef;
+};
 
 const firstReal = (list: unknown[]) => list.find((c) => isObject(c) && Object.keys(c).length > 0);
 
@@ -82,7 +99,7 @@ export const chatgptExport: Reader = {
   name: "chatgpt-export",
   formats: "ChatGPT data export conversations, the mapping form of 2023 to 2026",
   recognises(input) {
-    if (input.bytes[0] !== 0x5b && input.bytes[0] !== 0x7b && input.bytes[0] !== 0xef) return false;
+    if (!looksLikeJson(input)) return false;
     const list = conversationsOf(parseJson(input));
     const first = list === undefined ? undefined : firstReal(list);
     return isObject(first) && isObject(first.mapping);
@@ -111,6 +128,10 @@ export const chatgptExport: Reader = {
         const m = node.message;
         const mid = typeof m.id === "string" ? m.id : nodeId;
         const role = isObject(m.author) ? m.author.role : undefined;
+        const named =
+          isObject(m.author) && typeof m.author.name === "string" && m.author.name !== ""
+            ? m.author.name
+            : undefined;
         if (typeof role !== "string" || !ROLES.has(role))
           throw new UnknownFormatError(
             `chatgpt export: message ${mid} has author role "${String(role)}", which this reader does not know; nothing read from it`,
@@ -167,6 +188,11 @@ export const chatgptExport: Reader = {
                 .filter((t) => t !== "")
                 .join("\n"),
             );
+          else if (typed.trim() !== "" && named !== undefined)
+            // A user message the export names an author for (card TW21's review,
+            // finding 3): not known to be the account holder's, so core finds it
+            // another person's unless the name is one of the owner's ids.
+            add({ role: "person", id: named, typed: true }, "named", typed);
           else if (typed.trim() !== "") add(PERSON(true), "prompt", typed);
           continue;
         }

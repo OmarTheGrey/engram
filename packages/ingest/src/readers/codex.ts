@@ -2,7 +2,8 @@
 // (openai/codex, sdk/typescript/README.md), one JSON line per event in
 // `sessions/YYYY/MM/DD/rollout-<time>-<thread>.jsonl`. OpenAI documents no
 // more than that; this reader follows the format's definition in Codex's own
-// source, read at a pinned commit (docs/absorbed.md, card TW21): the line
+// source, read at 3ce8141ab3590a1afb0e5845e2e1e90647f36910 (Apache-2.0;
+// docs/absorbed.md, card TW21): the line
 // `{timestamp, type, payload}` (`RolloutLine`, since rust-v0.32.0) and the
 // older form before it (a bare session meta first, then bare response items
 // and `record_type: "state"` lines).
@@ -20,7 +21,7 @@
 //
 // Fails closed: a line type outside LINE_TYPES, a `history_mode` other than
 // legacy or paginated, or a first line that is neither form refuses the file.
-import { firstValues, jsonLines, textOf } from "../jsonl.ts";
+import { firstValues, type JsonLine, jsonLinesOf } from "../jsonl.ts";
 import {
   AGENT,
   cleanText,
@@ -90,6 +91,27 @@ const inputText = (content: unknown): string =>
         .join("\n")
     : "";
 
+/**
+ * Whether a person drove the thread (card TW21's review, finding 3), from its
+ * session meta as Codex's protocol defines it (`SessionMeta` in
+ * codex-rs/protocol/src/protocol.rs at the pinned commit): `source` is `cli`
+ * or `vscode` (or absent, Codex's default being `vscode`), never `exec` (a
+ * prompt given on a command line, often by a script), `mcp` (another agent
+ * drives Codex as a tool), a subagent, an internal or a custom source;
+ * `thread_source`, when present, is `user`; and the thread has no parent
+ * thread, agent role or agent nickname (a subagent's thread).
+ */
+export function drivenByPerson(meta: Record<string, unknown>): boolean {
+  const source = meta.source;
+  if (source !== undefined && source !== "cli" && source !== "vscode") return false;
+  if (meta.thread_source !== undefined && meta.thread_source !== "user") return false;
+  return (
+    meta.parent_thread_id === undefined &&
+    meta.agent_role === undefined &&
+    meta.agent_nickname === undefined
+  );
+}
+
 const isLegacyMeta = (v: unknown) =>
   isObject(v) &&
   v.type === undefined &&
@@ -102,14 +124,14 @@ export const codex: Reader = {
   formats:
     "Codex rollout files: the {timestamp, type, payload} lines of rust-v0.32.0 and later, and the older bare form",
   recognises(input) {
-    const [first] = firstValues(input.bytes, 1);
+    const [first] = firstValues(input, 1);
     return (
       (isObject(first) && first.type === "session_meta" && isObject(first.payload)) ||
       isLegacyMeta(first)
     );
   },
   read(input: SourceInput): ReadResult {
-    const { lines, skipped } = jsonLines(textOf(input.bytes));
+    const { lines, stats } = jsonLinesOf(input);
     const records: IngestRecord[] = [];
     const add = (
       line: number,
@@ -129,10 +151,10 @@ export const codex: Reader = {
         sha256: input.sha256,
         locator: `line:${line}`,
       });
-    const first = lines[0]?.value;
+    const [first] = firstValues(input, 1);
     if (isLegacyMeta(first)) {
       readLegacy(lines, add);
-      return { reader: "codex", version: "before rust-v0.32.0", records, skipped };
+      return { reader: "codex", version: "before rust-v0.32.0", records, skipped: stats.skipped };
     }
     if (!isObject(first) || first.type !== "session_meta" || !isObject(first.payload))
       throw new UnknownFormatError(
@@ -150,11 +172,15 @@ export const codex: Reader = {
           `codex rollout: unknown line type "${isObject(value) ? String(value.type) : typeof value}" on line ${line} (Codex ${version}); nothing read from it`,
         );
     // A thread writes its prompts as user_message events, or in pages as items; never both kinds read.
-    const hasUserMessages = lines.some(
-      ({ value }) =>
-        (value as { type: string; payload?: { type?: unknown } }).type === "event_msg" &&
-        (value as { payload?: { type?: unknown } }).payload?.type === "user_message",
-    );
+    let hasUserMessages = false;
+    for (const { value } of lines)
+      if (
+        (value as { type: string }).type === "event_msg" &&
+        (value as { payload?: { type?: unknown } }).payload?.type === "user_message"
+      )
+        hasUserMessages = true;
+    // Card TW21's review, finding 3: a thread no person drove is not the person's typing.
+    const driven = drivenByPerson(meta);
     for (const { line, value } of lines) {
       const v = value as { type: string; timestamp?: unknown; payload?: unknown };
       const ts = isoTime(v.timestamp);
@@ -170,8 +196,8 @@ export const codex: Reader = {
             const fragment = codexFragment(p.message);
             add(
               line,
-              PERSON(!injected && fragment === undefined),
-              injected ? "injected" : (fragment ?? "prompt"),
+              PERSON(!injected && fragment === undefined && driven),
+              injected ? "injected" : (fragment ?? (driven ? "prompt" : "automated")),
               ts,
               p.message,
             );
@@ -185,8 +211,8 @@ export const codex: Reader = {
             const fragment = codexFragment(text);
             add(
               line,
-              PERSON(fragment === undefined),
-              fragment ?? "prompt",
+              PERSON(fragment === undefined && driven),
+              fragment ?? (driven ? "prompt" : "automated"),
               ts,
               text,
               typeof p.item.id === "string" ? p.item.id : undefined,
@@ -204,7 +230,7 @@ export const codex: Reader = {
           add(line, SYSTEM, "other", ts, "");
       }
     }
-    return { reader: "codex", version, records, skipped };
+    return { reader: "codex", version, records, skipped: stats.skipped };
   },
 };
 
@@ -246,8 +272,10 @@ function responseItem(
 }
 
 /** The form before rust-v0.32.0: a bare session meta, then bare response items. */
-function readLegacy(lines: ReturnType<typeof jsonLines>["lines"], add: Add): void {
-  for (const [i, { line, value }] of lines.entries()) {
+function readLegacy(lines: Iterable<JsonLine>, add: Add): void {
+  let i = -1;
+  for (const { line, value } of lines) {
+    i++;
     if (i === 0) {
       add(line, SYSTEM, "system", null, "");
       continue;

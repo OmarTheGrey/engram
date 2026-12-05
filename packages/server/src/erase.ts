@@ -10,8 +10,10 @@
 //      deletes them;
 //   2. the plane offboards (ADR 0010): a deny erases nothing and is returned;
 //   3. the person's stores outside the log (card TW21, the twin plan's rule
-//      10): the ingest source cache's folder of the person, deleted with
-//      every file in it and counted;
+//      10): the person's folder of this log's ingest source cache
+//      (`<ingest root>/<ingestLogKey(the log's id)>/<personFolder>`), deleted
+//      with every file in it and counted, the receipt and the report saying
+//      so (deleted with the count, or not deleted);
 //   4. the receipt's statement, then `place` (the CLI signs it and writes it
 //      whole), then the reclaim (SQLite only), so a reclaim that fails leaves
 //      the receipt standing (finding E914V-1).
@@ -27,9 +29,11 @@ import {
   type DeletionReport,
   erasureReceipt,
   InvalidCallError,
+  ingestLogKey,
   offboard,
   personFolder,
   type ReceiptStatement,
+  readGenesis,
   reclaimSqlite,
   type SignatureCheck,
   verifyChain,
@@ -97,12 +101,27 @@ export interface OutsideLog {
 }
 
 /**
- * Deletes the ingest source cache of the person whose scope is `person`
- * (`<root>/<personFolder(person)>`, packages/ingest/src/cache.ts) with
- * every file in it; the number of files it held, 0 when there was none.
+ * The folder of the ingest source cache that belongs to the log `db` (card
+ * TW21's review, finding 2): `<root>/<ingestLogKey(genesis.log)>`, or
+ * undefined for a log whose chain never began, to which no stage can have
+ * tied a cache (stage refuses such a log).
  */
-export function eraseIngestCache(root: string, person: string): number {
-  const folder = join(root, personFolder(person));
+export function ingestCacheOf(
+  root: string,
+  db: Parameters<typeof readGenesis>[0],
+): string | undefined {
+  const genesis = readGenesis(db);
+  return genesis === undefined ? undefined : join(root, ingestLogKey(genesis.log));
+}
+
+/**
+ * Deletes the ingest source cache of the person whose scope is `person`
+ * under a log's cache folder (`<logCache>/<personFolder(person)>`,
+ * packages/ingest/src/cache.ts) with every file in it; the number of files
+ * it held, 0 when there was none.
+ */
+export function eraseIngestCache(logCache: string, person: string): number {
+  const folder = join(logCache, personFolder(person));
   if (!existsSync(folder)) return 0;
   let files = 0;
   const count = (dir: string) => {
@@ -169,9 +188,11 @@ export async function eraseWorkspace(
   );
   if (report.decision === "deny") return { report, statement: null };
   let outside: OutsideLog | undefined;
-  if (workspace.ingestRoot !== undefined) {
+  const logCache =
+    workspace.ingestRoot === undefined ? undefined : ingestCacheOf(workspace.ingestRoot, db);
+  if (logCache !== undefined) {
     try {
-      outside = { ingest_cache_files: eraseIngestCache(workspace.ingestRoot, options.person) };
+      outside = { ingest_cache_files: eraseIngestCache(logCache, options.person) };
     } catch (e) {
       outside = {
         ingest_cache_files: 0,
@@ -193,6 +214,18 @@ export async function eraseWorkspace(
       ...(identity === undefined ? {} : { storeIdentity: identity }),
       wrapped,
       verify: options.verify,
+      ...(outside === undefined
+        ? {}
+        : {
+            outside: [
+              {
+                kind: "outside" as const,
+                name: "ingest-cache" as const,
+                files_deleted:
+                  outside.ingest_cache_error === undefined ? outside.ingest_cache_files : null,
+              },
+            ],
+          }),
     });
     options.place?.(statement);
   };
@@ -213,9 +246,17 @@ export async function eraseWorkspace(
  * The deletion report as a surface shows it: the events by seq, id,
  * operation, decision and rule only; their bodies stay in the log.
  */
-export function shownReport(report: DeletionReport) {
+export function shownReport(report: DeletionReport, outside?: OutsideLog) {
   return {
     ...report,
+    // Card TW21's review: the report's account of what lies outside the log
+    // names the ingest cache when it could not be deleted.
+    not_reached: [
+      ...report.not_reached,
+      ...(outside?.ingest_cache_error === undefined
+        ? []
+        : [`the person's ingest source cache (${outside.ingest_cache_error})`]),
+    ],
     events: report.events.map((e) => ({
       seq: e.seq,
       id: e.id,

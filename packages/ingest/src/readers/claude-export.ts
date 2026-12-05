@@ -4,7 +4,8 @@
 // article 9450526 says the export holds conversations and user data and no
 // uploaded files, and names no format; the shapes here follow
 // mohamed-chs/convoviz's docs/dev/claude-export-format.md and parser (MIT),
-// read at a pinned commit (docs/absorbed.md, card TW21). Rules ported, no
+// read at a3eb44d97606ddbdac3feb14124d77ac8295eed7 (docs/absorbed.md, card
+// TW21). Rules ported, no
 // code copied: the provider is told by shape (`chat_messages` and `uuid`);
 // `content` holds the blocks and `text` repeats their text, so `text` is
 // read only when there is no `content`.
@@ -30,7 +31,7 @@ import {
   TOOL,
   UnknownFormatError,
 } from "../reader.ts";
-import { conversationsOf, parseJson } from "./chatgpt-export.ts";
+import { conversationsOf, looksLikeJson, parseJson } from "./chatgpt-export.ts";
 
 const HUMAN_BLOCKS = new Set([
   "text",
@@ -53,7 +54,7 @@ export const claudeExport: Reader = {
   name: "claude-export",
   formats: "Claude data export conversations, chat_messages with content blocks, 2024 to 2026",
   recognises(input) {
-    if (input.bytes[0] !== 0x5b && input.bytes[0] !== 0x7b && input.bytes[0] !== 0xef) return false;
+    if (!looksLikeJson(input)) return false;
     const list = conversationsOf(parseJson(input));
     const first = list?.find((c) => isObject(c) && Object.keys(c).length > 0);
     return isObject(first) && typeof first.uuid === "string" && Array.isArray(first.chat_messages);

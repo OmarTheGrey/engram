@@ -18,6 +18,12 @@
 // with one human party (an agent session, a personal chat export) names
 // none, and the person running the ingest is that party.
 //
+// The screen (card TW21's review, finding 4): every row a stage would write
+// is run through the content guards' own rules (policy/secrets.ts), the
+// secrets and the personal-data tables, whatever the policy's guards say,
+// since a staged row exists to become shareable and its cache lies outside
+// the log's crypto-shredding. A row with any match is not staged at all.
+//
 // The span check (ADR 0063, decision 4): a row's content equals the text of
 // the cached record at the span, code unit for code unit, with no
 // normalisation of any kind. A span is a half-open range of UTF-16 code
@@ -27,6 +33,7 @@
 import { createHash } from "node:crypto";
 import { basename, dirname, join } from "node:path";
 import { contentHash } from "./content-hash.ts";
+import { GuardFailure, SCAN_LIMIT, scan } from "./policy/secrets.ts";
 
 /** Who a reader says wrote a record. */
 export const AUTHOR_ROLES = ["person", "agent", "tool", "system"] as const;
@@ -245,3 +252,42 @@ export function personFolder(person: string): string {
   if (name.endsWith(".")) name = `${name.slice(0, -1)}%2E`;
   return name;
 }
+
+/** What the screen found in a row a stage would write: nothing, or the rules that matched, by kind. */
+export type Screened = { ok: true } | { ok: false; kinds: string[] };
+
+/**
+ * Runs every secret and personal-data rule of the content guards
+ * (`policy/secrets.ts`, the table the gate uses) over `text`, whatever a
+ * policy turns on, and names the kinds that matched, never the values: a
+ * stage skips such a row before anything is written or cached (card TW21's
+ * review, finding 4). Text longer than the guards' scan limit, and a rule
+ * that fails, count as matches (`screen/too-long`, `screen/<kind> failed`):
+ * the screen fails closed. Rows are skipped rather than pseudonymised, so a
+ * staged row stays the person's words verbatim, which the span check needs.
+ */
+export function screenStaged(text: string): Screened {
+  if (Buffer.byteLength(text, "utf8") > SCAN_LIMIT)
+    return { ok: false, kinds: ["screen/too-long"] };
+  try {
+    const kinds = [...new Set(scan(text, new Set(["secrets", "pii"])).map((f) => f.kind))].sort();
+    return kinds.length === 0 ? { ok: true } : { ok: false, kinds };
+  } catch (e) {
+    return {
+      ok: false,
+      kinds: [e instanceof GuardFailure ? `screen/${e.kind} failed` : "screen/failed"],
+    };
+  }
+}
+
+/**
+ * The folder name that ties a source cache to one event log (card TW21's
+ * review, finding 2): a hash of the log's own random id, the one its chain's
+ * genesis holds (`readGenesis(db).log`, card E1.6), so two logs under one
+ * home never share a cache, and an offboarding erases only its own log's.
+ * A hash, so the folder does not repeat the id a receipt names.
+ */
+export const ingestLogKey = (logId: string): string => {
+  if (logId === "") throw new Error("a cache is tied to a log by the log's id");
+  return createHash("sha256").update(`engram.ingest.v1:${logId}`).digest("hex").slice(0, 24);
+};

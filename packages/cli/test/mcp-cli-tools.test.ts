@@ -285,14 +285,19 @@ describe("through the MCP client", () => {
     expect(scan.isError, scan.text).toBe(false);
     expect(scan.text).toContain("nothing written");
     expect((scan.structured.sources as { own: number }[])[0]?.own).toBe(2);
-    const staged = await s.call("memory_ingest", { paths: ["sessions"] });
+    const staged = await s.call("memory_ingest", { paths: ["sessions"], allow_outside: true });
     expect(staged.isError, staged.text).toBe(false);
     expect(staged.text).toMatch(/2 staged as candidates by import:person:dana/);
     expect(staged.text).toMatch(/your own content \(source model\), which cannot be granted/);
     const kinds = (staged.structured.decisions as { kind: string }[]).map((d) => d.kind);
     expect(kinds).toEqual(["model", "model"]);
-    // The cache lies in the workspace's .engram folder, which no tool path may name.
-    expect(existsSync(join(s.home, ".engram", "ingest", "person%3Adana"))).toBe(true);
+    // An agent's rows are never cached as the person's (the review of card TW21, finding 1).
+    expect(existsSync(join(s.home, ".engram", "ingest"))).toBe(false);
+    // Outside the harnesses' folders, a stage without allow_outside stages nothing.
+    const outside = await s.call("memory_ingest", { paths: ["sessions"] });
+    expect(outside.isError).toBe(true);
+    expect(outside.structured.skipped).toMatchObject({ outside: 2 });
+    // The cache's folder is one no tool path may name.
     const named = await s.call("engram_ingest_scan", {
       paths: [join(s.home, ".engram", "ingest")],
     });
@@ -605,7 +610,7 @@ describe("the leak probe", () => {
       ["engram_install", { harness: "generic", print: true }],
       ["memory_import", { claude: "claude.txt" }],
       ["engram_ingest_scan", { paths: ["sessions"] }],
-      ["memory_ingest", { paths: ["sessions"] }],
+      ["memory_ingest", { paths: ["sessions"], allow_outside: true }],
       ["memory_export_subject", {}],
       ["memory_erase", { person: "person:dana" }],
     ];

@@ -14,7 +14,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** Card TW21 keeps the source cache per person scope beside the log, `<.engram>/ingest/<personFolder(scope)>/`, refuses `stage` with `--server`, and makes the cache a protected place.
+**What.** Card TW21 keeps the source cache per log and per person, `<.engram>/ingest/<ingestLogKey(the log's id)>/<personFolder(scope)>/` (the review fix pass tied it to the log), refuses `stage` with `--server`, and makes the cache a protected place.
 
 **Why.** The cache is the person's data outside the log (the plan's rule 10), so the offboarding that erases the log's person must find it; and card TW25's span check trusts it, so no agent's file tool may write it.
 

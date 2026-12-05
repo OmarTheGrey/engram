@@ -7,18 +7,19 @@
 // importer's source), so an agent's stage is the agent's content, `model`,
 // which no grant can share: only the person's own `engram ingest stage`
 // makes rows the person can accept and share (ADR 0063, decisions 4 and 5).
-// The answer says so, as memory_import's does. Each path is checked as an
+// An agent's rows are never cached as the person's, so they never stop the
+// person staging the same prompts (card TW21's review, finding 1). The
+// answer says so, as memory_import's does. Each path is checked as an
 // import's is (`pathsArg`, use content): inside the project, the workspace's
 // .engram folder or a folder --allow-path names, never one of Engram's own
 // files, the source cache included.
-import { importKind, ingestRoot, PersonScope, type Policy } from "@engram/core";
+import { importKind, PersonScope, type Policy } from "@engram/core";
 import { READER_NAMES, type ReaderName } from "@engram/ingest";
 import { result } from "../connect.ts";
 import { CONFIDENCE, MIN_CHARS, scanLines, scanSources, stageSources } from "../ingest.ts";
 import {
   type CliTool,
   pathsArg,
-  placesOf,
   type ToolAnnotations,
   ToolRefusal,
   type ToolSchema,
@@ -61,7 +62,13 @@ export const INGEST_SCAN: CliTool = {
   async run(args, ctx) {
     const paths = pathsArg(ctx, args, "paths", "content");
     if (paths.length === 0) throw new ToolRefusal("give paths: at least one file or folder");
-    const report = scanSources(paths, ctx.io.cwd, args.format as ReaderName | undefined);
+    const report = scanSources(
+      paths,
+      ctx.io.cwd,
+      { home: ctx.io.home, env: ctx.io.env },
+      ctx.io.now(),
+      args.format as ReaderName | undefined,
+    );
     return { ok: true, text: scanLines(report).join("\n"), structured: { ...report } };
   },
 };
@@ -86,16 +93,17 @@ export const INGEST_STAGE: CliTool = {
         description: `the shortest prompt staged (default ${MIN_CHARS})`,
         minimum: 1,
       },
+      dry_run: { type: "boolean", description: "only list what would be staged" },
+      allow_outside: {
+        type: "boolean",
+        description: "also stage session files outside the harnesses' own folders",
+      },
     },
     ["paths"],
   ),
   annotations: notes("Stage own prompts", false),
   authority: false,
   async run(args, ctx) {
-    if (ctx.launch.server !== undefined)
-      throw new ToolRefusal(
-        "memory_ingest runs where the log is: its source cache lies beside the log, so the person's erasure deletes it; this server was launched with --server",
-      );
     const paths = pathsArg(ctx, args, "paths", "content");
     if (paths.length === 0) throw new ToolRefusal("give paths: at least one file or folder");
     const minChars = (args.min_chars as number | undefined) ?? MIN_CHARS;
@@ -116,10 +124,14 @@ export const INGEST_STAGE: CliTool = {
       cwd: ctx.io.cwd,
       format: args.format as ReaderName | undefined,
       scope: ctx.content.id,
+      harness: { home: ctx.io.home, env: ctx.io.env },
       since: since === undefined ? undefined : new Date(since).toISOString(),
       minChars,
       confidence: CONFIDENCE,
-      root: ingestRoot(placesOf(ctx).log, ctx.io.home),
+      allowOutside: args.allow_outside === true,
+      dryRun: args.dry_run === true,
+      // An agent's rows are its own: never cached as the person's.
+      cache: undefined,
       policy,
       newId: ctx.io.newId,
       now: ctx.io.now,
@@ -129,11 +141,11 @@ export const INGEST_STAGE: CliTool = {
       own === "import"
         ? ""
         : `\nrows you stage are your own content (source ${own}), which cannot be granted to anyone; to share the person's own words, the person stages them themselves`;
-    const bad = report.denied > 0 || report.refused.length > 0;
+    const bad = report.denied > 0 || report.refused.length > 0 || report.skipped.outside > 0;
     return {
       ok: !bad,
       ...(bad ? { outcome: report.denied > 0 ? ("deny" as const) : ("invalid" as const) } : {}),
-      text: `${this.name}: ${report.staged} staged as candidates by ${report.actor}, ${report.denied} denied, ${report.refused.length} sources refused${note}`,
+      text: `${this.name}: ${report.staged} ${report.dry_run ? "would be staged" : `staged as candidates by ${report.actor}`}, ${report.denied} denied, ${report.refused.length} sources refused, ${report.skipped.outside} prompts outside the harness folders${note}`,
       structured: { ...report },
     };
   },

@@ -20,6 +20,6 @@ supersedes: none
 
 **Why.** Only the person's own words can ever be shared (ADR 0063, decision 4).
 
-**Result.** On the synthetic fixtures, 13 own prompts staged, 1 held by the secrets guard, 24 kinds of other text never staged, three unknown sources refused; 50 of Distill's pi sessions read. Pilot-run code edited: `packages/core/src/index.ts`, `packages/core/src/ingest.ts` (new), `packages/server/src/{workspace,erase,routes,contract,index}.ts`. Registered bytes: `make test-invariants`, the core and server projects and `make api-check` pass; only `h1-leakage` moved.
+**Result.** On the synthetic fixtures, 13 own prompts staged, 1 held by the secrets guard, 24 strings of other text never staged, three unknown sources refused; 50 of Distill's pi sessions read. Pilot-run code edited: `packages/core/src/index.ts`, `packages/core/src/ingest.ts` (new), `packages/server/src/{workspace,erase,routes,contract,index}.ts`. Registered bytes: `make test-invariants`, the core and server projects and `make api-check` pass; only `h1-leakage` moved.
 
 **Consequence.** Cards TW22 to TW25 build on it.

@@ -9,7 +9,7 @@ export * from "./reader.ts";
 export { chatgptExport } from "./readers/chatgpt-export.ts";
 export { claudeCode, claudeUserText } from "./readers/claude-code.ts";
 export { claudeExport } from "./readers/claude-export.ts";
-export { codex, codexFragment } from "./readers/codex.ts";
+export { codex, codexFragment, drivenByPerson } from "./readers/codex.ts";
 export { PI_SESSION_VERSION, pi } from "./readers/pi.ts";
 export * from "./sources.ts";
 export * from "./stage.ts";

@@ -17,4 +17,4 @@ supersedes: none
 
 **Result.** pi expands a template before the text enters the session (its docs/prompt-templates.md), and the format does not mark it, so such text is staged as typed. Whether skills expand the same way is unverified.
 
-**Consequence.** A vendor change fails closed, naming what it saw; the reader is then updated by a card.
+**Consequence.** The person reviews each staged prompt before accepting it, and `--dry-run` shows each one's first line first, so a template's text can be left unaccepted; if pi ever marks expanded text, the reader can read the mark.

@@ -39,10 +39,12 @@ import {
 
 const SESSIONS = resolve(import.meta.dirname, "../../../fixtures/ingest/sessions");
 const sha = (b: Uint8Array) => createHash("sha256").update(b).digest("hex");
-const input = (text: string | Uint8Array, path = "source.jsonl"): SourceInput => {
+const input = (text: string | Uint8Array, path = "s-1.jsonl"): SourceInput => {
   const bytes = typeof text === "string" ? new TextEncoder().encode(text) : text;
-  return { path, bytes, sha256: sha(bytes) };
+  return { path, bytes, size: bytes.length, mtime: null, sha256: sha(bytes) };
 };
+/** A locator without the file's name a walk puts first. */
+const loc = (l: string) => l.replace(/^file:[^/]*\//, "");
 const lines = (rows: unknown[]) => `${rows.map((r) => JSON.stringify(r)).join("\n")}\n`;
 const own = (records: IngestRecord[]) =>
   records.filter((r) => r.kind === "prompt" && r.author.typed).map((r) => r.text);
@@ -84,7 +86,7 @@ describe("claude-code", () => {
     expect(r?.reader).toBe("claude-code");
     expect(r?.version).toBe("2.1.0");
     const prompts = (r?.records ?? []).filter((x) => x.kind === "prompt");
-    expect(prompts.map((p) => p.locator)).toEqual([
+    expect(prompts.map((p) => loc(p.locator))).toEqual([
       "line:3",
       "line:8",
       "line:9",
@@ -96,7 +98,9 @@ describe("claude-code", () => {
     expect(prompts[2]?.text).toBe("I prefer small commits with one change each.");
     expect(prompts[2]?.ts).toBe("2026-09-30T09:07:00.000Z");
     expect(r?.records.find((x) => x.kind === "subagent")?.author.role).toBe("agent");
-    expect(r?.records.filter((x) => x.kind === "tool_call")[0]?.locator).toBe("line:4/block:2");
+    expect(loc(r?.records.filter((x) => x.kind === "tool_call")[0]?.locator ?? "")).toBe(
+      "line:4/block:2",
+    );
   });
 
   it("tells a typed turn from what the harness put there", () => {
@@ -190,7 +194,7 @@ describe("codex", () => {
       "Name retry helpers after the thing they retry, never retry1 or retry2.",
     ]);
     expect(r?.records.filter((x) => x.kind === "copy")).toHaveLength(1);
-    expect(r?.records.find((x) => x.kind === "instructions")?.locator).toBe("line:2");
+    expect(loc(r?.records.find((x) => x.kind === "instructions")?.locator ?? "")).toBe("line:2");
   });
 
   it("reads a paged thread's UserMessage items when it wrote no user_message event", () => {
@@ -276,7 +280,7 @@ describe("pi", () => {
       "Prefer the existing logger over console output in new modules.",
       "Keep error messages in the imperative: say what to change.",
     ]);
-    expect(r?.records.find((x) => x.kind === "prompt")?.locator).toBe("entry:e003");
+    expect(loc(r?.records.find((x) => x.kind === "prompt")?.locator ?? "")).toBe("entry:e003");
   });
 
   it("reads Distill's fixture sessions, version 3, with the person's prompt in each", () => {
@@ -313,7 +317,7 @@ describe("chatgpt-export", () => {
       "Draft a short note asking the team to move the demo to Thursday.",
       "Summarise the action items from the whiteboard photo in three bullets.",
     ]);
-    expect(r?.records[0]?.locator).toBe(
+    expect(loc(r?.records[0]?.locator ?? "")).toBe(
       "conversation:0198a3c2-5000-7000-8000-000000000001/message:m01",
     );
   });
@@ -486,7 +490,11 @@ describe("the source walk", () => {
   });
 
   it("counts per source and kind without a record's text", () => {
-    const report = scanCounts(readSources([SESSIONS], "."), { ids: [] });
+    const report = scanCounts(
+      readSources([SESSIONS], "."),
+      { ids: [] },
+      "2026-10-01T00:00:00.000Z",
+    );
     expect(JSON.stringify(report)).not.toContain("parseRecord");
     expect(report.refused).toHaveLength(3);
   });
@@ -504,9 +512,14 @@ describe("the source cache and the span check", () => {
       minChars: 12,
       confidence: 0.7,
       already: new Set(),
+      allowOutside: true,
     });
     for (const [i, row] of plan.rows.entries())
-      cacheRecord(root, "person:dana", row.record, { item_id: `item-${i}`, batch: "b-1" });
+      cacheRecord(root, "person:dana", row.record, {
+        item_id: `item-${i}`,
+        batch: "b-1",
+        file: row.file,
+      });
     expect(cacheFolder(root, "person:dana")).toBe(join(root, "person%3Adana"));
     expect(cachedRecords(root, "person:dana")).toHaveLength(3);
     for (const row of plan.rows) {
@@ -538,12 +551,20 @@ describe("the stage plan", () => {
     minChars: 12,
     confidence: 0.7,
     already: new Set<string>(),
+    allowOutside: true,
   };
 
   it("stages each own prompt once, long enough, as a semantic import candidate", () => {
     const plan = stagePlan(read, options);
-    expect(plan.rows).toHaveLength(5);
-    expect(plan.skipped).toEqual({ short: 1, repeated: 1, already_staged: 0, before_since: 0 });
+    expect(plan.rows).toHaveLength(4);
+    expect(plan.skipped).toEqual({
+      short: 1,
+      repeated: 1,
+      already_staged: 0,
+      before_since: 0,
+      outside: 0,
+      screened: { "secret/aws-access-key": 1 },
+    });
     expect(plan.rows[0]?.source).toMatchObject({
       class: "semantic",
       status: "candidate",
@@ -556,12 +577,49 @@ describe("the stage plan", () => {
   it("leaves out what is older than since, and what an earlier stage wrote", () => {
     const since = stagePlan(read, { ...options, since: "2026-09-30T09:09:00.000Z" });
     expect(since.skipped.before_since).toBe(4);
+  });
+
+  it("compares since as an instant: a record at .000Z or .500Z of the second is kept (finding 5)", () => {
+    const at = (ts: string) => ({
+      results: [
+        {
+          reader: "pi" as const,
+          version: "3",
+          skipped: 0,
+          path: "p.jsonl",
+          records: [
+            {
+              source: "pi" as const,
+              record_id: "e1",
+              author: { role: "person" as const, id: null, typed: true },
+              kind: "prompt" as const,
+              ts,
+              text: "A prompt typed within that second.",
+              sha256: "a".repeat(64),
+              locator: "file:p.jsonl/entry:e1",
+            },
+          ],
+        },
+      ],
+      refused: [],
+      skipped: [],
+      bounded: [],
+    });
+    for (const ts of ["2026-09-30T09:01:00.000Z", "2026-09-30T09:01:00.500Z"])
+      expect(
+        stagePlan(at(ts), { ...options, since: "2026-09-30T09:01:00Z" }).rows,
+        ts,
+      ).toHaveLength(1);
+    expect(
+      stagePlan(at("2026-09-30T09:00:59.999Z"), { ...options, since: "2026-09-30T09:01:00Z" })
+        .skipped.before_since,
+    ).toBe(1);
     const first = stagePlan(read, options);
     const again = stagePlan(read, {
       ...options,
       already: new Set(first.rows.map((r) => dedupKey(r.record.text))),
     });
     expect(again.rows).toEqual([]);
-    expect(again.skipped.already_staged).toBe(6);
+    expect(again.skipped.already_staged).toBe(5);
   });
 });

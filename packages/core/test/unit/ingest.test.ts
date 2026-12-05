@@ -13,12 +13,15 @@ import {
   authorship,
   checkSpan,
   dedupKey,
+  ingestLogKey,
   ingestRef,
   ingestRoot,
   isOwnRecord,
   parseIngestRef,
   personFolder,
   type RecordAuthor,
+  receiptLimits,
+  screenStaged,
   textSha256,
   workspaceDotEngram,
 } from "../../src/index.ts";
@@ -236,5 +239,52 @@ describe("the workspace's .engram folder and ingest root", () => {
     expect(workspaceDotEngram("/w/logs/engram.db", "/h")).toMatch(/[\\/]h[\\/]\.engram$/);
     expect(workspaceDotEngram(undefined, "/h")).toMatch(/[\\/]h[\\/]\.engram$/);
     expect(ingestRoot(undefined, "/h")).toMatch(/[\\/]h[\\/]\.engram[\\/]ingest$/);
+  });
+});
+
+describe("screenStaged (the review fix pass of card TW21, finding 4)", () => {
+  it("names the secret and personal-data rules a row matches, whatever a policy turns on, never the values", () => {
+    expect(screenStaged("Keep the minutes short and in plain words.")).toEqual({ ok: true });
+    const key = screenStaged("Use the deploy key AKIAQWERTYUIOPASDFGH for the bucket.");
+    expect(key).toEqual({ ok: false, kinds: ["secret/aws-access-key"] });
+    expect(JSON.stringify(key)).not.toContain("AKIA");
+    expect(screenStaged("Write to dana.example@example.test today.")).toEqual({
+      ok: false,
+      kinds: ["pii/email"],
+    });
+    expect(screenStaged("My card is 4111 1111 1111 1111.")).toMatchObject({ ok: false });
+  });
+
+  it("fails closed on text longer than the guards scan", () => {
+    expect(screenStaged("x ".repeat(40_000))).toEqual({ ok: false, kinds: ["screen/too-long"] });
+  });
+});
+
+describe("ingestLogKey (finding 2)", () => {
+  it("gives each log its own folder name, stable, and never the log's id itself", () => {
+    const a = ingestLogKey("0f".repeat(16));
+    expect(a).toMatch(/^[0-9a-f]{24}$/);
+    expect(ingestLogKey("0f".repeat(16))).toBe(a);
+    expect(ingestLogKey("1e".repeat(16))).not.toBe(a);
+    expect(a).not.toContain("0f0f0f");
+    expect(() => ingestLogKey("")).toThrow();
+  });
+});
+
+describe("the receipt's account of the cache (finding 6)", () => {
+  it("states the files deleted, or that the cache could not be deleted, as what the receipt cannot prove", () => {
+    const deleted = receiptLimits(
+      [{ kind: "outside", name: "ingest-cache", files_deleted: 3 }],
+      "redact",
+      null,
+    ).filter((l) => l.target === "ingest-cache");
+    expect(deleted).toHaveLength(1);
+    expect(deleted[0]?.what).toContain("deleted 3 files");
+    const failed = receiptLimits(
+      [{ kind: "outside", name: "ingest-cache", files_deleted: null }],
+      "redact",
+      null,
+    ).filter((l) => l.target === "ingest-cache");
+    expect(failed[0]?.what).toContain("could not be deleted");
   });
 });

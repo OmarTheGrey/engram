@@ -5,11 +5,15 @@
 // `provenance.ref`; the agent's replies, its tool calls and their results,
 // system prompts, instruction files and everything a harness put into a
 // human's turn are not; a synthetic key planted in a prompt is held by the
-// content guard at the gate under a policy that turns the guards on; an
+// content guards' own rules, which the stage runs before the gate whatever
+// the policy says (the review fix pass of card TW21, finding 4), and is
+// never written; an
 // unknown format or version is refused with a message naming it; `scan`
 // writes nothing and prints counts per source and kind. Then the person
 // accepts one staged prompt as its owner (ADR 0049) and grants it, which only
-// the person's own words allow (ADR 0063, decision 4). A temporary home,
+// the person's own words allow (ADR 0063, decision 4). The fixtures lie
+// outside the harnesses' own folders, so each stage names --allow-outside
+// (finding 8). A temporary home,
 // project, files store and SQLite log; no network, no model.
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -124,12 +128,12 @@ const allowedWrites = (db: string) =>
 describe("engram ingest stage (card TW21)", () => {
   it("stages the person's own typed prompts as import candidates, each naming its source hash and locator", async () => {
     const p = await place();
-    const run = await cli(["ingest", "stage", ...KNOWN, ...p.store, "--json"], {
+    const run = await cli(["ingest", "stage", "--allow-outside", ...KNOWN, ...p.store, "--json"], {
       home: p.home,
       cwd: p.project,
     });
-    // The planted key's row is denied, so the stage exits 1.
-    expect(run.code, run.err).toBe(1);
+    // The planted key's row is left out by the screen, never written: the stage exits 0.
+    expect(run.code, run.err).toBe(0);
     const items = allowedWrites(p.db).map((e) => e.item);
     expect(items.map((i) => i.content).sort()).toEqual([...OWN].sort());
     for (const item of items) {
@@ -157,12 +161,19 @@ describe("engram ingest stage (card TW21)", () => {
     expect(new Set(refs.map((r) => r.split("/")[0])).size).toBe(1);
     expect(new Set(refs).size).toBe(refs.length);
     const report = JSON.parse(run.out);
-    expect(report).toMatchObject({ staged: OWN.length, denied: 1 });
+    expect(report).toMatchObject({
+      staged: OWN.length,
+      denied: 0,
+      skipped: { screened: { "secret/aws-access-key": 1 } },
+    });
   });
 
   it("stages none of the agent's replies, tool calls and results, system prompts and instruction files", async () => {
     const p = await place();
-    await cli(["ingest", "stage", ...KNOWN, ...p.store], { home: p.home, cwd: p.project });
+    await cli(["ingest", "stage", "--allow-outside", ...KNOWN, ...p.store], {
+      home: p.home,
+      cwd: p.project,
+    });
     const written = logEvents(p.db)
       .filter((e) => e.op === "write")
       .map((e) => JSON.stringify(e.item ?? null))
@@ -171,36 +182,39 @@ describe("engram ingest stage (card TW21)", () => {
     for (const text of NOT_OWN) expect(written, text).not.toContain(text);
   });
 
-  it("holds a planted key at the gate under a policy that turns the guards on", async () => {
-    const p = await place();
-    const run = await cli(
-      ["ingest", "stage", join(SESSIONS, "claude-code"), ...p.store, "--json"],
-      {
-        home: p.home,
-        cwd: p.project,
-      },
-    );
-    expect(run.code).toBe(1);
-    const denied = logEvents(p.db).filter((e) => e.op === "write" && e.decision === "deny");
-    expect(denied).toHaveLength(1);
-    expect(denied[0]?.policy_id).toBe("engram/write/secret");
-    expect(denied[0]?.reason).toContain("secret/aws-access-key");
-    // Nothing that holds it was stored, and the source cache does not keep it.
-    for (const e of allowedWrites(p.db)) expect(e.item.content).not.toContain(KEY);
-    const cache = join(p.home, ".engram", "ingest");
-    const cached = filesUnder(cache).map((f) => readFileSync(f, "utf8"));
-    expect(cached.length).toBeGreaterThan(0);
-    for (const text of cached) expect(text).not.toContain(KEY);
-    const report = JSON.parse(run.out);
-    const row = (report.decisions as { decision: string; policy_id: string }[]).find(
-      (d) => d.decision === "deny",
-    );
-    expect(row?.policy_id).toBe("engram/write/secret");
+  it("holds a planted key before the gate, never written or cached, under a policy with the guards on or off", async () => {
+    for (const unguarded of [false, true]) {
+      const p = await place();
+      const policy = unguarded ? ["--policy", TWIN] : [];
+      const run = await cli(
+        [
+          "ingest",
+          "stage",
+          "--allow-outside",
+          join(SESSIONS, "claude-code"),
+          ...p.store,
+          ...policy,
+          "--json",
+        ],
+        { home: p.home, cwd: p.project },
+      );
+      expect(run.code, run.err).toBe(0);
+      const report = JSON.parse(run.out);
+      expect(report.skipped.screened).toEqual({ "secret/aws-access-key": 1 });
+      // No write of it was even tried, and the source cache does not keep it.
+      for (const e of logEvents(p.db)) expect(JSON.stringify(e)).not.toContain(KEY);
+      const cached = filesUnder(join(p.home, ".engram", "ingest")).map((f) =>
+        readFileSync(f, "utf8"),
+      );
+      expect(cached.length).toBeGreaterThan(0);
+      for (const text of cached) expect(text).not.toContain(KEY);
+      expect(report.staged).toBe(4);
+    }
   });
 
   it("refuses an unknown format or version with a message naming it, never guessed", async () => {
     const p = await place();
-    const run = await cli(["ingest", "stage", UNKNOWN, ...p.store], {
+    const run = await cli(["ingest", "stage", "--allow-outside", UNKNOWN, ...p.store], {
       home: p.home,
       cwd: p.project,
     });
@@ -247,7 +261,7 @@ describe("engram ingest stage (card TW21)", () => {
 
   it("the person accepts a staged prompt as its owner and grants it: their own words can be shared", async () => {
     const p = await place();
-    await cli(["ingest", "stage", join(SESSIONS, "pi"), ...p.store], {
+    await cli(["ingest", "stage", "--allow-outside", join(SESSIONS, "pi"), ...p.store], {
       home: p.home,
       cwd: p.project,
     });
