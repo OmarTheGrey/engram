@@ -91,7 +91,12 @@ const KIND = alt(ProvenanceKind.options);
 const CLASS = alt(MemoryClass.options);
 const LEVEL = alt(ScopeLevel.options);
 const SCOPE = String.raw`(?:(?:person|role|team):[A-Za-z0-9._\-/]+|org)`;
-const PRINCIPAL = String.raw`[a-z][a-z0-9-]*:[A-Za-z0-9._\-/*@]+`;
+/**
+ * An actor id: `<kind>:<name>`, or an import actor's `import:<kind>:<name>`
+ * (card E9.8; review of card TW1), which ADR 0043 decision 2 exports as it
+ * exports any actor's id.
+ */
+const PRINCIPAL = String.raw`(?:import:)?[a-z][a-z0-9-]*:[A-Za-z0-9._\-/*@]+`;
 const POLICY = String.raw`[A-Za-z0-9][A-Za-z0-9._\-/+]*`;
 const TIME = String.raw`\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?Z`;
 /** A store, rule or signal name. */

@@ -18,6 +18,7 @@ import {
 } from "../../../src/export/otel.ts";
 import { formatReadReason } from "../../../src/plane/read-reason.ts";
 import type { Actor } from "../../../src/plane.ts";
+import { importedWrite } from "../../../src/portable.ts";
 import { EventOp, type MemoryEvent, type MemoryItem, type Policy } from "../../../src/schema.ts";
 import { AT, fresh, id, item, testPolicy } from "../plane/helpers.ts";
 
@@ -394,6 +395,33 @@ describe("exportedReason keeps the clauses of known templates and withholds the 
       `mem0 add ${SECRET} is a memory store command`,
     ])
       expect(exportedReason(reason).text, reason).not.toContain(SECRET);
+  });
+});
+
+describe("card TW1: an import actor's provenance clause is kept (review of 2026-12-05)", () => {
+  // The real reasons an import writes, through importedWrite and Plane.write:
+  // a person's (the clause main logged) and an agent's (card TW1's). The
+  // import actor's id is an actor id, which ADR 0043 decision 2 exports.
+  const dana: Actor = { id: "person:dana", level: "person", memberships: ["person:dana"] };
+  test.each(["user", "model"] as const)("an import by a %s-sourced importer", async (source) => {
+    const w = fresh(testPolicy());
+    const sent = item(1, { scope: "person:dana", owner: "person:dana", kind: "user" });
+    const { actor, item: next } = importedWrite(
+      { ...dana, source },
+      { item: sent, events: [] },
+      {
+        id: id(2),
+        scope: "person:dana",
+        lineage: [],
+      },
+    );
+    const { event } = await w.plane.write(actor, next, AT);
+    expect(event.reason).toContain(
+      source === "user"
+        ? "provenance set by the plane: source import, actor import:person:dana"
+        : "provenance set by the plane: source model, the importer's, less trusted than import, actor import:person:dana",
+    );
+    expect(exportedReason(event.reason, "write")).toEqual({ text: event.reason, withheld: 0 });
   });
 });
 

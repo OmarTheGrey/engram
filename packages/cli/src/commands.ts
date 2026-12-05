@@ -26,6 +26,7 @@ import {
   CaseSuiteError,
   type Grant,
   Id,
+  type Importer,
   type ImportSource,
   importActor,
   importedWrite,
@@ -1723,7 +1724,7 @@ export async function importCommand(args: string[], io: Io): Promise<number> {
   // terminal, source user, as for engram write, so it lowers nothing; an
   // agent's import (the MCP tool) passes its own source, model.
   const importer = buildActor(values, values.owner);
-  const importing: Actor = { ...importer, source: "user" };
+  const importing: Importer = { ...importer, source: "user" };
   const planned = await planImport(
     {
       ...(file === undefined ? {} : { file }),
@@ -1802,7 +1803,7 @@ export async function planImport(
  */
 export async function importRows(
   client: Connection["client"],
-  importer: Actor,
+  importer: Importer,
   planned: readonly Planned[],
   newId: () => string,
   source: ImportReport["source"],

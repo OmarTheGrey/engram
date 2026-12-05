@@ -7,15 +7,18 @@
 // TW1 an imported row's kind is the least trusted of the row's claim,
 // `import` and the importer's own source, so the agent's import is `model`
 // content and the grant is refused under engram/write/grant, in process and
-// over --server. A person importing at the CLI (no agent, source user) is
-// unchanged: kind import, accepted and granted as before. A temporary home,
-// project, files store and SQLite log only; no network, no model.
+// over --server under the loopback waiver; against a server with credentials
+// the tool's import is refused outright, since the session's model key is
+// not the import actor's (review of 2026-12-05). A person importing at the
+// CLI (no agent, source user) is unchanged: kind import, accepted and
+// granted as before. A temporary home, project, files store and SQLite log
+// only; no network, no model.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Actor, allEvents, type MemoryEvent } from "@engram/core";
 import type { McpOptions } from "@engram/mcp";
 import { createEngramClient } from "@engram/sdk";
-import { listen, openWorkspace } from "@engram/server";
+import { listen, openCredentials, openWorkspace } from "@engram/server";
 import { afterEach, describe, expect, it } from "vitest";
 import { type AgentWorkspace, agentClient } from "../../mcp/test/agent-helpers.ts";
 import { connect } from "../src/connect.ts";
@@ -126,7 +129,9 @@ function expectClosed(w: Awaited<ReturnType<typeof walk>>) {
   expect(decision?.kind).toBe("model");
   // The tool tells the agent so, with the way a person imports their own list.
   expect(w.imported.text).toMatch(/your own content/);
-  expect(w.imported.text).toMatch(/next: .*engram import/);
+  expect(w.imported.text).toMatch(/next: .*the person imports the list themselves/);
+  // Nothing an agent with a shell could copy (review of 2026-12-05, 4c).
+  expect(w.imported.text).not.toMatch(/engram import|--as|--server/);
   // Step 3: the owner's acceptance still lands, and keeps the kind (ADR 0049, decision 4).
   expect(w.accepted.isError, w.accepted.text).toBe(false);
   // Step 4: the grant is refused as on any model content (ADR 0004 and 0021, decision D4).
@@ -190,6 +195,54 @@ describe("TW1: an agent's import is its own content, which carries no grants", (
     expect(kinds).toEqual(["model", "model", "model"]);
     const writes = allEvents(s.log()).filter((e) => e.actor === "import:person:dana");
     expect(writes.map((e) => e.item?.provenance.kind)).toEqual(["model", "model", "model"]);
+  });
+});
+
+describe("TW1: against a server with credentials, memory_import is refused (review of 2026-12-05)", () => {
+  it("the session's model key is dana's, not import:person:dana's, so the server refuses every row and writes nothing", async () => {
+    const p = await place();
+    const keys = join(p.home, "keys.json");
+    const made = await cli([
+      ...["key", "create", "--keys", keys, "--as", DANA.id, "--member", "person:dana"],
+      ...["--source", "model", "--expires", EXPIRES],
+    ]);
+    expect(made.code, made.err).toBe(0);
+    const key = made.out.split("\n")[0] ?? "";
+    const workspace = openWorkspace({
+      root: p.root,
+      owner: "dana",
+      db: p.db,
+      policy: TWIN,
+      requireStore: true,
+      cwd: p.project,
+      home: p.home,
+      env: {},
+      newId,
+    });
+    workspace.open();
+    const credentials = openCredentials({ keys }, (f) => f);
+    if (credentials === undefined) throw new Error("no credentials");
+    const server = await listen(workspace, { port: 0, now: () => NOW, auth: { credentials } });
+    try {
+      const client = createEngramClient({
+        baseUrl: server.url,
+        fetch: (request) => {
+          request.headers.set("authorization", `Bearer ${key}`);
+          return fetch(request);
+        },
+      });
+      const ws = { client, newId } as AgentWorkspace;
+      const extraTools = mcpExtraTools({ io: p.io, flags: { server: server.url }, allowPaths: [] });
+      const dana = await agentClient(ws, DANA, { extraTools, authority: "model" });
+      const r = await dana.call("memory_import", { claude: p.file });
+      expect(r.isError).toBe(true);
+      expect(r.text).toContain("credential is person:dana's");
+      const imports = allEvents(workspace.deps.db).filter((e) => e.actor.startsWith("import:"));
+      expect(imports).toEqual([]);
+    } finally {
+      await server.close();
+      workspace.close();
+    }
   });
 });
 

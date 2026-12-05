@@ -17,6 +17,6 @@ supersedes: none
 
 **Why.** A probe of the twin dogfood's paths asked whether import, the owner's acceptance and a grant compose into a laundering channel.
 
-**Result.** Five decisions, every one allowed, in process and over `--server`: the text written to a file; `memory_import` wrote it as `import:person:dana`, kind `import`, a candidate (`profile.twin/write/person`); the owner's acceptance (`engram/promote/owner-person`, attested delegated); a grant to bob (`engram/grant/change`); bob's reads (`profile.twin/read/grants`). The same text by `memory_write` is `model` and its grant is denied (`engram/write/grant`). Cause: `importedWrite` read the row's claim, never the importing session's source.
+**Result.** After the text was written to a file, four plane decisions, every one allowed, in process and over `--server` under the loopback waiver: `memory_import` wrote it as `import:person:dana`, kind `import`, a candidate (`profile.twin/write/person`); the owner's acceptance (`engram/promote/owner-person`, attested delegated); a grant to bob (`engram/grant/change`); bob's reads (`profile.twin/read/grants`). The same text by `memory_write` is `model` and its grant is denied (`engram/write/grant`). Cause: `importedWrite` read the row's claim, never the importing session's source.
 
-**Consequence.** Card TW1 fixes it. Also seen, for a later card: under delegation `engram_key_create` mints a key of source `import` or `user`, which the server trusts.
+**Consequence.** Card TW1 fixes it. A second path, through a minted key, is its own finding.

@@ -9,6 +9,7 @@ import type { Actor } from "../../src/actor.ts";
 import { loadPreset } from "../../src/policy/load.ts";
 import {
   type BundleRow,
+  type Importer,
   importActor,
   importedWrite,
   importKind,
@@ -24,6 +25,9 @@ const dana: Actor = {
   level: "person",
   memberships: ["person:dana", "team:platform"],
 };
+
+/** dana at a terminal: an importer that names its source, as every surface does (card TW1). */
+const person = { ...dana, source: "user" as const };
 
 const row = (n: number, kind: Provenance["kind"], over: Partial<MemoryItem> = {}): BundleRow => ({
   item: item(n, {
@@ -50,7 +54,7 @@ const row = (n: number, kind: Provenance["kind"], over: Partial<MemoryItem> = {}
 async function importOne(r: BundleRow, policyName: string | null, scope?: string) {
   const policy = policyName === null ? testPolicy() : loadPreset(policyName as "medium");
   const w = fresh(policy);
-  const { actor, item: next } = importedWrite(dana, r, {
+  const { actor, item: next } = importedWrite(person, r, {
     id: id(500),
     scope: scope ?? r.item.scope,
     lineage: [],
@@ -83,7 +87,7 @@ describe("importedWrite: a row never raises trust", () => {
         ...policy,
         write: policy.write.map((r) => ({ ...r, forbidden_classes: [] })),
       });
-      const { actor, item: next } = importedWrite(dana, row(1, kind), {
+      const { actor, item: next } = importedWrite(person, row(1, kind), {
         id: id(501),
         scope: "team:platform",
         lineage: [],
@@ -165,6 +169,10 @@ describe("importedWrite: a row never raises trust", () => {
   });
 });
 
+/** The reason main logged for a served import write claiming user or document (origin/main, 2026-12-05). */
+const SERVED_REASON =
+  "semantic item from source import passes the person write rule; provenance set by the plane: source import, actor import:person:dana";
+
 describe("importedWrite keeps its importer's source (card TW1)", () => {
   // The trust order of ADR 0004, most trusted first, written out here so the
   // test does not read core's own order back.
@@ -176,15 +184,17 @@ describe("importedWrite keeps its importer's source (card TW1)", () => {
     [...ORDER, undefined].map((source) => [claim, source] as const),
   );
   it.each(pairs)(
-    "a %s row imported by an importer of source %s is the least trusted of claim, import and that source",
+    "a %s row imported by an importer of source %s is the least trusted of claim, import and that source (none counts as model)",
     (claim, source) => {
-      const importer: Actor = source === undefined ? dana : { ...dana, source };
+      // A missing source fails closed, as model (review of 2026-12-05); the
+      // types require one, so only a caller that casts can leave it out.
+      const importer = (source === undefined ? dana : { ...dana, source }) as Importer;
       const { actor, item: next } = importedWrite(importer, row(10, claim), {
         id: id(510),
         scope: "person:dana",
         lineage: [],
       });
-      const expected = least(claim, "import", ...(source === undefined ? [] : [source]));
+      const expected = least(claim, "import", source ?? "model");
       expect(actor.source).toBe(expected);
       expect(importKind(claim, source)).toBe(expected);
       // The item claims the row's own ceiling; the plane records the actor's source.
@@ -194,7 +204,7 @@ describe("importedWrite keeps its importer's source (card TW1)", () => {
 
   it("records a model-sourced importer's user row as model, the reason naming why", async () => {
     const w = fresh(loadPreset("medium"));
-    const agent: Actor = { ...dana, source: "model" };
+    const agent: Importer = { ...dana, source: "model" };
     const { actor, item: next } = importedWrite(agent, row(11, "user"), {
       id: id(511),
       scope: "person:dana",
@@ -210,7 +220,7 @@ describe("importedWrite keeps its importer's source (card TW1)", () => {
 
   it("a user-sourced importer imports exactly as before: kind import, the reason unchanged", async () => {
     const w = fresh(loadPreset("medium"));
-    const person: Actor = { ...dana, source: "user" };
+    const person: Importer = { ...dana, source: "user" };
     const { actor, item: next } = importedWrite(person, row(12, "user"), {
       id: id(512),
       scope: "person:dana",
@@ -222,6 +232,21 @@ describe("importedWrite keeps its importer's source (card TW1)", () => {
       "provenance set by the plane: source import, actor import:person:dana",
     );
     expect(result.event.reason).not.toContain("the importer's");
+  });
+
+  it("a served import key of source import keeps main's reason: the cap is import's, not the importer's (review of 2026-12-05)", async () => {
+    const w = fresh(loadPreset("medium"));
+    const key = { ...dana, id: "import:person:dana", source: "import" as const };
+    for (const kind of ["user", "document"] as const) {
+      const sent = { ...item(520, { scope: "person:dana", owner: "person:dana", kind }) };
+      const { actor, item: mapped } = servedImport(
+        key,
+        { ...sent, id: id(520 + ORDER.indexOf(kind)) },
+        () => undefined,
+      );
+      const result = await w.plane.write(actor, mapped as MemoryItem, AT);
+      expect(result.event.reason).toBe(SERVED_REASON);
+    }
   });
 
   it("a model-sourced importer's row cannot take a grant after its owner accepts it", async () => {

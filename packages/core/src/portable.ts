@@ -139,17 +139,23 @@ export function bundleSource(row: BundleRow): ImportSource {
 
 const RECORDS_MODEL: ReadonlySet<Kind> = new Set(["model", "compaction"]);
 
+/** An importer: an actor that names its source, which the import keeps (card TW1). */
+export type Importer = Actor & { source: Kind };
+
 /**
  * The kind an import records for a row that claims `claimed`, imported by
  * an importer of source `importer`: never more trusted than `import`, nor
  * than the importer's own source (card TW1), so an agent's import is the
- * agent's content. An importer that names no source lowers nothing, as a
- * write whose actor names none keeps what it claims (ADR 0004, decision D4);
- * every surface names one.
+ * agent's content. An importer that names no source fails closed: it counts
+ * as `model` (review of card TW1), so a surface that forgets its source can
+ * never import above an agent's content.
  */
-export function importKind(claimed: Kind, importer?: Kind): Kind {
-  return leastTrusted([claimed, "import", ...(importer === undefined ? [] : [importer])]);
+export function importKind(claimed: Kind, importer: Kind | undefined): Kind {
+  return leastTrusted([claimed, "import", importer ?? "model"]);
 }
+
+/** The ceiling a row sets for itself: the least trusted of its claim and `import`. */
+const rowCeiling = (claimed: Kind): Kind => leastTrusted([claimed, "import"]);
 
 /** The principal an import actor acts for: its id without the `import:` prefix. */
 export function importerOf(actor: Actor): string {
@@ -216,12 +222,12 @@ export function servedImport(
  * row), no grants, version 1, the id, scope and mapped lineage given.
  */
 export function importedWrite(
-  importer: Actor,
+  importer: Importer,
   row: BundleRow | ImportSource,
   at: { id: string; scope: string; lineage: string[] },
 ): { actor: Actor; item: MemoryItem } {
   const source = "item" in row ? bundleSource(row) : row;
-  const claimed = importKind(source.provenance.kind);
+  const claimed = rowCeiling(source.provenance.kind);
   const kind = importKind(source.provenance.kind, importer.source);
   const actor = importActor(importer, kind);
   const model = RECORDS_MODEL.has(kind) ? source.provenance.model : undefined;

@@ -14,13 +14,18 @@ import { INJECTION_SCREEN_ID } from "../../../src/policy/injection-screen.ts";
 import { loadPreset } from "../../../src/policy/load.ts";
 import { PROMOTE_OWNER_PERSON_ID, PROMOTE_REVIEWER_ID } from "../../../src/policy/promotion.ts";
 import { PII_ID } from "../../../src/policy/secrets.ts";
-import { type ImportSource, importedWrite } from "../../../src/portable.ts";
+import { type Importer, type ImportSource, importedWrite } from "../../../src/portable.ts";
 import type { MemoryItem, Policy } from "../../../src/schema.ts";
 import { visibleEvents } from "../../../src/visible.ts";
 import { AT, fresh, id, item } from "./helpers.ts";
 
 const MEMBERS = ["person:dana", "team:platform"];
-const dana: Actor = { id: "person:dana", level: "person", memberships: MEMBERS, source: "user" };
+const dana: Importer = {
+  id: "person:dana",
+  level: "person",
+  memberships: MEMBERS,
+  source: "user",
+};
 /** Dana's agent: the same principal, source model (as the MCP server and pi set it). */
 const agent: Actor = { ...dana, source: "model" };
 /** sam, a user-sourced member of dana's scope and the team: a reviewer who is not the owner. */

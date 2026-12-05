@@ -17,13 +17,18 @@ import { INJECTION_SCREEN_ID } from "../../../src/policy/injection-screen.ts";
 import { loadPreset } from "../../../src/policy/load.ts";
 import { PROMOTE_OWNER_PERSON_ID, PROMOTE_REVIEWER_ID } from "../../../src/policy/promotion.ts";
 import { PII_ID } from "../../../src/policy/secrets.ts";
-import { type ImportSource, importedWrite } from "../../../src/portable.ts";
+import { type Importer, type ImportSource, importedWrite } from "../../../src/portable.ts";
 import type { Grant, MemoryItem, Policy } from "../../../src/schema.ts";
 import { visibleEvents } from "../../../src/visible.ts";
 import { AT, fresh, id, item } from "./helpers.ts";
 
 const MEMBERS = ["person:dana", "team:platform"];
-const dana: Actor = { id: "person:dana", level: "person", memberships: MEMBERS, source: "user" };
+const dana: Importer = {
+  id: "person:dana",
+  level: "person",
+  memberships: MEMBERS,
+  source: "user",
+};
 /** Lee, a second user-sourced member of dana's scope who does not own her items: a reviewer. */
 const lee: Actor = { id: "person:lee", level: "person", memberships: MEMBERS, source: "user" };
 /** Sam as himself, a member of his own scope only: he reads dana's item only through a grant. */

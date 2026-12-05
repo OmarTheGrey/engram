@@ -144,20 +144,23 @@ export const IMPORT: CliTool = {
       ctx.io.now(),
       ctx.io,
     );
+    // The session's own source; a content actor naming none fails closed as
+    // model, as core's importKind reads it (review of card TW1).
+    const importer = { ...ctx.content, source: ctx.content.source ?? "model" };
     const report = await importRows(
       ctx.client,
-      ctx.content,
+      importer,
       planned,
       ctx.io.newId,
       claude === undefined ? "bundle" : "claude",
     );
     // Card TW1: the rows take this session's own source, so an agent's import
-    // is its own content (model), which no grant can share; say so, and how a
-    // person imports their own list instead.
-    const own = importKind("import", ctx.content.source);
+    // is its own content (model), which no grant can share; say so, and that a
+    // person imports their own list instead. Nothing here names a command an
+    // agent with a shell could copy (review of card TW1).
+    const own = importKind("import", importer.source);
     // A denied row's answer gets the agent profile's own next: line instead.
-    const next =
-      "\nnext: to import a person's own list as theirs, the person runs engram import themselves, at a terminal or over --server with their own key";
+    const next = "\nnext: to share a person's own list, the person imports the list themselves";
     const note =
       own === "import"
         ? ""
