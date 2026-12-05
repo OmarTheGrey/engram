@@ -254,10 +254,45 @@ async function interactive(values: Values, io: Io): Promise<number> {
     );
   const { conn, actor } = open(p);
   const rl = createInterface({ input: io.stdin, terminal: false });
-  const lines = rl[Symbol.asyncIterator]();
-  const next: Next = async () => {
-    const r = await lines.next();
-    return r.done === true ? undefined : r.value;
+  // The typed lines in order, and who waits for the next one; the end of the
+  // input, ctrl+c (main.ts turns it into io.stop) and /quit all stop the
+  // interview the same way, keeping what was answered.
+  const buffered: string[] = [];
+  let waiting: ((line: string | undefined) => void) | undefined;
+  /** The input ended: the lines already typed are still read. */
+  let closed = false;
+  /** Ctrl+c: nothing more is read. */
+  let stopped = false;
+  rl.on("line", (line) => {
+    if (waiting === undefined) buffered.push(line);
+    else {
+      const w = waiting;
+      waiting = undefined;
+      w(line);
+    }
+  });
+  const wake = () => {
+    const w = waiting;
+    waiting = undefined;
+    w?.(undefined);
+  };
+  rl.on("close", () => {
+    closed = true;
+    wake();
+  });
+  const stop = () => {
+    stopped = true;
+    wake();
+  };
+  if (io.stop?.aborted === true) stop();
+  else io.stop?.addEventListener("abort", stop, { once: true });
+  const next: Next = () => {
+    if (stopped) return Promise.resolve(undefined);
+    if (buffered.length > 0) return Promise.resolve(buffered.shift());
+    if (closed) return Promise.resolve(undefined);
+    return new Promise((resolve) => {
+      waiting = resolve;
+    });
   };
   try {
     const me = must(actor);

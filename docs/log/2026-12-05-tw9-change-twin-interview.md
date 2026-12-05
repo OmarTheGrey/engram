@@ -24,4 +24,4 @@ supersedes: none
 
 **Result.** The acceptance test passes (10 cases), with core, view, route, CLI, TUI, pi, MCP and e2e tests. Pilot-run code edited: `packages/core/src/index.ts`, `packages/core/src/twin/interview.ts` (new), `packages/server/src/routes.ts`, `packages/server/src/contract.ts`. Registered bytes: `Plane.read`, `Plane.write`, the tag and the pi extension untouched; the C7 snapshot test and `make test-invariants` pass; only the unregistered `h1-leakage` row moves.
 
-**Consequence.** Cards TW7, TW8, TW10 and TW27 build on it.
+**Consequence.** Cards TW7, TW8, TW10 and TW27 build on it. Ctrl+c stops the terminal interview as `/quit` does.
