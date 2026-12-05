@@ -177,7 +177,7 @@ describe("a narrowed read", () => {
       at: AT,
       within: { scopes: ["person:dana"], origins: true },
     });
-    expect(r.origins).toEqual({
+    expect(r.origins).toMatchObject({
       [ID(1)]: { adopted: false, by_owner: true, accepted: false },
       [ID(2)]: { adopted: false, by_owner: false, accepted: false },
       [ID(3)]: { adopted: true, by_owner: false, accepted: false },

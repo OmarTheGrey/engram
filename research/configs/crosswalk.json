@@ -2005,6 +2005,59 @@
           "why": "the record lists the plane's technical measures the policy turns on"
         }
       ]
+    },
+    {
+      "id": "C54",
+      "claim": "Each row of an exported bundle carries a portability class and a reason, computed at export from what the plane recorded by the same reading of the log as the twin profile's standings: provided (user or import content the person made or accepted), observed (document or tool content the person's own run recorded), inferred (model or compaction content, and content any save of which recorded those), external (external content, or anything another principal made) and adopted (content adoption found and the person never took up); engram export --portable keeps the provided and observed rows and counts and explains the rest, the subject access export keeps every class, and an import reads a row's class only to lower what it records.",
+
+      "source": "docs/tasks/TW31.md; docs/bundle.md (Portability classes); ADR 0063 decision 4",
+      "invariant": null,
+      "tests": [
+        {
+          "file": "packages/cli/test/subject-export.test.ts",
+          "describe": ["portability classes (card TW31)"],
+          "it": "the subject export carries every row's class and keeps every class; --portable keeps the provided and observed only"
+        },
+        {
+          "file": "packages/cli/test/import-export.test.ts",
+          "describe": ["bundle version 2 (card TW31)"],
+          "it": "classes an imported row from the plane's record, never from the class the file states"
+        },
+        {
+          "file": "packages/core/test/unit/portable.test.ts",
+          "describe": ["portabilityClass (card TW31)"],
+          "it": "maps every provenance kind made by the person"
+        },
+        {
+          "file": "packages/core/test/unit/portable.test.ts",
+          "describe": ["bundleRows: the class of each row (card TW31)"],
+          "it": "classes adopted content as adopted until the person writes it through the plane"
+        },
+        {
+          "file": "packages/core/test/unit/portable.test.ts",
+          "describe": ["the review fix pass (card TW31)"],
+          "it": "keeps an agent's text inferred when the person saves the same content again under its id"
+        },
+        {
+          "file": "packages/core/test/unit/portable.test.ts",
+          "describe": ["the review fix pass (card TW31)"],
+          "it": "gives every item the profile lists the standing its export class names"
+        },
+        {
+          "file": "packages/cli/test/subject-export.test.ts",
+          "describe": ["portability classes: the review fix pass (card TW31)"],
+          "it": "round-trips a subject bundle with every class equal or lower, never higher"
+        }
+      ],
+      "limits": "The mapping from kind and maker to class is a judgement, not the law's text, and no policy option overrides it. Article 20(1) applies where the processing rests on consent or on a contract (point (a)); whether it does is the controller's to say, and an export states what it kept and why. Who made an item's content is read from the plane's own log; a user-sourced actor's identity is self-asserted without credentials (ADR 0027). A version 2 bundle imported elsewhere exports again with no class raised; a version 1 bundle has no classes, so another principal's statement in one arrives as the importer's. Article 20(4), the rights of others, is the reason external content is left out, but it is not quoted here.",
+
+      "obligations": [
+        {
+          "id": "GDPR-20-1",
+          "relation": "bears on",
+          "why": "a portable bundle holds the data the person provided, with what was observed, and leaves out what a model inferred, as structured JSONL another workspace imports"
+        }
+      ]
     }
   ]
 }

@@ -30,6 +30,7 @@ import {
   Policy,
   PolicyChange,
   PolicyDiff,
+  PortabilityClass,
   PROFILE_BUDGET,
   PROFILE_BUDGET_MAX,
   ProfileFactEntry,
@@ -593,13 +594,58 @@ export const EventAttestationsResponse = z.strictObject({
 
 export const PolicyResponse = z.strictObject({ policy: Policy, label: z.string() });
 
-/** One row of a memory bundle (card E9.8, docs/bundle.md): an item and its events, each without its item state. */
+export { PortabilityClass };
+
+/**
+ * One row of a memory bundle (card E9.8, docs/bundle.md): an item, its events
+ * each without its item state, and its portability class (version 2, card
+ * TW31), computed by core from what the plane recorded.
+ */
 export const BundleRow = z.strictObject({
   item: MemoryItem,
   events: z.array(MemoryEvent.omit({ item: true })),
+  portability: PortabilityClass.meta({
+    description:
+      "The row's portability class (card TW31, docs/bundle.md): provided (the person wrote or imported it), observed (the person's own run recorded it from a document or a tool), inferred (a model or a compaction wrote it), external (another principal's words) or adopted (found in a store folder, never written or accepted by the person). Computed at export from the log, never stored; an import reads it only to lower what it records.",
+  }),
+  portability_reason: z.string().meta({
+    description:
+      "Why the row has its class, in words and without content: the kind, how the log says the content came in, and the sequence numbers of the events that say so.",
+  }),
 });
 
-export const ExportRequest = z.strictObject({ actor: Actor });
+/** A row a portable export left out (card TW31's review fix pass). */
+export const NotPortableRow = z.strictObject({
+  item_id: z.string(),
+  portability: PortabilityClass,
+  reason: z.string(),
+  next: z.string().nullable().meta({
+    description:
+      "For an adopted memory, the act that makes it the person's own; null for an inferred or external one, which no act of the person's makes portable.",
+  }),
+});
+
+const count = z.int().nonnegative();
+/** Rows per portability class, every class named (card TW31). */
+export const ClassCounts = z.strictObject({
+  provided: count,
+  observed: count,
+  inferred: count,
+  external: count,
+  adopted: count,
+});
+
+export const ExportRequest = z.strictObject({
+  actor: Actor,
+  portable: z.boolean().optional().meta({
+    description:
+      "Keep the provided and observed rows only, leaving out the inferred, external and adopted (card TW31). Default false: every class.",
+  }),
+  explain: z.boolean().optional().meta({
+    description:
+      "With portable: also answer left_out, each row the export left out with its class, reason and, for an adopted memory, the step that makes it the person's own.",
+  }),
+});
 export const ExportResponse = z
   .strictObject({
     format: z.literal(BUNDLE_FORMAT),
@@ -607,11 +653,22 @@ export const ExportResponse = z
     exported_at: Timestamp,
     exported_by: z.string(),
     policy: z.string(),
+    portable: z.boolean().meta({
+      description: "Whether the export kept the provided and observed rows only.",
+    }),
+    classes: ClassCounts.meta({ description: "The rows of each class the bundle holds." }),
+    omitted: ClassCounts.meta({
+      description: "The rows of each class a portable export left out; all zero otherwise.",
+    }),
     rows: z.array(BundleRow),
+    left_out: z.array(NotPortableRow).optional().meta({
+      description:
+        "Asked for with explain: the rows a portable export left out, by id. Not part of the bundle file.",
+    }),
   })
   .meta({
     description:
-      "The actor's memory bundle (docs/bundle.md): every item in its own person scope and its own items in the other scopes the read matrix lets it read, of every status, ordered by id, each with the events naming it that the actor may see. `engram export` writes it as JSONL, a header line then one row per line.",
+      "The actor's memory bundle (docs/bundle.md), version 2: every item in its own person scope and its own items in the other scopes the read matrix lets it read, of every status, ordered by id, each with the events naming it that the actor may see and its portability class; with `portable`, the provided and observed rows only. `engram export` writes it as JSONL, a header line then one row per line.",
   });
 
 export const LintRequest = z.strictObject({ actor: Actor, scope: z.string() });
@@ -1081,6 +1138,7 @@ export const COMPONENTS = {
   EventAttestationsResponse,
   PolicyResponse,
   BundleRow,
+  NotPortableRow,
   ExportRequest,
   ExportResponse,
   LintRequest,

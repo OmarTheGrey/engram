@@ -1,4 +1,4 @@
-# The memory bundle, version 1
+# The memory bundle, version 2
 
 A bundle is how a person's memories leave Engram and come back in (card E9.8, decision item 55 of `docs/tasks/lead-decisions.md`). `engram export` writes one, `engram import` reads one. Portability is what Article 20 of the GDPR asks for, and a new user arrives with memories somewhere else.
 
@@ -10,35 +10,68 @@ The rows are chosen by core (`bundleRows`, `packages/core/src/portable.ts`), nev
 - the actor's own items (`owner` is the actor) in every other scope the read matrix lets the actor read: a member of the scope, at a level its own level may read;
 - of every status: active, candidate and retired. A retired version is the history a later version's lineage names.
 
-Another member's item in a shared scope is never in it, and neither is anything in a scope the actor does not belong to or may not read at its level. Export writes no item, and records itself (`Plane.export`, review finding E9.8-3): one `read` event by the exporter, of decision allow under its read matrix rule, naming no item and no scope, so only its maker sees it, with a reason that counts the rows and events and names the policy (`exported <n> items with <m> events as a bundle under <policy> v<version>: ...`). It carries no `item_ids`, so an export never counts toward an item's utility (ADR 0025).
+`engram export --portable` keeps only the rows whose portability class is `provided` or `observed` (below); the subject access export (`engram export --subject`) keeps every class.
+
+Another member's item in a shared scope is never in it, and neither is anything in a scope the actor does not belong to or may not read at its level. Export writes no item, and records itself (`Plane.export`, review finding E9.8-3): one `read` event by the exporter, of decision allow under its read matrix rule, naming no item and no scope, so only its maker sees it, with a reason that counts the rows and events, names the policy and counts the rows per class (`exported <n> items with <m> events as a bundle under <policy> v<version>: ...; by portability class: provided <a>, observed <b>, inferred <c>, external <d>, adopted <e>`); a portable export's reason says `as a portable bundle`, counts the two classes it keeps and ends `left out as not portable: inferred <c>, external <d>, adopted <e>`, so the log says in counts how much less than the person's memory it gave. It carries no `item_ids`, so an export never counts toward an item's utility (ADR 0025).
 
 ## The file
 
 JSONL in UTF-8: one JSON object per line, a final newline. The first line is the header:
 
 ```json
-{"format":"engram-bundle","version":1,"exported_at":"2026-11-21T12:00:00.000Z","exported_by":"person:dana","policy":"preset.medium v1","rows":3}
+{"format":"engram-bundle","version":2,"exported_at":"2026-11-21T12:00:00.000Z","exported_by":"person:dana","policy":"preset.medium v1","portable":true,"rows":3,"classes":{"provided":2,"observed":1,"inferred":0,"external":0,"adopted":0},"omitted":{"provided":0,"observed":0,"inferred":1,"external":1,"adopted":4}}
 ```
 
 | field | meaning |
 |---|---|
 | `format` | always `engram-bundle` |
-| `version` | the format version, `1`; an importer refuses any other |
+| `version` | the format version, `2` (card TW31); an importer reads `1` and `2` and refuses any other |
 | `exported_at` | the server's clock at the export, UTC ISO 8601 |
 | `exported_by` | the actor id that exported |
 | `policy` | the policy the rows were chosen under, `<id> v<version>` |
+| `portable` | `true` when the export kept the `provided` and `observed` rows only (`--portable`) |
 | `rows` | how many rows follow; an importer refuses a bundle that holds another number |
+| `classes` | the rows of each portability class the bundle holds, every class named; an importer refuses a bundle whose rows count otherwise |
+| `omitted` | the rows of each class a portable export left out; all zero otherwise |
 
 Every other line is one row, ordered by item id (a UUIDv7: the order the plane minted them in, unless a caller chose an id). An importer refuses a bundle that holds one item id twice, naming both lines, and a file over 64 MiB, before reading it.
 
 ```json
-{"item":{...a MemoryItem...},"events":[{...a MemoryEvent without "item"...}]}
+{"item":{...a MemoryItem...},"events":[{...a MemoryEvent without "item"...}],"portability":"provided","portability_reason":"provided: kind user; written through the plane by person:dana at seq 3"}
 ```
 
 - `item` is the item as the plane's projection holds it: a `MemoryItem` of `sdk/schema/MemoryItem.json`, schema version 1, with its provenance, validity window (`valid_from`, `valid_to`, `ttl`), lineage, grants and status.
 - `events` are the events naming the item's id that the actor may see (`eventVisibleTo`, `packages/core/src/visible.ts`), in log order, each a `MemoryEvent` of `sdk/schema/MemoryEvent.json` without its `item` field. The row already holds the item as it stands, and an earlier state may hold content a later version took out.
+- `portability` is the row's class, below, and `portability_reason` says why in words, without content: the kind, how the log says the content came in, and the sequence numbers of the events that say so.
 
-The HTTP route `POST /api/v1/export` answers with the same header fields and a `rows` list (`ExportResponse` in `sdk/openapi.json`); the CLI writes that as the lines above.
+The HTTP route `POST /api/v1/export` (optional `portable`) answers with the same header fields and a `rows` list (`ExportResponse` in `sdk/openapi.json`); the CLI writes that as the lines above. `engram export --out <file>` prints, under its summary line, the rows per class and, with `--portable`, what it left out.
+
+## Portability classes
+
+Each row carries one class, computed by core at export from what the plane recorded and never stored (no schema change). It is `classOf` over `contentOrigin` (`packages/core/src/plane/origins.ts`), the one reading of the log the twin profile's standings also use (card TW6, `standingOf`): `provided` and `observed` are the profile's `confirmed`, `inferred` its `guessed`, and `adopted` and `external` the same, so the two never disagree about one item.
+
+| class | what it is | kinds | `--portable` |
+|---|---|---|---|
+| `provided` | what the person wrote or imported: content the person made, through the plane or through their import actor `import:<person>`, or adopted content the person then accepted or saved again as themselves | `user`, `import` | kept |
+| `observed` | what the person's own run recorded from a document or a tool (ADR 0063 decision 4: a statistic over the person's own records) | `document`, `tool` | kept |
+| `inferred` | a model's or a compaction's output, whoever wrote it; content any save of which recorded `model` or `compaction`; under card TW1 an agent's import is `model` content, so it lands here | `model`, `compaction` | left out |
+| `external` | another principal's words or records: `external` content, and anything else another principal made | `external`, or any kind made by another | left out |
+| `adopted` | content adoption found in a store folder that the person never accepted or saved again | any kind but `model`, `compaction` and `external`, when adopted | left out |
+
+How the log is read, for one item and the exporter:
+
+- **The kind** is the least trusted of the item's kind and the kind every allowed event carrying the same content recorded, so content a model first wrote stays `inferred` however it was saved again under its id (a re-save that recorded a more trusted kind, as before card TW61, cannot lift it).
+- **Who made it**: the first allowed event carrying the content the item holds now. An adoption (its reason starts `adopted from store `) makes it `adopted`, whatever actor adoption recorded (the store's owner, whoever read). A promotion that made the id, by anyone but the person, keeps whoever made its source (the first id its lineage names), since a promotion copies content and never writes it. Any other event's actor is the maker; the person's import actor `import:<person>` counts as the person, since its id names whom it imports for.
+- **Accepted**: a later allowed write or promotion of the same content by the person that is not an adoption makes adopted content the person's.
+- **An import's mark**: below.
+
+`engram export --portable --explain` lists, under the summary, each row left out with its class and reason, and for an adopted memory the step that makes it the person's: accepting it while it is a candidate in their own person scope (`engram promote <id> --to <scope> --review`), or saving its text as a memory of their own (`engram write --scope <scope> --content <its text>`); a store may hold the found record read only, as the files adapter holds a file without Engram metadata, so the step never rewrites it. `POST /export` answers the same list as `left_out` when asked with `explain`. Nothing of the content is printed.
+
+Why these classes. Article 20(1) of the GDPR gives a right to receive and transmit personal data the person provided where the processing rests on consent or on a contract (point (a)) and is carried out by automated means (point (b)); for employees, portability "typically applies only if the processing is based on a contract", and inferred and derived data "are not covered" (WP242, `docs/readings/litreview/gdpr-employee-twins.md`; `docs/research/twin/04-products-and-governance.md`, DC10), while the guidance counts observed data with the provided. Another person's words are left out because a portable copy must not adversely affect others (Article 20(4)); adopted content because the plane cannot tell who wrote a record it found in a folder (card TW38's finding). The mapping is a judgement, not the law's text, and no policy option overrides it. A portable bundle states what the export kept and why; it is not a statement that an export meets Article 20 or that a request was answered.
+
+### The round trip
+
+An import reads a version 2 row's class only to lower what it records, never to raise it (core's `bundleSource` and `markedRef`). A row classed `inferred`, `external` or `adopted` is written with its ref ending `#portability=<class>`, and the classifier reads that mark from every event carrying the content: `inferred` counts as kind `model`, `external` as kind `external`, `adopted` as adopted content the person has not yet accepted. So a subject bundle the person imports elsewhere exports again with every class equal (`packages/cli/test/subject-export.test.ts`, the round trip): another person's words and an adopted memory never come back as the person's own, and a model's text stays the model's. A `provided` or `observed` row carries no mark and is classed from what the new workspace records, the person's import. A forged class lowers only its own row; a row may never claim a higher class than the plane records. A version 1 bundle has no classes: its rows import as before, each classed from the kind the import records, so another principal's statement in a version 1 bundle arrives as the person's import.
 
 ## Encryption
 
@@ -53,7 +86,7 @@ A bundle never states its own trust, as adoption never raises trust (ADR 0004, i
 - **Status** `candidate`, whatever the row says; a retired row stays `retired`, never more. No read returns a candidate until a reviewer promotes it (`engram promote <id> --to <scope> --review`, by a user-sourced member of the scope who is not its owner).
 - **Grants** are dropped. The owner adds them again after review.
 - **A new id**, version 1, `store_ref` null. Provenance `ref` is `engram-bundle:<the row's old id>`.
-- **Content, class, confidence and validity** are the row's.
+- **Content, class, confidence and validity** are the row's. A version 2 row's portability class only lowers: an `inferred`, `external` or `adopted` row is marked so (above, "The round trip"); its reason is never read.
 - **Lineage** is mapped onto the new ids: rows are written so that each comes after the rows its lineage names, and a pointer to a row imported earlier takes that row's new id. A pointer to a version the bundle does not hold, or to a row the gate denied, is dropped and counted (`lineage_dropped`).
 - **Scope** is the row's own, or `--scope <scope>` for every row.
 - **What decides** is core: the CLI parses the file and makes one write call per row with the actor and item `importedWrite` returns (AGENTS.md rule 1).
@@ -71,4 +104,4 @@ There is no ChatGPT parser: no ChatGPT export has been seen to contain saved mem
 
 ## Changing the format
 
-A change a version 1 reader would misread is version 2, with this document updated and the importer reading both or refusing the old one with a message. A field added to `MemoryItem` or `MemoryEvent` follows the schema's own rule (AGENTS.md rule 5).
+A change an earlier reader would misread is a new version, with this document updated and the importer reading both or refusing the old one with a message. Version 2 (card TW31) added the row's `portability` and `portability_reason` and the header's `portable`, `classes` and `omitted`; since the version 1 reader takes a row of exactly `item` and `events` and a header of exactly its six fields, an older Engram refuses a version 2 bundle by its version (`bundle version 2; this engram reads version 1 only`), and this one reads both, each with exactly its own fields (`fixtures/bundles/synthetic-v1.jsonl` still imports). A field added to `MemoryItem` or `MemoryEvent` follows the schema's own rule (AGENTS.md rule 5).

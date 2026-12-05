@@ -108,9 +108,9 @@ How a scope you are a member of changed between two points (an event seq or an I
 
 ### `memory_export`
 
-Your memory bundle as the export gives it: each item you own or hold in your person scope, every status, with its events; content withheld (memory_get shows an item). Records one read event.
+Your memory bundle: each item you own or hold in your person scope, every status, with its events and portability class; content withheld (memory_get shows an item). portable: provided and observed only. Records one read event.
 
-- Arguments: none.
+- Arguments: `portable` (optional): boolean; `explain` (optional): boolean.
 - Read-only, idempotent. Acts as: you, source model.
 - A minimal call: `{}`
 

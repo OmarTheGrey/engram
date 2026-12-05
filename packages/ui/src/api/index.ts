@@ -79,6 +79,7 @@ export type EventAttestation = Schemas["EventAttestation"];
 export type EventAttestationsResponse = Schemas["EventAttestationsResponse"];
 export type PolicyResponse = Schemas["PolicyResponse"];
 export type BundleRow = Schemas["BundleRow"];
+export type NotPortableRow = Schemas["NotPortableRow"];
 export type ExportRequest = Schemas["ExportRequest"];
 export type ExportResponse = Schemas["ExportResponse"];
 export type LintRequest = Schemas["LintRequest"];

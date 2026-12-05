@@ -664,11 +664,16 @@ describe("the routes, through the generated client, on the fake store", () => {
     const bundle = C.ExportResponse.parse(data);
     expect(bundle).toMatchObject({
       format: "engram-bundle",
-      version: 1,
+      version: 2,
       exported_at: NOW,
       exported_by: dana.id,
+      portable: false,
+      classes: { provided: 1, observed: 0, inferred: 0, external: 0, adopted: 0 },
+      omitted: { provided: 0, observed: 0, inferred: 0, external: 0, adopted: 0 },
     });
-    expect(bundle.rows.map((r) => r.item.content)).toEqual(["fact 1"]);
+    expect(bundle.rows.map((r) => [r.item.content, r.portability])).toEqual([
+      ["fact 1", "provided"],
+    ]);
     expect(bundle.rows[0]?.events.map((e) => [e.op, e.decision])).toEqual([["write", "allow"]]);
     expect(workspace.plane.events()).toHaveLength(before + 1);
     expect(workspace.plane.events().at(-1)).toMatchObject({
@@ -681,6 +686,63 @@ describe("the routes, through the generated client, on the fake store", () => {
     // Another person takes nothing out of dana's scope.
     const other = await client.POST("/api/v1/export", { body: { actor: eve } });
     expect(C.ExportResponse.parse(other.data).rows).toEqual([]);
+  });
+
+  it("export with portable: the provided and observed rows only, what it left out counted (card TW31)", async () => {
+    const { client, workspace } = testWorkspace();
+    await client.POST("/api/v1/items", {
+      body: { actor: { ...dana, source: "user" }, item: itemFor(1) },
+    });
+    const guess = itemFor(2, {
+      provenance: {
+        kind: "model",
+        ref: "test",
+        hash: `sha256:${"0".repeat(64)}`,
+        actor: "person:dana",
+        model: "scripted/m1",
+      },
+    });
+    const wrote = await client.POST("/api/v1/items", {
+      body: { actor: { ...dana, source: "model" }, item: guess },
+    });
+    expect(wrote.data?.event.decision).toBe("allow");
+    const { data, response } = await client.POST("/api/v1/export", {
+      body: { actor: dana, portable: true },
+    });
+    expect(response.status).toBe(200);
+    const bundle = C.ExportResponse.parse(data);
+    expect(bundle).toMatchObject({
+      version: 2,
+      portable: true,
+      classes: { provided: 1, observed: 0, inferred: 0, external: 0, adopted: 0 },
+      omitted: { provided: 0, observed: 0, inferred: 1, external: 0, adopted: 0 },
+    });
+    expect(bundle.rows.map((r) => [r.item.content, r.portability])).toEqual([
+      ["fact 1", "provided"],
+    ]);
+    expect(workspace.plane.events().at(-1)?.reason).toContain(
+      "left out as not portable: inferred 1, external 0, adopted 0",
+    );
+    expect(bundle.left_out).toBeUndefined();
+    expect(bundle.rows[0]?.portability_reason).toMatch(
+      /^provided: kind user; written through the plane by person:dana at seq \d+$/,
+    );
+    // With explain: each row left out, its class, its reason, no content.
+    const explained = await client.POST("/api/v1/export", {
+      body: { actor: dana, portable: true, explain: true },
+    });
+    const left = C.ExportResponse.parse(explained.data).left_out;
+    expect(left).toEqual([
+      {
+        item_id: id(502),
+        portability: "inferred",
+        reason: expect.stringMatching(
+          /^inferred: kind model; written through the plane by person:dana at seq \d+$/,
+        ),
+        next: null,
+      },
+    ]);
+    expect(JSON.stringify(left)).not.toContain("fact 2");
   });
 
   it("events: the viewer sees its own and its member scopes' events, after a seq", async () => {

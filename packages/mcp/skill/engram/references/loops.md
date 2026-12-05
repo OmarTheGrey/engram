@@ -254,6 +254,17 @@ args: {}
 expect: ok
 ```
 
+## Export what the person may take elsewhere
+
+Every row of the bundle carries its portability class. `portable: true` keeps the provided and observed rows, leaving out what a model inferred (your own writes among them), another person's words and memories adoption found in a store; `omitted` counts them and `left_out` (with `explain`) names each with its reason, so tell the person what stays behind, why, and for an adopted memory the step that makes it theirs.
+
+```engram-call
+tool: memory_export
+args: {"portable": true, "explain": true}
+expect: ok
+save: kept=classes.provided, left=omitted.inferred
+```
+
 ## Policy and simulation
 
 ```engram-call

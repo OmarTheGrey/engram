@@ -1,9 +1,11 @@
  engram  Export a bundle                       in process  person:dana (person)
- The bundle holds the items person:dana owns, with their events.
+ The bundle holds the items person:dana owns, with their events and each one's
+ portability class.
 
-   Out          [ dana.jsonl                   ]  the bundle file; the TUI ne...
-   Encryption   (o) none   ( ) age recipients   ( ) passphrase file
-   ▸ More flags: 7, set: --db --owner
+   Out           [ dana.jsonl                  ]  the bundle file; the TUI ne...
+   Portable only [x] on  provided and observed rows only
+   Encryption    (o) none   ( ) age recipients   ( ) passphrase file
+   ▸ More flags: 8, set: --db --owner
 
  [ Export ]  [ Subject access export ]  [ Erase a person ]
 
@@ -11,17 +13,15 @@
 
  exported 1 item with 2 events as person:dana under fixture.policy v1 to
  dana.jsonl
+   by portability class: provided 1, observed 0
+   left out as not portable: inferred 1, external 0, adopted 2 (--explain names
+ the step that makes an adopted memory yours)
 
 
 
 
-
-
-
-
-
-$ engram export --out dana.jsonl --db engram.db --owner dana   exit 0
+$ engram export --out dana.jsonl --portable --db engram.db --owner dana
  ? help  ctrl+s export  tab next  ; commands  esc back
 --- styles
 r0 c0-79 inverse
-r7 c1-10 inverse
+r9 c1-10 inverse

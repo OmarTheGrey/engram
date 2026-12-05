@@ -21,6 +21,7 @@ import {
   BUNDLE_VERSION,
   checkProcedure,
   currentItems,
+  type ExportResult,
   eventAttestations,
   eventById,
   InvalidCallError,
@@ -126,6 +127,24 @@ export const API_PREFIX = "/api/v1";
 const route = <Req>(r: Route<Req>): Route => r as unknown as Route;
 
 const policyLabel = (w: Workspace) => `${w.policy.id} v${w.policy.version}`;
+
+/** An export's answer as the bundle's header fields and rows (docs/bundle.md, version 2). */
+const bundleOf = (
+  exported: ExportResult,
+  at: string,
+  by: string,
+  policy: string,
+): z.infer<typeof C.ExportResponse> => ({
+  format: BUNDLE_FORMAT,
+  version: BUNDLE_VERSION,
+  exported_at: at,
+  exported_by: by,
+  policy,
+  portable: exported.portable,
+  classes: exported.classes,
+  omitted: exported.omitted,
+  rows: exported.rows,
+});
 
 /** The projected item of an id, through core, for servedImport's held kind. */
 const heldItem = (w: Workspace) => (id: string) => itemById(w.deps.db, id);
@@ -541,22 +560,18 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/export",
     summary:
-      "The actor's memory bundle (card E9.8, docs/bundle.md): the items core's bundleRows picks, each with its visible events; one read event by the actor records the export (Plane.export).",
+      "The actor's memory bundle (card E9.8, docs/bundle.md): the items core's bundleRows picks, each with its visible events and its portability class (card TW31); `portable` keeps the provided and observed rows only. One read event by the actor records the export (Plane.export), counting the rows per class and what a portable export left out.",
     request: C.ExportRequest,
     response: C.ExportResponse,
     errors: [400],
     handler: async ({ workspace, body, now }) => {
       const at = now();
-      // Plane.export picks the rows (core's bundleRows) and records the export.
-      const { rows } = await workspace.plane.export(body.actor, at);
-      return {
-        format: BUNDLE_FORMAT,
-        version: BUNDLE_VERSION,
-        exported_at: at,
-        exported_by: body.actor.id,
-        policy: policyLabel(workspace),
-        rows,
-      };
+      // Plane.export picks and classes the rows (core's bundleRows) and records the export.
+      const exported = await workspace.plane.export(body.actor, at, {
+        portable: body.portable === true,
+      });
+      const bundle = bundleOf(exported, at, body.actor.id, policyLabel(workspace));
+      return body.explain === true ? { ...bundle, left_out: exported.left_out } : bundle;
     },
   }),
   // Card E8.20: the subject access export, the offboarding and the audit
@@ -578,17 +593,11 @@ export const ROUTES: readonly Route[] = [
       const refusal = subjectRefusal(body.actor, body.subject);
       if (refusal !== undefined) throw new InvalidCallError(refusal);
       const at = now();
-      const { rows } = await workspace.plane.export(body.actor, at);
+      // A subject access export keeps every class (card TW31).
+      const exported = await workspace.plane.export(body.actor, at);
       return {
-        bundle: {
-          format: BUNDLE_FORMAT,
-          version: BUNDLE_VERSION,
-          exported_at: at,
-          exported_by: body.actor.id,
-          policy: policyLabel(workspace),
-          rows,
-        },
-        report: subjectAccessOf(workspace.deps.db, workspace.policy, body.actor, rows, at),
+        bundle: bundleOf(exported, at, body.actor.id, policyLabel(workspace)),
+        report: subjectAccessOf(workspace.deps.db, workspace.policy, body.actor, exported.rows, at),
       };
     },
   }),

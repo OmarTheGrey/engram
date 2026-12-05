@@ -8,8 +8,8 @@ import { describe, expect, it } from "vitest";
 import type { Actor } from "../../src/actor.ts";
 import { loadPreset } from "../../src/policy/load.ts";
 import {
-  type BundleRow,
   type Importer,
+  type ImportRow,
   importActor,
   importedWrite,
   importKind,
@@ -29,7 +29,7 @@ const dana: Actor = {
 /** dana at a terminal: an importer that names its source, as every surface does (card TW1). */
 const person = { ...dana, source: "user" as const };
 
-const row = (n: number, kind: Provenance["kind"], over: Partial<MemoryItem> = {}): BundleRow => ({
+const row = (n: number, kind: Provenance["kind"], over: Partial<MemoryItem> = {}): ImportRow => ({
   item: item(n, {
     scope: "person:dana",
     owner: "person:dana",
@@ -51,7 +51,7 @@ const row = (n: number, kind: Provenance["kind"], over: Partial<MemoryItem> = {}
 });
 
 /** The import of one row by dana into `scope` (the row's own when absent), through Plane.write. */
-async function importOne(r: BundleRow, policyName: string | null, scope?: string) {
+async function importOne(r: ImportRow, policyName: string | null, scope?: string) {
   const policy = policyName === null ? testPolicy() : loadPreset(policyName as "medium");
   const w = fresh(policy);
   const { actor, item: next } = importedWrite(person, r, {

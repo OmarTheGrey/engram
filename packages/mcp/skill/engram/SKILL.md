@@ -93,7 +93,7 @@ To answer "why", "who" or "what happened", use the tool, never your own reconstr
 - Whose act each event was: `memory_events` with `attested: true` puts beside each event how its actor was verified: `delegated` is an act you or another agent made on a person's authority, `api_key` or `jwt` a credential's, `unattested` an act no served surface recorded (never read it as the person's own), `withheld` a read's adoption that only its reader sees; `source` where the event states it.
 - What lints found: `memory_findings`, `memory_lint` to run them on a scope.
 - Where knowledge came from: `memory_sources`, and `memory_lineage` for one `ref`.
-- Your memory as a bundle, content withheld: `memory_export`.
+- Your memory as a bundle, content withheld: `memory_export`. Each row carries its portability class (`provided`, `observed`, `inferred`, `external`, `adopted`); `portable: true` keeps the provided and observed rows only, which is what the person may take elsewhere; with `explain: true` too, `left_out` lists each row left out with its class, its reason and, for an adopted memory, the step that makes it the person's.
 - Conflicting facts: `memory_conflicts`.
 - How two scopes or times differ: `memory_diff`.
 - The policy itself: `memory_policy`; a candidate policy against recorded calls: `memory_simulate`; `memory_policy_test` and `memory_policy_diff` for its tests and its distance from a ceiling.
