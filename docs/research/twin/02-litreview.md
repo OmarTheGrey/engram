@@ -95,7 +95,7 @@ Frontier summary: `sota-2026` (October text and the November update).
 - `2605.08460-subagent-spawn-inheritance` (abstract): four failure classes, "insecure memory inheritance, weak resource control, stale post-spawn state, improper termination authority". Risk: "If harnesses copy the parent's `memberships` to every child, the plane enforces nothing between them".
 - `docs/research/absorb/18c-multi-agent-sharing.md` concluded delegation needs no schema: "An agent acting for a person is an actor whose `memberships` are a subset of the person's, built at the harness boundary". It planned AB-GAP3-2, a delegation and inheritance invariant.
 - Implication. A colleague-facing twin agent is a delegate of the employee: it must read through its own actor whose memberships are at most the owner's, and lose access at the next call when a grant expires or the person is offboarded.
-- Engram today: **partial**. The pieces exist (`Actor.memberships`; grants with expiry; ADR 0034 refuses a model-sourced grant change). The delegation invariant AB-GAP3-2 is not among the nine invariants listed in AGENTS.md, and no card for it was found in `docs/tasks/`.
+- Engram today: **partial**. The pieces exist (`Actor.memberships`; grants with expiry; ADR 0034 refuses a model-sourced grant change). The delegation invariant AB-GAP3-2 is not among the nine invariants listed in AGENTS.md, and no card for it was found in `docs/tasks/`. (Since card TW5 it is the eleventh, `packages/core/test/property/delegation.test.ts`.)
 
 ### b2. Authority is origin-bound and cannot be laundered through memory
 

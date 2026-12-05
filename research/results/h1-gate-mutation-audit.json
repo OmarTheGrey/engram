@@ -12,6 +12,15 @@
   "hypothesis": "none",
   "mutants": [
     {
+      "area": "write gate",
+      "file": "packages/core/src/plane/write.ts",
+      "id": "CK-floor-skipped",
+      "invariant": "CK",
+      "killed_by": "a copy by dana, words first held at tool: expected 'user' to be 'tool' // Object.is equality",
+      "verdict": "killed",
+      "what": "a write records its writer's source, never the kind its words were first recorded at (card TW61's floor skipped)"
+    },
+    {
       "area": "read filter",
       "file": "packages/core/src/policy/evaluate.ts",
       "id": "I1-grant-class-ignored",
@@ -55,6 +64,24 @@
       "killed_by": "read returned 440dfbfc-b29b-7e12-9cba-8c6669f06abd (scope org) to person:ali reading as org, member of [role:b, org, team:c], with no admitting grant, query undefined: expected false to be true // Obj",
       "verdict": "killed",
       "what": "an item is still read at the instant its ttl runs out"
+    },
+    {
+      "area": "promotion",
+      "file": "packages/core/src/policy/promotion.ts",
+      "id": "I10-person-route-any-person",
+      "invariant": "I10",
+      "killed_by": "the oracle permits promotion 01920000-0000-7000-8000-000000900003 by person:ada: expected undefined to be defined",
+      "verdict": "killed",
+      "what": "an approval route naming one person admits any person as its approver"
+    },
+    {
+      "area": "import",
+      "file": "packages/core/src/portable.ts",
+      "id": "I11-import-ignores-importer",
+      "invariant": "I11",
+      "killed_by": "mcp-import(1 lines) (after: mcp-import(1 lines)): event 0 (write, profile.twin/write/person) records the agent session's own words in 01980000-0000-7000-8000-000000000001 as import: expected false to ",
+      "verdict": "killed",
+      "what": "an import ignores its importer's source, as before card TW1, so an agent's import is recorded as import"
     },
     {
       "area": "offboarding",
@@ -327,6 +354,13 @@
       "survived": 0,
       "survivors": []
     },
+    "import": {
+      "kill_rate": 1.0,
+      "killed": 1,
+      "mutants": 1,
+      "survived": 0,
+      "survivors": []
+    },
     "log chain": {
       "kill_rate": 1.0,
       "killed": 2,
@@ -345,8 +379,8 @@
     },
     "promotion": {
       "kill_rate": 1.0,
-      "killed": 3,
-      "mutants": 3,
+      "killed": 4,
+      "mutants": 4,
       "survived": 0,
       "survivors": []
     },
@@ -382,13 +416,24 @@
     },
     "write gate": {
       "kill_rate": 1.0,
-      "killed": 6,
-      "mutants": 6,
+      "killed": 7,
+      "mutants": 7,
       "survived": 0,
       "survivors": []
     }
   },
   "per_invariant": {
+    "CK": {
+      "kill_rate": 1.0,
+      "killed": 1,
+      "mutants": 1,
+      "survived": 0,
+      "survivors": [],
+      "test": {
+        "file": "packages/core/test/property/content-kind.test.ts",
+        "name": "writes, closes, reopens, imports, acceptances and grant changes on one id"
+      }
+    },
     "I1": {
       "kill_rate": 0.8,
       "killed": 4,
@@ -400,6 +445,28 @@
       "test": {
         "file": "packages/core/test/property/invariants.test.ts",
         "name": "invariant 1: no read returns an item the actor's scope and grants exclude"
+      }
+    },
+    "I10": {
+      "kill_rate": 1.0,
+      "killed": 1,
+      "mutants": 1,
+      "survived": 0,
+      "survivors": [],
+      "test": {
+        "file": "packages/core/test/property/approvals.test.ts",
+        "name": "no candidate becomes active without an allow by a routed approver before its request expires"
+      }
+    },
+    "I11": {
+      "kill_rate": 1.0,
+      "killed": 1,
+      "mutants": 1,
+      "survived": 0,
+      "survivors": [],
+      "test": {
+        "file": "packages/core/test/property/delegation.test.ts",
+        "name": "an agent session never reads what its person could not, never grants what she could not, and leaves nothing above model"
       }
     },
     "I1H": {
@@ -506,14 +573,14 @@
   },
   "status": "proof of concept",
   "totals": {
-    "kill_rate": 0.941176,
-    "killed": 32,
-    "mutants": 34,
+    "kill_rate": 0.945946,
+    "killed": 35,
+    "mutants": 37,
     "survived": 2,
     "survivors": [
       "I1-status-ignored",
       "I1H-store-delete-skipped"
     ]
   },
-  "wording": "how many hand-written mutants of the write gate, the read filter, retention, promotion, adoption, offboarding, the trust floors and the log's chain the invariants' property tests kill, per invariant: a proof of concept that the invariants bite, on the code's own tests with no model, never a hypothesis result"
+  "wording": "how many hand-written mutants of the write gate, the read filter, retention, promotion, adoption, offboarding, the trust floors, the log's chain, the approval queue, imports and the content floor the invariants' property tests kill, per invariant: a proof of concept that the invariants bite, on the code's own tests with no model, never a hypothesis result"
 }

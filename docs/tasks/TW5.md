@@ -1,6 +1,6 @@
 # TW5 The delegation invariant
 
-Status: not started. Paths: packages/core/test/property/delegation.test.ts (new), Makefile (the `test-invariants` target), AGENTS.md and CLAUDE.md (that command's line), docs/log/2026-12-*-tw5-*.md.
+Status: done on branch `tw5-delegation-invariant`, reviewed; the review fix pass is done on the branch, awaiting the orchestrator. Paths: packages/core/test/property/delegation.test.ts (new), Makefile (the `test-invariants` target), AGENTS.md and CLAUDE.md (that command's line), docs/log/2026-12-*-tw5-*.md.
 
 From `docs/tasks/twin-plan.md`, pull request 6 of 60 (ADR 0063, decisions 4 and 5: authorship decides what can be shared, and an agent cannot make the person's statement; `docs/research/twin/02-litreview.md`, b1 "Delegation is attenuation" and TW-LR-6; `docs/research/absorb/18c-multi-agent-sharing.md`, AB-GAP3-2). Lane: product. Wave: 0. Effort: M. Read AGENTS.md, the plan's entry for this card and ADR 0063 before starting, then `docs/conventions/testing.md`, ADR 0060 decision 4, the headers of `packages/core/test/property/invariants.test.ts`, `stateful.test.ts` and `chain.test.ts`, and cards TW1 and TW38.
 

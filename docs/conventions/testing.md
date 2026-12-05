@@ -45,6 +45,7 @@ Card X16's audit (`research/scripts/gate_mutation_audit.py`, its MANIFEST row `r
 - `packages/core/src/plane/read.ts`
 - `packages/core/src/plane/write.ts`
 - `packages/core/src/policy/evaluate.ts`
+- `packages/core/src/portable.ts`
 - `packages/core/src/policy/promotion.ts`
 - `packages/core/src/policy/retention.ts`
 - `packages/core/src/policy/trust.ts`

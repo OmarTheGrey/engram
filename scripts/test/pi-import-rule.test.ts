@@ -40,8 +40,8 @@ const BIOME = ((): string => {
 })();
 
 /** Lints each source as its own probe file in one Biome run. */
-function lint(pkg: string, sources: readonly string[], timeout = SPAWN_TIMEOUT) {
-  const dir = join("packages", pkg, "src");
+function lint(pkg: string, sources: readonly string[], timeout = SPAWN_TIMEOUT, sub = "src") {
+  const dir = join("packages", pkg, sub);
   mkdirSync(dir, { recursive: true });
   const files = sources.map((source, i) => {
     const file = join(dir, `.lint-probe-${process.pid}-${i}.ts`);
@@ -105,6 +105,41 @@ test(
   () => {
     const run = lint("runner", PI_IMPORTS);
     expect(run.status, run.output).toBe(0);
+  },
+  SPAWN_TIMEOUT,
+);
+
+// Card TW5's review: core's tests import no other package by relative path,
+// but for the delegation invariant, which drives the real key tool and the
+// served app (biome.json's override for packages/core/test).
+const CROSS_PACKAGE = [
+  'import { KEY_CREATE } from "../../../cli/src/tools/local.ts";\nexport const k = KEY_CREATE;\n',
+  'import { createApp } from "../../../server/src/app.ts";\nexport const a = createApp;\n',
+  'import { createEngramClient } from "../../../../sdk/ts/src/index.ts";\nexport const c = createEngramClient;\n',
+];
+
+test(
+  "rejects a relative import of another package in core's tests",
+  () => {
+    const run = lint("core", CROSS_PACKAGE, SPAWN_TIMEOUT, join("test", "property"));
+    expect(run.output.match(/lint\/style\/noRestrictedImports/g) ?? []).toHaveLength(
+      CROSS_PACKAGE.length,
+    );
+    expect(run.status, run.output).not.toBe(0);
+  },
+  SPAWN_TIMEOUT,
+);
+
+test(
+  "allows them in the delegation invariant alone",
+  () => {
+    const run = spawnSync(
+      BIOME,
+      ["lint", "--vcs-use-ignore-file=false", "packages/core/test/property/delegation.test.ts"],
+      { encoding: "utf8", timeout: SPAWN_TIMEOUT },
+    );
+    if (run.error) throw run.error;
+    expect(run.status, run.stdout + run.stderr).toBe(0);
   },
   SPAWN_TIMEOUT,
 );

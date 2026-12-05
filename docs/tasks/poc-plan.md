@@ -13,7 +13,7 @@ Everything about the system can be proved or measured with no live model. Only f
 | tier | what it means | what it covers | cost |
 |---|---|---|---|
 | proved or model-checked | a solver over all requests in a stated domain, or a model checker to a stated bound | the preset properties, proved of the Cedar export and modulo grants (card E2.18); the commit and erasure protocol, model-checked on the Quint model to a bound (card E1.5) | none |
-| measured model-free | a script, a property test or a trace replay, over a benchmark's own data, a fixture or the real plane | the ten invariants, the Quint traces replayed on the plane (card E1.8), the plane's reach on GateMem, MEM-INV-Bench and LongMemEval, C4's walk, the leak suite, the mutation audit, fault injection, the red team, erasure residue, speed, cost, power | none |
+| measured model-free | a script, a property test or a trace replay, over a benchmark's own data, a fixture or the real plane | the eleven invariants and card TW61's content kind property, the Quint traces replayed on the plane (card E1.8), the plane's reach on GateMem, MEM-INV-Bench and LongMemEval, C4's walk, the leak suite, the mutation audit, fault injection, the red team, erasure residue, speed, cost, power | none |
 | shown on scripted models | the pipeline end to end, replayed from cassettes | every runner and bench path: GateMem, LongMemEval, MERIT, tau2-bench, the lints, Distill's induce, validate and drift | none |
 | shown at pilot size | a real model on a seeded subsample, an interval, no test | H1 to H5 as research questions | under 250 dollars in all |
 | not shown | stated as a limit | the confirmatory tests at registered size, the harness claim of H4 | none |
