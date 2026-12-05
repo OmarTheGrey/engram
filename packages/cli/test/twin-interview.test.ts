@@ -103,7 +103,7 @@ describe("engram twin interview (card TW9's acceptance)", () => {
     expect(r.code, r.err).toBe(0);
     const written = writes(db);
     expect(written).toHaveLength(1);
-    expect((written[0]?.item?.content as { key: string }).key).toBe(second.key);
+    expect((written[0]?.item?.content as { key: string } | undefined)?.key).toBe(second.key);
     expect(r.out).toMatch(/skipped/);
   });
 
@@ -139,7 +139,7 @@ describe("engram twin interview (card TW9's acceptance)", () => {
     expect(written).toHaveLength(2);
     expect(written[1]?.item?.id).toBe(written[0]?.item?.id);
     expect(written[1]?.item?.version).toBe(2);
-    const value = (written[1]?.item?.content as { value: unknown }).value;
+    const value = (written[1]?.item?.content as { value: unknown } | undefined)?.value;
     expect(value).toEqual(first.answer === "list" ? ["after"] : "after");
     // --again asks the answered questions too, showing the answer it would replace.
     const again = await interview([...ws, "--again"], [...one(first, "third"), "/quit"]);
