@@ -4,9 +4,9 @@
    Level                  (o) default  ( ) person  ( ) role  ( ) team  ( ) org  default the actor's own level
    Transport              (o) stdio, launched by the harness   ( ) HTTP, needs authentication
    Offer memory_supersede [ ] off
-   ▸ More flags: 11, set: --root --owner --policy --db
+   ▸ More flags: 15, set: --root --owner --policy --db
 
- [ Copy .mcp.json ]  [ Copy Codex config.toml ]  [ Try it ]
+ [ Copy .mcp.json ]  [ Copy Codex config.toml ]  [ Try it ]  [ Install into a harness ]
 
  For Claude Code, .mcp.json:
    { "mcpServers": { "engram": { "command": "engram", "args": [ "mcp", "--db", "~/demo/engram.db", "--policy",

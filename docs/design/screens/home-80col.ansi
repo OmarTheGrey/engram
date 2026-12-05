@@ -17,7 +17,7 @@
 │   [l] Lint a scope               ││ engram read [query]                      │
 │   [s] Simulate a policy          ││                                          │
 │   [y] Policy in force            ││ enter open   c copy command              │
-│   ▾ 14 more below: pgdn          ││                                          │
+│   ▾ 16 more below: pgdn          ││                                          │
 └──────────────────────────────────┘└──────────────────────────────────────────┘
  · doctor not run this session: d   log engram.db   policy fixture.inspector v1
 $ engram read --db engram.db --policy po...on:dana --member team:core --root mem

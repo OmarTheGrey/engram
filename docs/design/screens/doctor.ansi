@@ -6,7 +6,7 @@
  [38;2;0;166;122m✓[0m all checks passed   exit 0
 
   [38;2;0;166;122m✓[0m ok    log             sqlite ~/demo/engram.db: opens; up to date
-  [38;2;0;166;122m✓[0m ok    digest key      keyed: key a9afad1a, held in the log unwrapped; 0 keyed notes; no plain sha256 notes
+  [38;2;0;166;122m✓[0m ok    digest key      keyed: key 1fa08065, held in the log unwrapped; 0 keyed notes; no plain sha256 notes
   [38;2;0;166;122m✓[0m ok    operator key    none configured (ENGRAM_OPERATOR_KEY unset); needed only under erasure.mode shred
   [38;2;0;166;122m✓[0m ok    policy          fixture.inspector v1 loads and validates
   [38;2;0;166;122m✓[0m ok    store           ~/demo/mem is a readable folder
@@ -23,8 +23,8 @@
                           (credentials that are not a key variable)
   [38;2;0;166;122m✓[0m ok    benchmark pins  packages/bench/PINS.md: 6 benchmarks, 6 pinned; fixtures match their manifests: gatemem 24
                           lines at a983828, longmemeval 881 lines at 9e0b455, mem-inv-bench 1355 lines at cf3c9a4
-  [38;2;0;166;122m✓[0m ok    pi pin          pi-ai 1.3.0, pi-coding-agent 1.3.0, pi-tui 1.3.0: package.json pins and installed copies
-                          match docs/deps.md
+  [38;2;0;166;122m✓[0m ok    pi pin          pi-ai 1.3.0, pi-coding-agent 1.3.0, pi-durable 1.3.0, pi-tui 1.3.0: package.json pins and
+                          installed copies match docs/deps.md
   [38;2;0;166;122m✓[0m ok    node            Node 24.14.0
   [38;2;0;166;122m✓[0m ok    harness memory  no harness memory file outside every store root; 0 inside one
   · skip  serve           no serve flags given (--host, --keys, --issuer, --insecure-loopback)

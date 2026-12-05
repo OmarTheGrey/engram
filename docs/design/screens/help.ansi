@@ -23,13 +23,13 @@
 │ 4 Data    │   In a text field every printable key types; ctrl+g opens this help.                         │           │
 │   [x] Expo│ engram read [query]                                                                          │           │
 │   [i] Impo│   read through the plane and explain every returned item                                     │           │
-│ 5 Surfaces└──────────────────────────────────────────────────────────────────────────────────────────────┘           │
+│   [I] Scan└──────────────────────────────────────────────────────────────────────────────────────────────┘           │
+│   [G] Stage your own prompts                       ││                                                                │
+│ 5 Surfaces                                         ││                                                                │
 │   [h] Serve the API and inspector                  ││                                                                │
 │   [m] MCP server                                   ││                                                                │
 │   [b] Claude Code hook setup                       ││                                                                │
-│   [a] Keys                                         ││                                                                │
-│ 6 Machine                                          ││                                                                │
-│   ▾ 2 more below: pgdn                             ││                                                                │
+│   ▾ 4 more below: pgdn                             ││                                                                │
 └────────────────────────────────────────────────────┘└────────────────────────────────────────────────────────────────┘
  · doctor not run this session: d   log engram.db   policy fixture.inspector v1
 $ engram read --db engram.db --policy policy.yaml --owner dana --member person:dana --member team:core --root mem
