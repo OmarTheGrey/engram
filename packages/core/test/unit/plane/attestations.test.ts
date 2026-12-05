@@ -191,6 +191,22 @@ describe("attestationsShownTo", () => {
     });
   });
 
+  test("review of card TW4, finding 3: a model-sourced viewer, an agent under the person's id, is shown no credential identifier", async () => {
+    const { db, deps, plane } = setup();
+    const written = (await plane.write(omar, item(1), AT)).event;
+    attest(db, written, {
+      surface: "http",
+      method: "jwt",
+      actor: omar.id,
+      issuer: "https://issuer.example",
+      subject: "sub-omar",
+    });
+    const [agentView] = shownTo(db, deps.policy, { ...omar, source: "model" });
+    expect(agentView).toMatchObject({ own: true, method: "jwt", issuer: null, subject: null });
+    // The person, as user, still sees their own credential's identifiers.
+    expect(shownTo(db, deps.policy, omar)[0]).toMatchObject({ issuer: "https://issuer.example" });
+  });
+
   test("withholds an adoption's events from anyone but the reader its row names", async () => {
     const { db, adapter, deps } = setup();
     await adapter.write(item(1, { scope: "team:platform" }));
@@ -339,6 +355,39 @@ describe("attestedSource", () => {
         source: "model",
         source_basis: "delegated_content",
       });
+  });
+
+  test("review of card TW4, finding 1: a refused or asked governance act states no source, delegated or not", () => {
+    for (const surface of ["http", "mcp_stdio", "mcp_http"])
+      for (const decision of ["deny", "ask"] as const)
+        for (const op of ["promote", "gate", "update"] as const)
+          expect(
+            attestedSource(
+              event({
+                op,
+                decision,
+                policy_id: "engram/grant/source",
+                reason: "person:dana is model-sourced; a grant change is the owner's own act",
+              }),
+              delegated(surface),
+            ),
+            `${surface} ${op} ${decision}`,
+          ).toEqual({ source: null, source_basis: null });
+  });
+
+  test("review of card TW4, finding 2: no engram/adopt/* event made inside a delegated request states a source", () => {
+    for (const policy_id of [
+      "engram/adopt/withdrawn",
+      "engram/adopt/narrowed",
+      "engram/adopt/retract",
+      "engram/adopt/erased",
+    ])
+      for (const surface of ["http", "mcp_stdio"])
+        for (const op of ["update", "retire", "promote", "read"] as const)
+          expect(
+            attestedSource(event({ op, policy_id, reason: "r" }), delegated(surface)),
+            `${policy_id} ${surface} ${op}`,
+          ).toEqual({ source: null, source_basis: null });
   });
 
   test("states no source where the act's side cannot be told", () => {

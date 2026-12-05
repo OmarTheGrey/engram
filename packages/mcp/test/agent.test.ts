@@ -7,7 +7,7 @@
 // delegated authority, and the plane still decides.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { attestations, ROUTE_ACTS, ROUTES } from "@engram/server";
+import { attestations, attested, ROUTE_ACTS, ROUTES } from "@engram/server";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { Type } from "typebox";
@@ -592,6 +592,33 @@ describe("delegated authority: governance acts as the launch principal with sour
     expect((plain.structured.events as Record<string, unknown>[])[0]).not.toHaveProperty(
       "attestation",
     );
+  });
+
+  it("review of card TW4, finding 3: memory_events with attested over stdio never shows the person's token issuer or subject", async () => {
+    const ws = await agentWorkspace();
+    const dana = { ...DANA_X, source: "user" as const };
+    // The person's own act over HTTP with a token, attested as a served surface records it.
+    const byToken = (
+      await attested(
+        {
+          surface: "http",
+          method: "jwt",
+          actor: dana.id,
+          issuer: "https://issuer.example",
+          subject: "sub-dana-secret",
+        },
+        () => ws.workspace.plane.write(dana, userItem(120, "person:dana", "By token."), NOW),
+      )
+    ).event;
+    const delegated = await agentClient(ws);
+    const r = await delegated.call("memory_events", { attested: true, limit: 500 });
+    expect(r.isError).toBe(false);
+    const entry = (
+      r.structured.events as { seq: number; attestation: Record<string, unknown> | null }[]
+    ).find((e) => e.seq === byToken.seq)?.attestation;
+    expect(entry).toMatchObject({ method: "jwt", own: true, issuer: null, subject: null });
+    expect(r.text).not.toContain("sub-dana-secret");
+    expect(r.text).not.toContain("https://issuer.example");
   });
 
   it("memory_promote holds a widening to org for review; the owner may not approve it, another member may", async () => {
