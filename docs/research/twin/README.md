@@ -7,8 +7,8 @@ These files are research notes, kept as written. They are evidence for the plan,
 ## How to read it
 
 1. **`../../tasks/twin-plan.md`** (outside this folder): the cards the project commits to for the twin, each with why and how.
-2. **`../../decisions/0063-the-employee-twin.md`**: the decision the plan rests on, with its alternatives.
-3. **The six reports**:
+2. **`../../decisions/0063-the-employee-twin.md`**: the decision the plan rests on, with its alternatives; and **`../../decisions/0065-the-employee-twin-reopened.md`**, which supersedes it in part after report 07 and adds the plan's wave 6.
+3. **The seven reports**:
 
 | file | what it answers |
 |---|---|

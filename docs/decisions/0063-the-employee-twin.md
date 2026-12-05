@@ -63,6 +63,7 @@ Amendments made on 2026-12-05, after the lead's words of that day (`docs/tasks/l
 - **Decisions 2 and 3 are reopened.** They chose to integrate no twin engine and to rule out fine-tuning and capture, in part because ADR 0037 kept AGPL and commercially licensed projects to ideas only. ADR 0064 lifts that rule. `docs/research/twin/07-integration-reopened.md` re-examines each project and each showpiece; a decision record that amends or supersedes these two decisions follows it. Until then the cards in work build on the plane as decided, which every outcome of that study keeps.
 - **Decision 14's last sentence** no longer holds as written: the lead lifted the pilots' freeze, so a card may edit any code, and reports in its log entry what pilot-run code it edited and how registered bytes were checked.
 - **The aim** the lead set is the most capable and most impressive Twin, so a card that offers a smaller and a fuller version builds the fuller.
+- **Decisions 2, 3 and 14 are superseded in part by ADR 0065** (`docs/decisions/0065-the-employee-twin-reopened.md`), accepted the same day from `docs/research/twin/07-integration-reopened.md`: ports from any licence, bounded sidecars and integrations as another runtime's memory (decision 2); a bounded personal adapter and consented capture with review (decision 3); a spoken twin, a cloned voice only the consenting person's own (decision 14). The other decisions stand, and wave 6, cards TW44 to TW60, follows it.
 
 ## Alternatives considered
 

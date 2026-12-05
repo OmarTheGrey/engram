@@ -127,11 +127,15 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 | FLAKE, E1.6c, E9.9c | the rebuild property under load (#218); log verify answers OK only on a checkpoint kept outside the log (#219); a grant change on an owner-accepted held item refused (#220) (round of 2026-12-03) | done | none |
 | B2 | MPBench pin | backlogged by the lead on 2026-10-22; MEM-INV-Bench runs in its place (ADR 0029) | an MPBench release |
 | BF1 | MPBench fallback | backlogged by the lead on 2026-10-22; MEM-INV-Bench runs in its place (ADR 0029) | none |
-| **The Twin plan, 2026-12-05 (`docs/tasks/twin-plan.md`, ADR 0063)** | | | |
+| **The Twin plan, 2026-12-05 (`docs/tasks/twin-plan.md`, ADR 0063, ADR 0065)** | | | |
 | TW1 | an import keeps its importer's source | done (#245) | none |
 | TW38 | a key an agent makes cannot outrank the agent | done (#247) | TW1 (merged) |
-| TW2 to TW36, TW39 to TW43 | the employee twin: the profile, the interview, asking the twin, ingestion of the person's own work, handover and the demonstration | in work from 2026-12-05, six cards at a time: TW39, TW6, TW4, TW3 and TW21 first | the plan's order (its section 7). The lead lifted the pilots' freeze on 2026-12-05, so each card merges when reviewed and green; TW30 waits for the dogfood's end |
+| TW2 to TW35, TW39 to TW43 | the employee twin: the profile, the interview, asking the twin, ingestion of the person's own work, handover and the demonstration | in work from 2026-12-05, six cards at a time: TW39, TW6, TW4, TW3 and TW21 first | the plan's order (its section 7). The lead lifted the pilots' freeze on 2026-12-05, so each card merges when reviewed and green; TW30 waits for the dogfood's end |
 | TW37 | three evaluation proposals written into the pre-registration's proposals | not started; registering any is the lead's decision | none |
+| TW36 | the A2A card | superseded by TW52 on 2026-12-05 | none |
+| TW44 | the licence rule | done as card LD4 (ADR 0064) | none |
+| TW45 to TW58, TW60 | wave 6, showpieces and integrations: a local model, governed and ungoverned side by side, the live red-team, the person graph, the spoken twin, two twins, Graphiti's and Doppelganger's ports, bounded components, a Slack door, ask the company, OpenClaw, Hermes, a personal adapter, capture | not started (added 2026-12-05, ADR 0065) | each card's dependencies (the plan's section 7): TW48, TW46 and TW55 wait on nothing in work; the top five before Gate D if agents are free, the rest by 28 February; cut first, in order: TW58, TW57, TW56's second part, TW55, TW54, TW60 |
+| TW59 | six more evaluation proposals, U11 to U16, written into the pre-registration's proposals | not started; registering any, and its money, are the lead's | TW37 |
 | **The confirmatory design, not run in this thesis (ADR 0054; `docs/tasks/poc-plan.md`, section 5)** | | | |
 | X2 | H1 on GateMem at full size | confirmatory design, not run | none: H1's pilot (PC5) runs in its place |
 | X3 | H1 on MEM-INV-Bench at full size | confirmatory design, not run | none: H1's pilot runs every case |
@@ -590,7 +594,7 @@ Nine cards added by `docs/tasks/poc-plan.md` (ADR 0054), with card X22 brought f
 
 ### The Twin plan, 2026-12-05
 
-Forty-three cards added by `docs/tasks/twin-plan.md` (ADR 0063): an employee digital twin built on the plane from the person's own words. The rows are in the plan's order; its section 7 gives the waves and the dates. Each card's file in `docs/tasks/` names its exact acceptance command. No card bumps `schema_version`; card TW37 writes proposals only, and whether to register one is the lead's decision. On 2026-12-05 the lead lifted the pilots' freeze and the licence list (ADR 0064), so cards merge as they pass review and may take code from any open-source project, its terms on record. TW1 (#245) and TW38 (#247) merged that day.
+Sixty cards added by `docs/tasks/twin-plan.md` (ADR 0063, and ADR 0065 for wave 6): an employee digital twin built on the plane from the person's own words, TW1 to TW43 in the morning and wave 6, TW44 to TW60, the same day after the lead's words reopened the integration question (`docs/research/twin/07-integration-reopened.md`). TW36 is superseded by TW52 and TW44 was done as card LD4. The rows are in the plan's order; its section 7 gives the waves and the dates. Each card's file in `docs/tasks/` names its exact acceptance command. No card bumps `schema_version`; cards TW37 and TW59 write proposals only, and whether to register one is the lead's decision. On 2026-12-05 the lead lifted the pilots' freeze and the licence list (ADR 0064), so cards merge as they pass review and may take code from any open-source project, its terms on record. TW1 (#245) and TW38 (#247) merged that day.
 
 | Card | Goal | Depends | Files | Acceptance |
 |------|------|---------|-------|------------|
@@ -628,15 +632,31 @@ Forty-three cards added by `docs/tasks/twin-plan.md` (ADR 0063): an employee dig
 | TW28 | The leaver's lifecycle: notice, last day, redirect, and who may finish it | TW13, TW27, TW39 | packages/core/src/plane/offboard.ts | offboard-lifecycle test; `make test-invariants` |
 | TW41 | The offboarding screen | TW28 | packages/view, packages/ui, packages/cli/src/tui | `make test-e2e` |
 | TW29 | Erasure reaches what was derived | TW28 | packages/core/src/plane/offboard.ts | offboard-derived test |
-| TW42 | Person content held out of distilled procedures | TW39, H5's pilot ended | packages/core/src/distill/ | held-candidate fixture |
+| TW42 | Person content held out of distilled procedures | TW39 | packages/core/src/distill/ | held-candidate fixture |
 | TW30 | The twin profile after the dogfood: shredding on, the guards on | TW20, TW28, the dogfood's end | packages/pi-package/profiles/twin.yaml | the profile's policy suite; `engram policy diff` |
 | TW31 | Portability classes in the bundle: provided, observed, inferred | none | the export in packages/core/src/ | subject export test |
 | TW32 | Dana's twin: the demonstration workspace, its script and its run book | the D cards | fixtures/workspaces/twin-demo/, docs/twin-demo.md | `make twin-demo` |
 | TW33 | The deployment pack: facts for a DPIA screening and a works council | TW20, TW28 | packages/core/src/audit/ | golden kept byte for byte |
 | TW34 | The delegation chain of a token | none | packages/server/src/auth.ts | auth test |
 | TW35 | The Letta agent file: export and import | TW6 | packages/cli, docs/bundle.md | round-trip test |
-| TW36 | The A2A card, optional | TW13, TW14, TW15 | packages/a2a/ (new) | card test |
 | TW37 | The Twin evaluation proposals, written into the pre-registration's proposals | none | docs/research/preregistration.md, proposed section only | `make lint-docs` |
+| TW44 | The licence rule: any open-source licence, its terms on record | none | done as card LD4: ADR 0064, scripts/check-absorbed.ts | `make lint-docs` |
+| TW48 | A local model for live runs: everything runs with no key and no network | none | packages/model/src/local.ts, packages/runner/src/live.ts | `make test-one T=packages/model/test/local.test.ts` |
+| TW50 | Governed and ungoverned, side by side: the same question, the leak shown, then refused with its rule | TW13, TW15, TW17, TW48 | packages/core/src/twin/leak.ts, packages/runner/src/twin-scenes/, packages/ui/src/SceneViewer.tsx | leak test; `make twin-scene SCENE=side-by-side` |
+| TW51 | The twin under live attack: every attempt refused with its reason, every attempt in the owner's record | TW13, TW14, TW17, TW48 | packages/runner/src/twin-scenes/redteam.ts, fixtures/twin-redteam/ | `make test-one T=packages/runner/test/twin-redteam.test.ts` |
+| TW49 | The person graph with a time slider, and "what Sam sees of me" | TW6, TW13 | packages/core/src/twin/graph.ts, packages/view, packages/ui/src/PersonGraph.tsx | graph test; `make test-e2e` |
+| TW56 | The spoken twin: a preset voice on the CPU, then the person's own voice under a recorded consent | TW15, TW17, TW44, TW45 | packages/voice/ (new), packages/core/src/twin/speech.ts, packages/runner/scripts/twin-voice.ts | `make test-one T=packages/voice/test/speak.test.ts` |
+| TW52 | Two twins settle a question: an A2A facade, a bounded dialogue, both owners' records | TW13, TW14, TW15, TW16, TW17 | packages/a2a/ (new), packages/core/src/twin/dialogue.ts, packages/runner/src/twin-dialogue.ts | `make test-one T=packages/runner/test/twin-dialogue.test.ts` |
+| TW46 | Temporal helpers from Graphiti: contradiction, stated time, near-duplicates | none | packages/core/src/twin/temporal.ts | `make test-one T=packages/core/test/unit/twin/temporal.test.ts` |
+| TW47 | The checksum redaction pack: identifiers and payment numbers by their check digits | TW39 | packages/core/src/policy/identifiers.ts, secrets.ts | identifiers test; `make redteam` unchanged |
+| TW45 | Bounded components: the register of what the plane cannot erase item by item | TW8, TW44 | packages/core/src/twin/bounded.ts, packages/core/src/plane/offboard.ts | bounded test; `make test-invariants` |
+| TW53 | A Slack door and out-of-office cover | TW13, TW15, TW16, TW18, TW45 | packages/doors/ (new), packages/core/src/twin/away.ts | slack test against a fake Socket Mode server; away test |
+| TW59 | The twin evaluation proposals, second round: U11 to U16 | TW37 | docs/research/preregistration.md, proposed section only | `make lint-docs` |
+| TW60 | Ask the company: a question routed to the twins whose granted expertise matches | TW6, TW12, TW13 | packages/core/src/twin/route.ts | `make test-one T=packages/core/test/unit/twin/route.test.ts` |
+| TW54 | Engram as OpenClaw's memory: the twin on every channel OpenClaw reaches | TW13, TW15, TW45 | packages/openclaw/ (new) | `make test-one T=packages/openclaw/test/memory.test.ts` |
+| TW55 | Engram as a Hermes Agent memory provider | TW44 | packages/hermes/ (new, Python) | `uv run pytest packages/hermes/tests` |
+| TW57 | A bounded personal adapter, trained only on what its readers may already read | TW44, TW45, TW48, TW19, TW12 | packages/core/src/twin/adapter.ts, packages/runner/src/adapter-train.ts | `make test-one T=packages/core/test/unit/twin/adapter-manifest.test.ts` |
+| TW58 | Consented capture with review: nothing on screen reaches the twin without the person | TW44, TW45, TW24, TW25, TW8 | packages/capture/ (new), research/configs/tw-capture-fixture.json | capture decision test; `make run CONFIG=research/configs/tw-capture-fixture.json` |
 
 ### Card prompt template
 
