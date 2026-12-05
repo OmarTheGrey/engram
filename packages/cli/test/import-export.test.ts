@@ -110,9 +110,10 @@ describe("engram export", () => {
     const { header, rows } = rowsOf(r.out);
     expect(header).toMatchObject({
       format: "engram-bundle",
-      version: 1,
+      version: 2,
       exported_by: "person:dana",
       policy: "preset.medium v1",
+      portable: false,
       rows: 7,
     });
     const contents = rows.map((x) => x.item.content);
@@ -522,11 +523,15 @@ describe("engram import: the import actor", () => {
     expect(r.err).toContain(text);
   });
 
-  it("refuses a file that is not a version 1 bundle, before any write", async () => {
+  it("refuses a file that is not a version 1 or 2 bundle, before any write", async () => {
     const dir = await tempDir();
     const b = await workspace();
     const cases: [string, string][] = [
-      ['{"format":"engram-bundle","version":2}\n', "bundle version 2"],
+      [
+        '{"format":"engram-bundle","version":3}\n',
+        "bundle version 3; this engram reads versions 1 and 2",
+      ],
+      ['{"format":"engram-bundle","version":2}\n', "line 1: the header has fields other than"],
       ['{"hello":1}\n', "not an Engram bundle"],
       [
         '{"format":"engram-bundle","version":1,"exported_at":"2026-10-25T12:00:00.000Z","exported_by":"person:dana","policy":"x","rows":2}\n',
@@ -542,6 +547,109 @@ describe("engram import: the import actor", () => {
     }
     // Refused before the log was opened: nothing was written.
     expect(existsSync(b.db)).toBe(false);
+  });
+});
+
+// Card TW31: the bundle is version 2, each row carrying its portability
+// class; an importer reads versions 1 and 2, and never takes a row's class
+// from the file: the plane classes the row again from what it records.
+describe("bundle version 2 (card TW31)", () => {
+  it("round-trips: a version 2 bundle imports, and exports again as version 2 with the same classes", async () => {
+    const a = await workspace();
+    await populate(a.store);
+    const first = await exportAs(a.store);
+    const { header, rows } = rowsOf(first.out);
+    expect(header.version).toBe(2);
+    for (const row of rows) expect(row).toHaveProperty("portability");
+    const file = join(await tempDir(), "v2.jsonl");
+    writeFileSync(file, first.out, "utf8");
+    const b = await workspace();
+    const imported = await cli(["import", file, ...b.store, ...DANA, "--json"]);
+    expect(imported.code, imported.err).toBe(0);
+    const map = JSON.parse(imported.out).id_map as Record<string, string>;
+    const again = rowsOf((await exportAs(b.store)).out);
+    expect(again.header.version).toBe(2);
+    const classOf = new Map(
+      again.rows.map((r) => [r.item.id, (r as Row & { portability: string }).portability]),
+    );
+    for (const row of rows as (Row & { portability: string })[]) {
+      // dana's import of her own rows: what she provided stays provided.
+      const expected = row.portability === "external" ? "provided" : row.portability;
+      expect([row.item.content, classOf.get(map[row.item.id] as string)]).toEqual([
+        row.item.content,
+        expected,
+      ]);
+    }
+  });
+
+  it("still imports a version 1 bundle", async () => {
+    const b = await workspace();
+    const r = await cli([
+      ...["import", join(REPO, "fixtures/bundles/synthetic-v1.jsonl")],
+      ...[...b.store, ...DANA, "--json"],
+    ]);
+    expect(r.code, r.err).toBe(0);
+    expect(JSON.parse(r.out)).toMatchObject({ rows: 3, denied: 0 });
+    const again = rowsOf((await exportAs(b.store)).out);
+    expect(again.header.version).toBe(2);
+    expect(again.rows).toHaveLength(3);
+  });
+
+  it("classes an imported row from the plane's record, never from the class the file states", async () => {
+    const a = await workspace();
+    await cli([
+      ...["write", ...a.store, ...DANA],
+      ...["--scope", "person:dana", "--content", "Dana reads the changelog on Mondays."],
+    ]);
+    const { header, rows } = rowsOf((await exportAs(a.store)).out);
+    const row = rows[0] as Row & { portability: string };
+    expect(row.portability).toBe("provided");
+    // A row that claims a model wrote it, and claims to be provided.
+    const forged = {
+      ...row,
+      item: {
+        ...row.item,
+        provenance: { ...row.item.provenance, kind: "model", model: "scripted/m1" },
+      },
+      portability: "provided",
+    };
+    const file = join(await tempDir(), "forged.jsonl");
+    writeFileSync(file, `${JSON.stringify(header)}\n${JSON.stringify(forged)}\n`, "utf8");
+    const b = await workspace();
+    expect((await cli(["import", file, ...b.store, ...DANA])).code).toBe(0);
+    const again = rowsOf((await exportAs(b.store)).out).rows as (Row & { portability: string })[];
+    expect(again.map((r) => [r.item.provenance.kind, r.portability])).toEqual([
+      ["model", "inferred"],
+    ]);
+    // A class that is none of the five, a version 2 row without one, and a
+    // version 1 row with one are refused, naming the line.
+    const cases: [unknown, unknown, string][] = [
+      [header, { ...row, portability: "trusted" }, "line 2: portability is not one of"],
+      [
+        header,
+        { item: row.item, events: row.events },
+        "line 2: a version 2 row is an object of exactly item, events and portability",
+      ],
+      [
+        {
+          format: "engram-bundle",
+          version: 1,
+          exported_at: header.exported_at,
+          exported_by: "person:dana",
+          policy: "x",
+          rows: 1,
+        },
+        row,
+        "line 2: a version 1 row is an object of exactly item and events",
+      ],
+    ];
+    for (const [i, [head, line, message]] of cases.entries()) {
+      const bad = join(await tempDir(), `bad-${i}.jsonl`);
+      writeFileSync(bad, `${JSON.stringify(head)}\n${JSON.stringify(line)}\n`, "utf8");
+      const r = await cli(["import", bad, ...b.store, ...DANA]);
+      expect(r.code, message).toBe(2);
+      expect(r.err).toContain(message);
+    }
   });
 });
 

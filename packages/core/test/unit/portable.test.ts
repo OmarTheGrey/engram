@@ -2,9 +2,22 @@
 // actor's own person scope and the actor's own items in the other scopes it
 // may read, of every status, each with the visible events naming it and
 // without their item state. Checked on events the real Plane appends.
+import { createFakeAdapter } from "@engram/adapters";
 import { describe, expect, it } from "vitest";
-import { currentItems } from "../../src/events.ts";
-import { BUNDLE_VERSION, bundleRows, exportable } from "../../src/portable.ts";
+import { migrate } from "../../src/db/migrate.ts";
+import { openSqlite } from "../../src/db/sqlite.ts";
+import { allEvents, currentItems } from "../../src/events.ts";
+import { adoptStoreItems, createPlane } from "../../src/plane.ts";
+import {
+  BUNDLE_VERSION,
+  bundleRows,
+  exportable,
+  isPortable,
+  PORTABILITY_CLASSES,
+  type PortabilityClass,
+  portabilityClass,
+} from "../../src/portable.ts";
+import { type MemoryItem, type Provenance, ProvenanceKind } from "../../src/schema.ts";
 import { eventVisibleTo } from "../../src/visible.ts";
 import { AT, fresh, id, item, testPolicy } from "./plane/helpers.ts";
 
@@ -112,7 +125,238 @@ describe("bundleRows", () => {
     await expect(w.plane.export({ ...omar, id: "" }, AT)).rejects.toThrow(/invalid actor/);
   });
 
-  it("names its format version", () => {
-    expect(BUNDLE_VERSION).toBe(1);
+  it("names its format version: 2 since card TW31 added each row's class", () => {
+    expect(BUNDLE_VERSION).toBe(2);
+  });
+});
+
+// Portability classes (card TW31, docs/bundle.md "Portability classes"):
+// each row's class is computed at export from what the plane recorded, the
+// item's provenance kind and the log's record of who made its current
+// content, never stored and never read from a bundle.
+describe("portabilityClass (card TW31)", () => {
+  it("maps every provenance kind made by the person", () => {
+    const expected: Record<Provenance["kind"], PortabilityClass> = {
+      user: "provided",
+      import: "provided",
+      document: "observed",
+      tool: "observed",
+      model: "inferred",
+      compaction: "inferred",
+      external: "external",
+    };
+    for (const kind of ProvenanceKind.options)
+      expect([kind, portabilityClass(kind, "person")]).toEqual([kind, expected[kind]]);
+    expect([...PORTABILITY_CLASSES]).toEqual([
+      "provided",
+      "observed",
+      "inferred",
+      "external",
+      "adopted",
+    ]);
+  });
+
+  it("classes content found in a store and never taken up by the person as adopted, unless a model or another person wrote it", () => {
+    expect(portabilityClass("import", "adopted")).toBe("adopted");
+    expect(portabilityClass("tool", "adopted")).toBe("adopted");
+    expect(portabilityClass("model", "adopted")).toBe("inferred");
+    expect(portabilityClass("compaction", "adopted")).toBe("inferred");
+    expect(portabilityClass("external", "adopted")).toBe("external");
+  });
+
+  it("classes a statement another principal made as external, and what a tool or document recorded as observed", () => {
+    expect(portabilityClass("user", "other")).toBe("external");
+    expect(portabilityClass("import", "other")).toBe("external");
+    expect(portabilityClass("document", "other")).toBe("observed");
+    expect(portabilityClass("tool", "other")).toBe("observed");
+    expect(portabilityClass("model", "other")).toBe("inferred");
+  });
+
+  it("keeps only the provided and the observed as portable", () => {
+    expect(PORTABILITY_CLASSES.filter(isPortable)).toEqual(["provided", "observed"]);
+  });
+});
+
+describe("bundleRows: the class of each row (card TW31)", () => {
+  /** A policy that admits every kind into person scope, and import everywhere. */
+  const open = () => {
+    const base = testPolicy();
+    return {
+      ...base,
+      write: base.write.map((r) => ({
+        ...r,
+        allowed_sources: [...ProvenanceKind.options],
+        forbidden_classes: [],
+      })),
+    };
+  };
+  const as = (a: typeof omar, source: Provenance["kind"]) => ({ ...a, source });
+
+  async function kinds() {
+    const w = fresh(open());
+    for (const [n, kind] of [
+      [11, "user"],
+      [12, "document"],
+      [13, "tool"],
+      [14, "model"],
+      [15, "compaction"],
+      [16, "external"],
+    ] as const) {
+      const r = await w.plane.write(
+        as(omar, kind),
+        item(n, {
+          scope: "person:omar",
+          ...(kind === "model" || kind === "compaction"
+            ? {
+                provenance: {
+                  kind,
+                  ref: "m",
+                  hash: `sha256:${"0".repeat(64)}`,
+                  actor: "x",
+                  model: "scripted/m1",
+                },
+              }
+            : {}),
+        }),
+        AT,
+      );
+      expect(r.event.decision, r.event.reason).toBe("allow");
+    }
+    // sara's own statement, written into omar's person scope as a member.
+    await w.plane.write(
+      as(sara, "user"),
+      item(17, { scope: "person:omar", owner: "person:sara" }),
+      AT,
+    );
+    // omar's import, made by his import actor.
+    await w.plane.write(
+      { ...as(omar, "import"), id: "import:person:omar" },
+      item(18, { scope: "person:omar" }),
+      AT,
+    );
+    return w;
+  }
+
+  it("classes each row from its kind and who made its content", async () => {
+    const w = await kinds();
+    const rows = bundleRows(w.policy, omar, currentItems(w.db), w.plane.events());
+    expect(rows.map((r) => [r.item.id, r.portability])).toEqual([
+      [id(11), "provided"],
+      [id(12), "observed"],
+      [id(13), "observed"],
+      [id(14), "inferred"],
+      [id(15), "inferred"],
+      [id(16), "external"],
+      [id(17), "external"],
+      [id(18), "provided"],
+    ]);
+  });
+
+  it("with portable, keeps the provided and observed rows only", async () => {
+    const w = await kinds();
+    const rows = bundleRows(w.policy, omar, currentItems(w.db), w.plane.events(), {
+      portable: true,
+    });
+    expect(rows.map((r) => [r.item.id, r.portability])).toEqual([
+      [id(11), "provided"],
+      [id(12), "observed"],
+      [id(13), "observed"],
+      [id(18), "provided"],
+    ]);
+  });
+
+  it("classes adopted content as adopted until the person writes it through the plane", async () => {
+    const inner = createFakeAdapter();
+    await inner.write(item(21, { scope: "person:omar", kind: "user" }));
+    await inner.write(item(22, { scope: "person:omar", kind: "model" }));
+    await inner.write(item(23, { scope: "person:omar", kind: "user" }));
+    const db = openSqlite(":memory:");
+    migrate(db);
+    let n = 0;
+    const deps = { db, adapter: inner, policy: open(), newId: () => id(900_000 + ++n) };
+    const plane = createPlane(deps);
+    await adoptStoreItems(deps, omar, "person:omar", AT);
+    const classes = () =>
+      bundleRows(deps.policy, omar, currentItems(db), plane.events()).map((r) => [
+        r.item.id,
+        r.portability,
+      ]);
+    // Adoption records the store's owner as actor: the class still says it was found, not written.
+    expect(allEvents(db).every((e) => e.actor === "person:omar")).toBe(true);
+    expect(classes()).toEqual([
+      [id(21), "adopted"],
+      [id(22), "inferred"],
+      [id(23), "adopted"],
+    ]);
+    // omar writes item 21's content anew as its next version: he stands behind it now.
+    const held = currentItems(db).find((i) => i.id === id(21)) as MemoryItem;
+    const r = await plane.write(as(omar, "user"), { ...held, version: held.version + 1 }, AT);
+    expect(r.event.decision, r.event.reason).toBe("allow");
+    expect(classes()).toEqual([
+      [id(21), "provided"],
+      [id(22), "inferred"],
+      [id(23), "adopted"],
+    ]);
+  });
+
+  it("follows a promotion another made back to its source, and counts the person's own promotion as hers", async () => {
+    const w = fresh(open());
+    await w.plane.write(as(omar, "user"), item(31, { scope: "person:omar" }), AT);
+    await w.plane.write(
+      as(sara, "user"),
+      item(32, { scope: "person:omar", owner: "person:sara" }),
+      AT,
+    );
+    const lift = async (who: typeof omar, n: number) => {
+      const r = await w.plane.promote(as(who, "user"), id(n), "team:platform", AT, {
+        review: true,
+      });
+      expect(r.event.decision, r.event.reason).toBe("allow");
+      return r.item as MemoryItem;
+    };
+    // sara promotes omar's item: the team version is omar's statement still.
+    const fromOmar = await lift(sara, 31);
+    // omar promotes sara's item: his own act, so he stands behind it.
+    const fromSara = await lift(omar, 32);
+    const all = bundleRows(w.policy, omar, currentItems(w.db), w.plane.events());
+    const classOf = (i: string) => all.find((r) => r.item.id === i)?.portability;
+    expect(classOf(fromOmar.id)).toBe("provided");
+    expect(classOf(fromSara.id)).toBe("provided");
+    // sara owns the version omar lifted: her statement, provided, in her bundle.
+    const saraRows = bundleRows(w.policy, sara, currentItems(w.db), w.plane.events());
+    expect(saraRows.find((r) => r.item.id === fromSara.id)?.portability).toBe("provided");
+    expect(saraRows.find((r) => r.item.id === fromOmar.id)).toBeUndefined();
+  });
+
+  it("Plane.export says in its reason what each class counts and what portable left out", async () => {
+    const w = await kinds();
+    const all = await w.plane.export(omar, AT);
+    expect(all.rows).toHaveLength(8);
+    expect(all.portable).toBe(false);
+    expect(all.classes).toEqual({ provided: 2, observed: 2, inferred: 2, external: 2, adopted: 0 });
+    expect(all.omitted).toEqual({ provided: 0, observed: 0, inferred: 0, external: 0, adopted: 0 });
+    expect(all.event.reason).toMatch(/^exported 8 items with \d+ events as a bundle under test v1/);
+    expect(all.event.reason).toContain(
+      "by portability class: provided 2, observed 2, inferred 2, external 2, adopted 0",
+    );
+    const portable = await w.plane.export(omar, AT, { portable: true });
+    expect(portable.rows.map((r) => r.portability)).toEqual([
+      "provided",
+      "observed",
+      "observed",
+      "provided",
+    ]);
+    expect(portable.omitted).toEqual({
+      provided: 0,
+      observed: 0,
+      inferred: 2,
+      external: 2,
+      adopted: 0,
+    });
+    expect(portable.event.reason).toMatch(/^exported 4 items with \d+ events as a portable bundle/);
+    expect(portable.event.reason).toContain(
+      "left out as not portable: inferred 2, external 2, adopted 0",
+    );
+    expect(portable.event).toMatchObject({ op: "read", item_id: null, decision: "allow" });
   });
 });
