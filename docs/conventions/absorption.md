@@ -1,6 +1,6 @@
 # Absorbing open-source work
 
-How to take code, data or a design from an open-source project into this repository. The decision is ADR 0037; this is the procedure. Read it before any card whose "Absorbs" list has a line marked copy or port.
+How to take code, data or a design from an open-source project into this repository. The decisions are ADR 0037 and ADR 0064, which lifted its licence list; this is the procedure. Read it before any card whose "Absorbs" list has a line marked copy or port.
 
 ## The four modes
 
@@ -15,10 +15,12 @@ If you are unsure between port and idea: when you had the source open while writ
 
 ## Which licences
 
-- **Copy or port:** MIT, ISC, BSD-2-Clause, BSD-3-Clause, 0BSD, Apache-2.0, the Unlicense, CC0.
-- **Depend only, unmodified:** MPL-2.0.
-- **Idea only:** AGPL, GPL, LGPL, SSPL, BUSL, the Elastic licence, any non-commercial or no-derivatives licence, and any repository with no licence file. Do not keep such a source open while writing the code that replaces it.
-- **Data:** the list above, or CC-BY-4.0, with attribution. Benchmark data follows `packages/bench/PINS.md` instead.
+Since 2026-12-05 no licence rules a source out (ADR 0064, on the lead's word that licences are no object for this proof of concept). What differs is what you owe:
+
+- **The permissive list:** MIT, MIT-0, ISC, BSD-2-Clause, BSD-3-Clause, 0BSD, Apache-2.0, the Unlicense, CC0. A port owes a register row and a header comment; a copy also a `NOTICE` entry.
+- **Any other licence** (MPL, LGPL, GPL, AGPL, SSPL, BUSL, the Elastic licence, a non-commercial or share-alike licence, a source-available licence): allowed for the use this project makes of it, a non-commercial academic proof of concept. Whatever the mode, it owes a register row naming the licence, a header comment, and a `NOTICE` entry that states the licence and what it asks. A file holding copyleft code is under that licence; put it in a file or package of its own where you can, and in `packages/core` only when the card says why.
+- **No licence file at all:** idea only. There are no terms to keep and no permission either.
+- **Data:** any licence, with attribution and its terms in `NOTICE`. Benchmark data follows `packages/bench/PINS.md` and the pre-registration instead.
 
 A licence named in a README, on npm or in a research note is a hint. The licence file at the commit you take from is the fact.
 
@@ -44,11 +46,11 @@ A licence named in a README, on npm or in a research note is a hint. The licence
   `make lint-docs` checks every row (`scripts/check-absorbed.ts`, card E0.6), so write it in the form the check reads:
   - **source** starts with `<owner>/<repo>`, then a comma and the files taken;
   - **commit** is the full 40-character hash;
-  - **licence** starts with its SPDX id (`MIT`, `Apache-2.0`, `CC0-1.0`, ...) or an SPDX expression of them joined by `AND`, `OR` or `WITH`, every part allowed; `CC0` and `the Unlicense`, as written above, are read as `CC0-1.0` and `Unlicense`; a note may follow in brackets;
-  - **mode** says `copy`, `port` or both (`copy (the golden vectors) and port (the rest)`); data is marked `(data)`, as in `copy (data)`, and only a mode so marked may take CC-BY-4.0;
+  - **licence** starts with its SPDX id (`MIT`, `Apache-2.0`, `CC0-1.0`, ...) or an SPDX expression of them joined by `AND`, `OR` or `WITH`; no licence is refused, and any part outside the permissive list means the row needs its `NOTICE` entry; `CC0` and `the Unlicense`, as written above, are read as `CC0-1.0` and `Unlicense`; a note may follow in brackets;
+  - **mode** says `copy`, `port` or both (`copy (the golden vectors) and port (the rest)`); data is marked `(data)`, as in `copy (data)`;
   - **where it landed** puts every path in backticks; each must exist;
   - a pipe inside a cell is written `\|`.
-- **`NOTICE`:** for a copy, the notice the licence requires (for Apache-2.0, the source's own NOTICE content if it has one; for MIT and BSD, the copyright line and the licence's permission notice text, which both licences require in every copy). The check looks for one block of `NOTICE` (between rule lines of dashes) that names the row's `<owner>/<repo>` and one of its landed paths, each whole.
+- **`NOTICE`:** for a copy, and for any row whose licence is outside the permissive list, the notice the licence requires and, for a copyleft or non-commercial licence, one line saying what it asks (for Apache-2.0, the source's own NOTICE content if it has one; for MIT and BSD, the copyright line and the licence's permission notice text, which both licences require in every copy). The check looks for one block of `NOTICE` (between rule lines of dashes) that names the row's `<owner>/<repo>` and one of its landed paths, each whole.
 - **`docs/deps.md`:** for a dependency, one row with the exact version, the reason and the licence. Pin a version that is at least two weeks old. Pi packages stay at exact versions as before.
 - **The log entry** for the card names what was absorbed and from where.
 

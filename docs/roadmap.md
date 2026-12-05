@@ -129,8 +129,8 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 | BF1 | MPBench fallback | backlogged by the lead on 2026-10-22; MEM-INV-Bench runs in its place (ADR 0029) | none |
 | **The Twin plan, 2026-12-05 (`docs/tasks/twin-plan.md`, ADR 0063)** | | | |
 | TW1 | an import keeps its importer's source | done (#245) | none |
-| TW38 | a key an agent makes cannot outrank the agent | built on 2026-12-05; held, once reviewed, for the lead's reading of the freeze | TW1 (merged) |
-| TW2 to TW36, TW39 to TW43 | the employee twin: the profile, the interview, asking the twin, ingestion of the person's own work, handover and the demonstration | not started | the plan's order and the freeze (its section 7): thirty-three of the cards edit code a pilot config runs and merge on the lead's reading of the freeze or after the last pilot's live runs end; TW30 waits for the dogfood's end |
+| TW38 | a key an agent makes cannot outrank the agent | done (#247) | TW1 (merged) |
+| TW2 to TW36, TW39 to TW43 | the employee twin: the profile, the interview, asking the twin, ingestion of the person's own work, handover and the demonstration | in work from 2026-12-05, six cards at a time: TW39, TW6, TW4, TW3 and TW21 first | the plan's order (its section 7). The lead lifted the pilots' freeze on 2026-12-05, so each card merges when reviewed and green; TW30 waits for the dogfood's end |
 | TW37 | three evaluation proposals written into the pre-registration's proposals | not started; registering any is the lead's decision | none |
 | **The confirmatory design, not run in this thesis (ADR 0054; `docs/tasks/poc-plan.md`, section 5)** | | | |
 | X2 | H1 on GateMem at full size | confirmatory design, not run | none: H1's pilot (PC5) runs in its place |
@@ -590,7 +590,7 @@ Nine cards added by `docs/tasks/poc-plan.md` (ADR 0054), with card X22 brought f
 
 ### The Twin plan, 2026-12-05
 
-Forty-three cards added by `docs/tasks/twin-plan.md` (ADR 0063): an employee digital twin built on the plane from the person's own words. The rows are in the plan's order; its section 7 gives the waves, the dates, and how the lead's freeze of 2026-12-01 sorts the cards into those that merge when ready and those that wait for the pilots to end. Each card's file in `docs/tasks/` names its exact acceptance command. No card moves a registered byte or bumps `schema_version`; card TW37 writes proposals only, and whether to register one is the lead's decision. TW1 merged on 2026-12-05 (#245).
+Forty-three cards added by `docs/tasks/twin-plan.md` (ADR 0063): an employee digital twin built on the plane from the person's own words. The rows are in the plan's order; its section 7 gives the waves and the dates. Each card's file in `docs/tasks/` names its exact acceptance command. No card bumps `schema_version`; card TW37 writes proposals only, and whether to register one is the lead's decision. On 2026-12-05 the lead lifted the pilots' freeze and the licence list (ADR 0064), so cards merge as they pass review and may take code from any open-source project, its terms on record. TW1 (#245) and TW38 (#247) merged that day.
 
 | Card | Goal | Depends | Files | Acceptance |
 |------|------|---------|-------|------------|

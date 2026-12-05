@@ -4,7 +4,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
-import { COPY_OR_PORT, checkRegister, DATA_ONLY, licenceIds, splitRow } from "../check-absorbed.ts";
+import { COPY_OR_PORT, checkRegister, licenceIds, splitRow } from "../check-absorbed.ts";
 
 const RED = "fixtures/ci/absorbed-red/absorbed.md";
 const RED_NOTICE = "fixtures/ci/absorbed-red/NOTICE";
@@ -38,17 +38,17 @@ describe("the red register", () => {
   test("reports every broken row, once, and passes the clean ones", () => {
     expect(check(RED, RED_NOTICE)).toEqual([
       `${RED}:8: landed path scripts/no-such-file.ts does not exist`,
-      `${RED}:9: licence GPL-3.0 is not in ADR 0037's copy-or-port list`,
+      `${RED}:9: licence GPL-3.0 keeps its terms on record: example-org/gpl-source has no NOTICE entry naming its source and a landed path`,
       `${RED}:10: copy from example-org/no-notice has no NOTICE entry naming its source and a landed path`,
       `${RED}:11: copy from example-org/notice-elsewhere has no NOTICE entry naming its source and a landed path`,
       `${RED}:12: commit 0123abc is not a full 40-character hash`,
-      `${RED}:13: licence CC-BY-4.0 is allowed for data only, and the mode is port`,
+      `${RED}:13: licence CC-BY-4.0 keeps its terms on record: example-org/cc-by-code has no NOTICE entry naming its source and a landed path`,
       `${RED}:14: mode idea is neither copy nor port`,
       `${RED}:15: names no landed path in backticks`,
       `${RED}:16: has 11 cells, expected 7 (escape a pipe inside a cell as \\|)`,
-      `${RED}:18: licence GPL-3.0 is not in ADR 0037's copy-or-port list`,
+      `${RED}:18: licence GPL-3.0 keeps its terms on record: example-org/and-gpl has no NOTICE entry naming its source and a landed path`,
       `${RED}:22: copy from example-org/good has no NOTICE entry naming its source and a landed path`,
-      `${RED}:23: licence GPL-2.0 is not in ADR 0037's copy-or-port list`,
+      `${RED}:23: licence GPL-2.0 keeps its terms on record: example-org/indented has no NOTICE entry naming its source and a landed path`,
       `${RED}:25: a table row outside the register's table (a blank line or other text ended it)`,
     ]);
   });
@@ -64,13 +64,13 @@ describe("the red register", () => {
 });
 
 describe("main's register", () => {
-  test("passes: every landed path exists, every licence is allowed, every copy has its notice", () => {
+  test("passes: every landed path exists, and every copy and non-permissive row has its notice", () => {
     expect(check("docs/absorbed.md", "NOTICE")).toEqual([]);
   });
 });
 
 describe("the licence lists", () => {
-  test("copy or port allows exactly ADR 0037 decision 1's eight licences, as SPDX ids", () => {
+  test("the permissive list is ADR 0037 decision 1's eight licences and MIT-0 (ADR 0063), as SPDX ids", () => {
     expect([...COPY_OR_PORT].sort()).toEqual(
       [
         "0BSD",
@@ -80,19 +80,22 @@ describe("the licence lists", () => {
         "CC0-1.0",
         "ISC",
         "MIT",
+        "MIT-0",
         "Unlicense",
       ].sort(),
     );
-    expect([...DATA_ONLY]).toEqual(["CC-BY-4.0"]);
   });
 
-  test("MPL-2.0 is depend only and an LGPL is idea only: both rejected for a port", () => {
+  test("no licence is refused (ADR 0064): one outside the permissive list needs a NOTICE entry", () => {
     expect(inMemory([row("o/r", "MPL-2.0", "port", "`a/b.ts`")])).toEqual([
-      "r.md:3: licence MPL-2.0 is not in ADR 0037's copy-or-port list",
+      "r.md:3: licence MPL-2.0 keeps its terms on record: o/r has no NOTICE entry naming its source and a landed path",
     ]);
-    expect(inMemory([row("o/r", "LGPL-3.0", "port", "`a/b.ts`")])).toEqual([
-      "r.md:3: licence LGPL-3.0 is not in ADR 0037's copy-or-port list",
+    expect(inMemory([row("o/r", "AGPL-3.0", "port", "`a/b.ts`")])).toEqual([
+      "r.md:3: licence AGPL-3.0 keeps its terms on record: o/r has no NOTICE entry naming its source and a landed path",
     ]);
+    const notice = ["-".repeat(30), "o/r, AGPL-3.0, in a/b.ts", "-".repeat(30)].join("\n");
+    expect(inMemory([row("o/r", "AGPL-3.0", "port", "`a/b.ts`")], notice)).toEqual([]);
+    expect(inMemory([row("o/r", "MIT", "port", "`a/b.ts`")])).toEqual([]);
   });
 
   test("licenceIds reads the SPDX expression, the convention's spellings and no note", () => {
@@ -107,9 +110,9 @@ describe("the licence lists", () => {
     expect(licenceIds("")).toEqual([]);
   });
 
-  test("an exception after WITH is not on the list, so it is rejected", () => {
+  test("an exception after WITH is not on the permissive list, so its terms go on record", () => {
     expect(inMemory([row("o/r", "Apache-2.0 WITH LLVM-exception", "port", "`a/b.ts`")])).toEqual([
-      "r.md:3: licence LLVM-exception is not in ADR 0037's copy-or-port list",
+      "r.md:3: licence LLVM-exception keeps its terms on record: o/r has no NOTICE entry naming its source and a landed path",
     ]);
   });
 
