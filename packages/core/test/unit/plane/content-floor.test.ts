@@ -69,18 +69,37 @@ describe("contentFloor", () => {
     expect(contentFloor(env.db, id(1), COFFEE)).toBeNull();
   });
 
-  test("the least trusted kind recorded for the content, by the merging form, its latest version named", async () => {
+  test("the first version that held the words, by the words form; a later version holding them again is not it", async () => {
     const env = fresh(TWIN);
     await env.plane.write(agent, note(), AT[0]);
     await env.plane.write(dana, next(env, { content: COFFEE }), AT[1]);
     await env.plane.write(agent, next(env, { content: TEA, confidence: 0.6 }), AT[2]);
-    expect(contentFloor(env.db, id(1), `  ${TEA.toUpperCase()} `)).toEqual({
+    // Case, spacing and punctuation aside: the agent's version 1 said them first.
+    expect(contentFloor(env.db, id(1), `  ${TEA.toUpperCase().replace(".", "!")} `)).toEqual({
       kind: "model",
-      version: 3,
+      item: id(1),
+      version: 1,
+      seq: 0,
       actor: PERSON,
       model: "scripted/agent",
     });
     expect(contentFloor(env.db, id(1), COFFEE)).toMatchObject({ kind: "user", version: 2 });
+  });
+
+  test("an item the lineage names counts, transitively, only where the writer may read it", async () => {
+    const env = fresh(TWIN);
+    await env.plane.write(agent, note(), AT[0]);
+    const child = { ...note(), id: id(2), content: COFFEE, lineage: [id(1)] } as MemoryItem;
+    await env.plane.write(
+      dana,
+      { ...child, provenance: { ...child.provenance, kind: "user" } },
+      AT[1],
+    );
+    // id(3) names id(2), which names id(1), the agent's.
+    expect(contentFloor(env.db, id(3), TEA, [id(2)])).toMatchObject({ item: id(1), kind: "model" });
+    expect(contentFloor(env.db, id(3), TEA, [id(2)], () => false)).toBeNull();
+    // A lineage entry naming no item is passed over.
+    expect(contentFloor(env.db, id(3), TEA, ["docs/a.md"])).toBeNull();
   });
 
   test("a version a withdrawal took back is not read", () => {
@@ -121,7 +140,14 @@ describe("contentFloor", () => {
 });
 
 describe("withContentFloor", () => {
-  const floor = { kind: "model" as const, version: 3, actor: "person:x", model: "scripted/agent" };
+  const floor = {
+    kind: "model" as const,
+    item: id(1),
+    version: 3,
+    seq: 7,
+    actor: "person:x",
+    model: "scripted/agent",
+  };
   const user = note({ provenance: { ...note().provenance, kind: "user", actor: PERSON } });
 
   test("no floor, or one no less trusted than the kind set, changes nothing", () => {
@@ -141,10 +167,28 @@ describe("withContentFloor", () => {
     });
     expect(it.content).toBe(user.content);
     expect(note2).toMatch(
-      /^provenance set by the plane; provenance kind model kept from version 3/,
+      /^provenance set by the plane; provenance kind model kept: these words were first recorded on this item as model content by version 3 \(actor person:x\)/,
     );
     expect(note2).toMatch(/not at user \(card TW61, ADR 0004\); next: /);
     expect(note2).not.toContain(TEA);
+    // The writer's ref stays; another item named by lineage is named as such.
+    expect(it.provenance.ref).toBe(user.provenance.ref);
+    const [, viaLineage] = withContentFloor(user, "n", { ...floor, item: id(9) });
+    expect(viaLineage).toMatch(
+      /on an item this item's lineage names as model content by version 3 of item/,
+    );
+  });
+
+  test("a floor to a kind that is not a model's names no model, whatever the writer sent", () => {
+    const sent = note({
+      provenance: { ...note().provenance, kind: "user", model: "scripted/agent" },
+    });
+    const [it] = withContentFloor(sent, "n", { ...floor, kind: "import", model: undefined });
+    expect(it.provenance.kind).toBe("import");
+    expect(it.provenance.model).toBeUndefined();
+    // A model floor with no model of its own keeps the writer's.
+    const [m] = withContentFloor(sent, "n", { ...floor, model: undefined });
+    expect(m.provenance.model).toBe("scripted/agent");
   });
 });
 
@@ -154,7 +198,7 @@ describe("the opaque refusal", () => {
     await env.plane.write(agent, note(), AT[0]);
     const w = await env.plane.write(lee, next(env, { scope: "person:lee", owner: lee.id }), AT[1]);
     expect(w.event.decision).toBe("deny");
-    expect(w.event.reason).not.toMatch(/card TW61|kept from version/);
+    expect(w.event.reason).not.toMatch(/card TW61|first recorded/);
   });
 });
 

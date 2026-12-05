@@ -11,11 +11,14 @@
 // For one item and one person (the item's owner unless a caller names the
 // exporter), from the item's allowed events in log order:
 //
-// - The kind: the least trusted of the item's kind and the kind every
-//   allowed event carrying the content it holds now recorded, so content a
-//   model first wrote stays `model` however it was saved again under the same
-//   id (a re-save that raised the recorded kind, as before card TW61, cannot
-//   lift it); and of the kind a mark an import wrote stands for (below).
+// - The kind: the least trusted of the item's kind and the kind of the first
+//   allowed event that carried the words it holds now (the words form,
+//   `wordsContentHash`, as Plane.write's content floor reads them, card
+//   TW61's review fix pass), so content a model first wrote stays `model`
+//   however it was saved again under the same id (a re-save that raised the
+//   recorded kind, as before card TW61, cannot lift it), while the person's
+//   own words, saved again after her agent's no-op, are hers again; and of
+//   the kind a mark an import wrote stands for (below).
 // - The first event carrying the content since it last changed says how it
 //   came in: an adoption from a store (`adopted`); a promotion that made the
 //   id, which keeps the least trusted kind of its source (the first id its
@@ -40,7 +43,7 @@
 // for the items a narrowed read returned and asked origins for, or that an
 // export classes, and one more for a promotion's source.
 import { z } from "zod";
-import { strictContentHash } from "../content-hash.ts";
+import { strictContentHash, wordsContentHash } from "../content-hash.ts";
 import type { Db } from "../db/db.ts";
 import { eventsByItem } from "../events.ts";
 import { itemById } from "../items.ts";
@@ -106,7 +109,11 @@ export function contentOrigin(
   visiting: Set<string> = new Set(),
 ): ItemOrigin {
   const current = strictContentHash(item.content);
-  const kinds: Kind[] = [item.provenance.kind];
+  const words = wordsContentHash(item.content);
+  // Card TW61's review fix pass: the kind of the first event that carried
+  // these words, whoever saved them since.
+  let firstKind: Kind | undefined;
+  let firstKindSeq: number | null = null;
   let mark: ImportMark | undefined = importMark(item.provenance.ref);
   let kindSeq: number | null = null;
   let markSeq: number | null = null;
@@ -118,15 +125,17 @@ export function contentOrigin(
     if (e.decision !== "allow") continue;
     const carried = e.item ?? undefined;
     if (carried === undefined) continue;
+    if (firstKind === undefined && wordsContentHash(carried.content) === words) {
+      firstKind = carried.provenance.kind;
+      firstKindSeq = e.seq;
+    }
     if (strictContentHash(carried.content) !== current) {
       first = undefined;
       acceptedSeq = null;
       source = undefined;
       continue;
     }
-    // Every save of this content: its recorded kind, and any mark on it.
-    if (leastTrusted([...kinds, carried.provenance.kind]) !== leastTrusted(kinds)) kindSeq = e.seq;
-    kinds.push(carried.provenance.kind);
+    // Every save of this content: any mark on it.
     if (importMark(carried.provenance.ref) !== undefined) markSeq ??= e.seq;
     mark = lowerMark(mark, importMark(carried.provenance.ref));
     if (first === undefined) {
@@ -151,6 +160,8 @@ export function contentOrigin(
   const adoptedHere = first !== undefined && isAdoptionEvent(first);
   const promoted = first !== undefined && first.op === "promote" && !actsAs(person, first.actor);
   const markKind = mark === undefined ? undefined : MARK_KIND[mark];
+  const kinds: Kind[] = [item.provenance.kind, ...(firstKind === undefined ? [] : [firstKind])];
+  if (leastTrusted(kinds) !== item.provenance.kind) kindSeq = firstKindSeq;
   const kind = leastTrusted([
     ...kinds,
     ...(markKind === undefined ? [] : [markKind]),

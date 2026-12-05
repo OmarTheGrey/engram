@@ -1,38 +1,46 @@
-// Card TW61 (ADR 0004, amendment of 2026-12-05): a write that changes
-// nothing raises nothing. Over random sequences of writes, closes, reopens,
-// grant changes, imports and owner acceptances by actors of different sources
-// on one item of Dana's person scope, on SQLite and embedded Postgres, under
-// the twin profile:
+// Card TW61 (ADR 0004, amendment of 2026-12-05, as its review fix pass
+// restated it): words are their first speaker's. Over random sequences of
+// writes, closes, reopens, grant changes, imports, owner acceptances and
+// copies under a new id whose lineage names the item, by actors of different
+// sources, on one item of Dana's person scope, on SQLite and embedded
+// Postgres, under the twin profile:
 //
-// - no allowed event records the item at a kind more trusted than an earlier
-//   allowed version of it recorded the same content at (the oracle's
-//   `contentKindProblem`, which reads content in its merging form);
-// - a write that submits content no earlier version held, and is no close,
-//   takes its writer's source (user, model or tool), as before the card;
-// - the gate judged each floored write at the kind recorded: none landed in
-//   the role scope, which refuses model content;
+// - every allowed write or reopen by Dana, her agent or a tool records the
+//   less trusted of its writer's source and the kind of the first version
+//   that held its words (case, width, spacing and punctuation aside), and a
+//   copy under a new id whose lineage names the item does the same with the
+//   item's first version holding its words: so the agent's words stay
+//   `model` whoever saves them again, and Dana's own words come back to
+//   `user` when she saves them after her agent's no-op;
+// - no allowed event records the item above the kind of the first version
+//   that held its words (the oracle's `contentKindProblem`);
+// - the gate judged each floored write at the kind recorded: model content
+//   never lands in the role scope, which refuses it;
 // - the dogfood report's replay of the whole log finds no violation.
 //
-// Guards against vacuity: the runs must reach floored writes (content the
-// item already held, written by a more trusted actor), writes of new content
-// by each source, closes, owner acceptances and grant changes.
+// Guards against vacuity: the runs must reach floored writes, new words by
+// each source, Dana's recovery of her own words after an agent's no-op,
+// floored copies, closes, owner acceptances and grant changes.
 //
 // ENGRAM_CONTENT_KIND_RUNS sets the run count on SQLite (Postgres runs
 // backend.runs of it). A failure prints fast-check's seed and path.
-
 import { readFileSync } from "node:fs";
 import { createFakeAdapter } from "@engram/adapters";
 import fc from "fast-check";
 import { describe, expect, test } from "vitest";
-import { contentHash } from "../../src/content-hash.ts";
+import { wordsContentHash } from "../../src/content-hash.ts";
 import { migrate } from "../../src/db/migrate.ts";
 import { dogfoodReport } from "../../src/dogfood.ts";
 import { allEvents } from "../../src/events.ts";
 import { itemById } from "../../src/items.ts";
 import { type Actor, createPlane } from "../../src/plane.ts";
 import { parsePolicy } from "../../src/policy/load.ts";
+import { leastTrusted } from "../../src/policy/promotion.ts";
 import { type Importer, importedWrite } from "../../src/portable.ts";
 import type { Grant, MemoryEvent, MemoryItem } from "../../src/schema.ts";
+
+type Kind = MemoryItem["provenance"]["kind"];
+
 import { addSeconds } from "../../src/time.ts";
 import { type Backend, forEachBackend } from "../db/backends.ts";
 import { seedFor } from "../generators.ts";
@@ -68,10 +76,11 @@ const DECLARED: Actor[] = [
   { id: `import:${PERSON}`, level: "person", memberships: [PERSON, ROLE] },
 ];
 
-/** Three texts; the second differs from the first only in case and spacing, so it is the same content. */
+/** Four texts; the second and third differ from the first only in case, spacing and punctuation, so they are the same words. */
 const TEXTS = [
   "Dana prefers short status notes.",
-  "  DANA PREFERS SHORT STATUS NOTES.  ",
+  "  DANA PREFERS SHORT STATUS NOTES  ",
+  "Dana prefers, short status notes!",
   "Dana takes the release calls on Thursdays.",
 ] as const;
 const toSam: Grant = {
@@ -87,7 +96,8 @@ type Op =
   | { k: "reopen"; who: Writer }
   | { k: "import"; who: "dana" | "agent"; text: number; claim: "user" | "model" }
   | { k: "accept" }
-  | { k: "grant"; add: boolean };
+  | { k: "grant"; add: boolean }
+  | { k: "copy"; who: Writer; text: number };
 
 const writer = fc.constantFrom<Writer>("dana", "agent", "tool");
 const arbOp: fc.Arbitrary<Op> = fc.oneof(
@@ -114,10 +124,20 @@ const arbOp: fc.Arbitrary<Op> = fc.oneof(
   },
   { weight: 2, arbitrary: fc.constant({ k: "accept" as const }) },
   { weight: 1, arbitrary: fc.record({ k: fc.constant("grant" as const), add: fc.boolean() }) },
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      k: fc.constant("copy" as const),
+      who: writer,
+      text: fc.integer({ min: 0, max: TEXTS.length - 1 }),
+    }),
+  },
 );
 
 interface Seen {
   floored: number;
+  recovered: number;
+  copiesFloored: number;
   fresh: Record<string, number>;
   closes: number;
   accepts: number;
@@ -145,14 +165,19 @@ const base = (text: string): MemoryItem =>
     schema_version: 1,
   }) as MemoryItem;
 
-/** Whether an allowed version of the item held `text` (merging form), read from the log. */
-const held = (log: MemoryEvent[], text: string) =>
-  log.some(
+/** The kind of the first allowed version of the item that held the words of `text`, read from the log. */
+const firstKind = (log: MemoryEvent[], text: string): Kind | undefined =>
+  log.find(
     (e) =>
       e.decision === "allow" &&
+      (e.op === "write" || e.op === "promote") &&
       e.item?.id === ID &&
-      contentHash(e.item.content) === contentHash(text),
-  );
+      wordsContentHash(e.item.content) === wordsContentHash(text),
+  )?.item?.provenance.kind;
+
+/** What a write by `source` of words first held at `first` records (card TW61). */
+const expected = (source: Kind, first: Kind | undefined): Kind =>
+  first === undefined ? source : leastTrusted([source, first]);
 
 async function run(backend: Backend, ops: Op[], seen: Seen) {
   const db = backend.open();
@@ -166,6 +191,7 @@ async function run(backend: Backend, ops: Op[], seen: Seen) {
       newId: () => `01970000-0000-7000-8000-${String(900_000 + ++n).padStart(12, "0")}`,
     });
     let at = T0;
+    let copies = 0;
     for (const op of ops) {
       at = addSeconds(at, 60) as string;
       const now = itemById(db, ID);
@@ -173,7 +199,7 @@ async function run(backend: Backend, ops: Op[], seen: Seen) {
         ({ ...(now ?? base(TEXTS[0])), version: (now?.version ?? 0) + 1, ...over }) as MemoryItem;
       if (op.k === "write") {
         const text = TEXTS[op.text] as string;
-        const known = held(allEvents(db), text);
+        const first = firstKind(allEvents(db), text);
         const w = await plane.write(
           WRITERS[op.who],
           next({
@@ -183,17 +209,44 @@ async function run(backend: Backend, ops: Op[], seen: Seen) {
           }),
           at,
         );
-        // New content is its writer's own statement: the writer's source, as before the card.
-        if (w.event.decision === "allow" && !known) {
-          const kind = w.item?.provenance.kind ?? "";
-          expect(kind, `a new text by ${op.who}`).toBe(WRITERS[op.who].source);
-          seen.fresh[kind] = (seen.fresh[kind] ?? 0) + 1;
+        if (w.event.decision === "allow") {
+          const kind = w.item?.provenance.kind;
+          const source = WRITERS[op.who].source;
+          expect(kind, `a write by ${op.who}, words first held at ${first}`).toBe(
+            expected(source, first),
+          );
+          // New words are their writer's own statement, as before the card.
+          if (first === undefined) seen.fresh[source] = (seen.fresh[source] ?? 0) + 1;
+          // Dana's own words, saved again after a less trusted version of them.
+          if (op.who === "dana" && first === "user" && now?.provenance.kind !== "user")
+            seen.recovered++;
         }
       } else if (op.k === "close" && now) {
         const w = await plane.write(WRITERS[op.who], next({ valid_to: addSeconds(at, 3600) }), at);
         if (w.event.decision === "allow") seen.closes++;
       } else if (op.k === "reopen" && now) {
-        await plane.write(WRITERS[op.who], next({ valid_to: null }), at);
+        const first = firstKind(allEvents(db), now.content as string);
+        const w = await plane.write(WRITERS[op.who], next({ valid_to: null }), at);
+        if (w.event.decision === "allow")
+          expect(w.item?.provenance.kind, `a reopen by ${op.who}`).toBe(
+            expected(WRITERS[op.who].source, first),
+          );
+      } else if (op.k === "copy" && now) {
+        const text = TEXTS[op.text] as string;
+        const first = firstKind(allEvents(db), text);
+        const copy = {
+          ...base(text),
+          id: `01970000-0000-7000-8000-${String(800_000 + ++copies).padStart(12, "0")}`,
+          lineage: [ID],
+        };
+        const w = await plane.write(WRITERS[op.who], copy, at);
+        if (w.event.decision === "allow") {
+          const source = WRITERS[op.who].source;
+          expect(w.item?.provenance.kind, `a copy by ${op.who}, words first held at ${first}`).toBe(
+            expected(source, first),
+          );
+          if (expected(source, first) !== source) seen.copiesFloored++;
+        }
       } else if (op.k === "import") {
         const imp = importedWrite(
           WRITERS[op.who],
@@ -243,11 +296,11 @@ function judge(log: MemoryEvent[], seen: Seen) {
       const floored = e.reason.includes("(card TW61, ADR 0004)");
       if (floored) {
         seen.floored++;
-        // Only content the item already held is floored.
-        const hash = contentHash(e.item.content);
+        // Only words the item, or the item a copy's lineage names, already held are floored.
+        const hash = wordsContentHash(e.item.content);
         expect(
-          earlier.some((p) => p.item?.id === ID && contentHash(p.item.content) === hash),
-          `event ${e.seq}: a new content was floored`,
+          earlier.some((p) => p.item?.id === ID && wordsContentHash(p.item.content) === hash),
+          `event ${e.seq}: new words were floored`,
         ).toBe(true);
       }
       // A floored write was judged at the kind recorded: model content never lands in the role.
@@ -260,12 +313,14 @@ function judge(log: MemoryEvent[], seen: Seen) {
   expect(details, details.join("; ")).toEqual([]);
 }
 
-describe("card TW61: the recorded kind of a content never rises", () => {
+describe("card TW61: words are their first speaker's", () => {
   forEachBackend((backend) => {
     const name = "writes, closes, reopens, imports, acceptances and grant changes on one id";
     test(name, async () => {
       const seen: Seen = {
         floored: 0,
+        recovered: 0,
+        copiesFloored: 0,
         fresh: {},
         closes: 0,
         accepts: 0,
@@ -283,6 +338,8 @@ describe("card TW61: the recorded kind of a content never rises", () => {
       for (const k of ["user", "model", "tool"])
         expect(seen.fresh[k] ?? 0, `${k}: ${JSON.stringify(seen)}`).toBeGreaterThanOrEqual(floor);
       expect(seen.closes, JSON.stringify(seen)).toBeGreaterThanOrEqual(floor);
+      expect(seen.recovered, JSON.stringify(seen)).toBeGreaterThanOrEqual(floor);
+      expect(seen.copiesFloored, JSON.stringify(seen)).toBeGreaterThanOrEqual(floor);
       expect(seen.accepts, JSON.stringify(seen)).toBeGreaterThanOrEqual(floor);
       expect(seen.grants, JSON.stringify(seen)).toBeGreaterThan(0);
     }, 600_000);

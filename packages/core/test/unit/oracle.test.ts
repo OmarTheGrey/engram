@@ -1086,14 +1086,14 @@ describe("contentKindProblem", () => {
     const first = ev(version("model", "Dana likes tea."));
     const again = ev(version("user", "  DANA LIKES TEA. ", { version: 2 }));
     expect(contentKindProblem([first], again)).toMatch(
-      /recorded item i at user, more trusted than the model its version 1 recorded/,
+      /recorded item i at user, more trusted than the model its version 1 recorded when it first held these words/,
     );
     // At the floor, or below it, is no raise.
     expect(contentKindProblem([first], ev(version("model", "Dana likes tea.")))).toBeUndefined();
     expect(contentKindProblem([first], ev(version("external", "Dana likes tea.")))).toBeUndefined();
   });
 
-  test("new content takes any kind; the least trusted of several earlier versions is the floor", () => {
+  test("new content takes any kind; the first version that held the words is the floor", async () => {
     const agent = ev(version("model", "Dana likes tea."));
     const own = ev(version("user", "I drink coffee.", { version: 2 }));
     expect(contentKindProblem([agent], own)).toBeUndefined();
@@ -1103,6 +1103,16 @@ describe("contentKindProblem", () => {
     // Another item's history is not this item's.
     const other = ev(version("model", "Dana likes tea.", { id: "j" } as Partial<MemoryItem>));
     expect(contentKindProblem([other], ev(version("user", "Dana likes tea.")))).toBeUndefined();
+  });
+
+  test("the person's own words recover after her agent's no-op; punctuation is not new words", async () => {
+    const mine = ev(version("user", "I drink coffee."));
+    const agentsNoOp = ev(version("model", "I drink coffee.", { version: 2 }));
+    const again = ev(version("user", "i drink coffee", { version: 3 }));
+    expect(contentKindProblem([mine, agentsNoOp], again)).toBeUndefined();
+    const guess = ev(version("model", "Dana likes tea."));
+    const comma = ev(version("user", "Dana, likes tea", { version: 2 }));
+    expect(contentKindProblem([guess], comma)).toMatch(/when it first held these words/);
   });
 
   test("an update or promotion is judged only when it changes the kind before it", () => {
@@ -1128,14 +1138,13 @@ describe("contentKindProblem", () => {
   });
 
   test("a version a withdrawal took back is no floor", () => {
-    const user = ev(version("user", "Dana likes tea."));
-    const adopted = ev(version("import", "Dana likes tea.", { version: 2 }));
-    const withdrawal = ev(version("user", "Dana likes tea.", { version: 3 }), {
+    const adopted = ev(version("import", "Dana likes tea."));
+    const withdrawal = ev(version("user", "Dana likes tea.", { version: 2 }), {
       policy_id: "engram/adopt/withdrawn",
       reason: `the store write failed; this withdraws the adoption at event ${adopted.id} and puts the item back`,
     });
-    const rewrite = ev(version("user", "Dana likes tea.", { version: 4 }));
-    expect(contentKindProblem([user, adopted, withdrawal], rewrite)).toBeUndefined();
-    expect(contentKindProblem([user, adopted], rewrite)).toMatch(/than the import its version 2/);
+    const rewrite = ev(version("user", "Dana likes tea.", { version: 3 }));
+    expect(contentKindProblem([adopted, withdrawal], rewrite)).toBeUndefined();
+    expect(contentKindProblem([adopted], rewrite)).toMatch(/than the import its version 1/);
   });
 });

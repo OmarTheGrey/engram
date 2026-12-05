@@ -358,9 +358,5 @@ describe("card TW61, review: an agent cannot demote the person's own words for g
     expect(w.event.reason).not.toMatch(/new memory|new id|no lineage/);
     // The writer's ref is kept; the model that wrote the words is named.
     expect(w.item?.provenance).toMatchObject({ ref: "session/1", model: "scripted/agent" });
-    // Dana's own words over it name no model.
-    const own = await env.plane.write(dana, next(held(env), { content: "I go by Dana." }), T2);
-    expect(own.item?.provenance.kind).toBe("user");
-    expect(own.item?.provenance.model).toBeUndefined();
   });
 });
