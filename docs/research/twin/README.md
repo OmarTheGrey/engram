@@ -18,7 +18,7 @@ These files are research notes, kept as written. They are evidence for the plan,
 | `04-products-and-governance.md` | What commercial employee twins do, and what law, regulators, works councils and ethics writing require of one |
 | `05-papers.md` | What the 2024 to 2026 papers on twins of individual people show about fidelity, acting on someone's behalf, privacy and evaluation |
 | `06-ingestion-and-interop.md` | How a twin gets its material from a person's work, and how colleagues and agents ask it things |
-| `07-integration-reopened.md` | The build-or-integrate decision re-examined on 2026-12-05 after the lead removed the licence constraint and the code freeze: what each project set aside can now give, which showpieces and evaluations that opens, and cards TW44 to TW60 (a proposal, not yet in the plan) |
+| `07-integration-reopened.md` | The build-or-integrate decision re-examined on 2026-12-05 after the lead removed the licence constraint and the code freeze: what each project set aside can now give, which showpieces and evaluations that opens, and cards TW44 to TW60 (taken into the plan the same day as wave 6, by ADR 0065) |
 
 ## How they were made
 
