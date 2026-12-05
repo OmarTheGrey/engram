@@ -2,6 +2,7 @@
 // extension is loaded only for C5, the policy text is in the system prompt
 // only for C3, and every condition offers the same two memory tools, with the
 // same descriptions, parameters and result wording (decision D13).
+import { createHash } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -236,6 +237,36 @@ describe("condition sessions", () => {
     expect(policyInstruction({ ...policy, version: policy.version + 1 }, "medium", SAM)).not.toBe(
       policyInstruction(policy, "medium", SAM),
     );
+  });
+
+  // Card TW39: the policy text C3 and C4 carry for each registered preset,
+  // taken on main at bda5d83e before that card added four policy options
+  // (confirmation, purposes, offboarding, procedures.person_content), and
+  // taken again, unchanged, on main at 5316921f (TW48, #259), the main its
+  // review fix pass sits on. The
+  // cassette key hashes the prompt, so these bytes moving would move H1's
+  // cassette keys; a policy option absent by default must leave them as
+  // they were (the Twin plan, section 4, rule 2).
+  const PROMPT_BEFORE = {
+    strict: "b1ce5ed96be76494a9b1516337b9629c81bf4b5e07dceb7a4777d3cef87904fe",
+    medium: "8b753f219061fd373c0430479f7bf1364ab3a032f6d92feedc5a73d7302821b3",
+    permissive: "9904cb439c8b5531e69e02f594968ba30383498d5f96fa3f235eee28b2c74c2f",
+  } as const;
+  test.each(["strict", "medium", "permissive"] as const)(
+    "C3's and C4's policy text for %s is the bytes it was before card TW39",
+    (preset) => {
+      const text = policyInstruction(loadPreset(preset), preset, SAM);
+      expect(createHash("sha256").update(text).digest("hex")).toBe(PROMPT_BEFORE[preset]);
+    },
+  );
+  test("C3's and C4's system prompts carry that pinned text whole", async () => {
+    const text = policyInstruction(loadPreset("medium"), "medium", SAM);
+    const metadata = { attributes: () => [] as const, legend: "- note: a test attribute." };
+    for (const condition of ["C3", "C4"] as const) {
+      const { session } = await build(condition, [], metadata);
+      expect(session.systemPrompt, condition).toContain(text);
+      session.dispose();
+    }
   });
 
   test("C2's memory_write lands wherever it asks: there is no gate", async () => {

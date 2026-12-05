@@ -2,10 +2,11 @@
 //
 // structuralChanges reads each policy as a keyed tree: write rules by scope
 // level, read matrix rows by reader, retention rules by level and class,
-// approval routes by scope, and every list of words (sources, classes,
-// levels, lints, approvers, opt-outs) as a set. A change is one path of that
-// tree whose value differs, so a reordered list is no change and a moved rule
-// is a change of its fields, not a removal and an addition.
+// approval routes by scope, purpose forbid entries by purpose, and every
+// list of words (sources, classes, levels, lints, approvers, opt-outs,
+// purposes, completers) as a set. A change is one path of that tree whose
+// value differs, so a reordered list is no change and a moved rule is a
+// change of its fields, not a removal and an addition.
 //
 // ceilingWidenings says where a candidate allows more than a ceiling: where
 // the plane could decide some request more openly under the candidate (the
@@ -50,6 +51,22 @@
 // a sweep or a promotion, and erasure decides how, not whether, a scope is
 // erased.
 //
+//   confirmation.delegated     not on where the ceiling has it off (TW8)
+//   purposes                   no purpose the ceiling does not list; every forbid entry of the
+//                              ceiling kept with every level; no reach higher than the ceiling's,
+//                              a purpose with no reach entry reaching past every level (TW20)
+//   offboarding                no completer the ceiling does not name; a redirect window no longer
+//                              (none without the block, 30 days in a block that names none) (TW28)
+//   procedures.person_content  kept where the ceiling has it, its threshold no higher (TW42)
+//
+// Card TW39's blocks are in the keyed tree too, so structuralChanges lists
+// them. Nothing builds them yet, so policyDiff refuses a policy that sets
+// one (refuseUnloadable); their rules are classified now, in the direction
+// each building card confirms in its ADR, so lifting a refusal never makes
+// the check fail open. POLICY_WIDENING and PROCEDURE_WIDENING classify every
+// key of the policy and the procedure options, held to the schema's shape
+// by a test.
+//
 // "More open" has two readings (verification N3). A sweep is compared item
 // by item: one that keeps an item the ceiling's sweep retires is more open,
 // whatever else it retires. A write is compared by its own outcome (denied,
@@ -76,7 +93,13 @@ import { z } from "zod";
 import { InvalidCallError } from "../actor.ts";
 import { driftSettings } from "../distill/drift.ts";
 import { canonicalJson } from "../model.ts";
-import { JsonValue, type Policy, type ScopeLevel } from "../schema.ts";
+import {
+  JsonValue,
+  type Policy,
+  type ProcedureOptions,
+  type ScopeLevel,
+  SensitivityLevel,
+} from "../schema.ts";
 import { policyProblems } from "./load.ts";
 import { routeFor } from "./promotion.ts";
 
@@ -164,6 +187,38 @@ export function keyedPolicy(p: Policy): Record<string, Json> {
           { ...r, approvers: sortedSet(r.approvers) },
         ]),
       ),
+    };
+  // Card TW39's blocks (procedures.person_content rides in `procedures`,
+  // copied whole above): lists as sets, forbid and reach entries keyed by
+  // purpose.
+  if (p.confirmation !== undefined) tree.confirmation = p.confirmation;
+  if (p.purposes !== undefined)
+    tree.purposes = {
+      list: sortedSet(p.purposes.list),
+      ...(p.purposes.forbid === undefined
+        ? {}
+        : {
+            forbid: Object.fromEntries(
+              p.purposes.forbid.map(({ purpose, levels }) => [
+                purpose,
+                { levels: sortedSet(levels) },
+              ]),
+            ),
+          }),
+      ...(p.purposes.reach === undefined
+        ? {}
+        : {
+            reach: Object.fromEntries(
+              p.purposes.reach.map(({ purpose, level }) => [purpose, { level }]),
+            ),
+          }),
+    };
+  if (p.offboarding !== undefined)
+    tree.offboarding = {
+      ...p.offboarding,
+      ...(p.offboarding.completers === undefined
+        ? {}
+        : { completers: sortedSet(p.offboarding.completers) }),
     };
   return JSON.parse(JSON.stringify(tree)) as Record<string, Json>;
 }
@@ -658,8 +713,175 @@ export function ceilingWidenings(candidate: Policy, ceiling: Policy): Widening[]
       "the candidate restores a drift-retired procedure that reaches its floor; the ceiling has no drift, so it restores none",
     );
 
+  // Card TW39's options, classified in the direction each building card
+  // confirms in its ADR (TW8, TW20, TW28, TW42). Nothing builds them yet and
+  // policyDiff refuses a policy that sets one, so these run only when called
+  // directly (load-options.test.ts) until a card lifts its refusal; they are
+  // here so that lifting it never makes the check fail open.
+  twinWidenings(candidate, ceiling, widen);
+
   return out;
 }
+
+/** WeClone's levels lowest first; a purpose with no reach entry reaches past the highest. */
+const REACH_RANK = [...SensitivityLevel.options, "unbounded"] as const;
+const reachOf = (p: Policy, purpose: string) =>
+  REACH_RANK.indexOf(p.purposes?.reach?.find((r) => r.purpose === purpose)?.level ?? "unbounded");
+/** Days a redirect answers: none without the block, 30 in a block that names none (TW28). */
+const redirectDays = (p: Policy) =>
+  p.offboarding === undefined ? 0 : (p.offboarding.redirect_days ?? 30);
+
+function twinWidenings(
+  candidate: Policy,
+  ceiling: Policy,
+  widen: (path: string, ceil: unknown, cand: unknown, reason: string) => void,
+): void {
+  // Confirmation (TW8, ADR 0063 decision 5): delegated confirmation lets an
+  // agent mint the person's statement, which the ceiling keeps to the person.
+  if (on(candidate.confirmation?.delegated) && !on(ceiling.confirmation?.delegated))
+    widen(
+      "confirmation.delegated",
+      ceiling.confirmation?.delegated,
+      candidate.confirmation?.delegated,
+      "the candidate lets an actor with delegated authority confirm a guess as the person's statement; the ceiling does not",
+    );
+
+  // Purposes (TW20): a purpose the ceiling does not list is a read it never
+  // admits; a forbid is kept whole, every level of it; a reach is no higher.
+  // A dropped block drops its forbids, flagged whatever TW20 decides for a
+  // read with no purpose; a reach caps only a purpose a read can declare.
+  const ceilList = ceiling.purposes?.list ?? [];
+  const added = (candidate.purposes?.list ?? []).filter((p) => !ceilList.includes(p));
+  if (added.length > 0)
+    widen(
+      "purposes.list",
+      ceiling.purposes === undefined ? undefined : sortedSet(ceilList),
+      sortedSet(candidate.purposes?.list ?? []),
+      `the candidate lets a read declare ${sortedSet(added).join(", ")}, which the ceiling does not list`,
+    );
+  for (const k of ceiling.purposes?.forbid ?? []) {
+    const c = candidate.purposes?.forbid?.find((f) => f.purpose === k.purpose);
+    const lost = k.levels.filter((l) => !(c?.levels ?? []).includes(l));
+    if (lost.length > 0)
+      widen(
+        `purposes.forbid.${k.purpose}`,
+        sortedSet(k.levels),
+        c === undefined ? undefined : sortedSet(c.levels),
+        `the candidate lets a ${k.purpose} read reach ${sortedSet(lost).join(", ")} content, which the ceiling forbids it`,
+      );
+  }
+  for (const purpose of candidate.purposes?.list ?? []) {
+    if (!ceilList.includes(purpose)) continue;
+    const c = reachOf(candidate, purpose);
+    const k = reachOf(ceiling, purpose);
+    if (c > k)
+      widen(
+        `purposes.reach.${purpose}`,
+        REACH_RANK[k],
+        REACH_RANK[c],
+        `the candidate lets a ${purpose} read reach ${REACH_RANK[c]} content; the ceiling stops it at ${REACH_RANK[k]}`,
+      );
+  }
+
+  // Offboarding (TW28): a completer may finish another person's offboarding,
+  // and the redirect window tells askers the successors.
+  const ceilCompleters = ceiling.offboarding?.completers ?? [];
+  const extra = (candidate.offboarding?.completers ?? []).filter(
+    (c) => !ceilCompleters.includes(c),
+  );
+  if (extra.length > 0)
+    widen(
+      "offboarding.completers",
+      ceiling.offboarding?.completers === undefined ? undefined : sortedSet(ceilCompleters),
+      sortedSet(candidate.offboarding?.completers ?? []),
+      `the candidate lets ${sortedSet(extra).join(", ")} complete an offboarding, which the ceiling does not`,
+    );
+  if (redirectDays(candidate) > redirectDays(ceiling))
+    widen(
+      "offboarding.redirect_days",
+      redirectDays(ceiling),
+      redirectDays(candidate),
+      `the candidate answers a leaver's redirect for ${redirectDays(candidate)} days; the ceiling, ${redirectDays(ceiling)}`,
+    );
+
+  // Person content in procedures (TW42): the check refuses admission above
+  // its threshold, so a higher threshold or none admits more.
+  const kp = ceiling.procedures?.person_content;
+  const cp = candidate.procedures?.person_content;
+  if (kp !== undefined && cp === undefined)
+    widen(
+      "procedures.person_content",
+      kp,
+      undefined,
+      "the candidate admits a procedure without the person-content check the ceiling runs",
+    );
+  else if (kp !== undefined && cp !== undefined && cp.threshold > kp.threshold)
+    widen(
+      "procedures.person_content.threshold",
+      kp.threshold,
+      cp.threshold,
+      `the candidate admits a procedure overlapping person content up to ${cp.threshold}; the ceiling, ${kp.threshold}`,
+    );
+}
+
+/** How ceilingWidenings treats one key of a policy shape. */
+export interface WideningClass {
+  /** True when ceilingWidenings has a rule for the key; false when it never widens. */
+  widens: boolean;
+  why: string;
+}
+
+/**
+ * Every top-level key of the policy, classified (the review of card TW39,
+ * 2026-12-05): load-options.test.ts holds this to Policy's shape, so a key
+ * the schema gains without a classification fails a test instead of
+ * passing the ceiling unchecked.
+ */
+export const POLICY_WIDENING: Record<keyof Policy, WideningClass> = {
+  id: { widens: false, why: "the policy's name, which decides nothing" },
+  version: { widens: false, why: "the policy's revision number, which decides nothing" },
+  schema_version: { widens: false, why: "the document's format, which decides nothing" },
+  write: { widens: true, why: "the write gate: sources, floor, forbidden classes, review" },
+  read: { widens: true, why: "the read matrix and grant honouring decide every read" },
+  retention: { widens: true, why: "ttl, budget and eviction decide what a sweep keeps" },
+  promotion: { widens: true, why: "confirmations, review and replay decide what becomes active" },
+  lints: {
+    widens: true,
+    why: "the replay-drift thresholds decide retirement and restore; other lints report only",
+  },
+  content_guards: { widens: true, why: "each guard holds or denies writes at the gate" },
+  trust: { widens: true, why: "the floors decide a write's kind and what it may displace" },
+  procedures: {
+    widens: true,
+    why: "the safety scan, drift and person-content check decide admission (PROCEDURE_WIDENING)",
+  },
+  consent: { widens: true, why: "an opt-out denies writes into a person scope" },
+  erasure: { widens: false, why: "decides how a scope is erased at offboarding, not whether" },
+  approval: { widens: true, why: "routes decide who may approve a held request, and for how long" },
+  grants: { widens: true, why: "the expiry cap bounds how long a grant opens an item" },
+  confirmation: {
+    widens: true,
+    why: "delegated confirmation lets an agent mint the person's statement (TW8)",
+  },
+  purposes: {
+    widens: true,
+    why: "the list, forbids and reaches decide what a declared purpose reads (TW20)",
+  },
+  offboarding: {
+    widens: true,
+    why: "completers finish another's offboarding; the redirect tells askers successors (TW28)",
+  },
+};
+
+/** Every key of the procedure options, classified as POLICY_WIDENING is. */
+export const PROCEDURE_WIDENING: Record<keyof ProcedureOptions, WideningClass> = {
+  safety_scan: { widens: true, why: "a weaker scan holds fewer candidates from admission" },
+  drift: { widens: true, why: "drift retires and restores admitted procedures" },
+  person_content: {
+    widens: true,
+    why: "a higher threshold or no check admits procedures carrying person content (TW42)",
+  },
+};
 
 /**
  * Refuses (InvalidCallError, a 400 on the HTTP API) a policy the loader would

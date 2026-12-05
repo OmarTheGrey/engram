@@ -922,6 +922,9 @@ export interface components {
                     environment_change?: "off" | "on";
                     period?: number;
                 };
+                person_content?: {
+                    threshold: number;
+                };
             };
             consent?: {
                 opt_outs: {
@@ -950,6 +953,26 @@ export interface components {
             grants?: {
                 /** @enum {string} */
                 expiry_cap?: "off" | "on";
+            };
+            confirmation?: {
+                /** @enum {string} */
+                delegated?: "off" | "on";
+            };
+            purposes?: {
+                list: string[];
+                forbid?: {
+                    purpose: string;
+                    levels: ("person" | "role" | "team" | "org")[];
+                }[];
+                reach?: {
+                    purpose: string;
+                    /** @enum {string} */
+                    level: "public" | "normal" | "private" | "sensitive";
+                }[];
+            };
+            offboarding?: {
+                redirect_days?: number;
+                completers?: string[];
             };
             /** @constant */
             schema_version: 1;

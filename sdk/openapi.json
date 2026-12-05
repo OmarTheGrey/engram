@@ -5493,6 +5493,20 @@
                   }
                 },
                 "additionalProperties": false
+              },
+              "person_content": {
+                "type": "object",
+                "properties": {
+                  "threshold": {
+                    "type": "number",
+                    "exclusiveMinimum": 0,
+                    "maximum": 1
+                  }
+                },
+                "required": [
+                  "threshold"
+                ],
+                "additionalProperties": false
               }
             },
             "additionalProperties": false
@@ -5637,6 +5651,111 @@
                   "off",
                   "on"
                 ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "confirmation": {
+            "type": "object",
+            "properties": {
+              "delegated": {
+                "type": "string",
+                "enum": [
+                  "off",
+                  "on"
+                ]
+              }
+            },
+            "additionalProperties": false
+          },
+          "purposes": {
+            "type": "object",
+            "properties": {
+              "list": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+                }
+              },
+              "forbid": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "purpose": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+                    },
+                    "levels": {
+                      "minItems": 1,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "person",
+                          "role",
+                          "team",
+                          "org"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "purpose",
+                    "levels"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "reach": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "purpose": {
+                      "type": "string",
+                      "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+                    },
+                    "level": {
+                      "type": "string",
+                      "enum": [
+                        "public",
+                        "normal",
+                        "private",
+                        "sensitive"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "purpose",
+                    "level"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            },
+            "required": [
+              "list"
+            ],
+            "additionalProperties": false
+          },
+          "offboarding": {
+            "type": "object",
+            "properties": {
+              "redirect_days": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 90
+              },
+              "completers": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^person:[A-Za-z0-9._\\-/]+$"
+                }
               }
             },
             "additionalProperties": false

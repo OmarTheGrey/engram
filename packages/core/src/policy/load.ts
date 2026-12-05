@@ -185,6 +185,9 @@ const OPTION_BLOCKS: readonly (readonly string[])[] = [
   ["erasure"],
   ["approval"],
   ["grants"],
+  // Card TW39: confirmation.delegated is a switch, and a purpose is a word.
+  ["confirmation"],
+  ["purposes"],
 ];
 const inOptionBlock = (path: PolicyPath) =>
   OPTION_BLOCKS.some((block) => block.every((seg, i) => path[i] === seg));
@@ -328,6 +331,41 @@ function semanticProblems(policy: Policy): Located[] {
     }
   }
   for (const { path, message } of notBuiltOptions(policy)) out.push({ path, atKey: true, message });
+  // Card TW39: the purposes and offboarding blocks' own checks, which the
+  // schema cannot state. A read declares only a listed purpose (card TW20),
+  // so a purpose listed twice is a mistake, a forbidden or reaching purpose
+  // outside the list is a rule that never applies, and two forbid or reach
+  // entries for one purpose would split one rule in two. A level or a
+  // completer listed twice is refused as a purpose listed twice is (the
+  // review of 2026-12-05).
+  const twice = (values: readonly string[], path: PolicyPath, what: string) =>
+    values.forEach((v, i) => {
+      if (values.indexOf(v) < i)
+        out.push({ path: [...path, i], message: `a second entry for ${what} ${v}` });
+    });
+  if (policy.purposes !== undefined) {
+    const { list, forbid = [], reach = [] } = policy.purposes;
+    twice(list, ["purposes", "list"], "purpose");
+    for (const [rows, block, verb, what] of [
+      [forbid, "forbid", "is forbidden but not", "rule"],
+      [reach, "reach", "has a reach but is not", "entry"],
+    ] as const)
+      rows.forEach(({ purpose }, i) => {
+        const path = ["purposes", block, i, "purpose"];
+        if (rows.findIndex((r) => r.purpose === purpose) < i)
+          out.push({ path, message: `a second ${block} entry for purpose ${purpose}` });
+        if (!list.includes(purpose))
+          out.push({
+            path,
+            message: `purpose "${purpose}" ${verb} in purposes.list; a read can declare only a listed purpose, so this ${what} would never apply`,
+          });
+      });
+    forbid.forEach(({ levels }, i) => {
+      twice(levels, ["purposes", "forbid", i, "levels"], "level");
+    });
+  }
+  if (policy.offboarding?.completers !== undefined)
+    twice(policy.offboarding.completers, ["offboarding", "completers"], "completer");
   // Card E9.12: an opt-out that could never cover a write.
   for (const problem of consentProblems(policy)) out.push(problem);
   // Card D4: drift retires on ADR 0011's two thresholds, so a policy that

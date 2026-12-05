@@ -81,9 +81,14 @@ class Drift(TypedDict, closed=True):
     period: NotRequired[int]
 
 
+class PersonContent(TypedDict, closed=True):
+    threshold: float
+
+
 class Procedures(TypedDict, closed=True):
     safety_scan: NotRequired[Literal["off", "report", "hold"]]
     drift: NotRequired[Drift]
+    person_content: NotRequired[PersonContent]
 
 
 class OptOut(TypedDict, closed=True):
@@ -119,6 +124,37 @@ class Grants(TypedDict, closed=True):
     expiry_cap: NotRequired[Literal["off", "on"]]
 
 
+class Confirmation(TypedDict, closed=True):
+    delegated: NotRequired[Literal["off", "on"]]
+
+
+type ListItem = str
+
+
+class ForbidItem(TypedDict, closed=True):
+    purpose: str
+    levels: list[Literal["person", "role", "team", "org"]]
+
+
+class ReachItem(TypedDict, closed=True):
+    purpose: str
+    level: Literal["public", "normal", "private", "sensitive"]
+
+
+class Purposes(TypedDict, closed=True):
+    list: list[ListItem]
+    forbid: NotRequired[list[ForbidItem]]
+    reach: NotRequired[list[ReachItem]]
+
+
+type Completer = str
+
+
+class Offboarding(TypedDict, closed=True):
+    redirect_days: NotRequired[int]
+    completers: NotRequired[list[Completer]]
+
+
 class Policy(TypedDict, closed=True):
     id: str
     version: int
@@ -134,4 +170,7 @@ class Policy(TypedDict, closed=True):
     erasure: NotRequired[Erasure]
     approval: NotRequired[Approval]
     grants: NotRequired[Grants]
+    confirmation: NotRequired[Confirmation]
+    purposes: NotRequired[Purposes]
+    offboarding: NotRequired[Offboarding]
     schema_version: Literal[1]
