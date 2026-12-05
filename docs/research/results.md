@@ -577,7 +577,7 @@ Recorded by [`docs/log/2026-12-01-erase-res-measurement-trace-replay.md`](../log
 - **Question.** Do the invariants' property tests kill hand-written mutants of the write gate, the read filter, retention, promotion, adoption, offboarding, the trust floors and the log's chain, and which mutants survive?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
 - **Serves.** no hypothesis; no pre-registration section. A proof of concept on the code's own tests (card X16); the file is under `h1-` for the results glob only.
-- **Made by.** `research/scripts/gate_mutation_audit.py` from `research/configs/gate-mutation-audit.json`, MANIFEST commit `021113d4`, sha256 `1dca01a6af889fa02795fc1e02a97b59398564b15930c851349d3b3297b3497d`.
+- **Made by.** `research/scripts/gate_mutation_audit.py` from `research/configs/gate-mutation-audit.json`, MANIFEST commit `f9fef86b`, sha256 `1dca01a6af889fa02795fc1e02a97b59398564b15930c851349d3b3297b3497d`.
 
 | value | reads | key path |
 |---|---|---|
