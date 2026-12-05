@@ -117,14 +117,9 @@ describe("finding 7: the finish", () => {
     );
     expect(r.out).not.toContain("<item-id>");
     // The line runs as printed once the colleague is named.
-    const line = /engram grants (\S+) --add (\S+) /.exec(r.out);
-    const g = await cli([
-      "grants",
-      line?.[1] as string,
-      "--add",
-      (line?.[2] as string).replace("<colleague>", "sam"),
-      ...ws,
-    ]);
+    const [, item, grant] = /engram grants (\S+) --add (\S+) /.exec(r.out) ?? [];
+    if (item === undefined || grant === undefined) throw new Error("no grant line");
+    const g = await cli(["grants", item, "--add", grant.replace("<colleague>", "sam"), ...ws]);
     expect(g.code, g.err).toBe(0);
   });
 });

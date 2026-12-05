@@ -28,15 +28,7 @@ import { Form } from "../forms.ts";
 import { cut, para } from "../layout.ts";
 import type { RunResult } from "../runner.ts";
 import type { CommandRow, Ctx } from "../screen.ts";
-import {
-  answerOf,
-  decisionHead,
-  errorLines,
-  oneLine,
-  outputLines,
-  RichScreen,
-  type Stop,
-} from "./rich.ts";
+import { answerOf, decisionHead, errorLines, oneLine, RichScreen, type Stop } from "./rich.ts";
 
 /** `--seen`'s value: the earlier answer an answer replaces, or none. */
 const seenArg = (seen: { item_id: string; version: number } | null) =>
