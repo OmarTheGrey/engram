@@ -56,7 +56,7 @@ import {
 } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
 import { FACETS, Facet, factOf } from "./facets.ts";
-import { SlotProposal, waitingProposal } from "./slots.ts";
+import { correctsOf, SlotProposal, waitingProposal } from "./slots.ts";
 
 /**
  * How an item of a profile stands (card TW6, ADR 0063 decision 4):
@@ -129,10 +129,16 @@ export const ProfileFactEntry = z
     facet: Facet,
     key: z.string(),
     value: z.union([z.string(), z.array(z.string())]),
+    /**
+     * The twin's guesses this fact corrected (card TW7's review fix pass): the
+     * ids its provenance ref names, which the person's keyed write recorded
+     * when it ended them; empty for anything else.
+     */
+    corrects: z.array(z.string()),
   })
   .meta({
     description:
-      "One profile fact: its record's facet, key and value, and how the read admitted it.",
+      "One profile fact: its record's facet, key and value, the guesses it corrected, and how the read admitted it.",
   });
 export type ProfileFactEntry = z.infer<typeof ProfileFactEntry>;
 
@@ -364,7 +370,13 @@ export function arrangeProfile(
       placed.push({
         faceted: true,
         facet: fact.fact.facet,
-        entry: { ...base, facet: fact.fact.facet, key: fact.fact.key, value: fact.fact.value },
+        entry: {
+          ...base,
+          facet: fact.fact.facet,
+          key: fact.fact.key,
+          value: fact.fact.value,
+          corrects: correctsOf(item.provenance.ref),
+        },
       });
     else
       placed.push({

@@ -8312,6 +8312,12 @@
                 }
               }
             ]
+          },
+          "corrects": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -8327,10 +8333,11 @@
           "chars",
           "facet",
           "key",
-          "value"
+          "value",
+          "corrects"
         ],
         "additionalProperties": false,
-        "description": "One profile fact: its record's facet, key and value, and how the read admitted it."
+        "description": "One profile fact: its record's facet, key and value, the guesses it corrected, and how the read admitted it."
       },
       "UnfacetedEntry": {
         "type": "object",
@@ -9840,6 +9847,13 @@
           "item_id": {
             "type": "string"
           },
+          "how": {
+            "type": "string",
+            "enum": [
+              "closed",
+              "retired"
+            ]
+          },
           "linked": {
             "type": "boolean"
           },
@@ -9884,6 +9898,7 @@
         },
         "required": [
           "item_id",
+          "how",
           "linked",
           "held",
           "item",
@@ -9891,7 +9906,7 @@
           "retention"
         ],
         "additionalProperties": false,
-        "description": "One close a keyed write made, or tried (card TW7): the fact, whether the new fact's lineage names it, the untrusted kind it held, and its write."
+        "description": "One end a keyed write made, or tried (card TW7): the item, closed or retired, whether the new fact's lineage names it, the untrusted kind it held, and its write."
       },
       "FactWritten": {
         "type": "object",
@@ -9905,8 +9920,12 @@
               "held",
               "unchanged",
               "review",
+              "stale",
               "denied"
             ]
+          },
+          "message": {
+            "type": "string"
           },
           "slot": {
             "$ref": "#/components/schemas/Slot"
@@ -9925,7 +9944,14 @@
             ]
           },
           "event": {
-            "$ref": "#/components/schemas/MemoryEvent"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryEvent"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "retention": {
             "type": "array",
@@ -9934,6 +9960,12 @@
             }
           },
           "closes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FactClose"
+            }
+          },
+          "answered": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/FactClose"
@@ -9970,17 +10002,19 @@
         },
         "required": [
           "outcome",
+          "message",
           "slot",
           "proposal",
           "item",
           "event",
           "retention",
           "closes",
+          "answered",
           "open",
           "grants_not_carried"
         ],
         "additionalProperties": false,
-        "description": "What a keyed write did (card TW7): superseded (the person's own write closed the slot's facts), appended, proposed (a candidate that waits for the person), held (the gate held the new fact), unchanged (the slot holds the value: nothing written), review (card L6 would send a predecessor to review: nothing written) or denied; with the slot, the proposal, the new fact's write, every close and the slot's open facts after."
+        "description": "What a keyed write did (card TW7): superseded (the person's own write ended the slot's other facts), appended, proposed (a candidate that waits for the person), held (the gate held the new fact), unchanged (the slot holds the value: nothing written, no event, a success), review (one of the person's own facts is in the way: nothing written), stale (the slot kept changing on another handle) or denied; with a plain message, the slot, the proposal, the new fact's write, every end, the pending proposals answered and the slot's open facts after."
       },
       "TwinFactRequest": {
         "type": "object",
@@ -10015,7 +10049,7 @@
             "minLength": 1
           },
           "valid_from": {
-            "description": "When the fact starts to hold; the call's time when omitted.",
+            "description": "When the fact starts to hold; the call's time when omitted. Only the person's own user-sourced write may give a time after the call's.",
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
@@ -10072,8 +10106,12 @@
               "held",
               "unchanged",
               "review",
+              "stale",
               "denied"
             ]
+          },
+          "message": {
+            "type": "string"
           },
           "slot": {
             "$ref": "#/components/schemas/Slot"
@@ -10092,7 +10130,14 @@
             ]
           },
           "event": {
-            "$ref": "#/components/schemas/MemoryEvent"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryEvent"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "retention": {
             "type": "array",
@@ -10101,6 +10146,12 @@
             }
           },
           "closes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FactClose"
+            }
+          },
+          "answered": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/FactClose"
@@ -10141,12 +10192,14 @@
         },
         "required": [
           "outcome",
+          "message",
           "slot",
           "proposal",
           "item",
           "event",
           "retention",
           "closes",
+          "answered",
           "open",
           "grants_not_carried",
           "policy"

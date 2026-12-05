@@ -169,7 +169,7 @@ async function writeKeyed(
     ctx.record({
       op: "write",
       as: "agent",
-      at: w.event.ts,
+      at: w.event?.ts ?? "",
       item: w.item as unknown as Extract<WorkloadStep, { op: "write" }>["item"],
     });
   return w;
@@ -187,9 +187,10 @@ function factResult(w: FactWritten): ToolResult {
     item_id: w.item?.id ?? null,
     scope: w.slot.scope,
     status: w.item?.status ?? null,
-    event_id: w.event.id,
-    decision: w.event.decision,
-    policy_id: w.event.policy_id,
+    event_id: w.event?.id ?? null,
+    // An unchanged value appends no event and is no refusal (card TW7's review fix pass, finding 6).
+    decision: w.event?.decision ?? "unchanged",
+    policy_id: w.event?.policy_id ?? null,
     proposal: {
       action: w.proposal.action,
       replaces: w.proposal.replaces.map((r) => r.item_id),
@@ -197,10 +198,12 @@ function factResult(w: FactWritten): ToolResult {
     },
     open: w.open,
   };
+  if (w.event === null) return { text: `engram: ${w.message}`, structured };
   if (w.item === null) return decided(w.event, () => ({ text: "" }), structured);
   return {
     text: [
       `engram: twin fact ${w.outcome} in ${w.slot.scope}, facet ${w.slot.facet}: ${w.proposal.line}`,
+      w.message,
       w.proposal.reason,
       writeResultText(w.item),
     ].join("\n"),
@@ -1712,7 +1715,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     name: "twin_fact",
     title: "Twin fact",
     description:
-      "State one profile fact for the person you act for, keyed by facet and key. You never replace their fact: an empty slot takes yours as a guess; a held one-valued key gets a candidate update for them to accept; the same value writes nothing.",
+      "State one profile fact (facet, key, value) for the person you act for. Into an empty slot it lands as the twin's guess. For a one-valued key they hold, it waits as a candidate they cannot accept as is: they write the value themselves. A repeated value is unchanged.",
     parameters: Type.Object({
       facet: Type.Union(FACETS.map((f) => Type.Literal(f))),
       key: Type.String({ description: "lower-case words joined by _ such as meetings" }),

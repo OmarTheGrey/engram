@@ -69,6 +69,7 @@ import {
   type Provenance,
   ProvenanceKind,
 } from "./schema.ts";
+import { correctedClause } from "./twin/slots.ts";
 import { type EventView, eventVisibleTo, idShownTo } from "./visible.ts";
 
 /**
@@ -117,7 +118,7 @@ export function portabilityOf(
     const origin = contentOrigin(item, lookup, person);
     return {
       portability: classOf(item.provenance.kind, origin),
-      portability_reason: classReason(item.provenance.kind, origin, person),
+      portability_reason: `${classReason(item.provenance.kind, origin, person)}${correctedClause(item.provenance.ref)}`,
     };
   };
 }

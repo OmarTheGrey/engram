@@ -69,11 +69,13 @@ import {
   type Confirmation,
   evaluatePromotion,
   PROMOTE_MEMBERSHIP_ID,
+  PROMOTE_OWNER_PERSON_ID,
   PROMOTE_REPLAY_SPLIT_ID,
   type PromotionDecision,
   promotionRuleId,
 } from "../policy/promotion.ts";
 import { Id, type MemoryEvent, type MemoryItem, Scope } from "../schema.ts";
+import { slotAcceptRefusal } from "../twin/slots.ts";
 import { disclosedEvent, disclosedItem } from "../visible.ts";
 import { closedRequestOf } from "./approvals.ts";
 import {
@@ -251,7 +253,7 @@ export function promotionDecision(
   restore?: Restore,
 ): PromotionDecision {
   const { db, policy } = deps;
-  return applySafetyScan(
+  const decided = applySafetyScan(
     policy,
     actor,
     item,
@@ -290,6 +292,22 @@ export function promotionDecision(
     ),
     { release: options.release, target: toScope, authors: () => authorsOf(deps, item) },
   );
+  // Card TW7's review fix pass (finding 2): the owner's acceptance never puts
+  // a candidate profile fact beside its occupied slot's fact; the person
+  // writes the new value themselves.
+  if (decided.decision === "allow" && decided.policy_id === PROMOTE_OWNER_PERSON_ID) {
+    const refused = slotAcceptRefusal(db, policy, actor, item, at);
+    if (refused)
+      return {
+        ...decided,
+        decision: "deny",
+        check: "reviewer",
+        transition: null,
+        promoted: null,
+        ...refused,
+      };
+  }
+  return decided;
 }
 
 async function decideAndCommit(

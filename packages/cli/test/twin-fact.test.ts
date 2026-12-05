@@ -41,13 +41,16 @@ describe("engram write --facet --key, the keyed write", () => {
     expect(closes.map((e) => e.item?.valid_to)).toEqual([null, T2]);
   });
 
-  it("the same value writes nothing and exits 1; --keep-both writes beside it", async () => {
+  it("the same value writes nothing and exits 0, naming the fact; --keep-both writes beside it", async () => {
     const ws = await workspace();
-    expect((await cli([...meetings("mornings"), ...ws, ...at(T1)])).code).toBe(0);
+    const first = await cli([...meetings("mornings"), ...ws, ...at(T1), "--json"]);
+    const id = (JSON.parse(first.out) as { item: { id: string } }).item.id;
+    // Card TW7's review fix pass, finding 6: an unchanged value is a success with no event.
     const same = await cli([...meetings("mornings"), ...ws, ...at(T2)]);
-    expect(same.code).toBe(1);
-    expect(same.out).toContain("unchanged");
-    expect(same.out).toContain("policy engram/twin/slot/unchanged");
+    expect(same.code).toBe(0);
+    expect(same.out).toContain(
+      `unchanged: your fact ${id} already holds this value; nothing was written`,
+    );
     const both = await cli([...meetings("afternoons"), "--keep-both", ...ws, ...at(T2)]);
     expect(both.code, both.err).toBe(0);
     expect(both.out).not.toContain("keyed write");

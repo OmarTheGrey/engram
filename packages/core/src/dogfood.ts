@@ -319,10 +319,11 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/retention/protected",
   "engram/retention/sweep",
   "engram/timeline/moved-out",
-  // Card TW7: a keyed write that wrote nothing, and a close no longer planned.
+  // Card TW7: an owner acceptance refused, a keyed write refused, and one
+  // whose slot changed on another handle (or an end no longer planned).
+  "engram/twin/slot/accept-update",
   "engram/twin/slot/review",
   "engram/twin/slot/stale",
-  "engram/twin/slot/unchanged",
   "engram/write/conflict",
   "engram/write/consent",
   "engram/write/content-size",

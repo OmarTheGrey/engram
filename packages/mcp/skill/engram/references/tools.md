@@ -310,7 +310,7 @@ Write the user's answer to one interview question in their words, as the twin's 
 
 ### `twin_fact`
 
-State one profile fact for the person you act for, keyed by facet and key. You never replace their fact: an empty slot takes yours as a guess; a held one-valued key gets a candidate update for them to accept; the same value writes nothing.
+State one profile fact (facet, key, value) for the person you act for. Into an empty slot it lands as the twin's guess. For a one-valued key they hold, it waits as a candidate they cannot accept as is: they write the value themselves. A repeated value is unchanged.
 
 - Arguments: `facet`: "identity" or "expertise" or "projects" or "people" or "decisions" or "preferences" or "tone" or "boundaries" or "employment"; `key`: string; `value`: string or list of string; `scope` (optional): string; `replaces` (optional): list of string; `ref` (optional): string; `confidence` (optional): number; `valid_to` (optional): string.
 - Changes state. Acts as: you, source model.

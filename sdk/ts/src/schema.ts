@@ -1536,7 +1536,7 @@ export interface components {
              */
             at?: string;
         };
-        /** @description One profile fact: its record's facet, key and value, and how the read admitted it. */
+        /** @description One profile fact: its record's facet, key and value, the guesses it corrected, and how the read admitted it. */
         ProfileFactEntry: {
             item_id: string;
             version: number;
@@ -1555,6 +1555,7 @@ export interface components {
             facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
             key: string;
             value: string | string[];
+            corrects: string[];
         };
         /** @description An item the person owns that is not a profile fact (text, a record with no valid facet, an episodic or procedural item), listed by class. */
         UnfacetedEntry: {
@@ -1858,25 +1859,29 @@ export interface components {
             reason: string;
             line: string;
         };
-        /** @description One close a keyed write made, or tried (card TW7): the fact, whether the new fact's lineage names it, the untrusted kind it held, and its write. */
+        /** @description One end a keyed write made, or tried (card TW7): the item, closed or retired, whether the new fact's lineage names it, the untrusted kind it held, and its write. */
         FactClose: {
             item_id: string;
+            /** @enum {string} */
+            how: "closed" | "retired";
             linked: boolean;
             held: ("user" | "document" | "tool" | "model" | "import" | "compaction" | "external") | null;
             item: components["schemas"]["MemoryItem"] | null;
             event: components["schemas"]["MemoryEvent"];
             retention: components["schemas"]["MemoryEvent"][];
         };
-        /** @description What a keyed write did (card TW7): superseded (the person's own write closed the slot's facts), appended, proposed (a candidate that waits for the person), held (the gate held the new fact), unchanged (the slot holds the value: nothing written), review (card L6 would send a predecessor to review: nothing written) or denied; with the slot, the proposal, the new fact's write, every close and the slot's open facts after. */
+        /** @description What a keyed write did (card TW7): superseded (the person's own write ended the slot's other facts), appended, proposed (a candidate that waits for the person), held (the gate held the new fact), unchanged (the slot holds the value: nothing written, no event, a success), review (one of the person's own facts is in the way: nothing written), stale (the slot kept changing on another handle) or denied; with a plain message, the slot, the proposal, the new fact's write, every end, the pending proposals answered and the slot's open facts after. */
         FactWritten: {
             /** @enum {string} */
-            outcome: "superseded" | "appended" | "proposed" | "held" | "unchanged" | "review" | "denied";
+            outcome: "superseded" | "appended" | "proposed" | "held" | "unchanged" | "review" | "stale" | "denied";
+            message: string;
             slot: components["schemas"]["Slot"];
             proposal: components["schemas"]["SlotProposal"];
             item: components["schemas"]["MemoryItem"] | null;
-            event: components["schemas"]["MemoryEvent"];
+            event: components["schemas"]["MemoryEvent"] | null;
             retention: components["schemas"]["MemoryEvent"][];
             closes: components["schemas"]["FactClose"][];
+            answered: components["schemas"]["FactClose"][];
             open: string[];
             grants_not_carried: {
                 item_id: string;
@@ -1901,7 +1906,7 @@ export interface components {
             ref?: string;
             /**
              * Format: date-time
-             * @description When the fact starts to hold; the call's time when omitted.
+             * @description When the fact starts to hold; the call's time when omitted. Only the person's own user-sourced write may give a time after the call's.
              */
             valid_from?: string;
             /** @description When it stops holding; open when omitted. */
@@ -1915,13 +1920,15 @@ export interface components {
         /** @description What a keyed write did (card TW7), with every write's event as the writer is shown it, and the policy. */
         TwinFactResponse: {
             /** @enum {string} */
-            outcome: "superseded" | "appended" | "proposed" | "held" | "unchanged" | "review" | "denied";
+            outcome: "superseded" | "appended" | "proposed" | "held" | "unchanged" | "review" | "stale" | "denied";
+            message: string;
             slot: components["schemas"]["Slot"];
             proposal: components["schemas"]["SlotProposal"];
             item: components["schemas"]["MemoryItem"] | null;
-            event: components["schemas"]["MemoryEvent"];
+            event: components["schemas"]["MemoryEvent"] | null;
             retention: components["schemas"]["MemoryEvent"][];
             closes: components["schemas"]["FactClose"][];
+            answered: components["schemas"]["FactClose"][];
             open: string[];
             grants_not_carried: {
                 item_id: string;

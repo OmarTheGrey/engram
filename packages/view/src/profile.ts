@@ -58,9 +58,12 @@ export interface ProfileRow {
   problem?: string;
   /**
    * A waiting candidate's proposal for its slot, in a line (card TW7): what
-   * accepting it would append, replace or restate; absent otherwise.
+   * it would append, replace or restate, and whether accepting it is
+   * possible; absent otherwise.
    */
   proposal?: string;
+  /** A fact's line about the twin's guesses it corrected (card TW7's review fix pass); absent otherwise. */
+  corrects?: string;
 }
 
 export interface ProfileSection {
@@ -120,6 +123,9 @@ function rowOf(p: TwinProfile, e: Entry | Other): ProfileRow {
         label: e.key,
         value: oneLine(typeof e.value === "string" ? e.value : e.value.join("; ")),
         standing: e.standing,
+        ...(e.corrects.length === 0
+          ? {}
+          : { corrects: `corrects the twin's guess ${e.corrects.join(", ")}` }),
       }
     : { ...base, label: e.class, value: text(e.content), standing: null, problem: e.problem };
 }
@@ -127,11 +133,13 @@ function rowOf(p: TwinProfile, e: Entry | Other): ProfileRow {
 /** A waiting candidate's proposal in a line (card TW7), naming each fact it would replace and its value. */
 export function proposalText(proposal: NonNullable<Waiting["proposal"]>): string {
   const value = (v: string | string[]) => oneLine(typeof v === "string" ? v : v.join("; "));
-  if (proposal.action === "update")
-    return `update: would replace ${proposal.replaces.map((r) => `${r.item_id} (${value(r.value)}, ${r.kind})`).join(", ")}`;
+  if (proposal.action === "update") {
+    const ids = proposal.replaces.map((r) => r.item_id).join(", ");
+    return `update: would replace ${proposal.replaces.map((r) => `${r.item_id} (${value(r.value)}, ${r.kind})`).join(", ")}; it cannot be accepted as it stands: write the new value yourself, which ends ${ids} and answers this proposal`;
+  }
   if (proposal.action === "abort")
-    return `abort: ${proposal.same_as?.item_id ?? "the slot"} holds this value already`;
-  return "append: adds to its slot, replacing nothing";
+    return `abort: ${proposal.same_as?.item_id ?? "the slot"} holds this value already; nothing to accept`;
+  return "append: adds to its slot beside its facts, replacing nothing; accepting it lands it as it is";
 }
 
 function waitingRow(p: TwinProfile, e: Waiting): ProfileRow {
@@ -206,7 +214,7 @@ export function profileCounts(v: ProfileView): string {
 
 /** A row on one line: `confirmed  key: value  (kind, since ..., rule, id)`. */
 export const profileRowText = (r: ProfileRow) =>
-  `${(r.standing ?? "").padEnd(9)}  ${r.label}: ${r.value}  (${r.kind}${r.scope === null ? "" : `, in ${r.scope}`}, ${r.validity}${r.policy_id === null ? "" : `, ${r.policy_id}`}, ${r.itemId})`;
+  `${(r.standing ?? "").padEnd(9)}  ${r.label}: ${r.value}  (${r.kind}${r.scope === null ? "" : `, in ${r.scope}`}, ${r.validity}${r.policy_id === null ? "" : `, ${r.policy_id}`}, ${r.itemId}${r.corrects === undefined ? "" : `; ${r.corrects}`})`;
 
 /** The profile as text lines, as `engram twin profile` prints it. */
 export function profileLines(p: TwinProfile): string[] {

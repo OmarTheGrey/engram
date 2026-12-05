@@ -32,6 +32,8 @@ export const OUTCOMES = [
   "unknown",
   "invalid",
   "not_implemented",
+  // Card TW7's review fix pass: a keyed write of a value its slot holds, a success with no event.
+  "unchanged",
 ] as const;
 export type Expect = (typeof OUTCOMES)[number];
 

@@ -402,7 +402,7 @@ describe.skipIf(skip !== undefined)("the twin screens on the twin fixture worksp
       `[data-testid="profile-waiting-row"][data-id="${proposed.item?.id}"]`,
     );
     expect(await waiting.getByTestId("profile-proposal").textContent()).toBe(
-      `update: would replace ${next.item?.id} (afternoons, user)`,
+      `update: would replace ${next.item?.id} (afternoons, user); it cannot be accepted as it stands: write the new value yourself, which ends ${next.item?.id} and answers this proposal`,
     );
     // As of the day before, the slot held the earlier value.
     await panel.getByTestId("profile-at").fill(before);

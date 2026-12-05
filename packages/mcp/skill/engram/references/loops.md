@@ -302,9 +302,9 @@ expect: allow
 
 ## A twin profile fact, and the profile
 
-A fact about the user's work goes under one of nine facets (identity, expertise, projects, people, decisions, preferences, tone, boundaries, employment) with a short key, so the user's twin can show it by facet. What you write is the twin's guess (source model): it becomes a confirmed fact only when the user writes it themselves, at their own terminal: `engram write --facet expertise --key work_skills --content "TypeScript and Postgres"`.
+A fact about the user's work goes under one of nine facets (identity, expertise, projects, people, decisions, preferences, tone, boundaries, employment) with a short key, so the user's twin can show it by facet. What you write is the twin's guess (source model): it becomes a confirmed fact only when the user writes it themselves, as themselves. Tell them so; do not hand them a command to run as you, and never write it as them.
 
-A facet and a key make a slot (card TW7). A list-valued key (skills, projects, people, decisions, boundaries) keeps every value; a one-valued key (identity, preferences, tone, employment) holds one. Your write never replaces the user's fact: into an empty slot it is the twin's guess, and for a slot that holds a fact it waits as a candidate update, naming what it would replace, for the user to accept. The user's own `engram write --facet --key` replaces the slot's fact, which stays readable at a past time. The same value again writes nothing.
+A facet and a key make a slot (card TW7). A list-valued key (skills, projects, people, decisions, boundaries) keeps every value; a one-valued key (identity, preferences, tone, employment) holds one. Your write never replaces the user's fact. Into an empty slot it lands as the twin's guess. For a one-valued slot that holds a fact it waits as a candidate update, naming what it would replace; it cannot be accepted as it stands, by the user or by you: the user writes the new value themselves, which ends the old one, is their own statement, and retires your candidate. The old value stays readable at a past time. The same value again writes nothing and is no error (unchanged).
 
 ```engram-call
 tool: twin_fact
@@ -322,7 +322,7 @@ expect: hold
 ```engram-call
 tool: twin_fact
 args: {"facet": "preferences", "key": "meetings", "value": "no meetings before ten"}
-expect: deny
+expect: unchanged
 ```
 
 ```engram-call

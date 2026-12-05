@@ -854,6 +854,7 @@ async function decideAndWrite(
   input: MemoryItem,
   at: string,
   recordAs?: RecordAs,
+  recheck?: Recheck,
 ): Promise<WriteResult> {
   const { db, adapter, newId } = deps;
   const decided = decideWrite(deps, actor, input, at, false, () => [], recordAs);
@@ -911,6 +912,10 @@ async function decideAndWrite(
     outcome = db.transaction(() => {
       const stale = staleness(db, basis, ownBytes(deps, { ...toStore, store_ref: ref }));
       if (stale) return { stale, policy_id: WRITE_CONFLICT_ID };
+      // A planned write's own check of what it read beyond its item (card
+      // TW7: the facts of a keyed write's slot), under the same lock.
+      const moved = recheck?.() ?? null;
+      if (moved) return moved;
       // A new item whose lineage names an id an offboarding took out after
       // the decision carries content traced to erased content: refused here
       // as at the decision (verification pass 4 of PR #50, V4-1).
@@ -1003,11 +1008,20 @@ export function gatedWrite(
  */
 export type RecordAs = (judged: MemoryItem, note: string) => [MemoryItem, string];
 
+/**
+ * What a planned write checks again in the transaction that commits it,
+ * beyond its own item (card TW7): why its plan no longer stands, with the
+ * rule to refuse under, or null. A stale answer is settled as a stale
+ * decision is: the store put back, one deny event.
+ */
+export type Recheck = () => { stale: string; policy_id: string } | null;
+
 /** A write a plan builds inside the queue slot: who it is judged as, the item, and how it is recorded. */
 export interface PlannedWrite {
   actor: Actor;
   item: MemoryItem;
   recordAs?: RecordAs;
+  recheck?: Recheck;
 }
 
 /** A plan's refusal: one deny event, nothing written. */
@@ -1049,7 +1063,7 @@ export function plannedWrite(
       });
       return { item: null, event, retention: [] };
     }
-    return decideAndWrite(deps, planned.actor, planned.item, at, planned.recordAs);
+    return decideAndWrite(deps, planned.actor, planned.item, at, planned.recordAs, planned.recheck);
   });
 }
 

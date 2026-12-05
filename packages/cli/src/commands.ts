@@ -25,6 +25,7 @@ import {
   type CaseReport,
   CaseSuiteError,
   checkProfileFact,
+  correctsOf,
   type FactWritten,
   type Grant,
   Id,
@@ -601,20 +602,31 @@ function factLines(w: FactWritten): string[] {
   const s = w.slot;
   const lines = [
     `keyed write in the slot of ${s.person} in ${s.scope}, facet ${s.facet}, key ${s.key} (${s.cardinality === "single" ? "single-valued" : "a list"}): ${w.outcome}`,
+    w.message,
     `proposal ${w.proposal.line}: ${w.proposal.reason}`,
-    ...decisionLines(w.event, w.item),
+    ...(w.event === null ? [] : decisionLines(w.event, w.item)),
   ];
+  const corrects = w.item === null ? [] : correctsOf(w.item.provenance.ref);
+  if (corrects.length > 0)
+    lines.push(`corrects the twin's guess ${corrects.join(", ")}, recorded with the new fact`);
   for (const c of w.closes)
     lines.push(
-      `close ${c.item_id}: ${c.event.decision} (${c.event.policy_id})${c.item?.valid_to ? `, valid to ${c.item.valid_to}` : ""}; ${c.linked ? "named in the new fact's lineage" : `not in its lineage: it held ${c.held} content`}`,
+      `${c.how === "closed" ? "close" : "retire"} ${c.item_id}: ${c.event.decision} (${c.event.policy_id})${c.how === "closed" && c.item?.valid_to ? `, valid to ${c.item.valid_to}` : ""}; ${c.linked ? "named in the new fact's lineage" : c.held === null ? "not in its lineage" : `not in its lineage: it held ${c.held} content`}`,
+    );
+  for (const a of w.answered)
+    lines.push(
+      `answered ${a.item_id}: ${a.event.decision} (${a.event.policy_id}): a pending proposal for this slot, retired`,
     );
   for (const g of w.grants_not_carried)
     lines.push(
-      `grants of ${g.item_id} not carried to the new fact: ${g.grants.map((x) => x.to).join(", ")}; grant it again with engram grants`,
+      `grants of ${g.item_id} not carried to the new fact: ${g.grants.map((x) => x.to).join(", ")} still read the old value as of its time, and read nothing of this slot now; grant the new fact again with engram grants`,
     );
   lines.push(`open in the slot now: ${w.open.length === 0 ? "none" : w.open.join(", ")}`);
   return lines;
 }
+
+/** The outcomes of a keyed write that write nothing because something stops it: exit 1. */
+const FACT_REFUSED = new Set(["review", "stale", "denied"]);
 
 /** `engram write`: one item through the write gate. Exit 0 on allow, 1 otherwise. */
 export const WRITE = plane({
@@ -641,7 +653,8 @@ export const WRITE = plane({
   print: (p, _actor, answer, conn) => {
     if ("outcome" in answer)
       return {
-        code: answer.event.decision === "allow" ? 0 : 1,
+        // An unchanged value is a success (card TW7's review fix pass, finding 6).
+        code: FACT_REFUSED.has(answer.outcome) ? 1 : 0,
         out: p.json ? json(answer) : text([...factLines(answer), logHint(conn)]),
       };
     const { item: stored, event } = answer;

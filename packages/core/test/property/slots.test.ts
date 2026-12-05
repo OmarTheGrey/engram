@@ -251,22 +251,20 @@ describe("keyed slots on two handles (card TW7's review fix pass, finding 1)", (
             // Two at a time, each at its own instant, one on each handle it names.
             for (let i = 0; i < ops.length; i += 2)
               await Promise.all(
-                ops
-                  .slice(i, i + 2)
-                  .map((op, j) =>
-                    writeFact(
-                      op.handle ? a : b,
-                      WRITERS[op.who] as Actor,
-                      {
-                        fact: {
-                          facet: "preferences",
-                          key: "meetings",
-                          value: `${op.value}${i + j}`,
-                        },
+                ops.slice(i, i + 2).map((op, j) =>
+                  writeFact(
+                    op.handle ? a : b,
+                    WRITERS[op.who] as Actor,
+                    {
+                      fact: {
+                        facet: "preferences",
+                        key: "meetings",
+                        value: `${op.value}${i + j}`,
                       },
-                      t(i + j),
-                    ),
+                    },
+                    t(i + j),
                   ),
+                ),
               );
             const facts = [...currentItems(one)].filter(
               (i) => i.status === "active" && factOf(i).ok,

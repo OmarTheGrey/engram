@@ -87,6 +87,14 @@ function Rows({ rows, testid }: { rows: ProfileRow[]; testid: string }) {
             {r.policy_id === null ? "" : `, ${r.policy_id}`}
             {r.problem === undefined ? "" : `; ${r.problem}`}
           </span>
+          {r.corrects !== undefined && (
+            <>
+              <br />
+              <span className="muted" data-testid="profile-corrects">
+                {r.corrects}
+              </span>
+            </>
+          )}
           {r.proposal !== undefined && (
             <>
               <br />

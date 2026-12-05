@@ -150,6 +150,8 @@ export class ProfileScreen extends RichScreen {
             `     ${row.kind}${row.scope === null ? "" : `, in ${row.scope}`}, ${row.validity}, ${oneLine(row.policy_id ?? "")}, ${row.itemId}`,
             width,
           ),
+          // Card TW7's review fix pass: the twin's guesses a correction ended.
+          ...(row.corrects === undefined ? [] : [cut(`     ${oneLine(row.corrects)}`, width)]),
         );
     }
     if (v.empty.length > 0)

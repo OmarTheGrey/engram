@@ -5,7 +5,7 @@
 // naming what it would replace; the same value writes nothing. Structured
 // content names ids and the proposal's action, never a value (ADR 0060,
 // decision 6).
-import { writeFact } from "@engram/core";
+import { itemById, writeFact } from "@engram/core";
 import { describe, expect, it } from "vitest";
 import { agentTools } from "../src/agent/profile.ts";
 import { agentClient, agentWorkspace } from "./agent-helpers.ts";
@@ -47,14 +47,47 @@ describe("twin_fact", () => {
     });
     expect(JSON.stringify(update.structured)).not.toContain("eleven");
 
+    // Card TW7's review fix pass, finding 6: a repeated value is unchanged, a success.
     const same = await call("twin_fact", { ...meetings, value: "no meetings before ten" });
-    expect(same.isError).toBe(true);
+    expect(same.isError).toBe(false);
     expect(same.structured).toMatchObject({
-      outcome: "deny",
       slot_outcome: "unchanged",
-      policy_id: "engram/twin/slot/unchanged",
+      decision: "unchanged",
+      event_id: null,
       proposal: { action: "abort", same_as: guessId },
     });
+    expect(same.text).toContain(`unchanged: ${guessId} already holds this value`);
+  });
+
+  it("a delegated agent cannot accept its own update into the person's slot through memory_approve", async () => {
+    const ws = await agentWorkspace();
+    const held = await writeFact(
+      ws.workspace.deps,
+      DANA,
+      {
+        fact: { facet: "preferences", key: "meetings", value: "mornings" },
+        valid_from: "2026-10-01T00:00:00Z",
+      },
+      "2026-10-01T00:00:00Z",
+    );
+    const { call } = await agentClient(ws);
+    const update = await call("twin_fact", {
+      facet: "preferences",
+      key: "meetings",
+      value: "afternoons",
+    });
+    const itemId = String(update.structured.item_id);
+    const plan = await call("memory_approve", { item_id: itemId, to: "person:dana" });
+    const done = await call("memory_approve", {
+      item_id: itemId,
+      to: "person:dana",
+      confirm: plan.structured.confirm,
+    });
+    expect(done.isError).toBe(true);
+    expect(done.text).toContain("(engram/twin/slot/accept-update)");
+    expect(done.text).toContain("writes the new value themselves");
+    expect(itemById(ws.db, itemId)?.status).toBe("candidate");
+    expect(itemById(ws.db, held.item?.id as string)?.valid_to).toBeNull();
   });
 
   it("memory_write with a facet and key is the same keyed write: the person's fact is not replaced", async () => {
