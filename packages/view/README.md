@@ -13,6 +13,7 @@ The pure view logic the inspector (`packages/ui`) and the terminal interface (`p
 | module | what it holds |
 |---|---|
 | `src/profile.ts` | card TW6: `profileView` and `profileLines`, the twin profile as `engram twin profile`, the TUI's profile screen and the inspector's profile panel show it |
+| `src/interview.ts` | card TW9: the twin interview's words (how to answer, what is held, the progress, the answers by facet and the summary), as `engram twin interview`, the TUI's interview screen and the inspector's interview panel show them; the finish line is the state's |
 | `src/view.ts` | the viewer picker, scope lanes and their groups, the grants editor's draft and labels, the timeline's filters and event detail, the explain view, the who-can-read rows |
 | `src/provenance.ts` | the item page: the items the viewer may see, the provenance graph, the versions to diff, the events naming an item |
 

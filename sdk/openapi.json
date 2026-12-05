@@ -4157,6 +4157,224 @@
         }
       }
     },
+    "/api/v1/twin/interview": {
+      "post": {
+        "operationId": "twinInterview",
+        "summary": "The twin interview as it stands for the actor, a person (card TW9): the fixed work interview, each question with the facet and key its answer is filed under and the answer the person's profile already holds, and what the twin knows by facet, from one profile read as the person of their own profile. With a store, the same sweep and adoption as /read run first.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinInterviewRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinInterviewResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/twin/interview/answer": {
+      "post": {
+        "operationId": "twinInterviewAnswer",
+        "summary": "Answer one question of the twin interview as the actor, a person (card TW9): the typed answer kept verbatim (trimmed, a list split on lines) as the profile fact {facet, key, value} the question names, written through the write gate as a semantic item in the person's own scope at the actor's source, active unless `candidate` holds it; a re-answer by the same kind of writer is a new version of its earlier answer's item, carrying none of its grants (a grant was consent to the old wording; `dropped` says how many), and a person's answer never rewrites the twin's guess. One narrowed read finds the earlier answer first; nothing is written when the words are the same (outcome unchanged) or when `seen` no longer names the earlier answer (outcome conflict). 200 with the outcome.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinInterviewAnswerRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinInterviewAnswerResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "the workspace has no store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/bypass": {
       "post": {
         "operationId": "bypass",
@@ -8412,6 +8630,772 @@
         ],
         "additionalProperties": false,
         "description": "The profile, the read that made it, and, with a store, what the workspace did before the read as its owner (as for /read)."
+      },
+      "InterviewTopic": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "title"
+        ],
+        "additionalProperties": false,
+        "description": "One topic of the work interview, in the order it is asked."
+      },
+      "InterviewQuestion": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "facet": {
+            "type": "string",
+            "enum": [
+              "identity",
+              "expertise",
+              "projects",
+              "people",
+              "decisions",
+              "preferences",
+              "tone",
+              "boundaries",
+              "employment"
+            ]
+          },
+          "key": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string",
+            "enum": [
+              "one",
+              "list"
+            ]
+          },
+          "words": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "id",
+          "topic",
+          "question",
+          "hint",
+          "why",
+          "facet",
+          "key",
+          "answer",
+          "words"
+        ],
+        "additionalProperties": false,
+        "description": "One question of the twin interview (card TW9): the facet and key its answer is filed under, whether it takes one answer or a list (one entry per line), a hint and why it is asked."
+      },
+      "InterviewAnswer": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "scope": {
+            "type": "string"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "document",
+              "tool",
+              "model",
+              "import",
+              "compaction",
+              "external"
+            ]
+          },
+          "standing": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "adopted",
+              "waiting"
+            ]
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "grants": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "grantees": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "item_id",
+          "version",
+          "scope",
+          "kind",
+          "standing",
+          "value",
+          "valid_from",
+          "grants",
+          "grantees"
+        ],
+        "additionalProperties": false,
+        "description": "An answer of the person's own for a question: the fact's item and value, and who reads it through a live grant now."
+      },
+      "InterviewGuess": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "document",
+              "tool",
+              "model",
+              "import",
+              "compaction",
+              "external"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "candidate"
+            ]
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "item_id",
+          "version",
+          "kind",
+          "status",
+          "value"
+        ],
+        "additionalProperties": false,
+        "description": "A guess the twin holds for a question: content the log classes as inferred (a model's or a compaction's, active or held), which the person makes their own by answering the question themselves."
+      },
+      "InterviewQuestionState": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "topic": {
+            "type": "string"
+          },
+          "question": {
+            "type": "string"
+          },
+          "hint": {
+            "type": "string"
+          },
+          "why": {
+            "type": "string"
+          },
+          "facet": {
+            "type": "string",
+            "enum": [
+              "identity",
+              "expertise",
+              "projects",
+              "people",
+              "decisions",
+              "preferences",
+              "tone",
+              "boundaries",
+              "employment"
+            ]
+          },
+          "key": {
+            "type": "string"
+          },
+          "answer": {
+            "type": "string",
+            "enum": [
+              "one",
+              "list"
+            ]
+          },
+          "words": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "current": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InterviewAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "held": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InterviewAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "guesses": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InterviewGuess"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "topic",
+          "question",
+          "hint",
+          "why",
+          "facet",
+          "key",
+          "answer",
+          "words",
+          "current",
+          "held",
+          "guesses"
+        ],
+        "additionalProperties": false
+      },
+      "InterviewKnows": {
+        "type": "object",
+        "properties": {
+          "facts": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "facets": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "by_facet": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string",
+              "enum": [
+                "identity",
+                "expertise",
+                "projects",
+                "people",
+                "decisions",
+                "preferences",
+                "tone",
+                "boundaries",
+                "employment"
+              ]
+            },
+            "additionalProperties": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 9007199254740991
+            },
+            "required": [
+              "identity",
+              "expertise",
+              "projects",
+              "people",
+              "decisions",
+              "preferences",
+              "tone",
+              "boundaries",
+              "employment"
+            ]
+          }
+        },
+        "required": [
+          "facts",
+          "facets",
+          "by_facet"
+        ],
+        "additionalProperties": false,
+        "description": "What the person's twin knows, counted from the interview's read."
+      },
+      "InterviewState": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "type": "string"
+          },
+          "script": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "version": {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              }
+            },
+            "required": [
+              "id",
+              "version"
+            ],
+            "additionalProperties": false
+          },
+          "topics": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InterviewTopic"
+            }
+          },
+          "questions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InterviewQuestionState"
+            }
+          },
+          "answered": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "total": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "knows": {
+            "$ref": "#/components/schemas/InterviewKnows"
+          },
+          "finish": {
+            "type": "string"
+          },
+          "share": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InterviewShare"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "read_id": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "person",
+          "script",
+          "topics",
+          "questions",
+          "answered",
+          "total",
+          "knows",
+          "finish",
+          "share",
+          "read_id",
+          "at"
+        ],
+        "additionalProperties": false,
+        "description": "The work interview (card TW9) as it stands for the person: each question with the person's own answer, their held one and the twin's guesses for it, what the twin knows by facet, and an answer to suggest sharing, from one narrowed read as the person."
+      },
+      "ProfileFactRecord": {
+        "type": "object",
+        "properties": {
+          "facet": {
+            "type": "string",
+            "enum": [
+              "identity",
+              "expertise",
+              "projects",
+              "people",
+              "decisions",
+              "preferences",
+              "tone",
+              "boundaries",
+              "employment"
+            ]
+          },
+          "key": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^[a-z0-9]+(?:[._-][a-z0-9]+)*$"
+          },
+          "value": {
+            "anyOf": [
+              {
+                "type": "string",
+                "maxLength": 2000
+              },
+              {
+                "minItems": 1,
+                "maxItems": 50,
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "maxLength": 2000
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "facet",
+          "key",
+          "value"
+        ],
+        "additionalProperties": false
+      },
+      "InterviewShare": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "facet": {
+            "type": "string",
+            "enum": [
+              "identity",
+              "expertise",
+              "projects",
+              "people",
+              "decisions",
+              "preferences",
+              "tone",
+              "boundaries",
+              "employment"
+            ]
+          },
+          "key": {
+            "type": "string"
+          },
+          "class": {
+            "type": "string",
+            "const": "semantic"
+          },
+          "expires": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "item_id",
+          "facet",
+          "key",
+          "class",
+          "expires"
+        ],
+        "additionalProperties": false,
+        "description": "One of the person's own answers to suggest sharing at the end: the first confirmed answer in the script's order, with the class and an expiry a grant of it takes."
+      },
+      "TwinInterviewRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "additionalProperties": false
+      },
+      "TwinInterviewResponse": {
+        "type": "object",
+        "properties": {
+          "state": {
+            "$ref": "#/components/schemas/InterviewState"
+          },
+          "event": {
+            "description": "The profile read's event, as its reader is shown it (card RD2).",
+            "$ref": "#/components/schemas/MemoryEvent"
+          },
+          "sync": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoreSync"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "policy": {
+            "type": "string",
+            "description": "The policy the read was decided under: <id> v<version>."
+          }
+        },
+        "required": [
+          "state",
+          "event",
+          "sync",
+          "policy"
+        ],
+        "additionalProperties": false,
+        "description": "The interview as it stands for the actor, a person: each question with the answer the profile holds and the twin's guesses, and what the twin knows by facet."
+      },
+      "TwinInterviewAnswerRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "question": {
+            "type": "string",
+            "description": "The question's id in the script (role, skills, ...)."
+          },
+          "answer": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            ],
+            "description": "What the person typed, kept verbatim: trimmed, and for a list question split on lines, one entry per line."
+          },
+          "candidate": {
+            "description": "Hold the answer as a candidate for the person to accept (ADR 0049) instead of landing it active.",
+            "type": "boolean"
+          },
+          "seen": {
+            "description": "The earlier answer the caller saw this answer would replace, or null when it saw none: given, nothing is written when that is no longer so (outcome conflict), so an answer another session wrote is never overwritten unseen.",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "item_id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "version"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "actor",
+          "question",
+          "answer"
+        ],
+        "additionalProperties": false
+      },
+      "TwinInterviewAnswerResponse": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "written",
+              "unchanged",
+              "conflict"
+            ],
+            "description": "written (the gate decided a write: see event), unchanged (the same words as the earlier answer: nothing written), conflict (the earlier answer moved since the caller read it: nothing written)."
+          },
+          "message": {
+            "type": "string",
+            "description": "What happened, in words: why nothing was written, or what the write replaced and the grants it did not carry."
+          },
+          "item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryEvent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The write's event; null when nothing was written."
+          },
+          "retention": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemoryEvent"
+            }
+          },
+          "question": {
+            "type": "string"
+          },
+          "fact": {
+            "$ref": "#/components/schemas/ProfileFactRecord"
+          },
+          "replaced": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "item_id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "version"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The writer's own earlier answer the write replaced by a new version of its item, or null for a new item."
+          },
+          "dropped": {
+            "type": "object",
+            "properties": {
+              "grants": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "grantees": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "grants",
+              "grantees"
+            ],
+            "additionalProperties": false,
+            "description": "The live grants of the replaced answer the new version does not carry, and who held them: a grant was consent to the old wording. The actor is always the answer's owner, who may see them."
+          },
+          "read": {
+            "description": "The profile read that found the earlier answer.",
+            "$ref": "#/components/schemas/MemoryEvent"
+          },
+          "state": {
+            "$ref": "#/components/schemas/InterviewState"
+          },
+          "policy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "outcome",
+          "message",
+          "item",
+          "event",
+          "retention",
+          "question",
+          "fact",
+          "replaced",
+          "dropped",
+          "read",
+          "state",
+          "policy"
+        ],
+        "additionalProperties": false,
+        "description": "One answer: its outcome (written, unchanged, conflict) in a word and in words, the write's decision and item, the fact it was filed as, the earlier answer it replaced and the grants it did not carry, and the interview after it."
       },
       "DiffPoint": {
         "anyOf": [

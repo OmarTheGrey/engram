@@ -39,6 +39,8 @@ import type {
   Replay,
   ResolveFindingResponse,
   ScopeDiff,
+  TwinInterviewAnswerResponse,
+  TwinInterviewResponse,
   TwinProfileResponse,
   WhoCanReadAnswer,
 } from "./api/index.ts";
@@ -170,6 +172,46 @@ export async function fetchProfile(
 ): Promise<TwinProfileResponse> {
   const { data, error, response } = await client.POST("/api/v1/twin/profile", {
     body: { actor: viewer, person },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/**
+ * The twin interview as it stands for the viewer (card TW9): one profile read
+ * of the viewer's own profile through POST /twin/interview, asked only when
+ * the viewer opens the interview panel.
+ */
+export async function fetchInterview(
+  client: EngramClient,
+  viewer: Actor,
+): Promise<TwinInterviewResponse> {
+  const { data, error, response } = await client.POST("/api/v1/twin/interview", {
+    body: { actor: viewer },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/**
+ * One interview answer as the viewer (card TW9): POST /twin/interview/answer,
+ * the inspector's way to write an item, and its only one so far. The
+ * inspector is a person at a screen typing their own words, so the viewer
+ * acts with source `user`, as the grants editor does; on a server with
+ * credentials the credential's source is used instead (ADR 0042). The write
+ * gate decides; a deny is a response, not an error. `seen` is the earlier
+ * answer the panel showed: an answer another session wrote since is never
+ * overwritten unseen (outcome conflict).
+ */
+export async function answerInterview(
+  client: EngramClient,
+  viewer: Actor,
+  question: string,
+  answer: string | string[],
+  seen: { item_id: string; version: number } | null,
+): Promise<TwinInterviewAnswerResponse> {
+  const { data, error, response } = await client.POST("/api/v1/twin/interview/answer", {
+    body: { actor: { ...viewer, source: "user" }, question, answer, seen },
   });
   if (data === undefined) fail(response, error);
   return data;

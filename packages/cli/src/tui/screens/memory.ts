@@ -6,6 +6,7 @@ import type { CommandSpec, Values } from "../../registry.ts";
 import type { Ctx, Screen } from "../screen.ts";
 import { EventsScreen, PolicyScreen } from "./events.ts";
 import { GrantsScreen } from "./grants.ts";
+import { InterviewScreen } from "./interview.ts";
 import { ItemScreen } from "./item.ts";
 import { ProfileScreen } from "./profile.ts";
 import { ExplainScreen, ReadScreen } from "./read.ts";
@@ -32,6 +33,8 @@ const SCREENS: Readonly<Record<string, Make>> = {
   "review list": (s, c, v, p) => new ReviewScreen(s, c, v, p),
   // Card TW6: the twin profile, read only.
   "twin profile": (s, c, v, p) => new ProfileScreen(s, c, v, p),
+  // Card TW9: the twin interview, one question at a time.
+  "twin interview": (s, c, v, p) => new InterviewScreen(s, c, v, p),
 };
 
 /** The commands with a screen of their own here. */

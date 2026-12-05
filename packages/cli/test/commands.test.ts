@@ -32,6 +32,7 @@ commands:
   who-can-read      who can read an item or a scope, each reader with the rule or grant admitting it
   scopes            the scopes the actor can see, by membership or through a grant
   twin profile      what a person's twin holds, by facet, as the actor may see it
+  twin interview    the work interview: your typed answers become your twin's profile
   serve             serve the HTTP API to authenticated callers, or on loopback with --insecure-loopback
   mcp               the MCP server for any agent harness, as one fixed principal
   mcp install <harness>  put Engram into an agent harness: the MCP entry, the skill, the rules, idempotently
@@ -199,6 +200,25 @@ twin profile options (card TW6):
   the plane, or accepted it), adopted (found in a store folder), guessed (model,
   compaction) or external; notes apart by class; the person's own candidates waiting for
   them; engram write --facet <facet> --key <key> --content <value> adds a confirmed fact
+
+twin interview options (card TW9):
+  with the store and actor options above: thirteen questions over eight topics (who you
+  are here, what you know, what you are working on, who you work with, how you decide, how
+  you like to work, what you will not do, what people ask you), one at a time on stdin;
+  each answer is written verbatim as your own fact (source user) under its facet and key,
+  active and confirmed, shared with no one until you grant it. An empty answer skips, /back
+  goes back, /quit, ctrl+c or the end of the input stops and keeps what you answered (a
+  list not yet ended by an empty line is not saved); a second run resumes at the first
+  question your profile holds no answer to. The same words again write nothing; other
+  words are a new version of the same item, which no earlier grant reads (you are told
+  who before and after)
+  --again                     ask the answered questions too
+  --candidate                 hold each answer as a candidate for you to accept (ADR 0049)
+  --list                      the questions with the answers your profile holds (one read)
+  --question <id> --answer <text>  answer one question and stop; --answer repeats for a list
+  --seen <item-id>@<version>|none  with --question: write only if that is still the answer
+                              it replaces (exit 1 and nothing written otherwise)
+  --dry-run                   show the questions only: no log opened, nothing written
 
 simulate options:
   --workload <workload.json>  a recorded workload: {id, actors, steps} (default empty)

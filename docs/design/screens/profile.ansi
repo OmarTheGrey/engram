@@ -2,6 +2,7 @@
    Person       [ person:dana                              ]  empty for you
    Budget       [                                          ]  characters; empty for 8000
    Judge validi [                                          ]  validity at; empty for now
+ [ Interview ]   thirteen questions about your work; your answers become your profile
    ▸ Advanced: id, the test clock and this command's workspace flags
 
  twin profile of person:dana as person:dana, read 01960000-0000-7000-8000-000000005006
@@ -31,6 +32,5 @@
      user, since 2026-10-20, its content is text, not a record {facet, key, value}, 01940000-0000-7000-8000-000000000005
    semantic  Dana prefers tea in the morning.
      user, since 2026-10-01, its content is text, not a record {facet, key, value}, 01940000-0000-7000-8000-000000000001
-   semantic  The September sprint goal was the migration.
 $ engram twin profile --person person:dana --db engram....na --member person:dana --member team:core --root mem   exit 0
  ? help  J json  enter read  tab person, budget or time  up down scroll  ; commands  esc back

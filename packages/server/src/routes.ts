@@ -16,6 +16,7 @@ import {
   acceptedClosures,
   accessTime,
   admitProcedure,
+  answerInterview,
   auditStatement,
   BUNDLE_FORMAT,
   BUNDLE_VERSION,
@@ -35,6 +36,7 @@ import {
   procedureQueue,
   REPLAY_THRESHOLD,
   readerCounts,
+  readInterview,
   readTwinProfile,
   resolveConflict,
   resolveFinding,
@@ -889,6 +891,47 @@ export const ROUTES: readonly Route[] = [
         ...(body.budget === undefined ? {} : { budget: body.budget }),
       });
       return { ...read, sync, policy: policyLabel(workspace) };
+    },
+  }),
+  route<z.infer<typeof C.TwinInterviewRequest>>({
+    id: "twinInterview",
+    acts: "content",
+    method: "post",
+    path: "/twin/interview",
+    summary:
+      "The twin interview as it stands for the actor, a person (card TW9): the fixed work interview, each question with the facet and key its answer is filed under and the answer the person's profile already holds, and what the twin knows by facet, from one profile read as the person of their own profile. With a store, the same sweep and adoption as /read run first.",
+    request: C.TwinInterviewRequest,
+    response: C.TwinInterviewResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) => {
+      const at = now();
+      const sync = await syncStore(workspace, body.actor, at);
+      const read = await readInterview(workspace.plane, body.actor, { at });
+      return { ...read, sync, policy: policyLabel(workspace) };
+    },
+  }),
+  route<z.infer<typeof C.TwinInterviewAnswerRequest>>({
+    id: "twinInterviewAnswer",
+    acts: "content",
+    method: "post",
+    path: "/twin/interview/answer",
+    summary:
+      "Answer one question of the twin interview as the actor, a person (card TW9): the typed answer kept verbatim (trimmed, a list split on lines) as the profile fact {facet, key, value} the question names, written through the write gate as a semantic item in the person's own scope at the actor's source, active unless `candidate` holds it; a re-answer by the same kind of writer is a new version of its earlier answer's item, carrying none of its grants (a grant was consent to the old wording; `dropped` says how many), and a person's answer never rewrites the twin's guess. One narrowed read finds the earlier answer first; nothing is written when the words are the same (outcome unchanged) or when `seen` no longer names the earlier answer (outcome conflict). 200 with the outcome.",
+    request: C.TwinInterviewAnswerRequest,
+    response: C.TwinInterviewAnswerResponse,
+    errors: [400, 503],
+    handler: async ({ workspace, body, now }) => {
+      const at = now();
+      await syncStore(workspace, body.actor, at);
+      const answered = await answerInterview(workspace.plane, body.actor, {
+        at,
+        question: body.question,
+        answer: body.answer,
+        ...(body.candidate === undefined ? {} : { candidate: body.candidate }),
+        ...(body.seen === undefined ? {} : { seen: body.seen }),
+        newId: workspace.deps.newId,
+      });
+      return { ...answered, policy: policyLabel(workspace) };
     },
   }),
   route<z.infer<typeof C.BypassRequest>>({

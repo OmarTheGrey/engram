@@ -29,7 +29,7 @@ The inspector: a browser view of one workspace as one viewer, served by `engram 
 | `src/view.ts`, `src/provenance.ts` | one-line re-exports of [`@engram/view`](../view/README.md), which holds the pure functions from what the API returned to what each view shows (card E8.15c); the paths stay because log entries cite them |
 | `src/api/` | the generated client and types (do not edit) |
 
-The item page (card E8.11) is `src/ItemPage.tsx`, `src/ProvenanceGraph.tsx` with `src/layout.ts`, `src/TextDiff.tsx` with `src/diff.ts`, and `src/EventTable.tsx` (TanStack Table and Virtual); the who-can-read panel is `src/WhoCanRead.tsx` (card E2.13); the twin profile panel on a person scope's lane is `src/Profile.tsx` (card TW6).
+The item page (card E8.11) is `src/ItemPage.tsx`, `src/ProvenanceGraph.tsx` with `src/layout.ts`, `src/TextDiff.tsx` with `src/diff.ts`, and `src/EventTable.tsx` (TanStack Table and Virtual); the who-can-read panel is `src/WhoCanRead.tsx` (card E2.13); the twin profile panel on a person scope's lane is `src/Profile.tsx` (card TW6); the twin interview panel on the viewer's own person lane is `src/Interview.tsx` (card TW9), which writes the viewer's typed answers through `POST /twin/interview/answer`, the inspector's one route that writes an item.
 
 ## Use
 

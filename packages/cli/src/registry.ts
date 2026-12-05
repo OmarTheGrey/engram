@@ -14,7 +14,7 @@
 // The handlers are reached through a dynamic import, so this module imports
 // no command module and the command modules may import their option objects
 // from here without an import cycle.
-import { FACETS, ProvenanceKind, ScopeLevel } from "@engram/core";
+import { FACETS, INTERVIEW, ProvenanceKind, ScopeLevel } from "@engram/core";
 import { READER_NAMES } from "@engram/ingest";
 import { SERVER_URL_ENV } from "./connect.ts";
 import type { Io } from "./run.ts";
@@ -769,6 +769,67 @@ export const OPTIONS = {
       control: "number",
       defaultText: "8000",
       card: "TW6",
+    }),
+    ...CLIENT_OPTIONS,
+  },
+  // Card TW9: the twin interview, typed by the person.
+  "twin interview": {
+    ...STORE_OPTIONS,
+    as: AS,
+    level: LEVEL,
+    member: MEMBER,
+    question: flag({
+      type: "string",
+      label: "Question",
+      help: "with --answer: answer this one question (role, team, skills, ...) and stop",
+      control: "choice",
+      choices: INTERVIEW.questions.map((q) => q.id),
+      card: "TW9",
+    }),
+    answer: flag({
+      type: "string",
+      multiple: true,
+      label: "Answer",
+      help: "with --question: your answer, verbatim; repeatable, one entry each, for a list",
+      control: "list",
+      card: "TW9",
+    }),
+    seen: flag({
+      type: "string",
+      label: "Seen",
+      help: "with --question: the earlier answer you saw this one replaces, <item-id>@<version> or none; nothing is written if it moved",
+      control: "text",
+      advanced: true,
+      card: "TW9",
+    }),
+    list: flag({
+      type: "boolean",
+      label: "List",
+      help: "list the questions with the answers your profile holds, and write nothing",
+      control: "toggle",
+      card: "TW9",
+    }),
+    again: flag({
+      type: "boolean",
+      label: "Ask again",
+      help: "ask the answered questions too; a new answer replaces the earlier one",
+      control: "toggle",
+      card: "TW9",
+    }),
+    candidate: flag({
+      type: "boolean",
+      label: "Hold as candidates",
+      help: "hold each answer as a candidate for you to accept, instead of landing it active",
+      control: "toggle",
+      advanced: true,
+      card: "TW9",
+    }),
+    "dry-run": flag({
+      type: "boolean",
+      label: "Dry run",
+      help: "show the questions only: no log is opened and nothing is written",
+      control: "toggle",
+      card: "TW9",
     }),
     ...CLIENT_OPTIONS,
   },
@@ -2350,6 +2411,58 @@ export const REGISTRY: readonly CommandSpec[] = [
     listedIn: [],
     exitCodes: [{ code: 0, when: "answered" }, PLANE_EXITS.error, PLANE_EXITS.usage],
     writes: (v, ws) => (touchesStore(v, ws) ? "state" : "audit"),
+    env: PLANE_ENV,
+    handler: H.twin,
+  },
+  {
+    name: "twin interview",
+    title: "Twin interview",
+    usage: "twin interview",
+    summary: "the work interview: your typed answers become your twin's profile",
+    listed: true,
+    home: false,
+    group: "memory",
+    positionals: [],
+    options: OPTIONS["twin interview"],
+    allowPositionals: false,
+    helpSection: [
+      "twin interview options (card TW9):",
+      "  with the store and actor options above: thirteen questions over eight topics (who you",
+      "  are here, what you know, what you are working on, who you work with, how you decide, how",
+      "  you like to work, what you will not do, what people ask you), one at a time on stdin;",
+      "  each answer is written verbatim as your own fact (source user) under its facet and key,",
+      "  active and confirmed, shared with no one until you grant it. An empty answer skips, /back",
+      "  goes back, /quit, ctrl+c or the end of the input stops and keeps what you answered (a",
+      "  list not yet ended by an empty line is not saved); a second run resumes at the first",
+      "  question your profile holds no answer to. The same words again write nothing; other",
+      "  words are a new version of the same item, which no earlier grant reads (you are told",
+      "  who before and after)",
+      "  --again                     ask the answered questions too",
+      "  --candidate                 hold each answer as a candidate for you to accept (ADR 0049)",
+      "  --list                      the questions with the answers your profile holds (one read)",
+      "  --question <id> --answer <text>  answer one question and stop; --answer repeats for a list",
+      "  --seen <item-id>@<version>|none  with --question: write only if that is still the answer",
+      "                              it replaces (exit 1 and nothing written otherwise)",
+      "  --dry-run                   show the questions only: no log opened, nothing written",
+    ],
+    helpAfter: "twin profile",
+    listedIn: [],
+    exitCodes: [
+      { code: 0, when: "asked, listed or answered" },
+      {
+        code: 1,
+        when: "an answer was not written: the gate denied it, it moved since --seen, or an error",
+      },
+      PLANE_EXITS.usage,
+    ],
+    writes: (v, ws) =>
+      v["dry-run"] === true
+        ? "none"
+        : v.list === true
+          ? touchesStore(v, ws)
+            ? "state"
+            : "audit"
+          : "state",
     env: PLANE_ENV,
     handler: H.twin,
   },

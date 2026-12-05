@@ -1,0 +1,36 @@
+[7m engram  Twin interview                                                 in process  log engram.db  person:dana (person) [0m
+ Twin interview of person:dana: 2 of 13 answered; your twin knows 2 things in 2 facets
+
+ [1m[5/13] What you know[0m
+ Where do capable newcomers to your work most often get it wrong?
+   One pitfall per line, with what to do instead if you can. (one per line, about 30 words each; an empty line ends the
+   list)
+ > Line 1         [ [7m [0m                                        ]  enter adds it; an empty enter saves the list
+   [ Save ]   [ Skip ]   [ Back ]
+   ▸ Advanced: id, the test clock and this command's workspace flags
+
+ [38;2;0;166;122m✓[0m allow   exit 0  asked, listed or answered
+   saved expertise.work_skills, confirmed: item 01960000-0000-7000-8000-000000005007 v1 (fixture.inspector/write/person)
+
+ [1mYour twin so far, from your answers[0m
+   identity    role: Release manager; I own the release train and the change calendar.
+   expertise   work_skills: release engineering; Postgres upgrades
+
+ [38;2;0;166;122m✓[0m your twin now knows 2 things about you in 2 facets; nothing is shared until you grant it
+ share your identity.role with a colleague: engram grants 01960000-0000-7000-8000-000000005004 --add
+ person:<colleague>,class=semantic,mode=read,expires=2027-01-27T12:00:00.000Z (put their person id in place of
+ <colleague>); nothing is shared until you do
+
+
+
+
+
+
+
+
+
+
+
+
+$ engram twin interview --question skills --answer "rel...na --member person:dana --member team:core --root mem   exit 0
+ ctrl+g help  enter save (a list: enter adds a line, enter on an empty line saves)  up down question  ctrl+s save  r ...

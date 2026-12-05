@@ -43,6 +43,21 @@ export const readKey = (f: Values) =>
     ["server", "db", "store", "root", "owner", "as", "level", "member"].map((k) => f[k] ?? null),
   );
 
+/**
+ * The commands asked about once a session per workspace (9.5): a read with a
+ * store folder, and the twin interview's answers (card TW9), each the
+ * person's own words typed one after another, so the screen asks once and
+ * not at every answer. The plane still decides and records every answer.
+ */
+export const askedOnce = (spec: Pick<CommandSpec, "name">) =>
+  isRead(spec) || spec.name === "twin interview";
+/** A command line that reads as a read does: a read, or the interview's list (card TW9). */
+const readsAsRead = (spec: Pick<CommandSpec, "name">, f: Values) =>
+  isRead(spec) || (spec.name === "twin interview" && f.list === true);
+/** The key of "asked once a session" for a command line's flags. */
+export const onceKey = (spec: Pick<CommandSpec, "name">, f: Values) =>
+  readsAsRead(spec, f) ? readKey(f) : `${spec.name} ${readKey(f)}`;
+
 const hostOf = (url: string) => {
   try {
     return new URL(url).host;
@@ -138,7 +153,7 @@ export function confirmationFor(
   actor: string,
   io: Pick<Io, "home" | "cwd"> & Partial<Pick<Io, "env">>,
 ): ConfirmRequest | undefined {
-  if (isRead(spec)) {
+  if (readsAsRead(spec, flags)) {
     if (writes !== "state") return undefined;
     // The folder and the workspace are the ones the command line being run names (finding C1).
     const where =
@@ -151,13 +166,25 @@ export function confirmationFor(
       // A long path keeps its last part in the title, the whole of it in the text.
       title: `Read with ${where.length > 40 ? `.../${where.split("/").at(-1)}` : where}?`,
       lines: [
-        `This read also changes the log, as engram ${spec.name.split(" ")[0]} always does:`,
+        `This read also changes the log, as engram ${isRead(spec) ? spec.name.split(" ")[0] : spec.name} always does:`,
         `1. as the store's owner, sweeps the owner's retention: any item past its ttl is retired for good, items over budget evicted.`,
         `2. adopts the memories in ${where} into the log as ${flags.as ?? (flags.owner === undefined ? "the actor" : `person:${flags.owner}`)}; the files are not changed.`,
         "3. reads through the plane and explains every item returned. Asked once a session.",
       ],
       argv,
       action: "Read",
+    };
+  }
+  if (spec.name === "twin interview" && writes === "state") {
+    // Card TW9: the interview's answers, asked about once a session.
+    return {
+      title: "Answer the twin interview?",
+      argv,
+      action: "Answer",
+      lines: [
+        `Writes each answer you save in this interview as ${actor}'s own fact (source user) in ${actor === "the actor" ? "your" : `${actor}'s`} person scope, active and confirmed, under its question's facet and key; the plane decides each one and records it as an event.`,
+        "A new answer to a question you answered before is a new version of the same item. Nothing is shared until you grant it. Asked once a session.",
+      ],
     };
   }
   const word = ACTION_WORD[spec.name] ?? "Run";

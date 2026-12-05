@@ -20,6 +20,7 @@ import {
   type Explanation,
   FACETS,
   GRANT_CANDIDATE_ID,
+  type InterviewState,
   loadPreset,
   type MemoryEvent,
   type MemoryItem,
@@ -1528,7 +1529,146 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       return { text: profileText(a), structured: profileMeta(a) };
     },
   }),
+  tool({
+    name: "twin_interview",
+    title: "Twin interview",
+    description:
+      "The user's work interview: its thirteen questions, each with the facet and key its answer files under and whether the user's own answer is held. Ask the unanswered ones, one at a time.",
+    parameters: Type.Object({}),
+    annotations: RO,
+    toolset: "twin",
+    acts: actsOf("twinInterview"),
+    example: {},
+    async run(_args, ctx) {
+      const answer = await post(ctx.client)("/api/v1/twin/interview", {
+        body: { actor: ctx.content },
+      });
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      const { state } = answer.data as { state: InterviewState };
+      ctx.record({ op: "read", as: "agent", at: state.at });
+      return { text: interviewText(state), structured: interviewMeta(state) };
+    },
+  }),
+  tool({
+    name: "twin_interview_answer",
+    title: "Twin interview answer",
+    description:
+      "Write the user's answer to one interview question in their words, as the twin's guess (source model); it becomes theirs when they answer it themselves, so tell them. A re-answer replaces your earlier guess.",
+    parameters: Type.Object({
+      question: Type.String({ description: "a question's id from twin_interview" }),
+      answer: Type.Union([Type.String(), Type.Array(Type.String())], {
+        description: "the user's words; a list question takes one entry each",
+      }),
+    }),
+    annotations: WRITES,
+    toolset: "twin",
+    acts: actsOf("twinInterviewAnswer"),
+    example: { question: "skills", answer: ["TypeScript", "Postgres"] },
+    async run(args, ctx) {
+      const answer = await post(ctx.client)("/api/v1/twin/interview/answer", {
+        body: {
+          actor: ctx.content,
+          question: String(args.question),
+          answer: Array.isArray(args.answer) ? args.answer.map(String) : String(args.answer),
+        },
+      });
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      const a = answer.data as {
+        outcome: "written" | "unchanged" | "conflict";
+        message: string;
+        item: MemoryItem | null;
+        event: MemoryEvent | null;
+        question: string;
+        replaced: { item_id: string; version: number } | null;
+        state: InterviewState;
+      };
+      if (a.item !== null && a.event !== null)
+        ctx.record({
+          op: "write",
+          as: "agent",
+          at: a.event.ts,
+          item: a.item as unknown as Extract<WorkloadStep, { op: "write" }>["item"],
+        });
+      const structured = {
+        question: a.question,
+        outcome: a.outcome,
+        item_id: a.item?.id ?? null,
+        version: a.item?.version ?? null,
+        status: a.item?.status ?? null,
+        kind: a.item?.provenance.kind ?? null,
+        replaced: a.replaced,
+        event_id: a.event?.id ?? null,
+        ...(a.event === null ? {} : { decision: a.event.decision, policy_id: a.event.policy_id }),
+        answered: a.state.answered,
+        total: a.state.total,
+      };
+      const left = a.state.questions.find((x) => x.current === null && x.id !== a.question);
+      const next =
+        left === undefined
+          ? "every question holds an answer of the user's"
+          : `next question without the user's answer: ${left.id}: ${left.question}`;
+      // Nothing written: the same words as the twin's earlier guess, or it moved meanwhile.
+      if (a.event === null)
+        return { text: `engram: nothing written: ${a.message}\n${next}`, structured };
+      return decided(
+        a.event,
+        () => {
+          const q = a.state.questions.find((x) => x.id === a.question);
+          return {
+            text: [
+              `engram: wrote ${q?.facet}.${q?.key} as the twin's guess (${a.item?.provenance.kind}): item ${a.item?.id} v${a.item?.version} (${a.event?.policy_id}). It stays a guess until the user answers the question themselves, at their own terminal or in the inspector; tell them so.`,
+              next,
+            ].join("\n"),
+            structured,
+          };
+        },
+        structured,
+      );
+    },
+  }),
 ];
+
+/**
+ * The interview as the model is shown it (card TW9): the questions, each
+ * with whether the user's profile holds their own answer and how many of the
+ * twin's guesses it holds; never an answer's words, which twin_profile shows
+ * in the memory tag (ADR 0060, decision 6).
+ */
+function interviewText(state: InterviewState): string {
+  const lines = [
+    `twin interview of ${state.person}: ${state.answered} of ${state.total} answered by the user; ${state.finish}`,
+  ];
+  for (const q of state.questions)
+    lines.push(
+      `${q.id} (${q.facet}.${q.key}, ${q.answer === "list" ? "a list" : "one answer"}): ${q.question} Hint: ${q.hint} [${q.current === null ? "no answer" : `answered, ${q.current.standing}`}${q.guesses.length === 0 ? "" : `; ${q.guesses.length} guess${q.guesses.length === 1 ? "" : "es"} of the twin's`}]`,
+    );
+  lines.push(
+    "Ask the user the unanswered questions one at a time and write each answer in their words; what you write is the twin's guess until they answer it themselves.",
+  );
+  return lines.join("\n");
+}
+
+/** The interview's metadata: question ids, facets, keys and item ids; never an answer's words. */
+function interviewMeta(state: InterviewState): Record<string, unknown> {
+  return {
+    person: state.person,
+    read_id: state.read_id,
+    answered: state.answered,
+    total: state.total,
+    knows: { facts: state.knows.facts, facets: state.knows.facets },
+    questions: state.questions.map((q) => ({
+      id: q.id,
+      facet: q.facet,
+      key: q.key,
+      answer: q.answer,
+      current:
+        q.current === null
+          ? null
+          : { item_id: q.current.item_id, standing: q.current.standing, kind: q.current.kind },
+      guesses: q.guesses.map((g) => g.item_id),
+    })),
+  };
+}
 
 /** What POST /twin/profile answers that the tool reads: the profile and its read. */
 interface ProfileAnswer {
@@ -1681,6 +1821,8 @@ export const ROUTE_TOOLS: Readonly<Record<string, string>> = {
   distill: "memory_distill",
   supersede: "memory_supersede",
   twinProfile: "twin_profile",
+  twinInterview: "twin_interview",
+  twinInterviewAnswer: "twin_interview_answer",
   viewer: "memory_context",
   health: "memory_context",
 };

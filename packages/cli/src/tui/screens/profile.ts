@@ -5,11 +5,13 @@
 // that are no fact, by class, and, to the person alone, what the budget left
 // out. Opened from the Who can read screen (Home at 120x40 is full) and the
 // palette; enter reads, as the actor (a read with a store folder asks first,
-// as every read does). Card TW10's full profile screen,
-// with its corrections, builds on it. Every word about the profile is the
+// as every read does). Its Interview button opens the twin interview (card
+// TW9), which builds the profile from the person's own answers. Card TW10's
+// full profile screen, with its corrections, builds on it. Every word about the profile is the
 // plane's, grouped by @engram/view's profileView.
 import type { TwinProfileResponse } from "@engram/sdk";
 import { profileCounts, profileView, type Standing } from "@engram/view";
+import { command } from "../../registry.ts";
 import { cut, para } from "../layout.ts";
 import type { Ctx } from "../screen.ts";
 import { answerOf, decisionHead, errorLines, oneLine, RichScreen, type Stop } from "./rich.ts";
@@ -29,6 +31,8 @@ export class ProfileScreen extends RichScreen {
       { kind: "field", id: "person" },
       { kind: "field", id: "budget" },
       { kind: "field", id: "at" },
+      // Card TW9: the interview that builds the profile from your own answers.
+      { kind: "button", id: "button:interview", label: "Interview" },
       ...this.advancedStops(),
       ...(this.result === undefined ? [] : [{ kind: "list", id: "result" } as Stop]),
     ];
@@ -48,6 +52,11 @@ export class ProfileScreen extends RichScreen {
     switch (name) {
       case "submit":
       case "accept":
+        if (stop?.id === "button:interview") {
+          const spec = command("twin interview");
+          if (spec !== undefined) ctx.openCommand(spec, {});
+          return true;
+        }
         if (stop?.id === "advanced") {
           this.advancedOpen = !this.advancedOpen;
           return true;
@@ -60,6 +69,7 @@ export class ProfileScreen extends RichScreen {
         await this.ask(ctx);
         return true;
       case "toggle":
+        if (stop?.id === "button:interview") return this.onKey("accept", ctx, stop);
         if (stop?.id === "advanced") this.advancedOpen = !this.advancedOpen;
         return stop?.id === "advanced";
       case "rerun":
@@ -93,6 +103,10 @@ export class ProfileScreen extends RichScreen {
       this.fieldRow(ctx, "person", width, 12, "empty for you"),
       this.fieldRow(ctx, "budget", width, 12, "characters; empty for 8000"),
       this.fieldRow(ctx, "at", width, 12, "validity at; empty for now"),
+      cut(
+        ` ${this.button(ctx, "button:interview", "Interview")}   thirteen questions about your work; your answers become your profile`,
+        width,
+      ),
       ...this.advancedLines(ctx, width),
     ];
     const r = this.result;

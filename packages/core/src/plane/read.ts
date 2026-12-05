@@ -426,21 +426,21 @@ export async function filteredRead(
       event: { ...appended, reason: shownReadReason(appended.reason) },
     };
     // Asked for on a narrowed read only (card TW6): the returned items'
-    // origins from the log, and the reader's own held candidates apart.
+    // origins from the log, and the reader's own held candidates apart; with
+    // both asked for, the held candidates' origins too (card TW9's review: a
+    // model's held answer is a guess, never the person's own).
+    const held =
+      within?.held === true
+        ? candidates.filter(
+            (i) =>
+              i.status === "candidate" &&
+              i.owner === actor.id &&
+              readableScope(policy, actor, i.scope),
+          )
+        : [];
     if (within?.origins === true)
-      result.origins = itemOrigins(
-        db,
-        admitted.map((a) => a.item),
-      );
-    if (within?.held === true)
-      result.held = candidates
-        .filter(
-          (i) =>
-            i.status === "candidate" &&
-            i.owner === actor.id &&
-            readableScope(policy, actor, i.scope),
-        )
-        .map((i) => disclosedItem(actor, i, view));
+      result.origins = itemOrigins(db, [...admitted.map((a) => a.item), ...held]);
+    if (within?.held === true) result.held = held.map((i) => disclosedItem(actor, i, view));
     return result;
   });
   return result;

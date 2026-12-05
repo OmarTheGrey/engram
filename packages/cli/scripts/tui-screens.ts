@@ -540,6 +540,34 @@ export const SCREENS: ScreenSpec[] = [
     },
   },
   {
+    name: "interview",
+    keys: "r, ctrl+s, y, T, the Interview button, enter, y, type, enter, y, enter, enter, type a line, enter, type a line, enter, enter",
+    shows:
+      "The twin interview (card TW9): thirteen questions about your work, one at a time; each typed answer is written as your own fact, and the profile it builds grows below, by facet, with the finish line.",
+    variants: ["dark"],
+    expect: [
+      "Twin interview of person:dana",
+      "Your twin so far",
+      "nothing is shared until you grant it",
+    ],
+    drive: async (d) => {
+      await readAll(d);
+      await d.press("T");
+      await d.focus("button:interview");
+      await d.press(ENTER, ENTER);
+      if (d.app.overlayOnTop()?.kind === "confirm") await d.press("y");
+      await d.type("Release manager; I own the release train and the change calendar.");
+      await d.press(ENTER);
+      if (d.app.overlayOnTop()?.kind === "confirm") await d.press("y");
+      // Empty answers skip the team and the title; the skills are a list, a line at a time.
+      await d.press(ENTER, ENTER);
+      await d.type("release engineering");
+      await d.press(ENTER);
+      await d.type("Postgres upgrades");
+      await d.press(ENTER, ENTER);
+    },
+  },
+  {
     name: "write-allow",
     keys: "w, type the content, tab to Check, enter, ctrl+s, y",
     shows:

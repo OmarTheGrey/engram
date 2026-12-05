@@ -149,7 +149,15 @@ describe("pi install of the Engram pi package in a fresh project", () => {
     const fromPackage = (reply.data?.commands ?? [])
       .filter((c) => c.sourceInfo?.origin === "package")
       .map((c) => `${c.source}:${c.name}`);
-    expect(fromPackage).toEqual(expect.arrayContaining(["prompt:engram", "skill:skill:engram"]));
+    expect(fromPackage).toEqual(
+      expect.arrayContaining([
+        "prompt:engram",
+        "skill:skill:engram",
+        // Card TW9: the interview's template and the person's own command.
+        "prompt:twin-interview",
+        "extension:engram-interview",
+      ]),
+    );
   }, 90_000);
 
   it("registers the Engram memory tools from the package's extension", async () => {

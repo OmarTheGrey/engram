@@ -22,7 +22,7 @@ import { type CommandSpec, closest, GROUPS, type OptionSpec, type Values } from 
 import { type Io, run } from "../run.ts";
 import { buildActor } from "../setup.ts";
 import { actorKeyNow, actorKeyOfResult, actorNow } from "./actor.ts";
-import { confirmationFor, isRead, offered, parseLine, readKey, specOfWords } from "./asks.ts";
+import { askedOnce, confirmationFor, offered, onceKey, parseLine, specOfWords } from "./asks.ts";
 import { type Exchange, type RunResult, teeCalls } from "./runner.ts";
 import { savedPath, writeSaved } from "./saved.ts";
 import type { Ran } from "./screen.ts";
@@ -702,7 +702,7 @@ class LineSession {
     this.say(`run: ${printedLine(argv, this.shell)}`);
     const flags = this.flagsOf(spec, argv);
     const writes = spec.writes(flags, {});
-    const once = isRead(spec) && this.readonce.has(readKey(flags));
+    const once = askedOnce(spec) && this.readonce.has(onceKey(spec, flags));
     const ask = once
       ? undefined
       : confirmationFor(spec, argv, writes, flags, this.ws.actorLabel(), this.io);
@@ -720,7 +720,7 @@ class LineSession {
         this.say("cancelled: nothing ran");
         return;
       }
-      if (isRead(spec)) this.readonce.add(readKey(flags));
+      if (askedOnce(spec)) this.readonce.add(onceKey(spec, flags));
     }
     if (spec.name === "serve") return this.serve(argv);
     const calls: Exchange[] = [];

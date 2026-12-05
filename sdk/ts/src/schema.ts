@@ -663,6 +663,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/twin/interview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The twin interview as it stands for the actor, a person (card TW9): the fixed work interview, each question with the facet and key its answer is filed under and the answer the person's profile already holds, and what the twin knows by facet, from one profile read as the person of their own profile. With a store, the same sweep and adoption as /read run first. */
+        post: operations["twinInterview"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/twin/interview/answer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Answer one question of the twin interview as the actor, a person (card TW9): the typed answer kept verbatim (trimmed, a list split on lines) as the profile fact {facet, key, value} the question names, written through the write gate as a semantic item in the person's own scope at the actor's source, active unless `candidate` holds it; a re-answer by the same kind of writer is a new version of its earlier answer's item, carrying none of its grants (a grant was consent to the old wording; `dropped` says how many), and a person's answer never rewrites the twin's guess. One narrowed read finds the earlier answer first; nothing is written when the words are the same (outcome unchanged) or when `seen` no longer names the earlier answer (outcome conflict). 200 with the outcome. */
+        post: operations["twinInterviewAnswer"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bypass": {
         parameters: {
             query?: never;
@@ -1589,6 +1623,165 @@ export interface components {
             filtered: number;
             sync: components["schemas"]["StoreSync"] | null;
             /** @description The policy the read was decided under: <id> v<version>. */
+            policy: string;
+        };
+        /** @description One topic of the work interview, in the order it is asked. */
+        InterviewTopic: {
+            id: string;
+            title: string;
+        };
+        /** @description One question of the twin interview (card TW9): the facet and key its answer is filed under, whether it takes one answer or a list (one entry per line), a hint and why it is asked. */
+        InterviewQuestion: {
+            id: string;
+            topic: string;
+            question: string;
+            hint: string;
+            why: string;
+            /** @enum {string} */
+            facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+            key: string;
+            /** @enum {string} */
+            answer: "one" | "list";
+            words: number;
+        };
+        /** @description An answer of the person's own for a question: the fact's item and value, and who reads it through a live grant now. */
+        InterviewAnswer: {
+            item_id: string;
+            version: number;
+            scope: string;
+            /** @enum {string} */
+            kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+            /** @enum {string} */
+            standing: "confirmed" | "adopted" | "waiting";
+            value: string | string[];
+            /** Format: date-time */
+            valid_from: string;
+            grants: number;
+            grantees: string[];
+        };
+        /** @description A guess the twin holds for a question: content the log classes as inferred (a model's or a compaction's, active or held), which the person makes their own by answering the question themselves. */
+        InterviewGuess: {
+            item_id: string;
+            version: number;
+            /** @enum {string} */
+            kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+            /** @enum {string} */
+            status: "active" | "candidate";
+            value: string | string[];
+        };
+        InterviewQuestionState: {
+            id: string;
+            topic: string;
+            question: string;
+            hint: string;
+            why: string;
+            /** @enum {string} */
+            facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+            key: string;
+            /** @enum {string} */
+            answer: "one" | "list";
+            words: number;
+            current: components["schemas"]["InterviewAnswer"] | null;
+            held: components["schemas"]["InterviewAnswer"] | null;
+            guesses: components["schemas"]["InterviewGuess"][];
+        };
+        /** @description What the person's twin knows, counted from the interview's read. */
+        InterviewKnows: {
+            facts: number;
+            facets: number;
+            by_facet: {
+                [key: string]: number;
+            };
+        };
+        /** @description The work interview (card TW9) as it stands for the person: each question with the person's own answer, their held one and the twin's guesses for it, what the twin knows by facet, and an answer to suggest sharing, from one narrowed read as the person. */
+        InterviewState: {
+            person: string;
+            script: {
+                id: string;
+                version: number;
+            };
+            topics: components["schemas"]["InterviewTopic"][];
+            questions: components["schemas"]["InterviewQuestionState"][];
+            answered: number;
+            total: number;
+            knows: components["schemas"]["InterviewKnows"];
+            finish: string;
+            share: components["schemas"]["InterviewShare"] | null;
+            read_id: string;
+            /** Format: date-time */
+            at: string;
+        };
+        ProfileFactRecord: {
+            /** @enum {string} */
+            facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+            key: string;
+            value: string | string[];
+        };
+        /** @description One of the person's own answers to suggest sharing at the end: the first confirmed answer in the script's order, with the class and an expiry a grant of it takes. */
+        InterviewShare: {
+            item_id: string;
+            /** @enum {string} */
+            facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+            key: string;
+            /** @constant */
+            class: "semantic";
+            /** Format: date-time */
+            expires: string;
+        };
+        TwinInterviewRequest: {
+            actor: components["schemas"]["Actor"];
+        };
+        /** @description The interview as it stands for the actor, a person: each question with the answer the profile holds and the twin's guesses, and what the twin knows by facet. */
+        TwinInterviewResponse: {
+            state: components["schemas"]["InterviewState"];
+            /** @description The profile read's event, as its reader is shown it (card RD2). */
+            event: components["schemas"]["MemoryEvent"];
+            sync: components["schemas"]["StoreSync"] | null;
+            /** @description The policy the read was decided under: <id> v<version>. */
+            policy: string;
+        };
+        TwinInterviewAnswerRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description The question's id in the script (role, skills, ...). */
+            question: string;
+            /** @description What the person typed, kept verbatim: trimmed, and for a list question split on lines, one entry per line. */
+            answer: string | string[];
+            /** @description Hold the answer as a candidate for the person to accept (ADR 0049) instead of landing it active. */
+            candidate?: boolean;
+            /** @description The earlier answer the caller saw this answer would replace, or null when it saw none: given, nothing is written when that is no longer so (outcome conflict), so an answer another session wrote is never overwritten unseen. */
+            seen?: {
+                item_id: string;
+                version: number;
+            } | null;
+        };
+        /** @description One answer: its outcome (written, unchanged, conflict) in a word and in words, the write's decision and item, the fact it was filed as, the earlier answer it replaced and the grants it did not carry, and the interview after it. */
+        TwinInterviewAnswerResponse: {
+            /**
+             * @description written (the gate decided a write: see event), unchanged (the same words as the earlier answer: nothing written), conflict (the earlier answer moved since the caller read it: nothing written).
+             * @enum {string}
+             */
+            outcome: "written" | "unchanged" | "conflict";
+            /** @description What happened, in words: why nothing was written, or what the write replaced and the grants it did not carry. */
+            message: string;
+            item: components["schemas"]["MemoryItem"] | null;
+            /** @description The write's event; null when nothing was written. */
+            event: components["schemas"]["MemoryEvent"] | null;
+            retention: components["schemas"]["MemoryEvent"][];
+            question: string;
+            fact: components["schemas"]["ProfileFactRecord"];
+            /** @description The writer's own earlier answer the write replaced by a new version of its item, or null for a new item. */
+            replaced: {
+                item_id: string;
+                version: number;
+            } | null;
+            /** @description The live grants of the replaced answer the new version does not carry, and who held them: a grant was consent to the old wording. The actor is always the answer's owner, who may see them. */
+            dropped: {
+                grants: number;
+                grantees: string[];
+            };
+            /** @description The profile read that found the earlier answer. */
+            read: components["schemas"]["MemoryEvent"];
+            state: components["schemas"]["InterviewState"];
             policy: string;
         };
         /** @description A point in the log: after an event seq, or at a time. */
@@ -5892,6 +6085,189 @@ export interface operations {
             };
             /** @description an unexpected error; the body carries no internals */
             500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinInterview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinInterviewRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinInterviewResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinInterviewAnswer: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinInterviewAnswerRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinInterviewAnswerResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store */
+            503: {
                 headers: {
                     [name: string]: unknown;
                 };

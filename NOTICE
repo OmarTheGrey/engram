@@ -289,3 +289,52 @@ core-api/src/core_api/services/forge/sentinel_scan.py from Caura
   "Caura" is a trademark of Caura. See the README for details.
 
 Modified here: see the header of procedural.ts.
+
+------------------------------------------------------------------------
+Employee001, the self-interview
+
+packages/core/src/twin/interview.ts (card TW9) ports the shape of the
+interview loop of src/lib/self-interview.ts, and packages/mcp/src/skill.ts
+its rules for asking, from Employee001
+(https://github.com/dolevhayut/Employee001, dolevhayut/Employee001, commit
+afe39b3f7b348681ad3d1bd4205a73bc7d5021a7); the questions are written here.
+Its notice, kept as a courtesy:
+
+  MIT License
+
+  Copyright (c) 2026 Dolev Hayut
+
+  Permission is hereby granted, free of charge, to any person obtaining a copy
+  of this software and associated documentation files (the "Software"), to deal
+  in the Software without restriction, including without limitation the rights
+  to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+  copies of the Software, and to permit persons to whom the Software is
+  furnished to do so, subject to the following conditions:
+
+  The above copyright notice and this permission notice shall be included in all
+  copies or substantial portions of the Software.
+
+  THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+  IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+  FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+  AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+  LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+  OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+  SOFTWARE.
+
+------------------------------------------------------------------------
+Twin Me Up, the onboarding probes
+
+packages/core/src/twin/interview.ts (card TW9) ports the wording of three
+onboarding probes of src/twinmeup/probes.py from Twin Me Up
+(https://github.com/GitDakky/twin-me-up, GitDakky/twin-me-up, commit
+7d1113c37fb2bf5a8286861165bfab16251de5cd), licensed under the Apache
+License, Version 2.0, whose NOTICE reads:
+
+  Twin Me Up
+  Copyright 2026 GitDakky
+
+  This product includes software developed by GitDakky
+  (https://github.com/GitDakky/twin-me-up).
+
+Modified here: see the header of interview.ts.

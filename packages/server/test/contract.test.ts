@@ -504,6 +504,39 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(shown.profile.budget.omitted).toBe(0);
   });
 
+  it("twinInterview and twinInterviewAnswer: the person's typed answer is a user-sourced fact, and the interview counts it (card TW9)", async () => {
+    const { client } = testWorkspace();
+    const user = { ...dana, source: "user" as const };
+    const before = await client.POST("/api/v1/twin/interview", { body: { actor: user } });
+    hit.add("twinInterview");
+    expect(before.response.status).toBe(200);
+    const state = C.TwinInterviewResponse.parse(before.data).state;
+    expect(state.answered).toBe(0);
+    expect(state.questions[0]?.id).toBe("role");
+    const answered = await client.POST("/api/v1/twin/interview/answer", {
+      body: { actor: user, question: "skills", answer: ["TypeScript", " Postgres "] },
+    });
+    hit.add("twinInterviewAnswer");
+    expect(answered.response.status).toBe(200);
+    const a = C.TwinInterviewAnswerResponse.parse(answered.data);
+    expect(a.event).toMatchObject({ op: "write", decision: "allow", ts: NOW });
+    expect(a.item?.provenance.kind).toBe("user");
+    expect(a.fact).toEqual({
+      facet: "expertise",
+      key: "work_skills",
+      value: ["TypeScript", "Postgres"],
+    });
+    expect(a.state.answered).toBe(1);
+    // An unknown question and an actor that is no person are refused as invalid calls.
+    for (const body of [
+      { actor: user, question: "hobbies", answer: "climbing" },
+      { actor: { ...eve, id: "team:x", level: "team" as const }, question: "role", answer: "x" },
+    ]) {
+      const refused = await client.POST("/api/v1/twin/interview/answer", { body });
+      expect(refused.response.status).toBe(400);
+    }
+  });
+
   it("retain: a member sweeps its scope; a non-member gets a deny event", async () => {
     const { client } = testWorkspace();
     const own = await client.POST("/api/v1/retain", {

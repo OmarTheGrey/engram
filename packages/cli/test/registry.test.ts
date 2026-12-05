@@ -105,6 +105,8 @@ const ADDED = [
   "ingest stage",
   // Card TW6.
   "twin profile",
+  // Card TW9.
+  "twin interview",
 ];
 
 describe("HELP from the registry", () => {
@@ -263,6 +265,11 @@ describe("the registry's entries", () => {
       ["ingest scan", ROOT, SERVER, "none"],
       ["ingest stage", {}, {}, "state"],
       ["who-can-read", ROOT, SERVER, "none"],
+      // Card TW9: an answer writes; the list reads; a dry run opens nothing.
+      ["twin interview", {}, {}, "state"],
+      ["twin interview", { list: true }, {}, "audit"],
+      ["twin interview", { list: true }, ROOT, "state"],
+      ["twin interview", { "dry-run": true }, ROOT, "none"],
       ["serve", {}, {}, "process"],
       ["mcp", {}, {}, "process"],
       ["mcp", { http: "7314" }, {}, "process"],

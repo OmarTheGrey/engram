@@ -264,6 +264,16 @@ const PATHS: Readonly<
       await h.press("T");
     },
   },
+  "twin interview": {
+    from: "the profile screen's Interview button (reached by T on the read screen)",
+    drive: async (h) => {
+      await h.press("r", SAVE);
+      if (h.overlay() === "confirm") await h.press("y");
+      await h.text();
+      await h.press("T");
+      await pressOn(h, "button:interview");
+    },
+  },
   "log checkpoint": {
     from: "the log verify screen, Checkpoint the log",
     drive: async (h) => {

@@ -58,13 +58,15 @@ export const FACET_DESCRIPTIONS: Readonly<Record<Facet, string>> = {
  * the right form (FACT_KEY) is a valid key; these are offered first so that
  * one person's facts, and many people's, use the same words for the same
  * thing, which card TW7's keyed slots and card TW12's grant by facet read.
+ * Card TW9's interview files every answer under one of these keys, and adds
+ * `newcomer_mistakes` and `first_checks`.
  */
 export const SUGGESTED_KEYS: Readonly<Record<Facet, readonly string[]>> = {
   identity: ["name", "pronouns", "role", "team", "location", "timezone", "working_hours"],
-  expertise: ["work_skills", "domains", "languages", "tools", "asked_about"],
+  expertise: ["work_skills", "domains", "languages", "tools", "asked_about", "newcomer_mistakes"],
   projects: ["current", "previous_projects", "goals", "blocked_on"],
   people: ["manager", "reports", "collaborators", "stakeholders", "defers_to"],
-  decisions: ["standing", "recent", "principles"],
+  decisions: ["standing", "recent", "principles", "first_checks"],
   preferences: ["communication", "meetings", "code_review", "documents", "tools"],
   tone: ["register", "length", "sign_off", "phrases"],
   boundaries: ["will_not", "ask_first", "off_hours"],
