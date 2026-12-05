@@ -26,7 +26,13 @@ import { parse as parseYaml } from "yaml";
 import { InvalidCallError } from "../../../src/actor.ts";
 import { allEvents } from "../../../src/events.ts";
 import { CedarExportError, exportCedar } from "../../../src/policy/cedar.ts";
-import { policyDiff, structuralChanges } from "../../../src/policy/diff.ts";
+import {
+  ceilingWidenings,
+  POLICY_WIDENING,
+  PROCEDURE_WIDENING,
+  policyDiff,
+  structuralChanges,
+} from "../../../src/policy/diff.ts";
 import {
   EXTRA_PRESETS,
   loadPreset,
@@ -37,7 +43,7 @@ import {
   parsePolicy,
 } from "../../../src/policy/load.ts";
 import { NOT_BUILT_YET, notBuiltOptions } from "../../../src/policy/options.ts";
-import { Policy } from "../../../src/schema.ts";
+import { Policy, ProcedureOptions } from "../../../src/schema.ts";
 import { fresh } from "../plane/helpers.ts";
 
 const VALID = `id: test-policy
@@ -398,6 +404,8 @@ const TW39_VALUES: Record<string, string[]> = {
     "purposes:\n  list: [evaluation]\n",
     "purposes:\n  list: [support, evaluation]\n  forbid: []\n",
     "purposes:\n  list: [support, evaluation]\n  forbid:\n    - { purpose: evaluation, levels: [person] }\n",
+    "purposes:\n  list: [support]\n  reach:\n    - { purpose: support, level: private }\n",
+    "purposes:\n  list: [support, evaluation]\n  forbid:\n    - { purpose: evaluation, levels: [person, role] }\n  reach:\n    - { purpose: support, level: normal }\n    - { purpose: evaluation, level: public }\n",
   ],
   offboarding: [
     "offboarding: {}\n",
@@ -451,7 +459,7 @@ describe("the Twin plan's options (card TW39): absent by default, refused until 
     const text = withBlocks(
       [
         TW39_VALUES.confirmation?.[2],
-        TW39_VALUES.purposes?.[2],
+        TW39_VALUES.purposes?.[4],
         TW39_VALUES.offboarding?.[3],
         TW39_VALUES["procedures.person_content"]?.[0],
       ].join(""),
@@ -485,6 +493,18 @@ describe("the Twin plan's options (card TW39): absent by default, refused until 
       "purposes.forbid.0.levels",
       "purposes:\n  list: [evaluation]\n  forbid:\n    - { purpose: evaluation, levels: [] }\n",
     ],
+    [
+      "purposes.reach.0.level",
+      "purposes:\n  list: [support]\n  reach:\n    - { purpose: support, level: secret }\n",
+    ],
+    [
+      "purposes.reach.0.level",
+      "purposes:\n  list: [support]\n  reach:\n    - { purpose: support }\n",
+    ],
+    [
+      "purposes.reach.0.purpose",
+      "purposes:\n  list: [support]\n  reach:\n    - { purpose: Support, level: normal }\n",
+    ],
     ["offboarding.redirect_days", "offboarding:\n  redirect_days: 0\n"],
     ["offboarding.redirect_days", "offboarding:\n  redirect_days: 91\n"],
     ["offboarding.redirect_days", "offboarding:\n  redirect_days: 1.5\n"],
@@ -513,6 +533,10 @@ describe("the Twin plan's options (card TW39): absent by default, refused until 
     [
       "purposes.forbid.0",
       "purposes:\n  list: [evaluation]\n  forbid:\n    - { purpose: evaluation, levels: [person], via_grant: false }\n",
+    ],
+    [
+      "purposes.reach.0",
+      "purposes:\n  list: [support]\n  reach:\n    - { purpose: support, level: normal, via_grant: true }\n",
     ],
     ["offboarding", "offboarding:\n  notice_days: 10\n"],
     [
@@ -565,6 +589,59 @@ describe("the Twin plan's options (card TW39): absent by default, refused until 
       "purposes.forbid.1.purpose",
       "a second forbid entry for purpose evaluation",
     ]);
+  });
+
+  // The review of 2026-12-05: a level listed twice in a forbid entry and a
+  // completer listed twice are refused as a purpose listed twice is.
+  test("the loader refuses a level listed twice in a forbid entry and a completer listed twice", () => {
+    const levels = problemsOf(
+      withBlocks(
+        "purposes:\n  list: [evaluation]\n  forbid:\n    - { purpose: evaluation, levels: [person, role, person] }\n",
+      ),
+    );
+    expect(levels.map((p) => [p.path.join("."), p.message])).toContainEqual([
+      "purposes.forbid.0.levels.2",
+      "a second entry for level person",
+    ]);
+    const completers = problemsOf(
+      withBlocks("offboarding:\n  completers: [person:hr, person:it, person:hr]\n"),
+    );
+    expect(completers.map((p) => [p.path.join("."), p.message])).toContainEqual([
+      "offboarding.completers.2",
+      "a second entry for completer person:hr",
+    ]);
+  });
+
+  // The review of 2026-12-05: card TW20's step 5 (ADR 0065) names, per
+  // purpose, the highest of WeClone's four sensitivity levels it reaches.
+  test("reach names a listed purpose, once, at one of WeClone's four levels", () => {
+    const outside = problemsOf(
+      withBlocks(
+        "purposes:\n  list: [support]\n  reach:\n    - { purpose: training, level: normal }\n",
+      ),
+    );
+    expect(outside.map((p) => [p.path.join("."), p.message])).toEqual([
+      ["purposes", expect.stringContaining("card TW20 builds it")],
+      [
+        "purposes.reach.0.purpose",
+        'purpose "training" has a reach but is not in purposes.list; a read can declare only a listed purpose, so this entry would never apply',
+      ],
+    ]);
+    const twice = problemsOf(
+      withBlocks(
+        "purposes:\n  list: [support]\n  reach:\n    - { purpose: support, level: normal }\n    - { purpose: support, level: private }\n",
+      ),
+    );
+    expect(twice.map((p) => [p.path.join("."), p.message])).toContainEqual([
+      "purposes.reach.1.purpose",
+      "a second reach entry for purpose support",
+    ]);
+    for (const level of ["public", "normal", "private", "sensitive"]) {
+      const text = withBlocks(
+        `purposes:\n  list: [support]\n  reach:\n    - { purpose: support, level: ${level} }\n`,
+      );
+      expect(Policy.safeParse(parseYaml(text)).success, level).toBe(true);
+    }
   });
 });
 
@@ -632,6 +709,7 @@ describe("the diff lists the Twin plan's options (card TW39)", () => {
     purposes: {
       list: ["support", "evaluation"],
       forbid: [{ purpose: "evaluation", levels: ["team", "person"] }],
+      reach: [{ purpose: "support", level: "private" }],
     },
     offboarding: { redirect_days: 30, completers: ["person:it", "person:hr"] },
     procedures: { person_content: { threshold: 0.5 } },
@@ -652,6 +730,7 @@ describe("the diff lists the Twin plan's options (card TW39)", () => {
         to: {
           list: ["evaluation", "support"],
           forbid: { evaluation: { levels: ["person", "team"] } },
+          reach: { support: { level: "private" } },
         },
       },
     ]);
@@ -669,6 +748,7 @@ describe("the diff lists the Twin plan's options (card TW39)", () => {
       purposes: {
         list: ["evaluation", "support"],
         forbid: [{ purpose: "evaluation", levels: ["person", "team"] }],
+        reach: [{ purpose: "support", level: "private" }],
       },
       offboarding: { redirect_days: 30, completers: ["person:hr", "person:it"] },
     };
@@ -679,6 +759,7 @@ describe("the diff lists the Twin plan's options (card TW39)", () => {
       purposes: {
         list: ["support", "evaluation", "training"],
         forbid: [{ purpose: "evaluation", levels: ["person"] }],
+        reach: [{ purpose: "support", level: "sensitive" }],
       },
       offboarding: { redirect_days: 60, completers: ["person:hr"] },
       procedures: { person_content: { threshold: 0.25 } },
@@ -690,6 +771,7 @@ describe("the diff lists the Twin plan's options (card TW39)", () => {
       ["procedures.person_content.threshold", 0.5, 0.25],
       ["purposes.forbid.evaluation.levels", ["person", "team"], ["person"]],
       ["purposes.list", ["evaluation", "support"], ["evaluation", "support", "training"]],
+      ["purposes.reach.support.level", "private", "sensitive"],
     ]);
   });
 
@@ -698,5 +780,143 @@ describe("the diff lists the Twin plan's options (card TW39)", () => {
     for (const card of ["TW8", "TW20", "TW28", "TW42"])
       expect(() => policyDiff(medium, set)).toThrow(`card ${card} builds it`);
     expect(() => policyDiff(medium, medium, set)).toThrow("ceiling");
+  });
+});
+
+// The review of 2026-12-05: ceilingWidenings must not fail open once a card
+// lifts its option's refusal. Every key of the policy's shape and of the
+// procedure options' shape is classified in diff.ts, as widening under a
+// rule there or as never widening, so a key added to the schema without a
+// classification fails here. The four Twin options are classified now, in
+// the direction each building card (TW8, TW20, TW28, TW42) confirms in its
+// ADR, and exercised below through ceilingWidenings directly, since
+// policyDiff refuses them until then.
+describe("every policy key is classified for the widening check (card TW39)", () => {
+  test("the policy's keys and the procedure options' keys are each classified, and no other", () => {
+    expect(Object.keys(POLICY_WIDENING).sort()).toEqual(Object.keys(Policy.shape).sort());
+    expect(Object.keys(PROCEDURE_WIDENING).sort()).toEqual(
+      Object.keys(ProcedureOptions.shape).sort(),
+    );
+    for (const c of [...Object.values(POLICY_WIDENING), ...Object.values(PROCEDURE_WIDENING)])
+      expect(c.why.length).toBeGreaterThan(20);
+  });
+
+  test("the four Twin options and procedures are classified as widening", () => {
+    for (const key of ["confirmation", "purposes", "offboarding", "procedures"] as const)
+      expect(POLICY_WIDENING[key].widens, key).toBe(true);
+    expect(PROCEDURE_WIDENING.person_content.widens).toBe(true);
+    for (const key of ["id", "version", "schema_version", "erasure"] as const)
+      expect(POLICY_WIDENING[key].widens, key).toBe(false);
+  });
+});
+
+describe("the widening check over the Twin plan's options (card TW39)", () => {
+  const medium = loadPreset("medium");
+  const paths = (candidate: Policy, ceiling: Policy) =>
+    ceilingWidenings(candidate, ceiling).map((w) => w.path);
+
+  test("delegated confirmation on above a ceiling without it widens", () => {
+    const on: Policy = { ...medium, confirmation: { delegated: "on" } };
+    expect(paths(on, medium)).toEqual(["confirmation.delegated"]);
+    expect(paths(on, { ...medium, confirmation: { delegated: "off" } })).toEqual([
+      "confirmation.delegated",
+    ]);
+    expect(paths(on, on)).toEqual([]);
+    expect(paths({ ...medium, confirmation: { delegated: "off" } }, medium)).toEqual([]);
+    expect(paths(medium, on)).toEqual([]);
+    expect(ceilingWidenings(on, medium)[0]?.reason).toContain("delegated");
+  });
+
+  const ceiling: Policy = {
+    ...medium,
+    purposes: {
+      list: ["support", "evaluation"],
+      forbid: [{ purpose: "evaluation", levels: ["person", "role"] }],
+      reach: [{ purpose: "support", level: "private" }],
+    },
+  };
+  const purposes = (p: NonNullable<Policy["purposes"]>): Policy => ({ ...medium, purposes: p });
+
+  test("purposes: the same block, a narrower one, or a reordered one widens nothing", () => {
+    expect(paths(ceiling, ceiling)).toEqual([]);
+    expect(
+      paths(
+        purposes({
+          list: ["evaluation"],
+          forbid: [{ purpose: "evaluation", levels: ["role", "person", "team"] }],
+          reach: [{ purpose: "evaluation", level: "public" }],
+        }),
+        ceiling,
+      ),
+    ).toEqual([]);
+    expect(
+      paths(
+        purposes({
+          list: ["support", "evaluation"],
+          forbid: [{ purpose: "evaluation", levels: ["person", "role"] }],
+          reach: [{ purpose: "support", level: "normal" }],
+        }),
+        ceiling,
+      ),
+    ).toEqual([]);
+  });
+
+  test("purposes: adding a purpose, shrinking or dropping a forbid, or raising or dropping a reach widens", () => {
+    const base = ceiling.purposes as NonNullable<Policy["purposes"]>;
+    expect(paths(purposes({ ...base, list: [...base.list, "training"] }), ceiling)).toEqual([
+      "purposes.list",
+    ]);
+    expect(
+      paths(
+        purposes({ ...base, forbid: [{ purpose: "evaluation", levels: ["person"] }] }),
+        ceiling,
+      ),
+    ).toEqual(["purposes.forbid.evaluation"]);
+    expect(paths(purposes({ ...base, forbid: [] }), ceiling)).toEqual([
+      "purposes.forbid.evaluation",
+    ]);
+    expect(
+      paths(purposes({ ...base, reach: [{ purpose: "support", level: "sensitive" }] }), ceiling),
+    ).toEqual(["purposes.reach.support"]);
+    expect(paths(purposes({ list: base.list, forbid: base.forbid }), ceiling)).toEqual([
+      "purposes.reach.support",
+    ]);
+    // Dropping the block drops its forbid and its reach too.
+    expect(paths(medium, ceiling)).toEqual([
+      "purposes.forbid.evaluation",
+      "purposes.reach.support",
+    ]);
+    // Above a ceiling with no block, every listed purpose is one the ceiling never admits.
+    expect(paths(ceiling, medium)).toEqual(["purposes.list"]);
+  });
+
+  test("offboarding: adding a completer or a longer redirect window widens", () => {
+    const off = (o: NonNullable<Policy["offboarding"]>): Policy => ({ ...medium, offboarding: o });
+    const ceil = off({ redirect_days: 30, completers: ["person:hr"] });
+    expect(paths(ceil, ceil)).toEqual([]);
+    expect(paths(off({ redirect_days: 10 }), ceil)).toEqual([]);
+    expect(paths(off({ completers: ["person:hr"] }), ceil)).toEqual([]);
+    expect(paths(off({ redirect_days: 30, completers: ["person:hr", "person:it"] }), ceil)).toEqual(
+      ["offboarding.completers"],
+    );
+    expect(paths(off({ redirect_days: 31, completers: ["person:hr"] }), ceil)).toEqual([
+      "offboarding.redirect_days",
+    ]);
+    // A present block without redirect_days is 30 days; an absent block is no redirect.
+    expect(paths(off({}), medium)).toEqual(["offboarding.redirect_days"]);
+    expect(paths(off({}), off({ redirect_days: 30 }))).toEqual([]);
+    expect(paths(medium, ceil)).toEqual([]);
+  });
+
+  test("person content: removing the check or raising its threshold widens", () => {
+    const pc = (threshold: number): Policy => ({
+      ...medium,
+      procedures: { person_content: { threshold } },
+    });
+    expect(paths(pc(0.5), pc(0.5))).toEqual([]);
+    expect(paths(pc(0.3), pc(0.5))).toEqual([]);
+    expect(paths(pc(0.5), medium)).toEqual([]);
+    expect(paths(pc(0.7), pc(0.5))).toEqual(["procedures.person_content.threshold"]);
+    expect(paths(medium, pc(0.5))).toEqual(["procedures.person_content"]);
   });
 });
