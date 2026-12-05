@@ -44,3 +44,7 @@ Unblocks E9.1 to E9.5. Changing this decision needs a new ADR that supersedes th
 ## Sources
 
 - `docs/decisions/README.md` (the proposal)
+
+Amendment of 2026-12-05, made by card TW1 under the lead's delegation of 2026-12-03 (decided by the orchestrating session; `docs/log/2026-12-05-tw1-decision-import-keeps-importer-source.md`); the lead may overturn it:
+
+- Decision D4 ("model content carries no grants") now holds through import, as it does through adoption since card RV4. An agent's import keeps the agent's source (ADR 0004's amendment of this date), so its rows are `model` content: the owner may still accept one in the person scope (ADR 0049), but a grant on it is refused under `engram/write/grant`, and no other person reads it. Before, an agent under delegated authority (ADR 0060) imported its own text as `import`, accepted it as the owner and granted it, every step allowed (`docs/log/2026-12-05-tw1-finding-import-launders-model-content.md`; `packages/cli/test/twin-import-source.test.ts`). This holds in process and over `--server` under the loopback waiver; against a server with credentials `memory_import` is refused outright, since the session's model key is not the import actor's (`bindActor`, `packages/server/src/auth.ts`).

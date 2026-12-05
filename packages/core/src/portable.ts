@@ -19,15 +19,18 @@
 // state: the row carries the item as it stands, and an earlier state may
 // hold content a later version took out.
 //
-// What an import makes of a row (decision item 55; review finding E9.8-1):
-// one write by the dedicated import actor `import:<importer>`, whose source
-// is the least trusted of the kind the row claims and `import`, as adoption
-// records a record it did not write (`adoptedItem`, plane/write.ts, card
-// RV4). A row may claim `user` and is recorded `import`; a model, compaction
-// or external row keeps its kind, so the gate's rules for that kind (source
-// rules, source isolation, no grants, no restating retired content) hold for
-// it as for a direct write. The status is candidate, or retired for a retired
-// row, never more; grants are dropped; the id is new and the version 1.
+// What an import makes of a row (decision item 55; review finding E9.8-1;
+// card TW1): one write by the dedicated import actor `import:<importer>`,
+// whose source is the least trusted of the kind the row claims, `import`,
+// and the importer's own source, as adoption records a record it did not
+// write (`adoptedItem`, plane/write.ts, card RV4). A row may claim `user`
+// and is recorded `import`; a model, compaction or external row keeps its
+// kind; and a row an agent imports (an importer of source `model`) is the
+// agent's own content, `model`, whatever it claims. So the gate's rules for
+// that kind (source rules, source isolation, no grants, no restating retired
+// content) hold for it as for a direct write. The status is candidate, or
+// retired for a retired row, never more; grants are dropped; the id is new
+// and the version 1.
 import type { Actor } from "./actor.ts";
 import { contentHash } from "./content-hash.ts";
 import type { Db } from "./db/db.ts";
@@ -136,10 +139,23 @@ export function bundleSource(row: BundleRow): ImportSource {
 
 const RECORDS_MODEL: ReadonlySet<Kind> = new Set(["model", "compaction"]);
 
-/** The kind an import records for a row that claims `claimed`: never more trusted than `import`. */
-export function importKind(claimed: Kind): Kind {
-  return leastTrusted([claimed, "import"]);
+/** An importer: an actor that names its source, which the import keeps (card TW1). */
+export type Importer = Actor & { source: Kind };
+
+/**
+ * The kind an import records for a row that claims `claimed`, imported by
+ * an importer of source `importer`: never more trusted than `import`, nor
+ * than the importer's own source (card TW1), so an agent's import is the
+ * agent's content. An importer that names no source fails closed: it counts
+ * as `model` (review of card TW1), so a surface that forgets its source can
+ * never import above an agent's content.
+ */
+export function importKind(claimed: Kind, importer: Kind | undefined): Kind {
+  return leastTrusted([claimed, "import", importer ?? "model"]);
 }
+
+/** The ceiling a row sets for itself: the least trusted of its claim and `import`. */
+const rowCeiling = (claimed: Kind): Kind => leastTrusted([claimed, "import"]);
 
 /** The principal an import actor acts for: its id without the `import:` prefix. */
 export function importerOf(actor: Actor): string {
@@ -198,17 +214,21 @@ export function servedImport(
 
 /**
  * The write an import makes of one row, and the actor that makes it (see
- * the module comment): kind the least trusted of the row's claim and
- * `import`, owner the importer, status candidate (retired for a retired
+ * the module comment): the actor's source, so the kind the plane records,
+ * the least trusted of the row's claim, `import` and the importer's source
+ * (card TW1); the item claims the row's own ceiling (its claim and
+ * `import`), so the plane's reason can say when the importer's source set
+ * the kind; owner the importer, status candidate (retired for a retired
  * row), no grants, version 1, the id, scope and mapped lineage given.
  */
 export function importedWrite(
-  importer: Actor,
+  importer: Importer,
   row: BundleRow | ImportSource,
   at: { id: string; scope: string; lineage: string[] },
 ): { actor: Actor; item: MemoryItem } {
   const source = "item" in row ? bundleSource(row) : row;
-  const kind = importKind(source.provenance.kind);
+  const claimed = rowCeiling(source.provenance.kind);
+  const kind = importKind(source.provenance.kind, importer.source);
   const actor = importActor(importer, kind);
   const model = RECORDS_MODEL.has(kind) ? source.provenance.model : undefined;
   const item = {
@@ -218,7 +238,7 @@ export function importedWrite(
     owner: importer.id,
     content: source.content,
     provenance: {
-      kind,
+      kind: claimed,
       ref: source.ref,
       hash: contentHash(source.content),
       actor: actor.id,

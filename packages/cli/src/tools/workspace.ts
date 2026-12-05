@@ -15,6 +15,7 @@ import {
   type AuditStatement,
   type BundleRow,
   envelopeText,
+  importKind,
   type ReceiptStatement,
   signAuditStatement,
   signErasureReceipt,
@@ -102,7 +103,7 @@ export const IMPORT: CliTool = {
   example: { claude: "memory.txt" },
   command: "import",
   description:
-    "Import memories from a file: a bundle (as memory_export_subject writes, plain or age encrypted) or, with claude, a pasted Claude memory list. Each row is a candidate written by import:<you>, never above import trust; the gate decides each. Answers the id map.",
+    "Import memories from a file: a bundle (as memory_export_subject writes, plain or age encrypted) or, with claude, a pasted Claude memory list. Each row is a candidate by import:<you> at your own source, model: your content, which cannot be granted; the gate decides each. Answers the id map.",
   inputSchema: schema({
     file: str("a bundle file"),
     claude: str(
@@ -143,17 +144,31 @@ export const IMPORT: CliTool = {
       ctx.io.now(),
       ctx.io,
     );
+    // The session's own source; a content actor naming none fails closed as
+    // model, as core's importKind reads it (review of card TW1).
+    const importer = { ...ctx.content, source: ctx.content.source ?? "model" };
     const report = await importRows(
       ctx.client,
-      ctx.content,
+      importer,
       planned,
       ctx.io.newId,
       claude === undefined ? "bundle" : "claude",
     );
+    // Card TW1: the rows take this session's own source, so an agent's import
+    // is its own content (model), which no grant can share; say so, and that a
+    // person imports their own list instead. Nothing here names a command an
+    // agent with a shell could copy (review of card TW1).
+    const own = importKind("import", importer.source);
+    // A denied row's answer gets the agent profile's own next: line instead.
+    const next = "\nnext: to share a person's own list, the person imports the list themselves";
+    const note =
+      own === "import"
+        ? ""
+        : `\nrows you import are your own content (source ${own}), which cannot be granted to anyone${report.denied === 0 ? next : ""}`;
     return {
       ok: report.denied === 0,
       ...(report.denied === 0 ? {} : { outcome: "deny" as const }),
-      text: `${this.name}: ${report.rows} rows as ${report.actor}, ${report.allowed} allowed, ${report.denied} denied${report.lineage_dropped > 0 ? `, ${report.lineage_dropped} lineage pointers dropped` : ""}`,
+      text: `${this.name}: ${report.rows} rows as ${report.actor}, ${report.allowed} allowed, ${report.denied} denied${report.lineage_dropped > 0 ? `, ${report.lineage_dropped} lineage pointers dropped` : ""}${note}`,
       structured: { ...report },
     };
   },

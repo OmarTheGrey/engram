@@ -1136,7 +1136,7 @@ describe("card E9.9: an owner's acceptance in her own person scope (ADR 0049)", 
       provenance: { kind: "user" as const },
       ref: "engram-bundle:test",
     };
-    const { actor, item } = importedWrite(DANA, row, {
+    const { actor, item } = importedWrite({ ...DANA, source: "user" }, row, {
       id: ID(70),
       scope: "person:dana",
       lineage: [],

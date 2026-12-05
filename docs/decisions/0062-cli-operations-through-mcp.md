@@ -43,3 +43,10 @@ The lead wrote on 2026-12-04: "no i dont want the mcp to leave anything to the u
 
 - `docs/tasks/E8.20.md`, `packages/server/src/erase.ts`, `packages/server/src/routes.ts`, `packages/cli/src/tools/`, `packages/cli/src/mcp-tools.ts`, `packages/cli/src/secret-places.ts`, `packages/cli/src/hook.ts`
 - `packages/cli/test/tools.test.ts`, `packages/cli/test/mcp-cli-tools.test.ts`, `packages/server/test/operations.test.ts`, `test/e2e/mcp.e2e.test.ts`
+
+## Amendment (2026-12-05, card TW1): memory_import's rows are the agent's content
+
+Made by card TW1 under the lead's delegation of 2026-12-03 (decided by the orchestrating session; `docs/log/2026-12-05-tw1-decision-import-keeps-importer-source.md`); the lead may overturn it.
+
+- Decision 5 says an import's content rows are written as the content actor, source model, by `import:<principal>`. Since card TW1 the rows also take that source: each is the least trusted of its claim, `import` and the content actor's source (ADR 0004's amendment of this date), so a row the agent imports is `model` content and carries no grants (ADR 0021, decision D4). `memory_import` is not an authority act, so this holds under delegated authority as under `--authority model`; before, the rows were `import`, and the owner's delegated acceptance and grant shared them with another person (`docs/log/2026-12-05-tw1-finding-import-launders-model-content.md`). Tested in process and over `--server` under the loopback waiver; against a server with credentials `memory_import` is refused outright, since the session's model key is not the import actor's (`bindActor`, `packages/server/src/auth.ts`).
+- The tool's description and its answer say so: its rows are the agent's own content, which cannot be granted, and a `next:` line says that to share a person's own list the person imports the list themselves, naming no command an agent with a shell could copy (review of card TW1) (`packages/cli/src/tools/workspace.ts`; `packages/cli/test/twin-import-source.test.ts`).
