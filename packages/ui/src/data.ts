@@ -6,7 +6,7 @@
 // is Plane.explain as the viewer (POST /explain/{readId}); a grant change is
 // Plane.changeGrants as the viewer (POST /grants); who can read an item is
 // Plane.whoCanReadItem as the viewer (POST /who-can-read/item, card E2.13);
-// whose act each event was is Plane.eventAttestations as the viewer (POST
+// whose act each event was is core's eventAttestations as the viewer (POST
 // /events/attestations, card TW4).
 
 import {

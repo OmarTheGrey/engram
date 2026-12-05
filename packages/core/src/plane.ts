@@ -41,11 +41,6 @@ import {
   approvals as queuedRequests,
   refuse,
 } from "./plane/approvals.ts";
-import {
-  type AttestationQuery,
-  type EventAttestation,
-  eventAttestations,
-} from "./plane/attestations.ts";
 import { recordBypass } from "./plane/bypass.ts";
 import { type AbsenceExplanation, explainAbsent } from "./plane/explain-absent.ts";
 import { type ExportResult, exportBundle } from "./plane/export.ts";
@@ -563,18 +558,6 @@ export interface Plane {
   whoCanRead(actor: Actor, scope: string, at: string): Promise<WhoCanReadAnswer>;
   /** The event log, in sequence order. */
   events(): MemoryEvent[];
-  /**
-   * Whose act each event was (card TW4, ADR XXXX): for each event the actor
-   * may see (visibleEvents, at the read's access time), how its actor was
-   * verified, joined by seq from the side table `event_attestations`: the
-   * method and surface, the source where the event states it, the issuer and
-   * subject of the actor's own credential only, `unattested` for an event no
-   * served surface recorded and `withheld` for an adoption's on another's
-   * read. Nothing for an event the actor may not see. Decides nothing and
-   * appends no event. An invalid actor, time or query is refused with
-   * InvalidCallError.
-   */
-  eventAttestations(actor: Actor, at: string, query?: AttestationQuery): EventAttestation[];
 }
 
 /**
@@ -688,6 +671,5 @@ export function createPlane(deps: PlaneDeps): Plane {
     whoCanReadItem: (actor, itemId, at) => whoCanReadItem(deps, actor, itemId, at),
     whoCanRead: (actor, scope, at) => whoCanRead(deps, actor, scope, at),
     events: () => allEvents(deps.db),
-    eventAttestations: (actor, at, query) => eventAttestations(deps, actor, at, query),
   };
 }

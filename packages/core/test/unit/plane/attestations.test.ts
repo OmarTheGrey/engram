@@ -14,7 +14,11 @@ import { migrate } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
 import { allEvents, currentItems } from "../../../src/events.ts";
 import { readAttestations } from "../../../src/log/chain.ts";
-import { attestationsShownTo, attestedSource } from "../../../src/plane/attestations.ts";
+import {
+  attestationsShownTo,
+  attestedSource,
+  eventAttestations,
+} from "../../../src/plane/attestations.ts";
 import { ADOPT_NARROWED_ID } from "../../../src/plane/commit.ts";
 import { adoptStoreItems, createPlane } from "../../../src/plane.ts";
 import type { MemoryEvent, Policy } from "../../../src/schema.ts";
@@ -355,28 +359,28 @@ describe("attestedSource", () => {
   });
 });
 
-describe("Plane.eventAttestations", () => {
+describe("eventAttestations", () => {
   test("joins the log's rows at the read's access time, as the projection does", async () => {
     const { db, deps, plane } = setup();
     const written = (await plane.write(omar, item(1), AT)).event;
     attest(db, written, { surface: "http", method: "api_key", actor: omar.id, subject: "k" });
-    expect(plane.eventAttestations(lee, AT)).toEqual(shownTo(db, deps.policy, lee));
-    expect(plane.eventAttestations(omar, AT, { seqs: [written.seq] })[0]?.subject).toBe("k");
+    expect(eventAttestations(deps, lee, AT)).toEqual(shownTo(db, deps.policy, lee));
+    expect(eventAttestations(deps, omar, AT, { seqs: [written.seq] })[0]?.subject).toBe("k");
   });
 
   test("refuses an invalid actor, time, after or seqs with InvalidCallError", () => {
-    const { plane } = setup();
-    expect(() => plane.eventAttestations({ id: "nobody" } as never, AT)).toThrow(InvalidCallError);
-    expect(() => plane.eventAttestations(lee, "yesterday")).toThrow(InvalidCallError);
-    expect(() => plane.eventAttestations(lee, AT, { after: -2 })).toThrow(InvalidCallError);
-    expect(() => plane.eventAttestations(lee, AT, { seqs: [1.5] })).toThrow(InvalidCallError);
+    const { deps } = setup();
+    expect(() => eventAttestations(deps, { id: "nobody" } as never, AT)).toThrow(InvalidCallError);
+    expect(() => eventAttestations(deps, lee, "yesterday")).toThrow(InvalidCallError);
+    expect(() => eventAttestations(deps, lee, AT, { after: -2 })).toThrow(InvalidCallError);
+    expect(() => eventAttestations(deps, lee, AT, { seqs: [1.5] })).toThrow(InvalidCallError);
   });
 
   test("appends no event", async () => {
-    const { db, plane } = setup();
+    const { db, deps, plane } = setup();
     await plane.write(omar, item(1), AT);
     const before = allEvents(db).length;
-    plane.eventAttestations(omar, AT);
+    eventAttestations(deps, omar, AT);
     expect(allEvents(db).length).toBe(before);
   });
 });

@@ -31,15 +31,20 @@ import { type Actor, createEngramClient, type ReadResponse } from "../src/api/in
 
 // What the layer 6 test needs from core and the server, which the repository
 // root does not depend on.
-export { readCounts } from "@engram/core";
+export { createFakeAdapter } from "@engram/adapters";
+// Card TW4: a log that attests, for the whose-act test (test/e2e/whose-act.e2e.test.ts).
+export { loadPreset, migrate, openSqlite, readCounts } from "@engram/core";
 export {
+  attestingDb,
   builtUi,
   // Card E8.8: a server with credentials for the inspector's key.
   createKey,
+  DELEGATION_HEADER,
   type Listening,
   listen,
   openCredentials,
   UI_DIST,
+  workspaceOf,
 } from "@engram/server";
 
 export const FIXTURE_DIR = fileURLToPath(

@@ -206,7 +206,8 @@ export function attestationsShownTo(
 }
 
 /**
- * Plane.eventAttestations: the attestation of each event the actor may see,
+ * The attestation of each event the actor may see over a plane's log (the
+ * route's and the CLI's entry; not a Plane method, as it reads only the log),
  * judged as POST /events judges the timeline (the whole log, so a move out is
  * found from the item's earlier version; items at the read's access time).
  * Decides nothing and appends no event. An invalid actor, time or query is

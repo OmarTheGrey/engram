@@ -6,21 +6,24 @@
 // The timeline shows each event's badge, the legend counts and filters each
 // kind, and the selected event's "Whose act" panel says how its actor was
 // verified. Chromium as for the inspector's other tests; no Docker.
-import { createFakeAdapter } from "@engram/adapters";
-import { loadPreset, migrate, openSqlite } from "@engram/core";
+import { type Browser, chromium, type Page } from "playwright";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
   attestingDb,
+  builtUi,
+  createFakeAdapter,
   DELEGATION_HEADER,
   type Listening,
   listen,
+  loadPreset,
+  migrate,
+  openSqlite,
+  UI_DIST,
   workspaceOf,
-} from "@engram/server";
-import { type Browser, chromium, type Page } from "playwright";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { builtUi, UI_DIST } from "../../packages/ui/test/workspace.ts";
+} from "../../packages/ui/test/workspace.ts";
 
 const NOW = "2026-12-05T12:00:00.000Z";
-const DANA = { id: "person:dana", level: "person", memberships: ["person:dana"] } as const;
+const DANA = { id: "person:dana", level: "person" as const, memberships: ["person:dana"] };
 const item = (n: number, content: string) => ({
   id: `01980000-0000-7000-8000-${String(n).padStart(12, "0")}`,
   class: "semantic",

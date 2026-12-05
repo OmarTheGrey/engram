@@ -21,6 +21,7 @@ import {
   BUNDLE_VERSION,
   checkProcedure,
   currentItems,
+  eventAttestations,
   eventById,
   InvalidCallError,
   itemById,
@@ -501,7 +502,7 @@ export const ROUTES: readonly Route[] = [
     response: C.EventAttestationsResponse,
     errors: [400],
     handler: async ({ workspace, body, now, selfAsserted }) => ({
-      attestations: workspace.plane.eventAttestations(body.actor, now(), {
+      attestations: eventAttestations(workspace.deps, body.actor, now(), {
         ...(body.after === undefined ? {} : { after: body.after }),
         ...(body.seqs === undefined ? {} : { seqs: body.seqs }),
         credentials: selfAsserted !== true,

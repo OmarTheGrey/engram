@@ -684,7 +684,10 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
         (attested.data as { attestations: { seq: number }[] }).attestations.map((a) => [a.seq, a]),
       );
       return answered({
-        events: withheld(page).map((e) => ({ ...e, attestation: bySeq.get(e.seq) ?? null })),
+        events: (withheld(page) as MemoryEvent[]).map((e) => ({
+          ...e,
+          attestation: bySeq.get(e.seq) ?? null,
+        })),
         next_after,
       });
     },

@@ -105,6 +105,7 @@ export function EventTable({
   selected,
   onSelect,
   prefix = "",
+  attestations,
 }: {
   events: readonly MemoryEvent[];
   filter: TimelineFilter;
@@ -297,18 +298,13 @@ export function EventTable({
 
 /**
  * One event's attestation as a badge (card TW4): its kind's style, its short
- * label, and the sentence that explains it as its title and accessible name.
+ * label, and the sentence that explains it as its title.
  */
 export function WhoseBadge({ attestation }: { attestation: EventAttestation | undefined }) {
   const badge = attestationBadge(attestation);
   if (badge === null) return <span className="muted">-</span>;
   return (
-    <span
-      className={`whose whose-${badge.kind}`}
-      title={badge.title}
-      aria-label={`${badge.label}. ${badge.title}`}
-      data-testid="whose-badge"
-    >
+    <span className={`whose whose-${badge.kind}`} title={badge.title} data-testid="whose-badge">
       {badge.label}
     </span>
   );

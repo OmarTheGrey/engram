@@ -53,6 +53,7 @@ export {
   attestationsShownTo,
   attestedSource,
   type EventAttestation,
+  eventAttestations,
   type SourceBasis,
 } from "./plane/attestations.ts";
 export { type ExportResult, exportReason, isExportEvent } from "./plane/export.ts";
