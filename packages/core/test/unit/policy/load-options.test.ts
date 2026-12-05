@@ -149,8 +149,9 @@ describe("absent, every option parses as today", () => {
   });
 
   // Card TW39: the twin and knowledge profiles' parsed bytes, taken on main
-  // at bda5d83e before that card's change, as card E2.8 took the presets'.
-  // The members' dogfood runs on twin.yaml (the Twin plan, section 4, rule
+  // at bda5d83e before that card's change, as card E2.8 took the presets',
+  // and taken again, unchanged, on main at 5316921f (TW48, #259), the main
+  // its review fix pass sits on. The members' dogfood runs on twin.yaml (the Twin plan, section 4, rule
   // 4), so no schema card may change what it parses to.
   const PROFILE_BEFORE: Record<string, string> = {
     twin: "5fe008543a1d34e64fc1c93137780a441b8e213bd90e246283c332ff4093d193",
@@ -881,11 +882,10 @@ describe("the widening check over the Twin plan's options (card TW39)", () => {
     expect(paths(purposes({ list: base.list, forbid: base.forbid }), ceiling)).toEqual([
       "purposes.reach.support",
     ]);
-    // Dropping the block drops its forbid and its reach too.
-    expect(paths(medium, ceiling)).toEqual([
-      "purposes.forbid.evaluation",
-      "purposes.reach.support",
-    ]);
+    // Dropping the block drops its forbid, which is flagged whether or not a
+    // read can still declare the purpose (TW20 decides that); a reach caps
+    // only a purpose a read can declare, and none can without the block.
+    expect(paths(medium, ceiling)).toEqual(["purposes.forbid.evaluation"]);
     // Above a ceiling with no block, every listed purpose is one the ceiling never admits.
     expect(paths(ceiling, medium)).toEqual(["purposes.list"]);
   });

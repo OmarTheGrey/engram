@@ -569,6 +569,32 @@
             ],
             "additionalProperties": false
           }
+        },
+        "reach": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "purpose": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$"
+              },
+              "level": {
+                "type": "string",
+                "enum": [
+                  "public",
+                  "normal",
+                  "private",
+                  "sensitive"
+                ]
+              }
+            },
+            "required": [
+              "purpose",
+              "level"
+            ],
+            "additionalProperties": false
+          }
         }
       },
       "required": [

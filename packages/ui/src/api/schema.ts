@@ -964,6 +964,11 @@ export interface components {
                     purpose: string;
                     levels: ("person" | "role" | "team" | "org")[];
                 }[];
+                reach?: {
+                    purpose: string;
+                    /** @enum {string} */
+                    level: "public" | "normal" | "private" | "sensitive";
+                }[];
             };
             offboarding?: {
                 redirect_days?: number;

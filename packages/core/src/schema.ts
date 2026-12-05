@@ -292,8 +292,11 @@ export const ProcedureOptions = z.strictObject({
   person_content: PersonContentCheck.optional(),
 });
 
+/** `person:<id>`: the form of a person scope and of a person principal alike. */
+const PERSON_ID = /^person:[A-Za-z0-9._\-/]+$/;
+
 /** A person scope, `person:<id>`. */
-export const PersonScope = z.string().regex(/^person:[A-Za-z0-9._\-/]+$/);
+export const PersonScope = z.string().regex(PERSON_ID);
 
 /**
  * One opt-out a person declares for their person scope (card E9.12): writes
@@ -396,21 +399,38 @@ export const PurposeForbid = z.strictObject({
 });
 
 /**
+ * WeClone's four sensitivity levels, lowest first (xming521/WeClone at
+ * `ebea5e50`, `weclone/prompts/memory_organization.py`; ADR 0065, decision
+ * 2: the names only, read for ideas, no code copied). `sensitive` stays in
+ * its source (card TW11's withhold vocabulary).
+ */
+export const SensitivityLevel = z.enum(["public", "normal", "private", "sensitive"]);
+
+/** The highest sensitivity level one purpose reaches (card TW20, step 5; ADR 0065). */
+export const PurposeReach = z.strictObject({
+  purpose: Purpose,
+  level: SensitivityLevel,
+});
+
+/**
  * Purpose binding (card TW20, ADR 0063 decision 13): the closed list of
- * purposes a read may declare, and the levels each forbidden purpose may not
- * read. The loader also refuses a purpose listed twice, a second forbid
- * entry for one purpose, and a forbidden purpose outside `list`, which no
- * read could declare. Absent: no read declares a purpose, and every read
- * decides as today. Refused by the loader as a whole block until card TW20
- * builds it.
+ * purposes a read may declare, the levels each forbidden purpose may not
+ * read, and the highest sensitivity level each purpose reaches (card TW20,
+ * step 5, added with ADR 0065). The loader also refuses a purpose listed
+ * twice, a second forbid or reach entry for one purpose, a level listed
+ * twice in a forbid entry, and a forbidden or reaching purpose outside
+ * `list`, which no read could declare. Absent: no read declares a purpose,
+ * and every read decides as today. Refused by the loader as a whole block
+ * until card TW20 builds it.
  */
 export const Purposes = z.strictObject({
   list: z.array(Purpose).min(1),
   forbid: z.array(PurposeForbid).optional(),
+  reach: z.array(PurposeReach).optional(),
 });
 
 /** A person principal, `person:<id>`: an actor who is a person, never an agent or a role. */
-export const PersonPrincipal = z.string().regex(/^person:[A-Za-z0-9._\-/]+$/);
+export const PersonPrincipal = z.string().regex(PERSON_ID);
 
 /**
  * The leaver's lifecycle (card TW28, ADR 0063 decision 13). Absent: only the
@@ -521,6 +541,7 @@ export type Approval = z.infer<typeof Approval>;
 export type ConfirmationOptions = z.infer<typeof ConfirmationOptions>;
 export type Purposes = z.infer<typeof Purposes>;
 export type OffboardingOptions = z.infer<typeof OffboardingOptions>;
+export type SensitivityLevel = z.infer<typeof SensitivityLevel>;
 export type Grant = z.infer<typeof Grant>;
 export type Explanation = z.infer<typeof Explanation>;
 export type LintFinding = z.infer<typeof LintFinding>;

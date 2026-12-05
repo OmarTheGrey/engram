@@ -136,9 +136,15 @@ class ForbidItem(TypedDict, closed=True):
     levels: list[Literal["person", "role", "team", "org"]]
 
 
+class ReachItem(TypedDict, closed=True):
+    purpose: str
+    level: Literal["public", "normal", "private", "sensitive"]
+
+
 class Purposes(TypedDict, closed=True):
     list: list[ListItem]
     forbid: NotRequired[list[ForbidItem]]
+    reach: NotRequired[list[ReachItem]]
 
 
 type Completer = str

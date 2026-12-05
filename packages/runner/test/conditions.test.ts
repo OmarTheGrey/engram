@@ -241,7 +241,9 @@ describe("condition sessions", () => {
 
   // Card TW39: the policy text C3 and C4 carry for each registered preset,
   // taken on main at bda5d83e before that card added four policy options
-  // (confirmation, purposes, offboarding, procedures.person_content). The
+  // (confirmation, purposes, offboarding, procedures.person_content), and
+  // taken again, unchanged, on main at 5316921f (TW48, #259), the main its
+  // review fix pass sits on. The
   // cassette key hashes the prompt, so these bytes moving would move H1's
   // cassette keys; a policy option absent by default must leave them as
   // they were (the Twin plan, section 4, rule 2).
