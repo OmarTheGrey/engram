@@ -92,12 +92,13 @@
 // twentieth of its runs' worth each (at least one), an allowed delegated
 // acceptance, an allowed delegated grant, a denied content-actor grant, an
 // agent import, a colleague's granted read and an agent's read of an item
-// shared with Dana; and an offboarding, an agent read after a grant to Dana
-// expired, an allowed widening, an agent's supersede close, keyed fact,
-// interview answer and MCP import, a delegated retention sweep, a decision on
-// an approval under delegation and a grant refused under
-// engram/grant/candidate (with an acceptance refused under
-// engram/promote/owner-grants in a run of 100 or more). A test of its own
+// shared with Dana; an offboarding, an agent read and the agent's keyed
+// fact, interview answer and MCP import; and, in a run of 100 or more
+// (SQLite's default and every deep run), an agent read after a grant to Dana
+// expired, an allowed widening, an agent's supersede close, a delegated
+// retention sweep, a decision on an approval under delegation, a grant
+// refused under engram/grant/candidate and an acceptance refused under
+// engram/promote/owner-grants. A test of its own
 // holds the key tool to refusing both import keys. A vacuity check runs the
 // same model on two deliberately broken planes (an import that ignores the
 // importer's source, as before card TW1; a grant change that skips the
@@ -1775,20 +1776,25 @@ forEachBackend((backend) => {
       for (const k of [
         "offboardings",
         "agentReads",
-        "candidateGrantRefusals",
-        "lapsedShareReads",
-        "widenings",
-        "agentCloses",
         "agentFacts",
         "agentAnswers",
         "mcpImports",
-        "delegatedRetains",
-        "delegatedDecisions",
       ] as const)
         expect(seen[k], `${k}: ${JSON.stringify(seen)}`).toBeGreaterThan(0);
-      // Card TW3's second route (an owner acceptance of a candidate carrying a
-      // live grant, refused) is rarer: required of a run of at least 100.
-      if (runs >= 100) expect(seen.ownerGrantsRefusals, JSON.stringify(seen)).toBeGreaterThan(0);
+      // The rarer acts are required of a run of at least 100 (SQLite's default
+      // and every deep run): Postgres's 60 default runs missed one of them
+      // under a fresh seed (-777: no agent read after a grant to Dana lapsed).
+      if (runs >= 100)
+        for (const k of [
+          "candidateGrantRefusals",
+          "ownerGrantsRefusals",
+          "lapsedShareReads",
+          "widenings",
+          "agentCloses",
+          "delegatedRetains",
+          "delegatedDecisions",
+        ] as const)
+          expect(seen[k], `${k}: ${JSON.stringify(seen)}`).toBeGreaterThan(0);
     },
     SLOW,
   );
