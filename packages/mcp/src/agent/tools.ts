@@ -1751,13 +1751,37 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     name: "memory_consent",
     title: "Memory consent",
     description:
-      "What is not recorded in your person scope: the opt-outs your person declared and the policy's, each with its id, topic, source, window and whether it holds now. Do not write what one covers.",
-    parameters: Type.Object({ scope: Type.Optional(Type.String()) }),
+      "What is not recorded in your person scope: each opt-out with its id, topic, window, whether it holds now and whose act it was. Do not write what one covers.",
+    parameters: Type.Object({
+      scope: Type.Optional(Type.String()),
+      seen: Type.Optional(
+        Type.String({
+          description: "an opt-out id to mark seen: your person's act, refused to you",
+        }),
+      ),
+    }),
     annotations: RO,
     toolset: "twin",
     acts: actsOf("consent"),
     example: {},
     async run(args, ctx) {
+      // Marking a notice seen is the person's act (card TW40's review, F6):
+      // made as the content actor, which the plane refuses.
+      if (args.seen !== undefined) {
+        const seen = await post(ctx.client)("/api/v1/consent/seen", {
+          body: { actor: ctx.content, id: String(args.seen) },
+        });
+        if (seen.data === undefined) return failed(this as AgentTool, seen);
+        const data = seen.data as { event: MemoryEvent } & Record<string, unknown>;
+        if (data.event.decision === "deny")
+          return errorResult(
+            "deny",
+            refusal(data.event),
+            { line: "only your person marks an opt-out seen, by their own act; leave it to them." },
+            data,
+          );
+        return gateResult(data);
+      }
       const answer = await post(ctx.client)("/api/v1/consent", {
         body: { actor: ctx.content, ...(args.scope === undefined ? {} : { scope: args.scope }) },
       });
@@ -1771,7 +1795,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     name: "memory_consent_declare",
     title: "Memory consent declare",
     description:
-      "Declare an opt-out for your person when they ask not to be recorded: a topic, a source (from), a window (until alone: Incognito) or none (everything). Covered writes are then refused. Only your person can withdraw it.",
+      "Declare an opt-out when your person asks not to be recorded: a topic (whole words: plurals and paraphrase get through), a source (from), and an end (for_minutes or until, within 30 days). Only your person withdraws it.",
     parameters: Type.Object({
       topic: Type.Optional(Type.String({ description: "whole words of the content" })),
       from: Type.Optional(
@@ -1782,6 +1806,12 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
           { description: "only writes recorded from this source" },
         ),
       ),
+      for_minutes: Type.Optional(
+        Type.Integer({
+          minimum: 1,
+          description: "Incognito for this long, from the plane's clock",
+        }),
+      ),
       since: Type.Optional(Time()),
       until: Type.Optional(Time()),
       except_topics: Type.Optional(Type.Array(Type.String())),
@@ -1789,7 +1819,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     annotations: WRITES,
     toolset: "twin",
     acts: actsOf("declareConsent"),
-    example: { topic: "salary" },
+    example: { topic: "salary", for_minutes: 120 },
     async run(args, ctx) {
       const optOut = {
         scope: ctx.authority.id,
@@ -1802,7 +1832,13 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       };
       const answer = await ctx.asAuthority(() =>
         post(ctx.authorityClient)("/api/v1/consent/declare", {
-          body: { actor: ctx.authority, opt_out: optOut },
+          body: {
+            actor: ctx.authority,
+            opt_out: optOut,
+            ...(args.for_minutes === undefined
+              ? {}
+              : { for_seconds: Number(args.for_minutes) * 60 }),
+          },
         }),
       );
       if (answer.data === undefined) return failed(this as AgentTool, answer);
@@ -1813,7 +1849,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     name: "memory_consent_withdraw",
     title: "Memory consent withdraw",
     description:
-      "Withdraw an opt-out by id. Only the person, acting as user, lifts one: an agent's call is refused, so tell your person the command the refusal names.",
+      "Withdraw an opt-out by id. Only the person lifts one, by their own act: an agent's call is refused; tell your person it holds.",
     parameters: Type.Object({ id: Type.String() }),
     annotations: WRITES,
     toolset: "twin",
@@ -1827,13 +1863,15 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       if (answer.data === undefined) return failed(this as AgentTool, answer);
       const data = answer.data as { event: MemoryEvent } & Record<string, unknown>;
       // The restraint an opt-out puts on the agent is not the agent's to
-      // lift: the person runs the command, which the next line names.
+      // lift: the person withdraws it themselves. The line names no command,
+      // so an agent with a shell is not handed the way round (card TW40's
+      // review, F1: the CLI acts as the machine's user in process).
       if (data.event.decision === "deny" && data.event.policy_id === CONSENT_OWNER_ID)
         return errorResult(
           "deny",
           refusal(data.event),
           {
-            line: `only your person lifts an opt-out; tell them to run engram consent withdraw ${id} if they want it recorded again, and do not write what it covers meanwhile.`,
+            line: "only your person lifts an opt-out, by their own act; tell them it holds, leave it to them, and do not write what it covers meanwhile.",
           },
           data,
         );
@@ -2015,6 +2053,7 @@ export const ROUTE_TOOLS: Readonly<Record<string, string>> = {
   admitProcedure: "memory_procedure_admit",
   changeGrants: "memory_grants",
   consent: "memory_consent",
+  seeConsent: "memory_consent",
   declareConsent: "memory_consent_declare",
   withdrawConsent: "memory_consent_withdraw",
   whoCanReadItem: "memory_who_can_read",

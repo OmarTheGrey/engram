@@ -317,14 +317,36 @@ export async function fetchConsent(
   return data;
 }
 
-/** Declares an opt-out of the viewer's own person scope: its fields as the person gave them. */
+/**
+ * Declares an opt-out of the viewer's own person scope: its fields as the
+ * person gave them. An Incognito length is sent as `for_seconds`, and the
+ * plane makes the window from its own clock (card TW40's review, F8).
+ */
 export async function declareConsent(
   client: EngramClient,
   viewer: Actor,
   fields: Omit<ConsentOptOut, "scope">,
+  forSeconds?: number,
 ): Promise<ConsentChangeResponse> {
   const { data, error, response } = await client.POST("/api/v1/consent/declare", {
-    body: { actor: { ...viewer, source: "user" }, opt_out: { ...fields, scope: viewer.id } },
+    body: {
+      actor: { ...viewer, source: "user" },
+      opt_out: { ...fields, scope: viewer.id },
+      ...(forSeconds === undefined ? {} : { for_seconds: forSeconds }),
+    },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/** Marks an opt-out of the viewer's scope seen: the person's own act (card TW40's review, F6). */
+export async function seeConsent(
+  client: EngramClient,
+  viewer: Actor,
+  id: string,
+): Promise<ConsentChangeResponse> {
+  const { data, error, response } = await client.POST("/api/v1/consent/seen", {
+    body: { actor: { ...viewer, source: "user" }, id },
   });
   if (data === undefined) fail(response, error);
   return data;

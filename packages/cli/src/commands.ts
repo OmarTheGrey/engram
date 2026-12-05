@@ -58,7 +58,7 @@ import {
   type WhoCanReadAnswer,
 } from "@engram/core";
 import type { EventAttestation } from "@engram/sdk";
-import { profileLines } from "@engram/view";
+import { consentNotice, profileLines } from "@engram/view";
 import { type Connection, connect, result, serverOf } from "./connect.ts";
 import {
   absenceLines,
@@ -1054,7 +1054,7 @@ export const GRANTS = plane({
 
 /** The subcommands of `engram consent` (card TW40). */
 const CONSENT_USAGE =
-  "give a subcommand: engram consent [list] | declare [--topic <words>] [--source <kind>] [--since <time>] [--until <time>] [--for <duration>] [--except <topic>]... [--all] | withdraw <id>";
+  "give a subcommand: engram consent [list] | declare [--topic <words>] [--source <kind>] [--since <time>] [--until <time>] [--for <duration>] [--except <topic>]... [--all] | withdraw <id> | seen <id>";
 
 /** A time flag of a window: a UTC time, or a date alone read as its midnight UTC. */
 function windowTime(flag: string, value: string | undefined): string | undefined {
@@ -1084,9 +1084,11 @@ function durationOf(value: string): number {
  * amendment): a person's consent opt-outs through the generated client.
  * list is one POST /consent and appends nothing; declare is POST
  * /consent/declare for the actor's own person scope, as user; withdraw is
- * POST /consent/withdraw. --for <length> is Incognito: the window from the
- * call's time for that long. The plane decides each, one gate event. Exit 0
- * when listed or allowed, 1 when refused or denied.
+ * POST /consent/withdraw; seen marks an agent's declaration seen (POST
+ * /consent/seen). --for <length> is Incognito: the length is sent, and the
+ * plane makes the window from its own clock (card TW40's review, F8). The
+ * plane decides each, one gate event. Exit 0 when listed or allowed, 1 when
+ * refused or denied.
  */
 export const CONSENT = plane({
   options: OPTIONS.consent,
@@ -1094,7 +1096,7 @@ export const CONSENT = plane({
   prepare(values, positionals, io) {
     const [given, ...rest] = positionals;
     const sub = given ?? "list";
-    if (sub !== "list" && sub !== "declare" && sub !== "withdraw")
+    if (sub !== "list" && sub !== "declare" && sub !== "withdraw" && sub !== "seen")
       throw new UsageError(CONSENT_USAGE);
     const shape = ["topic", "source", "since", "until", "for", "except", "all"] as const;
     if (sub !== "declare")
@@ -1109,31 +1111,32 @@ export const CONSENT = plane({
       throw new UsageError("engram consent list takes no positional argument");
     if (sub === "declare" && rest.length > 0)
       throw new UsageError("engram consent declare takes no positional argument; use --topic");
-    if (sub === "withdraw" && (rest.length !== 1 || !Id.safeParse(rest[0]).success))
+    if (
+      (sub === "withdraw" || sub === "seen") &&
+      (rest.length !== 1 || !Id.safeParse(rest[0]).success)
+    )
       throw new UsageError(
-        "give exactly one opt-out id, as engram consent list names it: engram consent withdraw <id>",
+        `give exactly one opt-out id, as engram consent list names it: engram consent ${sub} <id>`,
       );
     if (values.scope !== undefined && !Scope.safeParse(values.scope).success)
       throw new UsageError(`--scope ${values.scope} is not a scope (person:<id>)`);
     const clock = callClock(values, io);
     const actor = buildActor(values, values.owner, "user");
     let window: { since?: string; until?: string } = {};
+    let forSeconds: number | undefined;
     if (sub === "declare") {
       if (values.for !== undefined && (values.since !== undefined || values.until !== undefined))
         throw new UsageError("--for sets the window from now: give it, or --since and --until");
-      window =
-        values.for !== undefined
-          ? {
-              since: clock.at,
-              until: new Date(Date.parse(clock.at) + durationOf(values.for)).toISOString(),
-            }
-          : {
-              ...(values.since === undefined ? {} : { since: windowTime("--since", values.since) }),
-              ...(values.until === undefined ? {} : { until: windowTime("--until", values.until) }),
-            };
+      // The length is sent; the plane makes the window from its own clock (F8).
+      if (values.for !== undefined) forSeconds = durationOf(values.for) / 1000;
+      window = {
+        ...(values.since === undefined ? {} : { since: windowTime("--since", values.since) }),
+        ...(values.until === undefined ? {} : { until: windowTime("--until", values.until) }),
+      };
       const any =
         values.topic !== undefined ||
         values.source !== undefined ||
+        forSeconds !== undefined ||
         window.since !== undefined ||
         window.until !== undefined ||
         (values.except ?? []).length > 0;
@@ -1156,6 +1159,7 @@ export const CONSENT = plane({
       sub,
       id: rest[0] ?? "",
       scope: values.scope,
+      forSeconds,
       optOut: {
         ...(values.topic === undefined ? {} : { topic: values.topic }),
         ...(values.source === undefined ? {} : { source: values.source }),
@@ -1174,9 +1178,14 @@ export const CONSENT = plane({
         body: { actor: who, ...(p.scope === undefined ? {} : { scope: p.scope }) },
       };
     if (p.sub === "withdraw") return { route: "withdraw" as const, body: { actor: who, id: p.id } };
+    if (p.sub === "seen") return { route: "seen" as const, body: { actor: who, id: p.id } };
     return {
       route: "declare" as const,
-      body: { actor: who, opt_out: { scope: who.id, ...p.optOut } },
+      body: {
+        actor: who,
+        opt_out: { scope: who.id, ...p.optOut },
+        ...(p.forSeconds === undefined ? {} : { for_seconds: p.forSeconds }),
+      },
     };
   },
   call: async (conn, request) => {
@@ -1190,11 +1199,13 @@ export const CONSENT = plane({
     const answer =
       request.route === "withdraw"
         ? result(await conn.client.POST("/api/v1/consent/withdraw", { body: request.body }))
-        : result(
-            await conn.client.POST("/api/v1/consent/declare", {
-              body: request.body as never,
-            }),
-          );
+        : request.route === "seen"
+          ? result(await conn.client.POST("/api/v1/consent/seen", { body: request.body }))
+          : result(
+              await conn.client.POST("/api/v1/consent/declare", {
+                body: request.body as never,
+              }),
+            );
     return { kind: "change" as const, change: answer as unknown as ConsentChangeAnswer };
   },
   print: (p, _actor, answer, conn) => {
@@ -1734,6 +1745,8 @@ interface TwinProfileAnswer {
   filtered: number;
   sync: StoreSync | null;
   policy: string;
+  /** Card TW40's review, F6: the person's own unseen agent opt-outs of every write. */
+  consent_notices?: number;
 }
 
 /**
@@ -1779,7 +1792,10 @@ export const TWIN_PROFILE = plane({
   print(p, _actor, r, conn) {
     if (p.json) return { code: 0, out: json({ ...r, log: logLabel(conn) }) };
     const [head, counts, ...rest] = profileLines(r.profile);
+    // Card TW40's review, F6: an agent's unseen opt-out of every write first.
+    const notice = consentNotice({ notices: r.consent_notices ?? 0 });
     const lines = [
+      ...(notice === null ? [] : [`notice: ${notice} (engram consent)`]),
       `${head} under ${r.policy}`,
       ...(r.sync ? syncLines(r.sync) : []),
       counts ?? "",

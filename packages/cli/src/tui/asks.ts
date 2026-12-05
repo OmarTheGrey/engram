@@ -86,6 +86,7 @@ const ACTION_WORD: Readonly<Record<string, string>> = {
   // Card TW40.
   "consent declare": "Declare",
   "consent withdraw": "Withdraw",
+  "consent seen": "Mark seen",
   // Card OKP's commands (#214), their words by card TUI-W.
   "operator-key create": "Create",
   "operator-key rotate": "Rotate",
@@ -371,6 +372,15 @@ function ownConfirmation(
         ...base,
         lines: [
           `Declares an opt-out of your person scope as ${actor}: from now ${what.length === 0 ? "what it names" : what.join(", ")} is refused, not recorded, until you withdraw it or its window ends. The plane decides and records it as one event.`,
+        ],
+      };
+    }
+    case "consent seen": {
+      const id = positionalsOf(spec, argv)[0] ?? "the opt-out";
+      return {
+        ...base,
+        lines: [
+          `Marks opt-out ${id} seen as ${actor}: the list then shows it as yours to keep or withdraw, no longer as a notice. It changes no opt-out; the plane records it as one event.`,
         ],
       };
     }

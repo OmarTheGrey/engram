@@ -248,6 +248,7 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
       body: { actor, opt_out: { scope, topic: "tw40 probe topic" } },
     })),
   withdrawConsent: ({ actor }) => byId((id) => ({ body: { actor, id }, asks: [id] })),
+  seeConsent: ({ actor }) => byId((id) => ({ body: { actor, id }, asks: [id] })),
   // Card E2.17: why an item is not in a read, with the read's text and without.
   explainAbsent: ({ actor }) =>
     byId((id) => ({ body: { actor, item_id: id, text: "canary" }, asks: [id] })).concat(

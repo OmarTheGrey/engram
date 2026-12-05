@@ -34,7 +34,7 @@ import { contentHash } from "../content-hash.ts";
 import { canonicalJson } from "../model.ts";
 import type { Grant, MemoryItem, Policy, ScopeLevel } from "../schema.ts";
 import { addSeconds, compareTimestamps } from "../time.ts";
-import { CONSENT_ID, consentRefusal, type DeclaredLookup } from "./consent.ts";
+import { CONSENT_ID, consentRefusal, type DeclaredLookup, declaredRefusal } from "./consent.ts";
 import { INJECTION_SCREEN_ID, injectionHold } from "./injection-screen.ts";
 import { itemExpiry } from "./retention.ts";
 import { contentGuard } from "./secrets.ts";
@@ -287,8 +287,10 @@ export interface WriteDecision {
  * `options.consentAt` for a caller that passes no `at` (the promotion gate,
  * which judges grants without a time). `options.declared` is the plane's
  * lookup of the opt-outs a person declared for their scope (card TW40,
- * plane/consent.ts), judged after the policy's own; absent, as for the
- * policy case runner, the gate judges the policy's alone.
+ * plane/consent.ts), judged last, on a write every other check allows (a
+ * refusal by another rule keeps its words, and the lookup is never asked
+ * for a refused write); absent, as for the policy case runner, the gate
+ * judges the policy's alone.
  */
 export function evaluateWrite(
   policy: Policy,
@@ -298,6 +300,27 @@ export function evaluateWrite(
   retired: ReadonlyMap<string, string>,
   at?: string,
   options: { promotion?: boolean; consentAt?: string; declared?: DeclaredLookup } = {},
+): WriteDecision {
+  const decided = writeRules(policy, actor, item, existing, retired, at, options);
+  // Card TW40 (ADR 0052's amendment): the opt-outs the person declared judge
+  // only a write every other check allows, so a write any rule refuses asks
+  // the log nothing more, and a refusal by an earlier rule keeps its words.
+  if (decided.decision !== "allow" || options.declared === undefined) return decided;
+  const own = declaredRefusal(options.declared, item, existing, at ?? options.consentAt);
+  return own === null
+    ? decided
+    : { decision: "deny", status: null, check: "consent", reason: own, policy_id: CONSENT_ID };
+}
+
+/** The write gate's rules in their order, every check but the opt-outs a person declared (evaluateWrite). */
+function writeRules(
+  policy: Policy,
+  actor: Actor,
+  item: MemoryItem,
+  existing: MemoryItem | undefined,
+  retired: ReadonlyMap<string, string>,
+  at: string | undefined,
+  options: { promotion?: boolean; consentAt?: string },
 ): WriteDecision {
   const level = scopeLevel(item.scope);
   const policy_id = `${policy.id}/write/${level}`;
@@ -462,13 +485,7 @@ export function evaluateWrite(
   // Consent (card E9.12): off unless the policy has the block. Only a member
   // of the item's scope gets here, so the reason, which names the opt-out
   // and never the content, reaches no one outside it.
-  const optedOut = consentRefusal(
-    policy,
-    item,
-    existing,
-    at ?? options.consentAt,
-    options.declared,
-  );
+  const optedOut = consentRefusal(policy, item, existing, at ?? options.consentAt);
   if (optedOut !== null) return deny("consent", optedOut, CONSENT_ID);
 
   const rule = policy.write.find((r) => r.scope === level);

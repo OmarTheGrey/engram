@@ -34,6 +34,7 @@
 // (commit.ts staleness), so a write decided on another handle just before a
 // declaration does not land after it.
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
+import { consentAad, openField, sealField } from "../crypto/sealed.ts";
 import type { Db } from "../db/db.ts";
 import { appendEvent } from "../events.ts";
 import type { PlaneDeps } from "../plane.ts";
@@ -44,12 +45,15 @@ import {
   declarationProblems,
   declaredText,
   evaluateDeclaration,
+  evaluateSeen,
   evaluateWithdrawal,
   inWindow,
   type OptOut,
 } from "../policy/consent.ts";
 import { readableScope } from "../policy/evaluate.ts";
 import { Id, type MemoryEvent, OptOut as OptOutSchema, SCHEMA_VERSION } from "../schema.ts";
+import { addSeconds, compareTimestamps } from "../time.ts";
+import { type EventAttestation, eventAttestations } from "./attestations.ts";
 import { ERASING_ID, erasingReason, erasureOpen, type MarksOf } from "./commit.ts";
 import { inWriteQueue } from "./queue.ts";
 
@@ -85,11 +89,46 @@ export interface ConsentList {
   scope: string;
   /** The policy whose opt-outs are listed, `<id> v<version>`. */
   policy: string;
-  /** The opt-outs the person declared, in the order declared, each with whether its window holds now. */
-  declared: (DeclaredOptOut & { active: boolean })[];
+  /**
+   * The opt-outs the person declared, in the order declared, each with
+   * whether its window holds now, whose act its declaration was (its event's
+   * attestation as the viewer is shown it, card TW4; null when it carries
+   * none), and whether it is a notice: an agent's declaration of every write
+   * or of a whole source, not yet seen by the person and not yet ended (card
+   * TW40's review, F6).
+   */
+  declared: ListedOptOut[];
+  /** How many declared opt-outs are notices the person has not seen. */
+  notices: number;
   /** The policy document's own opt-outs of this scope, which no command changes. */
   policy_opt_outs: PolicyOptOut[];
 }
+
+/** A declared opt-out as a list shows it. */
+export type ListedOptOut = DeclaredOptOut & {
+  active: boolean;
+  attestation: EventAttestation | null;
+  notice: boolean;
+};
+
+/** How a surface asks for a declaration beyond its fields (card TW40's review, F6 and F8). */
+export interface DeclareOptions {
+  /**
+   * Incognito for this many seconds from the plane's own time: the window
+   * [at, at + seconds), computed here, never from the caller's clock. The
+   * opt-out then names no since or until of its own.
+   */
+  forSeconds?: number;
+  /**
+   * The surface made the call for an agent under delegated authority (a
+   * delegate key, or the MCP server's authority actor): the declaration
+   * must end within AGENT_DECLARATION_DAYS and is marked as the agent's.
+   */
+  delegated?: boolean;
+}
+
+/** The longest Incognito a declaration takes, in seconds: ten years. */
+const LONGEST_FOR = 10 * 365 * 86_400;
 
 /** Whether `db` holds migration 9's table; a present table is cached per handle. */
 const hasTable = new WeakMap<Db, boolean>();
@@ -106,18 +145,28 @@ export function consentTable(db: Db): boolean {
 }
 
 const COLUMNS =
-  "id, scope, topic, source, window_since, window_until, except_topics, declared_by, declared_at, declared_seq";
+  "id, scope, topic, source, window_since, window_until, except_topics, declared_by, declared_at, declared_seq, agent, seen_at";
 
 const text = (v: unknown): string | undefined =>
   v === null || v === undefined ? undefined : String(v);
 
-/** A row as the plane reads it: ADR 0052's fields with their own names, absent fields left out. */
-function rowOf(r: Readonly<Record<string, unknown>>): DeclaredOptOut {
-  const topic = text(r.topic);
+/**
+ * A row as the plane reads it: ADR 0052's fields with their own names,
+ * absent fields left out, the topic and carve-outs opened where they were
+ * sealed (crypto/sealed.ts sealField). A field that no longer opens (its key
+ * shredded) reads as a topic of no word, which covers nothing.
+ */
+function rowOf(db: Db, r: Readonly<Record<string, unknown>>): DeclaredOptOut {
+  const id = String(r.id);
+  const scope = String(r.scope);
+  const opened = (v: string | undefined, field: string) =>
+    v === undefined ? undefined : (openField(db, scope, v, consentAad(scope, id, field)) ?? "");
+  const topic = opened(text(r.topic), "topic");
   const source = text(r.source);
   const since = text(r.window_since);
   const until = text(r.window_until);
-  const except = text(r.except_topics);
+  const except = opened(text(r.except_topics), "except_topics");
+  const seen = text(r.seen_at);
   return {
     id: String(r.id),
     scope: String(r.scope),
@@ -125,10 +174,14 @@ function rowOf(r: Readonly<Record<string, unknown>>): DeclaredOptOut {
     ...(source === undefined ? {} : { source: source as NonNullable<OptOut["source"]> }),
     ...(since === undefined ? {} : { since }),
     ...(until === undefined ? {} : { until }),
-    ...(except === undefined ? {} : { except_topics: JSON.parse(except) as string[] }),
+    ...(except === undefined || except === ""
+      ? {}
+      : { except_topics: JSON.parse(except) as string[] }),
     declared_by: String(r.declared_by),
     declared_at: String(r.declared_at),
     declared_seq: Number(r.declared_seq),
+    agent: Number(r.agent) === 1,
+    ...(seen === undefined ? {} : { seen_at: seen }),
   } as DeclaredOptOut;
 }
 
@@ -138,13 +191,13 @@ export function declaredRows(db: Db, scope: string): DeclaredOptOut[] {
   return db
     .prepare(`SELECT ${COLUMNS} FROM ${CONSENT_TABLE} WHERE scope = ? ORDER BY declared_seq`)
     .all(scope)
-    .map(rowOf);
+    .map((r) => rowOf(db, r));
 }
 
 function rowById(db: Db, id: string): DeclaredOptOut | undefined {
   if (!consentTable(db)) return undefined;
   const r = db.prepare(`SELECT ${COLUMNS} FROM ${CONSENT_TABLE} WHERE id = ?`).get(id);
-  return r === undefined ? undefined : rowOf(r);
+  return r === undefined ? undefined : rowOf(db, r);
 }
 
 /**
@@ -153,7 +206,8 @@ function rowById(db: Db, id: string): DeclaredOptOut | undefined {
  * person-keyed side tables calls it (side-tables.ts).
  */
 export function sweepDeclared(db: Db, person: string): number {
-  if (!consentTable(db)) return 0;
+  // One statement, no look at the catalogue: every log a plane opens is
+  // migrated (migrate.ts), so the table is there.
   return Number(
     db
       .prepare(`DELETE FROM ${CONSENT_TABLE} WHERE scope = ? OR declared_by = ?`)
@@ -216,6 +270,31 @@ const eventBase = (actor: Actor, at: string, scope: string | null) => ({
 });
 
 /**
+ * The opt-out with its Incognito window made from the plane's own time when
+ * the call asks for one (F8), and checked not to have ended already: a
+ * window whose end is at or before `at` would cover no write from now.
+ */
+function withWindow(optOut: OptOut, at: string, forSeconds: number | undefined): OptOut {
+  let out = optOut;
+  if (forSeconds !== undefined) {
+    if (!Number.isSafeInteger(forSeconds) || forSeconds < 60 || forSeconds > LONGEST_FOR)
+      throw new InvalidCallError(
+        `Plane.declareConsent: an Incognito length must be a whole number of seconds from 60 to ${LONGEST_FOR}`,
+      );
+    if (optOut.since !== undefined || optOut.until !== undefined)
+      throw new InvalidCallError(
+        "Plane.declareConsent: an Incognito length makes the window from now; give it, or since and until, not both",
+      );
+    out = { ...optOut, since: at, until: addSeconds(at, forSeconds) ?? undefined } as OptOut;
+  }
+  if (out.until !== undefined && compareTimestamps(out.until, at) <= 0)
+    throw new InvalidCallError(
+      `Plane.declareConsent: the window ended at ${out.until}, not after now (${at}), so it would cover no write`,
+    );
+  return out;
+}
+
+/**
  * Plane.declareConsent: the owner of a person scope, acting as user,
  * declares an opt-out for it. One event either way; on allow, the row.
  */
@@ -224,13 +303,17 @@ export async function declareConsent(
   actor: Actor,
   input: OptOut,
   at: string,
+  options: DeclareOptions = {},
 ): Promise<ConsentChange> {
   checkCall(actor, at, "declareConsent");
-  const optOut = checkOptOut(input, "declareConsent");
+  const optOut = withWindow(checkOptOut(input, "declareConsent"), at, options.forSeconds);
   const { db, newId } = deps;
   return inWriteQueue(db, () =>
     db.transaction((): ConsentChange => {
-      const d = evaluateDeclaration(actor, optOut, declaredRows(db, optOut.scope));
+      const d = evaluateDeclaration(actor, optOut, declaredRows(db, optOut.scope), {
+        delegated: options.delegated === true,
+        at,
+      });
       if (d.decision === "allow" && erasureOpen(db, optOut.scope)) {
         const event = appendEvent(db, {
           ...eventBase(actor, at, optOut.scope),
@@ -266,20 +349,29 @@ export async function declareConsent(
         declared_by: actor.id,
         declared_at: at,
         declared_seq: event.seq,
+        agent: options.delegated === true,
       };
+      // The person's words are sealed under their data key where the
+      // policy shreds (card TW40's review, F4).
+      const sealed = (v: string, field: string) =>
+        sealField(db, row.scope, at, v, consentAad(row.scope, row.id, field));
       db.prepare(
-        `INSERT INTO ${CONSENT_TABLE} (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO ${CONSENT_TABLE} (${COLUMNS}) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).run(
         row.id,
         row.scope,
-        row.topic ?? null,
+        row.topic === undefined ? null : sealed(row.topic, "topic"),
         row.source ?? null,
         row.since ?? null,
         row.until ?? null,
-        row.except_topics === undefined ? null : JSON.stringify(row.except_topics),
+        row.except_topics === undefined
+          ? null
+          : sealed(JSON.stringify(row.except_topics), "except_topics"),
         row.declared_by,
         row.declared_at,
         row.declared_seq,
+        row.agent ? 1 : 0,
+        null,
       );
       return { decision: "allow", opt_out: row, event };
     }),
@@ -342,6 +434,50 @@ export async function withdrawConsent(
 }
 
 /**
+ * Plane.seeConsent (card TW40's review, F6): the person, acting as user,
+ * marks that they saw a declaration of their scope, which the list then no
+ * longer shows as a notice. One event either way; never an agent's act.
+ */
+export async function seeConsent(
+  deps: PlaneDeps,
+  actor: Actor,
+  optOutId: string,
+  at: string,
+): Promise<ConsentChange> {
+  checkCall(actor, at, "seeConsent");
+  if (!Id.safeParse(optOutId).success)
+    throw new InvalidCallError(
+      `Plane.seeConsent: ${JSON.stringify(optOutId)} is not an opt-out id`,
+    );
+  const { db, newId } = deps;
+  return inWriteQueue(db, () =>
+    db.transaction((): ConsentChange => {
+      const row = rowById(db, optOutId);
+      const d = evaluateSeen(actor, optOutId, row);
+      if (d.decision === "deny" || row === undefined) {
+        const event = appendEvent(db, {
+          ...eventBase(actor, at, d.scope),
+          id: newId(),
+          decision: "deny",
+          reason: d.reason ?? d.policy_id,
+          policy_id: d.policy_id,
+        });
+        return { decision: "deny", opt_out: null, event };
+      }
+      const event = appendEvent(db, {
+        ...eventBase(actor, at, row.scope),
+        id: newId(),
+        decision: "allow",
+        reason: `${actor.id} saw declared opt-out ${row.id} of ${row.scope} (${declaredText(row)}), declared by ${row.agent ? "an agent under its delegated authority" : row.declared_by} at ${row.declared_at}`,
+        policy_id: d.policy_id,
+      });
+      db.prepare(`UPDATE ${CONSENT_TABLE} SET seen_at = ? WHERE id = ?`).run(at, row.id);
+      return { decision: "allow", opt_out: { ...row, seen_at: at }, event };
+    }),
+  );
+}
+
+/**
  * Plane.consent: what is not being recorded in a person scope, for a member
  * who may read it (the person, and the person's agent acting as model): the
  * opt-outs declared there and the policy's own, each with whether its
@@ -360,9 +496,30 @@ export function listConsent(deps: PlaneDeps, actor: Actor, scope: string, at: st
       scope,
       policy: label,
       declared: [],
+      notices: 0,
       policy_opt_outs: [],
     };
-  const declared = declaredRows(db, scope).map((o) => ({ ...o, active: inWindow(o, at) }));
+  const rows = declaredRows(db, scope);
+  // Whose act each declaration was, as the viewer is shown it (card TW4).
+  const shown = new Map(
+    rows.length === 0
+      ? []
+      : eventAttestations(deps, actor, at, { seqs: rows.map((o) => o.declared_seq) }).map((a) => [
+          a.seq,
+          a,
+        ]),
+  );
+  const declared: ListedOptOut[] = rows.map((o) => ({
+    ...o,
+    active: inWindow(o, at),
+    attestation: shown.get(o.declared_seq) ?? null,
+    // A notice while it can still hold back a write: an ended one is not.
+    notice:
+      o.agent &&
+      o.topic === undefined &&
+      o.seen_at === undefined &&
+      (o.until === undefined || Date.parse(o.until) > Date.parse(at)),
+  }));
   const own = (policy.consent?.opt_outs ?? [])
     .map((o, index) => ({ index, opt_out: o, active: inWindow(o, at) }))
     .filter((p) => p.opt_out.scope === scope);
@@ -372,6 +529,7 @@ export function listConsent(deps: PlaneDeps, actor: Actor, scope: string, at: st
     scope,
     policy: label,
     declared,
+    notices: declared.filter((o) => o.notice).length,
     policy_opt_outs: own,
   };
 }

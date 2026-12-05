@@ -64,8 +64,8 @@
 // policy field, and each declaration and withdrawal is one `gate` event. The
 // gate judges declared opt-outs after the policy's own, with the same
 // covers, window and liveness rules, when the plane hands it a lookup of the
-// scope's rows (`declared`); without one, or with no row, the gate is what it
-// was. A refusal names a declared opt-out as `declared opt-out <id> of
+// scope's rows (`declared`), and only for a write every other check allows;
+// without one, or with no row, the gate is what it was. A refusal names a declared opt-out as `declared opt-out <id> of
 // <scope>`, which no policy index can be confused with, and states its shape
 // (a topic, a source, a window, carve-outs) but never its topic's words: the
 // topic lives only in the row, which the person's offboarding deletes, while
@@ -82,7 +82,7 @@
 import type { Actor } from "../actor.ts";
 import { contentHash } from "../content-hash.ts";
 import type { Consent, MemoryItem, Policy } from "../schema.ts";
-import { compareTimestamps } from "../time.ts";
+import { addSeconds, compareTimestamps } from "../time.ts";
 
 /** One opt-out, as the schema's `OptOut` admits it. */
 export type OptOut = Consent["opt_outs"][number];
@@ -96,6 +96,10 @@ export type DeclaredOptOut = OptOut & {
   declared_by: string;
   declared_at: string;
   declared_seq: number;
+  /** Declared by an agent under its person's delegated authority (card TW40's review, F6). */
+  agent: boolean;
+  /** When the person saw an agent's declaration; absent until then. */
+  seen_at?: string;
 };
 
 /**
@@ -120,6 +124,19 @@ export const CONSENT_UNKNOWN_ID = "engram/consent/unknown";
 export const CONSENT_DUPLICATE_ID = "engram/consent/duplicate";
 /** A declaration past the scope's limit of declared opt-outs. */
 export const CONSENT_LIMIT_ID = "engram/consent/limit";
+/** An agent's declaration with no end, or one further off than AGENT_DECLARATION_DAYS (card TW40's review, F6). */
+export const CONSENT_AGENT_BOUND_ID = "engram/consent/agent-bound";
+/** The person's mark that they saw an agent's declaration. */
+export const CONSENT_SEEN_ID = "engram/consent/seen";
+
+/**
+ * The furthest end an agent's declaration may have, in days after it is
+ * declared: an agent narrows its person's memory only for a while, and only
+ * the person declares an opt-out with no end (card TW40's review, F6). A
+ * constant, not a policy option: the Twin plan's options arrive in card TW39's
+ * schema only, and this bound is the plane's.
+ */
+export const AGENT_DECLARATION_DAYS = 30;
 
 /** The most opt-outs one person scope may hold declared at once. */
 export const DECLARED_LIMIT = 64;
@@ -289,11 +306,24 @@ export function consentRefusal(
   item: MemoryItem,
   existing: MemoryItem | undefined,
   at: string | undefined,
-  declared?: DeclaredLookup,
 ): string | null {
   const hit = coveringOptOut(policy, item, existing, at);
-  if (hit !== null)
-    return `consent.opt_outs[${hit.index}] of policy ${policy.id} (${optOutText(hit.optOut)}) covers this write to ${item.scope}: the person opted out of recording it, so nothing was stored`;
+  if (hit === null) return null;
+  return `consent.opt_outs[${hit.index}] of policy ${policy.id} (${optOutText(hit.optOut)}) covers this write to ${item.scope}: the person opted out of recording it, so nothing was stored`;
+}
+
+/**
+ * Why an opt-out the person declared refuses the write, or null (card
+ * TW40). The gate asks it last, of a write every other check allows
+ * (evaluate.ts evaluateWrite), so the lookup reads the log only for a write
+ * that would otherwise land.
+ */
+export function declaredRefusal(
+  declared: DeclaredLookup,
+  item: MemoryItem,
+  existing: MemoryItem | undefined,
+  at: string | undefined,
+): string | null {
   const own = coveringDeclared(declared, item, existing, at);
   if (own === null) return null;
   return `declared opt-out ${own.id} of ${item.scope} (${declaredText(own)}), declared by ${own.declared_by} at ${own.declared_at}, covers this write to ${item.scope}: the person opted out of recording it, so nothing was stored`;
@@ -366,6 +396,7 @@ export function evaluateDeclaration(
   actor: Actor,
   optOut: OptOut,
   existing: readonly DeclaredOptOut[],
+  options: { delegated?: boolean; at?: string } = {},
 ): ConsentDecision {
   const scope = optOut.scope;
   if (!personOf(actor, scope))
@@ -382,6 +413,22 @@ export function evaluateDeclaration(
       reason: `${actor.id} acts with source ${actor.source ?? "none"}; only the person acting as user declares an opt-out of ${scope} (an agent under delegated authority acts as user for its person)`,
       scope,
     };
+  // An agent under delegated authority narrows its person's memory for a
+  // while only; an opt-out with no end, or one ending further off than
+  // AGENT_DECLARATION_DAYS, is the person's own (card TW40's review, F6).
+  if (options.delegated === true) {
+    const limit =
+      options.at === undefined
+        ? undefined
+        : addSeconds(options.at, AGENT_DECLARATION_DAYS * 86_400);
+    if (optOut.until === undefined || (limit != null && compareTimestamps(optOut.until, limit) > 0))
+      return {
+        decision: "deny",
+        policy_id: CONSENT_AGENT_BOUND_ID,
+        reason: `an agent declares an opt-out of ${scope} for its person only with an end at most ${AGENT_DECLARATION_DAYS} days after it is declared; only the person declares one with no end or a later one`,
+        scope,
+      };
+  }
   const same = existing.find((o) => sameOptOut(o, optOut));
   if (same !== undefined)
     return {
@@ -479,4 +526,33 @@ export function consentProblems(policy: Policy): { path: (string | number)[]; me
       });
   });
   return out;
+}
+
+/**
+ * The seen rule (card TW40's review, F6): the person, acting as user, marks
+ * that they saw a declaration of their scope (an agent's, which the list
+ * shows as a notice until then). An agent never marks one seen: its route
+ * acts as content, so a delegate's call is the model's. An id naming no
+ * opt-out of the actor's own scope is answered as for a withdrawal.
+ */
+export function evaluateSeen(
+  actor: Actor,
+  optOutId: string,
+  row: DeclaredOptOut | undefined,
+): ConsentDecision {
+  if (row === undefined || !personOf(actor, row.scope))
+    return {
+      decision: "deny",
+      policy_id: CONSENT_UNKNOWN_ID,
+      reason: `${actor.id} has no declared opt-out ${optOutId}; nothing was marked seen`,
+      scope: null,
+    };
+  if (actor.source !== "user")
+    return {
+      decision: "deny",
+      policy_id: CONSENT_OWNER_ID,
+      reason: `${actor.id} acts with source ${actor.source ?? "none"}; only the person acting as user marks an opt-out of ${row.scope} seen`,
+      scope: row.scope,
+    };
+  return { decision: "allow", policy_id: CONSENT_SEEN_ID, reason: null, scope: row.scope };
 }

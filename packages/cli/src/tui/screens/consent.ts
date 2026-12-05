@@ -6,10 +6,14 @@
 // length of time or until a time; `engram consent declare --topic | --for |
 // --until`) and `x` withdraws the selected declared one (`engram consent
 // withdraw <id>`), each the plain command shown and asked about before it
-// runs; the list is read again after either. Nothing here decides: the
+// runs; `e` marks an agent's declaration seen (`engram consent seen <id>`);
+// the list is read again after each. Card TW40's review: each row says whose
+// act it was, an agent's unseen declaration of every write is a notice at
+// the top (F6), and the screen states how topics match (F7). Nothing here decides: the
 // plane refuses an agent's withdrawal and anyone's declaration for another
 // person's scope, and this screen shows what it answered.
 import type { ConsentListResponse } from "@engram/sdk";
+import { consentNotice, consentWhose, TOPIC_MATCH_NOTE } from "@engram/view";
 import { parse } from "../../commands.ts";
 import { optOutWords, plural } from "../../format.ts";
 import { type CommandSpec, command, parseOptions, type Values } from "../../registry.ts";
@@ -105,12 +109,12 @@ export class ConsentScreen extends RichScreen {
    * command a person would type, through the router's confirmation; then
    * the list again.
    */
-  private async decide(ctx: Ctx, which: "declare" | "withdraw"): Promise<void> {
+  private async decide(ctx: Ctx, which: "declare" | "withdraw" | "seen"): Promise<void> {
     let args: string[];
-    if (which === "withdraw") {
+    if (which === "withdraw" || which === "seen") {
       const o = this.chosen();
       if (o === undefined) {
-        this.problem = "no declared opt-out is selected: there is none to withdraw";
+        this.problem = `no declared opt-out is selected: there is none to ${which === "seen" ? "mark seen" : "withdraw"}`;
         return;
       }
       args = [o.id];
@@ -154,6 +158,7 @@ export class ConsentScreen extends RichScreen {
     switch (name) {
       case "declare":
       case "withdraw":
+      case "seen":
         await this.decide(ctx, name);
         return true;
       case "submit":
@@ -189,14 +194,15 @@ export class ConsentScreen extends RichScreen {
   }
 
   protected ownHints(): string {
-    return "d declare  x withdraw  r list again  J json  tab next";
+    return "d declare  x withdraw  e seen  r list again  J json  tab next";
   }
 
   /** One declared opt-out's row: the selection mark, whether it holds now, its words and id. */
   private row(ctx: Ctx, o: Declared, mark: boolean, width: number): string {
     const t = ctx.theme;
     const state = o.active ? `${t.symbol("deny")} in force  ` : `${t.symbol("warn")} not now   `;
-    return cut(` ${mark ? ">" : " "} ${state}${optOutWords(o)}   ${o.id}`, width);
+    const whose = `${consentWhose(o)}${o.notice ? ", not yet seen" : ""}`;
+    return cut(` ${mark ? ">" : " "} ${state}${optOutWords(o)}   by ${whose}   ${o.id}`, width);
   }
 
   protected body(ctx: Ctx, width: number, height: number): string[] {
@@ -209,6 +215,8 @@ export class ConsentScreen extends RichScreen {
       return [...out, "", decisionHead(t, this.command_, r), "", ...errorLines(r, width)];
     if (!a.answered) return [...out, "", ...para(a.reason, width)];
     const all = a.declared;
+    const notice = consentNotice(a);
+    if (notice !== null) out.push(...para(t.status("warn", notice), width), "");
     out.push(
       cut(
         ` ${a.scope} as ${viewerOf(ctx)?.id ?? "the actor"}: ${plural(all.length, "declared opt-out")}, ${plural(a.policy_opt_outs.length, "opt-out")} of policy ${a.policy}`,
@@ -267,9 +275,10 @@ export class ConsentScreen extends RichScreen {
       ),
       this.extraRow(ctx, "until", "Or until", width, "nothing recorded until this UTC time"),
       cut(
-        `   ${this.button(ctx, "declare", "Declare")}   ${this.button(ctx, "withdraw", "Withdraw")}   d declares from the fields, x withdraws the selected one`,
+        `   ${this.button(ctx, "declare", "Declare")}   ${this.button(ctx, "withdraw", "Withdraw")}   d declares from the fields, x withdraws the selected one, e marks it seen`,
         width,
       ),
+      cut(`   ${TOPIC_MATCH_NOTE}`, width),
       ...this.advancedLines(ctx, width),
     );
     if (this.problem !== undefined) out.push("", ...para(t.status("fail", this.problem), width));

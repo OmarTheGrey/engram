@@ -459,6 +459,13 @@ export const KEYS: readonly KeyAction[] = [
     where: ["consent"],
   },
   {
+    action: "seen",
+    keys: ["e"],
+    label: "e",
+    description: "mark the selected agent's declaration seen (it asks first)",
+    where: ["consent"],
+  },
+  {
     action: "queue",
     keys: ["shift+a"],
     label: "A",

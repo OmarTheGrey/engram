@@ -9,7 +9,10 @@
 // profile as it stood then, so a fact a later one closed shows again (card
 // TW7). Card TW10's full profile screen, with its corrections, builds on it.
 // Nothing here decides anything.
+// Card TW40's review (F6): on the person's own profile, an agent's unseen
+// opt-out of every write is a notice at the top, pointing at the consent page.
 import {
+  consentNotice,
   PROFILE_STANDINGS,
   type ProfileRow,
   type ProfileView,
@@ -135,8 +138,14 @@ function Listed({
 
 function ProfileBody({ answer }: { answer: TwinProfileResponse }) {
   const v = profileView(answer.profile);
+  const notice = consentNotice({ notices: answer.consent_notices ?? 0 });
   return (
     <div data-testid="profile-body">
+      {notice !== null && (
+        <p className="notice" role="status" data-testid="profile-consent-notice">
+          {notice} <a href="#/consent">What is not recorded</a>
+        </p>
+      )}
       <p className="muted">
         {v.heading}, from one read through the plane (read{" "}
         <code data-testid="profile-read">{answer.profile.read_id}</code>

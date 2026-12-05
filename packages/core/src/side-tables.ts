@@ -54,3 +54,26 @@ export function sweepPersonRows(db: Db, person: string): Record<string, number> 
   for (const t of PERSON_TABLES) out[t.table] = t.sweep(db, person);
   return out;
 }
+
+/**
+ * Every other table a migration creates, each with why it is not swept by
+ * person (card TW40's review, F10): a test fails on a table that is neither
+ * here nor in PERSON_TABLES, so a card that adds one decides.
+ */
+export const TABLES_NOT_PERSON_KEYED: Readonly<Record<string, string>> = {
+  events:
+    "the event log: an offboarding erases the person's items from it by redaction or shredding (offboard.ts), keeping the events",
+  items: "the projection of the log: an offboarding deletes the person's items from it",
+  explanations: "the explanations of reads: an offboarding deletes the rows of the person's items",
+  chain: "the hash chain's entries: digests of events and manifests, no person's content",
+  chain_salts:
+    "the salts of the hash chain's leaves: an offboarding forgets the salts of redacted events (log/chain.ts forgetSalts)",
+  chain_head: "the chain's one head: a size, a hash and a seq",
+  chain_checkpoints:
+    "signed checkpoints of the chain's head: sizes, roots and notes, no person's content",
+  event_attestations:
+    "who a served surface authenticated for each event: identifiers kept with the events whose audit trail stays (ADR 0042)",
+  data_keys:
+    "a person scope's data keys: shredded in place at offboarding, a content-free tombstone kept on purpose (ADR 0051)",
+  digest_keys: "the log's own digest key of adoption notes, no person's",
+};

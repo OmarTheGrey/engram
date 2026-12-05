@@ -216,6 +216,7 @@ describe("the frame's keys", () => {
         "consent list",
         "consent declare",
         "consent withdraw",
+        "consent seen",
       ]).toContain(s.name);
     await wide.quit();
   });

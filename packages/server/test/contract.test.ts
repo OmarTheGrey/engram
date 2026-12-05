@@ -284,6 +284,11 @@ describe("the routes, through the generated client, on the fake store", () => {
       body: { actor: owner, id: change.opt_out?.id as string },
     });
     hit.add("withdrawConsent");
+    const seen = await client.POST("/api/v1/consent/seen", {
+      body: { actor: owner, id: change.opt_out?.id as string },
+    });
+    hit.add("seeConsent");
+    expect(C.ConsentChangeResponse.parse(seen.data).event.policy_id).toBe("engram/consent/unknown");
     expect(C.ConsentChangeResponse.parse(withdrawn.data).decision).toBe("allow");
     const malformed = await client.POST("/api/v1/consent/withdraw", {
       body: { actor: owner, id: "not-an-id" },

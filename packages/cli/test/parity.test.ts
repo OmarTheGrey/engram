@@ -648,6 +648,7 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
   ],
   "consent declare": () => [["consent", "declare", "--topic", "tw40 probe topic"]],
   "consent withdraw": () => ids.map((id) => ["consent", "withdraw", id]),
+  "consent seen": () => ids.map((id) => ["consent", "seen", id]),
 };
 const seededReadId = () => seeded.danaReadId;
 

@@ -92,3 +92,7 @@ ADR 0063 chose, on 2026-12-05, to integrate no twin engine (decision 2), to trai
 - `docs/readings/litreview/`: `repo-openclaw-memory-plugin.md`, `repo-gbrain.md`, `repo-hermes-memory-provider-interface.md`, `repo-relate-embedded-graph.md`, `repo-honcho-dreamer-and-deletion.md`, `repo-letta-code-reflection.md`, `repo-memory-engines-reopened.md`, `repo-screen-capture-windows.md`, `repo-personal-lora-twins.md`, `repo-local-speech-stack.md`, `repo-graph-viz-react.md`, `repo-chat-front-doors.md`, `repo-doppelganger.md`, `repo-enron-cmu-corpus.md`, `repo-converse-benchmark.md`, `2310.17884-confaide.md`, `2502.09597-prefeval.md`, `2503.09780-agentdam.md`
 - ADR 0063, ADR 0064, ADR 0037, ADR 0042
 - `docs/log/2026-12-05-twin-plan-decision-twin-reopened.md`
+
+## Amendment (2026-12-05, card TW40): a sixth act
+
+Decision 8's list of acts an agent cannot finish alone gains a sixth: lifting an opt-out its person declared (`engram consent withdraw`, ADR 0052's amendment of 2026-12-05). An agent under delegated authority may declare one for its person, ending within 30 days, but withdrawing one widens what is recorded, so only the person acting as user does it; the MCP tool answers the agent that the person lifts it by their own act, with no command to copy. Marking an agent's declaration seen is the person's act too. Accepted by the orchestrating session under the lead's instruction of 2026-12-03; the lead may overturn it (`docs/log/2026-12-05-tw40-change-review-fix-pass.md`).

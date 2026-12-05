@@ -854,6 +854,21 @@ async function run(
     shredNow &&
     db.dialect === "sqlite" &&
     Number(db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get()?.busy ?? 0) !== 0;
+  // Card TW40's review, F4: under redaction the deleted rows of the
+  // person-keyed side tables (a declared opt-out's topic) are not sealed, so
+  // their bytes stay where any deleted row's do until a reclaim.
+  const sideDeleted = Object.values(sideRows).reduce((n, k) => n + k, 0);
+  if (!shred && sideDeleted > 0)
+    not_reached.push(
+      `${sideDeleted} row${sideDeleted === 1 ? "" : "s"} of person-keyed side tables (${Object.entries(
+        sideRows,
+      )
+        .filter(([, k]) => k > 0)
+        .map(([t]) => t)
+        .join(
+          ", ",
+        )}) were deleted; under redaction their words (a declared opt-out's topic and carve-outs) are not sealed, so they stay in the log database's free pages and write-ahead log until a reclaim (engram erase --reclaim on SQLite; a vacuum on Postgres)`,
+    );
   if (shred)
     not_reached.push(
       ...(shredNow

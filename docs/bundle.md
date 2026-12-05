@@ -1,4 +1,4 @@
-# The memory bundle, version 2
+# The memory bundle, versions 2 and 3
 
 A bundle is how a person's memories leave Engram and come back in (card E9.8, decision item 55 of `docs/tasks/lead-decisions.md`). `engram export` writes one, `engram import` reads one. Portability is what Article 20 of the GDPR asks for, and a new user arrives with memories somewhere else.
 
@@ -25,7 +25,7 @@ JSONL in UTF-8: one JSON object per line, a final newline. The first line is the
 | field | meaning |
 |---|---|
 | `format` | always `engram-bundle` |
-| `version` | the format version, `2` (card TW31); an importer reads `1` and `2` and refuses any other |
+| `version` | the format version: `2` (card TW31), or `3` when the exporter declared consent opt-outs (card TW40's review); an importer reads `1`, `2` and `3` and refuses any other |
 | `exported_at` | the server's clock at the export, UTC ISO 8601 |
 | `exported_by` | the actor id that exported |
 | `policy` | the policy the rows were chosen under, `<id> v<version>` |
@@ -33,6 +33,7 @@ JSONL in UTF-8: one JSON object per line, a final newline. The first line is the
 | `rows` | how many rows follow; an importer refuses a bundle that holds another number |
 | `classes` | the rows of each portability class the bundle holds, every class named; an importer refuses a bundle whose rows count otherwise |
 | `omitted` | the rows of each class a portable export left out; all zero otherwise |
+| `consent` | version 3 only: the opt-outs the exporter declared for their own person scope, never anyone else's, each with its `id`, `scope`, the fields it was declared with (`topic`, `source`, `since`, `until`, `except_topics`), `declared_at` and `agent` (whether an agent declared it for the person); an importer refuses a list that is empty or names another scope |
 
 Every other line is one row, ordered by item id (a UUIDv7: the order the plane minted them in, unless a caller chose an id). An importer refuses a bundle that holds one item id twice, naming both lines, and a file over 64 MiB, before reading it.
 
@@ -104,4 +105,4 @@ There is no ChatGPT parser: no ChatGPT export has been seen to contain saved mem
 
 ## Changing the format
 
-A change an earlier reader would misread is a new version, with this document updated and the importer reading both or refusing the old one with a message. Version 2 (card TW31) added the row's `portability` and `portability_reason` and the header's `portable`, `classes` and `omitted`; since the version 1 reader takes a row of exactly `item` and `events` and a header of exactly its six fields, an older Engram refuses a version 2 bundle by its version (`bundle version 2; this engram reads version 1 only`), and this one reads both, each with exactly its own fields (`fixtures/bundles/synthetic-v1.jsonl` still imports). A field added to `MemoryItem` or `MemoryEvent` follows the schema's own rule (AGENTS.md rule 5).
+A change an earlier reader would misread is a new version, with this document updated and the importer reading both or refusing the old one with a message. Version 2 (card TW31) added the row's `portability` and `portability_reason` and the header's `portable`, `classes` and `omitted`; since the version 1 reader takes a row of exactly `item` and `events` and a header of exactly its six fields, an older Engram refuses a version 2 bundle by its version (`bundle version 2; this engram reads version 1 only`), and this one reads both, each with exactly its own fields (`fixtures/bundles/synthetic-v1.jsonl` still imports). Version 3 (card TW40's review, ADR 0052's amendment of 2026-12-05) is version 2 with the header's `consent`: the person's export and subject access export carry the opt-outs the person declared, which live in a side table, not in an item. A version 2 reader takes a header of exactly its nine fields, so it refuses a version 3 bundle by its fields rather than misread it; an exporter who declared none still writes version 2, byte for byte as before. An import reads and checks the list and declares none of them: the person declares again in the new workspace, as the restraint is the person's act. A field added to `MemoryItem` or `MemoryEvent` follows the schema's own rule (AGENTS.md rule 5).

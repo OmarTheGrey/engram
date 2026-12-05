@@ -3289,7 +3289,9 @@ async function grantThenAccept(name: string): Promise<void> {
  * `explainAbsent` returns no item (card E2.17);
  * `consent` answers an outsider with nothing, as for a scope holding no
  * opt-out, `withdrawConsent` refuses it as for an unknown id naming no
- * scope, and `declareConsent` for another's scope names none (card TW40).
+ * scope, and `declareConsent` for another's scope names none (card TW40);
+ * `seeConsent` refuses an outsider as for an unknown id naming no scope
+ * (card TW40's review, F6).
  */
 async function planeSurfaceLeaksNothing() {
   const SECRET = "the vault code is 4711";
@@ -3322,6 +3324,7 @@ async function planeSurfaceLeaksNothing() {
     "refuse",
     "retain",
     "revalidate",
+    "seeConsent",
     "simulate",
     "whoCanRead",
     "whoCanReadItem",
@@ -3522,6 +3525,12 @@ async function planeSurfaceLeaksNothing() {
   leaks("declareConsent", declaredFor);
   expect(declaredFor.opt_out).toBeNull();
   expect([declaredFor.event.scope_from, declaredFor.event.scope_to]).toEqual([null, null]);
+  const seenBy = await plane.seeConsent(outsider, optOutId, at);
+  leaks("seeConsent", seenBy);
+  expect(seenBy.opt_out).toBeNull();
+  expect([seenBy.event.scope_from, seenBy.event.scope_to]).toEqual([null, null]);
+  const seenNothing = await plane.seeConsent(outsider, unknown, at);
+  expect(seenBy.event.reason).toBe(seenNothing.event.reason.replace(unknown, optOutId));
   // The approval queue (card E2.19): the outsider's view lists nothing of
   // the secret's scope; a refusal of the secret answers as for an unknown id,
   // naming no scope, and returns no item; a sweep of its scope names nothing of it.

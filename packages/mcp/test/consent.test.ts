@@ -3,7 +3,8 @@
 // opt-out for its person, a governance act attested as delegated; its own
 // write of covered content is then refused naming the declared opt-out; its
 // withdrawal is refused (an agent narrows its person's memory and never
-// widens it), with a next line naming the command the person runs. Under
+// widens it), with a next line that leaves it to the person and names no
+// command. Under
 // --authority model the declaration is refused too. The three tools are
 // the twin toolset's (card TW6), under its budget of descriptions.
 import { attestations } from "@engram/server";
@@ -26,7 +27,11 @@ describe("the consent tools (card TW40)", () => {
   it("under delegation, declares for the person (attested as delegated), refuses the covered write and the agent's withdrawal", async () => {
     const ws = await agentWorkspace();
     const { call } = await agentClient(ws);
-    const declared = await call("memory_consent_declare", { topic: "salary" });
+    // An agent's declaration always ends (card TW40's review, F6).
+    const open = await call("memory_consent_declare", { topic: "salary" });
+    expect(open.isError).toBe(true);
+    expect(open.text).toContain("engram/consent/agent-bound");
+    const declared = await call("memory_consent_declare", { topic: "salary", for_minutes: 120 });
     expect(declared.isError, declared.text).toBe(false);
     const event = declared.structured.event as { id: string; policy_id: string; actor: string };
     expect(event).toMatchObject({ policy_id: "engram/consent/declare", actor: "person:dana" });
@@ -48,10 +53,19 @@ describe("the consent tools (card TW40)", () => {
     const withdrawn = await call("memory_consent_withdraw", { id: optOut });
     expect(withdrawn.isError).toBe(true);
     expect(withdrawn.text).toContain("engram/consent/owner");
-    expect(withdrawn.text).toContain(`next: only your person lifts an opt-out`);
-    expect(withdrawn.text).toContain(`engram consent withdraw ${optOut}`);
-    // Still in force.
-    expect((await call("memory_consent")).structured.declared).toHaveLength(1);
+    const next = withdrawn.text.split(/\r?\n/).find((l) => l.startsWith("next: ")) ?? "";
+    expect(next).toContain("only your person lifts an opt-out");
+    // No way round handed to an agent with a shell (card TW40's review, F1).
+    expect(next).not.toMatch(/engram |--as|consent withdraw|`/);
+    expect(withdrawn.text).not.toContain("engram consent");
+    // Still in force, and marked as the agent's.
+    const after = (await call("memory_consent")).structured.declared as { agent: boolean }[];
+    expect(after).toMatchObject([{ agent: true }]);
+    // Marking it seen is the person's act, refused to the agent.
+    const seen = await call("memory_consent", { seen: optOut });
+    expect(seen.isError).toBe(true);
+    expect(seen.text).toContain("engram/consent/owner");
+    expect(seen.text).not.toMatch(/engram consent/);
   });
 
   it("under --authority model, the declaration is refused: the plane takes it from the person only", async () => {

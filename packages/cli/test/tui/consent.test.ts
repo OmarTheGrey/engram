@@ -1,6 +1,7 @@
 // What is not recorded, in the TUI (card TW40): the palette opens it; it
 // runs `engram consent list` as the person now acting; d declares an
-// opt-out from the fields and x withdraws the selected one, each through the
+// opt-out from the fields, e marks the selected one seen (card TW40's review,
+// F6) and x withdraws it, each through the
 // router's confirmation as the plain command; the list is read again after
 // either. Each command line the TUI ran prints the same exit codes when run
 // plain from the same state.
@@ -46,6 +47,8 @@ describe("the consent screen", () => {
     let text = await h.text();
     expect(text).toContain("person:dana as person:dana: 0 declared opt-outs");
     expect(text).toContain("Nothing is held back");
+    // F7: how a topic matches, on the screen that declares one.
+    expect(text).toContain("a topic matches whole words only");
 
     // d with no field typed runs nothing.
     await h.focusField("declare");
@@ -60,9 +63,15 @@ describe("the consent screen", () => {
     await h.press("y");
     text = await h.text();
     expect(text).toContain("1 declared opt-out");
-    expect(text).toContain('in force  topic "salary"');
+    expect(text).toContain('in force  topic "salary"   by you, unverified');
 
     await h.focusField("declared");
+    await h.press("e");
+    expect(h.overlay()).toBe("confirm");
+    expect(await h.text()).toContain("Marks opt-out");
+    await h.press("y");
+    expect(await h.text()).toContain("1 declared opt-out");
+
     await h.press("x");
     expect(h.overlay()).toBe("confirm");
     expect(await h.text()).toContain("Withdraws opt-out");
@@ -76,6 +85,8 @@ describe("the consent screen", () => {
       "consent list",
       "consent declare",
       "consent list",
+      "consent seen",
+      "consent list",
       "consent withdraw",
       "consent list",
     ]);
@@ -86,7 +97,7 @@ describe("the consent screen", () => {
     const plainIds = { n: 100 };
     const codes: number[] = [];
     for (const argv of ran) codes.push(await run([...argv], io(dir, plainIds)));
-    expect(codes).toEqual([0, 0, 0, 0, 0]);
+    expect(codes).toEqual([0, 0, 0, 0, 0, 0, 0]);
   });
 
   it("is in the palette and on the policy screen; declare and withdraw are reached from the consent screen", async () => {
@@ -98,5 +109,6 @@ describe("the consent screen", () => {
     expect(command("consent list")?.home).toBe(false);
     expect(command("consent declare")?.home).toBe(false);
     expect(command("consent withdraw")?.home).toBe(false);
+    expect(command("consent seen")?.home).toBe(false);
   });
 });

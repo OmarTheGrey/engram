@@ -497,6 +497,14 @@ async function runDeclared(policy: Policy, steps: DStep[], seen: DeclaredSeen): 
     const actor = actorFor(step.source);
     if (step.op === "declare") {
       const before = plane.events().length;
+      // A window already ended at the call's time is refused before the log
+      // is touched (card TW40's review, F8): no event, nothing declared.
+      if (step.optOut.until !== undefined && Date.parse(step.optOut.until) <= Date.parse(step.at)) {
+        await expect(plane.declareConsent(actor, step.optOut, step.at)).rejects.toThrow(/ended at/);
+        expect(plane.events()).toHaveLength(before);
+        seen.declareRefused++;
+        continue;
+      }
       const r = await plane.declareConsent(actor, step.optOut, step.at);
       expect(plane.events()).toHaveLength(before + 1);
       const duplicate = declared.some(
@@ -562,12 +570,13 @@ async function runDeclared(policy: Policy, steps: DStep[], seen: DeclaredSeen): 
       if (declaredConsentForbids(withdrawnOnce, judged, before, step.at) !== undefined)
         seen.allowedAfterWithdrawal++;
     }
-    if (byPolicy !== undefined || byDeclared !== undefined) {
-      expect(event.decision).toBe("deny");
+    if (byPolicy !== undefined || byDeclared !== undefined) expect(event.decision).toBe("deny");
+    // The policy's opt-outs keep their place among the checks; a declared one
+    // judges last, only what every other check allows (card TW40's review, F2).
+    if (byPolicy !== undefined)
       expect(event.policy_id === CONSENT_ID || EARLIER.has(event.policy_id), event.policy_id).toBe(
         true,
       );
-    }
     if (event.policy_id !== CONSENT_ID) continue;
     expect(event.reason).not.toContain(nonce);
     expect(event.item ?? null).toBeNull();

@@ -111,6 +111,8 @@ const ADDED = [
   "consent list",
   "consent declare",
   "consent withdraw",
+  // Card TW40's review, F6.
+  "consent seen",
 ];
 
 describe("HELP from the registry", () => {
@@ -256,6 +258,7 @@ describe("the registry's entries", () => {
       ["consent list", ROOT, SERVER, "none"],
       ["consent declare", {}, {}, "state"],
       ["consent withdraw", {}, {}, "state"],
+      ["consent seen", {}, {}, "state"],
       ["explain", ROOT, SERVER, "none"],
       ["explain --absent", ROOT, SERVER, "none"],
       ["events", ROOT, SERVER, "none"],

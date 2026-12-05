@@ -357,7 +357,10 @@ async function decideAndCommit(
   // an allowed admission as a gate event until a release ADRs 0026 and 0049 allow.
   // A drift restore (card D4) goes through here too, so it meets the scan as
   // any admission does; it carries no release, so a held restore stays retired.
-  const consent = declaredLookup(db, memoMarks(db));
+  // One read of each scope's marks serves the declared opt-outs' lookup and
+  // the erasure check below (card TW40).
+  const marksOf = memoMarks(db);
+  const consent = declaredLookup(db, marksOf);
   const d = promotionDecision(deps, actor, item, toScope, at, options, restore, consent);
   const visible = d.policy_id !== PROMOTE_MEMBERSHIP_ID;
   const common = {
@@ -385,7 +388,7 @@ async function decideAndCommit(
 
   // An allowed promotion is shown to someone who may see the source, so the
   // reason may name the scope.
-  const erasing = [item.scope, toScope].find((s) => erasureOpen(db, s));
+  const erasing = [item.scope, toScope].find((s) => erasureOpen(db, s, marksOf));
   if (erasing) {
     const event = appendEvent(db, {
       ...common,

@@ -58,6 +58,7 @@ export type ConsentOptOut = Schemas["ConsentOptOut"];
 export type DeclaredOptOut = Schemas["DeclaredOptOut"];
 export type ConsentDeclareRequest = Schemas["ConsentDeclareRequest"];
 export type ConsentWithdrawRequest = Schemas["ConsentWithdrawRequest"];
+export type ConsentSeenRequest = Schemas["ConsentSeenRequest"];
 export type ConsentChangeResponse = Schemas["ConsentChangeResponse"];
 export type ConsentListRequest = Schemas["ConsentListRequest"];
 export type ConsentListResponse = Schemas["ConsentListResponse"];

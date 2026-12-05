@@ -8,7 +8,14 @@
 // (data.ts), and its decision, rule and reason are shown before the list is
 // read again. Nothing here decides: the plane refuses an agent's withdrawal
 // and a declaration for another person's scope, and this page shows it.
+// Card TW40's review: each declared row says whose act it was (TW4's words,
+// @engram/view's consentWhose), an agent's unseen opt-out of every write is a
+// notice at the top with a Seen button, the person's own act (F6); the form
+// says a topic matches whole words only (F7), offers Every write, and sends
+// an Incognito length for the plane to make the window from its own clock
+// (F8).
 
+import { consentNotice, consentWhose, TOPIC_MATCH_NOTE } from "@engram/view";
 import { useEffect, useState } from "react";
 import type {
   Actor,
@@ -17,7 +24,7 @@ import type {
   ConsentOptOut,
   EngramClient,
 } from "./api/index.ts";
-import { declareConsent, fetchConsent, withdrawConsent } from "./data.ts";
+import { declareConsent, fetchConsent, seeConsent, withdrawConsent } from "./data.ts";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -35,6 +42,7 @@ const LENGTHS: readonly [string, number][] = [
 /** An opt-out's fields in words: its topic's words included, for the person's own screen. */
 export function optOutText(o: ConsentOptOut): string {
   const parts = [
+    ...(o.topic === undefined && o.source === undefined ? ["every write"] : []),
     ...(o.topic === undefined ? [] : [`topic "${o.topic}"`]),
     ...(o.source === undefined ? [] : [`source ${o.source}`]),
     ...(o.since === undefined && o.until === undefined
@@ -44,34 +52,47 @@ export function optOutText(o: ConsentOptOut): string {
       ? []
       : [`except ${(o.except_topics ?? []).map((t) => `"${t}"`).join(", ")}`]),
   ];
-  return parts.length === 0 ? "every write" : parts.join(", ");
+  return parts.join(", ");
 }
 
-/** The declaration the form's fields make: absent fields left out; `now` and `minutes` make the Incognito window. */
-export function draftOptOut(
-  draft: { topic: string; source: string; minutes: number; until: string; except: string },
-  now: Date,
-): Omit<ConsentOptOut, "scope"> {
-  const topic = draft.topic.trim();
+/** The form's fields. */
+export interface ConsentDraft {
+  /** Every write: no topic and no source, whatever the two fields hold. */
+  every: boolean;
+  topic: string;
+  source: string;
+  minutes: number;
+  until: string;
+  except: string;
+}
+
+/**
+ * The declaration the form's fields make: absent fields left out, and an
+ * Incognito length as seconds for the plane to make the window from its own
+ * clock (F8), never a window from this browser's clock. Null when the fields
+ * hold nothing to declare.
+ */
+export function draftDeclaration(
+  draft: ConsentDraft,
+): { opt_out: Omit<ConsentOptOut, "scope">; for_seconds?: number } | null {
+  const topic = draft.every ? "" : draft.topic.trim();
+  const source = draft.every ? "" : draft.source;
   const except = draft.except
     .split(",")
     .map((t) => t.trim())
     .filter((t) => t !== "");
-  const window =
-    draft.minutes > 0
-      ? {
-          since: now.toISOString(),
-          until: new Date(now.getTime() + draft.minutes * 60_000).toISOString(),
-        }
-      : draft.until.trim() !== ""
-        ? { until: new Date(draft.until).toISOString() }
-        : {};
-  return {
+  const until =
+    draft.minutes === 0 && draft.until.trim() !== ""
+      ? { until: new Date(draft.until).toISOString() }
+      : {};
+  const opt_out = {
     ...(topic === "" ? {} : { topic }),
-    ...(draft.source === "" ? {} : { source: draft.source as ConsentOptOut["source"] }),
-    ...window,
+    ...(source === "" ? {} : { source: source as ConsentOptOut["source"] }),
+    ...until,
     ...(except.length === 0 ? {} : { except_topics: except }),
   };
+  if (!draft.every && draft.minutes === 0 && Object.keys(opt_out).length === 0) return null;
+  return { opt_out, ...(draft.minutes > 0 ? { for_seconds: draft.minutes * 60 } : {}) };
 }
 
 export function Consent({ client, viewer }: { client: EngramClient; viewer: Actor }) {
@@ -79,7 +100,14 @@ export function Consent({ client, viewer }: { client: EngramClient; viewer: Acto
   const [problem, setProblem] = useState<string | null>(null);
   const [outcome, setOutcome] = useState<ConsentChangeResponse | null>(null);
   const [reload, setReload] = useState(0);
-  const [draft, setDraft] = useState({ topic: "", source: "", minutes: 0, until: "", except: "" });
+  const [draft, setDraft] = useState<ConsentDraft>({
+    every: false,
+    topic: "",
+    source: "",
+    minutes: 0,
+    until: "",
+    except: "",
+  });
 
   useEffect(() => {
     let live = true;
@@ -101,8 +129,8 @@ export function Consent({ client, viewer }: { client: EngramClient; viewer: Acto
       })
       .catch((e) => setProblem(message(e)));
 
-  const fields = draftOptOut(draft, new Date());
-  const empty = Object.keys(fields).length === 0;
+  const declaration = draftDeclaration(draft);
+  const notice = list?.answered ? consentNotice(list) : null;
 
   return (
     <main className="consent" data-testid="consent">
@@ -114,6 +142,11 @@ export function Consent({ client, viewer }: { client: EngramClient; viewer: Acto
           never the content. You declare and withdraw your own; an agent may declare one for you but
           only you withdraw it. The plane decides each change and records it as an event.
         </p>
+        {notice !== null && (
+          <p className="notice" role="status" data-testid="consent-notice">
+            {notice}
+          </p>
+        )}
         {problem !== null && (
           <p className="error" role="alert">
             {problem}
@@ -128,7 +161,7 @@ export function Consent({ client, viewer }: { client: EngramClient; viewer: Acto
           </p>
         ) : (
           <>
-            <h3>Declared by you</h3>
+            <h3>Declared for you</h3>
             {list.declared.length === 0 ? (
               <p className="empty" data-testid="consent-empty">
                 None. Declare one below.
@@ -139,8 +172,8 @@ export function Consent({ client, viewer }: { client: EngramClient; viewer: Acto
                   <tr>
                     <th>Now</th>
                     <th>Not recorded</th>
-                    <th>Declared</th>
-                    <th>Withdraw</th>
+                    <th>Declared by</th>
+                    <th>Act</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -157,10 +190,20 @@ export function Consent({ client, viewer }: { client: EngramClient; viewer: Acto
                       <td>
                         {optOutText(o)} <code className="muted">{o.id}</code>
                       </td>
-                      <td>
-                        {o.declared_by} <span className="muted">{o.declared_at}</span>
+                      <td data-testid="consent-whose" data-agent={String(o.agent)}>
+                        {consentWhose(o)} <span className="muted">{o.declared_at}</span>
+                        {o.notice && <span className="muted"> (not yet seen)</span>}
                       </td>
                       <td>
+                        {o.notice && (
+                          <button
+                            type="button"
+                            data-testid="consent-seen"
+                            onClick={() => changed(seeConsent(client, viewer, o.id))}
+                          >
+                            Seen
+                          </button>
+                        )}{" "}
                         <button
                           type="button"
                           data-testid="consent-withdraw"
@@ -199,15 +242,25 @@ export function Consent({ client, viewer }: { client: EngramClient; viewer: Acto
           className="consent-declare"
           onSubmit={(e) => {
             e.preventDefault();
-            if (empty) return;
-            changed(declareConsent(client, viewer, fields));
+            if (declaration === null) return;
+            changed(declareConsent(client, viewer, declaration.opt_out, declaration.for_seconds));
           }}
         >
+          <label>
+            <input
+              type="checkbox"
+              data-testid="consent-every"
+              checked={draft.every}
+              onChange={(e) => setDraft({ ...draft, every: e.target.checked })}
+            />{" "}
+            Every write
+          </label>{" "}
           <label>
             Topic{" "}
             <input
               data-testid="consent-topic"
               placeholder="salary, bank account"
+              disabled={draft.every}
               value={draft.topic}
               onChange={(e) => setDraft({ ...draft, topic: e.target.value })}
             />
@@ -216,6 +269,7 @@ export function Consent({ client, viewer }: { client: EngramClient; viewer: Acto
             Source{" "}
             <select
               data-testid="consent-source"
+              disabled={draft.every}
               value={draft.source}
               onChange={(e) => setDraft({ ...draft, source: e.target.value })}
             >
@@ -261,10 +315,13 @@ export function Consent({ client, viewer }: { client: EngramClient; viewer: Acto
               onChange={(e) => setDraft({ ...draft, except: e.target.value })}
             />
           </label>{" "}
-          <button type="submit" data-testid="consent-declare" disabled={empty}>
+          <button type="submit" data-testid="consent-declare" disabled={declaration === null}>
             Declare
           </button>
         </form>
+        <p className="muted" data-testid="consent-topic-note">
+          {TOPIC_MATCH_NOTE}.
+        </p>
       </section>
     </main>
   );

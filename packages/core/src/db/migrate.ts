@@ -341,7 +341,11 @@ export const MIGRATIONS: readonly Migration[] = [
     // (plane/consent.ts declaredLookup). A side table, as migrations 6 to 8
     // are: no event body, item or explanation changes and schema_version
     // stays (AGENTS.md rule 5). Not a projection: rebuild() leaves it alone.
-    // Card TW40 merged before cards TW8 and TW11, so it holds id 9.
+    // `agent` is 1 for a declaration an agent made under delegated authority
+    // and `seen_at` the time the person saw it (card TW40's review, F6);
+    // under erasure.mode shred the topic and carve-outs are sealed under the
+    // person scope's data key (F4). Card TW40 merged before cards TW8 and
+    // TW11, so it holds id 9.
     id: 9,
     name: "consent opt-outs a person declared (card TW40)",
     up: {
@@ -356,7 +360,9 @@ export const MIGRATIONS: readonly Migration[] = [
         except_topics TEXT,
         declared_by TEXT NOT NULL,
         declared_at TEXT NOT NULL,
-        declared_seq INTEGER NOT NULL
+        declared_seq INTEGER NOT NULL,
+        agent INTEGER NOT NULL DEFAULT 0,
+        seen_at TEXT
       );
       CREATE INDEX consent_opt_outs_scope ON consent_opt_outs (scope, declared_seq);
     `,
@@ -371,7 +377,9 @@ export const MIGRATIONS: readonly Migration[] = [
         except_topics TEXT,
         declared_by TEXT COLLATE "C" NOT NULL,
         declared_at TEXT NOT NULL,
-        declared_seq BIGINT NOT NULL
+        declared_seq BIGINT NOT NULL,
+        agent INTEGER NOT NULL DEFAULT 0,
+        seen_at TEXT
       );
       CREATE INDEX consent_opt_outs_scope ON consent_opt_outs (scope, declared_seq);
     `,

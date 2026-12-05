@@ -80,12 +80,15 @@ export {
 export * from "./plane.ts";
 export * from "./policy/cases.ts";
 export {
+  AGENT_DECLARATION_DAYS,
   CARVE_OUT_LIMIT,
+  CONSENT_AGENT_BOUND_ID,
   CONSENT_DECLARE_ID,
   CONSENT_DUPLICATE_ID,
   CONSENT_ID,
   CONSENT_LIMIT_ID,
   CONSENT_OWNER_ID,
+  CONSENT_SEEN_ID,
   CONSENT_UNKNOWN_ID,
   CONSENT_WITHDRAW_ID,
   type ConsentDecision,
@@ -96,6 +99,7 @@ export {
   declarationProblems,
   declaredText,
   evaluateDeclaration,
+  evaluateSeen,
   evaluateWithdrawal,
   sameOptOut,
   TOPIC_LIMIT,

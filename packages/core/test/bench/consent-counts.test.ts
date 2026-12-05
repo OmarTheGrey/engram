@@ -1,0 +1,157 @@
+// Card TW40's review, finding F2: the statements a call asks of the log when
+// no opt-out was ever declared, pinned beside main's. Each scenario runs on a
+// fresh in-memory log under the twin profile, through the real Plane over
+// the fake store, on a warm handle (its first look at the log's head taken
+// before counting, as count.test.ts does), and uses only what main exports,
+// so the same file run at main gives main's column (it was, at 01f70437, the
+// main this branch is rebased on).
+//
+// What the card adds with no declaration: the opt-outs a person declared are
+// judged last, only on a write every other check allows, and their lookup
+// shares the one read of the scope's marks with the erasure check, so a
+// write, a check, a refusal and a read ask nothing more, and an owner's
+// acceptance asks one less (main read the scope's marks twice, once for the
+// item's scope and once for the target, the same scope). An offboarding asks
+// one statement more: the DELETE of the person's rows of
+// consent_opt_outs (side-tables.ts), which runs whether or not anything was
+// declared, so a declaration made on another handle is never left behind.
+import { readFileSync } from "node:fs";
+import { createFakeAdapter } from "@engram/adapters";
+import { describe, expect, test } from "vitest";
+import { countingDb, type QueryCounts } from "../../bench/count.ts";
+import type { Actor } from "../../src/actor.ts";
+import { migrate } from "../../src/db/migrate.ts";
+import { openSqlite } from "../../src/db/sqlite.ts";
+import { offboard } from "../../src/plane/offboard.ts";
+import { accessTime } from "../../src/plane/read.ts";
+import { createPlane } from "../../src/plane.ts";
+import { parsePolicy } from "../../src/policy/load.ts";
+import { importedWrite } from "../../src/portable.ts";
+import type { MemoryItem, Policy } from "../../src/schema.ts";
+
+const TWIN: Policy = parsePolicy(
+  readFileSync(new URL("../../../pi-package/profiles/twin.yaml", import.meta.url), "utf8"),
+  "twin.yaml",
+);
+const AT = "2026-11-10T09:00:00Z";
+const id = (n: number) => `01920000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+const dana: Actor & { source: "user" } = {
+  id: "person:dana",
+  level: "person",
+  memberships: ["person:dana", "team:core"],
+  source: "user",
+};
+const agent: Actor = { ...dana, source: "model" };
+const sam: Actor = {
+  id: "person:sam",
+  level: "person",
+  memberships: ["person:sam"],
+  source: "user",
+};
+
+const item = (n: number, over: Partial<MemoryItem> = {}): MemoryItem =>
+  ({
+    id: id(n),
+    class: "semantic",
+    scope: "person:dana",
+    owner: "person:dana",
+    content: `fact number ${n}`,
+    provenance: { kind: "user", ref: "doc/1", hash: `sha256:${"0".repeat(64)}`, actor: dana.id },
+    confidence: 0.9,
+    valid_from: "2026-10-01T00:00:00Z",
+    valid_to: null,
+    ttl: null,
+    grants: [],
+    version: 1,
+    lineage: [],
+    status: "active",
+    store_ref: null,
+    schema_version: 1,
+    ...over,
+  }) as MemoryItem;
+
+/** A log holding two of dana's facts and an imported candidate, a counting handle over it, warm. */
+async function seeded() {
+  const raw = openSqlite(":memory:");
+  migrate(raw);
+  const adapter = createFakeAdapter();
+  let n = 0;
+  const newId = () => id(900_000 + ++n);
+  const setup = createPlane({ db: raw, adapter, policy: TWIN, newId });
+  await setup.write(dana, item(1), AT);
+  await setup.write(dana, item(2), AT);
+  const { actor, item: row } = importedWrite(
+    dana,
+    {
+      class: "semantic",
+      content: "Dana pays the invoices on Fridays.",
+      confidence: 0.7,
+      valid_from: "2026-10-01T00:00:00Z",
+      valid_to: null,
+      ttl: null,
+      status: "active",
+      provenance: { kind: "user" },
+      ref: "engram-bundle:counts",
+    },
+    { id: id(3), scope: "person:dana", lineage: [] },
+  );
+  await setup.write(actor, row, AT);
+  const counting = countingDb(raw);
+  accessTime(counting.db, AT);
+  const deps = { db: counting.db, adapter, policy: TWIN, newId };
+  return { counting, deps, plane: createPlane(deps) };
+}
+
+type Scenario = (s: Awaited<ReturnType<typeof seeded>>) => Promise<unknown>;
+
+/** A low-confidence write by dana's agent: denied by the person rule's floor, after every consent check. */
+const lowConfidence = item(10, { confidence: 0.01 });
+
+const SCENARIOS: Record<string, Scenario> = {
+  "allowed person write": ({ plane }) => plane.write(agent, item(11), AT),
+  "its check": ({ plane }) => plane.checkWrite(agent, item(12), AT),
+  "team write": ({ plane }) => plane.write(dana, item(13, { scope: "team:core" }), AT),
+  "person write denied after the consent check": ({ plane }) =>
+    plane.write(agent, lowConfidence, AT),
+  "its check, denied": ({ plane }) => plane.checkWrite(agent, lowConfidence, AT),
+  "non-member denial": ({ plane }) => plane.write(sam, item(14), AT),
+  "owner's acceptance": ({ plane }) =>
+    plane.promote(dana, id(3), "person:dana", AT, { review: true }),
+  read: ({ plane }) => plane.read(dana, { text: "fact", at: AT }),
+  offboarding: ({ deps }) => offboard(deps, dana, { person: "person:dana", roles: [] }, AT),
+};
+
+/** Statements per scenario at main (01f70437) and on this branch. */
+const EXPECTED: Record<string, { main: number; branch: number }> = {
+  "allowed person write": { main: 17, branch: 17 },
+  "its check": { main: 5, branch: 5 },
+  "team write": { main: 15, branch: 15 },
+  "person write denied after the consent check": { main: 6, branch: 6 },
+  "its check, denied": { main: 3, branch: 3 },
+  "non-member denial": { main: 6, branch: 6 },
+  "owner's acceptance": { main: 23, branch: 22 },
+  read: { main: 8, branch: 8 },
+  offboarding: { main: 35, branch: 36 },
+};
+
+async function countOf(scenario: Scenario): Promise<QueryCounts> {
+  const s = await seeded();
+  s.counting.reset();
+  await scenario(s);
+  return s.counting.counts();
+}
+
+describe("statements with no declaration (card TW40's review, F2)", () => {
+  for (const [name, scenario] of Object.entries(SCENARIOS))
+    test(`${name}: the branch's count, beside main's`, async () => {
+      const c = await countOf(scenario);
+      if (process.env.ENGRAM_PRINT_COUNTS) process.stdout.write(`COUNT ${name}: ${c.statements}\n`);
+      expect(c.statements).toBe(EXPECTED[name]?.branch);
+    });
+
+  test("only the offboarding asks more than main, by its one DELETE; the acceptance asks one less", () => {
+    const more: Record<string, number> = { offboarding: 1, "owner's acceptance": -1 };
+    for (const [name, { main, branch }] of Object.entries(EXPECTED))
+      expect(branch - main, name).toBe(more[name] ?? 0);
+  });
+});

@@ -189,6 +189,10 @@ consent options (card TW40; ADR 0052 and its amendment):
                               --all covers every write; one gate event
   withdraw <id>               withdraw an opt-out you declared; only you, acting as user,
                               lift one, never an agent; one gate event
+  seen <id>                   mark your agent's declaration seen: an agent's opt-out of every
+                              write is a notice on the list until you do; one gate event
+  a topic matches whole words only: plurals, other forms and paraphrase get through
+  (salaries is not salary); an agent's declaration always ends, within 30 days
   with the store and actor options above; exit 1 on deny
 
 retain options:

@@ -19,4 +19,4 @@ supersedes: none
 
 **Result.** A refusal names `declared opt-out <id>` and its shape, never the topic's words, which live only in the row erased at offboarding. Rejected: topic words in events, which would outlive erasure, and a delegate's withdrawal, which ends its own Incognito.
 
-**Consequence.** A fifth act an agent cannot finish alone; a later policy option may open it.
+**Consequence.** A sixth act an agent cannot finish alone (ADR 0065 names five).

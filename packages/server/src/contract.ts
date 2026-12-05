@@ -10,6 +10,7 @@ import {
   AnswerOutcomeKind,
   BUNDLE_FORMAT,
   BUNDLE_VERSION,
+  BUNDLE_VERSION_CONSENT,
   CaseExpect,
   CaseReport,
   CaseResult,
@@ -475,57 +476,6 @@ export const GrantResponse = z.strictObject({
 
 export const RetainRequest = z.strictObject({ actor: Actor, scope: z.string() });
 
-// Consent a person declares (card TW40, ADR 0052's amendment of 2026-12-05):
-// ADR 0052's opt-out shape, under names of its own so the policy's own
-// schema is not rewritten as references to them.
-export const ConsentOptOut = OptOut.meta({
-  description:
-    "A consent opt-out (ADR 0052): the person scope it covers, and optionally a topic (whole words of the content), a provenance source, a window (since inclusive, until exclusive) and carve-out topics. One that sets none covers every write to the scope; one with only a window is Incognito.",
-});
-export const DeclaredOptOut = OptOut.extend({
-  id: z.string().meta({ description: "The opt-out's id, as a refusal and a withdrawal name it." }),
-  declared_by: z.string(),
-  declared_at: Timestamp,
-  declared_seq: z.int().nonnegative().meta({ description: "The seq of the declaring event." }),
-}).meta({ description: "An opt-out a person declared for their person scope (card TW40)." });
-export const ConsentDeclareRequest = z.strictObject({ actor: Actor, opt_out: ConsentOptOut });
-export const ConsentWithdrawRequest = z.strictObject({
-  actor: Actor,
-  id: z.string().meta({ description: "The id of an opt-out the actor declared." }),
-});
-export const ConsentChangeResponse = z
-  .strictObject({
-    decision: z.enum(["allow", "deny"]),
-    opt_out: DeclaredOptOut.nullable(),
-    event: MemoryEvent,
-  })
-  .meta({
-    description:
-      "A declaration or withdrawal (card TW40): the decision, the opt-out declared or withdrawn (null on a deny), and the change's one gate event.",
-  });
-export const ConsentListRequest = z.strictObject({
-  actor: Actor,
-  scope: z
-    .string()
-    .optional()
-    .meta({ description: "The person scope; the actor's own id when absent." }),
-});
-export const ConsentListResponse = z
-  .strictObject({
-    answered: z.boolean(),
-    reason: z.string(),
-    scope: z.string(),
-    policy: z.string(),
-    declared: z.array(DeclaredOptOut.extend({ active: z.boolean() })),
-    policy_opt_outs: z.array(
-      z.strictObject({ index: z.int().nonnegative(), opt_out: ConsentOptOut, active: z.boolean() }),
-    ),
-  })
-  .meta({
-    description:
-      "What is not being recorded in a person scope now (card TW40): the opt-outs declared there and the policy's own, each with whether its window holds. Answered only to a member who may read the scope; anyone else gets answered false and empty lists. Appends no event.",
-  });
-
 // Who can read this memory (card E2.13): core's answer, under its own name.
 export { ReaderEntry, WhoCanReadAnswer };
 export const WhoCanReadItemRequest = z.strictObject({ actor: Actor, item_id: z.string() });
@@ -576,6 +526,10 @@ export const TwinProfileResponse = z
     policy: z
       .string()
       .meta({ description: "The policy the read was decided under: <id> v<version>." }),
+    consent_notices: z.int().positive().optional().meta({
+      description:
+        "To the person reading their own profile alone, and only when there is one: how many opt-outs of every write their agent declared that they have not seen (card TW40's review, F6), as /consent counts them.",
+    }),
   })
   .meta({
     description:
@@ -763,6 +717,87 @@ export const EventAttestation = z
       "How one event's actor was verified (event_attestations, ADR 0042 decision 8), as its viewer is shown it (ADR 0066).",
   });
 
+// Consent a person declares (card TW40, ADR 0052's amendment of 2026-12-05):
+// ADR 0052's opt-out shape, under names of its own so the policy's own
+// schema is not rewritten as references to them.
+export const ConsentOptOut = OptOut.meta({
+  description:
+    "A consent opt-out (ADR 0052): the person scope it covers, and optionally a topic (whole words of the content: plurals and paraphrase are not caught), a provenance source, a window (since inclusive, until exclusive) and carve-out topics. One that sets none covers every write to the scope; one with only a window is Incognito.",
+});
+export const DeclaredOptOut = OptOut.extend({
+  id: z.string().meta({ description: "The opt-out's id, as a refusal and a withdrawal name it." }),
+  declared_by: z.string(),
+  declared_at: Timestamp,
+  declared_seq: z.int().nonnegative().meta({ description: "The seq of the declaring event." }),
+  agent: z.boolean().meta({
+    description:
+      "Declared by an agent under its person's delegated authority (card TW40's review, F6).",
+  }),
+  seen_at: Timestamp.optional().meta({
+    description: "When the person marked an agent's declaration seen.",
+  }),
+}).meta({ description: "An opt-out a person declared for their person scope (card TW40)." });
+export const ConsentDeclareRequest = z.strictObject({
+  actor: Actor,
+  opt_out: ConsentOptOut,
+  for_seconds: z.int().positive().optional().meta({
+    description:
+      "Incognito for this many seconds from the server's own clock: the plane makes the window [now, now + for_seconds); give it or the opt-out's since and until, not both.",
+  }),
+});
+export const ConsentWithdrawRequest = z.strictObject({
+  actor: Actor,
+  id: z.string().meta({ description: "The id of an opt-out the actor declared." }),
+});
+export const ConsentSeenRequest = z.strictObject({
+  actor: Actor,
+  id: z.string().meta({ description: "The id of an opt-out of the actor's own scope it saw." }),
+});
+export const ConsentChangeResponse = z
+  .strictObject({
+    decision: z.enum(["allow", "deny"]),
+    opt_out: DeclaredOptOut.nullable(),
+    event: MemoryEvent,
+  })
+  .meta({
+    description:
+      "A declaration, withdrawal or seen mark (card TW40): the decision, the opt-out it concerns (null on a deny), and the change's one gate event.",
+  });
+export const ConsentListRequest = z.strictObject({
+  actor: Actor,
+  scope: z
+    .string()
+    .optional()
+    .meta({ description: "The person scope; the actor's own id when absent." }),
+});
+export const ConsentListResponse = z
+  .strictObject({
+    answered: z.boolean(),
+    reason: z.string(),
+    scope: z.string(),
+    policy: z.string(),
+    declared: z.array(
+      DeclaredOptOut.extend({
+        active: z.boolean(),
+        attestation: EventAttestation.nullable().meta({
+          description: "Whose act the declaration was, as the viewer is shown it (card TW4).",
+        }),
+        notice: z.boolean().meta({
+          description:
+            "An agent's declaration of every write or a whole source, not yet seen by the person.",
+        }),
+      }),
+    ),
+    notices: z.int().nonnegative(),
+    policy_opt_outs: z.array(
+      z.strictObject({ index: z.int().nonnegative(), opt_out: ConsentOptOut, active: z.boolean() }),
+    ),
+  })
+  .meta({
+    description:
+      "What is not being recorded in a person scope now (card TW40): the opt-outs its person declared, each with whose act it was, and the policy's own, each with whether its window holds. Answered only to a member who may read the scope; anyone else gets answered false and empty lists. Appends no event.",
+  });
+
 export const EventAttestationsResponse = z.strictObject({
   attestations: z.array(EventAttestation),
 });
@@ -824,7 +859,10 @@ export const ExportRequest = z.strictObject({
 export const ExportResponse = z
   .strictObject({
     format: z.literal(BUNDLE_FORMAT),
-    version: z.literal(BUNDLE_VERSION),
+    version: z.union([z.literal(BUNDLE_VERSION), z.literal(BUNDLE_VERSION_CONSENT)]).meta({
+      description:
+        "2, or 3 when the bundle carries the exporter's declared consent opt-outs (card TW40's review, F9).",
+    }),
     exported_at: Timestamp,
     exported_by: z.string(),
     policy: z.string(),
@@ -836,6 +874,25 @@ export const ExportResponse = z
       description: "The rows of each class a portable export left out; all zero otherwise.",
     }),
     rows: z.array(BundleRow),
+    consent: z
+      .array(
+        z.strictObject({
+          id: z.string(),
+          scope: z.string(),
+          topic: z.string().optional(),
+          source: z.string().optional(),
+          since: Timestamp.optional(),
+          until: Timestamp.optional(),
+          except_topics: z.array(z.string()).optional(),
+          declared_at: Timestamp,
+          agent: z.boolean(),
+        }),
+      )
+      .optional()
+      .meta({
+        description:
+          "Version 3 only: the consent opt-outs the exporter declared for its own person scope (card TW40's review, F9).",
+      }),
     left_out: z.array(NotPortableRow).optional().meta({
       description:
         "Asked for with explain: the rows a portable export left out, by id. Not part of the bundle file.",
@@ -1292,6 +1349,7 @@ export const COMPONENTS = {
   DeclaredOptOut,
   ConsentDeclareRequest,
   ConsentWithdrawRequest,
+  ConsentSeenRequest,
   ConsentChangeResponse,
   ConsentListRequest,
   ConsentListResponse,

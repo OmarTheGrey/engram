@@ -45,8 +45,10 @@ import { recordBypass } from "./plane/bypass.ts";
 import {
   type ConsentChange,
   type ConsentList,
+  type DeclareOptions,
   declareConsent,
   listConsent,
+  seeConsent,
   withdrawConsent,
 } from "./plane/consent.ts";
 import { type AbsenceExplanation, explainAbsent } from "./plane/explain-absent.ts";
@@ -124,8 +126,10 @@ export {
   type ConsentList,
   consentTable,
   type DeclaredReading,
+  type DeclareOptions,
   declaredLookup,
   declaredRows,
+  type ListedOptOut,
   type PolicyOptOut,
 } from "./plane/consent.ts";
 export {
@@ -533,7 +537,12 @@ export interface Plane {
    * removes the topic, an empty window, a limit) is refused with
    * InvalidCallError before the log is touched.
    */
-  declareConsent(actor: Actor, optOut: OptOut, at: string): Promise<ConsentChange>;
+  declareConsent(
+    actor: Actor,
+    optOut: OptOut,
+    at: string,
+    options?: DeclareOptions,
+  ): Promise<ConsentChange>;
   /**
    * Withdraws an opt-out the actor declared (card TW40): only the person
    * acting as user lifts one, never an agent. An id naming no opt-out of the
@@ -550,6 +559,12 @@ export interface Plane {
    * else gets nothing, whatever the scope holds. Appends no event.
    */
   consent(actor: Actor, scope: string, at: string): Promise<ConsentList>;
+  /**
+   * The person, acting as user, marks that they saw a declaration of their
+   * scope (card TW40's review, F6): an agent's declaration of every write is
+   * a notice until then. Never an agent's act. One `gate` event either way.
+   */
+  seeConsent(actor: Actor, optOutId: string, at: string): Promise<ConsentChange>;
   /**
    * The approval queue at `at` as `actor` may see it (card E2.19,
    * plane/approvals.ts): every request (a held write, or a promotion asked
@@ -804,7 +819,9 @@ export function createPlane(deps: PlaneDeps): Plane {
     lint: async (actor, at, scope, options) => lint(deps, actor, at, scope, options),
     changeGrants: async (actor, itemId, change, at) =>
       changeGrants(deps, actor, itemId, change, at),
-    declareConsent: (actor, optOut, at) => declareConsent(deps, actor, optOut, at),
+    declareConsent: (actor, optOut, at, options) =>
+      declareConsent(deps, actor, optOut, at, options),
+    seeConsent: (actor, optOutId, at) => seeConsent(deps, actor, optOutId, at),
     withdrawConsent: (actor, optOutId, at) => withdrawConsent(deps, actor, optOutId, at),
     consent: async (actor, scope, at) => listConsent(deps, actor, scope, at),
     approvals: (actor, at) => queuedRequests(deps, actor, at),

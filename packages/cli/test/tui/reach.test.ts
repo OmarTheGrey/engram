@@ -217,6 +217,21 @@ const PATHS: Readonly<
       await h.press("x");
     },
   },
+  "consent seen": {
+    from: "what is not recorded, e on a declared opt-out",
+    drive: async (h) => {
+      const cwd = h.io.cwd;
+      const d = await cli(
+        ["consent", "declare", "--topic", "salary", "--owner", "dana", "--db", "engram.db"],
+        { cwd, home: cwd },
+      );
+      expect(d.code, d.err).toBe(0);
+      await h.press("y");
+      await pressOn(h, "button:consent");
+      await h.focusField("declared");
+      await h.press("e");
+    },
+  },
   "policy test": {
     from: "the policy screen, Test cases",
     drive: async (h) => {

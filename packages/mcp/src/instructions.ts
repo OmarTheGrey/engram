@@ -116,11 +116,6 @@ const LINES: readonly Line[] = [
     text: "twin_interview_answer writes an interview answer as the twin's guess, until the user answers it themselves.",
   },
   {
-    // Card TW40: a person's opt-outs; an agent narrows, never widens.
-    needs: ["memory_consent_declare"],
-    text: "If the user asks not to be recorded (a topic, or Incognito until a time), call memory_consent_declare; only the user lifts it.",
-  },
-  {
     needs: ["memory_events", "memory_get"],
     text: "memory_events is the audit trail you may see (attested: true adds whose act each was); item content stays out of audit answers, and memory_get shows it.",
   },

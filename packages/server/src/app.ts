@@ -332,6 +332,7 @@ function register(
         params: c.req.param() as Record<string, string>,
         now: options.now,
         selfAsserted: options.auth?.mode === "insecure-loopback",
+        delegated: principal?.delegated === true || c.req.header(DELEGATION_HEADER) === "mcp",
         ...(principal === undefined
           ? {}
           : { credentialActor: principal.actor, credentialDelegate: principal.delegated === true }),

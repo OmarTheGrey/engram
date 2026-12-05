@@ -17,21 +17,21 @@
 │   [l] Lint a scope│   Twin interview              engram twin interview                          │                   │
 │   [s] Simulate a p│   Retention sweep             engram retain                                  │                   │
 │   [y] Policy in fo│   Reject a request            engram review reject <itemId>                  │d                  │
-│ 3 Audit           │   Read and explain            engram read [query]                            │                   │
-│   [e] Events      │   Export a bundle             engram export                                  │                   │
-│   [f] Verify the l│   Erase a person              engram erase                                   │                   │
-│ 4 Data            │   MCP server                  engram mcp                                     │                   │
-│   [x] Export a bun│   Explain a read              engram explain <readId>                        │                   │
-│   [i] Import a bun│   Subject access export       engram export --subject <person>               │                   │
-│   [I] Scan session│   Twin profile                engram twin profile                            │                   │
-│   [G] Stage your o│   Lint a scope                engram lint                                    │                   │
-│ 5 Surfaces        │   Supersede                   engram supersede <itemId>                      │                   │
-│   [h] Serve the AP│   Install into a harness      engram mcp install <harness>                   │                   │
-│   [m] MCP server  │   Install a hook              engram hook install <harness>                  │                   │
-│   [b] Claude Code │   Serve the API and inspector engram serve                                   │                   │
-│   [a] Keys        │   Import a bundle             engram import <bundle>                         │                   │
-│ 6 Machine         │   Approval queue              engram review                                  │                   │
-│   [d] Doctor      │   Record of processing        engram audit ropa                              │                   │
+│ 3 Audit           │   What is not recorded        engram consent                                 │                   │
+│   [e] Events      │   Read and explain            engram read [query]                            │                   │
+│   [f] Verify the l│   Export a bundle             engram export                                  │                   │
+│ 4 Data            │   Erase a person              engram erase                                   │                   │
+│   [x] Export a bun│   MCP server                  engram mcp                                     │                   │
+│   [i] Import a bun│   Explain a read              engram explain <readId>                        │                   │
+│   [I] Scan session│   Subject access export       engram export --subject <person>               │                   │
+│   [G] Stage your o│   Twin profile                engram twin profile                            │                   │
+│ 5 Surfaces        │   Lint a scope                engram lint                                    │                   │
+│   [h] Serve the AP│   Supersede                   engram supersede <itemId>                      │                   │
+│   [m] MCP server  │   Install into a harness      engram mcp install <harness>                   │                   │
+│   [b] Claude Code │   Install a hook              engram hook install <harness>                  │                   │
+│   [a] Keys        │   Serve the API and inspector engram serve                                   │                   │
+│ 6 Machine         │   Import a bundle             engram import <bundle>                         │                   │
+│   [d] Doctor      │   Declare an opt-out          engram consent declare                         │                   │
 │   [D] Harness memo│                                                                              │                   │
 └───────────────────│ enter open   tab fill   esc close                                            │───────────────────┘
  · doctor not run th└──────────────────────────────────────────────────────────────────────────────┘

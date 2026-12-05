@@ -21,7 +21,14 @@ import type {
   ConsentOptOut,
   EventAttestation,
 } from "@engram/sdk";
-import { attestationLine, attestationsBySeq } from "@engram/view";
+import {
+  attestationLine,
+  attestationsBySeq,
+  consentNotice,
+  consentWhose,
+  consentWords,
+  TOPIC_MATCH_NOTE,
+} from "@engram/view";
 
 const n4 = (x: number) => x.toFixed(4);
 
@@ -418,29 +425,19 @@ export type ConsentListAnswer = ConsentListResponse;
 export type ConsentChangeAnswer = ConsentChangeResponse;
 
 /** An opt-out's fields in words, for the person's own terminal: its topic's words included. */
-export function optOutWords(o: ConsentOptOut): string {
-  const parts = [
-    ...(o.topic === undefined ? [] : [`topic "${o.topic}"`]),
-    ...(o.source === undefined ? [] : [`source ${o.source}`]),
-    ...(o.since === undefined && o.until === undefined
-      ? []
-      : [`window [${o.since ?? "open"}, ${o.until ?? "open"})`]),
-    ...((o.except_topics ?? []).length === 0
-      ? []
-      : [`except ${(o.except_topics ?? []).map((t) => `"${t}"`).join(", ")}`]),
-  ];
-  return parts.length === 0 ? "every write" : parts.join(", ");
-}
+export const optOutWords: (o: ConsentOptOut) => string = consentWords;
 
 /** What is not recorded in a scope (card TW40): the declared opt-outs, then the policy's own. */
 export function consentLines(a: ConsentListAnswer): string[] {
   if (!a.answered) return [a.reason];
   const state = (active: boolean) => (active ? "in force" : "outside its window");
+  const notice = consentNotice(a);
   return [
+    ...(notice === null ? [] : [`notice: ${notice}`]),
     `${a.scope}: ${plural(a.declared.length, "declared opt-out")}, ${plural(a.policy_opt_outs.length, "opt-out")} of policy ${a.policy}`,
     ...a.declared.map(
       (o) =>
-        `  ${o.id}  ${optOutWords(o)}; ${state(o.active)}; declared by ${o.declared_by} at ${o.declared_at}`,
+        `  ${o.id}  ${optOutWords(o)}; ${state(o.active)}; declared by ${consentWhose(o)} at ${o.declared_at}${o.notice ? "; not yet seen: engram consent seen <id>" : ""}`,
     ),
     ...a.policy_opt_outs.map(
       (p) =>
@@ -449,5 +446,6 @@ export function consentLines(a: ConsentListAnswer): string[] {
     ...(a.declared.length + a.policy_opt_outs.length === 0
       ? ["  nothing is held back: every write the policy allows is recorded"]
       : []),
+    `  ${TOPIC_MATCH_NOTE}`,
   ];
 }

@@ -6,8 +6,11 @@
 // hours from the page's form, and withdraws the agent's opt-out with its
 // button; each change shows the plane's decision and its rule, and the list
 // is read again. The timeline badges the agent's declaration as her agent's
-// act. A screenshot is written to .engram/e2e/consent.png. Chromium as for
-// the inspector's other tests.
+// act. Card TW40's review: the agent also declares every write for an hour,
+// a notice at the top of the page with a Seen button that only dana's own
+// act clears (F6); each row says whose act it was; the form says a topic
+// matches whole words only (F7). A screenshot is written to
+// .engram/e2e/consent.png. Chromium as for the inspector's other tests.
 import { mkdirSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -67,8 +70,13 @@ describe.skipIf(skip !== undefined)("the inspector shows and changes what is not
     );
     const inProcess = createApp(workspace, { port: 7313, now: () => NOW });
     const agent = await agentClient({ client: clientOf(inProcess), newId } as never, DANA);
-    const declared = await agent.call("memory_consent_declare", { topic: "salary" });
+    const declared = await agent.call("memory_consent_declare", {
+      topic: "salary",
+      for_minutes: 600,
+    });
     expect(declared.isError, declared.text).toBe(false);
+    const every = await agent.call("memory_consent_declare", { for_minutes: 60 });
+    expect(every.isError, every.text).toBe(false);
     await agent.mcp.close();
     mkdirSync(join(REPO, ".engram", "e2e"), { recursive: true });
     server = await listen(workspace, { port: 0, now: () => NOW, auth: { insecureLoopback: true } });
@@ -92,21 +100,31 @@ describe.skipIf(skip !== undefined)("the inspector shows and changes what is not
     await page.getByTestId("nav-consent").click();
     const rows = page.getByTestId("consent-declared");
     await rows.first().waitFor();
-    expect(await rows.count()).toBe(1);
+    expect(await rows.count()).toBe(2);
     expect(await rows.first().textContent()).toContain('topic "salary"');
+    expect(await rows.nth(1).textContent()).toContain("every write");
+    expect(await page.getByTestId("consent-whose").first().textContent()).toContain("your agent");
+    expect(await page.getByTestId("consent-topic-note").textContent()).toContain(
+      "whole words only",
+    );
+    const notice = page.getByTestId("consent-notice");
+    expect(await notice.textContent()).toContain("Your agent declared an opt-out of every write");
+    await rows.nth(1).getByTestId("consent-seen").click();
+    const outcome = page.getByTestId("consent-outcome");
+    await expect.poll(() => outcome.textContent()).toContain("engram/consent/seen");
+    await expect.poll(() => notice.count()).toBe(0);
     expect(await page.getByTestId("consent-declare").isDisabled()).toBe(true);
 
     await page.getByTestId("consent-incognito").selectOption("120");
     await page.getByTestId("consent-declare").click();
-    const outcome = page.getByTestId("consent-outcome");
-    await expect.poll(() => outcome.getAttribute("data-decision")).toBe("allow");
-    expect(await outcome.textContent()).toContain("engram/consent/declare");
-    await expect.poll(() => rows.count()).toBe(2);
+    await expect.poll(() => outcome.textContent()).toContain("engram/consent/declare");
+    expect(await outcome.getAttribute("data-decision")).toBe("allow");
+    await expect.poll(() => rows.count()).toBe(3);
     await page.locator(".consent").screenshot({ path: SHOT });
 
     await rows.first().getByTestId("consent-withdraw").click();
     await expect.poll(() => outcome.textContent()).toContain("engram/consent/withdraw");
-    await expect.poll(() => rows.count()).toBe(1);
+    await expect.poll(() => rows.count()).toBe(2);
     expect(await rows.first().textContent()).toContain("until");
     expect(failures).toEqual([]);
   });

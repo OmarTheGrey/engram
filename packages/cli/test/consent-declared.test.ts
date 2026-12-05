@@ -3,7 +3,11 @@
 // declared topic refuses the person's own covered write with the gate's rule
 // and a reason naming the declared opt-out by id; the list shows it with its
 // topic's words (the person's own terminal) and the policy's own; --for is
-// Incognito; withdraw ends it. Usage errors name what to give.
+// Incognito, sent as a length the plane makes a window of from its own
+// clock; withdraw ends it. An agent's declaration of every write is a notice
+// at the top of the list until the person marks it seen (card TW40's review,
+// F6), and the list says a topic matches whole words only (F7). Usage errors
+// name what to give.
 import { join } from "node:path";
 import { type Listening, listen, openWorkspace } from "@engram/server";
 import { afterAll, describe, expect, it } from "vitest";
@@ -41,7 +45,8 @@ describe("engram consent (card TW40)", () => {
     const listed = await cli(["consent", ...flags]);
     expect(listed.code).toBe(0);
     expect(listed.out).toContain("person:dana: 1 declared opt-out, 0 opt-outs of policy");
-    expect(listed.out).toContain(`${id}  topic "salary"; in force`);
+    expect(listed.out).toContain(`${id}  topic "salary"; in force; declared by you, unverified`);
+    expect(listed.out).toContain("a topic matches whole words only");
 
     const withdrawn = await cli(["consent", "withdraw", id, ...flags]);
     expect(withdrawn.code, withdrawn.out).toBe(0);
@@ -76,6 +81,9 @@ describe("engram consent (card TW40)", () => {
     const noId = await cli(["consent", "withdraw", ...flags]);
     expect(noId.code).toBe(2);
     expect(noId.err).toContain("give exactly one opt-out id");
+    const noSeen = await cli(["consent", "seen", ...flags]);
+    expect(noSeen.code).toBe(2);
+    expect(noSeen.err).toContain("engram consent seen <id>");
     const badFor = await cli(["consent", "declare", ...flags, "--for", "soon"]);
     expect(badFor.code).toBe(2);
     expect(badFor.err).toContain("is not a length such as 30m");
@@ -104,5 +112,35 @@ describe("engram consent (card TW40)", () => {
     expect(d.code, d.out + d.err).toBe(0);
     const l = await cli(["consent", ...flags]);
     expect(l.out).toContain('topic "salary"; in force');
+
+    // An agent declares every write for an hour (the delegated mark, as the
+    // MCP agent profile sends it): a notice heads the person's list until
+    // the person marks it seen.
+    const byAgent = await fetch(`${server.url}/api/v1/consent/declare`, {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-engram-delegated": "mcp" },
+      body: JSON.stringify({
+        actor: { id: "person:dana", level: "person", memberships: ["person:dana"], source: "user" },
+        opt_out: { scope: "person:dana" },
+        for_seconds: 3600,
+      }),
+    });
+    const agentChange = (await byAgent.json()) as { opt_out: { id: string; agent: boolean } };
+    expect(agentChange.opt_out.agent).toBe(true);
+    const noticed = await cli(["consent", ...flags]);
+    expect(noticed.out.split(/\r?\n/)[0]).toMatch(
+      /^notice: Your agent declared an opt-out of every write/,
+    );
+    expect(noticed.out).toContain(`${agentChange.opt_out.id}  every write, window [`);
+    expect(noticed.out).toContain("declared by your agent");
+    // The person's own profile starts with the same notice.
+    const profile = await cli(["twin", "profile", ...flags]);
+    expect(profile.code, profile.err).toBe(0);
+    expect(profile.out.split(/\r?\n/)[0]).toMatch(/^notice: Your agent declared an opt-out/);
+    const seen = await cli(["consent", "seen", agentChange.opt_out.id, ...flags]);
+    expect(seen.code, seen.out + seen.err).toBe(0);
+    expect(seen.out).toContain("policy engram/consent/seen");
+    expect((await cli(["consent", ...flags])).out).not.toContain("notice:");
+    expect((await cli(["twin", "profile", ...flags])).out).not.toContain("notice:");
   });
 });

@@ -514,3 +514,44 @@ export function markSealingStore<T extends object>(adapter: T): T {
 export function sealsStore(adapter: object): boolean {
   return (adapter as Record<symbol, unknown>)[SEALING_STORE] === true;
 }
+
+// Card TW40's review, finding F4: the words of a person's own consent
+// opt-out (its topic and carve-outs, plane/consent.ts) are the person's
+// content: what they asked not to be remembered. Under erasure.mode shred
+// they are sealed under the person scope's data key, bound to the opt-out's
+// id, so a copy of the row outlives no shred; otherwise they are stored as
+// written, and the deletion report says what redaction cannot reach.
+
+/** The associated data of a sealed opt-out field: a tag, the scope, the opt-out's id and the field. */
+export function consentAad(scope: string, optOutId: string, field: string): Uint8Array {
+  return utf8(`engram.consent.v1\u0000${scope}\u0000${optOutId}\u0000${field}`);
+}
+
+/**
+ * `text` as a person scope's side table stores it: sealed under the scope's
+ * live data key when `db` seals (making the key at `at` if the scope has
+ * none), else `text`.
+ */
+export function sealField(
+  db: Db,
+  scope: string,
+  at: string,
+  text: string,
+  aad: Uint8Array,
+): string {
+  const s = sealers.get(db);
+  if (!s?.seal || !isPerson(scope)) return text;
+  return sealText(ensureDataKey(db, s.provider, scope, at), text, aad);
+}
+
+/**
+ * The plaintext of a side table's field: itself when not sealed; opened
+ * under the scope's key otherwise, null when that key was shredded or the
+ * handle has no key provider to open it with.
+ */
+export function openField(db: Db, scope: string, text: string, aad: Uint8Array): string | null {
+  if (!isSealed(text)) return text;
+  const provider = sealers.get(db)?.provider;
+  if (provider === undefined) return null;
+  return openText(db, provider, scope, text, aad);
+}
