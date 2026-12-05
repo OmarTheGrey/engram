@@ -88,6 +88,7 @@ To answer "why", "who" or "what happened", use the tool, never your own reconstr
 - Why an item is absent: `memory_why_not` (its `item_id` and your `query`).
 - Who can read an item or a scope: `memory_who_can_read`.
 - What happened, in order: `memory_events` (pass `after` from the last answer's `next_after` to page; `item_id` to filter).
+- Whose act each event was: `memory_events` with `attested: true` puts beside each event how its actor was verified: `delegated` is an act you or another agent made on a person's authority, `api_key` or `jwt` a credential's, `unattested` an act no served surface recorded (never read it as the person's own), `withheld` a read's adoption that only its reader sees; `source` where the event states it.
 - What lints found: `memory_findings`, `memory_lint` to run them on a scope.
 - Where knowledge came from: `memory_sources`, and `memory_lineage` for one `ref`.
 - Your memory as a bundle, content withheld: `memory_export`.

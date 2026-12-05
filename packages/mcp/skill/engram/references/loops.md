@@ -220,6 +220,14 @@ args: {"item_id": "$item"}
 expect: ok
 ```
 
+Then show the user whose act it was: the grant is attested `delegated`, the user's governance act made by you, and told apart from the user's own acts on the same item.
+
+```engram-call
+tool: memory_events
+args: {"item_id": "$item", "attested": true}
+expect: ok
+```
+
 ## Quality: lints, findings, sources and conflicts
 
 ```engram-call

@@ -285,7 +285,7 @@ const MEANS: Record<string, (ran: readonly RunResult[]) => string[][]> = {
   "grants opened with two --add, in one call": () => [
     ["grants", ITEM, "--add", GRANT_A, "--add", GRANT_B],
   ],
-  events: () => [["events"]],
+  events: () => [["events", "--attestations"]],
   policy: () => [["policy"]],
   "who-can-read": () => [["who-can-read", ITEM]],
   "why not, from the read screen": () => [["read"], ["explain", "--absent", ITEM]],

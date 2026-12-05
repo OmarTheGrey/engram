@@ -249,6 +249,13 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     ]),
   retain: ({ actor }) => [...SCOPES, "team:nobody"].map((scope) => ({ body: { actor, scope } })),
   events: ({ actor }) => [{ body: { actor } }, { body: { actor, after: 0 } }],
+  // Card TW4: whose act each event was, the whole timeline, a page, and every
+  // seq of the canary log and past it by name (a hidden seq answers as an absent one).
+  eventAttestations: ({ actor }) => [
+    { body: { actor } },
+    { body: { actor, after: 0 } },
+    { body: { actor, seqs: Array.from({ length: 200 }, (_, i) => i) } },
+  ],
   export: ({ actor }) => [{ body: { actor } }],
   // Card E8.20: the subject's own export and dana's (refused, 400); an
   // offboarding of dana's person scope, which the plane denies a non-member;

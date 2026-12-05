@@ -310,12 +310,69 @@ const EVENTS = [
   PROMOTE_DENY,
   { ...READ_EVENT, seq: 13 },
 ];
-const EVENTS_RUN = ran(
-  ["events", "--owner", "dana", "--db", "engram.db"],
+/** Whose act each event was (card TW4): her key, her agent's content and governance acts, two unattested. */
+const attestation = (seq: number, over: Record<string, unknown>) => ({
+  seq,
+  event_id: id(500 + seq),
+  status: "attested",
+  surface: "http",
+  method: "api_key",
+  delegated: false,
+  requester: "person:dana",
+  own: true,
+  issuer: null,
+  subject: "1a2b3c4d5e6f",
+  source: null,
+  source_basis: null,
+  ...over,
+});
+const UNATTESTED = {
+  status: "unattested",
+  surface: null,
+  method: null,
+  requester: null,
+  own: false,
+  subject: null,
+};
+const ATTESTATIONS = [
+  attestation(1, { source: "user", source_basis: "provenance" }),
+  attestation(2, {
+    method: "delegated",
+    delegated: true,
+    subject: "6f5e4d3c2b1a",
+    source: "model",
+    source_basis: "provenance",
+  }),
+  attestation(10, UNATTESTED),
+  attestation(11, {
+    method: "delegated",
+    delegated: true,
+    surface: "mcp_stdio",
+    subject: null,
+    source: "user",
+    source_basis: "delegated_governance",
+  }),
+  attestation(13, UNATTESTED),
+];
+const EVENTS_ONLY = ran(
+  ["events", "--attestations", "--owner", "dana", "--db", "engram.db"],
   "/api/v1/events",
   { events: EVENTS },
   "events person:dana may see: 5 events\n",
 );
+const EVENTS_RUN: RunResult = {
+  ...EVENTS_ONLY,
+  calls: [
+    ...EVENTS_ONLY.calls,
+    {
+      method: "POST",
+      path: "/api/v1/events/attestations",
+      status: 200,
+      body: { attestations: ATTESTATIONS },
+      request: { actor: DANA },
+    },
+  ],
+};
 const POLICY_RUN = ran(
   ["policy"],
   "/api/v1/policy",

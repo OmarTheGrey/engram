@@ -490,6 +490,24 @@ export const ROUTES: readonly Route[] = [
       return { events: visibleEvents(body.actor, events, view).filter((e) => e.seq > after) };
     },
   }),
+  route<z.infer<typeof C.EventAttestationsRequest>>({
+    id: "eventAttestations",
+    acts: "content",
+    method: "post",
+    path: "/events/attestations",
+    summary:
+      "Whose act each event was (card TW4, ADR XXXX): for each event /events shows the actor, by seq, how its actor was verified (event_attestations): the method and surface, the source where the event states it, the issuer and subject of the actor's own credential only (never to a self-asserted actor), `unattested` for an event no served surface recorded and `withheld` for an adoption made on another's read. Nothing for an event the actor may not see. Appends no event.",
+    request: C.EventAttestationsRequest,
+    response: C.EventAttestationsResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now, selfAsserted }) => ({
+      attestations: workspace.plane.eventAttestations(body.actor, now(), {
+        ...(body.after === undefined ? {} : { after: body.after }),
+        ...(body.seqs === undefined ? {} : { seqs: body.seqs }),
+        credentials: selfAsserted !== true,
+      }),
+    }),
+  }),
   route<z.infer<typeof C.DiffRequest>>({
     id: "scopeDiff",
     acts: "content",

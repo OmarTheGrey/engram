@@ -103,7 +103,7 @@ const LINES: readonly Line[] = [
   },
   {
     needs: ["memory_events", "memory_get"],
-    text: "memory_events is the audit trail you may see; item content stays out of audit answers, and memory_get shows it.",
+    text: "memory_events is the audit trail you may see (attested: true adds whose act each was); item content stays out of audit answers, and memory_get shows it.",
   },
 ];
 

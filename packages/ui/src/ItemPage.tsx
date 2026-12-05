@@ -133,7 +133,13 @@ export default function ItemPage({
                 {!active.focus && <a href={itemHref(active.id)}>Its page</a>}
               </section>
             )}
-            {selected !== null && <EventDetail event={selected} />}
+            {selected !== null && (
+              <EventDetail
+                event={selected}
+                attestation={inspection.attestations.get(selected.seq)}
+                attested
+              />
+            )}
             {active === null && selected === null && (
               <p className="empty">Select a node, or an event in the table, to see it here.</p>
             )}
@@ -146,6 +152,7 @@ export default function ItemPage({
             <EventTable
               prefix="item-"
               events={naming}
+              attestations={inspection.attestations}
               filter={filter}
               onFilter={setFilter}
               selected={selected}

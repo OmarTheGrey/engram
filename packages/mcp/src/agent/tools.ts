@@ -648,11 +648,12 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     name: "memory_events",
     title: "Memory events",
     description:
-      "The audit timeline you may see: each event's op, decision, rule, reason and ids, oldest first, item content withheld. Page with after (next_after) and limit (default 50); item_id filters.",
+      "The audit timeline you may see: each event's op, decision, rule, reason and ids, oldest first, item content withheld. Page with after (next_after) and limit (default 50); item_id filters; attested adds whose act each was (method, delegated, source).",
     parameters: Type.Object({
       after: Type.Optional(Type.Integer({ minimum: 0 })),
       limit: Type.Optional(Type.Integer({ minimum: 1, maximum: 500 })),
       item_id: Type.Optional(Type.String()),
+      attested: Type.Optional(Type.Boolean()),
     }),
     annotations: RO,
     toolset: "audit",
@@ -672,9 +673,19 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       const limit = args.limit === undefined ? 50 : Number(args.limit);
       const page = all.slice(0, limit);
       const last = page.at(-1);
+      const next_after = all.length > limit && last !== undefined ? last.seq : null;
+      if (args.attested !== true) return answered({ events: withheld(page), next_after });
+      // Card TW4: whose act each was, for exactly the events of this page, by seq.
+      const attested = await post(ctx.client)("/api/v1/events/attestations", {
+        body: { actor: ctx.content, seqs: page.map((e) => e.seq) },
+      });
+      if (attested.data === undefined) return failed(this as AgentTool, attested);
+      const bySeq = new Map(
+        (attested.data as { attestations: { seq: number }[] }).attestations.map((a) => [a.seq, a]),
+      );
       return answered({
-        events: withheld(page),
-        next_after: all.length > limit && last !== undefined ? last.seq : null,
+        events: withheld(page).map((e) => ({ ...e, attestation: bySeq.get(e.seq) ?? null })),
+        next_after,
       });
     },
   }),
@@ -1458,6 +1469,7 @@ export const ROUTE_TOOLS: Readonly<Record<string, string>> = {
   whoCanRead: "memory_who_can_read",
   retain: "memory_retain",
   events: "memory_events",
+  eventAttestations: "memory_events",
   scopeDiff: "memory_diff",
   export: "memory_export",
   policy: "memory_policy",

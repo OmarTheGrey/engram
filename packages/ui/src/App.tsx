@@ -42,6 +42,11 @@
 // viewer's scopes at two points of the log, its added, removed and changed
 // items as core's scopeDiff gives them.
 //
+// Whose act it was (card TW4): the timeline carries a badge per event, from
+// POST /events/attestations as the viewer, and an event's detail says how its
+// actor was verified, so a person's act and an agent's delegated act differ
+// at a glance.
+//
 // The Knowledge screens (card E9.3): at `#/knowledge` (Knowledge.tsx), the
 // sources the viewer's items cite, a source's lineage to the items and the
 // viewer's reads of them, and the open conflicts, each settled through the plane.
@@ -298,6 +303,7 @@ export function App({ client, credential }: { client: EngramClient; credential?:
               <h2>Timeline</h2>
               <EventTable
                 events={inspection.events}
+                attestations={inspection.attestations}
                 filter={filter}
                 onFilter={setFilter}
                 selected={selected}
@@ -309,7 +315,11 @@ export function App({ client, credential }: { client: EngramClient; credential?:
                 <p className="empty">Select an event to see its detail.</p>
               ) : (
                 <>
-                  <EventDetail event={selected} />
+                  <EventDetail
+                    event={selected}
+                    attestation={inspection.attestations.get(selected.seq)}
+                    attested
+                  />
                   {explain !== null && <Explain view={explain} />}
                 </>
               )}

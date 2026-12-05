@@ -143,6 +143,10 @@ explain options:
 
 events options:
   --after <seq>               only the events with a seq above this one (default every event)
+  --attestations              beside each event, whose act it was (POST /events/attestations):
+                              how its actor was verified (api key, token, delegated, self-asserted),
+                              unattested for an act no served surface recorded, the source where the
+                              event states it, and your own credential's id on your own acts
   with --db, --policy and --as or --owner: the events naming a scope the actor may read
   as a member, and those it made that name no scope; an item is shown only as a read
   would return it. The log must exist; nothing is appended

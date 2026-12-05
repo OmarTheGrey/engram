@@ -47,6 +47,14 @@ export * from "./log/sqlite-bytes.ts";
 export * from "./log/verify.ts";
 export * from "./model.ts";
 export * from "./no-bypass.ts";
+export {
+  type AttestationQuery,
+  type AttestationStatus,
+  attestationsShownTo,
+  attestedSource,
+  type EventAttestation,
+  type SourceBasis,
+} from "./plane/attestations.ts";
 export { type ExportResult, exportReason, isExportEvent } from "./plane/export.ts";
 export * from "./plane/findings.ts";
 export * from "./plane/knowledge.ts";
