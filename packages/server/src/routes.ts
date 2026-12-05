@@ -916,7 +916,7 @@ export const ROUTES: readonly Route[] = [
     method: "post",
     path: "/twin/interview/answer",
     summary:
-      "Answer one question of the twin interview as the actor, a person (card TW9): the typed answer kept verbatim (trimmed, a list split on lines) as the profile fact {facet, key, value} the question names, written through the write gate as a semantic item in the person's own scope at the actor's source, active unless `candidate` holds it; a re-answer by the same kind of writer is a new version of its earlier answer's item, and a person's answer never rewrites the twin's guess. One profile read finds the earlier answer first. 200 with the decision.",
+      "Answer one question of the twin interview as the actor, a person (card TW9): the typed answer kept verbatim (trimmed, a list split on lines) as the profile fact {facet, key, value} the question names, written through the write gate as a semantic item in the person's own scope at the actor's source, active unless `candidate` holds it; a re-answer by the same kind of writer is a new version of its earlier answer's item, carrying none of its grants (a grant was consent to the old wording; `dropped` says how many), and a person's answer never rewrites the twin's guess. One narrowed read finds the earlier answer first; nothing is written when the words are the same (outcome unchanged) or when `seen` no longer names the earlier answer (outcome conflict). 200 with the outcome.",
     request: C.TwinInterviewAnswerRequest,
     response: C.TwinInterviewAnswerResponse,
     errors: [400, 503],
@@ -928,6 +928,7 @@ export const ROUTES: readonly Route[] = [
         question: body.question,
         answer: body.answer,
         ...(body.candidate === undefined ? {} : { candidate: body.candidate }),
+        ...(body.seen === undefined ? {} : { seen: body.seen }),
         newId: workspace.deps.newId,
       });
       return { ...answered, policy: policyLabel(workspace) };

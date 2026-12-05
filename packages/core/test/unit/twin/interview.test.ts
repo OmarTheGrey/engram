@@ -20,7 +20,8 @@ import {
   interviewFact,
   interviewFinish,
   interviewQuestion,
-  interviewState,
+  interviewStateOf,
+  interviewWithin,
   QUESTION_WORDS_MAX,
   readInterview,
   replaceTarget,
@@ -155,7 +156,7 @@ describe("answerInterview and readInterview", () => {
       answer: "I own billing.",
       newId,
     });
-    expect(r.event.decision, r.event.reason).toBe("allow");
+    expect(r.event?.decision, r.event?.reason).toBe("allow");
     expect(r.item?.provenance.kind).toBe("user");
     expect(r.item?.status).toBe("active");
     expect(r.item?.scope).toBe("person:dana");
@@ -182,7 +183,7 @@ describe("answerInterview and readInterview", () => {
       answer: "b",
       newId,
     });
-    expect(two.event.decision, two.event.reason).toBe("allow");
+    expect(two.event?.decision, two.event?.reason).toBe("allow");
     expect(two.item?.id).toBe(one.item?.id);
     expect(two.item?.version).toBe(2);
     expect(two.replaced).toEqual({ item_id: one.item?.id, version: 1 });
@@ -300,10 +301,10 @@ describe("replaceTarget and interviewFinish", () => {
     );
   });
 
-  test("interviewState of an empty profile answers nothing and knows nothing", async () => {
+  test("interviewStateOf an empty read answers nothing and knows nothing", async () => {
     const { plane } = twin();
-    const profile = await twinProfile(plane, DANA, DANA.id, { at: AT });
-    const state = interviewState(profile);
+    const read = await plane.read(DANA, { at: AT, within: interviewWithin(DANA.id) });
+    const state = interviewStateOf(read, DANA.id);
     expect(state.answered).toBe(0);
     expect(state.total).toBe(INTERVIEW.questions.length);
     expect(state.knows.facts).toBe(0);

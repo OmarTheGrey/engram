@@ -312,7 +312,7 @@ describe.skipIf(skip !== undefined)("the twin screens on the twin fixture worksp
       "role",
     );
     expect(await panel.getByTestId("interview-progress").textContent()).toContain(
-      "0 of 12 answered",
+      "0 of 13 answered",
     );
     const since = lastSeq();
     await panel.getByTestId("interview-answer").fill("Release manager; I own the release train.");
@@ -340,7 +340,14 @@ describe.skipIf(skip !== undefined)("the twin screens on the twin fixture worksp
     expect(await panel.getByTestId("interview-finish").textContent()).toMatch(
       /^your twin now knows \d+ things? about you in \d+ facets?; nothing is shared until you grant it$/,
     );
+    // The share suggestion names the answer just written (card TW9's review).
+    expect(await panel.getByTestId("interview-share").getAttribute("data-id")).toBe(
+      written[0]?.item?.id,
+    );
+    expect(await panel.getByTestId("interview-saved").getAttribute("data-outcome")).toBe("written");
     // A list question takes one entry a line.
+    // The title skipped too, then the skills, a list.
+    await panel.getByTestId("interview-skip").click();
     await panel.getByTestId("interview-skip").click();
     expect(await panel.getByTestId("interview-question").getAttribute("data-question")).toBe(
       "skills",

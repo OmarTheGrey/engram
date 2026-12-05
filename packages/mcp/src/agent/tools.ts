@@ -1533,7 +1533,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     name: "twin_interview",
     title: "Twin interview",
     description:
-      "The user's work interview: its twelve questions, each with the facet and key its answer files under and whether the user's own answer is held. Ask the unanswered ones, one at a time.",
+      "The user's work interview: its thirteen questions, each with the facet and key its answer files under and whether the user's own answer is held. Ask the unanswered ones, one at a time.",
     parameters: Type.Object({}),
     annotations: RO,
     toolset: "twin",
@@ -1574,13 +1574,15 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       });
       if (answer.data === undefined) return failed(this as AgentTool, answer);
       const a = answer.data as {
+        outcome: "written" | "unchanged" | "conflict";
+        message: string;
         item: MemoryItem | null;
-        event: MemoryEvent;
+        event: MemoryEvent | null;
         question: string;
         replaced: { item_id: string; version: number } | null;
         state: InterviewState;
       };
-      if (a.item !== null)
+      if (a.item !== null && a.event !== null)
         ctx.record({
           op: "write",
           as: "agent",
@@ -1589,28 +1591,33 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
         });
       const structured = {
         question: a.question,
+        outcome: a.outcome,
         item_id: a.item?.id ?? null,
         version: a.item?.version ?? null,
         status: a.item?.status ?? null,
         kind: a.item?.provenance.kind ?? null,
         replaced: a.replaced,
-        event_id: a.event.id,
-        decision: a.event.decision,
-        policy_id: a.event.policy_id,
+        event_id: a.event?.id ?? null,
+        ...(a.event === null ? {} : { decision: a.event.decision, policy_id: a.event.policy_id }),
         answered: a.state.answered,
         total: a.state.total,
       };
+      const left = a.state.questions.find((x) => x.current === null && x.id !== a.question);
+      const next =
+        left === undefined
+          ? "every question holds an answer of the user's"
+          : `next question without the user's answer: ${left.id}: ${left.question}`;
+      // Nothing written: the same words as the twin's earlier guess, or it moved meanwhile.
+      if (a.event === null)
+        return { text: `engram: nothing written: ${a.message}\n${next}`, structured };
       return decided(
         a.event,
         () => {
           const q = a.state.questions.find((x) => x.id === a.question);
-          const left = a.state.questions.find((x) => x.current === null && x.id !== a.question);
           return {
             text: [
-              `engram: wrote ${q?.facet}.${q?.key} as the twin's guess (${a.item?.provenance.kind}): item ${a.item?.id} v${a.item?.version} (${a.event.policy_id}). It stays a guess until the user answers it themselves: engram twin interview at their terminal asks it, as does the inspector's interview panel. Tell them.`,
-              left === undefined
-                ? "every question holds an answer of the user's"
-                : `next question without the user's answer: ${left.id}: ${left.question}`,
+              `engram: wrote ${q?.facet}.${q?.key} as the twin's guess (${a.item?.provenance.kind}): item ${a.item?.id} v${a.item?.version} (${a.event?.policy_id}). It stays a guess until the user answers the question themselves, at their own terminal or in the inspector; tell them so.`,
+              next,
             ].join("\n"),
             structured,
           };

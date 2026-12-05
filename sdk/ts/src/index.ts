@@ -74,6 +74,7 @@ export type InterviewQuestionState = Schemas["InterviewQuestionState"];
 export type InterviewKnows = Schemas["InterviewKnows"];
 export type InterviewState = Schemas["InterviewState"];
 export type ProfileFactRecord = Schemas["ProfileFactRecord"];
+export type InterviewShare = Schemas["InterviewShare"];
 export type TwinInterviewRequest = Schemas["TwinInterviewRequest"];
 export type TwinInterviewResponse = Schemas["TwinInterviewResponse"];
 export type TwinInterviewAnswerRequest = Schemas["TwinInterviewAnswerRequest"];

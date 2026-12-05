@@ -48,9 +48,10 @@ describe("the twin interview screen", () => {
     expect(await h.text()).toContain("This read also changes the log");
     await h.press("y");
     let text = await h.text();
-    const [role, team, skills] = INTERVIEW.questions;
+    const [role, team] = INTERVIEW.questions;
+    const skills = INTERVIEW.questions.find((q) => q.id === "skills");
     if (role === undefined || team === undefined || skills === undefined) throw new Error("script");
-    expect(text).toContain("0 of 12 answered");
+    expect(text).toContain("0 of 13 answered");
     expect(text).toContain(role.question);
     expect(h.focused()).toBe("answer");
     // A one-line answer: enter saves it, asked about once.
@@ -60,7 +61,7 @@ describe("the twin interview screen", () => {
     expect(await h.text()).toContain("Answer the twin interview?");
     await h.press("y");
     text = await h.text();
-    expect(text).toContain("1 of 12 answered");
+    expect(text).toContain("1 of 13 answered");
     expect(text).toContain("role: Staff engineer; I own billing.");
     expect(text).toContain("your twin now knows 1 thing about you in 1 facet");
     // The command line row shows the answer's own plain command.
@@ -68,7 +69,10 @@ describe("the twin interview screen", () => {
     expect(text).toContain(team.question);
     // An empty enter skips; the list question takes a line at a time, an empty line saving it,
     // with no second confirmation.
-    await h.press("\r");
+    // The end of the interview's grant line names the answer just written (card TW9's review).
+    expect(text).toContain("share your identity.role with a colleague: engram grants");
+    // The team, then the title, skipped.
+    await h.press("\r", "\r");
     expect(await h.text()).toContain(skills.question);
     await h.type("TypeScript");
     await h.press("\r");
@@ -104,7 +108,7 @@ describe("the twin interview screen", () => {
     expect(h.screen()).toBe("interview");
     await h.press("\r");
     if (h.overlay() === "confirm") await h.press("y");
-    expect(await h.text()).toContain("0 of 12 answered");
+    expect(await h.text()).toContain("0 of 13 answered");
     await h.quit();
   });
 });

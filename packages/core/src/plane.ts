@@ -333,7 +333,7 @@ export interface ReadResult {
    */
   filtered: number;
   event: MemoryEvent;
-  /** On a read with `within.origins`: each returned item's origin, by id. Absent on any other read. */
+  /** On a read with `within.origins`: each returned item's origin, by id, and with `within.held` each held candidate's too (card TW9). Absent on any other read. */
   origins?: Record<string, ItemOrigin>;
   /** On a read with `within.held`: the reader's own held candidates among the narrowed items. Absent on any other read. */
   held?: MemoryItem[];

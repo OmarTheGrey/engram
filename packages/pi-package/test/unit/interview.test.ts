@@ -85,14 +85,15 @@ const writes = (mirrored: MemoryEvent[]) =>
 describe("/engram-interview", () => {
   it("asks each question in pi's input box and writes each typed answer verbatim as the person's own", async () => {
     const { ws, deps, mirrored } = workspace();
-    const [role, team, skills] = INTERVIEW.questions;
-    if (role === undefined || team === undefined || skills === undefined) throw new Error("script");
-    const ui = scriptedUi(["  I own billing.  ", "", "TypeScript\n\nPostgres\n", undefined]);
+    const role = INTERVIEW.questions[0];
+    const skills = INTERVIEW.questions.find((q) => q.id === "skills");
+    if (role === undefined || skills === undefined) throw new Error("script");
+    const ui = scriptedUi(["  I own billing.  ", "", "", "TypeScript\n\nPostgres\n", undefined]);
     const state = await runInterview(deps, "", ui.ctx);
-    // One question a dialog, in order: a one-line input, a skip, a list in the editor, then escape on the next list.
-    expect(ui.asked.map((a) => a.kind)).toEqual(["input", "input", "editor", "editor"]);
+    // One question a dialog, in order: a one-line input, two skips, a list in the editor, then escape on the next list.
+    expect(ui.asked.map((a) => a.kind)).toEqual(["input", "input", "input", "editor", "editor"]);
     expect(ui.asked[0]?.title).toContain(role.question);
-    expect(ui.asked[2]?.title).toContain(skills.question);
+    expect(ui.asked[3]?.title).toContain(skills.question);
     const written = writes(mirrored);
     expect(written.map((e) => e.item?.content)).toEqual([
       { facet: "identity", key: "role", value: "I own billing." },
@@ -107,11 +108,18 @@ describe("/engram-interview", () => {
     expect(mirrored.map((e) => e.op)).toEqual(["read", "read", "write", "read", "write"]);
     expect(mirrored).toEqual(ws.plane.events().filter((e) => mirrored.some((m) => m.id === e.id)));
     // The profile grows in the widget, and the finish line closes it.
-    expect(ui.widgets.at(-1)?.[0]).toContain("2 of 12 answered");
+    expect(ui.widgets.at(-1)?.[0]).toContain("2 of 13 answered");
     expect(state?.finish).toBe(
       "your twin now knows 2 things about you in 2 facets; nothing is shared until you grant it",
     );
-    expect(ui.notes.at(-1)).toBe(state?.finish);
+    expect(ui.notes.at(-2)).toBe(state?.finish);
+    // Card TW9's review: the finish ends with a grant line naming the item just written.
+    const role0 = writes(mirrored)[0]?.item?.id as string;
+    expect(ui.notes.at(-1)).toMatch(
+      new RegExp(
+        `^share your identity.role with a colleague at your terminal: engram grants ${role0} --add person:<colleague>,class=semantic,mode=read,expires=[^;]+; nothing is shared until you do$`,
+      ),
+    );
     ws.close();
   });
 

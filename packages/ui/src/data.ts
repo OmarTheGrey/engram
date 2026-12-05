@@ -199,16 +199,19 @@ export async function fetchInterview(
  * inspector is a person at a screen typing their own words, so the viewer
  * acts with source `user`, as the grants editor does; on a server with
  * credentials the credential's source is used instead (ADR 0042). The write
- * gate decides; a deny is a response, not an error.
+ * gate decides; a deny is a response, not an error. `seen` is the earlier
+ * answer the panel showed: an answer another session wrote since is never
+ * overwritten unseen (outcome conflict).
  */
 export async function answerInterview(
   client: EngramClient,
   viewer: Actor,
   question: string,
   answer: string | string[],
+  seen: { item_id: string; version: number } | null,
 ): Promise<TwinInterviewAnswerResponse> {
   const { data, error, response } = await client.POST("/api/v1/twin/interview/answer", {
-    body: { actor: { ...viewer, source: "user" }, question, answer },
+    body: { actor: { ...viewer, source: "user" }, question, answer, seen },
   });
   if (data === undefined) fail(response, error);
   return data;

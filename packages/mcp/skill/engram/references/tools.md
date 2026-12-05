@@ -294,7 +294,7 @@ What a twin holds about a person (default you), as you may see it: facts by face
 
 ### `twin_interview`
 
-The user's work interview: its twelve questions, each with the facet and key its answer files under and whether the user's own answer is held. Ask the unanswered ones, one at a time.
+The user's work interview: its thirteen questions, each with the facet and key its answer files under and whether the user's own answer is held. Ask the unanswered ones, one at a time.
 
 - Arguments: none.
 - Read-only, idempotent. Acts as: you, source model.

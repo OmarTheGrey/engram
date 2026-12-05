@@ -3,10 +3,14 @@
 // profile facts (./facets.ts), one question at a time. This module is the
 // script as data and the pure rules every surface shares: how a typed answer
 // becomes a fact (verbatim: trimmed, a list split on lines, nothing else),
-// which question the profile already answers, and which earlier answer a
-// re-answer replaces. `readInterview` and `answerInterview` are the two entries
-// the routes call: one profile read as the person (./profile.ts), and for an
-// answer one Plane.write of the fact. No model is called anywhere here: a
+// which question the person has answered (the class of each answer read from
+// the log, plane/origins.ts, so a model's held answer is a guess and never the
+// person's own), and which earlier answer a re-answer replaces.
+// `readInterview` and `answerInterview` are the two entries the routes call:
+// one narrowed read of the person's own semantic items (ReadQuery.within,
+// with no budget, so no answer can be left out and asked again), and for an
+// answer one Plane.write of the fact, unless it changes nothing or the
+// earlier answer moved since the caller read it. No model is called anywhere here: a
 // follow-up question by a model is a harness's, and what a model writes is
 // `model` content, the twin's guess (ADR 0063, decision 4).
 //
@@ -31,11 +35,11 @@
 import { z } from "zod";
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import { contentHash } from "../content-hash.ts";
-import type { Plane, WriteResult } from "../plane.ts";
+import { classOf } from "../plane/origins.ts";
+import type { Plane, ReadResult } from "../plane.ts";
 import { type MemoryEvent, type MemoryItem, ProvenanceKind, Timestamp } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
-import { checkProfileFact, FACETS, Facet, type ProfileFact } from "./facets.ts";
-import { PROFILE_BUDGET_MAX, readTwinProfile, type TwinProfile } from "./profile.ts";
+import { checkProfileFact, FACETS, Facet, factOf, type ProfileFact } from "./facets.ts";
 
 /** The most words a question may have (Employee001's rule: "One question, under 30 words"). */
 export const QUESTION_WORDS_MAX = 30;
@@ -114,6 +118,17 @@ const QUESTIONS: readonly InterviewQuestion[] = [
     words: 30,
   },
   {
+    id: "title",
+    topic: "here",
+    question: "What is your job title, and who employs you?",
+    hint: "As your contract names them; nothing about pay or terms.",
+    why: "Colleagues outside your team know you by your title, and an agency or client says who to ask.",
+    facet: "employment",
+    key: "title",
+    answer: "one",
+    words: 20,
+  },
+  {
     id: "skills",
     topic: "know",
     question: "What do you know well enough that colleagues come to you for it?",
@@ -150,7 +165,7 @@ const QUESTIONS: readonly InterviewQuestion[] = [
     id: "collaborators",
     topic: "people",
     question: "Who do you work with most, and on what?",
-    hint: "One person per line: a name and what you do together.",
+    hint: "One person per line: a name and what you do together. Names and the work you do together only: nothing personal about them.",
     why: "The twin can point a question to the right person instead of guessing.",
     facet: "people",
     key: "collaborators",
@@ -195,7 +210,7 @@ const QUESTIONS: readonly InterviewQuestion[] = [
     id: "writing",
     topic: "work-style",
     question: "How do you write at work? Paste a line or two you actually sent, if that is easier.",
-    hint: "Short or long, formal or plain, the sign-off you use; or real lines you wrote.",
+    hint: "Short or long, formal or plain, the sign-off you use; or lines you sent. Your own words only: do not paste other people's messages.",
     why: "A draft in your name should sound like you, and say that it is a draft.",
     facet: "tone",
     key: "register",
@@ -226,7 +241,7 @@ const QUESTIONS: readonly InterviewQuestion[] = [
   },
 ];
 
-/** The work interview (card TW9): eight topics, twelve questions, in the order they are asked. */
+/** The work interview (card TW9): eight topics, thirteen questions, in the order they are asked. */
 export const INTERVIEW: InterviewScript = {
   id: "engram.twin.interview.work",
   version: 1,
@@ -277,6 +292,8 @@ export function interviewFact(
 export const AnswerStanding = z.enum(["confirmed", "adopted", "waiting"]);
 export type AnswerStanding = z.infer<typeof AnswerStanding>;
 
+const Value = z.union([z.string(), z.array(z.string())]);
+
 export const InterviewAnswer = z
   .strictObject({
     item_id: z.string(),
@@ -285,10 +302,17 @@ export const InterviewAnswer = z
     kind: ProvenanceKind,
     /** confirmed (the person's own), adopted (found in a store folder), waiting (a held candidate). */
     standing: AnswerStanding,
-    value: z.union([z.string(), z.array(z.string())]),
+    value: Value,
     valid_from: Timestamp,
+    /** How many principals read this answer through a live grant now: a new answer is shared with none of them. */
+    grants: z.int().nonnegative(),
+    /** Who they are: the interview is always its owner's, who may see them. */
+    grantees: z.array(z.string()),
   })
-  .meta({ description: "An answer the profile holds for a question: the fact's item and value." });
+  .meta({
+    description:
+      "An answer of the person's own for a question: the fact's item and value, and who reads it through a live grant now.",
+  });
 export type InterviewAnswer = z.infer<typeof InterviewAnswer>;
 
 export const InterviewGuess = z
@@ -296,17 +320,21 @@ export const InterviewGuess = z
     item_id: z.string(),
     version: z.int().positive(),
     kind: ProvenanceKind,
-    value: z.union([z.string(), z.array(z.string())]),
+    /** active, or held as a candidate. */
+    status: z.enum(["active", "candidate"]),
+    value: Value,
   })
   .meta({
     description:
-      "A guess the twin holds for a question: model or compaction content, which the person confirms by answering it themselves.",
+      "A guess the twin holds for a question: content the log classes as inferred (a model's or a compaction's, active or held), which the person makes their own by answering the question themselves.",
   });
 export type InterviewGuess = z.infer<typeof InterviewGuess>;
 
 export const InterviewQuestionState = InterviewQuestion.extend({
-  /** The person's current answer, the newest of its standing, or null when none is held. */
+  /** The person's current answer: their newest confirmed, else adopted, else held answer; null when none. */
   current: InterviewAnswer.nullable(),
+  /** The person's own newest held answer, even beside a confirmed one: what a held re-answer replaces. */
+  held: InterviewAnswer.nullable(),
   /** The twin's guesses for the same facet and key, newest first. */
   guesses: z.array(InterviewGuess),
 });
@@ -314,15 +342,33 @@ export type InterviewQuestionState = z.infer<typeof InterviewQuestionState>;
 
 export const InterviewKnows = z
   .strictObject({
-    /** Every fact the person's profile lists, of any standing. */
+    /** Every active fact the person owns, of any class. */
     facts: z.int().nonnegative(),
     /** The facets that hold at least one of them. */
     facets: z.int().nonnegative(),
     /** Facts per facet, the nine always present. */
     by_facet: z.record(Facet, z.int().nonnegative()),
   })
-  .meta({ description: "What the person's twin knows, counted from the profile read." });
+  .meta({ description: "What the person's twin knows, counted from the interview's read." });
 export type InterviewKnows = z.infer<typeof InterviewKnows>;
+
+/** How long the suggested grant of the finish line lasts, in days. */
+export const SHARE_DAYS = 90;
+
+export const InterviewShare = z
+  .strictObject({
+    item_id: z.string(),
+    facet: Facet,
+    key: z.string(),
+    class: z.literal("semantic"),
+    /** The interview's time plus SHARE_DAYS. */
+    expires: Timestamp,
+  })
+  .meta({
+    description:
+      "One of the person's own answers to suggest sharing at the end: the first confirmed answer in the script's order, with the class and an expiry a grant of it takes.",
+  });
+export type InterviewShare = z.infer<typeof InterviewShare>;
 
 export const InterviewState = z
   .strictObject({
@@ -331,92 +377,127 @@ export const InterviewState = z
     script: z.strictObject({ id: z.string(), version: z.int().positive() }),
     topics: z.array(InterviewTopic),
     questions: z.array(InterviewQuestionState),
-    /** How many questions hold an answer (confirmed, adopted or waiting). */
+    /** How many questions hold an answer of the person's own (confirmed, adopted or waiting). */
     answered: z.int().nonnegative(),
     total: z.int().nonnegative(),
     knows: InterviewKnows,
     /** The finish line every surface shows, from `knows` (interviewFinish). */
     finish: z.string(),
-    /** The profile read the state was made from; Plane.explain explains it. */
+    /** An answer to suggest sharing, or null when none is confirmed. */
+    share: InterviewShare.nullable(),
+    /** The read the state was made from; Plane.explain explains it. */
     read_id: z.string(),
     at: Timestamp,
   })
   .meta({
     description:
-      "The work interview (card TW9) as it stands for the person: each question with the answer the profile already holds and the twin's guesses for it, and what the twin knows by facet, from one profile read as the person.",
+      "The work interview (card TW9) as it stands for the person: each question with the person's own answer, their held one and the twin's guesses for it, what the twin knows by facet, and an answer to suggest sharing, from one narrowed read as the person.",
   });
 export type InterviewState = z.infer<typeof InterviewState>;
-
-type FactEntry = TwinProfile["facets"]["identity"]["confirmed"][number];
 
 const newestFirst = (a: { valid_from: string }, b: { valid_from: string }) =>
   compareTimestamps(b.valid_from, a.valid_from);
 
+/** The grants of `item` live at `at`: unexpired. */
+const liveGrants = (item: MemoryItem, at: string) =>
+  item.grants.filter(
+    (g) => g.expires === undefined || g.expires === null || compareTimestamps(g.expires, at) > 0,
+  );
+
+const sameValue = (a: string | readonly string[], b: string | readonly string[]) =>
+  JSON.stringify(a) === JSON.stringify(b);
+
+/** The first confirmed answer in the script's order, as a grant of it would be made. */
+function shareOf(questions: readonly InterviewQuestionState[], at: string): InterviewShare | null {
+  const q = questions.find((x) => x.current?.standing === "confirmed");
+  if (q === undefined || q.current === null) return null;
+  return {
+    item_id: q.current.item_id,
+    facet: q.facet,
+    key: q.key,
+    class: "semantic",
+    expires: new Date(Date.parse(at) + SHARE_DAYS * 86_400_000).toISOString(),
+  };
+}
+
+/** What the interview's state is made from: a narrowed read's items, held candidates and origins. */
+export type InterviewSource = Pick<ReadResult, "items" | "held" | "origins" | "event">;
+
 /**
- * The interview as the person's profile answers it, pure: each question with
- * its current answer (a confirmed fact before an adopted one before a held
- * candidate, the newest of each) and the twin's guesses for its facet and
- * key; how many questions are answered; and what the twin knows by facet.
- * The profile should be the person's own read (readTwinProfile as the
- * person), which lists the held candidates; any other reader's has none.
+ * The interview as the person's own read answers it, pure. Each fact the
+ * person owns is placed by its class (plane/origins.ts, classOf, as the
+ * profile's standings are): `provided` or `observed` is the person's
+ * confirmed answer, `adopted` an adopted one, `inferred` (a model's or a
+ * compaction's, active or held) a guess, `external` nobody's answer. A held
+ * fact of the person's own is waiting. The current answer is the newest
+ * confirmed, else adopted, else waiting; so a model's held answer never
+ * stands for the person's, and the question is still asked. What the twin
+ * knows counts every active fact the person owns. The read should be
+ * readInterview's (narrowed, with origins and held candidates); an item whose
+ * origin it does not give is placed as `external`, never as the person's.
  */
-export function interviewState(
-  profile: TwinProfile,
+export function interviewStateOf(
+  read: InterviewSource,
+  person: string,
   script: InterviewScript = INTERVIEW,
 ): InterviewState {
+  const at = read.event.ts;
   const byFacet = Object.fromEntries(FACETS.map((f) => [f, 0])) as Record<Facet, number>;
-  for (const f of FACETS) {
-    const s = profile.facets[f];
-    byFacet[f] = s.confirmed.length + s.adopted.length + s.guessed.length + s.external.length;
-  }
-  const facts = FACETS.reduce((n, f) => n + byFacet[f], 0);
+  type Placed = { item: MemoryItem; fact: ProfileFact; cls: ReturnType<typeof classOf> };
+  const place = (item: MemoryItem): Placed | null => {
+    if (item.owner !== person) return null;
+    const fact = factOf(item);
+    if (!fact.ok) return null;
+    return { item, fact: fact.fact, cls: classOf(item.provenance.kind, read.origins?.[item.id]) };
+  };
+  const active = read.items.map(place).filter((p): p is Placed => p !== null);
+  const held = (read.held ?? []).map(place).filter((p): p is Placed => p !== null);
+  for (const p of active) byFacet[p.fact.facet] += 1;
+  const answer = (p: Placed, standing: AnswerStanding): InterviewAnswer => {
+    const live = liveGrants(p.item, at);
+    return {
+      item_id: p.item.id,
+      version: p.item.version,
+      scope: p.item.scope,
+      kind: p.item.provenance.kind,
+      standing,
+      value: p.fact.value,
+      valid_from: p.item.valid_from,
+      grants: live.length,
+      grantees: [...new Set(live.map((g) => g.to))].sort(),
+    };
+  };
   const questions = script.questions.map((q): InterviewQuestionState => {
-    const section = profile.facets[q.facet];
-    const mine = (entries: FactEntry[], standing: AnswerStanding): InterviewAnswer[] =>
-      entries
-        .filter((e) => e.key === q.key)
-        .sort(newestFirst)
-        .map((e) => ({
-          item_id: e.item_id,
-          version: e.version,
-          scope: e.scope,
-          kind: e.kind,
-          standing,
-          value: e.value,
-          valid_from: e.valid_from,
-        }));
-    const waiting: InterviewAnswer[] = (profile.waiting ?? [])
-      .flatMap((w) => {
-        const fact = checkProfileFact(w.content);
-        if (!fact.ok || fact.fact.facet !== q.facet || fact.fact.key !== q.key) return [];
-        return [
-          {
-            item_id: w.item_id,
-            version: w.version,
-            scope: w.scope,
-            kind: w.kind,
-            standing: "waiting" as const,
-            value: fact.fact.value,
-            valid_from: w.valid_from,
-          },
-        ];
-      })
-      .sort(newestFirst);
-    const current =
-      [
-        ...mine(section.confirmed, "confirmed"),
-        ...mine(section.adopted, "adopted"),
-        ...waiting,
-      ][0] ?? null;
-    const guesses = section.guessed
-      .filter((e) => e.key === q.key)
-      .sort(newestFirst)
-      .map((e) => ({ item_id: e.item_id, version: e.version, kind: e.kind, value: e.value }));
-    return { ...q, current, guesses };
+    const mine = (ps: Placed[]) =>
+      ps
+        .filter((p) => p.fact.facet === q.facet && p.fact.key === q.key)
+        .sort((a, b) => newestFirst(a.item, b.item));
+    const own = (ps: Placed[], classes: readonly string[]) =>
+      mine(ps).filter((p) => classes.includes(p.cls));
+    const confirmed = own(active, ["provided", "observed"]).map((p) => answer(p, "confirmed"));
+    const adopted = own(active, ["adopted"]).map((p) => answer(p, "adopted"));
+    const waiting = own(held, ["provided", "observed", "adopted"]).map((p) => answer(p, "waiting"));
+    const guesses = [...mine(active), ...mine(held)]
+      .filter((p) => p.cls === "inferred")
+      .sort((a, b) => newestFirst(a.item, b.item))
+      .map((p) => ({
+        item_id: p.item.id,
+        version: p.item.version,
+        kind: p.item.provenance.kind,
+        status: p.item.status === "candidate" ? ("candidate" as const) : ("active" as const),
+        value: p.fact.value,
+      }));
+    return {
+      ...q,
+      current: confirmed[0] ?? adopted[0] ?? waiting[0] ?? null,
+      held: waiting[0] ?? null,
+      guesses,
+    };
   });
+  const facts = FACETS.reduce((n, f) => n + byFacet[f], 0);
   const knows = { facts, facets: FACETS.filter((f) => byFacet[f] > 0).length, by_facet: byFacet };
   return {
-    person: profile.person,
+    person,
     script: { id: script.id, version: script.version },
     topics: [...script.topics],
     questions,
@@ -424,47 +505,74 @@ export function interviewState(
     total: questions.length,
     knows,
     finish: interviewFinish(knows),
-    read_id: profile.read_id,
-    at: profile.at,
+    share: shareOf(questions, at),
+    read_id: read.event.id,
+    at,
   };
 }
 
 /** The kind a write by `actor` is recorded at: its attested source, else the twin's guess. */
 export const writerKind = (actor: Pick<Actor, "source">) => actor.source ?? "model";
 
+/** The earlier answer a re-answer replaces: its item, version and value, and its live grants. */
+export interface ReplaceTarget {
+  item_id: string;
+  version: number;
+  value: string | string[];
+  grants: number;
+  grantees: string[];
+}
+
 /**
  * The earlier answer a re-answer replaces, as a new version of the same item,
  * or null for a new item. Only the writer's own kind of answer, in the
  * person's own scope, with the status the new answer lands with: the
- * person's typed answer replaces their earlier typed answer (an active one
- * when it lands active, a held one when it is held), and a model's answer
- * replaces the twin's earlier guess. A guess is never rewritten by the
- * person's answer, nor the person's answer by a guess: the item would then
- * have held model content, which a grant refuses for good (ADR 0021,
- * decision D4), or lose the person's words. Card TW7 will make keyed
- * supersession a rule in core; until then this is the interview's own.
+ * person's typed answer replaces their earlier confirmed answer when it lands
+ * active, and their earlier held answer when it is held, even beside a
+ * confirmed one, so there is one held answer per question and writer; a
+ * model's answer replaces the twin's earlier guess of the same status. A
+ * guess is never rewritten by the person's answer, nor the person's answer by
+ * a guess: the item would then have held model content, which a grant refuses
+ * for good (ADR 0021, decision D4), or lose the person's words. Card TW7 will
+ * make keyed supersession a rule in core; until then this is the
+ * interview's own.
  */
 export function replaceTarget(
   question: InterviewQuestionState,
   kind: z.infer<typeof ProvenanceKind>,
   status: "active" | "candidate",
   person: string,
-): { item_id: string; version: number } | null {
+): ReplaceTarget | null {
   if (kind === "model" || kind === "compaction") {
-    const guess = question.guesses.find((g) => g.kind === kind);
-    return guess ? { item_id: guess.item_id, version: guess.version } : null;
+    const guess = question.guesses.find((g) => g.kind === kind && g.status === status);
+    return guess === undefined
+      ? null
+      : {
+          item_id: guess.item_id,
+          version: guess.version,
+          value: guess.value,
+          grants: 0,
+          grantees: [],
+        };
   }
+  const own = status === "candidate" ? question.held : question.current;
   const standing: AnswerStanding = status === "candidate" ? "waiting" : "confirmed";
-  const own = question.current;
   if (own === null || own.standing !== standing || own.kind !== kind || own.scope !== person)
     return null;
-  return { item_id: own.item_id, version: own.version };
+  return {
+    item_id: own.item_id,
+    version: own.version,
+    value: own.value,
+    grants: own.grants,
+    grantees: own.grantees,
+  };
 }
 
 /**
  * The state after a write the plane allowed, pure: the question's answer is
- * the written item (or a guess, for model content), and what the twin knows
- * counts a new active fact. A held candidate is waiting, not yet a fact.
+ * the written item (its current or held answer, or a guess for inferred
+ * content), and what the twin knows counts a new active fact. A held
+ * candidate is waiting, not yet a fact.
  */
 export function withAnswer(
   state: InterviewState,
@@ -476,34 +584,38 @@ export function withAnswer(
   if (!fact.ok) return state;
   const kind = written.provenance.kind;
   const guessed = kind === "model" || kind === "compaction";
+  const status = written.status === "candidate" ? ("candidate" as const) : ("active" as const);
   const questions = state.questions.map((q) => {
     if (q.id !== questionId) return q;
     if (guessed)
       return {
         ...q,
         guesses: [
-          { item_id: written.id, version: written.version, kind, value: fact.fact.value },
+          { item_id: written.id, version: written.version, kind, status, value: fact.fact.value },
           ...q.guesses.filter((g) => g.item_id !== written.id),
         ],
       };
-    return {
-      ...q,
-      current: {
-        item_id: written.id,
-        version: written.version,
-        scope: written.scope,
-        kind,
-        standing: written.status === "active" ? ("confirmed" as const) : ("waiting" as const),
-        value: fact.fact.value,
-        valid_from: written.valid_from,
-      },
+    const live = liveGrants(written, state.at);
+    const answer: InterviewAnswer = {
+      item_id: written.id,
+      version: written.version,
+      scope: written.scope,
+      kind,
+      standing: status === "active" ? "confirmed" : "waiting",
+      value: fact.fact.value,
+      valid_from: written.valid_from,
+      grants: live.length,
+      grantees: [...new Set(live.map((g) => g.to))].sort(),
     };
+    if (status === "active") return { ...q, current: answer };
+    const keep = q.current !== null && q.current.standing !== "waiting";
+    return { ...q, held: answer, current: keep ? q.current : answer };
   });
-  const counted = written.status === "active" && replaced === null;
   const byFacet = { ...state.knows.by_facet };
-  if (counted) byFacet[fact.fact.facet] = (byFacet[fact.fact.facet] ?? 0) + 1;
+  if (status === "active" && replaced === null)
+    byFacet[fact.fact.facet] = (byFacet[fact.fact.facet] ?? 0) + 1;
   const knows = {
-    facts: state.knows.facts + (counted ? 1 : 0),
+    facts: FACETS.reduce((n, f) => n + (byFacet[f] ?? 0), 0),
     facets: FACETS.filter((f) => (byFacet[f] ?? 0) > 0).length,
     by_facet: byFacet,
   };
@@ -513,6 +625,7 @@ export function withAnswer(
     answered: questions.filter((q) => q.current !== null).length,
     knows,
     finish: interviewFinish(knows),
+    share: shareOf(questions, state.at),
   };
 }
 
@@ -532,18 +645,32 @@ function personOf(actor: Actor, method: string): string {
   return actor.id;
 }
 
+/**
+ * The narrowing of the interview's read (ReadQuery.within): the person's own
+ * scope and the person's own items elsewhere, semantic only, with each item's
+ * origin and the person's held candidates. No budget applies: every answer
+ * the person holds is in it, so none is asked again for being left out.
+ */
+export const interviewWithin = (person: string) => ({
+  scopes: [person],
+  owner: person,
+  classes: ["semantic" as const],
+  origins: true,
+  held: true,
+});
+
 /** The interview state with the read that made it. */
 export interface InterviewRead {
   state: InterviewState;
-  /** The profile read's event, as its reader is shown it. */
+  /** The read's event, as its reader is shown it. */
   event: MemoryEvent;
 }
 
 /**
- * The interview as it stands for `actor`, a person: one profile read as the
- * person of their own profile (readTwinProfile, the largest budget so no
- * answer is left out), arranged by interviewState. An invalid actor or time
- * is refused with InvalidCallError before the log is touched.
+ * The interview as it stands for `actor`, a person: one narrowed read as the
+ * person of their own semantic items (interviewWithin), arranged by
+ * interviewStateOf. An invalid actor or time is refused with
+ * InvalidCallError before the log is touched.
  */
 export async function readInterview(
   plane: Pick<Plane, "read">,
@@ -552,11 +679,8 @@ export async function readInterview(
 ): Promise<InterviewRead> {
   checkCall(actor, options?.at, "twinInterview");
   const person = personOf(actor, "twinInterview");
-  const read = await readTwinProfile(plane, actor, person, {
-    at: options.at,
-    budget: PROFILE_BUDGET_MAX,
-  });
-  return { state: interviewState(read.profile, options.script), event: read.event };
+  const read = await plane.read(actor, { at: options.at, within: interviewWithin(person) });
+  return { state: interviewStateOf(read, person, options.script), event: read.event };
 }
 
 export interface AnswerOptions {
@@ -567,34 +691,101 @@ export interface AnswerOptions {
   answer: string | readonly string[];
   /** Hold the answer as a candidate for the person to accept, instead of landing it active. */
   candidate?: boolean;
+  /**
+   * The earlier answer the caller saw this answer would replace (its item id
+   * and version), or null when it saw none. Given, the answer is written
+   * only when that is still so: an answer another session wrote meanwhile is
+   * never overwritten unseen. Absent, nothing is checked.
+   */
+  seen?: { item_id: string; version: number } | null;
   /** The id of a new item; a re-answer of the writer's own earlier answer keeps that item's. */
   newId: () => string;
   script?: InterviewScript;
 }
 
+/** What answering a question did: written, unchanged (the same words), or a conflict (it moved). */
+export const AnswerOutcomeKind = z.enum(["written", "unchanged", "conflict"]);
+export type AnswerOutcomeKind = z.infer<typeof AnswerOutcomeKind>;
+
 /** What answering a question did. */
-export interface InterviewAnswered extends WriteResult {
+export interface InterviewAnswered {
+  outcome: AnswerOutcomeKind;
+  /** What happened, in words: why nothing was written, or what the write dropped. */
+  message: string;
+  /** The item as stored; null when nothing was written or the write was denied. */
+  item: MemoryItem | null;
+  /** The write's event; null when nothing was written. */
+  event: MemoryEvent | null;
+  retention: MemoryEvent[];
   question: string;
   /** The fact the answer was filed as. */
   fact: ProfileFact;
   /** The earlier answer the write replaced by a new version of its item, or null for a new item. */
   replaced: { item_id: string; version: number } | null;
-  /** The profile read that found the earlier answer. */
+  /** The live grants of the replaced answer the new version does not carry, and who held them (the owner's to see). */
+  dropped: { grants: number; grantees: string[] };
+  /** The read that found the earlier answer. */
   read: MemoryEvent;
-  /** The interview after the write: the question's answer and what the twin knows. */
+  /** The interview after the call. */
   state: InterviewState;
 }
 
+/** One person's answers, one at a time in this process: a second waits for the first's write. */
+const queues = new WeakMap<object, Map<string, Promise<unknown>>>();
+async function oneAtATime<T>(plane: object, person: string, run: () => Promise<T>): Promise<T> {
+  let byPerson = queues.get(plane);
+  if (byPerson === undefined) {
+    byPerson = new Map();
+    queues.set(plane, byPerson);
+  }
+  const before = byPerson.get(person) ?? Promise.resolve();
+  const mine = before.then(run, run);
+  const settled = mine.then(
+    () => undefined,
+    () => undefined,
+  );
+  byPerson.set(person, settled);
+  try {
+    return await mine;
+  } finally {
+    if (byPerson.get(person) === settled) byPerson.delete(person);
+  }
+}
+
+const wordsOf = (v: string | readonly string[]) => (typeof v === "string" ? v : v.join("; "));
+
+/** The message of a write: what it replaced, and the grants it did not carry and why. */
+function writtenMessage(
+  written: { item: MemoryItem | null; event: MemoryEvent },
+  target: ReplaceTarget | null,
+  dropped: number,
+): string {
+  if (written.item === null || written.event.decision !== "allow")
+    return `not written: ${written.event.reason}`;
+  const what =
+    target === null
+      ? "written: a new fact"
+      : `written: version ${written.item.version}, replacing version ${target.version}`;
+  if (dropped === 0) return what;
+  return `${what}; the earlier answer's ${dropped === 1 ? "grant was" : `${dropped} grants were`} not carried: a grant was consent to the old wording, so ${dropped === 1 ? "its reader no longer reads" : "its readers no longer read"} your answer; grant the new one to share it again`;
+}
+
 /**
- * One answer of the interview, written: the typed answer as its fact
- * (interviewFact, verbatim), the profile read as the person to find the
- * writer's own earlier answer (replaceTarget), and one Plane.write of a
- * semantic item in the person's scope, owned by the person, at the actor's
- * source (the plane sets the provenance kind from it, decision D4): a
- * person's typed answer is `user` and lands active, so it stands confirmed;
- * an agent's is `model`, the twin's guess. With `candidate` it is held for
- * the person to accept (ADR 0049). The gate decides the write like any
- * other. An unknown question, an empty answer or one the record's check
+ * One answer of the interview: the typed answer as its fact (interviewFact,
+ * verbatim), the person's own read to find the writer's own earlier answer
+ * (replaceTarget), then one Plane.write of a semantic item in the person's
+ * scope, owned by the person, at the actor's source (the plane sets the
+ * provenance kind from it, decision D4): a person's typed answer is `user`
+ * and lands active, so it stands confirmed; an agent's is `model`, the
+ * twin's guess. With `candidate` it is held for the person to accept (ADR
+ * 0049). The gate decides the write like any other. Nothing is written when
+ * the answer is the earlier answer's words (`unchanged`), or when `seen` no
+ * longer names the earlier answer (`conflict`: another session answered
+ * meanwhile; read the interview again). A new version carries none of the
+ * earlier answer's grants, since a grant was consent to the old wording; the
+ * answer says how many were dropped, and the write's reason says so too
+ * (plane/write.ts). One person's answers are taken one at a time in a
+ * process. An unknown question, an empty answer or one the record's check
  * refuses is refused with InvalidCallError before anything is read.
  */
 export async function answerInterview(
@@ -619,44 +810,88 @@ export async function answerInterview(
     throw new InvalidCallError(
       `twinInterviewAnswer: the answer to ${question.id} is not a profile fact: ${outcome.problem}`,
     );
-  const { state, event: read } = await readInterview(plane, actor, { at: options.at, script });
-  const qs = state.questions.find((q) => q.id === question.id) as InterviewQuestionState;
-  const kind = writerKind(actor);
-  const status = options.candidate === true ? "candidate" : "active";
-  const replaced = replaceTarget(qs, kind, status, person);
-  const item = {
-    id: replaced?.item_id ?? options.newId(),
-    class: "semantic",
-    scope: person,
-    owner: person,
-    content: outcome.fact,
-    // The plane sets the kind and actor from the actor's source (decision D4).
-    provenance: {
-      kind,
-      ref: `engram:twin-interview/${question.id}`,
-      hash: contentHash(outcome.fact),
-      actor: actor.id,
-    },
-    confidence: 0.9,
-    valid_from: options.at,
-    valid_to: null,
-    ttl: null,
-    // A new answer is shared with no one until the person grants it; a grant
-    // on an earlier answer was consent to its words, not these (decision D4).
-    grants: [],
-    version: (replaced?.version ?? 0) + 1,
-    lineage: [],
-    status,
-    store_ref: null,
-    schema_version: 1,
-  } as MemoryItem;
-  const written = await plane.write(actor, item, options.at);
-  return {
-    ...written,
-    question: question.id,
-    fact: outcome.fact,
-    replaced,
-    read,
-    state: written.item === null ? state : withAnswer(state, question.id, written.item, replaced),
-  };
+  const fact = outcome.fact;
+  return oneAtATime(plane, person, async (): Promise<InterviewAnswered> => {
+    const { state, event: read } = await readInterview(plane, actor, { at: options.at, script });
+    const qs = state.questions.find((q) => q.id === question.id) as InterviewQuestionState;
+    const kind = writerKind(actor);
+    const status = options.candidate === true ? "candidate" : "active";
+    const target = replaceTarget(qs, kind, status, person);
+    const none = { grants: 0, grantees: [] as string[] };
+    const base = {
+      item: null,
+      event: null,
+      retention: [],
+      question: question.id,
+      fact,
+      replaced: null,
+      dropped: none,
+      read,
+      state,
+    };
+    if (options.seen !== undefined) {
+      const now = target === null ? null : { item_id: target.item_id, version: target.version };
+      const seen = options.seen;
+      if (JSON.stringify(seen) !== JSON.stringify(now))
+        return {
+          ...base,
+          outcome: "conflict",
+          message:
+            now === null
+              ? `your earlier answer to ${question.id} is no longer there: read the interview again, then answer; nothing was written`
+              : seen === null
+                ? `${question.id} was answered in another session since you read the interview (version ${now.version}): read the interview again, then answer; nothing was written`
+                : `your answer to ${question.id} changed in another session since you read the interview (version ${seen.version} then, ${now.version} now): read the interview again, then answer; nothing was written`,
+        };
+    }
+    if (target !== null && sameValue(target.value, fact.value))
+      return {
+        ...base,
+        outcome: "unchanged",
+        message: `unchanged: your answer to ${question.id} is already "${wordsOf(fact.value)}"; nothing was written${target.grants === 0 ? "" : target.grants === 1 ? ", and its grant stands" : `, and its ${target.grants} grants stand`}`,
+      };
+    const item = {
+      id: target?.item_id ?? options.newId(),
+      class: "semantic",
+      scope: person,
+      owner: person,
+      content: fact,
+      // The plane sets the kind and actor from the actor's source (decision D4).
+      provenance: {
+        kind,
+        ref: `engram:twin-interview/${question.id}`,
+        hash: contentHash(fact),
+        actor: actor.id,
+      },
+      confidence: 0.9,
+      valid_from: options.at,
+      valid_to: null,
+      ttl: null,
+      // A new answer is shared with no one until the person grants it; a grant
+      // on an earlier answer was consent to its words, not these (decision D4).
+      grants: [],
+      version: (target?.version ?? 0) + 1,
+      lineage: [],
+      status,
+      store_ref: null,
+      schema_version: 1,
+    } as MemoryItem;
+    const written = await plane.write(actor, item, options.at);
+    const allowed = written.item !== null && written.event.decision === "allow";
+    const dropped =
+      allowed && target !== null && target.grants > 0
+        ? { grants: target.grants, grantees: target.grantees }
+        : none;
+    return {
+      ...written,
+      outcome: "written",
+      message: writtenMessage(written, target, dropped.grants),
+      question: question.id,
+      fact,
+      replaced: target === null ? null : { item_id: target.item_id, version: target.version },
+      dropped,
+      read,
+      state: written.item === null ? state : withAnswer(state, question.id, written.item, target),
+    };
+  });
 }

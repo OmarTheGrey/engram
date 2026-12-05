@@ -689,7 +689,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Answer one question of the twin interview as the actor, a person (card TW9): the typed answer kept verbatim (trimmed, a list split on lines) as the profile fact {facet, key, value} the question names, written through the write gate as a semantic item in the person's own scope at the actor's source, active unless `candidate` holds it; a re-answer by the same kind of writer is a new version of its earlier answer's item, and a person's answer never rewrites the twin's guess. One profile read finds the earlier answer first. 200 with the decision. */
+        /** Answer one question of the twin interview as the actor, a person (card TW9): the typed answer kept verbatim (trimmed, a list split on lines) as the profile fact {facet, key, value} the question names, written through the write gate as a semantic item in the person's own scope at the actor's source, active unless `candidate` holds it; a re-answer by the same kind of writer is a new version of its earlier answer's item, carrying none of its grants (a grant was consent to the old wording; `dropped` says how many), and a person's answer never rewrites the twin's guess. One narrowed read finds the earlier answer first; nothing is written when the words are the same (outcome unchanged) or when `seen` no longer names the earlier answer (outcome conflict). 200 with the outcome. */
         post: operations["twinInterviewAnswer"];
         delete?: never;
         options?: never;
@@ -1644,7 +1644,7 @@ export interface components {
             answer: "one" | "list";
             words: number;
         };
-        /** @description An answer the profile holds for a question: the fact's item and value. */
+        /** @description An answer of the person's own for a question: the fact's item and value, and who reads it through a live grant now. */
         InterviewAnswer: {
             item_id: string;
             version: number;
@@ -1656,13 +1656,17 @@ export interface components {
             value: string | string[];
             /** Format: date-time */
             valid_from: string;
+            grants: number;
+            grantees: string[];
         };
-        /** @description A guess the twin holds for a question: model or compaction content, which the person confirms by answering it themselves. */
+        /** @description A guess the twin holds for a question: content the log classes as inferred (a model's or a compaction's, active or held), which the person makes their own by answering the question themselves. */
         InterviewGuess: {
             item_id: string;
             version: number;
             /** @enum {string} */
             kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+            /** @enum {string} */
+            status: "active" | "candidate";
             value: string | string[];
         };
         InterviewQuestionState: {
@@ -1678,9 +1682,10 @@ export interface components {
             answer: "one" | "list";
             words: number;
             current: components["schemas"]["InterviewAnswer"] | null;
+            held: components["schemas"]["InterviewAnswer"] | null;
             guesses: components["schemas"]["InterviewGuess"][];
         };
-        /** @description What the person's twin knows, counted from the profile read. */
+        /** @description What the person's twin knows, counted from the interview's read. */
         InterviewKnows: {
             facts: number;
             facets: number;
@@ -1688,7 +1693,7 @@ export interface components {
                 [key: string]: number;
             };
         };
-        /** @description The work interview (card TW9) as it stands for the person: each question with the answer the profile already holds and the twin's guesses for it, and what the twin knows by facet, from one profile read as the person. */
+        /** @description The work interview (card TW9) as it stands for the person: each question with the person's own answer, their held one and the twin's guesses for it, what the twin knows by facet, and an answer to suggest sharing, from one narrowed read as the person. */
         InterviewState: {
             person: string;
             script: {
@@ -1701,6 +1706,7 @@ export interface components {
             total: number;
             knows: components["schemas"]["InterviewKnows"];
             finish: string;
+            share: components["schemas"]["InterviewShare"] | null;
             read_id: string;
             /** Format: date-time */
             at: string;
@@ -1710,6 +1716,17 @@ export interface components {
             facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
             key: string;
             value: string | string[];
+        };
+        /** @description One of the person's own answers to suggest sharing at the end: the first confirmed answer in the script's order, with the class and an expiry a grant of it takes. */
+        InterviewShare: {
+            item_id: string;
+            /** @enum {string} */
+            facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+            key: string;
+            /** @constant */
+            class: "semantic";
+            /** Format: date-time */
+            expires: string;
         };
         TwinInterviewRequest: {
             actor: components["schemas"]["Actor"];
@@ -1731,11 +1748,24 @@ export interface components {
             answer: string | string[];
             /** @description Hold the answer as a candidate for the person to accept (ADR 0049) instead of landing it active. */
             candidate?: boolean;
+            /** @description The earlier answer the caller saw this answer would replace, or null when it saw none: given, nothing is written when that is no longer so (outcome conflict), so an answer another session wrote is never overwritten unseen. */
+            seen?: {
+                item_id: string;
+                version: number;
+            } | null;
         };
-        /** @description One answer written: the write's decision and item, the fact it was filed as, the earlier answer it replaced, and the interview after it. */
+        /** @description One answer: its outcome (written, unchanged, conflict) in a word and in words, the write's decision and item, the fact it was filed as, the earlier answer it replaced and the grants it did not carry, and the interview after it. */
         TwinInterviewAnswerResponse: {
+            /**
+             * @description written (the gate decided a write: see event), unchanged (the same words as the earlier answer: nothing written), conflict (the earlier answer moved since the caller read it: nothing written).
+             * @enum {string}
+             */
+            outcome: "written" | "unchanged" | "conflict";
+            /** @description What happened, in words: why nothing was written, or what the write replaced and the grants it did not carry. */
+            message: string;
             item: components["schemas"]["MemoryItem"] | null;
-            event: components["schemas"]["MemoryEvent"];
+            /** @description The write's event; null when nothing was written. */
+            event: components["schemas"]["MemoryEvent"] | null;
             retention: components["schemas"]["MemoryEvent"][];
             question: string;
             fact: components["schemas"]["ProfileFactRecord"];
@@ -1744,6 +1774,11 @@ export interface components {
                 item_id: string;
                 version: number;
             } | null;
+            /** @description The live grants of the replaced answer the new version does not carry, and who held them: a grant was consent to the old wording. The actor is always the answer's owner, who may see them. */
+            dropped: {
+                grants: number;
+                grantees: string[];
+            };
             /** @description The profile read that found the earlier answer. */
             read: components["schemas"]["MemoryEvent"];
             state: components["schemas"]["InterviewState"];

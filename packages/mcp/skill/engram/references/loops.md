@@ -328,7 +328,7 @@ expect: invalid
 
 ## The work interview
 
-The user's twin is built best from the user's own answers to a short work interview: twelve questions over eight topics (who they are here, what they know, what they are working on, who they work with, how they decide, how they like to work, what they will not do, what people ask them). `twin_interview` lists the questions and which already hold the user's own answer. Ask the unanswered ones one at a time, in the user's words, and write each with `twin_interview_answer`: it lands as the twin's guess (source model), under the question's facet and key. Tell the user it becomes theirs only when they answer it themselves, with `engram twin interview` at their terminal or in the inspector's interview panel.
+The user's twin is built best from the user's own answers to a short work interview: thirteen questions over eight topics (who they are here, what they know, what they are working on, who they work with, how they decide, how they like to work, what they will not do, what people ask them). `twin_interview` lists the questions and which already hold the user's own answer. Ask the unanswered ones one at a time, in the user's words, and write each with `twin_interview_answer`: it lands as the twin's guess (source model), under the question's facet and key. Tell the user it becomes theirs only when they answer the question themselves, at their own terminal or in the inspector; it is their act, so give them no command to run for it. The same words again write nothing (the result says unchanged).
 
 ```engram-call
 tool: twin_interview

@@ -653,6 +653,21 @@ export function judgeWrite(
     !readableScope(policy, actor, existing.scope)
   )
     provenanceNote = withPlaneProvenance(actor, input, policy, undefined)[1];
+  // Card TW9's review: a new version that does not carry grants its earlier
+  // version had says so, with how many and why, naming no grantee and no
+  // content: a grant was its owner's consent to what the item said, so a
+  // reader it admitted reads this version no longer. Only on a write the gate
+  // allows, of an item its own owner rewrites.
+  if (
+    !adopting &&
+    existing !== undefined &&
+    decision.decision === "allow" &&
+    existing.owner === item.owner
+  ) {
+    const dropped = existing.grants.filter((g) => !item.grants.some((h) => sameGrant(g, h)));
+    if (dropped.length > 0)
+      provenanceNote = `${provenanceNote}; this version does not carry ${dropped.length === 1 ? "the 1 grant" : `${dropped.length} grants`} of version ${existing.version}: a grant was consent to what the item said, so it admits no read of this version`;
+  }
   return { item, provenanceNote, decision };
 }
 

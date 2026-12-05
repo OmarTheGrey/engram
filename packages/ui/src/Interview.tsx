@@ -7,7 +7,15 @@
 // The profile the answers build grows below, by facet, and the finish line
 // is the plane's. Nothing here decides anything: what is answered, the
 // standings and the decision are the answers'.
-import { answerHow, currentLine, interviewByFacet, interviewProgress, topicOf } from "@engram/view";
+import {
+  answeredLine,
+  answerHow,
+  currentLine,
+  interviewByFacet,
+  interviewProgress,
+  shareCommand,
+  topicOf,
+} from "@engram/view";
 import { useState } from "react";
 import type {
   Actor,
@@ -54,11 +62,16 @@ export function InterviewPanel({ client, viewer }: { client: EngramClient; viewe
     const answer = q.answer === "list" ? typed.split(/\r?\n/) : typed;
     setBusy(true);
     setError(null);
-    answerInterview(client, viewer, q.id, answer)
+    // The answer this panel showed for the question: a re-answer replaces it, and only it.
+    const own = q.current?.standing === "confirmed" && q.current.kind === "user";
+    const seen =
+      own && q.current !== null ? { item_id: q.current.item_id, version: q.current.version } : null;
+    answerInterview(client, viewer, q.id, answer, seen)
       .then((a) => {
         setSaved(a);
         setState(a.state);
-        if (a.event.decision !== "allow") return;
+        if (a.outcome === "conflict") return;
+        if (a.outcome === "written" && a.event?.decision !== "allow") return;
         setTyped("");
         const next = a.state.questions.findIndex((x, i) => i > index && x.current === null);
         setIndex(next >= 0 ? next : Math.min(a.state.questions.length - 1, index + 1));
@@ -142,12 +155,11 @@ export function InterviewPanel({ client, viewer }: { client: EngramClient; viewe
           {saved !== null && (
             <p
               data-testid="interview-saved"
-              data-decision={saved.event.decision}
-              data-event={saved.event.id}
+              data-outcome={saved.outcome}
+              data-decision={saved.event?.decision ?? ""}
+              data-event={saved.event?.id ?? ""}
             >
-              {saved.event.decision === "allow" && saved.item !== null
-                ? `saved ${saved.fact.facet}.${saved.fact.key}, ${saved.item.status === "active" ? "confirmed" : saved.item.status}: version ${saved.item.version}${saved.replaced === null ? ", a new fact" : `, replacing version ${saved.replaced.version}`} (${saved.event.policy_id})`
-                : `not saved: ${saved.event.reason} (${saved.event.policy_id})`}
+              {answeredLine(saved)}
             </p>
           )}
           <div data-testid="interview-grown">
@@ -168,6 +180,13 @@ export function InterviewPanel({ client, viewer }: { client: EngramClient; viewe
               )}
             </ul>
             <p data-testid="interview-finish">{state.finish}</p>
+            {state.share !== null && (
+              <p className="muted" data-testid="interview-share" data-id={state.share.item_id}>
+                Share your {state.share.facet}.{state.share.key} from its grants editor on your lane
+                (item <code>{state.share.item_id}</code>), or at your terminal:{" "}
+                <code>{shareCommand(state.share)}</code>. Nothing is shared until you do.
+              </p>
+            )}
           </div>
         </>
       )}

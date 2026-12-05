@@ -24,6 +24,7 @@ import {
   type MemoryEvent,
   type Plane,
   readInterview,
+  replaceTarget,
 } from "@engram/core";
 
 /** The command's name: `/engram-interview` (the prompt template `/twin-interview` names it). */
@@ -99,10 +100,15 @@ export async function runInterview(
     const q = state.questions.find((x) => x.id === queue[at]);
     if (q === undefined) break;
     const n = state.questions.indexOf(q) + 1;
-    const now =
-      q.current === null
+    const c = q.current;
+    const readers =
+      c === null || c.grants === 0
         ? ""
-        : ` Now: ${typeof q.current.value === "string" ? q.current.value : q.current.value.join("; ")}; empty keeps it.`;
+        : ` Read by ${c.grantees.join(", ")} through ${c.grants === 1 ? "a grant" : `${c.grants} grants`} now: other words are shared with none of them.`;
+    const now =
+      c === null
+        ? ""
+        : ` Now: ${typeof c.value === "string" ? c.value : c.value.join("; ")}; empty keeps it.${readers}`;
     const title = `Twin interview ${n}/${state.total}: ${q.question}`;
     const typed =
       q.answer === "list"
@@ -126,28 +132,49 @@ export async function runInterview(
         at: deps.now(),
         question: q.id,
         answer: typed,
+        // The earlier answer this session saw: another session's answer since is never overwritten unseen.
+        seen: seenOf(state, q.id, person.id),
         newId: deps.newId,
       }),
     );
     state = a.state;
     ctx.ui.setWidget(INTERVIEW_WIDGET, interviewWidget(state));
+    const saved = a.outcome === "written" && a.event?.decision === "allow" && a.item !== null;
+    const who = a.dropped.grantees.length === 0 ? "" : ` (${a.dropped.grantees.join(", ")})`;
     ctx.ui.notify(
-      a.event.decision === "allow" && a.item !== null
-        ? `saved ${q.facet}.${q.key} as your own (${a.item.status === "active" ? "confirmed" : a.item.status}, version ${a.item.version})`
-        : `not saved: ${a.event.reason} (${a.event.policy_id})`,
-      a.event.decision === "allow" ? "info" : "warning",
+      saved
+        ? `saved ${q.facet}.${q.key} as your own (${a.item?.status === "active" ? "confirmed" : a.item?.status}, version ${a.item?.version})${a.dropped.grants === 0 ? "" : `; the earlier answer's ${a.dropped.grants === 1 ? "grant" : `${a.dropped.grants} grants`}${who} not carried: a grant was consent to the old wording`}`
+        : `${q.facet}.${q.key}: ${a.message}`,
+      saved || a.outcome === "unchanged" ? "info" : "warning",
     );
+    // A conflict: the question is asked again on the state read now.
+    if (a.outcome === "conflict") continue;
     at += 1;
   }
   ctx.ui.notify(state.finish);
+  if (state.share !== null)
+    ctx.ui.notify(
+      `share your ${state.share.facet}.${state.share.key} with a colleague at your terminal: engram grants ${state.share.item_id} --add person:<colleague>,class=${state.share.class},mode=read,expires=${state.share.expires}; nothing is shared until you do`,
+    );
   return state;
+}
+
+/** What this session saw a re-answer of `question` would replace (core's replaceTarget, as user). */
+function seenOf(
+  state: InterviewState,
+  question: string,
+  person: string,
+): { item_id: string; version: number } | null {
+  const q = state.questions.find((x) => x.id === question);
+  const t = q === undefined ? null : replaceTarget(q, "user", "active", person);
+  return t === null ? null : { item_id: t.item_id, version: t.version };
 }
 
 /** Registers `/engram-interview` on the session: a command, never a tool the model can call. */
 export function registerInterview(pi: Pick<ExtensionAPI, "registerCommand">, deps: InterviewDeps) {
   pi.registerCommand(INTERVIEW_COMMAND, {
     description:
-      "the twin interview: twelve questions about your work, answered in pi's input box and written as your own facts",
+      "the twin interview: thirteen questions about your work, answered in pi's input box and written as your own facts",
     handler: async (args, ctx) => {
       await runInterview(deps, args, ctx);
     },

@@ -11,9 +11,18 @@
 // Every word about what is answered, and the finish line, is the plane's
 // (the state's), grouped by @engram/view.
 import type { InterviewState } from "@engram/sdk";
-import { answerHow, currentLine, interviewByFacet, interviewProgress, topicOf } from "@engram/view";
+import {
+  answeredLine,
+  answerHow,
+  currentLine,
+  interviewByFacet,
+  interviewProgress,
+  shareLine,
+  topicOf,
+} from "@engram/view";
 import { parse } from "../../commands.ts";
 import { type CommandSpec, command, parseOptions, type Values } from "../../registry.ts";
+import { seenIn } from "../../twin.ts";
 import { TextField } from "../fields.ts";
 import { Form } from "../forms.ts";
 import { cut, para } from "../layout.ts";
@@ -29,15 +38,22 @@ import {
   type Stop,
 } from "./rich.ts";
 
+/** `--seen`'s value: the earlier answer an answer replaces, or none. */
+const seenArg = (seen: { item_id: string; version: number } | null) =>
+  seen === null ? "none" : `${seen.item_id}@${seen.version}`;
+
 const STATE_ROUTE = /\/api\/v1\/twin\/interview$/;
 const ANSWER_ROUTE = /\/api\/v1\/twin\/interview\/answer$/;
 
 /** What POST /twin/interview/answer answers that the screen reads. */
 interface Answered {
+  outcome: "written" | "unchanged" | "conflict";
+  message: string;
   state: InterviewState;
   replaced: { item_id: string; version: number } | null;
+  dropped: { grants: number; grantees: string[] };
   item: { id: string; version: number; status: string } | null;
-  event: { decision: string; reason: string; policy_id: string };
+  event: { decision: string; reason: string; policy_id: string } | null;
   fact: { facet: string; key: string };
 }
 
@@ -136,6 +152,9 @@ export class InterviewScreen extends RichScreen {
         ...entries.flatMap((e) => ["--answer", e]),
         // Advanced: hold each answer as a candidate, as the form says.
         ...(this.form.get("candidate") === true ? ["--candidate"] : []),
+        // The earlier answer this screen saw: another session's answer since is never overwritten unseen.
+        "--seen",
+        seenArg(seenIn(this.state as InterviewState, q.id, this.form.get("candidate") === true)),
       ],
       parseOptions(spec),
       false,
@@ -153,8 +172,10 @@ export class InterviewScreen extends RichScreen {
     const a = answerOf<Answered>(result, ANSWER_ROUTE);
     if (a === undefined) return;
     this.state = a.state;
+    // A conflict keeps the question and what was typed, on the state read now.
+    if (a.outcome === "conflict") return;
     this.extras.get("answer")?.set("");
-    if (a.event.decision === "allow") this.advance();
+    if (a.outcome === "unchanged" || a.event?.decision === "allow") this.advance();
   }
 
   /** Enter: the interview read first; then a line saved, a list's line added, or with nothing typed a skip (or the list saved). */
@@ -252,6 +273,8 @@ export class InterviewScreen extends RichScreen {
           ),
         );
     out.push("", ...para(t.status("ok", state.finish), width, " "));
+    const share = shareLine(state);
+    if (share !== "") out.push(...para(share, width, " "));
     return out;
   }
 
@@ -264,7 +287,7 @@ export class InterviewScreen extends RichScreen {
         ...out,
         "",
         ...para(
-          "Enter starts your interview: twelve short questions about your work, one at a time. Each answer you type is written as your own fact, active and confirmed, shared with no one until you grant it. A question your profile already answers is skipped; up goes back to it.",
+          "Enter starts your interview: thirteen short questions about your work, one at a time. Each answer you type is written as your own fact, active and confirmed, shared with no one until you grant it. A question your profile already answers is skipped; up goes back to it.",
           width,
           " ",
         ),
@@ -304,7 +327,7 @@ export class InterviewScreen extends RichScreen {
       const a = answerOf<Answered>(s, ANSWER_ROUTE);
       out.push("", decisionHead(t, this.command_, s));
       if (a === undefined) out.push(...errorLines(s, width));
-      else out.push(...outputLines(s, width).slice(1, 3));
+      else out.push(...para(answeredLine(a), width, "   "));
     }
     const grown = this.grown(ctx, state, width);
     const room = Math.max(3, height - out.length - 1);

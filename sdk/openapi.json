@@ -4264,7 +4264,7 @@
     "/api/v1/twin/interview/answer": {
       "post": {
         "operationId": "twinInterviewAnswer",
-        "summary": "Answer one question of the twin interview as the actor, a person (card TW9): the typed answer kept verbatim (trimmed, a list split on lines) as the profile fact {facet, key, value} the question names, written through the write gate as a semantic item in the person's own scope at the actor's source, active unless `candidate` holds it; a re-answer by the same kind of writer is a new version of its earlier answer's item, and a person's answer never rewrites the twin's guess. One profile read finds the earlier answer first. 200 with the decision.",
+        "summary": "Answer one question of the twin interview as the actor, a person (card TW9): the typed answer kept verbatim (trimmed, a list split on lines) as the profile fact {facet, key, value} the question names, written through the write gate as a semantic item in the person's own scope at the actor's source, active unless `candidate` holds it; a re-answer by the same kind of writer is a new version of its earlier answer's item, carrying none of its grants (a grant was consent to the old wording; `dropped` says how many), and a person's answer never rewrites the twin's guess. One narrowed read finds the earlier answer first; nothing is written when the words are the same (outcome unchanged) or when `seen` no longer names the earlier answer (outcome conflict). 200 with the outcome.",
         "security": [
           {},
           {
@@ -8761,6 +8761,17 @@
             "type": "string",
             "format": "date-time",
             "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "grants": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "grantees": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -8770,10 +8781,12 @@
           "kind",
           "standing",
           "value",
-          "valid_from"
+          "valid_from",
+          "grants",
+          "grantees"
         ],
         "additionalProperties": false,
-        "description": "An answer the profile holds for a question: the fact's item and value."
+        "description": "An answer of the person's own for a question: the fact's item and value, and who reads it through a live grant now."
       },
       "InterviewGuess": {
         "type": "object",
@@ -8798,6 +8811,13 @@
               "external"
             ]
           },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "candidate"
+            ]
+          },
           "value": {
             "anyOf": [
               {
@@ -8816,10 +8836,11 @@
           "item_id",
           "version",
           "kind",
+          "status",
           "value"
         ],
         "additionalProperties": false,
-        "description": "A guess the twin holds for a question: model or compaction content, which the person confirms by answering it themselves."
+        "description": "A guess the twin holds for a question: content the log classes as inferred (a model's or a compaction's, active or held), which the person makes their own by answering the question themselves."
       },
       "InterviewQuestionState": {
         "type": "object",
@@ -8878,6 +8899,16 @@
               }
             ]
           },
+          "held": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InterviewAnswer"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "guesses": {
             "type": "array",
             "items": {
@@ -8896,6 +8927,7 @@
           "answer",
           "words",
           "current",
+          "held",
           "guesses"
         ],
         "additionalProperties": false
@@ -8953,7 +8985,7 @@
           "by_facet"
         ],
         "additionalProperties": false,
-        "description": "What the person's twin knows, counted from the profile read."
+        "description": "What the person's twin knows, counted from the interview's read."
       },
       "InterviewState": {
         "type": "object",
@@ -9007,6 +9039,16 @@
           "finish": {
             "type": "string"
           },
+          "share": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/InterviewShare"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "read_id": {
             "type": "string"
           },
@@ -9025,11 +9067,12 @@
           "total",
           "knows",
           "finish",
+          "share",
           "read_id",
           "at"
         ],
         "additionalProperties": false,
-        "description": "The work interview (card TW9) as it stands for the person: each question with the answer the profile already holds and the twin's guesses for it, and what the twin knows by facet, from one profile read as the person."
+        "description": "The work interview (card TW9) as it stands for the person: each question with the person's own answer, their held one and the twin's guesses for it, what the twin knows by facet, and an answer to suggest sharing, from one narrowed read as the person."
       },
       "ProfileFactRecord": {
         "type": "object",
@@ -9077,6 +9120,49 @@
           "value"
         ],
         "additionalProperties": false
+      },
+      "InterviewShare": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "facet": {
+            "type": "string",
+            "enum": [
+              "identity",
+              "expertise",
+              "projects",
+              "people",
+              "decisions",
+              "preferences",
+              "tone",
+              "boundaries",
+              "employment"
+            ]
+          },
+          "key": {
+            "type": "string"
+          },
+          "class": {
+            "type": "string",
+            "const": "semantic"
+          },
+          "expires": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "item_id",
+          "facet",
+          "key",
+          "class",
+          "expires"
+        ],
+        "additionalProperties": false,
+        "description": "One of the person's own answers to suggest sharing at the end: the first confirmed answer in the script's order, with the class and an expiry a grant of it takes."
       },
       "TwinInterviewRequest": {
         "type": "object",
@@ -9151,6 +9237,32 @@
           "candidate": {
             "description": "Hold the answer as a candidate for the person to accept (ADR 0049) instead of landing it active.",
             "type": "boolean"
+          },
+          "seen": {
+            "description": "The earlier answer the caller saw this answer would replace, or null when it saw none: given, nothing is written when that is no longer so (outcome conflict), so an answer another session wrote is never overwritten unseen.",
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "item_id": {
+                    "type": "string"
+                  },
+                  "version": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
+                "required": [
+                  "item_id",
+                  "version"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         },
         "required": [
@@ -9163,6 +9275,19 @@
       "TwinInterviewAnswerResponse": {
         "type": "object",
         "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "written",
+              "unchanged",
+              "conflict"
+            ],
+            "description": "written (the gate decided a write: see event), unchanged (the same words as the earlier answer: nothing written), conflict (the earlier answer moved since the caller read it: nothing written)."
+          },
+          "message": {
+            "type": "string",
+            "description": "What happened, in words: why nothing was written, or what the write replaced and the grants it did not carry."
+          },
           "item": {
             "anyOf": [
               {
@@ -9174,7 +9299,15 @@
             ]
           },
           "event": {
-            "$ref": "#/components/schemas/MemoryEvent"
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryEvent"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The write's event; null when nothing was written."
           },
           "retention": {
             "type": "array",
@@ -9214,6 +9347,28 @@
             ],
             "description": "The writer's own earlier answer the write replaced by a new version of its item, or null for a new item."
           },
+          "dropped": {
+            "type": "object",
+            "properties": {
+              "grants": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "grantees": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              }
+            },
+            "required": [
+              "grants",
+              "grantees"
+            ],
+            "additionalProperties": false,
+            "description": "The live grants of the replaced answer the new version does not carry, and who held them: a grant was consent to the old wording. The actor is always the answer's owner, who may see them."
+          },
           "read": {
             "description": "The profile read that found the earlier answer.",
             "$ref": "#/components/schemas/MemoryEvent"
@@ -9226,18 +9381,21 @@
           }
         },
         "required": [
+          "outcome",
+          "message",
           "item",
           "event",
           "retention",
           "question",
           "fact",
           "replaced",
+          "dropped",
           "read",
           "state",
           "policy"
         ],
         "additionalProperties": false,
-        "description": "One answer written: the write's decision and item, the fact it was filed as, the earlier answer it replaced, and the interview after it."
+        "description": "One answer: its outcome (written, unchanged, conflict) in a word and in words, the write's decision and item, the fact it was filed as, the earlier answer it replaced and the grants it did not carry, and the interview after it."
       },
       "DiffPoint": {
         "anyOf": [

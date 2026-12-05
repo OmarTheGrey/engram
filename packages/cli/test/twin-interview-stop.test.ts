@@ -22,7 +22,7 @@ describe("engram twin interview and ctrl+c", () => {
       { stdin, stop: stop.signal },
     );
     expect(r.code, r.err).toBe(0);
-    expect(r.out).toContain("stopped: 0 of 12 answered");
+    expect(r.out).toContain("stopped: 0 of 13 answered");
     expect(r.out).toContain("nothing is shared until you grant it");
   });
 });

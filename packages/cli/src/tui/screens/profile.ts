@@ -104,7 +104,7 @@ export class ProfileScreen extends RichScreen {
       this.fieldRow(ctx, "budget", width, 12, "characters; empty for 8000"),
       this.fieldRow(ctx, "at", width, 12, "validity at; empty for now"),
       cut(
-        ` ${this.button(ctx, "button:interview", "Interview")}   twelve questions about your work; your answers become your profile`,
+        ` ${this.button(ctx, "button:interview", "Interview")}   thirteen questions about your work; your answers become your profile`,
         width,
       ),
       ...this.advancedLines(ctx, width),

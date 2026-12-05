@@ -2,7 +2,7 @@
    Person       [ person:dana                              ]  empty for you
    Budget       [                                          ]  characters; empty for 8000
    Judge validi [                                          ]  validity at; empty for now
- [ Interview ]   twelve questions about your work; your answers become your profile
+ [ Interview ]   thirteen questions about your work; your answers become your profile
    ▸ Advanced: id, the test clock and this command's workspace flags
 
  twin profile of person:dana as person:dana, read 01960000-0000-7000-8000-000000005006
