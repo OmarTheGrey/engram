@@ -19,6 +19,6 @@ supersedes: docs/log/2026-12-03-ld3-measurement-crosswalk-c50.md
 
 **Why.** A new claim moves the crosswalk, an unregistered support artefact the card names.
 
-**Result.** A support artefact, not a hypothesis result. `summary`: 54 claims, 51 evidenced by 122 tests in 39 files, not evidenced C30, C50 and C51 as before, 34 obligations; the only change is C54's row, and the README's generated table gained it. sha256 `902f9218...`, MANIFEST commit 36056a58; a second run gave the same bytes.
+**Result.** A support artefact, not a hypothesis result. `summary`: 54 claims, 51 evidenced by 122 tests in 39 files, not evidenced C30, C50 and C51 as before, 34 obligations; the only change is C54's row, and the README's generated table gained it. sha256 `902f9218...`, MANIFEST commit 1efba6fc; a second run, and a third after the rebase onto main at aac8bb68, gave the same bytes.
 
 **Consequence.** The register cites the new bytes.
