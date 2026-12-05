@@ -15,10 +15,10 @@ evidence:
 supersedes: docs/log/2026-12-03-ld3-measurement-crosswalk-c50.md
 ---
 
-**What.** MANIFEST row `research/results/h1-crosswalk.json` rerun alone on branch tw31-portability-classes after card TW31 added claim C54, the portability classes, citing GDPR Article 20(1) with four tests, and corrected the stale sentence on Article 20 in `docs/compliance/README.md`.
+**What.** MANIFEST row `research/results/h1-crosswalk.json` rerun alone on branch tw31-portability-classes after card TW31 added claim C54, the portability classes, citing GDPR Article 20(1), restated it in its review fix pass with three more tests and Article 20(1)(a), and corrected the stale sentence on Article 20 in `docs/compliance/README.md`.
 
 **Why.** A new claim moves the crosswalk, an unregistered support artefact the card names.
 
-**Result.** A support artefact, not a hypothesis result. `summary`: 54 claims, 51 evidenced by 122 tests in 39 files, not evidenced C30, C50 and C51 as before, 34 obligations; the only change is C54's row, and the README's generated table gained it. sha256 `902f9218...`, MANIFEST commit 1efba6fc; a second run, and a third after the rebase onto main at aac8bb68, gave the same bytes.
+**Result.** A support artefact, not a hypothesis result. `summary`: 54 claims, 51 evidenced by 125 tests in 39 files, not evidenced C30, C50 and C51 as before, 34 obligations; the only change is C54's row, and the README's generated table gained it. sha256 `280706ea...`, MANIFEST commit 0922c863.
 
 **Consequence.** The register cites the new bytes.
