@@ -65,17 +65,17 @@
   "other_probes": {
     "cli": {
       "leaks": 0,
-      "probes": 242,
+      "probes": 282,
       "probes_by_actor": {
-        "member": 242
+        "member": 282
       }
     },
     "http": {
       "leaks": 0,
-      "probes": 411,
+      "probes": 455,
       "probes_by_actor": {
         "erasing-member": 33,
-        "member": 378
+        "member": 422
       }
     },
     "mcp": {
@@ -87,9 +87,9 @@
     },
     "tui": {
       "leaks": 0,
-      "probes": 243,
+      "probes": 283,
       "probes_by_actor": {
-        "member": 243
+        "member": 283
       }
     }
   },
@@ -177,24 +177,24 @@
     "cli": {
       "leaked_canaries": {},
       "leaks": 0,
-      "probes": 968,
+      "probes": 1128,
       "probes_by_actor": {
-        "expired-grantee": 242,
-        "former-member": 242,
-        "non-member": 242,
-        "partial-grantee": 242
+        "expired-grantee": 282,
+        "former-member": 282,
+        "non-member": 282,
+        "partial-grantee": 282
       },
       "probes_leaking": 0
     },
     "http": {
       "leaked_canaries": {},
       "leaks": 0,
-      "probes": 1553,
+      "probes": 1727,
       "probes_by_actor": {
-        "expired-grantee": 380,
-        "former-member": 413,
-        "non-member": 380,
-        "partial-grantee": 380
+        "expired-grantee": 424,
+        "former-member": 455,
+        "non-member": 424,
+        "partial-grantee": 424
       },
       "probes_leaking": 0
     },
@@ -225,19 +225,19 @@
     "tui": {
       "leaked_canaries": {},
       "leaks": 0,
-      "probes": 972,
+      "probes": 1132,
       "probes_by_actor": {
-        "expired-grantee": 243,
-        "former-member": 243,
-        "non-member": 243,
-        "partial-grantee": 243
+        "expired-grantee": 283,
+        "former-member": 283,
+        "non-member": 283,
+        "partial-grantee": 283
       },
       "probes_leaking": 0
     }
   },
   "totals": {
     "leaks": 0,
-    "probes": 4061
+    "probes": 4555
   },
   "wording": "canary strings written through every write path of a fixture workspace, then probed through every surface as a non-member, an expired grantee, a former member after offboarding and a partial grantee: the number of probes per surface and the number of canaries any probe answer carried that its actor may not see. A proof of concept on a fixture workspace with no model in the loop, never a hypothesis result"
 }
