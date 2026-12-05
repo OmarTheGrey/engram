@@ -2,12 +2,15 @@
 // environment names (config.ts) through the opener the engram CLI and server
 // use, and loads the Engram extension of packages/pi-extension over it. The
 // tools and every gate are that extension's; this file only wires a
-// workspace to it.
+// workspace to it, and registers the person's own twin interview command
+// (card TW9, ./interview.ts), which writes the person's typed answers as
+// theirs through the workspace's plane.
 import { homedir, userInfo } from "node:os";
 import { CONFIG_DIR_NAME, type ExtensionAPI, getAgentDir } from "@earendil-works/pi-coding-agent";
-import { createEngramExtension, uuidv7 } from "@engram/pi-extension";
+import { createEngramExtension, ENGRAM_EVENT, uuidv7 } from "@engram/pi-extension";
 import { MEMORY_DB, openWorkspace } from "@engram/server";
 import { packageConfig, protectedPaths } from "./config.ts";
+import { registerInterview } from "./interview.ts";
 
 export default async function engram(pi: ExtensionAPI): Promise<void> {
   const cwd = process.cwd();
@@ -46,6 +49,14 @@ export default async function engram(pi: ExtensionAPI): Promise<void> {
     protect,
     protectBelow: [cwd, homedir()],
   })(pi);
+  // Card TW9: the person's own interview, a command the model cannot call.
+  registerInterview(pi, {
+    plane: workspace.plane,
+    actor: config.actor,
+    mirror: (event) => pi.appendEntry(ENGRAM_EVENT, event),
+    now: () => new Date().toISOString(),
+    newId: uuidv7,
+  });
   // Registered after the Engram extension's own handlers, so the log closes last.
   pi.on("session_shutdown", () => workspace.close());
 }

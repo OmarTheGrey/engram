@@ -319,6 +319,12 @@ const USER_OPS = (readId: string): UserOp[] => [
     http: { path: "/twin/profile", body: { actor: SAM, person: DANA.id } },
   },
   {
+    // Card TW9.
+    name: "twin interview, listed",
+    argv: ["twin", "interview", "--list", ...as(SAM)],
+    http: { path: "/twin/interview", body: { actor: SAM } },
+  },
+  {
     name: "supersede, the plan",
     argv: ["supersede", byLabel("superseded-new").id, ...as(DANA)],
     http: {
@@ -594,6 +600,13 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
     ["person:dana", "person:fred", a.id, "person:nobody"].map((p) => [
       ...["twin", "profile", "--person", p],
     ]),
+  // Card TW9: the interview listed as the actor, and one answer of each shape
+  // written into the actor's own person scope, through the one-call modes.
+  "twin interview": () => [
+    ["twin", "interview", "--list"],
+    ["twin", "interview", "--question", "role", "--answer", "a probe's answer"],
+    ["twin", "interview", "--question", "skills", "--answer", "probing", "--answer", "canaries"],
+  ],
 };
 const seededReadId = () => seeded.danaReadId;
 

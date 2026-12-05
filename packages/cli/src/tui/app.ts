@@ -23,7 +23,7 @@ import type { CommandSpec, Values, Writes } from "../registry.ts";
 import type { Io } from "../run.ts";
 import { redactSecrets } from "../setup.ts";
 import { commandLine, cutAround, detectShell, middleCut, type Shell } from "./argv.ts";
-import { confirmationFor, isRead, parseLine, readKey } from "./asks.ts";
+import { askedOnce, confirmationFor, onceKey, parseLine } from "./asks.ts";
 import { type Clipboard, createClipboard } from "./clipboard.ts";
 import { actionFor, RICH } from "./keys.ts";
 import { clean, cut, fit, overlay, rows, visibleWidth } from "./layout.ts";
@@ -579,7 +579,7 @@ export class App implements Component, Ctx {
   ): ConfirmRequest | undefined {
     const flags = this.flagsOf(spec, argv);
     // A read with a store folder asks once a session per workspace.
-    if (isRead(spec) && this.readonce.has(readKey(flags))) return undefined;
+    if (askedOnce(spec) && this.readonce.has(onceKey(spec, flags))) return undefined;
     return confirmationFor(spec, argv, writes, flags, this.ws.actorLabel(), this.io);
   }
 
@@ -606,7 +606,7 @@ export class App implements Component, Ctx {
         this.say("cancelled: nothing ran");
         return undefined;
       }
-      if (isRead(spec)) this.readonce.add(readKey(flags));
+      if (askedOnce(spec)) this.readonce.add(onceKey(spec, flags));
     }
     return this.runNow(argv);
   }

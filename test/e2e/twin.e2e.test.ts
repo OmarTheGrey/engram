@@ -300,6 +300,67 @@ describe.skipIf(skip !== undefined)("the twin screens on the twin fixture worksp
     expect(await panel.getByTestId("profile-budget").textContent()).toContain("nothing omitted");
   });
 
+  it("card TW9: runs the twin interview on dana's own lane, each saved answer one user-sourced write, the profile growing", async () => {
+    const panel = page.getByTestId("interview-panel");
+    expect(await panel.count()).toBe(1);
+    const reads = fixture.workspace.plane.events().filter((e) => e.op === "read").length;
+    await panel.getByTestId("interview-open").click();
+    await panel.getByTestId("interview-question").waitFor();
+    // One read through the plane, as the viewer, of the viewer's own profile.
+    expect(fixture.workspace.plane.events().filter((e) => e.op === "read").length).toBe(reads + 1);
+    expect(await panel.getByTestId("interview-question").getAttribute("data-question")).toBe(
+      "role",
+    );
+    expect(await panel.getByTestId("interview-progress").textContent()).toContain(
+      "0 of 12 answered",
+    );
+    const since = lastSeq();
+    await panel.getByTestId("interview-answer").fill("Release manager; I own the release train.");
+    await panel.getByTestId("interview-save").click();
+    await expect
+      .poll(() => panel.getByTestId("interview-saved").getAttribute("data-decision"))
+      .toBe("allow");
+    const written = fixture.workspace.plane
+      .events()
+      .filter((e) => e.op === "write" && e.seq > since);
+    expect(written).toHaveLength(1);
+    expect(written[0]?.item?.provenance.kind).toBe("user");
+    expect(written[0]?.item?.content).toEqual({
+      facet: "identity",
+      key: "role",
+      value: "Release manager; I own the release train.",
+    });
+    // The next question with no answer, and the profile grown below with the finish line.
+    expect(await panel.getByTestId("interview-question").getAttribute("data-question")).toBe(
+      "team",
+    );
+    expect(await panel.getByTestId("interview-fact").first().textContent()).toContain(
+      "role: Release manager; I own the release train.",
+    );
+    expect(await panel.getByTestId("interview-finish").textContent()).toMatch(
+      /^your twin now knows \d+ things? about you in \d+ facets?; nothing is shared until you grant it$/,
+    );
+    // A list question takes one entry a line.
+    await panel.getByTestId("interview-skip").click();
+    expect(await panel.getByTestId("interview-question").getAttribute("data-question")).toBe(
+      "skills",
+    );
+    await panel.getByTestId("interview-answer").fill("release trains\nchange freezes\n");
+    await panel.getByTestId("interview-save").click();
+    await expect
+      .poll(() =>
+        fixture.workspace.plane
+          .events()
+          .filter((e) => e.op === "write" && e.seq > since)
+          .map((e) => e.item?.content),
+      )
+      .toContainEqual({
+        facet: "expertise",
+        key: "work_skills",
+        value: ["release trains", "change freezes"],
+      });
+  });
+
   it("shows the grantee, through a grant, only what is granted to it now", async () => {
     await page.getByTestId("viewer-id").fill("person:sam");
     await page.getByTestId("viewer-memberships").fill("person:sam");

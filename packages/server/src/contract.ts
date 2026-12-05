@@ -23,6 +23,13 @@ import {
   FacetSection,
   FindingAction,
   Grant,
+  InterviewAnswer,
+  InterviewGuess,
+  InterviewKnows,
+  InterviewQuestion,
+  InterviewQuestionState,
+  InterviewState,
+  InterviewTopic,
   JsonValue,
   LintFinding,
   MemoryEvent,
@@ -34,6 +41,7 @@ import {
   PROFILE_BUDGET,
   PROFILE_BUDGET_MAX,
   ProfileFactEntry,
+  ProfileFactRecord,
   ProvenanceKind,
   ReadCounts,
   ReaderEntry,
@@ -512,6 +520,71 @@ export const TwinProfileResponse = z
   .meta({
     description:
       "The profile, the read that made it, and, with a store, what the workspace did before the read as its owner (as for /read).",
+  });
+
+/**
+ * The twin interview (card TW9, ADR 0021's promise): the script with the
+ * answers the person's profile already holds, from one profile read as the
+ * person, and one answer written as a profile fact through the write gate.
+ */
+export {
+  InterviewAnswer,
+  InterviewGuess,
+  InterviewKnows,
+  InterviewQuestion,
+  InterviewQuestionState,
+  InterviewState,
+  InterviewTopic,
+  ProfileFactRecord,
+};
+export const TwinInterviewRequest = z.strictObject({ actor: Actor });
+export const TwinInterviewResponse = z
+  .strictObject({
+    state: InterviewState,
+    event: MemoryEvent.meta({
+      description: "The profile read's event, as its reader is shown it (card RD2).",
+    }),
+    sync: StoreSync.nullable(),
+    policy: z
+      .string()
+      .meta({ description: "The policy the read was decided under: <id> v<version>." }),
+  })
+  .meta({
+    description:
+      "The interview as it stands for the actor, a person: each question with the answer the profile holds and the twin's guesses, and what the twin knows by facet.",
+  });
+export const TwinInterviewAnswerRequest = z.strictObject({
+  actor: Actor,
+  question: z
+    .string()
+    .meta({ description: "The question's id in the script (role, skills, ...)." }),
+  answer: z.union([z.string(), z.array(z.string())]).meta({
+    description:
+      "What the person typed, kept verbatim: trimmed, and for a list question split on lines, one entry per line.",
+  }),
+  candidate: z.boolean().optional().meta({
+    description:
+      "Hold the answer as a candidate for the person to accept (ADR 0049) instead of landing it active.",
+  }),
+});
+export const TwinInterviewAnswerResponse = z
+  .strictObject({
+    item: MemoryItem.nullable(),
+    event: MemoryEvent,
+    retention: z.array(MemoryEvent),
+    question: z.string(),
+    fact: ProfileFactRecord,
+    replaced: z.strictObject({ item_id: z.string(), version: z.int().positive() }).nullable().meta({
+      description:
+        "The writer's own earlier answer the write replaced by a new version of its item, or null for a new item.",
+    }),
+    read: MemoryEvent.meta({ description: "The profile read that found the earlier answer." }),
+    state: InterviewState,
+    policy: z.string(),
+  })
+  .meta({
+    description:
+      "One answer written: the write's decision and item, the fact it was filed as, the earlier answer it replaced, and the interview after it.",
   });
 
 /** The diff between two snapshots of a scope (card E8.10): core's answer, under its own name. */
@@ -1125,6 +1198,18 @@ export const COMPONENTS = {
   TwinProfile,
   TwinProfileRequest,
   TwinProfileResponse,
+  InterviewTopic,
+  InterviewQuestion,
+  InterviewAnswer,
+  InterviewGuess,
+  InterviewQuestionState,
+  InterviewKnows,
+  InterviewState,
+  ProfileFactRecord,
+  TwinInterviewRequest,
+  TwinInterviewResponse,
+  TwinInterviewAnswerRequest,
+  TwinInterviewAnswerResponse,
   DiffPoint,
   DiffSide,
   DiffEntry,

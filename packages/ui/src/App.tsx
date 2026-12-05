@@ -96,6 +96,7 @@ import {
 } from "./data.ts";
 import { EventTable } from "./EventTable.tsx";
 import { Findings } from "./Findings.tsx";
+import { InterviewPanel } from "./Interview.tsx";
 import { Knowledge } from "./Knowledge.tsx";
 import { reasonAndNext } from "./next-step.ts";
 import { Procedures } from "./Procedures.tsx";
@@ -472,12 +473,22 @@ function Lanes({
                   profile={
                     // Card TW6: a person scope's lane offers that person's twin profile, read as the viewer.
                     lane.kind === "person" ? (
-                      <ProfilePanel
-                        key={`${viewer.id} ${lane.scope}`}
-                        client={client}
-                        viewer={viewer}
-                        person={lane.scope}
-                      />
+                      <>
+                        <ProfilePanel
+                          key={`${viewer.id} ${lane.scope}`}
+                          client={client}
+                          viewer={viewer}
+                          person={lane.scope}
+                        />
+                        {/* Card TW9: the viewer's own lane offers the interview that builds the profile. */}
+                        {lane.scope === viewer.id && (
+                          <InterviewPanel
+                            key={`interview ${viewer.id}`}
+                            client={client}
+                            viewer={viewer}
+                          />
+                        )}
+                      </>
                     ) : null
                   }
                 />

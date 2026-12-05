@@ -107,6 +107,11 @@ const LINES: readonly Line[] = [
     text: "twin_profile shows what a person's twin holds by facet, as you may see it; memory_write with facet and key adds a fact to it as the twin's guess.",
   },
   {
+    // Card TW9: the interview.
+    needs: ["twin_interview_answer"],
+    text: "twin_interview_answer writes an interview answer as the twin's guess, until the user answers it themselves.",
+  },
+  {
     needs: ["memory_events", "memory_get"],
     text: "memory_events is the audit trail you may see (attested: true adds whose act each was); item content stays out of audit answers, and memory_get shows it.",
   },

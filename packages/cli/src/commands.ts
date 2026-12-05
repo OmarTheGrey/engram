@@ -1530,11 +1530,13 @@ export const TWIN_PROFILE = plane({
   },
 });
 
-/** `engram twin <subcommand>` (card TW6): profile so far; later twin cards add theirs. */
-export function twinCommand(args: string[], io: Io): Promise<number> {
+/** `engram twin <subcommand>` (card TW6): profile, and interview (card TW9); later twin cards add theirs. */
+export async function twinCommand(args: string[], io: Io): Promise<number> {
   const [sub, ...rest] = args;
   if (sub === "profile") return runPlane(TWIN_PROFILE, rest, io);
-  throw new UsageError(`engram twin takes profile, not ${JSON.stringify(sub ?? "")}`);
+  // Card TW9: the interview, typed by the person.
+  if (sub === "interview") return (await import("./twin.ts")).twinInterviewCommand(rest, io);
+  throw new UsageError(`engram twin takes profile or interview, not ${JSON.stringify(sub ?? "")}`);
 }
 
 export function readCommand(args: string[], io: Io): Promise<number> {

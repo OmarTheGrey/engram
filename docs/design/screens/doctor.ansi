@@ -6,7 +6,7 @@
  [38;2;0;166;122m✓[0m all checks passed   exit 0
 
   [38;2;0;166;122m✓[0m ok    log             sqlite ~/demo/engram.db: opens; up to date
-  [38;2;0;166;122m✓[0m ok    digest key      keyed: key a60a390b, held in the log unwrapped; 0 keyed notes; no plain sha256 notes
+  [38;2;0;166;122m✓[0m ok    digest key      keyed: key ed9be2ed, held in the log unwrapped; 0 keyed notes; no plain sha256 notes
   [38;2;0;166;122m✓[0m ok    operator key    none configured (ENGRAM_OPERATOR_KEY unset); needed only under erasure.mode shred
   [38;2;0;166;122m✓[0m ok    policy          fixture.inspector v1 loads and validates
   [38;2;0;166;122m✓[0m ok    store           ~/demo/mem is a readable folder

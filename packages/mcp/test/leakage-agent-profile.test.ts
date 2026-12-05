@@ -298,6 +298,12 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
     })),
     { args: { person: "person:dana", budget: 1 } },
   ],
+  // Card TW9: the interview as the actor, and an answer of each shape into its own person scope.
+  twin_interview: () => [{ args: {} }],
+  twin_interview_answer: () => [
+    { args: { question: "role", answer: "a probe's answer" } },
+    { args: { question: "skills", answer: ["probing", "canary hunting"] } },
+  ],
 };
 
 /** Tools no probe calls, each with its reason; none. */

@@ -18,9 +18,9 @@ What needs the lead: a resolution that would change what a decision the lead mad
 
 | | count |
 |---|---|
-| pairs checked | 160 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9; one by card TW31, row P7; one by card TW48, row N20) |
+| pairs checked | 161 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9; one by card TW31, row P7; one by card TW48, row N20; one by card TW9, row S18) |
 | agree | 65 |
-| refine | 71 (stated 63, plain 8) |
+| refine | 72 (stated 64, plain 8) |
 | contradict | 24 |
 | contradictions resolved by an amendment | 23, by 21 amendments in 15 ADR files (AM18 by card TW1; AM19, AM20 and AM21 by card TW38) |
 | contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
@@ -245,6 +245,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | S15 | 0014, 0028 | a `git` command inside the MemFS repository | refine, plain (0014's later amendments block it) | 0028 Consequences; 0014 cards RV3 and RV7 amendments |
 | S16 | 0022, 0047 | framework and MCP writes are source `model` in process | agree | 0047 decision 6 |
 | S17 | 0060, 0063 | the twin's MCP tools against the agent profile's description budget | refine, stated by 0060 | 0060 decisions 2, 3 and 13 and its amendment of card TW6 (2026-12-05): a `twin` toolset with its own budget of 2,000 characters, the rest held to 6,500; 0063 decisions 1 and 11 |
+| S18 | 0021, 0063 | the interview's answers: a template the model relays against the person's typed words | refine, stated by 0021 | 0021's amendment of card TW9 (2026-12-05): the person's own surfaces write their typed words as `user`, a model's relay is the twin's guess; 0063 decisions 4 and 12 |
 
 ### X. Experiments and statistics
 
@@ -340,7 +341,7 @@ The decisive line of each ADR, read on main after #202. "holds" means the code d
 | 0018 | `strictContentHash`, earliest kept (`packages/core/src/lint/det.ts`); MinHash constants (`packages/core/src/lint/near-duplicate.ts`) | holds |
 | 0019 | TypeScript 7, Node 24, biome, vitest; `scripts/test/no-docker.test.ts` | holds |
 | 0020 | `LICENSE` and the root `package.json`: Apache-2.0 | holds |
-| 0021 | grant shape (`packages/core/src/policy/evaluate.ts`); offboarding (`packages/core/src/plane/offboard.ts`) | holds, except the interview template (F13) |
+| 0021 | grant shape (`packages/core/src/policy/evaluate.ts`); offboarding (`packages/core/src/plane/offboard.ts`); the interview (`packages/core/src/twin/interview.ts`, card TW9) | holds (F13 closed by card TW9) |
 | 0022 | MCP tools at source `model` (`packages/mcp/src/server.ts`); the hook | holds; more tools than four behind flags (stale wording); the hook over `--server` (F15) |
 | 0023 | tag `prereg-v0` exists; `prereg-v1` is due before 15 December | holds |
 | 0024 | `pg_advisory_xact_lock`, `READ COMMITTED` (`packages/core/src/db/postgres.ts`) | holds |
@@ -393,7 +394,7 @@ Each has a `finding` entry under `docs/log/2026-12-01-adrc-finding-*.md` and a r
 | F10 | 0004 D4 | card E2.15 caps every import-sourced write at `import`, keeps a closed item's provenance, and refuses a grant on content that held an untrusted kind (`engram/grant/held-untrusted`, `packages/core/src/plane/write.ts`); no ADR or `docs/architecture.md` records any of the three | an ADR 0004 amendment by a follow-up of card E2.15 |
 | F11 | 0008, card L3 amendment | with `lints.model.evidence` on, the request is a grounded prompt of 512 tokens and a quote schema, with an outcome `ungrounded` (`packages/core/src/lint/model.ts`), against "Requests are fixed" | an ADR 0008 amendment with card L9's follow-up; question 2 of the second absorb plan stays with the lead |
 | F12 | 0011 decision | "A human can reject, which narrows the trigger": not built, and no card owns it; `docs/architecture.md` says a rejection retires | a Distill lane card |
-| F13 | 0021 decision | "Twin bootstrapping from an interview is a prompt template in the pi package": `packages/pi-package/prompts/` holds only `engram.md` | the Twin lane, or an ADR 0021 amendment |
+| F13 | 0021 decision | "Twin bootstrapping from an interview is a prompt template in the pi package": `packages/pi-package/prompts/` holds only `engram.md` | closed by card TW9 (`docs/tasks/TW9.md`; ADR 0021's amendment of 2026-12-05): the interview is core's script (`packages/core/src/twin/interview.ts`), `engram twin interview`, the terminal interface's and the inspector's interview, the pi package's `/engram-interview` command beside its `/twin-interview` template, and the MCP prompt `engram_twin_interview`; a template alone does not keep the promise, since a model relaying answers writes `model` |
 | F14 | 0001 decisions 6 and 7 | Pi Durable "adopted ... behind `ENGRAM_RUNNER=durable`" and the inspector's live session view over pi's RPC mode are not built (card RN2 not started); 2026-12-03: card RN2 builds the Pi Durable half for GateMem configs (ADR 0056), the live view stays open | card RN2, or an ADR 0001 amendment |
 | F15 | 0022 decision | "records every block as source `model`": over `--server`, the hook sends the bypass event with `ENGRAM_TOKEN`, whose source the server stamps, and has no `modelSourced` check (`packages/cli/src/hook.ts`; by reading) | a follow-up of card E8.17 |
 | F16 | 0035 amendments | `docs/tasks/poc-plan.md` calls card X23's check "model-free", and the pre-registration's H4 says "proven by a request-identity check" and "a proven property of the design", against 0035 and the claims ledger (shown on scripted models) | a follow-up of card PC4, before the tag |

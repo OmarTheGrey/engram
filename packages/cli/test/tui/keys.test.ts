@@ -204,6 +204,8 @@ describe("the frame's keys", () => {
         "mcp install",
         // The twin profile: T on the read screen, and the Who can read screen (card TW6).
         "twin profile",
+        // The twin interview: the profile screen's Interview button (card TW9).
+        "twin interview",
       ]).toContain(s.name);
     await wide.quit();
   });

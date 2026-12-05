@@ -13,21 +13,21 @@
 │   [n] Who can read│   Grants on an item           engram grants <itemId>                         │                   │
 │   [u] Scopes you c│   Read one item               engram read --item <id>                        │                   │
 │ 2 Policy          │   Who can read                engram who-can-read                            │                   │
-│   [t] Retention sw│   Retention sweep             engram retain                                  │                   │
-│   [l] Lint a scope│   Reject a request            engram review reject <itemId>                  │                   │
-│   [s] Simulate a p│   Read and explain            engram read [query]                            │                   │
-│   [y] Policy in fo│   Export a bundle             engram export                                  │                   │
-│ 3 Audit           │   Erase a person              engram erase                                   │                   │
-│   [e] Events      │   MCP server                  engram mcp                                     │                   │
-│   [f] Verify the l│   Explain a read              engram explain <readId>                        │                   │
-│ 4 Data            │   Subject access export       engram export --subject <person>               │                   │
-│   [x] Export a bun│   Twin profile                engram twin profile                            │                   │
-│   [i] Import a bun│   Lint a scope                engram lint                                    │                   │
-│   [I] Scan session│   Supersede                   engram supersede <itemId>                      │                   │
-│   [G] Stage your o│   Install into a harness      engram mcp install <harness>                   │                   │
-│ 5 Surfaces        │   Install a hook              engram hook install <harness>                  │                   │
-│   [h] Serve the AP│   Serve the API and inspector engram serve                                   │                   │
-│   [m] MCP server  │   Import a bundle             engram import <bundle>                         │                   │
+│   [t] Retention sw│   Twin interview              engram twin interview                          │                   │
+│   [l] Lint a scope│   Retention sweep             engram retain                                  │                   │
+│   [s] Simulate a p│   Reject a request            engram review reject <itemId>                  │                   │
+│   [y] Policy in fo│   Read and explain            engram read [query]                            │                   │
+│ 3 Audit           │   Export a bundle             engram export                                  │                   │
+│   [e] Events      │   Erase a person              engram erase                                   │                   │
+│   [f] Verify the l│   MCP server                  engram mcp                                     │                   │
+│ 4 Data            │   Explain a read              engram explain <readId>                        │                   │
+│   [x] Export a bun│   Subject access export       engram export --subject <person>               │                   │
+│   [i] Import a bun│   Twin profile                engram twin profile                            │                   │
+│   [I] Scan session│   Lint a scope                engram lint                                    │                   │
+│   [G] Stage your o│   Supersede                   engram supersede <itemId>                      │                   │
+│ 5 Surfaces        │   Install into a harness      engram mcp install <harness>                   │                   │
+│   [h] Serve the AP│   Install a hook              engram hook install <harness>                  │                   │
+│   [m] MCP server  │   Serve the API and inspector engram serve                                   │                   │
 │   [b] Claude Code │                                                                              │                   │
 │   ▾ 4 more below: │ enter open   tab fill   esc close                                            │                   │
 └───────────────────└──────────────────────────────────────────────────────────────────────────────┘───────────────────┘

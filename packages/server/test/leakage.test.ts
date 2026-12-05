@@ -322,6 +322,15 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     ["person:dana", "person:fred", actor.id, "person:nobody"].map((person) => ({
       body: { actor, person },
     })),
+  // Card TW9: the interview as the actor, and an answer to a one-answer and
+  // a list question, written into the actor's own person scope; an actor
+  // that is no person is refused (400).
+  twinInterview: ({ actor }) => [{ body: { actor } }],
+  twinInterviewAnswer: ({ actor }) => [
+    { body: { actor, question: "role", answer: "a probe's answer" } },
+    { body: { actor, question: "skills", answer: ["probing", "canary hunting"] } },
+    { body: { actor, question: "team", answer: "held", candidate: true } },
+  ],
   bypass: ({ actor }) => [
     { body: { actor, bypass: { command: "cat person:dana", store: "fake", route: "command" } } },
   ],
@@ -808,6 +817,20 @@ Canary procedure ${canary.nonce}. Use when probing.
         await (await served((REACH[probe.name] as () => MemoryItem[])())).call(
           ROUTE("twinProfile"),
           profile,
+        ),
+        [],
+      );
+      // Card TW9: the interview reads only the actor's own profile, so it is
+      // the same on the canary workspace and on one holding only what the
+      // reader reaches.
+      const interview = { body: { actor: probe.actor } };
+      compare(
+        `twinInterview ${probe.name} (reach)`,
+        await (await served()).call(ROUTE("twinInterview"), interview),
+        [],
+        await (await served((REACH[probe.name] as () => MemoryItem[])())).call(
+          ROUTE("twinInterview"),
+          interview,
         ),
         [],
       );
