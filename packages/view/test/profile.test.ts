@@ -17,7 +17,7 @@ const base = {
 function profile(over: Partial<TwinProfile> = {}): TwinProfile {
   const facets = Object.fromEntries(
     PROFILE_FACETS.map((f) => [f, empty()]),
-  ) as TwinProfile["facets"];
+  ) as unknown as TwinProfile["facets"];
   facets.expertise = {
     confirmed: [
       {
