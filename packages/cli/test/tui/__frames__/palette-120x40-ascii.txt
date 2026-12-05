@@ -5,33 +5,33 @@
 |   [o] Read one ite|                                                                              | explain every     |
 |   [w] Write a memo| > Promote an item             engram promote <itemId>                        |                   |
 |   [C] Check a writ|   Stage your own prompts      engram ingest stage                            |                   |
-|   [p] Promote an i|   Harness memory              engram discover                                |he log; as its     |
-|   [S] Supersede   |   Scan sessions and exports   engram ingest scan                             |xpired items. Asks |
-|   [g] Grants on an|   Export an audit report      engram audit export                            |                   |
-|   [Q] Approval que|   Check a write               engram check                                   |                   |
-|   [E] Explain a re|   Write a memory              engram write                                   |r: a log it cannot |
-|   [n] Who can read|   Grants on an item           engram grants <itemId>                         |t answer; 2 usage: |
-|   [u] Scopes you c|   Read one item               engram read --item <id>                        | a 501 naming a    |
-| 2 Policy          |   Who can read                engram who-can-read                            |                   |
-|   [t] Retention sw|   Retention sweep             engram retain                                  |                   |
-|   [l] Lint a scope|   Reject a request            engram review reject <itemId>                  |                   |
-|   [s] Simulate a p|   Read and explain            engram read [query]                            |                   |
-|   [y] Policy in fo|   Export a bundle             engram export                                  |d                  |
-| 3 Audit           |   Erase a person              engram erase                                   |                   |
-|   [e] Events      |   MCP server                  engram mcp                                     |                   |
-|   [f] Verify the l|   Explain a read              engram explain <readId>                        |                   |
-| 4 Data            |   Subject access export       engram export --subject <person>               |                   |
-|   [x] Export a bun|   Twin profile                engram twin profile                            |                   |
-|   [i] Import a bun|   Lint a scope                engram lint                                    |                   |
-|   [I] Scan session|   Supersede                   engram supersede <itemId>                      |                   |
-|   [G] Stage your o|   Install into a harness      engram mcp install <harness>                   |                   |
-| 5 Surfaces        |   Install a hook              engram hook install <harness>                  |                   |
-|   [h] Serve the AP|   Serve the API and inspector engram serve                                   |                   |
-|   [m] MCP server  |   Import a bundle             engram import <bundle>                         |                   |
-|   [b] Claude Code |   Approval queue              engram review                                  |                   |
-|   [a] Keys        |   Record of processing        engram audit ropa                              |                   |
-| 6 Machine         |   Scopes you can see          engram scopes                                  |                   |
-|   [d] Doctor      |   Approve a request           engram review approve <itemId>                 |                   |
+|   [p] Promote an i|   Doctor                      engram doctor                                  |he log; as its     |
+|   [S] Supersede   |   Harness memory              engram discover                                |xpired items. Asks |
+|   [g] Grants on an|   Scan sessions and exports   engram ingest scan                             |                   |
+|   [Q] Approval que|   Export an audit report      engram audit export                            |                   |
+|   [E] Explain a re|   Check a write               engram check                                   |r: a log it cannot |
+|   [n] Who can read|   Write a memory              engram write                                   |t answer; 2 usage: |
+|   [u] Scopes you c|   Grants on an item           engram grants <itemId>                         | a 501 naming a    |
+| 2 Policy          |   Read one item               engram read --item <id>                        |                   |
+|   [t] Retention sw|   Who can read                engram who-can-read                            |                   |
+|   [l] Lint a scope|   Retention sweep             engram retain                                  |                   |
+|   [s] Simulate a p|   Reject a request            engram review reject <itemId>                  |                   |
+|   [y] Policy in fo|   Read and explain            engram read [query]                            |d                  |
+| 3 Audit           |   Export a bundle             engram export                                  |                   |
+|   [e] Events      |   Erase a person              engram erase                                   |                   |
+|   [f] Verify the l|   MCP server                  engram mcp                                     |                   |
+| 4 Data            |   Explain a read              engram explain <readId>                        |                   |
+|   [x] Export a bun|   Subject access export       engram export --subject <person>               |                   |
+|   [i] Import a bun|   Twin profile                engram twin profile                            |                   |
+|   [I] Scan session|   Lint a scope                engram lint                                    |                   |
+|   [G] Stage your o|   Supersede                   engram supersede <itemId>                      |                   |
+| 5 Surfaces        |   Install into a harness      engram mcp install <harness>                   |                   |
+|   [h] Serve the AP|   Install a hook              engram hook install <harness>                  |                   |
+|   [m] MCP server  |   Serve the API and inspector engram serve                                   |                   |
+|   [b] Claude Code |   Import a bundle             engram import <bundle>                         |                   |
+|   [a] Keys        |   Approval queue              engram review                                  |                   |
+| 6 Machine         |   Record of processing        engram audit ropa                              |                   |
+|   [d] Doctor      |   Scopes you can see          engram scopes                                  |                   |
 |   [D] Harness memo|                                                                              |                   |
 +-------------------| enter open   tab fill   esc close                                            |-------------------+
  - doctor not run th+------------------------------------------------------------------------------+
