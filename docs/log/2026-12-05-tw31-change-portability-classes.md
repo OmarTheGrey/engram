@@ -26,6 +26,6 @@ supersedes: none
 
 **Why.** Article 20 covers provided and observed data, not inferred.
 
-**Result.** The acceptance tests pass. Pilot-run code edited: `packages/core/src/portable.ts`, `packages/core/src/plane/export.ts`, `packages/core/src/plane.ts`, `packages/server/src/contract.ts`, `packages/server/src/routes.ts`. Registered bytes: export is a read event that returns no item to a read, and `Plane.write`, `Plane.read` and the tag are unchanged; `make test-invariants` passed; only the unregistered `h1-crosswalk.json` and `h1-leakage.json` rows moved, each with its measurement entry.
+**Result.** The acceptance tests pass. Pilot-run code edited: `packages/core/src/portable.ts`, `packages/core/src/plane/export.ts`, `packages/core/src/plane.ts`, `packages/core/src/index.ts`, `packages/server/src/contract.ts`, `packages/server/src/routes.ts`. Registered bytes: export is a read event that returns no item to a read, and `Plane.write`, `Plane.read` and the tag are unchanged; `make test-invariants` passed; only the unregistered `h1-crosswalk.json` and `h1-leakage.json` rows moved, each with its measurement entry.
 
 **Consequence.** An older Engram refuses a version 2 bundle by its version.

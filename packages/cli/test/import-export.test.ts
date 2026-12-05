@@ -573,11 +573,11 @@ describe("bundle version 2 (card TW31)", () => {
       again.rows.map((r) => [r.item.id, (r as Row & { portability: string }).portability]),
     );
     for (const row of rows as (Row & { portability: string })[]) {
-      // dana's import of her own rows: what she provided stays provided.
-      const expected = row.portability === "external" ? "provided" : row.portability;
+      // Every class comes back as it was: what dana provided stays provided,
+      // and sam's and lee's words stay external through the import's mark.
       expect([row.item.content, classOf.get(map[row.item.id] as string)]).toEqual([
         row.item.content,
-        expected,
+        row.portability,
       ]);
     }
   });
@@ -621,6 +621,33 @@ describe("bundle version 2 (card TW31)", () => {
     expect(again.map((r) => [r.item.provenance.kind, r.portability])).toEqual([
       ["model", "inferred"],
     ]);
+    // A stated class lowers its own row: dana's statement, stated external,
+    // comes in as external, and its reason names the import's mark.
+    const lowered = { ...row, portability: "external" };
+    const lowHeader = {
+      ...header,
+      classes: { provided: 0, observed: 0, inferred: 0, external: 1, adopted: 0 },
+    };
+    const low = join(await tempDir(), "lowered.jsonl");
+    writeFileSync(
+      low,
+      `${JSON.stringify(lowHeader)}
+${JSON.stringify(lowered)}
+`,
+      "utf8",
+    );
+    const c = await workspace();
+    expect((await cli(["import", low, ...c.store, ...DANA])).code).toBe(0);
+    const lowAgain = rowsOf((await exportAs(c.store)).out).rows as (Row & {
+      portability: string;
+      portability_reason: string;
+    })[];
+    expect(lowAgain.map((r) => [r.item.provenance.kind, r.portability])).toEqual([
+      ["import", "external"],
+    ]);
+    expect(lowAgain[0]?.portability_reason).toContain(
+      "marked external by the import that wrote it",
+    );
     // A class that is none of the five, a version 2 row without one, and a
     // version 1 row with one are refused, naming the line.
     const cases: [unknown, unknown, string][] = [
@@ -628,7 +655,7 @@ describe("bundle version 2 (card TW31)", () => {
       [
         header,
         { item: row.item, events: row.events },
-        "line 2: a version 2 row is an object of exactly item, events and portability",
+        "line 2: a version 2 row is an object of exactly item, events, portability and portability_reason",
       ],
       [
         {

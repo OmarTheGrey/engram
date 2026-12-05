@@ -723,6 +723,26 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(workspace.plane.events().at(-1)?.reason).toContain(
       "left out as not portable: inferred 1, external 0, adopted 0",
     );
+    expect(bundle.left_out).toBeUndefined();
+    expect(bundle.rows[0]?.portability_reason).toMatch(
+      /^provided: kind user; written through the plane by person:dana at seq \d+$/,
+    );
+    // With explain: each row left out, its class, its reason, no content.
+    const explained = await client.POST("/api/v1/export", {
+      body: { actor: dana, portable: true, explain: true },
+    });
+    const left = C.ExportResponse.parse(explained.data).left_out;
+    expect(left).toEqual([
+      {
+        item_id: id(502),
+        portability: "inferred",
+        reason: expect.stringMatching(
+          /^inferred: kind model; written through the plane by person:dana at seq \d+$/,
+        ),
+        next: null,
+      },
+    ]);
+    expect(JSON.stringify(left)).not.toContain("fact 2");
   });
 
   it("events: the viewer sees its own and its member scopes' events, after a seq", async () => {

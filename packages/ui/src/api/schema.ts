@@ -1738,15 +1738,27 @@ export interface components {
                 schema_version: 1;
             }[];
             /**
-             * @description The row's portability class (card TW31, docs/bundle.md): provided (the person wrote or imported it), observed (a document or a tool recorded it), inferred (a model or a compaction wrote it), external (another person's words) or adopted (found in a store folder, never written or accepted by the person). Computed at export, never stored; an import never reads it.
+             * @description The row's portability class (card TW31, docs/bundle.md): provided (the person wrote or imported it), observed (the person's own run recorded it from a document or a tool), inferred (a model or a compaction wrote it), external (another principal's words) or adopted (found in a store folder, never written or accepted by the person). Computed at export from the log, never stored; an import reads it only to lower what it records.
              * @enum {string}
              */
             portability: "provided" | "observed" | "inferred" | "external" | "adopted";
+            /** @description Why the row has its class, in words and without content: the kind, how the log says the content came in, and the sequence numbers of the events that say so. */
+            portability_reason: string;
+        };
+        NotPortableRow: {
+            item_id: string;
+            /** @enum {string} */
+            portability: "provided" | "observed" | "inferred" | "external" | "adopted";
+            reason: string;
+            /** @description For an adopted memory, the act that makes it the person's own; null for an inferred or external one, which no act of the person's makes portable. */
+            next: string | null;
         };
         ExportRequest: {
             actor: components["schemas"]["Actor"];
             /** @description Keep the provided and observed rows only, leaving out the inferred, external and adopted (card TW31). Default false: every class. */
             portable?: boolean;
+            /** @description With portable: also answer left_out, each row the export left out with its class, reason and, for an adopted memory, the step that makes it the person's own. */
+            explain?: boolean;
         };
         /** @description The actor's memory bundle (docs/bundle.md), version 2: every item in its own person scope and its own items in the other scopes the read matrix lets it read, of every status, ordered by id, each with the events naming it that the actor may see and its portability class; with `portable`, the provided and observed rows only. `engram export` writes it as JSONL, a header line then one row per line. */
         ExportResponse: {
@@ -1777,6 +1789,8 @@ export interface components {
                 adopted: number;
             };
             rows: components["schemas"]["BundleRow"][];
+            /** @description Asked for with explain: the rows a portable export left out, by id. Not part of the bundle file. */
+            left_out?: components["schemas"]["NotPortableRow"][];
         };
         LintRequest: {
             actor: components["schemas"]["Actor"];

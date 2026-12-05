@@ -257,7 +257,7 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     { body: { actor, seqs: Array.from({ length: 200 }, (_, i) => i) } },
   ],
   // Card TW31: the bundle with every class, and the portable bundle.
-  export: ({ actor }) => [{ body: { actor } }, { body: { actor, portable: true } }],
+  export: ({ actor }) => [{ body: { actor } }, { body: { actor, portable: true, explain: true } }],
   // Card E8.20: the subject's own export and dana's (refused, 400); an
   // offboarding of dana's person scope, which the plane denies a non-member;
   // the audit statement of every event to now, counted for the actor.

@@ -193,72 +193,72 @@ describe("engram export --subject (card E9.16)", () => {
 // Card TW31: every row carries its portability class, computed from what the
 // plane recorded; --portable keeps the provided and observed rows only, and
 // the subject access export keeps every class.
-describe("portability classes (card TW31)", () => {
-  /**
-   * dana's workspace over the synthetic Claude Code memory folder, so four
-   * memories come in by adoption; her own statement; sam's statement in her
-   * person scope; and her import of a tool result, a model's guess and a
-   * line of her own.
-   */
-  async function everyClass() {
-    const root = await fixtureCopy();
-    const db = join(await tempDir(), "engram.db");
-    const store = ["--store", "files", "--root", root, "--owner", "dana", "--db", db];
-    const write = async (who: string[], content: string) => {
-      const r = await cli([
-        "write",
-        ...store,
-        ...who,
-        "--scope",
-        "person:dana",
-        "--content",
-        content,
-      ]);
-      expect(r.code, r.err).toBe(0);
-    };
-    // dana's first read adopts the folder's four memories (decision D8).
-    const read = await cli(["read", ...store, ...DANA]);
-    expect(read.out).toContain("imported 4 of 4 memories: 4 allowed");
-    await write(DANA, "Dana prefers short code reviews.");
-    await write(SAM, "Sam thinks Dana should own the release notes.");
-    const template = JSON.parse(
-      (readFileSync(join(REPO, "fixtures/bundles/synthetic-v1.jsonl"), "utf8").split("\n")[1] ??
-        "{}") as string,
-    ) as { item: MemoryItem };
-    const row = (n: number, kind: string, content: string) => ({
-      item: {
-        ...template.item,
-        id: `01950000-0000-7000-8000-00000000b00${n}`,
-        content,
-        status: "active",
-        provenance: {
-          ...template.item.provenance,
-          kind,
-          ...(kind === "model" ? { model: "scripted/m1" } : {}),
-        },
+/**
+ * dana's workspace over the synthetic Claude Code memory folder, so four
+ * memories come in by adoption; her own statement; sam's statement in her
+ * person scope; and her import of a tool result, a model's guess and a
+ * line of her own.
+ */
+async function everyClass() {
+  const root = await fixtureCopy();
+  const db = join(await tempDir(), "engram.db");
+  const store = ["--store", "files", "--root", root, "--owner", "dana", "--db", db];
+  const write = async (who: string[], content: string) => {
+    const r = await cli([
+      "write",
+      ...store,
+      ...who,
+      "--scope",
+      "person:dana",
+      "--content",
+      content,
+    ]);
+    expect(r.code, r.err).toBe(0);
+  };
+  // dana's first read adopts the folder's four memories (decision D8).
+  const read = await cli(["read", ...store, ...DANA]);
+  expect(read.out).toContain("imported 4 of 4 memories: 4 allowed");
+  await write(DANA, "Dana prefers short code reviews.");
+  await write(SAM, "Sam thinks Dana should own the release notes.");
+  const template = JSON.parse(
+    (readFileSync(join(REPO, "fixtures/bundles/synthetic-v1.jsonl"), "utf8").split("\n")[1] ??
+      "{}") as string,
+  ) as { item: MemoryItem };
+  const row = (n: number, kind: string, content: string) => ({
+    item: {
+      ...template.item,
+      id: `01950000-0000-7000-8000-00000000b00${n}`,
+      content,
+      status: "active",
+      provenance: {
+        ...template.item.provenance,
+        kind,
+        ...(kind === "model" ? { model: "scripted/m1" } : {}),
       },
-      events: [],
-    });
-    const rows = [
-      row(1, "tool", "The build log shows Dana merged 14 changes in October."),
-      row(2, "model", "Dana seems to prefer asynchronous reviews."),
-      row(3, "user", "Dana keeps her notes in plain text."),
-    ];
-    const header = {
-      format: "engram-bundle",
-      version: 1,
-      exported_at: "2026-10-20T12:00:00.000Z",
-      exported_by: "person:dana",
-      policy: "preset.medium v1",
-      rows: rows.length,
-    };
-    const file = join(await tempDir(), "in.jsonl");
-    writeFileSync(file, [header, ...rows].map((l) => JSON.stringify(l)).join("\n"), "utf8");
-    const imported = await cli(["import", file, ...store, ...DANA]);
-    expect(imported.code, imported.out + imported.err).toBe(0);
-    return { db, store };
-  }
+    },
+    events: [],
+  });
+  const rows = [
+    row(1, "tool", "The build log shows Dana merged 14 changes in October."),
+    row(2, "model", "Dana seems to prefer asynchronous reviews."),
+    row(3, "user", "Dana keeps her notes in plain text."),
+  ];
+  const header = {
+    format: "engram-bundle",
+    version: 1,
+    exported_at: "2026-10-20T12:00:00.000Z",
+    exported_by: "person:dana",
+    policy: "preset.medium v1",
+    rows: rows.length,
+  };
+  const file = join(await tempDir(), "in.jsonl");
+  writeFileSync(file, [header, ...rows].map((l) => JSON.stringify(l)).join("\n"), "utf8");
+  const imported = await cli(["import", file, ...store, ...DANA]);
+  expect(imported.code, imported.out + imported.err).toBe(0);
+  return { db, store };
+}
 
+describe("portability classes (card TW31)", () => {
   const classesOf = (text: string) => {
     const counts: Record<string, number> = {};
     for (const r of rowsOf(text)) counts[r.portability] = (counts[r.portability] ?? 0) + 1;
@@ -330,7 +330,7 @@ describe("portability classes (card TW31)", () => {
     expect(p.out).toMatch(/^exported 3 items with \d+ events as person:dana/);
     expect(p.out).toContain("  by portability class: provided 2, observed 1\n");
     expect(p.out).toContain(
-      "  left out as not portable: inferred 1, external 1, adopted 4 (accept an adopted memory, by writing it through the plane, to make it yours)\n",
+      "  left out as not portable: inferred 1, external 1, adopted 4 (--explain names the step that makes an adopted memory yours)\n",
     );
     // The subject access export keeps every class: --portable is refused with it.
     const both = await cli([
@@ -354,6 +354,140 @@ describe("portability classes (card TW31)", () => {
     expect(again.code, again.err).toBe(0);
     // dana's import of her own provided rows is hers; the tool result keeps its kind.
     expect(classesOf(again.out)).toEqual({ provided: 2, observed: 1 });
+  });
+});
+
+// Card TW31's review fix pass: the round trip never raises a class, each row
+// says why it has its class, and --explain lists what --portable left out.
+describe("portability classes: the review fix pass (card TW31)", () => {
+  const RANK: Record<string, number> = {
+    provided: 0,
+    observed: 0,
+    adopted: 1,
+    inferred: 2,
+    external: 3,
+  };
+
+  it("round-trips a subject bundle with every class equal or lower, never higher", async () => {
+    const { db } = await everyClass();
+    const first = join(await tempDir(), "first.jsonl");
+    const s = await cli([
+      "export",
+      "--db",
+      db,
+      ...DANA,
+      "--subject",
+      "person:dana",
+      "--out",
+      first,
+    ]);
+    expect(s.code, s.err).toBe(0);
+    const before = new Map(
+      rowsOf(readFileSync(first, "utf8")).map((r) => [r.item.content, r.portability]),
+    );
+    expect(new Set(before.values())).toEqual(
+      new Set(["provided", "observed", "inferred", "external", "adopted"]),
+    );
+    const b = await workspace();
+    const imported = await cli(["import", first, ...b.store, ...DANA]);
+    expect(imported.code, imported.out + imported.err).toBe(0);
+    const again = join(await tempDir(), "again.jsonl");
+    const s2 = await cli([
+      "export",
+      "--db",
+      b.db,
+      ...DANA,
+      "--subject",
+      "person:dana",
+      "--out",
+      again,
+    ]);
+    expect(s2.code, s2.err).toBe(0);
+    const after = rowsOf(readFileSync(again, "utf8"));
+    expect(after).toHaveLength(before.size);
+    for (const row of after) {
+      const was = before.get(row.item.content) as string;
+      expect(
+        RANK[row.portability],
+        `${String(row.item.content)}: ${was} to ${row.portability}`,
+      ).toBeGreaterThanOrEqual(RANK[was] as number);
+      // An adopted memory and another person's words never come back as the person's own.
+      if (was === "adopted" || was === "external") expect(row.portability).toBe(was);
+    }
+    // And the classes are equal here: the import marked each one it had to.
+    expect(after.map((r) => [r.item.content, r.portability]).sort()).toEqual(
+      [...before.entries()].sort(),
+    );
+  });
+
+  it("gives every row a reason, and --portable --explain lists what it left out and the step that makes an adopted memory yours", async () => {
+    const { db } = await everyClass();
+    const out = join(await tempDir(), "portable.jsonl");
+    const p = await cli(["export", "--db", db, ...DANA, "--portable", "--explain", "--out", out]);
+    expect(p.code, p.err).toBe(0);
+    for (const r of rowsOf(readFileSync(out, "utf8")))
+      expect((r as unknown as { portability_reason: string }).portability_reason).toMatch(
+        /^(provided|observed): kind \w+; .* at seq \d+/,
+      );
+    const left = p.out.split("\n").filter((l) => /^ {2}left out [0-9a-f-]{36} /.test(l));
+    expect(left).toHaveLength(6);
+    expect(
+      left.filter((l) =>
+        l.includes("(adopted): adopted: kind import; found in a store by adoption at seq "),
+      ),
+    ).toHaveLength(4);
+    expect(left.filter((l) => l.includes("(external):"))).toHaveLength(1);
+    expect(left.filter((l) => l.includes("(inferred):"))).toHaveLength(1);
+    expect(
+      p.out.match(
+        /^ {4}next: save its text as a memory of your own: engram write --scope person:dana --content <its text>$/gm,
+      ),
+    ).toHaveLength(4);
+    // No content in what --explain prints.
+    expect(p.out).not.toContain("Sam thinks");
+    expect(p.out).not.toContain("asynchronous");
+    // --explain needs --portable.
+    const bare = await cli(["export", "--db", db, ...DANA, "--explain", "--out", out]);
+    expect(bare.code).toBe(2);
+    expect(bare.err).toMatch(/--explain lists what --portable leaves out/);
+  });
+
+  it("an adopted memory's text the person saves as their own is provided, the found record still adopted", async () => {
+    const { db, store } = await everyClass();
+    const out = join(await tempDir(), "portable.jsonl");
+    const first = await cli([
+      "export",
+      "--db",
+      db,
+      ...DANA,
+      "--portable",
+      "--explain",
+      "--out",
+      out,
+    ]);
+    const id = (first.out.match(/^ {2}left out (\S+) \(adopted\)/m) ?? [])[1] as string;
+    const subject = join(await tempDir(), "subject.jsonl");
+    await cli(["export", "--db", db, ...DANA, "--subject", "person:dana", "--out", subject]);
+    const content = rowsOf(readFileSync(subject, "utf8")).find((r) => r.item.id === id)?.item
+      .content as string;
+    // The step --explain names: the memory's text saved as dana's own.
+    const saved = await cli([
+      "write",
+      ...store,
+      ...DANA,
+      "--scope",
+      "person:dana",
+      "--content",
+      content,
+    ]);
+    expect(saved.code, saved.out + saved.err).toBe(0);
+    const again = await cli(["export", "--db", db, ...DANA, "--portable", "--out", out]);
+    expect(again.out).toContain("  by portability class: provided 3, observed 1\n");
+    expect(again.out).toContain("  left out as not portable: inferred 1, external 1, adopted 4");
+    const kept = rowsOf(readFileSync(out, "utf8"));
+    expect(kept.filter((r) => r.item.content === content).map((r) => r.portability)).toEqual([
+      "provided",
+    ]);
   });
 });
 

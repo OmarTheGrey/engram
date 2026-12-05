@@ -606,7 +606,22 @@ export const BundleRow = z.strictObject({
   events: z.array(MemoryEvent.omit({ item: true })),
   portability: PortabilityClass.meta({
     description:
-      "The row's portability class (card TW31, docs/bundle.md): provided (the person wrote or imported it), observed (a document or a tool recorded it), inferred (a model or a compaction wrote it), external (another person's words) or adopted (found in a store folder, never written or accepted by the person). Computed at export, never stored; an import never reads it.",
+      "The row's portability class (card TW31, docs/bundle.md): provided (the person wrote or imported it), observed (the person's own run recorded it from a document or a tool), inferred (a model or a compaction wrote it), external (another principal's words) or adopted (found in a store folder, never written or accepted by the person). Computed at export from the log, never stored; an import reads it only to lower what it records.",
+  }),
+  portability_reason: z.string().meta({
+    description:
+      "Why the row has its class, in words and without content: the kind, how the log says the content came in, and the sequence numbers of the events that say so.",
+  }),
+});
+
+/** A row a portable export left out (card TW31's review fix pass). */
+export const NotPortableRow = z.strictObject({
+  item_id: z.string(),
+  portability: PortabilityClass,
+  reason: z.string(),
+  next: z.string().nullable().meta({
+    description:
+      "For an adopted memory, the act that makes it the person's own; null for an inferred or external one, which no act of the person's makes portable.",
   }),
 });
 
@@ -626,6 +641,10 @@ export const ExportRequest = z.strictObject({
     description:
       "Keep the provided and observed rows only, leaving out the inferred, external and adopted (card TW31). Default false: every class.",
   }),
+  explain: z.boolean().optional().meta({
+    description:
+      "With portable: also answer left_out, each row the export left out with its class, reason and, for an adopted memory, the step that makes it the person's own.",
+  }),
 });
 export const ExportResponse = z
   .strictObject({
@@ -642,6 +661,10 @@ export const ExportResponse = z
       description: "The rows of each class a portable export left out; all zero otherwise.",
     }),
     rows: z.array(BundleRow),
+    left_out: z.array(NotPortableRow).optional().meta({
+      description:
+        "Asked for with explain: the rows a portable export left out, by id. Not part of the bundle file.",
+    }),
   })
   .meta({
     description:
@@ -1115,6 +1138,7 @@ export const COMPONENTS = {
   EventAttestationsResponse,
   PolicyResponse,
   BundleRow,
+  NotPortableRow,
   ExportRequest,
   ExportResponse,
   LintRequest,

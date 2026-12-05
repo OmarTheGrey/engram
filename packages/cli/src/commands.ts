@@ -39,6 +39,7 @@ import {
   type MemoryEvent,
   type MemoryItem,
   mapLineage,
+  type NotPortable,
   PORTABILITY_CLASSES,
   type PolicyDiff,
   PRESETS,
@@ -228,6 +229,8 @@ export interface Prepared {
 export interface Printed {
   out: string;
   code: number;
+  /** What goes to stderr beside stdout's answer (export --explain without --out, card TW31). */
+  err?: string;
 }
 
 /** One plane command in its three parts (docs/design/tui.md 6.2). */
@@ -280,6 +283,7 @@ export async function runPlane<O extends Options, P extends Prepared, Req, Res>(
     if (io.otherView !== undefined && Object.hasOwn(c.options, "json"))
       io.otherView((await c.print({ ...p, json: !p.json }, actor, answer, conn)).out);
     io.out(printed.out);
+    if (printed.err !== undefined) io.err(printed.err);
     return printed.code;
   } finally {
     conn.close();
@@ -1620,6 +1624,9 @@ export const EXPORT = plane({
     };
     const subject = values.subject;
     const portable = values.portable === true;
+    const explain = values.explain === true;
+    if (explain && !portable)
+      throw new UsageError("--explain lists what --portable leaves out: give --portable with it");
     if (subject !== undefined) {
       if (portable)
         throw new UsageError(
@@ -1653,19 +1660,27 @@ export const EXPORT = plane({
       out: values.out,
       subject,
       portable,
+      explain,
     };
   },
-  request: (p, actor) => ({ actor: must(actor), ...(p.portable ? { portable: true } : {}) }),
+  request: (p, actor) => ({
+    actor: must(actor),
+    ...(p.portable ? { portable: true } : {}),
+    ...(p.explain ? { explain: true } : {}),
+  }),
   call: async (conn, body) =>
     result(await conn.client.POST("/api/v1/export", { body })) as unknown as {
       rows: BundleRow[];
+      left_out?: NotPortable[];
     } & Omit<BundleHeader, "rows">,
   // The bundle is the output: to stdout, or written to --out with a summary line.
   async print(p, actor, answer, conn) {
-    const { rows, ...header } = answer;
+    const { rows, left_out, ...header } = answer;
     const bundle = await encryptBundle(bundleText(header, rows), p.keys);
     const events = rows.reduce((n, r) => n + r.events.length, 0);
-    if (p.out === undefined) return { code: 0, out: bundle };
+    // Without --out the bundle is stdout, so what --explain lists goes to stderr.
+    if (p.out === undefined)
+      return { code: 0, out: bundle, ...(left_out ? { err: leftOutLines(left_out) } : {}) };
     writeFileSync(resolve(p.io.cwd, p.out), bundle, "utf8");
     const sealed =
       p.keys.passphrase !== undefined
@@ -1675,7 +1690,8 @@ export const EXPORT = plane({
           : "";
     const line =
       `exported ${plural(rows.length, "item")} with ${plural(events, "event")} as ${must(actor).id} under ${header.policy} to ${p.out}${sealed}\n` +
-      classLines(header);
+      classLines(header) +
+      (left_out ? leftOutLines(left_out) : "");
     if (p.subject === undefined || !conn.workspace) return { code: 0, out: line };
     const ws = conn.workspace;
     const report = subjectAccessOf(
@@ -1705,8 +1721,18 @@ export function classLines(header: Omit<BundleHeader, "rows">): string {
         .map((c) => `${c} ${omitted[c]}`)
         .join(
           ", ",
-        )}${omitted.adopted > 0 ? " (accept an adopted memory, by writing it through the plane, to make it yours)" : ""}`,
+        )}${omitted.adopted > 0 ? " (--explain names the step that makes an adopted memory yours)" : ""}`,
     );
+  return `${lines.join("\n")}\n`;
+}
+
+/** What `--portable --explain` lists: each row left out, its class, why, and the next step. */
+export function leftOutLines(rows: readonly NotPortable[]): string {
+  if (rows.length === 0) return "  left out: nothing\n";
+  const lines = rows.flatMap((r) => [
+    `  left out ${r.item_id} (${r.portability}): ${r.reason}`,
+    ...(r.next === null ? [] : [`    next: ${r.next}`]),
+  ]);
   return `${lines.join("\n")}\n`;
 }
 

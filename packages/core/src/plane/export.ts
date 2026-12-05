@@ -24,10 +24,12 @@ import {
   type ClassCounts,
   classCounts,
   isPortable,
-  PORTABILITY_CLASSES,
+  type NotPortable,
+  notPortable,
 } from "../portable.ts";
 import { type MemoryEvent, SCHEMA_VERSION } from "../schema.ts";
 import { disclosedEvent, disclosedItem } from "../visible.ts";
+import { PORTABILITY_CLASSES } from "./origins.ts";
 import { accessTime } from "./read.ts";
 
 /**
@@ -41,6 +43,8 @@ export interface ExportResult {
   portable: boolean;
   classes: ClassCounts;
   omitted: ClassCounts;
+  /** The rows a portable export left out, each with its class, reason and next step, ordered by id; empty otherwise. */
+  left_out: NotPortable[];
 }
 
 /** The words an export event's reason starts with; no read path reason does. */
@@ -137,6 +141,13 @@ export async function exportBundle(
       policy_id: readRuleId(policy, actor),
       schema_version: SCHEMA_VERSION,
     });
-    return { rows, event, portable, classes: classCounts(rows), omitted };
+    return {
+      rows,
+      event,
+      portable,
+      classes: classCounts(rows),
+      omitted,
+      left_out: left.map(notPortable),
+    };
   });
 }

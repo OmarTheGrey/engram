@@ -9065,13 +9065,53 @@
               "external",
               "adopted"
             ],
-            "description": "The row's portability class (card TW31, docs/bundle.md): provided (the person wrote or imported it), observed (a document or a tool recorded it), inferred (a model or a compaction wrote it), external (another person's words) or adopted (found in a store folder, never written or accepted by the person). Computed at export, never stored; an import never reads it."
+            "description": "The row's portability class (card TW31, docs/bundle.md): provided (the person wrote or imported it), observed (the person's own run recorded it from a document or a tool), inferred (a model or a compaction wrote it), external (another principal's words) or adopted (found in a store folder, never written or accepted by the person). Computed at export from the log, never stored; an import reads it only to lower what it records."
+          },
+          "portability_reason": {
+            "type": "string",
+            "description": "Why the row has its class, in words and without content: the kind, how the log says the content came in, and the sequence numbers of the events that say so."
           }
         },
         "required": [
           "item",
           "events",
-          "portability"
+          "portability",
+          "portability_reason"
+        ],
+        "additionalProperties": false
+      },
+      "NotPortableRow": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "portability": {
+            "type": "string",
+            "enum": [
+              "provided",
+              "observed",
+              "inferred",
+              "external",
+              "adopted"
+            ]
+          },
+          "reason": {
+            "type": "string"
+          },
+          "next": {
+            "description": "For an adopted memory, the act that makes it the person's own; null for an inferred or external one, which no act of the person's makes portable.",
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "item_id",
+          "portability",
+          "reason",
+          "next"
         ],
         "additionalProperties": false
       },
@@ -9083,6 +9123,10 @@
           },
           "portable": {
             "description": "Keep the provided and observed rows only, leaving out the inferred, external and adopted (card TW31). Default false: every class.",
+            "type": "boolean"
+          },
+          "explain": {
+            "description": "With portable: also answer left_out, each row the export left out with its class, reason and, for an adopted memory, the step that makes it the person's own.",
             "type": "boolean"
           }
         },
@@ -9199,6 +9243,13 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BundleRow"
+            }
+          },
+          "left_out": {
+            "description": "Asked for with explain: the rows a portable export left out, by id. Not part of the bundle file.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/NotPortableRow"
             }
           }
         },

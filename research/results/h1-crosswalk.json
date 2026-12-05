@@ -2064,11 +2064,11 @@
       "unmapped": null
     },
     {
-      "claim": "Each row of an exported bundle carries a portability class computed at export from what the plane recorded: provided (user or import content the person made, or adopted content the person then wrote or accepted), observed (document and tool content), inferred (model and compaction content), external (external content, or a user or import statement another principal made) and adopted (content adoption found in a store and the person never took up); engram export --portable keeps the provided and observed rows and counts the rest, the subject access export keeps every class, and an import never reads a row's class.",
+      "claim": "Each row of an exported bundle carries a portability class and a reason, computed at export from what the plane recorded by the same reading of the log as the twin profile's standings: provided (user or import content the person made or accepted), observed (document or tool content the person's own run recorded), inferred (model or compaction content, and content any save of which recorded those), external (external content, or anything another principal made) and adopted (content adoption found and the person never took up); engram export --portable keeps the provided and observed rows and counts and explains the rest, the subject access export keeps every class, and an import reads a row's class only to lower what it records.",
       "gap": null,
       "id": "C54",
       "invariant": null,
-      "limits": "The mapping from kind and maker to class is a judgement, not the law's text, and no policy option overrides it. A document or tool row is observed whoever recorded it. Who made an item's content is read from the plane's own log; a user-sourced actor's identity is self-asserted without credentials (ADR 0027). A subject access bundle imported elsewhere by the person becomes the person's own import there, whatever class each row had. Article 20(4), the rights of others, is the reason external content is left out, but it is not quoted here.",
+      "limits": "The mapping from kind and maker to class is a judgement, not the law's text, and no policy option overrides it. Article 20(1) applies where the processing rests on consent or on a contract (point (a)); whether it does is the controller's to say, and an export states what it kept and why. Who made an item's content is read from the plane's own log; a user-sourced actor's identity is self-asserted without credentials (ADR 0027). A version 2 bundle imported elsewhere exports again with no class raised; a version 1 bundle has no classes, so another principal's statement in one arrives as the importer's. Article 20(4), the rights of others, is the reason external content is left out, but it is not quoted here.",
       "obligations": [
         {
           "id": "GDPR-20-1",
@@ -2106,6 +2106,27 @@
           ],
           "file": "packages/core/test/unit/portable.test.ts",
           "it": "classes adopted content as adopted until the person writes it through the plane"
+        },
+        {
+          "describe": [
+            "the review fix pass (card TW31)"
+          ],
+          "file": "packages/core/test/unit/portable.test.ts",
+          "it": "keeps an agent's text inferred when the person saves the same content again under its id"
+        },
+        {
+          "describe": [
+            "the review fix pass (card TW31)"
+          ],
+          "file": "packages/core/test/unit/portable.test.ts",
+          "it": "gives every item the profile lists the standing its export class names"
+        },
+        {
+          "describe": [
+            "portability classes: the review fix pass (card TW31)"
+          ],
+          "file": "packages/cli/test/subject-export.test.ts",
+          "it": "round-trips a subject bundle with every class equal or lower, never higher"
         }
       ],
       "unmapped": null
@@ -2630,6 +2651,6 @@
     "obligations": 34,
     "obligations_without_claim": [],
     "test_files": 39,
-    "tests": 122
+    "tests": 125
   }
 }

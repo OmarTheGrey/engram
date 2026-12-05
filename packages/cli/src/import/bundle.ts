@@ -4,10 +4,12 @@
 // packages/core/src/portable.ts; AGENTS.md rule 1), and the gate decides.
 //
 // Versions 1 and 2 are read (card TW31). Version 2 adds each row's
-// portability class and the header's `portable`, `classes` and `omitted`.
-// Both are read strictly, each with exactly its own fields. A row's class is
-// checked for its form and then never used: the plane classes the imported
-// item from what it records, so a bundle never states its own class.
+// portability class and its reason, and the header's `portable`, `classes`
+// and `omitted`. Both are read strictly, each with exactly its own fields. A
+// row's class is used only to lower what the import records (core's
+// bundleSource marks an inferred, external or adopted row), so a forged class
+// lowers only its own row; the reason is never used. A version 1 bundle has
+// no classes and imports as before.
 import {
   BUNDLE_FORMAT,
   BUNDLE_VERSIONS_READ,
@@ -61,10 +63,13 @@ const HEADER_FIELDS: Record<number, string> = {
   1: "exported_at,exported_by,format,policy,rows,version",
   2: "classes,exported_at,exported_by,format,omitted,policy,portable,rows,version",
 };
-const ROW_FIELDS: Record<number, string> = { 1: "events,item", 2: "events,item,portability" };
+const ROW_FIELDS: Record<number, string> = {
+  1: "events,item",
+  2: "events,item,portability,portability_reason",
+};
 const ROW_WORDS: Record<number, string> = {
   1: "item and events",
-  2: "item, events and portability",
+  2: "item, events, portability and portability_reason",
 };
 
 /**
@@ -100,7 +105,12 @@ export function parseBundle(text: string): { header: BundleHeader; rows: ImportR
   const seen = new Map<string, number>();
   const rows = rest.map((line, i) => {
     const n = i + 2;
-    const raw = json(line, n) as { item?: unknown; events?: unknown; portability?: unknown } | null;
+    const raw = json(line, n) as {
+      item?: unknown;
+      events?: unknown;
+      portability?: unknown;
+      portability_reason?: unknown;
+    } | null;
     const keys = raw !== null && typeof raw === "object" ? Object.keys(raw).sort() : [];
     if (keys.join(",") !== ROW_FIELDS[version])
       throw new UsageError(
@@ -121,6 +131,8 @@ export function parseBundle(text: string): { header: BundleHeader; rows: ImportR
       throw new UsageError(
         `line ${n}: portability is not one of ${PORTABILITY_CLASSES.join(", ")}: ${JSON.stringify(raw?.portability)}`,
       );
+    if (version === 2 && typeof raw?.portability_reason !== "string")
+      throw new UsageError(`line ${n}: portability_reason is not text`);
     const twice = seen.get(item.data.id);
     if (twice !== undefined)
       throw new UsageError(
@@ -130,7 +142,9 @@ export function parseBundle(text: string): { header: BundleHeader; rows: ImportR
     return {
       item: item.data,
       events,
-      ...(portability === undefined ? {} : { portability: portability.data }),
+      ...(portability === undefined
+        ? {}
+        : { portability: portability.data, portability_reason: raw?.portability_reason as string }),
     } as ImportRow;
   });
   if (rows.length !== header.rows)

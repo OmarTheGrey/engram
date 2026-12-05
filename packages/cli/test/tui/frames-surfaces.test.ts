@@ -394,13 +394,16 @@ const SCREENS: Record<
   export: {
     name: "export",
     given: USABLE,
-    values: { out: "dana.jsonl" },
+    values: { out: "dana.jsonl", portable: true },
     set: (s: SurfaceScreen) =>
       s.show(
         result(
-          ["export", "--out", "dana.jsonl", "--db", "engram.db", "--owner", "dana"],
+          ["export", "--out", "dana.jsonl", "--db", "engram.db", "--owner", "dana", "--portable"],
           0,
-          "exported 1 item with 2 events as person:dana under fixture.policy v1 to dana.jsonl\n",
+          // Card TW31: the summary counts the rows per class and what --portable left out.
+          "exported 1 item with 2 events as person:dana under fixture.policy v1 to dana.jsonl\n" +
+            "  by portability class: provided 1, observed 0\n" +
+            "  left out as not portable: inferred 1, external 0, adopted 2 (--explain names the step that makes an adopted memory yours)\n",
           [call("/api/v1/export", { rows: [] })],
         ),
       ),

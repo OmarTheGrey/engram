@@ -570,7 +570,8 @@ export const ROUTES: readonly Route[] = [
       const exported = await workspace.plane.export(body.actor, at, {
         portable: body.portable === true,
       });
-      return bundleOf(exported, at, body.actor.id, policyLabel(workspace));
+      const bundle = bundleOf(exported, at, body.actor.id, policyLabel(workspace));
+      return body.explain === true ? { ...bundle, left_out: exported.left_out } : bundle;
     },
   }),
   // Card E8.20: the subject access export, the offboarding and the audit

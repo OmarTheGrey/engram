@@ -7,17 +7,23 @@ import { describe, expect, it } from "vitest";
 import { migrate } from "../../src/db/migrate.ts";
 import { openSqlite } from "../../src/db/sqlite.ts";
 import { allEvents, currentItems } from "../../src/events.ts";
+import {
+  classOf,
+  importMark,
+  PORTABILITY_CLASSES,
+  type PortabilityClass,
+  portabilityClass,
+} from "../../src/plane/origins.ts";
 import { adoptStoreItems, createPlane } from "../../src/plane.ts";
 import {
   BUNDLE_VERSION,
   bundleRows,
   exportable,
+  importedWrite,
   isPortable,
-  PORTABILITY_CLASSES,
-  type PortabilityClass,
-  portabilityClass,
 } from "../../src/portable.ts";
 import { type MemoryItem, type Provenance, ProvenanceKind } from "../../src/schema.ts";
+import { type TwinProfile, twinProfile } from "../../src/twin/profile.ts";
 import { eventVisibleTo } from "../../src/visible.ts";
 import { AT, fresh, id, item, testPolicy } from "./plane/helpers.ts";
 
@@ -164,11 +170,14 @@ describe("portabilityClass (card TW31)", () => {
     expect(portabilityClass("external", "adopted")).toBe("external");
   });
 
-  it("classes a statement another principal made as external, and what a tool or document recorded as observed", () => {
+  it("classes what another principal made as external, a document or a tool result included", () => {
+    // Since the review fix pass, observed is the person's own run's record
+    // (ADR 0063 decision 4: a statistic over the person's own records), as
+    // the profile's confirmed is: another principal's tool write is theirs.
     expect(portabilityClass("user", "other")).toBe("external");
     expect(portabilityClass("import", "other")).toBe("external");
-    expect(portabilityClass("document", "other")).toBe("observed");
-    expect(portabilityClass("tool", "other")).toBe("observed");
+    expect(portabilityClass("document", "other")).toBe("external");
+    expect(portabilityClass("tool", "other")).toBe("external");
     expect(portabilityClass("model", "other")).toBe("inferred");
   });
 
@@ -322,7 +331,7 @@ describe("bundleRows: the class of each row (card TW31)", () => {
     const rows = bundleRows(deps.policy, omar, currentItems(db), plane.events());
     const classOf = (i: string) => rows.find((r) => r.item.id === i)?.portability;
     expect([classOf(adopted), classOf(stated)]).toEqual(["adopted", "provided"]);
-    // Had omar made the promotion himself, it would be his act: contentMakers
+    // Had omar made the promotion himself, it would be his act: contentOrigin
     // reads a promotion by the person as the person's.
     const events = plane
       .events()
@@ -363,3 +372,156 @@ describe("bundleRows: the class of each row (card TW31)", () => {
     expect(portable.event).toMatchObject({ op: "read", item_id: null, decision: "allow" });
   });
 });
+
+// Card TW31's review fix pass: the class reads every save of the content,
+// and the profile's standing and the export's class are one reading of the
+// log (plane/origins.ts).
+describe("the review fix pass (card TW31)", () => {
+  const open = () => {
+    const base = testPolicy();
+    return {
+      ...base,
+      write: base.write.map((r) => ({
+        ...r,
+        allowed_sources: [...ProvenanceKind.options],
+        forbidden_classes: [],
+      })),
+    };
+  };
+  const as = (a: typeof omar, source: Provenance["kind"]) => ({ ...a, source });
+  const MODEL = { kind: "model" as const, ref: "m", hash: `sha256:${"0".repeat(64)}`, actor: "x" };
+
+  it("keeps an agent's text inferred when the person saves the same content again under its id", async () => {
+    const w = fresh(open());
+    // The agent acts under omar's own id, with source model.
+    const agent = await w.plane.write(
+      as(omar, "model"),
+      item(51, { scope: "person:omar", provenance: { ...MODEL, model: "scripted/m1" } }),
+      AT,
+    );
+    expect(agent.event.decision, agent.event.reason).toBe("allow");
+    // omar, at a terminal, saves the same content again as version 2.
+    const held = currentItems(w.db).find((i) => i.id === id(51)) as MemoryItem;
+    const again = await w.plane.write(
+      as(omar, "user"),
+      { ...held, version: 2, provenance: { ...held.provenance, kind: "user" } },
+      AT,
+    );
+    expect(again.event.decision, again.event.reason).toBe("allow");
+    const rows = bundleRows(w.policy, omar, currentItems(w.db), w.plane.events());
+    expect(rows.map((r) => [r.item.id, r.portability])).toEqual([[id(51), "inferred"]]);
+    expect(rows[0]?.portability_reason).toMatch(/^inferred: kind \w+/);
+    expect(rows[0]?.portability_reason).toContain("kind model recorded for the same content");
+    const portable = await w.plane.export(omar, AT, { portable: true });
+    expect(portable.rows).toEqual([]);
+    expect(portable.omitted.inferred).toBe(1);
+    // The profile reads the same: guessed, never confirmed.
+    const profile = await twinProfile(w.plane, as(omar, "user"), "person:omar", { at: AT });
+    expect(profileStandings(profile)).toEqual({ [id(51)]: "guessed" });
+  });
+
+  it("gives every item the profile lists the standing its export class names", async () => {
+    const inner = createFakeAdapter();
+    await inner.write(item(61, { scope: "person:omar", kind: "user" }));
+    const db = openSqlite(":memory:");
+    migrate(db);
+    let n = 0;
+    const deps = { db, adapter: inner, policy: open(), newId: () => id(900_000 + ++n) };
+    const plane = createPlane(deps);
+    await adoptStoreItems(deps, omar, "person:omar", AT);
+    const write = async (who: Parameters<typeof plane.write>[0], it: MemoryItem) => {
+      const r = await plane.write(who, it, AT);
+      expect(r.event.decision, r.event.reason).toBe("allow");
+    };
+    await write(as(omar, "user"), item(62, { scope: "person:omar" }));
+    await write(as(omar, "tool"), item(63, { scope: "person:omar" }));
+    await write(
+      as(omar, "model"),
+      item(64, { scope: "person:omar", provenance: { ...MODEL, model: "scripted/m1" } }),
+    );
+    await write(
+      { ...as(omar, "import"), id: "import:person:omar" },
+      item(65, { scope: "person:omar" }),
+    );
+    await write(as(sara, "user"), item(66, { scope: "person:omar" }));
+    await write(as(omar, "user"), item(67, { scope: "person:omar" }));
+    // A reviewer lifts omar's statement and the adopted memory into the team.
+    for (const k of [67, 61]) {
+      const r = await plane.promote(as(sara, "user"), id(k), "team:platform", AT, { review: true });
+      expect(r.event.decision, r.event.reason).toBe("allow");
+    }
+    const STANDING: Record<string, string> = {
+      provided: "confirmed",
+      observed: "confirmed",
+      inferred: "guessed",
+      adopted: "adopted",
+      external: "external",
+    };
+    const rows = bundleRows(deps.policy, omar, currentItems(db), plane.events());
+    const exported = Object.fromEntries(
+      rows
+        .filter((r) => r.item.status === "active")
+        .map((r) => [r.item.id, STANDING[r.portability]]),
+    );
+    const profile = await twinProfile(plane, as(omar, "user"), "person:omar", { at: AT });
+    const standings = profileStandings(profile);
+    expect(Object.keys(standings).length).toBeGreaterThanOrEqual(7);
+    for (const [itemId, standing] of Object.entries(standings))
+      expect([itemId, standing]).toEqual([itemId, exported[itemId]]);
+    // Each kind of content as the log made it, the two former differences included.
+    const classOfRow = (k: number) => rows.find((r) => r.item.id === id(k))?.portability;
+    expect([62, 63, 64, 65, 66].map(classOfRow)).toEqual([
+      "provided",
+      "observed",
+      "inferred",
+      "provided",
+      "external",
+    ]);
+    const lifted = rows.filter((r) => r.item.scope === "team:platform");
+    expect(lifted.map((r) => r.portability).sort()).toEqual(["adopted", "provided"]);
+  });
+
+  it("lets a version 2 row's class only lower what the import records", () => {
+    const row = (portability: PortabilityClass, kind: Provenance["kind"] = "user") => ({
+      item: item(71, { scope: "person:omar", kind }),
+      events: [],
+      portability,
+    });
+    const importer = { ...omar, source: "user" as const };
+    const at = { id: id(72), scope: "person:omar", lineage: [] };
+    const refOf = (p: PortabilityClass, kind?: Provenance["kind"]) =>
+      importedWrite(importer, row(p, kind), at).item.provenance.ref;
+    expect(refOf("provided")).toBe(`engram-bundle:${id(71)}`);
+    expect(refOf("observed", "tool")).toBe(`engram-bundle:${id(71)}`);
+    expect(refOf("external")).toBe(`engram-bundle:${id(71)}#portability=external`);
+    expect(refOf("adopted")).toBe(`engram-bundle:${id(71)}#portability=adopted`);
+    expect(refOf("inferred")).toBe(`engram-bundle:${id(71)}#portability=inferred`);
+    // The mark lowers, whatever the kind: never raises.
+    const origin = (ref: string) => ({
+      adopted: false,
+      by_owner: true,
+      accepted: false,
+      kind: "import" as const,
+      basis: {
+        first_seq: 1,
+        by: "import" as const,
+        kind_seq: null,
+        accepted_seq: null,
+        mark: importMark(ref) ?? null,
+      },
+    });
+    expect(importMark(refOf("external"))).toBe("external");
+    expect(importMark("engram-bundle:x#portability=provided")).toBeUndefined();
+    expect(classOf("import", origin(refOf("provided")))).toBe("provided");
+  });
+});
+
+/** Each item the profile lists, by id, with its standing. */
+function profileStandings(profile: TwinProfile): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const section of Object.values(profile.facets))
+    for (const list of Object.values(section)) for (const e of list) out[e.item_id] = e.standing;
+  for (const list of Object.values(profile.unfaceted))
+    for (const e of list) out[e.item_id] = e.standing;
+  return out;
+}

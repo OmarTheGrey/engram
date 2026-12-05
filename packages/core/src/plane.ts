@@ -143,7 +143,25 @@ export {
   offboard,
   REDACTED,
 } from "./plane/offboard.ts";
-export { isAdoptionEvent, itemOrigins, originOf } from "./plane/origins.ts";
+export {
+  actsAs,
+  type ContentMaker,
+  classOf,
+  classReason,
+  contentOrigin,
+  type ImportMark,
+  importMark,
+  isAdoptionEvent,
+  itemOrigins,
+  makerOf,
+  markedRef,
+  type OriginLookup,
+  originOf,
+  PORTABILITY_CLASSES,
+  PORTABILITY_MARK,
+  PortabilityClass,
+  portabilityClass,
+} from "./plane/origins.ts";
 export { PROMOTE_CONFLICT_ID } from "./plane/promote.ts";
 export { inWriteQueue, NestedWriteQueueError } from "./plane/queue.ts";
 export {
@@ -253,6 +271,24 @@ export interface ItemOrigin {
   adopted: boolean;
   by_owner: boolean;
   accepted: boolean;
+  /**
+   * The least trusted kind the log recorded for this content (card TW31's
+   * review fix pass, plane/origins.ts): the item's kind, every save of the
+   * same content, an import's mark and a promotion's source. Absent: the
+   * item's own kind.
+   */
+  kind?: MemoryItem["provenance"]["kind"];
+  /** The events the origin rests on, for a reason in words (plane/origins.ts). */
+  basis?: OriginBasis;
+}
+
+/** What an origin rests on: the first event of the content, who made it, and the events that lowered or accepted it. */
+export interface OriginBasis {
+  first_seq: number | null;
+  by: "person" | "import" | "adoption" | "promotion" | "other" | "unknown";
+  kind_seq: number | null;
+  accepted_seq: number | null;
+  mark: "inferred" | "external" | "adopted" | null;
 }
 
 export interface WriteResult {

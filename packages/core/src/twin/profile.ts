@@ -42,6 +42,7 @@
 //   principal owns, are the person's alone.
 import { z } from "zod";
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
+import { classOf, type PortabilityClass } from "../plane/origins.ts";
 import { parseReadReason, readValidAt } from "../plane/read-reason.ts";
 import type { ItemOrigin, Plane, ReadResult } from "../plane.ts";
 import {
@@ -75,18 +76,29 @@ export type Standing = z.infer<typeof Standing>;
  * from a store and was not accepted, and external otherwise (another
  * principal wrote it). An unknown origin is never confirmed. Card TW8 adds
  * the person's confirmation of a guess here.
+ *
+ * Since card TW31's review fix pass it is the portability class of the same
+ * content renamed (plane/origins.ts, classOf): confirmed is provided or
+ * observed, guessed is inferred, adopted and external are the same. So the
+ * least trusted kind any save of the content recorded counts (a re-save
+ * never lifts a model's text to confirmed), the person's import actor is the
+ * person, and a promotion by someone else keeps its source's maker.
  */
 export function standingOf(
   kind: z.infer<typeof ProvenanceKind>,
   origin: ItemOrigin | undefined,
 ): Standing {
-  if (kind === "model" || kind === "compaction") return "guessed";
-  if (kind === "external") return "external";
-  if (origin === undefined) return "external";
-  if (origin.by_owner || origin.accepted) return "confirmed";
-  if (origin.adopted) return "adopted";
-  return "external";
+  return STANDING_OF[classOf(kind, origin)];
 }
+
+/** Each portability class's standing: one reading of the log for both (plane/origins.ts). */
+const STANDING_OF: Record<PortabilityClass, Standing> = {
+  provided: "confirmed",
+  observed: "confirmed",
+  inferred: "guessed",
+  adopted: "adopted",
+  external: "external",
+};
 
 /** The default budget, in characters of content. */
 export const PROFILE_BUDGET = 8_000;
