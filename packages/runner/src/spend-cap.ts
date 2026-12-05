@@ -161,8 +161,12 @@ export function endpointFor(model: string, routing: OpenRouterRouting | undefine
   return ANY;
 }
 
-/** A scripted model is answered from its script and never spends. */
-const scripted = (model: string) => model.split("/")[0] === "scripted";
+/**
+ * A scripted model is answered from its script, and a local model (card
+ * TW48) runs on this machine: neither spends, so each is metered at zero and
+ * runs under a cap with no ratio.
+ */
+const scripted = (model: string) => ["scripted", "local"].includes(model.split("/")[0] as string);
 
 /**
  * One call's cost in billed dollars at one endpoint's ratios: its input and

@@ -5,7 +5,7 @@ The experiment runner: every (item, condition, store, seed) of a config is one f
 ## Rules
 
 - **Every sampled call takes its seed from the config** (AGENTS.md rule 6), and **every call is cached** on (benchmark item, condition, preset, store, model, seed, prompt hash), so a rerun of the same config makes zero new calls (rule 7, ADR [0017](../../docs/decisions/0017-cached-metered-seeded-model-calls.md)).
-- **Replay is the default; a miss is an error.** A live run needs `MODEL=` and `LIVE=1`, records into new cassettes under `.engram/runs/<name>-live`, and is refused under `ENGRAM_OFFLINE=1`.
+- **Replay is the default; a miss is an error.** A live run needs `MODEL=` and `LIVE=1`, records into new cassettes under `.engram/runs/<name>-live`, and is refused under `ENGRAM_OFFLINE=1`, except on a local model (`MODEL=local/<name>`, card TW48), which reaches no network, costs nothing and records under its build, `local/<name>/<backend>-<fingerprint>`.
 - **Results are deterministic.** Rows are in config order, ids come from a counter, times from the benchmark, and nothing records a wall-clock time; what the cache did goes to the usage ledger, not the results.
 - **A condition differs from its neighbour only in its mechanism.** The one table of mechanisms is `CONDITION_TABLE` in `src/config.ts`; C1 has no memory tool (the long context is in the prompt); C2 to C5 offer the same `memory_read` and `memory_write` tools and the same retrieval, and only C5 runs the real Plane.
 - **Pi Durable only behind `ENGRAM_RUNNER=durable`** (card RN2, ADR 0056): `src/durable/` is the only code that imports it, reached from `runConfig` by a dynamic import under the flag; its files are the default runner's byte for byte.

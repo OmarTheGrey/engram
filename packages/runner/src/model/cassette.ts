@@ -43,6 +43,7 @@ import {
   type CallContext,
   cached,
   cacheKey,
+  LOCAL_API,
   OfflineMissError,
   type ScriptStep,
   type ServedResponse,
@@ -74,8 +75,11 @@ export interface AnswerCall {
 /** Answers a transcript the cache does not hold. */
 export type AnswerSource = (context: Context, call: AnswerCall) => Promise<AssistantMessage>;
 
-/** pi-ai APIs that send `samplingParams.seed` to the provider. */
-export const SEEDED_APIS: readonly string[] = ["openai-completions"];
+/**
+ * pi-ai APIs that send `samplingParams.seed` to the provider: OpenAI's chat
+ * completions, and the local models' (card TW48), whose sampler takes it.
+ */
+export const SEEDED_APIS: readonly string[] = ["openai-completions", LOCAL_API];
 
 /**
  * A real pi-ai model, reached through a model runtime or a Models collection,

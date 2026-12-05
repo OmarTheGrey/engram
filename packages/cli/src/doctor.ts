@@ -20,13 +20,19 @@
 // of the home and the current folder (honouring CODEX_HOME and Claude Code's
 // autoMemoryDirectory setting), by size and time only, never memory content.
 //
+// One check reports and never fails: `local model` (card TW48), whether the
+// pinned GGUF of each model in research/configs/local-models.json is on disk
+// (in .engram/models, or ENGRAM_LOCAL_MODELS) with its pinned size and sha256.
+// It reads the file and hashes it; it loads no model, so packages/cli still
+// reaches none and imports no model runtime.
+//
 // The checks that read the repository (provider key names, benchmark pins,
-// the pi pin) run only from a checkout (`io.repo`); elsewhere they are
+// the pi pin, the local model) run only from a checkout (`io.repo`); elsewhere they are
 // skipped with that reason. The provider key names come from
 // packages/runner/src/model/provider-keys.json, which `make api` generates
 // from pi-ai: the CLI never imports pi-ai (AGENTS.md, what not to do).
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { access, constants, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -98,6 +104,7 @@ export const PROVIDER_KEYS = "packages/runner/src/model/provider-keys.json";
 export const PINS = "packages/bench/PINS.md";
 export const DEPS = "docs/deps.md";
 export const BENCH_FIXTURES = "fixtures/bench";
+export const LOCAL_MODELS = "research/configs/local-models.json";
 
 const NO_REPO: CheckResult = ["skip", "not run from a repository checkout"];
 const sha256 = (text: string) => createHash("sha256").update(text).digest("hex");
@@ -731,6 +738,58 @@ export function checkPiPin(repo: string | undefined): CheckResult {
   return ["ok", `${list.join(", ")}: package.json pins and installed copies match ${DEPS}`];
 }
 
+async function fileSha256(path: string): Promise<string> {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(path, { highWaterMark: 1 << 22 }))
+    hash.update(chunk as Buffer);
+  return hash.digest("hex");
+}
+
+/**
+ * Whether a local model is installed (card TW48): each model the registry
+ * pins, looked for at <models>/<name>/<file>, the models folder
+ * ENGRAM_LOCAL_MODELS or the checkout's .engram/models. A file with the
+ * pinned size and sha256 is ok, with its path and hash; none on disk is a
+ * skip naming the command that fetches one; a file that differs is a
+ * warning. Never a failure: a local model is optional.
+ */
+export async function checkLocalModels(
+  repo: string | undefined,
+  env: Readonly<Record<string, string | undefined>>,
+): Promise<CheckResult> {
+  if (repo === undefined) return NO_REPO;
+  const registry = join(repo, LOCAL_MODELS);
+  if (!existsSync(registry)) return ["skip", `${LOCAL_MODELS} is not in this checkout`];
+  const { models = [] } = readJson(registry) as {
+    models?: { name: string; file: string; bytes: number; sha256: string }[];
+  };
+  const named = env.ENGRAM_LOCAL_MODELS?.trim();
+  const dir = named ? resolve(named) : join(repo, ".engram", "models");
+  const ok: string[] = [];
+  const wrong: string[] = [];
+  for (const m of models) {
+    const path = join(dir, m.name, m.file);
+    if (!existsSync(path)) continue;
+    const size = statSync(path).size;
+    if (size !== m.bytes) {
+      wrong.push(`${path} has ${size} bytes, not the pinned ${m.bytes}`);
+      continue;
+    }
+    const got = await fileSha256(path);
+    if (got !== m.sha256) wrong.push(`${path} has sha256 ${got}, not the pinned ${m.sha256}`);
+    else ok.push(`local/${m.name} at ${path}, sha256 ${got} as pinned`);
+  }
+  if (wrong.length > 0) return ["warn", `${wrong.join("; ")}; make local-model fetches it again`];
+  if (ok.length > 0) return ["ok", ok.join("; ")];
+  const first = models[0];
+  return [
+    "skip",
+    first === undefined
+      ? `${LOCAL_MODELS} lists no model`
+      : `no local model in ${dir}; make local-model fetches ${first.name} (${(first.bytes / 1e9).toFixed(1)} GB, once, with the network on)`,
+  ];
+}
+
 /**
  * The bind `engram serve` would make with these flags (card E8.12, ADR 0042
  * decisions 5 and 7): refused without authentication, beyond loopback
@@ -857,6 +916,7 @@ export async function doctorCommand(args: string[], io: Io): Promise<number> {
   await check("provider keys", () => checkProviderKeys(io.repo, io.env));
   await check("benchmark pins", () => checkBenchmarkPins(io.repo));
   await check("pi pin", () => checkPiPin(io.repo));
+  await check("local model", () => checkLocalModels(io.repo, io.env));
   await check("node", () => checkNode(io.nodeVersion));
   await check("harness memory", () =>
     checkHarnessMemory(

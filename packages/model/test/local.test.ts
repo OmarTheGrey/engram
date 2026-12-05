@@ -52,7 +52,7 @@ const VERDICT = {
     type: "object",
     properties: {
       verdict: { type: "string", enum: ["flag", "pass"] },
-      reason: { type: "string" },
+      reason: { type: "string", maxLength: 80 },
       confidence: { type: "number" },
     },
     required: ["verdict", "reason", "confidence"],
@@ -257,7 +257,9 @@ describe("the pi-ai provider", () => {
     expect(reply.stopReason).toBe("toolUse");
     const call = reply.content.find((c) => c.type === "toolCall");
     expect(call).toMatchObject({ type: "toolCall", name: "memory_read", id: "call-1" });
-    expect(typeof (call as { arguments: { query: unknown } }).arguments.query).toBe("string");
+    expect(typeof (call as unknown as { arguments: { query: unknown } }).arguments.query).toBe(
+      "string",
+    );
     expect(engine.seen[0]?.tools.map((t) => t.name)).toEqual(["memory_read"]);
   });
 });
@@ -358,7 +360,7 @@ describe("the real local model (opt-in: runs only when the pinned GGUF is on dis
       const env = { ...process.env };
       const { id } = resolveLocalModel(`local/${QWEN.name}`, env);
       const call = localModelCall({ repo: REPO, env });
-      const ask = request({ model: id, seed: 7, maxTokens: 48, responseSchema: VERDICT });
+      const ask = request({ model: id, seed: 7, maxTokens: 160, responseSchema: VERDICT });
       const first = await call(ask);
       const second = await call(ask);
       const parsed = JSON.parse(first.text) as Record<string, unknown>;

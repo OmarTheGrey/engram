@@ -71,7 +71,9 @@ describe("a live run on a local model", () => {
       env: { ...OFFLINE, ENGRAM_LOCAL_BACKEND: "cuda" },
     });
     expect(cuda.model).toBe(localModelId(QWEN, "cuda"));
-    expect(cuda.cassettes).not.toBe(liveConfig(rn1, { model: SHORT, repo: REPO, env: {} }).cassettes);
+    expect(cuda.cassettes).not.toBe(
+      liveConfig(rn1, { model: SHORT, repo: REPO, env: {} }).cassettes,
+    );
   });
 
   test("every other provider is still refused under ENGRAM_OFFLINE=1", () => {
@@ -105,7 +107,14 @@ describe("a live run on a local model", () => {
       models: [{ model: CPU, routing: undefined }],
       ratios: new Map(),
     });
-    spend.record({ key: "k", model: CPU, hit: false, input_tokens: 900, output_tokens: 40, cost_usd: 0 });
+    spend.record({
+      key: "k",
+      model: CPU,
+      hit: false,
+      input_tokens: 900,
+      output_tokens: 40,
+      cost_usd: 0,
+    });
     expect(spend.billed()).toBe(0);
   });
 
@@ -127,4 +136,14 @@ describe("a live run on a local model", () => {
     expect(replay.rows).toEqual(first.rows);
     expect(engine.seen).toHaveLength(first.calls.new);
   }, 120_000);
+});
+
+describe("a bad ENGRAM_LOCAL_BACKEND", () => {
+  test("leaves every other provider resolvable, and refuses a local run naming it", () => {
+    const live = builtinLiveModels({ local: { env: { ENGRAM_LOCAL_BACKEND: "metal" } } });
+    expect(live.getModel("openai", "gpt-4o")).toBeDefined();
+    expect(() =>
+      liveConfig(rn1, { model: SHORT, repo: REPO, env: { ENGRAM_LOCAL_BACKEND: "metal" } }),
+    ).toThrow(/ENGRAM_LOCAL_BACKEND=metal/);
+  });
 });
