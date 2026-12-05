@@ -267,7 +267,9 @@ describe("API keys", () => {
     secrets.push(readFileSync(imp.structured.secret_file as string, "utf8").trim());
     const above = await call("engram_key_create", { source: "import", for: "import" });
     expect(above).toMatchObject({ ok: false, outcome: "deny" });
-    expect(above.next).toMatch(/the person makes such a key at a terminal/);
+    expect(above.next).toBe(
+      "an import key is the person's own to make, outside this session; tell the user so",
+    );
   });
 
   it("never writes a key over a file, and makes no key when its file is taken", async () => {

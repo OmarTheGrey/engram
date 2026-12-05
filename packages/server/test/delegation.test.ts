@@ -12,6 +12,7 @@ import { type AppAuth, createApp } from "../src/app.ts";
 import { attestations, DELEGATION_HEADER } from "../src/attest.ts";
 import { openCredentials } from "../src/auth.ts";
 import { createKey, KeyFileError } from "../src/keys.ts";
+import { ROUTES } from "../src/routes.ts";
 import { AGENT, attestedWorkspace, DANA, tempDir } from "./auth-helpers.ts";
 import { BASE, itemFor, NOW, PORT } from "./helpers.ts";
 
@@ -165,6 +166,17 @@ describe("delegated acts on a served workspace (card E8.18, finding 3)", () => {
       viewer: { source: string };
     };
     expect(viewer.viewer.source).toBe("user");
+  });
+
+  it("card TW38: every route whose request carries an actor declares content or authority, never none", () => {
+    for (const r of ROUTES) {
+      const shape = (r.request as { shape?: Record<string, unknown> } | undefined)?.shape;
+      if (shape !== undefined && "actor" in shape)
+        expect(["content", "authority"], r.id).toContain(r.acts);
+    }
+    // The table has routes of both kinds, so the check above is not empty.
+    expect(ROUTES.filter((r) => r.acts === "none").length).toBeGreaterThan(0);
+    expect(ROUTES.filter((r) => r.acts !== "none").length).toBeGreaterThan(0);
   });
 
   it("refuses to mark a key that is not user-sourced", async () => {

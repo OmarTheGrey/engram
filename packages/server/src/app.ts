@@ -303,8 +303,8 @@ function register(
     // ADR 0042 decisions 3 and 4: an authenticated request acts as its
     // credential's actor, narrowed to the memberships it names; another id,
     // level or membership is refused before the Plane is called, and the
-    // source it sent is replaced by the credential's (a delegate key's, on a
-    // content route, by the model's: card TW38).
+    // source it sent is replaced by the credential's (a delegate key's, on
+    // any route but a governance one, by the model's: card TW38).
     const principal = principals.get(c.req.raw);
     // Fail closed (review finding E8.12-3): on a server with credentials a
     // route the guard did not authenticate never runs, however it was reached.

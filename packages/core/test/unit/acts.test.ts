@@ -10,9 +10,18 @@ describe("actingSource", () => {
     expect(actingSource("user", true, "content")).toBe("model");
   });
 
-  it("keeps a delegate key's governance act, and any act of no actor, at the key's source", () => {
+  it("fails closed: a delegate key's act on no side is the model's too; only a governance act keeps the key's source", () => {
+    expect(actingSource("user", true, "none")).toBe("model");
     expect(actingSource("user", true, "authority")).toBe("user");
-    expect(actingSource("user", true, "none")).toBe("user");
+  });
+
+  it("every (source, delegate, acts): the model's unless the key is plain or the act is governance", () => {
+    for (const kind of KINDS)
+      for (const delegate of [false, true])
+        for (const role of ROLES)
+          expect(actingSource(kind, delegate, role), `${kind} ${delegate} ${role}`).toBe(
+            delegate && role !== "authority" ? leastTrusted([kind, "model"]) : kind,
+          );
   });
 
   it("never changes the source of a key not marked for delegation", () => {

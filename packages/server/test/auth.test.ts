@@ -230,7 +230,11 @@ describe("a source sent on an authenticated call is ignored (closes ADR 0040's l
   });
 
   it("bindActor replaces a sent source with the held one, and keeps the narrowed memberships", () => {
-    const bound = bindActor(DANA, { ...asDana, level: "person", source: "external" });
+    const bound = bindActor(
+      DANA,
+      { ...asDana, level: "person", source: "external" },
+      { delegate: false, acts: "content" },
+    );
     expect(bound).toEqual({
       ok: true,
       actor: { id: DANA.id, level: "person", memberships: ["person:dana"], source: "user" },
@@ -245,7 +249,8 @@ describe("a source sent on an authenticated call is ignored (closes ADR 0040's l
     };
     expect(sourceOf(true, "content")).toBe("model");
     expect(sourceOf(true, "authority")).toBe("user");
-    expect(sourceOf(true, "none")).toBe("user");
+    // Fail closed (review of card TW38): no side is not governance.
+    expect(sourceOf(true, "none")).toBe("model");
     for (const acts of ["content", "authority", "none"] as const)
       expect(sourceOf(false, acts), acts).toBe("user");
   });

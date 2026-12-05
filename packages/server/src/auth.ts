@@ -13,7 +13,8 @@
 // actor must name the credential's id and level and may only narrow its
 // memberships; the source it sends is ignored and the credential's used
 // (decision 4), except that a key marked for delegation is an agent's, so
-// its content acts are the model's (card TW38, core's actingSource). The
+// every act of it but a governance act is the model's (card TW38, core's
+// actingSource). The
 // binding is identity, not policy: the Plane still makes every decision with
 // the actor it is given (AGENTS.md rule 1).
 import { readFileSync } from "node:fs";
@@ -278,12 +279,13 @@ export async function authenticate(
  * names when they are a subset of the credential's. Another id, another
  * level or a membership the credential does not hold is refused. `act`
  * names the credential's delegation mark and the route's side of ADR 0060's
- * division: a delegate key's content act carries source model (card TW38).
+ * division, always given (no default): a delegate key's act carries source
+ * model unless it is a governance act (card TW38, failing closed).
  */
 export function bindActor(
   held: HeldActor,
   claimed: Actor,
-  act: { delegate: boolean; acts: ActRole } = { delegate: false, acts: "none" },
+  act: { delegate: boolean; acts: ActRole },
 ): { ok: true; actor: Actor } | { ok: false; message: string } {
   if (claimed.id !== held.id)
     return {

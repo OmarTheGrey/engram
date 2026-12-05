@@ -102,9 +102,10 @@ export interface Route<Req = unknown> {
   /**
    * Which side of ADR 0060's division the route is on (card TW38): content
    * (a write or read of content, made as the agent), authority (a governance
-   * act), or none. The one list: the MCP agent profile's tools take theirs
-   * from it (ROUTE_ACTS), and a request made with a key marked for
-   * delegation records a content act as the model's (core's actingSource).
+   * act), or none, which no route whose request carries an actor may be.
+   * The one list: the MCP agent profile's tools take theirs from it
+   * (ROUTE_ACTS), and a request made with a key marked for delegation is the
+   * model's unless the route is authority (core's actingSource, failing closed).
    */
   acts: ActRole;
   method: Method;

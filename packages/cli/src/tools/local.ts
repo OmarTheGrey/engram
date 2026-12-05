@@ -229,7 +229,7 @@ export const KEY_CREATE: CliTool = {
       throw new ToolRefusal(
         "a key this session makes never outranks it: an import-sourced key would record what it writes as imported, above this session's own content (model); this session may make a model key, its import actor's model key (for import), or a delegate key (source user) whose content the server records as model",
         "deny",
-        "the person makes such a key at a terminal with engram key create; tell the user so",
+        "an import key is the person's own to make, outside this session; tell the user so",
       );
     // Finding E8.20-4: an import actor's key is never user-sourced.
     if (args.source === "user" && args.for === "import")

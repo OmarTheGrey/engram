@@ -202,8 +202,10 @@ describe("TW38 (B): the key tool under delegated authority never mints a key abo
     expect(r.isError).toBe(true);
     expect(r.text).toMatch(/a key this session makes never outranks it/);
     expect(r.text).toMatch(
-      /next: the person makes such a key at a terminal with engram key create/,
+      /next: an import key is the person's own to make, outside this session; tell the user so/,
     );
+    // No command an agent with a shell could copy (review of card TW38, as card TW1's).
+    expect(r.text).not.toMatch(/engram key create|--source|--as /);
     const list = await dana.call("engram_key_list", { keys: p.keys });
     expect(list.structured.keys ?? []).toEqual([]);
     // Self-sourced import for the principal too.
