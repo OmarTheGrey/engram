@@ -11,6 +11,7 @@ import {
   type BundleRow,
   importActor,
   importedWrite,
+  importKind,
   importOrder,
   mapLineage,
   servedImport,
@@ -161,6 +162,90 @@ describe("importedWrite: a row never raises trust", () => {
       memberships: ["person:dana", "team:platform"],
       source: "import",
     });
+  });
+});
+
+describe("importedWrite keeps its importer's source (card TW1)", () => {
+  // The trust order of ADR 0004, most trusted first, written out here so the
+  // test does not read core's own order back.
+  const ORDER = ["user", "document", "import", "tool", "model", "compaction", "external"] as const;
+  type K = (typeof ORDER)[number];
+  const least = (...kinds: K[]): K => ORDER[Math.max(...kinds.map((k) => ORDER.indexOf(k)))] as K;
+
+  const pairs = ORDER.flatMap((claim) =>
+    [...ORDER, undefined].map((source) => [claim, source] as const),
+  );
+  it.each(pairs)(
+    "a %s row imported by an importer of source %s is the least trusted of claim, import and that source",
+    (claim, source) => {
+      const importer: Actor = source === undefined ? dana : { ...dana, source };
+      const { actor, item: next } = importedWrite(importer, row(10, claim), {
+        id: id(510),
+        scope: "person:dana",
+        lineage: [],
+      });
+      const expected = least(claim, "import", ...(source === undefined ? [] : [source]));
+      expect(actor.source).toBe(expected);
+      expect(importKind(claim, source)).toBe(expected);
+      // The item claims the row's own ceiling; the plane records the actor's source.
+      expect(next.provenance.kind).toBe(least(claim, "import"));
+    },
+  );
+
+  it("records a model-sourced importer's user row as model, the reason naming why", async () => {
+    const w = fresh(loadPreset("medium"));
+    const agent: Actor = { ...dana, source: "model" };
+    const { actor, item: next } = importedWrite(agent, row(11, "user"), {
+      id: id(511),
+      scope: "person:dana",
+      lineage: [],
+    });
+    const result = await w.plane.write(actor, next as MemoryItem, AT);
+    expect(result.event.decision).toBe("allow");
+    expect(result.item?.provenance).toMatchObject({ kind: "model", actor: "import:person:dana" });
+    expect(result.event.reason).toContain(
+      "provenance set by the plane: source model, the importer's, less trusted than import, actor import:person:dana",
+    );
+  });
+
+  it("a user-sourced importer imports exactly as before: kind import, the reason unchanged", async () => {
+    const w = fresh(loadPreset("medium"));
+    const person: Actor = { ...dana, source: "user" };
+    const { actor, item: next } = importedWrite(person, row(12, "user"), {
+      id: id(512),
+      scope: "person:dana",
+      lineage: [],
+    });
+    const result = await w.plane.write(actor, next as MemoryItem, AT);
+    expect(result.item?.provenance.kind).toBe("import");
+    expect(result.event.reason).toContain(
+      "provenance set by the plane: source import, actor import:person:dana",
+    );
+    expect(result.event.reason).not.toContain("the importer's");
+  });
+
+  it("a model-sourced importer's row cannot take a grant after its owner accepts it", async () => {
+    const w = fresh(loadPreset("medium"));
+    const { actor, item: next } = importedWrite({ ...dana, source: "model" }, row(13, "user"), {
+      id: id(513),
+      scope: "person:dana",
+      lineage: [],
+    });
+    await w.plane.write(actor, next as MemoryItem, AT);
+    const owner: Actor = { ...dana, source: "user" };
+    const accepted = await w.plane.promote(owner, id(513), "person:dana", AT, { review: true });
+    expect(accepted.event.policy_id).toBe("engram/promote/owner-person");
+    const granted = await w.plane.changeGrants(
+      owner,
+      id(513),
+      {
+        add: [
+          { to: "person:sam", class: "semantic", mode: "read", expires: "2027-01-01T00:00:00Z" },
+        ],
+      },
+      AT,
+    );
+    expect(granted.event).toMatchObject({ decision: "deny", policy_id: "engram/write/grant" });
   });
 });
 

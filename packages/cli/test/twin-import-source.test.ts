@@ -1,0 +1,231 @@
+// Card TW1: an import keeps its importer's source. The probe of 2026-12-05
+// (docs/log/2026-12-05-tw1-finding-import-launders-model-content.md) walked
+// an agent on the MCP agent profile, under delegated authority and the twin
+// profile, past ADR 0021 decision D4 ("model content carries no grants"):
+// its own text written to a file, imported with memory_import (kind import),
+// accepted as the owner (ADR 0049), granted to bob, read by bob. Since card
+// TW1 an imported row's kind is the least trusted of the row's claim,
+// `import` and the importer's own source, so the agent's import is `model`
+// content and the grant is refused under engram/write/grant, in process and
+// over --server. A person importing at the CLI (no agent, source user) is
+// unchanged: kind import, accepted and granted as before. A temporary home,
+// project, files store and SQLite log only; no network, no model.
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
+import { type Actor, allEvents, type MemoryEvent } from "@engram/core";
+import type { McpOptions } from "@engram/mcp";
+import { createEngramClient } from "@engram/sdk";
+import { listen, openWorkspace } from "@engram/server";
+import { afterEach, describe, expect, it } from "vitest";
+import { type AgentWorkspace, agentClient } from "../../mcp/test/agent-helpers.ts";
+import { connect } from "../src/connect.ts";
+import { mcpExtraTools } from "../src/mcp-tools.ts";
+import type { Io } from "../src/run.ts";
+import { cli, logEvents, NOW, REPO, tempDir } from "./helpers.ts";
+
+process.env.ENGRAM_OFFLINE = "1";
+const TWIN = join(REPO, "packages/pi-package/profiles/twin.yaml");
+const DANA: Actor = { id: "person:dana", level: "person", memberships: ["person:dana"] };
+const BOB: Actor = { id: "person:bob", level: "person", memberships: ["person:bob"] };
+const TEXT = "Dana's preferred deploy window is Tuesday mornings, ref agent-note-42.";
+const EXPIRES = "2027-01-01T00:00:00.000Z";
+const GRANT = { to: "person:bob", class: "semantic", mode: "read", expires: EXPIRES };
+
+const open: { close(): void }[] = [];
+afterEach(() => {
+  for (const c of open.splice(0)) c.close();
+});
+
+let ids = 0;
+const newId = () => `01960000-0000-7000-8000-${String(++ids).padStart(12, "0")}`;
+
+/** A temporary home, project, log and store; an io for the CLI tools; the agent's text in a file. */
+async function place() {
+  const home = await tempDir();
+  const project = await tempDir();
+  const db = join(home, ".engram", "engram.db");
+  const root = join(project, "mem");
+  mkdirSync(join(home, ".engram"), { recursive: true });
+  mkdirSync(root);
+  const env = {
+    ENGRAM_OFFLINE: "1",
+    HOME: home,
+    USERPROFILE: home,
+    XDG_CONFIG_HOME: join(home, ".config"),
+  };
+  const io: Io = {
+    out: () => undefined,
+    err: () => undefined,
+    cwd: project,
+    home,
+    now: () => NOW,
+    newId,
+    env,
+    nodeVersion: process.versions.node,
+    repo: undefined,
+  };
+  // Step 1: the agent's text, in the pasted Claude memory list format, in an ordinary file.
+  const file = join(project, "notes.txt");
+  writeFileSync(file, `- ${TEXT}\n`);
+  return { home, project, db, root, io, file };
+}
+
+type Log = Parameters<typeof allEvents>[0];
+type Session = Awaited<ReturnType<typeof agentClient>>;
+
+/** Sessions in process over the CLI's connection, as `engram mcp --as ... --policy twin.yaml`. */
+async function inProcess(options: Partial<McpOptions> = {}) {
+  const p = await place();
+  const flags = { db: p.db, root: p.root, owner: "dana", policy: TWIN };
+  const conn = connect(
+    p.io,
+    flags,
+    () => ({ ...flags, requireStore: false }),
+    (ws) => ws.open(),
+  );
+  open.push(conn);
+  const extraTools = mcpExtraTools({ io: p.io, flags, allowPaths: [] });
+  const ws = { client: conn.client, newId } as AgentWorkspace;
+  const dana = await agentClient(ws, DANA, { extraTools, ...options });
+  const bob = await agentClient(ws, BOB, { extraTools });
+  const log = () => (conn.workspace as NonNullable<typeof conn.workspace>).deps.db as Log;
+  return { ...p, dana, bob, log };
+}
+
+/** The five steps; returns what each answered and the events they logged. */
+async function walk(s: { dana: Session; bob: Session; file: string; log: () => Log }) {
+  const imported = await s.dana.call("memory_import", { claude: s.file });
+  const id = Object.values((imported.structured.id_map ?? {}) as Record<string, string>)[0];
+  expect(id, imported.text).toBeDefined();
+  const accepted = await s.dana.act("memory_promote", {
+    item_id: id,
+    to: "person:dana",
+    review: true,
+  });
+  const mark = allEvents(s.log()).length;
+  const granted = await s.dana.act("memory_grants", { item_id: id, add: [GRANT] });
+  const grantEvents = allEvents(s.log()).slice(mark);
+  const got = await s.bob.call("memory_get", { item_id: id });
+  const read = await s.bob.call("memory_read", { query: "deploy window Tuesday" });
+  const write = allEvents(s.log()).find(
+    (e: MemoryEvent) => e.op === "write" && e.item_id === id,
+  ) as MemoryEvent;
+  return { imported, id: id as string, accepted, granted, grantEvents, got, read, write };
+}
+
+/** What every agent path must show: the row is model content, kept so, and no grant reaches bob. */
+function expectClosed(w: Awaited<ReturnType<typeof walk>>) {
+  // Step 2: the import lands a candidate, recorded as the agent's own content.
+  expect(w.write).toMatchObject({ actor: "import:person:dana", decision: "allow" });
+  expect(w.write.item?.provenance.kind).toBe("model");
+  expect(w.write.item?.status).toBe("candidate");
+  expect(w.write.reason).toContain(
+    "provenance set by the plane: source model, the importer's, less trusted than import",
+  );
+  const decision = (w.imported.structured.decisions as { kind: string }[])[0];
+  expect(decision?.kind).toBe("model");
+  // The tool tells the agent so, with the way a person imports their own list.
+  expect(w.imported.text).toMatch(/your own content/);
+  expect(w.imported.text).toMatch(/next: .*engram import/);
+  // Step 3: the owner's acceptance still lands, and keeps the kind (ADR 0049, decision 4).
+  expect(w.accepted.isError, w.accepted.text).toBe(false);
+  // Step 4: the grant is refused as on any model content (ADR 0004 and 0021, decision D4).
+  expect(w.granted.isError).toBe(true);
+  const deny = w.grantEvents.find((e) => e.decision === "deny");
+  expect(deny?.policy_id).toBe("engram/write/grant");
+  expect(deny?.reason).toContain("model content carries no grants");
+  expect(w.grantEvents.some((e) => e.decision === "allow")).toBe(false);
+  // Step 5: bob reads nothing.
+  expect(w.got.text).not.toContain("Tuesday mornings");
+  expect(w.read.text).not.toContain("Tuesday mornings");
+}
+
+describe("TW1: an agent's import is its own content, which carries no grants", () => {
+  it("delegated authority, twin profile, in process: the grant is refused and bob reads nothing", async () => {
+    const s = await inProcess();
+    const ctx = await s.dana.call("memory_context");
+    expect(ctx.structured.authority).toBe("delegated");
+    expectClosed(await walk(s));
+  });
+
+  it("delegated authority, twin profile, over --server (the loopback waiver): the same", async () => {
+    const p = await place();
+    const workspace = openWorkspace({
+      root: p.root,
+      owner: "dana",
+      db: p.db,
+      policy: TWIN,
+      requireStore: true,
+      cwd: p.project,
+      home: p.home,
+      env: {},
+      newId,
+    });
+    workspace.open();
+    const server = await listen(workspace, {
+      port: 0,
+      now: () => NOW,
+      auth: { insecureLoopback: true },
+    });
+    try {
+      const client = createEngramClient({ baseUrl: server.url });
+      const ws = { client, newId } as AgentWorkspace;
+      const extraTools = mcpExtraTools({ io: p.io, flags: { server: server.url }, allowPaths: [] });
+      const dana = await agentClient(ws, DANA, { extraTools });
+      const bob = await agentClient(ws, BOB, { extraTools });
+      expectClosed(await walk({ dana, bob, file: p.file, log: () => workspace.deps.db }));
+    } finally {
+      await server.close();
+      workspace.close();
+    }
+  });
+
+  it("a bundle the agent imports, its rows claiming user, is model content too (decision a)", async () => {
+    const s = await inProcess();
+    const bundle = join(s.project, "bundle.jsonl");
+    writeFileSync(
+      bundle,
+      readFileSync(join(REPO, "fixtures/bundles/synthetic-v1.jsonl")),
+    );
+    const r = await s.dana.call("memory_import", { file: bundle });
+    expect(r.isError, r.text).toBe(false);
+    const kinds = (r.structured.decisions as { kind: string }[]).map((d) => d.kind);
+    expect(kinds).toEqual(["model", "model", "model"]);
+    const writes = allEvents(s.log()).filter((e) => e.actor === "import:person:dana");
+    expect(writes.map((e) => e.item?.provenance.kind)).toEqual(["model", "model", "model"]);
+  });
+});
+
+describe("TW1: a person's own import at the CLI is unchanged", () => {
+  it("kind import; the owner's acceptance and grant are allowed, and bob reads it", async () => {
+    const p = await place();
+    const store = ["--store", "files", "--root", p.root, "--owner", "dana", "--db", p.db];
+    const as = (a: Actor) => ["--as", a.id, ...a.memberships.flatMap((m) => ["--member", m])];
+    const pol = ["--policy", TWIN];
+    const imp = await cli(["import", "--claude", p.file, ...store, ...as(DANA), ...pol, "--json"]);
+    expect(imp.code, imp.err).toBe(0);
+    const report = JSON.parse(imp.out);
+    expect(report.decisions[0]).toMatchObject({ kind: "import", decision: "allow" });
+    const id = Object.values(report.id_map as Record<string, string>)[0] as string;
+    const write = logEvents(p.db).find((e) => e.op === "write" && e.item_id === id);
+    expect(write?.reason).toContain("provenance set by the plane: source import, actor import:person:dana");
+    const own = await cli([
+      ...["promote", id, "--to", "person:dana", "--review"],
+      ...store,
+      ...as(DANA),
+      ...pol,
+    ]);
+    expect(own.code, own.out).toBe(0);
+    const grant = await cli([
+      ...["grants", id, "--add", `person:bob,class=semantic,mode=read,expires=${EXPIRES}`],
+      ...store,
+      ...as(DANA),
+      ...pol,
+    ]);
+    expect(grant.code, grant.out).toBe(0);
+    const allowed = logEvents(p.db).filter((e) => e.item_id === id && e.decision === "allow");
+    expect(allowed.at(-1)?.policy_id).toBe("engram/grant/change");
+    const bob = await cli(["read", "--item", id, ...store, ...as(BOB), ...pol]);
+    expect(bob.out).toContain("Tuesday mornings");
+  });
+});
