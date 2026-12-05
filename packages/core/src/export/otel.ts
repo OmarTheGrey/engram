@@ -157,6 +157,7 @@ const GATE_TEMPLATES = compile([
   `${PRINCIPAL} is not a member of ${SCOPE}`,
   "grants let others read, never write",
   `provenance set by the plane: source ${KIND}, actor ${PRINCIPAL}`,
+  `provenance set by the plane: source ${KIND}, the importer's, less trusted than ${KIND}, actor ${PRINCIPAL}`,
   "provenance as claimed by the caller",
   // The injection screen.
   `${SCREEN} scores ${N} at threshold ${N}: ${HITS}`,

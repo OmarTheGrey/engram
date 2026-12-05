@@ -192,9 +192,17 @@ export function withPlaneProvenance(
     }
   }
   const provenance = { ...item.provenance, kind: actor.source, actor: actor.id };
+  // An import actor whose source is less trusted than the row's own ceiling
+  // took it from its importer (card TW1, importedWrite): the reason says so.
+  const lowered =
+    actor.id.startsWith("import:") &&
+    actor.source !== item.provenance.kind &&
+    leastTrusted([actor.source, item.provenance.kind]) === actor.source;
   return [
     { ...item, provenance } as MemoryItem,
-    `provenance set by the plane: source ${actor.source}, actor ${actor.id}`,
+    lowered
+      ? `provenance set by the plane: source ${actor.source}, the importer's, less trusted than ${item.provenance.kind}, actor ${actor.id}`
+      : `provenance set by the plane: source ${actor.source}, actor ${actor.id}`,
   ];
 }
 

@@ -52,6 +52,7 @@ A token confirms exactly one plan, once, in this session. Changed arguments need
 
 - `memory_export`: your memory bundle. It is recorded as a read only you see.
 - Import, erase and the key and log tools arrive through card E8.20; `references/tools.md` lists what this server offers today.
+- What you import with the import tool, where the server lists it, is your own content, recorded as model whatever the file claims: you may accept it in your own person scope, but it cannot be granted to anyone. A person who wants their own list shared runs `engram import` themselves.
 - `memory_policy` shows the policy; `memory_simulate` replays this session's calls under a candidate preset; `memory_policy_test` and `memory_policy_diff` check a policy file.
 
 ## Secrets

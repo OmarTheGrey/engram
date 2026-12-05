@@ -1693,7 +1693,8 @@ async function bundleRowsOf(
  * `engram import <bundle> | --claude <file>`: every row one Plane.write (card
  * E9.8, decision item 55) by the dedicated import actor `import:<importer>`,
  * as core's importedWrite makes it: kind the least trusted of what the row
- * claims and import, owned by the importer, status candidate (a retired row
+ * claims, import and the importer's source (user at the terminal; card
+ * TW1), owned by the importer, status candidate (a retired row
  * retired), no grants, a new id; the gate decides each. Rows are written in
  * core's importOrder (each after the rows its lineage names), and a lineage
  * pointer is mapped to the new id of a row already allowed, else dropped and
@@ -1715,10 +1716,14 @@ export async function importCommand(args: string[], io: Io): Promise<number> {
   if (confidence !== undefined && values.claude === undefined)
     throw new UsageError("--confidence applies to --claude only; a bundle row keeps its own");
   const clock = callClock(values, io);
-  // The importer names no source: it writes nothing itself. Its import actor
-  // writes every row, never with the user source engram write sets: core
-  // chooses each row's source (importedWrite).
+  // The importer writes nothing itself. Its import actor writes every row,
+  // never with the user source engram write sets: core chooses each row's
+  // source (importedWrite), the least trusted of the row's claim, import and
+  // the importer's source (card TW1). The importer is the person at the
+  // terminal, source user, as for engram write, so it lowers nothing; an
+  // agent's import (the MCP tool) passes its own source, model.
   const importer = buildActor(values, values.owner);
+  const importing: Actor = { ...importer, source: "user" };
   const planned = await planImport(
     {
       ...(file === undefined ? {} : { file }),
@@ -1738,7 +1743,7 @@ export async function importCommand(args: string[], io: Io): Promise<number> {
   try {
     const report = await importRows(
       conn.client,
-      importer,
+      importing,
       planned,
       io.newId,
       values.claude === undefined ? "bundle" : "claude",
@@ -1823,7 +1828,7 @@ export async function importRows(
     rows.push({
       from: p.from,
       to,
-      kind: item.provenance.kind,
+      kind: event.item?.provenance.kind ?? actor.source ?? item.provenance.kind,
       decision: event.decision,
       status: stored?.status ?? null,
       policy_id: event.policy_id,

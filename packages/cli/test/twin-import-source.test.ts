@@ -183,10 +183,7 @@ describe("TW1: an agent's import is its own content, which carries no grants", (
   it("a bundle the agent imports, its rows claiming user, is model content too (decision a)", async () => {
     const s = await inProcess();
     const bundle = join(s.project, "bundle.jsonl");
-    writeFileSync(
-      bundle,
-      readFileSync(join(REPO, "fixtures/bundles/synthetic-v1.jsonl")),
-    );
+    writeFileSync(bundle, readFileSync(join(REPO, "fixtures/bundles/synthetic-v1.jsonl")));
     const r = await s.dana.call("memory_import", { file: bundle });
     expect(r.isError, r.text).toBe(false);
     const kinds = (r.structured.decisions as { kind: string }[]).map((d) => d.kind);
@@ -208,7 +205,9 @@ describe("TW1: a person's own import at the CLI is unchanged", () => {
     expect(report.decisions[0]).toMatchObject({ kind: "import", decision: "allow" });
     const id = Object.values(report.id_map as Record<string, string>)[0] as string;
     const write = logEvents(p.db).find((e) => e.op === "write" && e.item_id === id);
-    expect(write?.reason).toContain("provenance set by the plane: source import, actor import:person:dana");
+    expect(write?.reason).toContain(
+      "provenance set by the plane: source import, actor import:person:dana",
+    );
     const own = await cli([
       ...["promote", id, "--to", "person:dana", "--review"],
       ...store,

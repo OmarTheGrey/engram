@@ -18,11 +18,11 @@ What needs the lead: a resolution that would change what a decision the lead mad
 
 | | count |
 |---|---|
-| pairs checked | 148 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19) |
+| pairs checked | 150 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18) |
 | agree | 64 |
-| refine | 63 (stated 55, plain 8) |
-| contradict | 21 |
-| contradictions resolved by an amendment | 20, by 17 amendments in 12 ADR files |
+| refine | 64 (stated 56, plain 8) |
+| contradict | 22 |
+| contradictions resolved by an amendment | 21, by 18 amendments in 12 ADR files (AM18 by card TW1) |
 | contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
 | code findings, each with a backlog row | 17 |
 | questions for the lead | 4, all answered on 2026-12-01 (section "Questions for the lead") |
@@ -49,6 +49,8 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | G14 | 0040, 0052 | the owner exemption reaches the downgrade rule only | agree | 0040 decision 3; 0052 decision 3 |
 | G15 | 0049, 0039 and 0004 | can a screen-held item carry grants | **contradict** | 0049 decision 5, "carries no grants"; 0039 decision 5 (the screen reads `tool` and `document`); 0004 D4 (only model, compaction and external carry none). Resolved: AM16; code finding F1 |
 | G16 | 0010, 0034 | a handover keeps grants; erasure deletes them | agree | 0010 amendment of card E9.7; 0034 Offboarding and adoption |
+| G17 | 0049, 0060 | can an agent give the owner's acceptance itself | **contradict** | 0049, "the approval is user-sourced, so the agent cannot give it to itself"; 0060 decision 4, the delegate's authority actor is the owner with source `user`. Resolved: AM18 (card TW1, 2026-12-05) |
+| G18 | 0021, 0062 | does model content carry no grants through import | refine, stated by 0021 and 0062 | 0021 D4; 0062 decision 5; both amendments of card TW1, 2026-12-05: an import keeps its importer's source |
 
 ### R. Reads and what a read reveals
 
@@ -285,6 +287,7 @@ Each is a dated section "Amendment (2026-12-01, card ADRC)" at the end of the la
 | AM15 | 0022 | 0001 Mapping, "Codex through MCP only" | card E8.17's hook | card E8.17 (accepted 2026-12-01 (question 1)) | `2026-12-01-adrc-decision-codex-hook.md` |
 | AM16 | 0049 | 0049 decision 5's premise; 0039 decision 5; 0004 D4 | 0004 and 0039; decision 5's live-grant rule reaches screen holds by its own reason | 0049 decision 5's stated reason | `2026-12-01-adrc-decision-screen-hold-grants.md` |
 | AM17 | 0019 | 0013's "CI service containers" | 0019 card E0.4: no Docker | the lead's instruction of 2026-10-29 | `2026-12-01-adrc-decision-no-service-containers.md` |
+| AM18 | 0049 | 0049's "the agent cannot give it to itself"; 0060 decision 4 | 0060: the delegate accepts; the kind recorded at import keeps an agent's content ungrantable (ADR 0004's amendment of card TW1) | the lead's delegation of 2026-12-03; card TW1 | `2026-12-05-tw1-decision-import-keeps-importer-source.md` |
 | AL1 | 0047 and 0042 | each other (pair R3) | both: the kit refuses a credential that is not `model` | the lead's answer of 2026-12-01, "Kit refuses non-model keys" | `2026-12-01-adrc-decision-lead-kit-refuses.md` |
 | AL2 | 0005 | its own decision, "latest valid version" (finding F3) | what a read returns: every admitted version whose window is open | the lead's answer of 2026-12-01, "Amend the wording now" | `2026-12-01-adrc-decision-lead-amends-reads.md` |
 
