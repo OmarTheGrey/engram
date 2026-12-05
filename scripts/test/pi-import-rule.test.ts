@@ -1,6 +1,7 @@
-// AGENTS.md rule 4: packages/core and packages/adapters never import pi.
-// Biome's noRestrictedImports enforces it (biome.json overrides); this test
-// proves the rule fires on the paths it must cover and nowhere else. Probe
+// AGENTS.md rule 4: packages/core and packages/adapters never import pi, nor
+// does packages/ingest (card TW21: no model, no pi in its dependency
+// closure). Biome's noRestrictedImports enforces it (biome.json overrides);
+// this test proves the rule fires on the paths it must cover and nowhere else. Probe
 // files are written beside real sources (git-ignored) and removed afterwards.
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
@@ -66,7 +67,7 @@ const PI_IMPORTS = [
   'import { getModels } from "@earendil-works/pi-ai/compat";\nexport const c = getModels;\n',
 ];
 
-test.each(["core", "adapters"])(
+test.each(["core", "adapters", "ingest"])(
   "rejects every pi import in packages/%s",
   (pkg) => {
     const run = lint(pkg, PI_IMPORTS);

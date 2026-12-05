@@ -15,6 +15,7 @@
 // no command module and the command modules may import their option objects
 // from here without an import cycle.
 import { ProvenanceKind, ScopeLevel } from "@engram/core";
+import { READER_NAMES } from "@engram/ingest";
 import { SERVER_URL_ENV } from "./connect.ts";
 import type { Io } from "./run.ts";
 
@@ -1271,6 +1272,50 @@ export const OPTIONS = {
     },
     json: JSON_OUT,
   },
+  // Card TW21: one parse config for scan and stage, as key's subcommands.
+  ingest: {
+    ...STORE_OPTIONS,
+    as: AS,
+    level: LEVEL,
+    member: MEMBER,
+    ...CLIENT_OPTIONS,
+    format: flag({
+      type: "string",
+      label: "Format",
+      help: "read only sources of this format; by default each file's shape decides",
+      control: "choice",
+      choices: READER_NAMES,
+      defaultText: "each file's shape",
+      card: "TW21",
+    }),
+    scope: {
+      ...SCOPE("the person scope the rows go to"),
+      defaultText: "the actor's person scope",
+    },
+    since: flag({
+      type: "string",
+      label: "Since",
+      help: "stage only records written at or after this time",
+      control: "time",
+      card: "TW21",
+    }),
+    "min-chars": flag({
+      type: "string",
+      label: "Shortest prompt",
+      help: "stage only prompts of at least this many characters",
+      control: "number",
+      defaultText: "12",
+      card: "TW21",
+    }),
+    confidence: flag({
+      type: "string",
+      label: "Confidence",
+      help: "each staged row's confidence, 0 to 1",
+      control: "number",
+      defaultText: "0.7",
+      card: "TW21",
+    }),
+  },
   tui: {
     line: flag({
       type: "boolean",
@@ -1389,6 +1434,7 @@ const H = {
   operatorKey: handler(async () => (await import("./operator-key.ts")).operatorKeyCommand),
   doctor: handler(async () => (await import("./doctor.ts")).doctorCommand),
   discover: handler(async () => (await import("./discover.ts")).discoverCommand),
+  ingest: handler(async () => (await import("./ingest.ts")).ingestCommand),
   log: handler(async () => (await import("./log.ts")).logCommand),
   audit: handler(async () => (await import("./audit.ts")).auditCommand),
   verifyReceipt: handler(async () => (await import("./erase.ts")).verifyReceiptCommand),
@@ -2596,6 +2642,78 @@ export const REGISTRY: readonly CommandSpec[] = [
     // CODEX_HOME moves the Codex home (card E9.10's review).
     env: [...HOME_ENV, "CODEX_HOME"],
     handler: H.discover,
+  },
+  {
+    name: "ingest scan",
+    title: "Scan sessions and exports",
+    usage: "ingest scan",
+    summary: "count a person's own prompts in sessions and exports; ingest stage stages them",
+    listed: true,
+    group: "data",
+    positionals: [
+      {
+        name: "paths",
+        label: "Sessions or exports",
+        required: true,
+        variadic: true,
+        picker: "file",
+      },
+    ],
+    options: pick(OPTIONS.ingest, ["format", "json"]),
+    parse: OPTIONS.ingest,
+    allowPositionals: true,
+    helpSection: [
+      "ingest options (card TW21; Claude Code and Codex sessions, pi sessions, ChatGPT and Claude exports):",
+      "  scan <path>...              count each source's records by kind and the person's own typed prompts;",
+      "                              no plane call, no log opened, nothing written",
+      "  stage <path>...             write the person's own typed prompts, and nothing else, as import",
+      "                              candidates (semantic, each naming its source's sha256 and locator), each",
+      "                              judged by the gate; in process only; the rows allowed are kept in the",
+      "                              person's source cache beside the log, which engram erase deletes",
+      "  --format <reader>           read only that format (default each file's shape decides)",
+      "  --scope <person:id>         stage: the person scope the rows go to (default the actor's own)",
+      "  --since <iso>               stage: only records written at or after this time",
+      "  --min-chars <n>             stage: only prompts of at least n characters (default 12)",
+      "  --confidence <0..1>         stage: each row's confidence (default 0.7)",
+      "  a path is a file, a folder (walked for .jsonl, .json and .zip) or an export ZIP; a source in a",
+      "  version or shape no reader knows is refused by name, never guessed; stage exits 1 if a row was",
+      "  denied or a source refused",
+    ],
+    listedIn: [],
+    exitCodes: [{ code: 0, when: "the report, whatever it counts" }, PLANE_EXITS.usage],
+    writes: () => "none",
+    env: [...HOME_ENV],
+    handler: H.ingest,
+  },
+  {
+    name: "ingest stage",
+    title: "Stage your own prompts",
+    usage: "ingest stage",
+    summary: "write the person's own typed prompts as import candidates, naming each source",
+    listed: false,
+    group: "data",
+    positionals: [
+      {
+        name: "paths",
+        label: "Sessions or exports",
+        required: true,
+        variadic: true,
+        picker: "file",
+      },
+    ],
+    options: omit(OPTIONS.ingest, ["server"]),
+    parse: OPTIONS.ingest,
+    allowPositionals: true,
+    helpSection: [],
+    listedIn: [],
+    exitCodes: [
+      { code: 0, when: "every row allowed and every source read" },
+      { code: 1, when: "a row denied, a source refused, or an error" },
+      PLANE_EXITS.usage,
+    ],
+    writes: () => "state",
+    env: PLANE_ENV,
+    handler: H.ingest,
   },
   {
     name: "log verify",

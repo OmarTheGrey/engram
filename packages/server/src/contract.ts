@@ -861,12 +861,22 @@ export const EraseResponse = z
   .strictObject({
     report: OpenReport,
     statement: OpenReport.nullable(),
+    outside_log: z
+      .strictObject({
+        ingest_cache_files: z.int().nonnegative(),
+        ingest_cache_error: z.string().optional(),
+      })
+      .optional()
+      .meta({
+        description:
+          "The person's stores outside the log, deleted after the offboarding (card TW21): the files of the person's ingest source cache, or why they could not be deleted.",
+      }),
     reclaimed: z.strictObject({ truncated: z.boolean() }).optional(),
     reclaim_error: z.string().optional(),
   })
   .meta({
     description:
-      "An offboarding (card E9.7, ADR 0010): the deletion report, its events by seq, id, operation, decision and rule only; a deny erased nothing. With `receipt`, the receipt's unsigned statement (null on a deny); with `reclaim`, what the reclaim did or why it failed.",
+      "An offboarding (card E9.7, ADR 0010): the deletion report, its events by seq, id, operation, decision and rule only; a deny erased nothing. With `receipt`, the receipt's unsigned statement (null on a deny); the person's stores outside the log as deleted (card TW21); with `reclaim`, what the reclaim did or why it failed.",
   });
 
 export const AuditExportRequest = z.strictObject({

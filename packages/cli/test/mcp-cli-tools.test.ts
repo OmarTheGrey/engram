@@ -9,7 +9,7 @@
 // `--authority model` the plane's deny or a refusal; errors with their
 // `next:` lines; secrets never in a result; and the leak probe: every CLI
 // tool run as a non-member of dana's scopes carries none of her canaries.
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Actor, allEvents, openSqlite } from "@engram/core";
 import {
@@ -28,7 +28,7 @@ import { connect } from "../src/connect.ts";
 import { mcpExtraTools } from "../src/mcp-tools.ts";
 import type { Io } from "../src/run.ts";
 import { CLI_TOOLS } from "../src/tools/index.ts";
-import { cli, NOW, tempDir } from "./helpers.ts";
+import { cli, NOW, REPO, tempDir } from "./helpers.ts";
 
 const DANA: Actor = { id: "person:dana", level: "person", memberships: ["person:dana", "team:x"] };
 const MALLORY: Actor = { id: "person:mallory", level: "person", memberships: ["person:mallory"] };
@@ -273,6 +273,31 @@ describe("through the MCP client", () => {
     expect(r.isError).toBe(true);
     expect(r.text).toMatch(/lies outside the project/);
     expect(r.text).toMatch(/next: fix the arguments as the schema says/);
+  });
+
+  // Card TW21: an agent's stage is its own content (card TW1), and scan writes nothing.
+  it("memory_ingest stages the person's prompts as the agent's content, model, which no grant can share", async () => {
+    const s = await served();
+    cpSync(join(REPO, "fixtures/ingest/sessions/pi"), join(s.project, "sessions"), {
+      recursive: true,
+    });
+    const scan = await s.call("engram_ingest_scan", { paths: ["sessions"] });
+    expect(scan.isError, scan.text).toBe(false);
+    expect(scan.text).toContain("nothing written");
+    expect((scan.structured.sources as { own: number }[])[0]?.own).toBe(2);
+    const staged = await s.call("memory_ingest", { paths: ["sessions"] });
+    expect(staged.isError, staged.text).toBe(false);
+    expect(staged.text).toMatch(/2 staged as candidates by import:person:dana/);
+    expect(staged.text).toMatch(/your own content \(source model\), which cannot be granted/);
+    const kinds = (staged.structured.decisions as { kind: string }[]).map((d) => d.kind);
+    expect(kinds).toEqual(["model", "model"]);
+    // The cache lies in the workspace's .engram folder, which no tool path may name.
+    expect(existsSync(join(s.home, ".engram", "ingest", "person%3Adana"))).toBe(true);
+    const named = await s.call("engram_ingest_scan", {
+      paths: [join(s.home, ".engram", "ingest")],
+    });
+    expect(named.isError).toBe(true);
+    expect(named.text).toMatch(/the ingest source cache/);
   });
 
   it("answers arguments that fail the schema with the tool's minimal valid call", async () => {
@@ -560,6 +585,9 @@ describe("the leak probe", () => {
     const priv = key.structured.private_key_file as string;
     const pub = key.structured.public_key_file as string;
     writeFileSync(join(s.project, "claude.txt"), "- mallory's own note\n");
+    cpSync(join(REPO, "fixtures/ingest/sessions/pi"), join(s.project, "sessions"), {
+      recursive: true,
+    });
     const calls: [string, Record<string, unknown>][] = [
       ["engram_doctor", {}],
       ["engram_discover", {}],
@@ -576,6 +604,8 @@ describe("the leak probe", () => {
       ["engram_hook_install", { harness: "codex" }],
       ["engram_install", { harness: "generic", print: true }],
       ["memory_import", { claude: "claude.txt" }],
+      ["engram_ingest_scan", { paths: ["sessions"] }],
+      ["memory_ingest", { paths: ["sessions"] }],
       ["memory_export_subject", {}],
       ["memory_erase", { person: "person:dana" }],
     ];

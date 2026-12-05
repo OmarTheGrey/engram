@@ -9,7 +9,10 @@
 //      the person's wrapped data keys' digests are read before the shred
 //      deletes them;
 //   2. the plane offboards (ADR 0010): a deny erases nothing and is returned;
-//   3. the receipt's statement, then `place` (the CLI signs it and writes it
+//   3. the person's stores outside the log (card TW21, the twin plan's rule
+//      10): the ingest source cache's folder of the person, deleted with
+//      every file in it and counted;
+//   4. the receipt's statement, then `place` (the CLI signs it and writes it
 //      whole), then the reclaim (SQLite only), so a reclaim that fails leaves
 //      the receipt standing (finding E914V-1).
 //
@@ -17,13 +20,15 @@
 // caller, which signs the statement (core's signErasureReceipt). A route
 // caller signs what the route answered; verify-receipt rereads the log and
 // the store, so a false statement fails there.
-import { realpathSync } from "node:fs";
+import { existsSync, readdirSync, realpathSync, rmSync } from "node:fs";
+import { join } from "node:path";
 import {
   type Actor,
   type DeletionReport,
   erasureReceipt,
   InvalidCallError,
   offboard,
+  personFolder,
   type ReceiptStatement,
   reclaimSqlite,
   type SignatureCheck,
@@ -81,8 +86,39 @@ export interface EraseOptions {
   place?: (statement: ReceiptStatement) => void;
 }
 
+/**
+ * What an offboarding deleted outside the log (card TW21): the files of the
+ * person's ingest source cache, or why they could not be deleted (the
+ * erasure in the log stands either way).
+ */
+export interface OutsideLog {
+  ingest_cache_files: number;
+  ingest_cache_error?: string;
+}
+
+/**
+ * Deletes the ingest source cache of the person whose scope is `person`
+ * (`<root>/<personFolder(person)>`, packages/ingest/src/cache.ts) with
+ * every file in it; the number of files it held, 0 when there was none.
+ */
+export function eraseIngestCache(root: string, person: string): number {
+  const folder = join(root, personFolder(person));
+  if (!existsSync(folder)) return 0;
+  let files = 0;
+  const count = (dir: string) => {
+    for (const e of readdirSync(dir, { withFileTypes: true }))
+      if (e.isDirectory()) count(join(dir, e.name));
+      else files++;
+  };
+  count(folder);
+  rmSync(folder, { recursive: true, force: true });
+  return files;
+}
+
 export interface Erasure {
   report: DeletionReport;
+  /** The person's stores outside the log, as deleted after the offboarding (card TW21). */
+  outside_log?: OutsideLog;
   /** The receipt's statement, unsigned; null without a receipt or on a deny. */
   statement: ReceiptStatement | null;
   reclaimed?: { truncated: boolean };
@@ -132,6 +168,17 @@ export async function eraseWorkspace(
     options.now(),
   );
   if (report.decision === "deny") return { report, statement: null };
+  let outside: OutsideLog | undefined;
+  if (workspace.ingestRoot !== undefined) {
+    try {
+      outside = { ingest_cache_files: eraseIngestCache(workspace.ingestRoot, options.person) };
+    } catch (e) {
+      outside = {
+        ingest_cache_files: 0,
+        ingest_cache_error: e instanceof Error ? e.message : String(e),
+      };
+    }
+  }
   let statement: ReceiptStatement | null = null;
   const issue = () => {
     if (!options.receipt) return;
@@ -156,6 +203,7 @@ export async function eraseWorkspace(
   return {
     report,
     statement,
+    ...(outside === undefined ? {} : { outside_log: outside }),
     ...(reclaimed === undefined ? {} : { reclaimed }),
     ...(reclaimError === undefined ? {} : { reclaimError }),
   };

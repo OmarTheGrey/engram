@@ -100,6 +100,9 @@ const ADDED = [
   "operator-key rotate",
   // Card E8.19.
   "mcp install",
+  // Card TW21.
+  "ingest scan",
+  "ingest stage",
 ];
 
 describe("HELP from the registry", () => {
@@ -250,6 +253,9 @@ describe("the registry's entries", () => {
       ["export", {}, {}, "none"],
       ["export", { out: "bundle.jsonl" }, {}, "file"],
       ["import", {}, {}, "state"],
+      // Card TW21.
+      ["ingest scan", ROOT, SERVER, "none"],
+      ["ingest stage", {}, {}, "state"],
       ["who-can-read", ROOT, SERVER, "none"],
       ["serve", {}, {}, "process"],
       ["mcp", {}, {}, "process"],

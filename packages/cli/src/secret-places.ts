@@ -6,7 +6,8 @@
 //     folder is named `.engram`, else <home>/.engram (never the log's folder
 //     as such: a log at <home>/engram.db makes no tool folder of the home);
 //   - in it, `secrets/` (a created API key's file), `exports/` and `audit/`
-//     (a tool's outputs) and `keys.json` (the default key file);
+//     (a tool's outputs), `keys.json` (the default key file) and `ingest/`
+//     (the person's source cache, card TW21);
 //   - <home>/.engram-keys: operator and signing keys, outside the log's
 //     folder and any repository, as ADR 0051 asks of an operator key;
 //   - the store roots, the log and its -wal, -shm and -journal files;
@@ -22,6 +23,7 @@
 // argument the log; a verification its own output); the hook guards them all.
 import { realpathSync } from "node:fs";
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { INGEST_FOLDER, workspaceDotEngram } from "@engram/core";
 
 /** The folder in the workspace's `.engram` a created API key's file goes in. */
 export const SECRETS_FOLDER = "secrets";
@@ -32,7 +34,15 @@ export const EXPORTS_FOLDER = "exports";
 export const AUDIT_FOLDER = "audit";
 
 /** What kind of place a protected path is; a use of a path may allow some kinds. */
-export type PlaceKind = "store" | "log" | "secrets" | "keys" | "output" | "keyfile" | "harness";
+export type PlaceKind =
+  | "store"
+  | "log"
+  | "secrets"
+  | "keys"
+  | "output"
+  | "keyfile"
+  | "harness"
+  | "cache";
 
 export interface Places {
   home: string;
@@ -45,11 +55,8 @@ export interface Places {
   codexHome?: string;
 }
 
-/** The workspace's `.engram` folder: the log's folder when it is named `.engram`, else <home>/.engram. */
-export function workspaceDotEngram(log: string | undefined, home: string): string {
-  if (log !== undefined && basename(dirname(log)) === ".engram") return dirname(log);
-  return join(home, ".engram");
-}
+/** The workspace's `.engram` folder: the log's folder when it is named `.engram`, else <home>/.engram (core's rule since card TW21). */
+export { workspaceDotEngram };
 
 /** Every protected place, each with its kind and a name for a refusal. */
 export function protectedPlaces(p: Places): { path: string; kind: PlaceKind; what: string }[] {
@@ -68,6 +75,9 @@ export function protectedPlaces(p: Places): { path: string; kind: PlaceKind; wha
       { path: join(d, SECRETS_FOLDER), kind: "secrets" as const, what: "the secrets folder" },
       { path: join(d, EXPORTS_FOLDER), kind: "output" as const, what: "the exports folder" },
       { path: join(d, AUDIT_FOLDER), kind: "output" as const, what: "the audit folder" },
+      // Card TW21: the person's source cache, which a span check trusts; no
+      // path argument may name it, and the hook keeps an agent's tools out.
+      { path: join(d, INGEST_FOLDER), kind: "cache" as const, what: "the ingest source cache" },
       { path: join(d, "keys.json"), kind: "keyfile" as const, what: "the key file" },
     ]),
     // The hook guarded `secrets/` beside any SQLite log before the review; kept.

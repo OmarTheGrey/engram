@@ -10728,6 +10728,24 @@
               }
             ]
           },
+          "outside_log": {
+            "description": "The person's stores outside the log, deleted after the offboarding (card TW21): the files of the person's ingest source cache, or why they could not be deleted.",
+            "type": "object",
+            "properties": {
+              "ingest_cache_files": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "ingest_cache_error": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "ingest_cache_files"
+            ],
+            "additionalProperties": false
+          },
           "reclaimed": {
             "type": "object",
             "properties": {
@@ -10749,7 +10767,7 @@
           "statement"
         ],
         "additionalProperties": false,
-        "description": "An offboarding (card E9.7, ADR 0010): the deletion report, its events by seq, id, operation, decision and rule only; a deny erased nothing. With `receipt`, the receipt's unsigned statement (null on a deny); with `reclaim`, what the reclaim did or why it failed."
+        "description": "An offboarding (card E9.7, ADR 0010): the deletion report, its events by seq, id, operation, decision and rule only; a deny erased nothing. With `receipt`, the receipt's unsigned statement (null on a deny); the person's stores outside the log as deleted (card TW21); with `reclaim`, what the reclaim did or why it failed."
       },
       "AuditExportRequest": {
         "type": "object",

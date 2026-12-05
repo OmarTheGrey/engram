@@ -31,6 +31,7 @@ export * from "./distill/validate.ts";
 export * from "./distill.ts";
 export * from "./events.ts";
 export * from "./export/otel.ts";
+export * from "./ingest.ts";
 export * from "./items.ts";
 export * from "./lint/det.ts";
 export * from "./lint/evidence.ts";

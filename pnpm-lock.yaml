@@ -111,6 +111,9 @@ importers:
       '@engram/core':
         specifier: workspace:*
         version: link:../core
+      '@engram/ingest':
+        specifier: workspace:*
+        version: link:../ingest
       '@engram/mcp':
         specifier: workspace:*
         version: link:../mcp

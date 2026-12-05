@@ -2156,10 +2156,15 @@ export interface components {
             /** @description SQLite only: after the statement, secure_delete, VACUUM and a truncating checkpoint, so no erased byte stays in the log's file. */
             reclaim?: boolean;
         };
-        /** @description An offboarding (card E9.7, ADR 0010): the deletion report, its events by seq, id, operation, decision and rule only; a deny erased nothing. With `receipt`, the receipt's unsigned statement (null on a deny); with `reclaim`, what the reclaim did or why it failed. */
+        /** @description An offboarding (card E9.7, ADR 0010): the deletion report, its events by seq, id, operation, decision and rule only; a deny erased nothing. With `receipt`, the receipt's unsigned statement (null on a deny); the person's stores outside the log as deleted (card TW21); with `reclaim`, what the reclaim did or why it failed. */
         EraseResponse: {
             report: components["schemas"]["OpenReport"];
             statement: components["schemas"]["OpenReport"] | null;
+            /** @description The person's stores outside the log, deleted after the offboarding (card TW21): the files of the person's ingest source cache, or why they could not be deleted. */
+            outside_log?: {
+                ingest_cache_files: number;
+                ingest_cache_error?: string;
+            };
             reclaimed?: {
                 truncated: boolean;
             };

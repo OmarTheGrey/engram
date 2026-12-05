@@ -143,7 +143,7 @@ function callClock(
   return { at, io: given === undefined ? io : { ...io, now: () => given } };
 }
 
-interface WorkspaceFlags {
+export interface WorkspaceFlags {
   /** Where the decisions go (card E8.13); read by connect, not by the workspace. */
   otlp?: string | undefined;
   "export-jsonl"?: string | undefined;
@@ -170,7 +170,7 @@ const workspaceOf =
     readOnlyStore,
   });
 
-interface SessionOptions {
+export interface SessionOptions {
   requireStore: boolean;
   mustExist?: boolean;
   readOnlyStore?: boolean;
@@ -180,7 +180,7 @@ interface SessionOptions {
  * Connects and builds the actor, in the order the commands have always
  * reported problems: the policy and the store, then the actor, then the log.
  */
-function session(
+export function session(
   io: Io,
   flags: WorkspaceFlags,
   options: SessionOptions,
@@ -287,7 +287,7 @@ const must = (actor: Actor | undefined): Actor => actor ?? noActor();
  * lookup finds it again), with the path for a SQLite --db, and never with a
  * redacted URL that looks runnable but is not. With a server, the server's.
  */
-function logHint(conn: Connection, readId?: string): string {
+export function logHint(conn: Connection, readId?: string): string {
   const server = conn.server === undefined ? "" : ` --server ${conn.server}`;
   const t = conn.workspace?.target;
   if (t === undefined)
@@ -1631,7 +1631,7 @@ export interface ImportedRow {
 export interface ImportReport {
   importer: string;
   actor: string;
-  source: "bundle" | "claude";
+  source: "bundle" | "claude" | "ingest";
   rows: number;
   allowed: number;
   denied: number;

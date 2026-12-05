@@ -77,6 +77,7 @@ import {
   MEMORY_DB,
   OPERATOR_KEY_ENV,
   OperatorKeyFileError,
+  type OutsideLog,
   openWorkspace,
   operatorKeyPath,
   sealingWrapperOf,
@@ -237,7 +238,12 @@ const limits = (s: ReceiptStatement) => [
   ...s.predicate.cannot_prove.map((c) => `  ${c.target}: ${c.what}`),
 ];
 
-function erasedText(report: DeletionReport, receipt: string | undefined, s?: ReceiptStatement) {
+function erasedText(
+  report: DeletionReport,
+  receipt: string | undefined,
+  s?: ReceiptStatement,
+  outside?: OutsideLog,
+) {
   const e = report.erased;
   const lines = [`engram erase: ${report.reason}`];
   for (const h of report.handover)
@@ -248,6 +254,13 @@ function erasedText(report: DeletionReport, receipt: string | undefined, s?: Rec
   if (report.shredded !== undefined)
     lines.push(`  data key versions shredded: ${report.shredded.versions.join(", ") || "none"}`);
   for (const n of report.not_reached) lines.push(`  not reached: ${n}`);
+  // Card TW21: the person's stores outside the log.
+  if (outside !== undefined)
+    lines.push(
+      outside.ingest_cache_error === undefined
+        ? `  ingest source cache: ${outside.ingest_cache_files} files deleted`
+        : `  ingest source cache: not deleted (${outside.ingest_cache_error}); delete it by hand`,
+    );
   if (receipt !== undefined && s !== undefined)
     lines.push(`receipt: written to ${receipt}, signed`, ...receiptSummary(s).map((l) => `  ${l}`));
   return `${lines.join("\n")}\n`;
@@ -332,7 +345,7 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
         );
       },
     });
-    const { report, reclaimed, reclaimError } = erasure;
+    const { report, reclaimed, reclaimError, outside_log } = erasure;
     if (report.decision === "deny") {
       io.out(
         values.json
@@ -344,11 +357,11 @@ export async function eraseCommand(args: string[], io: Io): Promise<number> {
     if (values.json) {
       // The events by seq, rule and decision: their bodies stay in the log.
       io.out(
-        `${JSON.stringify({ ...shownReport(report), receipt: values.receipt ?? null, ...(reclaimed === undefined ? {} : { reclaimed }), ...(reclaimError === undefined ? {} : { reclaim_error: reclaimError }) }, null, 2)}\n`,
+        `${JSON.stringify({ ...shownReport(report), receipt: values.receipt ?? null, ...(outside_log === undefined ? {} : { outside_log }), ...(reclaimed === undefined ? {} : { reclaimed }), ...(reclaimError === undefined ? {} : { reclaim_error: reclaimError }) }, null, 2)}\n`,
       );
     } else
       io.out(
-        `${erasedText(report, values.receipt, statement)}${
+        `${erasedText(report, values.receipt, statement, outside_log)}${
           reclaimError !== undefined
             ? `the log was not reclaimed (${reclaimError}): the erasure${statement === undefined ? "" : " and its receipt"} stand, and verify-receipt answers unchecked at the log's bytes until it is; reclaim it when no other connection holds it\n`
             : reclaimed === undefined

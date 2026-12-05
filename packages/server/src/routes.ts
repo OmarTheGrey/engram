@@ -613,6 +613,7 @@ export const ROUTES: readonly Route[] = [
       return {
         report: shownReport(erasure.report),
         statement: erasure.statement,
+        ...(erasure.outside_log === undefined ? {} : { outside_log: erasure.outside_log }),
         ...(erasure.reclaimed === undefined ? {} : { reclaimed: erasure.reclaimed }),
         ...(erasure.reclaimError === undefined ? {} : { reclaim_error: erasure.reclaimError }),
       };

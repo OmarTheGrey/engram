@@ -41,6 +41,9 @@ const HOME_SET = [
   "log verify",
   "export",
   "import",
+  // Card TW21.
+  "ingest scan",
+  "ingest stage",
   "serve",
   "mcp",
   "hook claude-code",
