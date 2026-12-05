@@ -50,6 +50,9 @@ export const LETTERS: Readonly<Record<string, string>> = {
   "log verify": "f",
   export: "x",
   import: "i",
+  // Card TW21: a person's own sessions and exports.
+  "ingest scan": "I",
+  "ingest stage": "G",
   serve: "h",
   mcp: "m",
   "hook claude-code": "b",

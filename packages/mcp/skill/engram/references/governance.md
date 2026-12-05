@@ -53,6 +53,7 @@ A token confirms exactly one plan, once, in this session. Changed arguments need
 - `memory_export`: your memory bundle. It is recorded as a read only you see.
 - Import, erase and the key and log tools arrive through card E8.20; `references/tools.md` lists what this server offers today.
 - What you import with the import tool, where the server lists it, is your own content, recorded as model whatever the file claims: you may accept it in your own person scope, but it cannot be granted to anyone. A person who wants their own list shared imports it themselves.
+- The person's own agent sessions and chat exports (Claude Code, Codex, pi, ChatGPT, Claude) are the person's to stage: `engram ingest stage <path>` at their terminal writes only what they typed, each prompt a candidate naming its source, which they may accept and share. The ingest tools, where the server lists them, can count what a session holds and stage it, but what you stage is your own content, recorded as model, which cannot be granted. To give a colleague the person's own words, tell the person the command; do not stage for them.
 - `memory_policy` shows the policy; `memory_simulate` replays this session's calls under a candidate preset; `memory_policy_test` and `memory_policy_diff` check a policy file.
 
 ## Secrets

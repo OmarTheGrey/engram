@@ -611,8 +611,9 @@ export const ROUTES: readonly Route[] = [
         verify: signatureCheck,
       });
       return {
-        report: shownReport(erasure.report),
+        report: shownReport(erasure.report, erasure.outside_log),
         statement: erasure.statement,
+        ...(erasure.outside_log === undefined ? {} : { outside_log: erasure.outside_log }),
         ...(erasure.reclaimed === undefined ? {} : { reclaimed: erasure.reclaimed }),
         ...(erasure.reclaimError === undefined ? {} : { reclaim_error: erasure.reclaimError }),
       };

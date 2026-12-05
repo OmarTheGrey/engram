@@ -41,6 +41,7 @@ import {
   type DigestKeyring,
   digestKeyReport,
   holdsWrappedKeys,
+  ingestRoot,
   type KeyProvider,
   keepChain,
   keepDigestKey,
@@ -717,12 +718,19 @@ export interface Workspace {
   policy: Policy;
   store: Store | null;
   viewer: Actor | null;
+  /**
+   * The folder of every person's ingest source cache (card TW21, core's
+   * `ingestRoot`): `<.engram>/ingest` beside the log; an offboarding deletes
+   * the person's folder in it. Absent for a workspace over deps a caller
+   * opened (`workspaceOf`), which has no cache.
+   */
+  ingestRoot?: string;
 }
 
 /** A workspace over deps already open, such as a test's fake store and in-memory log. */
 export function workspaceOf(
   deps: PlaneDeps,
-  extra: { store?: Store | null; viewer?: Actor | null } = {},
+  extra: { store?: Store | null; viewer?: Actor | null; ingestRoot?: string } = {},
 ): Workspace {
   // The log handle is used as given: a caller that serves this workspace and
   // wants its events attested passes `attestingDb(db)` (attest.ts, card
@@ -735,6 +743,7 @@ export function workspaceOf(
     policy: deps.policy,
     store: extra.store ?? null,
     viewer: extra.viewer ?? null,
+    ...(extra.ingestRoot === undefined ? {} : { ingestRoot: extra.ingestRoot }),
   };
 }
 
@@ -942,6 +951,12 @@ export function openWorkspace(options: WorkspaceOptions): LocalWorkspace {
     policy,
     store,
     viewer: options.viewer ?? null,
+    // Card TW21: the source cache sits in the log's .engram folder (or the
+    // home's), so the offboarding that erases the log's person erases it too.
+    ingestRoot: ingestRoot(
+      target.backend === "sqlite" && target.path !== MEMORY_DB ? resolve(target.path) : undefined,
+      options.home,
+    ),
     target,
     policyLabel: `${policy.id} v${policy.version}`,
     open,

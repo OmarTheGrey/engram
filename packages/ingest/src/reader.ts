@@ -1,0 +1,160 @@
+// The Reader interface (card TW21): a reader turns one source file, a
+// person's agent session or chat export, into records, each saying who wrote
+// it as its format says (core's RecordAuthor) and what kind of thing it is.
+// A reader decides nothing about whether a record may be staged: that is
+// core's `authorship` (packages/core/src/ingest.ts, AGENTS.md rule 1). It
+// recognises its format by the shape of the bytes, never by a file's name,
+// and refuses (UnknownFormatError, naming what it saw) a version or a shape
+// it was not written against, rather than guess: every vendor format here
+// can change without notice (docs/research/twin/06-ingestion-and-interop.md).
+import type { RecordAuthor } from "@engram/core";
+
+/** The readers, by the name a record's `source` and a staged row's reference carry. */
+export const READER_NAMES = [
+  "claude-code",
+  "codex",
+  "pi",
+  "chatgpt-export",
+  "claude-export",
+] as const;
+export type ReaderName = (typeof READER_NAMES)[number];
+
+/**
+ * What a record is, for the counts `engram ingest scan` prints: a human's
+ * typed turn (`prompt`); a human's turn a harness filled (`injected`: an
+ * expanded command, a reminder, a command's output, a marker, context);
+ * instruction files and custom instructions (`instructions`); a compaction
+ * or a summary (`summary`); a model's text (`reply`) or reasoning
+ * (`reasoning`); a tool call and its result; a vendor's system text
+ * (`system`); a copy of a prompt recorded elsewhere in the same source
+ * (`copy`); a prompt an agent wrote for a subagent (`subagent`); pasted or
+ * uploaded content (`attachment`); a spoken turn transcribed (`voice`); a
+ * human turn of a session no person drove (`automated`: an SDK or `exec`
+ * run, a session another agent started; card TW21's review, finding 3); a
+ * human turn the source names another author for (`named`); anything else
+ * the format holds (`other`: snapshots, settings, events).
+ */
+export const RECORD_KINDS = [
+  "prompt",
+  "injected",
+  "instructions",
+  "summary",
+  "reply",
+  "reasoning",
+  "tool_call",
+  "tool_result",
+  "system",
+  "copy",
+  "subagent",
+  "attachment",
+  "voice",
+  "automated",
+  "named",
+  "other",
+] as const;
+export type RecordKind = (typeof RECORD_KINDS)[number];
+
+/** One record of a source: the shape the card names, with its kind for the counts. */
+export interface IngestRecord {
+  source: ReaderName;
+  /** The record's own id in its source (an entry's uuid, a message's id), or its line. */
+  record_id: string;
+  author: RecordAuthor;
+  kind: RecordKind;
+  /** When the source says it was written, ISO 8601 UTC; null when it does not. */
+  ts: string | null;
+  /** The text, as the source holds it but for what a harness wrapped around it. */
+  text: string;
+  /** The sha256 (hex) of the source file's bytes, as read. */
+  sha256: string;
+  /** Where the record is in the source, unique within it: a line, an entry, a message. */
+  locator: string;
+}
+
+/**
+ * One source as a reader reads it: a file on disk, streamed (`file`), or a
+ * ZIP member's bytes (`bytes`); its sha256, size and modified time, which
+ * scan and stage print and the cache keeps (card TW21's review, finding 8),
+ * and a name to print.
+ */
+export interface SourceInput {
+  /** The path as printed (an export member as `<zip>!<member>`). */
+  path: string;
+  /** The file to stream, absolute; absent for a ZIP member. */
+  file?: string;
+  /** A ZIP member's bytes; absent for a file on disk. */
+  bytes?: Uint8Array;
+  size: number;
+  /** The file's (or its ZIP's) modified time, ISO 8601 UTC; null when unknown. */
+  mtime: string | null;
+  sha256: string;
+}
+
+/** What a reader read from one source. */
+export interface ReadResult {
+  reader: ReaderName;
+  /** Set by the walk: the source as found (path, size, modified time, sha256). */
+  source?: SourceMeta;
+  /** Set by the walk: a session file outside its harness's own folders (`--allow-outside`). */
+  outside?: boolean;
+  /** The format version the source says it is, as the reader names it (a CLI version, a schema version). */
+  version: string;
+  records: IngestRecord[];
+  /** Lines or entries skipped that could not have been read (a torn last line), counted. */
+  skipped: number;
+}
+
+export interface Reader {
+  name: ReaderName;
+  /** The versions or shapes the reader was written and tested against, in words. */
+  formats: string;
+  /** Whether the source has this reader's shape. Cheap; never throws. */
+  recognises(input: SourceInput): boolean;
+  /** Every record of the source; an UnknownFormatError for a version or shape it does not know. */
+  read(input: SourceInput): ReadResult;
+}
+
+/** A source as scan and stage print it and the cache keeps it. */
+export interface SourceMeta {
+  path: string;
+  size: number;
+  mtime: string | null;
+  sha256: string;
+}
+
+/** A source in a version or shape a reader was not written against: nothing is read from it. */
+export class UnknownFormatError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "UnknownFormatError";
+  }
+}
+
+/** The person's own turn: no id (a single-user source), typed or not. */
+export const PERSON = (typed: boolean): RecordAuthor => ({ role: "person", id: null, typed });
+export const AGENT: RecordAuthor = { role: "agent", id: null, typed: false };
+export const TOOL: RecordAuthor = { role: "tool", id: null, typed: false };
+export const SYSTEM: RecordAuthor = { role: "system", id: null, typed: false };
+
+/** An ISO 8601 UTC time from a source's time, or null when it is not one. */
+export function isoTime(value: unknown): string | null {
+  if (typeof value === "number" && Number.isFinite(value)) {
+    // Seconds since the epoch (ChatGPT's create_time); milliseconds above 1e11.
+    const ms = value > 1e11 ? value : value * 1000;
+    const d = new Date(ms);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+  }
+  if (typeof value !== "string" || value === "") return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+/**
+ * Text as a record keeps it: lone UTF-16 surrogates (which some exports
+ * hold) replaced by U+FFFD, and NUL characters, which no person types and a
+ * Postgres text column cannot hold, removed. Nothing else is changed.
+ */
+export const cleanText = (text: string): string => text.toWellFormed().replaceAll("\u0000", "");
+
+export const isObject = (v: unknown): v is Record<string, unknown> =>
+  typeof v === "object" && v !== null && !Array.isArray(v);

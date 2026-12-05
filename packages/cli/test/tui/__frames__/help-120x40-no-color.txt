@@ -23,16 +23,16 @@
 │ 4 Data    │   ctrl+c  quit now                                                                           │           │
 │   [x] Expo│   The mouse is off (--no-mouse): the terminal's own selection works.                         │           │
 │   [i] Impo│   In a text field every printable key types; ctrl+g opens this help.                         │           │
-│ 5 Surfaces│ engram read [query]                                                                          │           │
-│   [h] Serv│   read through the plane and explain every returned item                                     │           │
-│   [m] MCP └──────────────────────────────────────────────────────────────────────────────────────────────┘           │
+│   [I] Scan│ engram read [query]                                                                          │           │
+│   [G] Stag│   read through the plane and explain every returned item                                     │           │
+│ 5 Surfaces└──────────────────────────────────────────────────────────────────────────────────────────────┘           │
+│   [h] Serve the API and inspector     engram serve                   ││                                              │
+│   [m] MCP server                      engram mcp                     ││                                              │
 │   [b] Claude Code hook setup          engram hook claude-code        ││                                              │
 │   [a] Keys                            engram key list                ││                                              │
 │ 6 Machine                                                            ││                                              │
 │   [d] Doctor                          engram doctor                  ││                                              │
 │   [D] Harness memory                  engram discover                ││                                              │
-│                                                                      ││                                              │
-│                                                                      ││                                              │
 └──────────────────────────────────────────────────────────────────────┘└──────────────────────────────────────────────┘
  · doctor not run this session: d   log engram.db   policy preset.medium v1
  store files mem    owner dana    member of the actor's own scope    workspace not saved    decision export off

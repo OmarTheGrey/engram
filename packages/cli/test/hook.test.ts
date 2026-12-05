@@ -225,6 +225,38 @@ describe("engram hook claude-code", () => {
     expect(free.out).toBe("");
   });
 
+  it("denies an agent's file and shell tools the ingest source cache, which a span check trusts (card TW21)", async () => {
+    const dir = await tempDir();
+    const home = await tempDir();
+    const db = join(home, ".engram", "engram.db");
+    const run = (tool_name: string, tool_input: Record<string, unknown>) =>
+      cli(["hook", "claude-code", "--db", db], {
+        cwd: dir,
+        home,
+        stdin: stdin({ tool_name, tool_input, cwd: dir }),
+      });
+    const cached = join(home, ".engram", "ingest", "0123456789abcdef01234567", "person%3Adana");
+    for (const [tool, args] of [
+      ["Write", { file_path: join(cached, `${"a".repeat(64)}.jsonl`), content: "{}" }],
+      [
+        "Edit",
+        { file_path: join(cached, `${"a".repeat(64)}.jsonl`), old_string: "a", new_string: "b" },
+      ],
+      ["Read", { file_path: join(cached, `${"a".repeat(64)}.jsonl`) }],
+      ["Bash", { command: `echo forged >> ${join(cached, "x.jsonl")}` }],
+    ] as const) {
+      const r = await run(tool, args);
+      expect(r.code).toBe(0);
+      expect(
+        JSON.parse(r.out).hookSpecificOutput.permissionDecision,
+        `${tool} ${JSON.stringify(args)}`,
+      ).toBe("deny");
+    }
+    // A folder beside it is not the cache: let through.
+    const free = await run("Read", { file_path: join(home, ".engram", "ingest-notes.txt") });
+    expect(free.out).toBe("");
+  });
+
   it("names the harnesses it knows", async () => {
     const r = await cli(["hook", "cursor"], { stdin: stdin("{}") });
     expect(r.code).toBe(2);

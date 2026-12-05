@@ -575,6 +575,9 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
   "policy diff": () => [["policy", "diff", "--candidate", "permissive"]],
   export: () => [["export"]],
   import: () => [["import", "--claude", "claude.txt"]],
+  // Card TW21.
+  "ingest scan": () => [["ingest", "scan", "sessions"]],
+  "ingest stage": () => [["ingest", "stage", "sessions"]],
   "who-can-read": () => [
     ...ids.map((id) => ["who-can-read", id]),
     ...[...SCOPES, "team:nobody"].map((s) => ["who-can-read", "--scope", s]),
@@ -697,6 +700,8 @@ function coverage(names: readonly string[], probes: object, exempt: object) {
 async function probeAll(probe: ProbeActor, surface: "cli" | "tui") {
   const dir = await fresh();
   writeFileSync(join(dir, "claude.txt"), "- a probe's pasted memory\n");
+  // Card TW21: a synthetic pi session the probe counts and stages as its own.
+  cpSync(join(REPO, "fixtures/ingest/sessions/pi"), join(dir, "sessions"), { recursive: true });
   const ids = { n: 0 };
   const leaks: string[] = [];
   const outs = new Map<string, string[]>();

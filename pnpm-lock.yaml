@@ -111,6 +111,9 @@ importers:
       '@engram/core':
         specifier: workspace:*
         version: link:../core
+      '@engram/ingest':
+        specifier: workspace:*
+        version: link:../ingest
       '@engram/mcp':
         specifier: workspace:*
         version: link:../mcp
@@ -164,6 +167,12 @@ importers:
       tinybench:
         specifier: 6.2.3
         version: 6.2.3
+
+  packages/ingest:
+    dependencies:
+      '@engram/core':
+        specifier: workspace:*
+        version: link:../core
 
   packages/kit:
     dependencies:

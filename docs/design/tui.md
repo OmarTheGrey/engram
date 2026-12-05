@@ -351,6 +351,7 @@ Home ─┬─ 1 Memory ── [r] Read and explain ── Explain ── Item p
       │                  Record of processing (audit ropa), Verify an erasure receipt
       ├─ 4 Data ──── [x] Export a bundle: Subject access export (export --subject), Erase a person (erase)
       │              [i] Import a bundle
+      │              [I] Scan sessions and exports (card TW21)   [G] Stage your own prompts (card TW21)
       ├─ 5 Surfaces  [h] Serve the API and inspector   [m] MCP server
       │              [b] Claude Code hook setup: its Harness row (hook codex), Install (hook install)
       │              [a] Keys: n create a key, R revoke the selected key (its id typed)

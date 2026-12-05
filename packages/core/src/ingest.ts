@@ -1,0 +1,293 @@
+// What ingestion decides (card TW21, ADR 0063 decision 4): whether a record a
+// reader read from a person's own agent sessions or exports is the person's
+// own typed words, that a staged row's content is, character for character,
+// the text of the record it names, the key that tells two staged rows apart,
+// and the provenance reference every staged row carries. Pure: no file, no
+// clock, no model. The readers in packages/ingest parse who wrote each record
+// (a reader knows its format); the decision that a record is the owner's is
+// made here, against the owner's identity (rule 1 of AGENTS.md, rule 5 of the
+// twin plan).
+//
+// Authorship (ADR 0063, decision 4): only a record the person typed may be
+// staged as the person's own words, at kind `import`. A record an agent
+// wrote, a tool's output, a vendor's system prompt, an instruction file, a
+// compaction summary, a command's output and any text a harness injected
+// into a user turn are not the person's, whatever role the source gave them.
+// A record whose author the source names (an address, a member id) is the
+// person's only when that id is one of the person's; a record of a source
+// with one human party (an agent session, a personal chat export) names
+// none, and the person running the ingest is that party.
+//
+// The screen (card TW21's review, finding 4): every row a stage would write
+// is run through the content guards' own rules (policy/secrets.ts), the
+// secrets and the personal-data tables, whatever the policy's guards say,
+// since a staged row exists to become shareable and its cache lies outside
+// the log's crypto-shredding. A row with any match is not staged at all.
+//
+// The span check (ADR 0063, decision 4): a row's content equals the text of
+// the cached record at the span, code unit for code unit, with no
+// normalisation of any kind. A span is a half-open range of UTF-16 code
+// units, as JavaScript strings index; one that splits a surrogate pair, runs
+// past the text or is empty is refused. Card TW25 calls it on every verbatim
+// span an injected model selects.
+import { createHash } from "node:crypto";
+import { basename, dirname, join } from "node:path";
+import { contentHash } from "./content-hash.ts";
+import { GuardFailure, SCAN_LIMIT, scan } from "./policy/secrets.ts";
+
+/** Who a reader says wrote a record. */
+export const AUTHOR_ROLES = ["person", "agent", "tool", "system"] as const;
+export type AuthorRole = (typeof AUTHOR_ROLES)[number];
+
+/** A record's author, as a reader parsed it from its source. */
+export interface RecordAuthor {
+  /**
+   * person: a human's turn; agent: a model's reply, reasoning or tool call;
+   * tool: a tool's result; system: a vendor's or harness's own text (system
+   * prompts, instruction files, summaries, markers).
+   */
+  role: AuthorRole;
+  /**
+   * The author's id in the source (an address, a member id), or null for the
+   * one human party of a single-user source (an agent session, a personal
+   * chat export), who is the person running the ingest.
+   */
+  id: string | null;
+  /**
+   * True only for text the human typed into the turn: false for anything a
+   * harness put into a human's turn (expanded commands, reminders, injected
+   * context, a command's output, pasted attachments, a compaction summary).
+   */
+  typed: boolean;
+}
+
+/** The ids by which a source may name the person (addresses, member ids); empty for single-user sources. */
+export interface OwnerIdentity {
+  ids: readonly string[];
+}
+
+/** Why a record is, or is not, the person's own words. */
+export const AUTHORSHIP = ["own", "not-typed", "other-person", "agent", "tool", "system"] as const;
+export type Authorship = (typeof AUTHORSHIP)[number];
+
+/**
+ * Whether a record with `author` is the owner's own typed words (`own`),
+ * else why not: a human's turn the human did not type (`not-typed`), another
+ * human's (`other-person`, an id that is not one of the owner's), or the
+ * role's own name. Ids are compared exactly; a source that names its human
+ * parties must name the owner by one of `identity.ids`.
+ */
+export function authorship(author: RecordAuthor, identity: OwnerIdentity): Authorship {
+  if (author.role !== "person") return author.role;
+  if (author.id !== null && !identity.ids.includes(author.id)) return "other-person";
+  return author.typed ? "own" : "not-typed";
+}
+
+/** Whether a record with `author` may be staged as the owner's own words. */
+export const isOwnRecord = (author: RecordAuthor, identity: OwnerIdentity): boolean =>
+  authorship(author, identity) === "own";
+
+/** A half-open range of UTF-16 code units in a record's text. */
+export interface Span {
+  start: number;
+  end: number;
+}
+
+/** A record as the span check reads it: its text and that text's sha256 (hex). */
+export interface SpanSource {
+  text: string;
+  text_sha256: string;
+}
+
+export type SpanCheck = { ok: true } | { ok: false; reason: string };
+
+/** The sha256 (hex) of a text's UTF-8 bytes, as a cached record's `text_sha256` holds it. */
+export const textSha256 = (text: string): string =>
+  createHash("sha256").update(text, "utf8").digest("hex");
+
+const isHigh = (c: number) => c >= 0xd800 && c <= 0xdbff;
+const isLow = (c: number) => c >= 0xdc00 && c <= 0xdfff;
+
+/**
+ * Whether `content` is the text of `source` at `span` (the whole text when
+ * no span is given), code unit for code unit: the source's text must still
+ * hash to its recorded sha256 (a cached record edited after it was cached
+ * fails), the span must lie inside the text, be non-empty and not split a
+ * surrogate pair, and the content must equal the slice exactly. No case,
+ * whitespace or Unicode normalisation is applied (ADR 0063, decision 4: "so
+ * the model cannot have changed a character").
+ */
+export function checkSpan(content: string, source: SpanSource, span?: Span): SpanCheck {
+  if (textSha256(source.text) !== source.text_sha256)
+    return { ok: false, reason: "the source record's text does not match its recorded sha256" };
+  const { start, end } = span ?? { start: 0, end: source.text.length };
+  if (!Number.isInteger(start) || !Number.isInteger(end) || start < 0 || end > source.text.length)
+    return {
+      ok: false,
+      reason: `the span ${start}-${end} lies outside the record's ${source.text.length} code units`,
+    };
+  if (end <= start) return { ok: false, reason: `the span ${start}-${end} is empty` };
+  const at = (i: number) => source.text.charCodeAt(i);
+  if (start > 0 && isLow(at(start)) && isHigh(at(start - 1)))
+    return { ok: false, reason: `the span starts at ${start}, inside a surrogate pair` };
+  if (end < source.text.length && isLow(at(end)) && isHigh(at(end - 1)))
+    return { ok: false, reason: `the span ends at ${end}, inside a surrogate pair` };
+  const slice = source.text.slice(start, end);
+  if (content !== slice) {
+    const n = Math.min(content.length, slice.length);
+    let i = 0;
+    while (i < n && content.charCodeAt(i) === slice.charCodeAt(i)) i++;
+    return {
+      ok: false,
+      reason:
+        content.length === slice.length || i < n
+          ? `the content differs from the source at code unit ${i} of the span`
+          : `the content is ${content.length} code units and the span ${slice.length}`,
+    };
+  }
+  return { ok: true };
+}
+
+/**
+ * The key two staged rows share when they say the same thing: the plane's
+ * normalised content hash (content-hash.ts), so a prompt typed twice, or
+ * typed again in another case or spacing, is staged once.
+ */
+export const dedupKey = (text: string): string => contentHash(text);
+
+/** The prefix of every staged row's provenance reference. */
+export const INGEST_REF_PREFIX = "ingest:";
+
+/** Where a staged row came from: the batch, the reader, the source's sha256 and the record's place in it. */
+export interface IngestRef {
+  /** The ingest run that staged it (card TW24 filters on it). */
+  batch: string;
+  /** The reader's name: claude-code, codex, pi, chatgpt-export, claude-export. */
+  source: string;
+  /** The sha256 (hex, lower case) of the source file's bytes as read. */
+  sha256: string;
+  /** The record's place in the source, in the reader's own form (a line, an entry, a message). */
+  locator: string;
+}
+
+const SEGMENT = /^[A-Za-z0-9._-]+$/;
+const HEX64 = /^[0-9a-f]{64}$/;
+
+/**
+ * The provenance reference of a staged row:
+ * `ingest:<batch>/<source>/sha256:<hex>#<locator>`. The batch and source are
+ * plain segments (letters, digits, `.`, `_`, `-`); the locator is any
+ * non-empty text without a line break. Refused (an Error naming the part)
+ * otherwise, so `parseIngestRef` reads back exactly what was written.
+ */
+export function ingestRef(ref: IngestRef): string {
+  if (!SEGMENT.test(ref.batch)) throw new Error(`ingest batch ${ref.batch} is not a plain segment`);
+  if (!SEGMENT.test(ref.source))
+    throw new Error(`ingest source ${ref.source} is not a plain segment`);
+  if (!HEX64.test(ref.sha256)) throw new Error(`ingest sha256 ${ref.sha256} is not 64 hex digits`);
+  if (ref.locator === "" || /[\r\n]/.test(ref.locator))
+    throw new Error("an ingest locator is non-empty text on one line");
+  return `${INGEST_REF_PREFIX}${ref.batch}/${ref.source}/sha256:${ref.sha256}#${ref.locator}`;
+}
+
+/** The parts of a staged row's provenance reference, or undefined for any other reference. */
+export function parseIngestRef(ref: string): IngestRef | undefined {
+  const m = /^ingest:([A-Za-z0-9._-]+)\/([A-Za-z0-9._-]+)\/sha256:([0-9a-f]{64})#([^\r\n]+)$/.exec(
+    ref,
+  );
+  if (m === null) return undefined;
+  return {
+    batch: m[1] as string,
+    source: m[2] as string,
+    sha256: m[3] as string,
+    locator: m[4] as string,
+  };
+}
+
+/**
+ * The folder in a workspace's `.engram` folder that holds every person's
+ * source cache (packages/ingest/src/cache.ts), each in `personFolder(id)`;
+ * the offboarding deletes the person's (packages/server/src/erase.ts).
+ */
+export const INGEST_FOLDER = "ingest";
+
+/**
+ * A workspace's `.engram` folder (card E8.20, finding E8.20-3; moved here
+ * from packages/cli/src/secret-places.ts by card TW21 so the server's
+ * erasure finds the same folder): the SQLite log's folder when that folder
+ * is named `.engram`, else `<home>/.engram`; never the log's folder as such
+ * (a log at `<home>/engram.db` makes no tool folder of the home). A path
+ * rule only: nothing is read or made.
+ */
+export function workspaceDotEngram(log: string | undefined, home: string): string {
+  if (log !== undefined && basename(dirname(log)) === ".engram") return dirname(log);
+  return join(home, ".engram");
+}
+
+/** The folder of every person's source cache in a workspace: `<.engram>/ingest`. */
+export const ingestRoot = (log: string | undefined, home: string): string =>
+  join(workspaceDotEngram(log, home), INGEST_FOLDER);
+
+/** Windows' reserved device names, which no folder may take whatever its extension. */
+const RESERVED = /^(con|prn|aux|nul|com[1-9¹²³]|lpt[1-9¹²³])(\..*)?$/i;
+
+/**
+ * The folder name a person's source cache takes under `.engram/ingest/`:
+ * the person's id with every character outside `a-z`, `0-9`, `.`, `_` and
+ * `-` written as `%` and its UTF-8 bytes in upper-case hex, so the name is
+ * one path segment on every file system, two ids never share one (upper
+ * case is escaped, so a file system that ignores case cannot merge them),
+ * and the name reads back to the id. A leading or trailing `.` and a
+ * Windows device name have their first character escaped too.
+ */
+export function personFolder(person: string): string {
+  if (person === "") throw new Error("a person's cache folder needs the person's id");
+  const escaped = (ch: string) =>
+    [...Buffer.from(ch, "utf8")]
+      .map((b) => `%${b.toString(16).toUpperCase().padStart(2, "0")}`)
+      .join("");
+  let name = [...person].map((ch) => (/^[a-z0-9._-]$/.test(ch) ? ch : escaped(ch))).join("");
+  if (name.startsWith(".") || RESERVED.test(name))
+    name = `${escaped(name[0] as string)}${name.slice(1)}`;
+  if (name.endsWith(".")) name = `${name.slice(0, -1)}%2E`;
+  return name;
+}
+
+/** What the screen found in a row a stage would write: nothing, or the rules that matched, by kind. */
+export type Screened = { ok: true } | { ok: false; kinds: string[] };
+
+/**
+ * Runs every secret and personal-data rule of the content guards
+ * (`policy/secrets.ts`, the table the gate uses) over `text`, whatever a
+ * policy turns on, and names the kinds that matched, never the values: a
+ * stage skips such a row before anything is written or cached (card TW21's
+ * review, finding 4). Text longer than the guards' scan limit, and a rule
+ * that fails, count as matches (`screen/too-long`, `screen/<kind> failed`):
+ * the screen fails closed. Rows are skipped rather than pseudonymised, so a
+ * staged row stays the person's words verbatim, which the span check needs.
+ */
+export function screenStaged(text: string): Screened {
+  if (Buffer.byteLength(text, "utf8") > SCAN_LIMIT)
+    return { ok: false, kinds: ["screen/too-long"] };
+  try {
+    const kinds = [...new Set(scan(text, new Set(["secrets", "pii"])).map((f) => f.kind))].sort();
+    return kinds.length === 0 ? { ok: true } : { ok: false, kinds };
+  } catch (e) {
+    return {
+      ok: false,
+      kinds: [e instanceof GuardFailure ? `screen/${e.kind} failed` : "screen/failed"],
+    };
+  }
+}
+
+/**
+ * The folder name that ties a source cache to one event log (card TW21's
+ * review, finding 2): a hash of the log's own random id, the one its chain's
+ * genesis holds (`readGenesis(db).log`, card E1.6), so two logs under one
+ * home never share a cache, and an offboarding erases only its own log's.
+ * A hash, so the folder does not repeat the id a receipt names.
+ */
+export const ingestLogKey = (logId: string): string => {
+  if (logId === "") throw new Error("a cache is tied to a log by the log's id");
+  return createHash("sha256").update(`engram.ingest.v1:${logId}`).digest("hex").slice(0, 24);
+};

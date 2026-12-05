@@ -13,10 +13,10 @@ memory: 1 read  2 read --item  3 write  4 check  5 promote  6 supersede  7 grant
 eview reject  11 explain  12 explain --absent  13 who-can-read  14 scopes                                               
 policy: 15 retain  16 lint  17 simulate  18 policy  19 policy test  20 policy diff                                      
 audit: 21 events  22 log verify  23 log checkpoint  24 audit export  25 audit verify  26 audit ropa  27 verify-receipt  
-data: 28 export  29 export --subject  30 import  31 erase                                                               
-surfaces: 32 serve  33 mcp setup  34 hook setup  35 codex hook setup  36 hook install  37 key create  38 key list  39 ke
-y revoke                                                                                                                
-machine: 40 operator-key create  41 operator-key rotate  42 doctor  43 discover                                         
+data: 28 export  29 export --subject  30 import  31 erase  32 ingest scan  33 ingest stage                              
+surfaces: 34 serve  35 mcp setup  36 mcp install  37 hook setup  38 codex hook setup  39 hook install  40 key create  41
+ key list  42 key revoke                                                                                                
+machine: 43 operator-key create  44 operator-key rotate  45 doctor  46 discover                                         
 command: &gt; write                                                                                                        
 write one item through the plane's write gate                                                                           
 content: &gt; The deploy key rotates every 90 days.                                                                        

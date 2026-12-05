@@ -4,32 +4,32 @@
 │[7m > [r] Read and exp[0m│ > prom[7m [0m                                                                      │                   │
 │   [o] Read one ite│                                                                              │urned item.        │
 │   [w] Write a memo│[7m > Promote an item             engram promote <itemId>                        [0m│                   │
-│   [C] Check a writ│   Harness memory              engram discover                                │er, first sweeps   │
-│   [p] Promote an i│   Export an audit report      engram audit export                            │ssion.             │
-│   [S] Supersede   │   Check a write               engram check                                   │                   │
-│   [g] Grants on an│   Write a memory              engram write                                   │ use, a server that│
-│   [Q] Approval que│   Grants on an item           engram grants <itemId>                         │ment, or a 501     │
-│   [E] Explain a re│   Read one item               engram read --item <id>                        │                   │
-│   [n] Who can read│   Who can read                engram who-can-read                            │                   │
-│   [u] Scopes you c│   Retention sweep             engram retain                                  │                   │
-│ 2 Policy          │   Reject a request            engram review reject <itemId>                  │                   │
-│   [t] Retention sw│   Read and explain            engram read [query]                            │                   │
-│   [l] Lint a scope│   Export a bundle             engram export                                  │                   │
-│   [s] Simulate a p│   Erase a person              engram erase                                   │                   │
-│   [y] Policy in fo│   MCP server                  engram mcp                                     │                   │
-│ 3 Audit           │   Explain a read              engram explain <readId>                        │                   │
-│   [e] Events      │   Subject access export       engram export --subject <person>               │                   │
-│   [f] Verify the l│   Lint a scope                engram lint                                    │                   │
-│ 4 Data            │   Supersede                   engram supersede <itemId>                      │                   │
-│   [x] Export a bun│   Install into a harness      engram mcp install <harness>                   │                   │
-│   [i] Import a bun│   Install a hook              engram hook install <harness>                  │                   │
+│   [C] Check a writ│   Stage your own prompts      engram ingest stage                            │er, first sweeps   │
+│   [p] Promote an i│   Harness memory              engram discover                                │ssion.             │
+│   [S] Supersede   │   Scan sessions and exports   engram ingest scan                             │                   │
+│   [g] Grants on an│   Export an audit report      engram audit export                            │ use, a server that│
+│   [Q] Approval que│   Check a write               engram check                                   │ment, or a 501     │
+│   [E] Explain a re│   Write a memory              engram write                                   │                   │
+│   [n] Who can read│   Grants on an item           engram grants <itemId>                         │                   │
+│   [u] Scopes you c│   Read one item               engram read --item <id>                        │                   │
+│ 2 Policy          │   Who can read                engram who-can-read                            │                   │
+│   [t] Retention sw│   Retention sweep             engram retain                                  │                   │
+│   [l] Lint a scope│   Reject a request            engram review reject <itemId>                  │                   │
+│   [s] Simulate a p│   Read and explain            engram read [query]                            │                   │
+│   [y] Policy in fo│   Export a bundle             engram export                                  │                   │
+│ 3 Audit           │   Erase a person              engram erase                                   │                   │
+│   [e] Events      │   MCP server                  engram mcp                                     │                   │
+│   [f] Verify the l│   Explain a read              engram explain <readId>                        │                   │
+│ 4 Data            │   Subject access export       engram export --subject <person>               │                   │
+│   [x] Export a bun│   Lint a scope                engram lint                                    │                   │
+│   [i] Import a bun│   Supersede                   engram supersede <itemId>                      │                   │
+│   [I] Scan session│   Install into a harness      engram mcp install <harness>                   │                   │
+│   [G] Stage your o│   Install a hook              engram hook install <harness>                  │                   │
 │ 5 Surfaces        │   Serve the API and inspector engram serve                                   │                   │
 │   [h] Serve the AP│   Import a bundle             engram import <bundle>                         │                   │
 │   [m] MCP server  │   Approval queue              engram review                                  │                   │
-│   [b] Claude Code │   Record of processing        engram audit ropa                              │                   │
-│   [a] Keys        │   Scopes you can see          engram scopes                                  │                   │
-│ 6 Machine         │                                                                              │                   │
-│   ▾ 2 more below: │ enter open   tab fill   esc close                                            │                   │
+│   [b] Claude Code │                                                                              │                   │
+│   ▾ 4 more below: │ enter open   tab fill   esc close                                            │                   │
 └───────────────────└──────────────────────────────────────────────────────────────────────────────┘───────────────────┘
  · doctor not run this session: d   log engram.db   policy fixture.inspector v1
 $ engram read --db engram.db --policy policy.yaml --owner dana --member person:dana --member team:core --root mem

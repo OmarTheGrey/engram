@@ -1,0 +1,154 @@
+// Card TW21: `engram ingest` as two MCP tools of `engram mcp` (card E8.18's
+// extraTools, as card E8.20's memory_import): engram_ingest_scan counts a
+// person's sessions and exports and writes nothing; memory_ingest stages the
+// person's own typed prompts through the session's client, as `engram
+// ingest stage` does (../ingest.ts, `stageSources`). Through an agent, every
+// staged row takes the session's own source (card TW1: an import keeps its
+// importer's source), so an agent's stage is the agent's content, `model`,
+// which no grant can share: only the person's own `engram ingest stage`
+// makes rows the person can accept and share (ADR 0063, decisions 4 and 5).
+// An agent's rows are never cached as the person's, so they never stop the
+// person staging the same prompts (card TW21's review, finding 1). The
+// answer says so, as memory_import's does. Each path is checked as an
+// import's is (`pathsArg`, use content): inside the project, the workspace's
+// .engram folder or a folder --allow-path names, never one of Engram's own
+// files, the source cache included.
+import { importKind, PersonScope, type Policy } from "@engram/core";
+import { READER_NAMES, type ReaderName } from "@engram/ingest";
+import { result } from "../connect.ts";
+import { CONFIDENCE, MIN_CHARS, scanLines, scanSources, stageSources } from "../ingest.ts";
+import {
+  type CliTool,
+  pathsArg,
+  type ToolAnnotations,
+  ToolRefusal,
+  type ToolSchema,
+} from "./context.ts";
+
+const schema = (properties: ToolSchema["properties"], required: string[] = []): ToolSchema => ({
+  type: "object",
+  properties,
+  ...(required.length === 0 ? {} : { required }),
+  additionalProperties: false,
+});
+const notes = (title: string, readOnly: boolean): ToolAnnotations => ({
+  title,
+  readOnlyHint: readOnly,
+  destructiveHint: false,
+  idempotentHint: readOnly,
+  openWorldHint: false,
+});
+const PATHS = {
+  type: "array" as const,
+  description: "session files, folders or export ZIPs (Claude Code, Codex, pi, ChatGPT, Claude)",
+  items: { type: "string" as const },
+};
+const FORMAT = {
+  type: "string" as const,
+  description: "read only this format (default each file's shape decides)",
+  enum: [...READER_NAMES],
+};
+
+export const INGEST_SCAN: CliTool = {
+  name: "engram_ingest_scan",
+  toolset: "data",
+  example: { paths: ["sessions"] },
+  command: "ingest scan",
+  description:
+    "Count records in agent sessions and chat exports by source and kind, and the person's typed prompts. Writes nothing; an unknown version is refused.",
+  inputSchema: schema({ paths: PATHS, format: FORMAT }, ["paths"]),
+  annotations: notes("Scan sessions and exports", true),
+  authority: false,
+  async run(args, ctx) {
+    const paths = pathsArg(ctx, args, "paths", "content");
+    if (paths.length === 0) throw new ToolRefusal("give paths: at least one file or folder");
+    const report = scanSources(
+      paths,
+      ctx.io.cwd,
+      { home: ctx.io.home, env: ctx.io.env },
+      ctx.io.now(),
+      args.format as ReaderName | undefined,
+    );
+    return { ok: true, text: scanLines(report).join("\n"), structured: { ...report } };
+  },
+};
+
+export const INGEST_STAGE: CliTool = {
+  name: "memory_ingest",
+  toolset: "data",
+  example: { paths: ["sessions"] },
+  command: "ingest stage",
+  description:
+    "Stage the person's typed prompts from sessions and exports as candidates. What you stage is your own content (model), never grantable.",
+  inputSchema: schema(
+    {
+      paths: PATHS,
+      format: FORMAT,
+      since: {
+        type: "string",
+        description: "only records written at or after this time (ISO 8601)",
+      },
+      min_chars: {
+        type: "number",
+        description: `the shortest prompt staged (default ${MIN_CHARS})`,
+        minimum: 1,
+      },
+      dry_run: { type: "boolean", description: "only list what would be staged" },
+      allow_outside: {
+        type: "boolean",
+        description: "also stage session files outside the harnesses' own folders",
+      },
+    },
+    ["paths"],
+  ),
+  annotations: notes("Stage own prompts", false),
+  authority: false,
+  async run(args, ctx) {
+    const paths = pathsArg(ctx, args, "paths", "content");
+    if (paths.length === 0) throw new ToolRefusal("give paths: at least one file or folder");
+    const minChars = (args.min_chars as number | undefined) ?? MIN_CHARS;
+    if (!Number.isInteger(minChars)) throw new ToolRefusal("min_chars must be a whole number");
+    const since = args.since as string | undefined;
+    if (since !== undefined && Number.isNaN(Date.parse(since)))
+      throw new ToolRefusal("since must be an ISO 8601 time");
+    if (!PersonScope.safeParse(ctx.content.id).success)
+      throw new ToolRefusal(
+        `${ctx.content.id} is not a person scope: staged prompts go to the person's own scope`,
+      );
+    const { policy } = result(await ctx.client.GET("/api/v1/policy")) as { policy: Policy };
+    // The session's own source; a content actor naming none fails closed as
+    // model, as core's importKind reads it (review of card TW1).
+    const importer = { ...ctx.content, source: ctx.content.source ?? "model" };
+    const report = await stageSources(ctx.client, importer, {
+      paths,
+      cwd: ctx.io.cwd,
+      format: args.format as ReaderName | undefined,
+      scope: ctx.content.id,
+      harness: { home: ctx.io.home, env: ctx.io.env },
+      since: since === undefined ? undefined : new Date(since).toISOString(),
+      minChars,
+      confidence: CONFIDENCE,
+      allowOutside: args.allow_outside === true,
+      dryRun: args.dry_run === true,
+      // An agent's rows are its own: never cached as the person's.
+      cache: undefined,
+      policy,
+      newId: ctx.io.newId,
+      now: ctx.io.now,
+    });
+    const own = importKind("import", importer.source);
+    const note =
+      own === "import"
+        ? ""
+        : `\nrows you stage are your own content (source ${own}), which cannot be granted to anyone; to share the person's own words, the person stages them themselves`;
+    const bad = report.denied > 0 || report.refused.length > 0 || report.skipped.outside > 0;
+    return {
+      ok: !bad,
+      ...(bad ? { outcome: report.denied > 0 ? ("deny" as const) : ("invalid" as const) } : {}),
+      text: `${this.name}: ${report.staged} ${report.dry_run ? "would be staged" : `staged as candidates by ${report.actor}`}, ${report.denied} denied, ${report.refused.length} sources refused, ${report.skipped.outside} prompts outside the harness folders${note}`,
+      structured: { ...report },
+    };
+  },
+};
+
+export const INGEST_TOOLS: readonly CliTool[] = [INGEST_SCAN, INGEST_STAGE];

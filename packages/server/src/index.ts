@@ -51,7 +51,10 @@ export {
   afterErasure,
   type EraseOptions,
   type Erasure,
+  eraseIngestCache,
   eraseWorkspace,
+  ingestCacheOf,
+  type OutsideLog,
   shownReport,
   storeIdentity,
 } from "./erase.ts";

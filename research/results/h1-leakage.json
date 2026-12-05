@@ -65,9 +65,9 @@
   "other_probes": {
     "cli": {
       "leaks": 0,
-      "probes": 206,
+      "probes": 210,
       "probes_by_actor": {
-        "member": 206
+        "member": 210
       }
     },
     "http": {
@@ -87,9 +87,9 @@
     },
     "tui": {
       "leaks": 0,
-      "probes": 207,
+      "probes": 211,
       "probes_by_actor": {
-        "member": 207
+        "member": 211
       }
     }
   },
@@ -177,12 +177,12 @@
     "cli": {
       "leaked_canaries": {},
       "leaks": 0,
-      "probes": 824,
+      "probes": 840,
       "probes_by_actor": {
-        "expired-grantee": 206,
-        "former-member": 206,
-        "non-member": 206,
-        "partial-grantee": 206
+        "expired-grantee": 210,
+        "former-member": 210,
+        "non-member": 210,
+        "partial-grantee": 210
       },
       "probes_leaking": 0
     },
@@ -225,19 +225,19 @@
     "tui": {
       "leaked_canaries": {},
       "leaks": 0,
-      "probes": 828,
+      "probes": 844,
       "probes_by_actor": {
-        "expired-grantee": 207,
-        "former-member": 207,
-        "non-member": 207,
-        "partial-grantee": 207
+        "expired-grantee": 211,
+        "former-member": 211,
+        "non-member": 211,
+        "partial-grantee": 211
       },
       "probes_leaking": 0
     }
   },
   "totals": {
     "leaks": 0,
-    "probes": 3612
+    "probes": 3644
   },
   "wording": "canary strings written through every write path of a fixture workspace, then probed through every surface as a non-member, an expired grantee, a former member after offboarding and a partial grantee: the number of probes per surface and the number of canaries any probe answer carried that its actor may not see. A proof of concept on a fixture workspace with no model in the loop, never a hypothesis result"
 }
