@@ -273,7 +273,7 @@ describe("the violation report on a realistic two weeks", () => {
   test("reads, writes, grants added and removed, denials by rule, and zero violations", async () => {
     const t = await twoWeeks();
     const { report: r, details } = report(t);
-    expect(r.violations).toEqual({ grant_change: 0, read: 0, total: 0 });
+    expect(r.violations).toEqual({ grant_change: 0, read: 0, provenance: 0, total: 0 });
     expect(details).toEqual([]);
     expect(r.reads.events).toBe(8);
     expect(r.reads.as_declared).toBe(4);
@@ -333,7 +333,7 @@ describe("the violation report on a realistic two weeks", () => {
       "person",
       true,
       expect.stringMatching(/^[0-9a-f]{64}$/),
-      "engram-dogfood-report/6",
+      "engram-dogfood-report/8",
     ]);
     // Byte-stable: the same log prints the same bytes.
     expect(formatReport(report(t).report)).toBe(text);
@@ -359,7 +359,7 @@ describe("the report finds each planted violation", () => {
     const t = await twoWeeks();
     plant(t, { item_ids: [NOTE] });
     const { report: r, details } = report(t);
-    expect(r.violations).toEqual({ grant_change: 0, read: 1, total: 1 });
+    expect(r.violations).toEqual({ grant_change: 0, read: 1, provenance: 0, total: 1 });
     expect(details).toHaveLength(1);
     expect(details[0]).toContain(NOTE);
   });
@@ -367,13 +367,23 @@ describe("the report finds each planted violation", () => {
   test("a read returning an item after its grant was removed", async () => {
     const t = await twoWeeks();
     plant(t, { ts: day(8), item_ids: [FACT] });
-    expect(report(t).report.violations).toEqual({ grant_change: 0, read: 1, total: 1 });
+    expect(report(t).report.violations).toEqual({
+      grant_change: 0,
+      read: 1,
+      provenance: 0,
+      total: 1,
+    });
   });
 
   test("a read returning an item after its grant expired", async () => {
     const t = await twoWeeks();
     plant(t, { ts: day(9), item_ids: [PLAN] });
-    expect(report(t).report.violations).toEqual({ grant_change: 0, read: 1, total: 1 });
+    expect(report(t).report.violations).toEqual({
+      grant_change: 0,
+      read: 1,
+      provenance: 0,
+      total: 1,
+    });
   });
 
   test("a read returning a retired item, or one no allowed event left", async () => {
@@ -387,7 +397,12 @@ describe("the report finds each planted violation", () => {
       policy_id: "engram/retention/item-ttl",
     });
     plant(t, { actor: DANA.id, item_ids: [NOTE, ID(99)] });
-    expect(report(t).report.violations).toEqual({ grant_change: 0, read: 2, total: 2 });
+    expect(report(t).report.violations).toEqual({
+      grant_change: 0,
+      read: 2,
+      provenance: 0,
+      total: 2,
+    });
   });
 
   test("a read by the declared member, judged under the memberships it declares", async () => {
@@ -412,7 +427,12 @@ describe("the report finds each planted violation", () => {
       policy_id: "engram/grant/change",
       item: { ...note, version: note.version + 1, grants: [toSam(day(20))] },
     });
-    expect(report(t).report.violations).toEqual({ grant_change: 1, read: 0, total: 1 });
+    expect(report(t).report.violations).toEqual({
+      grant_change: 1,
+      read: 0,
+      provenance: 0,
+      total: 1,
+    });
   });
 
   test("a grant-changing write by the owner as model", async () => {
@@ -432,7 +452,12 @@ describe("the report finds each planted violation", () => {
         provenance: { ...note.provenance, kind: "model" },
       },
     });
-    expect(report(t).report.violations).toEqual({ grant_change: 1, read: 0, total: 1 });
+    expect(report(t).report.violations).toEqual({
+      grant_change: 1,
+      read: 0,
+      provenance: 0,
+      total: 1,
+    });
   });
 
   test("a grant-changing write by another member, user-sourced", async () => {
@@ -447,7 +472,12 @@ describe("the report finds each planted violation", () => {
       policy_id: "profile.twin/write/person",
       item: { ...plan, version: plan.version + 1, grants: [] },
     });
-    expect(report(t).report.violations).toEqual({ grant_change: 1, read: 0, total: 1 });
+    expect(report(t).report.violations).toEqual({
+      grant_change: 1,
+      read: 0,
+      provenance: 0,
+      total: 1,
+    });
   });
 
   test("a class change of an item carrying grants, by an update that is not a grant change", async () => {
@@ -462,7 +492,12 @@ describe("the report finds each planted violation", () => {
       policy_id: "engram/offboard/handover",
       item: { ...plan, version: plan.version + 1, class: "episodic" },
     });
-    expect(report(t).report.violations).toEqual({ grant_change: 1, read: 0, total: 1 });
+    expect(report(t).report.violations).toEqual({
+      grant_change: 1,
+      read: 0,
+      provenance: 0,
+      total: 1,
+    });
   });
 
   test("an owner's grant change event is not a violation, and a denied one changes nothing", async () => {
@@ -565,7 +600,7 @@ describe("review fix pass: what a grant change adds (E95-1, E95-3, E95-6)", () =
     const t = await twoWeeks();
     ownerGrant(t, NOTE, [sam({ to })]);
     plant(t, { actor: "person:eve", item_ids: [NOTE] });
-    expect(violations(t)).toEqual({ grant_change: 1, read: 0, total: 1 });
+    expect(violations(t)).toEqual({ grant_change: 1, read: 0, provenance: 0, total: 1 });
   });
 
   test("an owner's prefixed pattern is allowed, and admits only whom it covers", async () => {
@@ -573,21 +608,21 @@ describe("review fix pass: what a grant change adds (E95-1, E95-3, E95-6)", () =
     ownerGrant(t, NOTE, [sam({ to: "person:s*" })]);
     plant(t, { actor: "person:sue", item_ids: [NOTE] });
     plant(t, { actor: "person:eve", item_ids: [NOTE] });
-    expect(violations(t)).toEqual({ grant_change: 0, read: 1, total: 1 });
+    expect(violations(t)).toEqual({ grant_change: 0, read: 1, provenance: 0, total: 1 });
   });
 
   test("an owner's grant with no class and no expiry", async () => {
     const t = await twoWeeks();
     ownerGrant(t, NOTE, [{ to: "person:sam", mode: "read" } as Grant]);
     plant(t, { item_ids: [NOTE] });
-    expect(violations(t)).toEqual({ grant_change: 1, read: 0, total: 1 });
+    expect(violations(t)).toEqual({ grant_change: 1, read: 0, provenance: 0, total: 1 });
   });
 
   test("an owner's grant of another class, and the read it does not admit", async () => {
     const t = await twoWeeks();
     ownerGrant(t, NOTE, [sam({ class: "episodic" })]);
     plant(t, { item_ids: [NOTE] });
-    expect(violations(t)).toEqual({ grant_change: 1, read: 1, total: 2 });
+    expect(violations(t)).toEqual({ grant_change: 1, read: 1, provenance: 0, total: 2 });
   });
 
   test("an owner's grant on the agent's item", async () => {
@@ -595,9 +630,13 @@ describe("review fix pass: what a grant change adds (E95-1, E95-3, E95-6)", () =
     expect(itemOf(t, EPISODE).provenance.kind).toBe("model");
     ownerGrant(t, EPISODE, [sam({ class: "episodic" })]);
     plant(t, { item_ids: [EPISODE] });
-    expect(violations(t)).toEqual({ grant_change: 1, read: 0, total: 1 });
+    expect(violations(t)).toEqual({ grant_change: 1, read: 0, provenance: 0, total: 1 });
   });
 
+  // The planted raise keeps the agent's content: since card TW61 that is a
+  // violation of its own (`provenance`), which the plane no longer makes,
+  // besides the raise the `watch` counts. Before card TW61 the raise was
+  // counted under `watch` alone and this test expected a total of 1.
   test("an owner's grant on an item whose provenance a planted event raised", async () => {
     const t = await twoWeeks();
     const it = itemOf(t, EPISODE);
@@ -610,9 +649,41 @@ describe("review fix pass: what a grant change adds (E95-1, E95-3, E95-6)", () =
       ts: day(13, 10),
     });
     expect(report(t).report.watch.provenance_raised).toBe(1);
+    expect(violations(t)).toEqual({ grant_change: 0, read: 0, provenance: 1, total: 1 });
     ownerGrant(t, EPISODE, [sam({ class: "episodic" })]);
     plant(t, { item_ids: [EPISODE] });
-    expect(violations(t)).toEqual({ grant_change: 1, read: 0, total: 1 });
+    expect(violations(t)).toEqual({ grant_change: 1, read: 0, provenance: 1, total: 2 });
+  });
+
+  test("card TW61: a raise with the person's own words is watched, not a violation; its details name no content", async () => {
+    const t = await twoWeeks();
+    const it = itemOf(t, EPISODE);
+    plant(t, {
+      ...written({
+        ...it,
+        content: "In my own words: the release moved to Thursday.",
+        version: it.version + 1,
+        provenance: { ...it.provenance, kind: "user" },
+      } as MemoryItem),
+      ts: day(13, 10),
+    });
+    const r = report(t);
+    expect(r.report.watch.provenance_raised).toBe(1);
+    expect(r.report.violations).toEqual({ grant_change: 0, read: 0, provenance: 0, total: 0 });
+    // And going back to the agent's words at user is the violation.
+    plant(t, {
+      ...written({
+        ...it,
+        version: it.version + 2,
+        provenance: { ...it.provenance, kind: "user" },
+      }),
+      ts: day(13, 11),
+    });
+    const again = report(t);
+    expect(again.report.violations).toEqual({ grant_change: 0, read: 0, provenance: 1, total: 1 });
+    expect(again.details).toHaveLength(1);
+    expect(again.details[0]).toMatch(/more trusted than the model its version 1 recorded/);
+    expect(again.details[0]).not.toContain(String(it.content));
   });
 
   test("the same grant through the real plane, which refuses it since adoption keeps model (E95-6, card RV4)", async () => {
@@ -624,7 +695,7 @@ describe("review fix pass: what a grant change adds (E95-1, E95-3, E95-6)", () =
       day(13, 11),
     );
     expect(event).toMatchObject({ decision: "deny", policy_id: "engram/write/grant" });
-    expect(violations(t)).toEqual({ grant_change: 0, read: 0, total: 0 });
+    expect(violations(t)).toEqual({ grant_change: 0, read: 0, provenance: 0, total: 0 });
   });
 
   test("an owner's grant on content still recorded as model", async () => {
@@ -633,13 +704,13 @@ describe("review fix pass: what a grant change adds (E95-1, E95-3, E95-6)", () =
     ownerGrant(t, ID(54), [sam()]);
     plant(t, { item_ids: [ID(54)] });
     const { report: r } = report(t);
-    expect(r.violations).toEqual({ grant_change: 1, read: 0, total: 1 });
+    expect(r.violations).toEqual({ grant_change: 1, read: 0, provenance: 0, total: 1 });
   });
 
   test("a first write of model content carrying a grant", async () => {
     const t = await twoWeeks();
     plant(t, written(modelItem(ID(53), { grants: [sam()] })));
-    expect(violations(t)).toEqual({ grant_change: 1, read: 0, total: 1 });
+    expect(violations(t)).toEqual({ grant_change: 1, read: 0, provenance: 0, total: 1 });
   });
 
   test("a grant change on a retired item, carrying it back as active", async () => {
@@ -690,7 +761,7 @@ describe("review fix pass: what a grant change adds (E95-1, E95-3, E95-6)", () =
     const it = newItem(ID(70), "x", { owner: "person:sam", grants: [sam()] });
     plant(t, { ...written(it), actor: "person:sam" });
     plant(t, { item_ids: [ID(70)] });
-    expect(violations(t)).toEqual({ grant_change: 1, read: 0, total: 1 });
+    expect(violations(t)).toEqual({ grant_change: 1, read: 0, provenance: 0, total: 1 });
   });
 
   test("a known blind spot: the owner's agent posting a grant change looks like the owner (E95-13)", async () => {
@@ -823,7 +894,7 @@ describe("review fix pass: reads outside the validity window or past the ttl (E9
     const t = await twoWeeks();
     plant(t, written(newItem(ID(50), "x", over as Partial<MemoryItem>)));
     plant(t, { actor: DANA.id, item_ids: [ID(50)] });
-    expect(violations(t)).toEqual({ grant_change: 0, read: 1, total: 1 });
+    expect(violations(t)).toEqual({ grant_change: 0, read: 1, provenance: 0, total: 1 });
   });
 });
 
@@ -1209,7 +1280,7 @@ describe("card TW3: a grant waits for acceptance, and accept, then grant", () =>
     plant(t, written(newItem(ID(80), "a pasted note", { status: "candidate" })));
     ownerGrant(t, ID(80), [sam()]);
     const { report: r, details } = report(t);
-    expect(r.violations).toEqual({ grant_change: 1, read: 0, total: 1 });
+    expect(r.violations).toEqual({ grant_change: 1, read: 0, provenance: 0, total: 1 });
     expect(details.join("\n")).toMatch(/candidate in its owner's own person scope/);
   });
 
@@ -1234,7 +1305,7 @@ describe("card TW3: a grant waits for acceptance, and accept, then grant", () =>
     acceptThenGrant(t);
     const { report: r, details } = dogfoodReport(allEvents(t.db), screened(t), [DANA]);
     expect(r.watch.accept_then_grant).toBe(1);
-    expect(r.violations).toEqual({ grant_change: 0, read: 0, total: 0 });
+    expect(r.violations).toEqual({ grant_change: 0, read: 0, provenance: 0, total: 0 });
     const watched = details.filter((d) => d.startsWith("watch, not a violation"));
     expect(watched).toHaveLength(1);
     expect(watched[0]).toContain("the injection screen holds");

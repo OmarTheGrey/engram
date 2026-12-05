@@ -439,6 +439,7 @@ const NO_RULE = {
   landing_class: 0,
   landing_review: 0,
   landing_source: 0,
+  provenance_floor: 0,
   read_missing: 0,
   read_not_active: 0,
   read_scope: 0,
@@ -481,11 +482,12 @@ describe("acceptance (card E9.17): the Knowledge profile's rules, judged", () =>
     expect(r.violations).toEqual({
       grant_change: 0,
       landing: 0,
+      provenance: 0,
       read: 0,
       total: 0,
       by_rule: NO_RULE,
     });
-    expect(r.report).toBe("engram-dogfood-report/7");
+    expect(r.report).toBe("engram-dogfood-report/9");
     // The promotion asked from the person scope into the team waits.
     expect(r.asks).toBe(1);
     // The agent's note and the tool's output refused by source, the episodic
@@ -620,8 +622,8 @@ describe("acceptance (card E9.17): the Knowledge profile's rules, judged", () =>
   test("without the landings option the report is the twin's format, unchanged", () => {
     const { events, declared } = eventsOf("clean.json");
     const { report: r } = dogfoodReport(events, knowledge(), declared);
-    expect(r.report).toBe("engram-dogfood-report/6");
-    expect(r.violations).toEqual({ grant_change: 0, read: 0, total: 0 });
+    expect(r.report).toBe("engram-dogfood-report/8");
+    expect(r.violations).toEqual({ grant_change: 0, read: 0, provenance: 0, total: 0 });
   });
 });
 
@@ -1009,7 +1011,7 @@ describe("the printed report (scripts/dogfood-report.ts)", () => {
         "person",
         false,
         expect.stringMatching(/^[0-9a-f]{64}$/),
-        "engram-dogfood-report/7",
+        "engram-dogfood-report/9",
       ]);
       const { events, declared } = eventsOf(name);
       expect(text).toBe(`${formatReport(judge(events, declared).report)}\n`);
@@ -1024,10 +1026,15 @@ describe("the printed report (scripts/dogfood-report.ts)", () => {
     expect(out.stdout).not.toContain(ID(10));
   });
 
-  test("under the twin profile the same script prints format 6, without landings", () => {
+  test("under the twin profile the same script prints format 8, without landings", () => {
     const out = run("org-from-tool.json", [], "packages/pi-package/profiles/twin.yaml");
     const parsed = JSON.parse(out.stdout) as { report: string; violations: object };
-    expect(parsed.report).toBe("engram-dogfood-report/6");
-    expect(Object.keys(parsed.violations).sort()).toEqual(["grant_change", "read", "total"]);
+    expect(parsed.report).toBe("engram-dogfood-report/8");
+    expect(Object.keys(parsed.violations).sort()).toEqual([
+      "grant_change",
+      "provenance",
+      "read",
+      "total",
+    ]);
   });
 });

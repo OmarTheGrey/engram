@@ -186,6 +186,12 @@ interface Seen {
   adoptionPasses: number;
   /** Owners' items a co-holder's adoption retired over the owner's crashed bytes (E14-F6). */
   coholderRetractions: number;
+  /**
+   * Allowed writes the plane recorded below the writer's source because their
+   * content was already held at a less trusted kind for the id (card TW61);
+   * the dogfood report's replay above judges each by `contentKindProblem`.
+   */
+  floored: number;
 }
 const newSeen = (): Seen => ({
   commands: {},
@@ -206,6 +212,7 @@ const newSeen = (): Seen => ({
   heldUntrustedGrants: 0,
   adoptionPasses: 0,
   coholderRetractions: 0,
+  floored: 0,
 });
 
 /** The pinned gaps the main property relaxes; `strict` judges them too. */
@@ -375,7 +382,13 @@ async function judge(m: Model, r: Real, what: string, start: number, frozen: boo
   const at = (k: string) => `${what}: ${k}`;
 
   // Invariant 1 over every read in the log, and every grant change (the dogfood report's replay).
+  // Since card TW61 the replay also judges every write, update and promotion
+  // by `contentKindProblem`: no version records its content above the least
+  // trusted kind an earlier version of its id recorded it at.
   const { details } = dogfoodReport(log, r.policy, DECLARED);
+  m.seen.floored += fresh.filter(
+    (e) => e.decision === "allow" && e.reason.includes("(card TW61, ADR 0004)"),
+  ).length;
   // Finding E14-F3 is closed (card E2.15): the plane refuses such a grant
   // (engram/grant/held-untrusted), so no detail is filtered; its counter stays.
   const judged = details;
@@ -1250,7 +1263,16 @@ describe("the Plane as a state machine", () => {
       expect(seen.refusals["write engram/grant/held-untrusted"] ?? 0, what).toBe(
         what === "a rewrite carrying the grant" ? 1 : 0,
       );
-      if (what !== "a rewrite carrying the grant")
+      // Since card TW61 the agent's words saved again stay model, so the
+      // grant change is refused as on any model item (engram/write/grant,
+      // ADR 0004 decision D4) before the held-untrusted rule is reached.
+      // Before card TW61 the re-save recorded user, and the held-untrusted
+      // rule refused the grant change here too.
+      if (what === "the agent's words saved again, then a grant change") {
+        expect(seen.refusals["update engram/write/grant"] ?? 0, what).toBe(1);
+        // The re-save itself was floored (card TW61's regression in the model).
+        expect(seen.floored, what).toBe(1);
+      } else if (what !== "a rewrite carrying the grant")
         expect(seen.refusals["update engram/grant/held-untrusted"] ?? 0, what).toBe(1);
     }
   });

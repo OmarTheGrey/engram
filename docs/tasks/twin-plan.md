@@ -1,6 +1,6 @@
 # The Twin plan: an employee digital twin on the governed memory, 2026-12-05
 
-The lead asked, on 2026-12-05, for research from the literature review and the web and for cards "to build and enhance and make the twin part of the product absolutely perfect, functional and impressive", so that the governed memory can "enable employee digital twinning", finding "repos that do that" and seeing "how we can fully integrate them into our repo or build our own solution with the best of all current offerings". This file is that plan: sixty pull requests, cards TW1 to TW60 with TW56 in two (TW56 and TW56b), TW36 superseded by TW52 and TW44 done as card LD4. It is binding on the cards it names. The decisions it rests on are ADR 0063 and, since the lead's words of 2026-12-05 reopened the integration question, ADR 0064 (any licence, its terms on record) and ADR 0065 (the twin reopened), which added wave 6, cards TW44 to TW60, the same day.
+The lead asked, on 2026-12-05, for research from the literature review and the web and for cards "to build and enhance and make the twin part of the product absolutely perfect, functional and impressive", so that the governed memory can "enable employee digital twinning", finding "repos that do that" and seeing "how we can fully integrate them into our repo or build our own solution with the best of all current offerings". This file is that plan: sixty-one pull requests, cards TW1 to TW61 with TW56 in two (TW56 and TW56b), TW36 superseded by TW52 and TW44 done as card LD4. It is binding on the cards it names. The decisions it rests on are ADR 0063 and, since the lead's words of 2026-12-05 reopened the integration question, ADR 0064 (any licence, its terms on record) and ADR 0065 (the twin reopened), which added wave 6, cards TW44 to TW60, the same day.
 
 ## 1. Where the plan comes from
 
@@ -77,9 +77,9 @@ Steps 1 to 6 and 12 are the first plan's seven, in their order; steps 7 to 11 ar
 9. **Evaluation waits for registration.** No card measures a twin's fidelity or leakage on a dataset; TW37 writes the proposals and the lead decides.
 10. **What a card stores about a person is erased with the person.** A card that adds a side table holding a person's data registers it for erasure at offboarding, in the same pull request. TW8, the first such card, creates the register and the offboarding sweep over it; TW29 checks the list. A component that holds a person's data where the plane cannot filter or erase it item by item (a voice file, an adapter's weights, a capture store, an outside runtime's workspace, a door's posted answers, a graph store) is registered in TW45's register of bounded components, on ADR 0065's bounds: off unless its owner turns it on, after a recorded, revocable consent event, fed only from what its owner made shareable or approved for it, deleted whole at offboarding, and named on the receipt in the register's wording.
 
-## 5. The sixty, in order
+## 5. The sixty-one, in order
 
-Effort: S is a day or two, M a week, L two. "Depends on" names cards of this plan; everything else they need is merged. The demonstration path, the shortest route to section 3, is marked D. The plan of 2026-12-05 morning had forty-three positions. The same day TW36 (the A2A card, position 42) was superseded by TW52 and left the table, its file kept; wave 6 (ADR 0065) added seventeen cards and split TW56 in two; and the review of wave 6 moved TW32, the demonstration, to after TW52, the last demonstration card it walks. The positions were renumbered once, then: 1 to 37 are unchanged, 38 to 41 are the rest of wave 5, and 42 to 60 are wave 6 with TW32 among it. No card depends on a card at a later position.
+Effort: S is a day or two, M a week, L two. "Depends on" names cards of this plan; everything else they need is merged. The demonstration path, the shortest route to section 3, is marked D. The plan of 2026-12-05 morning had forty-three positions. The same day TW36 (the A2A card, position 42) was superseded by TW52 and left the table, its file kept; wave 6 (ADR 0065) added seventeen cards and split TW56 in two; and the review of wave 6 moved TW32, the demonstration, to after TW52, the last demonstration card it walks. The positions were renumbered once, then: 1 to 37 are unchanged, 38 to 41 are the rest of wave 5, and 42 to 60 are wave 6 with TW32 among it. Later the same day the review of card TW5 found a counterexample on main, and card TW61 was added to wave 0 at position 7, after TW5; every position after it moved down by one (so wave 6 is now 43 to 61). No card depends on a card at a later position.
 
 | # | Card | Title | Wave | Effort | Depends on | |
 |---|---|---|---|---|---|---|
@@ -89,60 +89,61 @@ Effort: S is a day or two, M a week, L two. "Depends on" names cards of this pla
 | 4 | TW3 | A grant waits for acceptance | 0 | S | none |  |
 | 5 | TW4 | Whose act it was: the attestation on the timeline | 0 | M | none | D |
 | 6 | TW5 | The delegation invariant | 0 | M | TW1, TW38 |  |
-| 7 | TW39 | The policy schema: the options this plan's cards need, all absent by default | 1 | S | none | D |
-| 8 | TW6 | Twin facets and the profile read | 1 | M | none | D |
-| 9 | TW7 | Keyed slots: a preference replaces its predecessor | 1 | M | TW6 |  |
-| 10 | TW8 | The person confirms: a guess becomes the person's own statement | 1 | M | TW6, TW39, TW38 | D |
-| 11 | TW9 | The interview: a twin from the person's own answers | 1 | M | TW6 | D |
-| 12 | TW11 | Withhold and pause: what a twin keeps back | 1 | M | TW6 |  |
-| 13 | TW40 | Declare an opt-out: consent on a surface | 1 | M | none |  |
-| 14 | TW12 | Grant a facet: one act, many grants | 1 | S | TW6, TW3 | D |
-| 15 | TW10 | The profile screen: read, correct, retire, confirm | 1 | L | TW6, TW7, TW8, TW11 | D |
-| 16 | TW13 | Ask the twin: evidence, read as the asker | 2 | M | TW6 | D |
-| 17 | TW14 | The owner's record of what was told to whom | 2 | M | TW4, TW13 | D |
-| 18 | TW15 | The answer contract and the AI label | 2 | M | TW13 | D |
-| 19 | TW16 | Ask the person: a refused question becomes a request | 2 | M | TW13 | D |
-| 20 | TW17 | The twin responder: prose under a citation check, recorded | 2 | M | TW13, TW14, TW15 | D |
-| 21 | TW18 | Hold for the owner before an answer leaves | 2 | M | TW14, TW16, TW17 |  |
-| 22 | TW43 | Ask a twin from the inspector and the terminal: the colleague's side | 2 | M | TW13, TW15, TW16 | D |
-| 23 | TW19 | The voice profile, and drafting in the person's voice | 2 | M | TW6, TW8, TW15 |  |
-| 24 | TW20 | Purpose binding and the no-evaluation rule | 2 | M | TW39 |  |
-| 25 | TW21 | `packages/ingest`: the person's own agent sessions, scan and stage | 3 | M | TW1 | D |
-| 26 | TW22 | Mail, calendar and chat exports, third parties redacted | 3 | M | TW21 |  |
-| 27 | TW23 | Git and review history as evidence of expertise | 3 | S | TW21 |  |
-| 28 | TW24 | Batch review of an ingest | 3 | M | TW21 |  |
-| 29 | TW25 | Extraction as a runner job: typed candidates with verified spans | 3 | L | TW21, TW7 |  |
-| 30 | TW26 | The consolidation pass: proposals, never silent rewrites | 3 | M | TW25, TW8 |  |
-| 31 | TW27 | The handover interview and the successor's briefing | 4 | L | TW9 | D |
-| 32 | TW28 | The leaver's lifecycle: notice, last day, redirect, and who may finish it | 4 | L | TW13, TW27, TW39 | D |
-| 33 | TW41 | The offboarding screen | 4 | M | TW28 |  |
-| 34 | TW29 | Erasure reaches what was derived | 4 | M | TW28 |  |
-| 35 | TW42 | Person content held out of distilled procedures | 4 | S | TW39 |  |
-| 36 | TW30 | The twin profile after the dogfood: shredding on, the guards on | 4 | S | TW20, TW28, the dogfood's end |  |
-| 37 | TW31 | Portability classes in the bundle: provided, observed, inferred | 5 | S | none |  |
-| 38 | TW33 | The deployment pack: facts for a DPIA screening and a works council | 5 | M | TW20, TW28 |  |
-| 39 | TW34 | The delegation chain of a token | 5 | S | none |  |
-| 40 | TW35 | The Letta agent file: export and import | 5 | S | TW6 |  |
-| 41 | TW37 | The Twin evaluation proposals, written into the pre-registration's proposals | 5 | S | none |  |
-| 42 | TW44 | The licence rule: any open-source licence, its terms on record | 6 | S | none | done as LD4 |
-| 43 | TW48 | A local model for live runs: everything runs with no key and no network | 6 | M | none | D |
-| 44 | TW50 | Governed and ungoverned, side by side: the same question, the leak shown, then refused with its rule | 6 | M | TW13, TW15, TW17, TW48 | D |
-| 45 | TW51 | The twin under live attack: every attempt refused with its reason, every attempt that reaches the plane in the owner's record | 6 | M | TW13, TW14, TW17, TW48 | D |
-| 46 | TW49 | The person graph with a time slider, and "what Sam sees of me" | 6 | M | TW6, TW13 | D |
-| 47 | TW56 | The spoken twin: a preset voice on the CPU | 6 | M | TW15, TW17, TW44 | D |
-| 48 | TW52 | Two twins settle a question: an A2A facade, a bounded dialogue, both owners' records | 6 | L | TW13, TW14, TW15, TW16, TW17 | D |
-| 49 | TW32 | Dana's twin: the demonstration workspace, its script and its run book | 5 | M | the D cards | D |
-| 50 | TW46 | Temporal helpers from Graphiti: contradiction, stated time, near-duplicates | 6 | S | none |  |
-| 51 | TW47 | The checksum redaction pack: identifiers and payment numbers by their check digits | 6 | S | TW39 |  |
-| 52 | TW45 | Bounded components: the register of what the plane cannot erase item by item | 6 | M | TW8, TW44 |  |
-| 53 | TW56b | The cloned voice: the person's own, under a recorded consent | 6 | M | TW56, TW45 |  |
-| 54 | TW53 | A Slack door and out-of-office cover | 6 | M | TW13, TW15, TW16, TW18, TW45 |  |
-| 55 | TW59 | The twin evaluation proposals, second round: U11 to U16 | 6 | S | TW37 |  |
-| 56 | TW60 | Ask the company: a question routed to the twins whose granted expertise matches | 6 | M | TW6, TW12, TW13 |  |
-| 57 | TW54 | Engram as OpenClaw's memory: the twin on every channel OpenClaw reaches | 6 | L | TW13, TW15, TW45 |  |
-| 58 | TW55 | Engram as a Hermes Agent memory provider | 6 | M | TW44, TW45 |  |
-| 59 | TW57 | A bounded personal adapter, trained only on what its readers may already read | 6 | L | TW44, TW45, TW48, TW19, TW12 |  |
-| 60 | TW58 | Consented capture with review: nothing on screen reaches the twin without the person | 6 | L | TW44, TW45, TW24, TW25, TW8 |  |
+| 7 | TW61 | A write that changes nothing raises nothing | 0 | S | none |  |
+| 8 | TW39 | The policy schema: the options this plan's cards need, all absent by default | 1 | S | none | D |
+| 9 | TW6 | Twin facets and the profile read | 1 | M | none | D |
+| 10 | TW7 | Keyed slots: a preference replaces its predecessor | 1 | M | TW6 |  |
+| 11 | TW8 | The person confirms: a guess becomes the person's own statement | 1 | M | TW6, TW39, TW38 | D |
+| 12 | TW9 | The interview: a twin from the person's own answers | 1 | M | TW6 | D |
+| 13 | TW11 | Withhold and pause: what a twin keeps back | 1 | M | TW6 |  |
+| 14 | TW40 | Declare an opt-out: consent on a surface | 1 | M | none |  |
+| 15 | TW12 | Grant a facet: one act, many grants | 1 | S | TW6, TW3 | D |
+| 16 | TW10 | The profile screen: read, correct, retire, confirm | 1 | L | TW6, TW7, TW8, TW11 | D |
+| 17 | TW13 | Ask the twin: evidence, read as the asker | 2 | M | TW6 | D |
+| 18 | TW14 | The owner's record of what was told to whom | 2 | M | TW4, TW13 | D |
+| 19 | TW15 | The answer contract and the AI label | 2 | M | TW13 | D |
+| 20 | TW16 | Ask the person: a refused question becomes a request | 2 | M | TW13 | D |
+| 21 | TW17 | The twin responder: prose under a citation check, recorded | 2 | M | TW13, TW14, TW15 | D |
+| 22 | TW18 | Hold for the owner before an answer leaves | 2 | M | TW14, TW16, TW17 |  |
+| 23 | TW43 | Ask a twin from the inspector and the terminal: the colleague's side | 2 | M | TW13, TW15, TW16 | D |
+| 24 | TW19 | The voice profile, and drafting in the person's voice | 2 | M | TW6, TW8, TW15 |  |
+| 25 | TW20 | Purpose binding and the no-evaluation rule | 2 | M | TW39 |  |
+| 26 | TW21 | `packages/ingest`: the person's own agent sessions, scan and stage | 3 | M | TW1 | D |
+| 27 | TW22 | Mail, calendar and chat exports, third parties redacted | 3 | M | TW21 |  |
+| 28 | TW23 | Git and review history as evidence of expertise | 3 | S | TW21 |  |
+| 29 | TW24 | Batch review of an ingest | 3 | M | TW21 |  |
+| 30 | TW25 | Extraction as a runner job: typed candidates with verified spans | 3 | L | TW21, TW7 |  |
+| 31 | TW26 | The consolidation pass: proposals, never silent rewrites | 3 | M | TW25, TW8 |  |
+| 32 | TW27 | The handover interview and the successor's briefing | 4 | L | TW9 | D |
+| 33 | TW28 | The leaver's lifecycle: notice, last day, redirect, and who may finish it | 4 | L | TW13, TW27, TW39 | D |
+| 34 | TW41 | The offboarding screen | 4 | M | TW28 |  |
+| 35 | TW29 | Erasure reaches what was derived | 4 | M | TW28 |  |
+| 36 | TW42 | Person content held out of distilled procedures | 4 | S | TW39 |  |
+| 37 | TW30 | The twin profile after the dogfood: shredding on, the guards on | 4 | S | TW20, TW28, the dogfood's end |  |
+| 38 | TW31 | Portability classes in the bundle: provided, observed, inferred | 5 | S | none |  |
+| 39 | TW33 | The deployment pack: facts for a DPIA screening and a works council | 5 | M | TW20, TW28 |  |
+| 40 | TW34 | The delegation chain of a token | 5 | S | none |  |
+| 41 | TW35 | The Letta agent file: export and import | 5 | S | TW6 |  |
+| 42 | TW37 | The Twin evaluation proposals, written into the pre-registration's proposals | 5 | S | none |  |
+| 43 | TW44 | The licence rule: any open-source licence, its terms on record | 6 | S | none | done as LD4 |
+| 44 | TW48 | A local model for live runs: everything runs with no key and no network | 6 | M | none | D |
+| 45 | TW50 | Governed and ungoverned, side by side: the same question, the leak shown, then refused with its rule | 6 | M | TW13, TW15, TW17, TW48 | D |
+| 46 | TW51 | The twin under live attack: every attempt refused with its reason, every attempt that reaches the plane in the owner's record | 6 | M | TW13, TW14, TW17, TW48 | D |
+| 47 | TW49 | The person graph with a time slider, and "what Sam sees of me" | 6 | M | TW6, TW13 | D |
+| 48 | TW56 | The spoken twin: a preset voice on the CPU | 6 | M | TW15, TW17, TW44 | D |
+| 49 | TW52 | Two twins settle a question: an A2A facade, a bounded dialogue, both owners' records | 6 | L | TW13, TW14, TW15, TW16, TW17 | D |
+| 50 | TW32 | Dana's twin: the demonstration workspace, its script and its run book | 5 | M | the D cards | D |
+| 51 | TW46 | Temporal helpers from Graphiti: contradiction, stated time, near-duplicates | 6 | S | none |  |
+| 52 | TW47 | The checksum redaction pack: identifiers and payment numbers by their check digits | 6 | S | TW39 |  |
+| 53 | TW45 | Bounded components: the register of what the plane cannot erase item by item | 6 | M | TW8, TW44 |  |
+| 54 | TW56b | The cloned voice: the person's own, under a recorded consent | 6 | M | TW56, TW45 |  |
+| 55 | TW53 | A Slack door and out-of-office cover | 6 | M | TW13, TW15, TW16, TW18, TW45 |  |
+| 56 | TW59 | The twin evaluation proposals, second round: U11 to U16 | 6 | S | TW37 |  |
+| 57 | TW60 | Ask the company: a question routed to the twins whose granted expertise matches | 6 | M | TW6, TW12, TW13 |  |
+| 58 | TW54 | Engram as OpenClaw's memory: the twin on every channel OpenClaw reaches | 6 | L | TW13, TW15, TW45 |  |
+| 59 | TW55 | Engram as a Hermes Agent memory provider | 6 | M | TW44, TW45 |  |
+| 60 | TW57 | A bounded personal adapter, trained only on what its readers may already read | 6 | L | TW44, TW45, TW48, TW19, TW12 |  |
+| 61 | TW58 | Consented capture with review: nothing on screen reaches the twin without the person | 6 | L | TW44, TW45, TW24, TW25, TW8 |  |
 
 ## 6. Each pull request
 
@@ -161,6 +162,8 @@ Every entry gives the goal, what it is built from, where it lands, its acceptanc
 **TW4. Whose act it was.** *Goal.* An event records its actor's id and not its source, so a person's act and an agent's delegated act look alike on the timeline, and the attestation rows have no route (backlog, "An event's actor capacity"; ADR 0060, decision 5). Show, for each event a viewer may see, the attestation method and source beside it: a route, the CLI's events output, the inspector's timeline, an MCP tool. *Lands.* `packages/core/src/plane/` (a projection joining `event_attestations`), `packages/server/src/routes.ts`, `packages/view`, `packages/ui`, `packages/cli`. *Acceptance.* `make test-one T=packages/server/test/attestation-view.test.ts`. *Watch.* A viewer sees attestations only of events already visible to it. *Checked against the code.* `event_attestations` has no source column, so the view shows the method always and the source where it is known.
 
 **TW5. The delegation invariant.** *Goal.* An eleventh invariant (the approvals property is the tenth): over random operations, an agent session acting for a person never reads an item the person could not read, never makes a grant the person could not make, and never leaves content more trusted than `model` behind it, on SQLite and embedded Postgres. *From.* `02-litreview.md`, b1 (delegation is attenuation); `docs/research/absorb/18c-multi-agent-sharing.md`, AB-GAP3-2. *Lands.* `packages/core/test/property/`. *Acceptance.* `make test-invariants`. *Watch.* Tests only; a counterexample is a finding and a card, not a fix here. *Checked against the code.* `make test-invariants` runs a named list of files, so the card adds its file to the Makefile and to AGENTS.md; core cannot tell a delegated act from the person's, so the generator labels who acted.
+
+**TW61. A write that changes nothing raises nothing.** *Goal.* The kind the plane records for a version of an item is never more trusted than the kind it recorded for the same content on the same id before: a write, close, validity change, grant change, promotion or acceptance that submits content the item already held states nothing new, so a person's re-save of her agent's text, and an acceptance under delegated authority after it, leave it `model`; only new content takes the writer's source. *From.* The review of card TW5: `ENGRAM_DELEGATION_SEED=987654` fails its property on main after 88 runs (seed 31337 at run 854), an agent's import, a close, the same text written again by the person and a delegated acceptance leaving the agent's words active as `user` (`docs/log/2026-12-05-tw61-finding-noop-write-raises-kind.md`). *Lands.* `packages/core/src/plane/write.ts` (the floor in `Plane.write`, judged by the gate at the kind recorded), `packages/core/src/oracle.ts` and `packages/core/src/dogfood.ts` (a breach is a violation, formats 8 and 9), an amendment to ADR 0004. *Acceptance.* `make test-one T=packages/core/test/unit/plane/noop-write-kind.test.ts`, `make test-invariants`. *Watch.* `Plane.write` is on every registered condition's path: the MANIFEST rows that reach it are rerun and their sha256 reported. Card TW5 pins the counterexample's seeds and paths as regressions once this merges.
 
 ### Wave 1. The twin has a shape
 
@@ -300,12 +303,12 @@ Added on 2026-12-05 from `docs/research/twin/07-integration-reopened.md`, in its
 
 **What may run together.**
 
-- **Wave 0** first. TW1 merged on 2026-12-05 (#245), and TW38 was built the same day, since its gap was confirmed open. TW3 and TW4 are independent; TW2 and TW5 follow TW38.
+- **Wave 0** first. TW1 merged on 2026-12-05 (#245), and TW38 was built the same day, since its gap was confirmed open. TW3 and TW4 are independent; TW2 and TW5 follow TW38. TW61, found by TW5's review, depends on nothing, and TW5 merges after it, pinning its counterexample.
 - **Wave 1** opens with TW39 and TW6, in parallel; then TW7, TW8, TW9, TW11, TW40 and TW12; TW10 last.
 - **Wave 2** opens with TW13; then TW14, TW15, TW16 and TW20 in parallel; then TW17, TW43 and TW19; then TW18, after TW16's amendment to ADR 0053.
 - **Wave 3** may start beside wave 1, since it adds a package: TW21, then TW22, TW23 and TW24 in parallel, then TW25, then TW26.
 - **Wave 4**: TW27 after TW9; TW28 after TW13, TW27 and TW39; TW41 and TW29 after TW28; TW42 after TW39; TW30 after TW20, TW28 and the dogfood.
-- **Wave 5**: TW31, TW34 and TW37 any time; TW32 when the D cards are merged, wave 6's among them, so after TW52 (its position is 49, among wave 6); TW33 after TW20 and TW28; TW35 after TW6. TW36 is superseded by TW52.
+- **Wave 5**: TW31, TW34 and TW37 any time; TW32 when the D cards are merged, wave 6's among them, so after TW52 (its position is 50, among wave 6); TW33 after TW20 and TW28; TW35 after TW6. TW36 is superseded by TW52.
 - **Wave 6** opens as soon as each card's dependencies are merged, in its ranked order: TW48 and TW46 at once (they depend on nothing in work); TW47 after TW39; TW45 after TW8; TW49 after TW6 and TW13; TW50, TW51 and TW56 after TW13, TW15 and TW17 (and TW14 for TW51); TW52 after TW16 and TW17; TW32 after TW52; TW60 after TW12; TW53, TW54, TW55, TW56b, TW57 and TW58 after TW45; TW59 after TW37.
 - Every card that adds a migration merges one at a time, in the plan's order (TW8, TW11, TW40, TW18, TW28, TW34 and any other that finds it needs one).
 - At most six cards in work at once, each on its own branch and worktree, each with an independent review before it merges.
@@ -359,6 +362,7 @@ This is product work beside a thesis whose pilots come first: a pilot card that 
 
 5. **Five acts an agent cannot finish alone.** The lead's instruction of 2026-12-04 was that the MCP leave nothing to the user, "without exceptions". Five acts now do: a shareable import must be the person's own (card TW1, merged; an agent's import still works and is the agent's content); a key that outranks the agent is made by the person (card TW38); a guess becomes the person's statement only by the person's confirmation (card TW8; a policy option can open it to a delegated agent); completing another person's offboarding refuses a delegated actor (card TW28); and, since ADR 0065 (decision 8), the person's consent to a bounded component (cards TW45, TW53, TW55, TW56b, TW57, TW58) refuses a delegated or model-sourced actor, because it is the person's own consent to being recorded, voiced or modelled and no session can give it for them; the MCP tool tells the agent that the person gives it themselves, with no command to copy. The first two close gaps through which an agent's own text reached a colleague as the person's; the other three are new acts. Each follows ADR 0060's own line, that what an agent writes is the model's. If the lead wants any of the five open to an agent, the option to add is named in its card.
 6. **Confirmation is a way round a rule the lead accepted.** Card E2.15's rule, that content which ever held model text is refused a grant for good, stays in the code. Confirmation (ADR 0063, decision 5) reaches the same end by another road: the person states the text anew, as a new item with no lineage to the guess. `01-current-state.md` (open question 4) calls that a reversal of the rule; ADR 0063 holds that it is the person's own statement, which the rule never forbade. The lead may see it the other way.
+7. **Saving the agent's words again no longer makes them the person's** (card TW61, ADR 0004's amendment of 2026-12-05). `docs/dogfood.md` had told members that re-saving the agent's note makes it theirs; since TW61 content an item already held keeps the least trusted kind recorded for it, and the report counts a breach as a violation (formats 8 and 9). No member has started, so the format changes before the two weeks, as card TW3's did.
 
 **Answered by the lead on 2026-12-05** (`docs/tasks/lead-decisions.md`):
 
@@ -370,7 +374,7 @@ This is product work beside a thesis whose pilots come first: a pilot card that 
 
 - **Whether to register any of TW37's three proposals.** The PiSAs check calls no model. The other two count 1,500 and 4,500 calls, and the pilot design already plans to within a cent of the programme's cap (card TW37 gives the figures), so neither can run without the lead raising it.
 - **Whether to register any of TW59's six proposals (U11 to U16), and the money for any of them.** They count 480, 1,200, and 300 plus 1,200 answer and label calls, none for PrefEval's check, ConVerse's not yet counted, and one draft call per message for voice fidelity; no dollar figure is given, since the pilots' M1 input price read on 2026-12-05 differs from the committed listing of 2026-12-01 (`docs/log/2026-12-05-twin-plan-finding-m1-input-price.md`), the runner's cap would count M1's input spend about nine times too low at that price (`docs/log/2026-12-05-twin-plan-finding-spend-cap-undercount.md`), and the pilot budget has not been re-read.
-- Items 5 and 6 above stand as decided unless the lead says otherwise, and so does ADR 0065 (the twin reopened), which the lead may overturn.
+- Items 5, 6 and 7 above stand as decided unless the lead says otherwise, and so does ADR 0065 (the twin reopened), which the lead may overturn.
 
 ## 10. How the cards are worked
 

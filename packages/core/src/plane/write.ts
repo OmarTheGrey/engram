@@ -68,6 +68,7 @@ import { unattestedFloor } from "../policy/trust.ts";
 import { Id, type MemoryEvent, MemoryItem, type Policy, Scope } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
 import {
+  ADOPT_WITHDRAWN_ID,
   type Basis,
   canonical,
   ERASING_ID,
@@ -242,6 +243,97 @@ export function keptOnClose(
   return [
     { ...recorded, provenance: p } as MemoryItem,
     `provenance kept as item ${existing.id} holds it (kind ${p.kind}, actor ${p.actor}): a close changes only valid_to, not who the content came from; the gate judged the close at the closer's own provenance, ${recorded.provenance.kind} by ${recorded.provenance.actor}`,
+  ];
+}
+
+/**
+ * The least trusted kind an allowed version of one item recorded for one
+ * content (card TW61, ADR 0004's amendment of 2026-12-05), with the latest
+ * version that recorded it at that kind and its provenance actor and model.
+ */
+export interface ContentFloor {
+  kind: Kind;
+  version: number;
+  actor: string;
+  model?: string;
+}
+
+/** How a withdrawal names the adoption it withdraws (commit.ts, `withdrawsClause`). */
+const WITHDRAWS = /withdraws the adoption at event (\S+?)(?= |$|;|\))/;
+
+/**
+ * The floor of `content` on item `id` (card TW61): the least trusted kind
+ * among the allowed versions of the item whose content is `content` in the
+ * merging form (contentHash, as the retired-content rule of ADR 0025 reads
+ * it: merging is the safe direction here, since it lowers more), or null
+ * when no version of the item held it. A version an adoption recorded and a
+ * later withdrawal took back (`engram/adopt/withdrawn`, card E2.6) never
+ * stood, so it is not read. Of the versions at that kind, the latest is
+ * named.
+ */
+export function contentFloor(
+  db: Db,
+  id: string,
+  content: MemoryItem["content"],
+): ContentFloor | null {
+  const hash = contentHash(content);
+  const events = db
+    .prepare("SELECT body FROM events WHERE item_id = ? AND decision = 'allow' ORDER BY seq")
+    .all(id)
+    .map((row) => parseEvent(db, row.body));
+  const withdrawn = new Set<string>();
+  for (const e of events) {
+    const named = e.policy_id === ADOPT_WITHDRAWN_ID ? WITHDRAWS.exec(e.reason)?.[1] : undefined;
+    if (named !== undefined) withdrawn.add(named);
+  }
+  let floor: ContentFloor | null = null;
+  for (const e of events) {
+    const it = e.item;
+    if (!it || it.id !== id || withdrawn.has(e.id)) continue;
+    if (contentHash(it.content) !== hash) continue;
+    const kind = it.provenance.kind;
+    // A version more trusted than the floor so far is not it; a later one at
+    // the same kind is, so a rewrite keeps the actor the item last held.
+    if (floor !== null && kind !== floor.kind && leastTrusted([floor.kind, kind]) === floor.kind)
+      continue;
+    floor = {
+      kind,
+      version: it.version,
+      actor: it.provenance.actor,
+      ...(it.provenance.model === undefined ? {} : { model: it.provenance.model }),
+    };
+  }
+  return floor;
+}
+
+/**
+ * The item as the plane records it under `floor` (card TW61): when the kind
+ * the write path set is more trusted than the floor of the item's content,
+ * the kind is lowered to it and the provenance names the actor (and the
+ * model) of the version that recorded it, as a close keeps who the content
+ * came from (`keptOnClose`); the note says why, and what the writer can do
+ * instead, naming no content. A write that submits content the plane already
+ * holds for the item states nothing new: a person retyping the agent's words
+ * under its id does not make them hers (ADR 0063, decision 5). Never raises.
+ */
+export function withContentFloor(
+  item: MemoryItem,
+  note: string,
+  floor: ContentFloor | null | undefined,
+): [MemoryItem, string] {
+  if (!floor) return [item, note];
+  const was = item.provenance.kind;
+  const kind = leastTrusted([was, floor.kind]);
+  if (kind === was) return [item, note];
+  const provenance = {
+    ...item.provenance,
+    kind,
+    actor: floor.actor,
+    ...(floor.model === undefined ? {} : { model: floor.model }),
+  };
+  return [
+    { ...item, provenance } as MemoryItem,
+    `${note}; provenance kind ${kind} kept from version ${floor.version} of item ${item.id} (actor ${floor.actor}), which recorded the same content at that kind: a write that submits content the plane already holds for an item states nothing new, so it is recorded at the least trusted kind recorded for that content, not at ${was} (card TW61, ADR 0004); next: to make the text the writer's own statement, write it as a new memory with its own id and no lineage to this one`,
   ];
 }
 
@@ -609,6 +701,9 @@ export interface WriteJudgement {
  * case runner (policy/cases.ts, card E2.20, review E2.20-5), so a case is
  * judged exactly as the plane judges the write before any refusal that
  * reads the log (planeRefusal, the held-untrusted rule, the budget).
+ * `floor` is the floor of the item's content on its id (contentFloor, card
+ * TW61), which the caller reads from the log: the kind is lowered to it
+ * before the gate runs, so the gate judges the write at the kind recorded.
  */
 export function judgeWrite(
   policy: Policy,
@@ -618,9 +713,13 @@ export function judgeWrite(
   retired: ReadonlyMap<string, string>,
   at: string,
   adopted?: [MemoryItem, string],
+  floor?: ContentFloor | null,
 ): WriteJudgement {
   const adopting = adopted !== undefined;
-  let [item, provenanceNote] = adopted ?? withPlaneProvenance(actor, input, policy, existing);
+  let [item, provenanceNote] = withContentFloor(
+    ...(adopted ?? withPlaneProvenance(actor, input, policy, existing)),
+    floor,
+  );
   let decision = evaluateWrite(policy, actor, item, existing, retired, at);
   // The import cap only lowers the kind recorded (card E2.15): a write the
   // gate refuses at the attested `import` stays refused, so a rule that
@@ -718,6 +817,14 @@ function decideWrite(
     ? adoptedItem(actor, parsed.data, existing, sameContent(parsed.data))
     : undefined;
   const retired = retiredContent(deps.db, parsed.data.scope);
+  // Card TW61: content the plane already holds for this id keeps the least
+  // trusted kind recorded for it. Read only for a writer who may read the
+  // item's scope; any other is refused opaquely by the gate, and its reason
+  // must tell nothing of the item's history.
+  const floor =
+    existing && readableScope(deps.policy, actor, existing.scope)
+      ? contentFloor(deps.db, existing.id, parsed.data.content)
+      : null;
   const { item, provenanceNote, decision } = judgeWrite(
     deps.policy,
     actor,
@@ -726,6 +833,7 @@ function decideWrite(
     retired,
     at,
     capped,
+    floor,
   );
   if (decision.decision === "allow") {
     // A landing that trust.protect_trusted keeps from evicting a more trusted
@@ -754,11 +862,20 @@ function decideWrite(
     !adopting && decision.decision === "allow" && recordAs
       ? recordAs(judged, kept ? kept[1] : provenanceNote)
       : null;
+  // What a close or a planned write keeps is floored too (card TW61), so no
+  // path records the content above the least trusted kind recorded for it. A
+  // denied write records nothing, and its reason stays as the gate gave it
+  // (the import cap's second judgement puts back the attested `import`).
+  const [final, finalNote] = withContentFloor(
+    recorded ? recorded[0] : judged,
+    recorded ? recorded[1] : kept ? kept[1] : provenanceNote,
+    decision.decision === "allow" ? floor : null,
+  );
   return {
     kind: "evaluated",
-    item: recorded ? recorded[0] : judged,
+    item: final,
     decision,
-    provenanceNote: recorded ? recorded[1] : kept ? kept[1] : provenanceNote,
+    provenanceNote: finalNote,
     basis: { head, items: [item.id], scopes },
     isNew: existing === undefined,
   };

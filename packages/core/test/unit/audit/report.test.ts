@@ -289,7 +289,15 @@ describe("the statement", () => {
       .all()
       .map((r) => ({ seq: r.seq, body: r.body }));
     const whole = dogfoodReport(parseEventRows(rows).events, policy, [omar]).report;
-    expect(s.predicate.oracle?.violations).toEqual(whole.violations);
+    // The audit counts reads and grant changes, the dogfood report's first
+    // two kinds; card TW61's `provenance` count is the report's alone
+    // (format engram-audit-report/1 is unchanged), and this log has none.
+    expect(whole.violations.provenance).toBe(0);
+    expect(s.predicate.oracle?.violations).toEqual({
+      read: whole.violations.read,
+      grant_change: whole.violations.grant_change,
+      total: whole.violations.total,
+    });
     expect(whole.violations.read).toBe(1);
     expect(s.predicate.events.counted).toBe(whole.events);
   });

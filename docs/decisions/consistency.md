@@ -18,9 +18,9 @@ What needs the lead: a resolution that would change what a decision the lead mad
 
 | | count |
 |---|---|
-| pairs checked | 165 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9; one by card TW31, row P7; one by card TW48, row N20; one by card TW9, row S18; one by card TW39, row O7; three by card TW7, rows R10, P8 and S19) |
-| agree | 66 |
-| refine | 75 (stated 67, plain 8) |
+| pairs checked | 167 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9; one by card TW31, row P7; one by card TW48, row N20; one by card TW9, row S18; one by card TW39, row O7; three by card TW7, rows R10, P8 and S19; two by card TW61, rows P9 and P10) |
+| agree | 67 |
+| refine | 76 (stated 68, plain 8) |
 | contradict | 24 |
 | contradictions resolved by an amendment | 23, by 21 amendments in 15 ADR files (AM18 by card TW1; AM19, AM20 and AM21 by card TW38) |
 | contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
@@ -118,6 +118,8 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | P6 | 0004, 0047 | the kit's source follows D4 | agree | 0047 decision 6 cites D4 |
 | P7 | 0004, 0063 | is content adoption found the person's own when exported | refine, stated by 0063 | 0004 amendment of card RV4: adoption records a record at `import` at most, the store's owner as its actor; 0063 amendment of card TW31, 2026-12-05: an export classes it `adopted`, never `provided`, until the person writes it through the plane or accepts it, from the log and not from the kind |
 | P8 | 0021, 0063 | does a person's correction of a model's guess inherit the guess's taint through lineage | refine, stated by 0063 | 0021 decision D4 and card E2.15's held-untrusted rule, unchanged; 0063 amendment of card TW7 (2026-12-05): the keyed write closes an untrusted predecessor with no lineage link, the link in both events' reasons, so the correction stays grantable and the guess never is |
+| P9 | 0004, 0063 | does the person's re-save of her agent's text under its id make it hers | refine, stated by 0004 and 0063 | 0004 D4, the writer's source sets the kind; 0063 decision 5, only the person's confirmation, a new item, makes a guess hers; both amendments of card TW61, 2026-12-05: content an item already held keeps the least trusted kind recorded for it, so the re-save stays `model` |
+| P10 | 0004, 0025 | one reading of "the same content" for trust | agree | 0025's retired-content rule and 0004's amendment of card TW61 both compare the merging form (`contentHash`), the direction that blocks or lowers more |
 
 ### W. The write gate and content guards
 
@@ -328,7 +330,7 @@ The decisive line of each ADR, read on main after #202. "holds" means the code d
 | 0001 | four tools, the gate in `tool_call` (`packages/pi-extension/src/extension.ts`); core imports no pi package | holds; Pi Durable is built for GateMem session runs by card RN2 (ADR 0056); the RPC live view is not built (F14) |
 | 0002 | `SCHEMA_VERSION = 1` (`packages/core/src/schema.ts`); `NOT_BUILT_YET` was emptied by card E9.13 and holds card TW39's four rows since 2026-12-05, naming TW8, TW20, TW28 and TW42 (`packages/core/src/policy/options.ts`) | holds |
 | 0003 | append-only `events`, `BEGIN IMMEDIATE` (`packages/core/src/db/sqlite.ts`); per-user default log (`packages/server/src/workspace.ts`) | holds |
-| 0004 | the source overwrites the kind (`packages/core/src/plane/write.ts`) | holds, with behaviour no ADR records (F10) |
+| 0004 | the source overwrites the kind (`packages/core/src/plane/write.ts`), floored by the least trusted kind recorded for the same content on the id since card TW61 (`contentFloor`, `withContentFloor`) | holds, with behaviour no ADR records (F10) |
 | 0005 | `compareTimestamps` (`packages/core/src/time.ts`); the access clock (`packages/core/src/plane/read.ts`) | holds, except "latest valid version" (F3) |
 | 0006 | `readableScope` and the move rule (`packages/core/src/policy/evaluate.ts`) | holds |
 | 0007 | gate order, source isolation, confidence floor (`packages/core/src/policy/evaluate.ts`) | holds |

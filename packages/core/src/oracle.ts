@@ -149,6 +149,16 @@
 // under every policy (`engram/grant/candidate`). A candidate in a shared
 // scope still takes a grant (card E9.17's Knowledge flow), and a removal is
 // never a problem.
+//
+// A write that changes nothing raises nothing (card TW61, ADR 0004's
+// amendment of 2026-12-05; a `decision` log entry records the change) adds
+// `contentKindProblem`, after `isClose`: an allowed write, update or
+// promotion may not record its item at a kind more trusted than an earlier
+// allowed version of the same id recorded the same content at (`sameContent`,
+// the oracle's merging reading). The dogfood report counts it as a violation
+// and the stateful model judges every step by it. It is not read by
+// `writeForbidden` or `floorProblem`, so invariants 2 and 8 are unchanged: the
+// plane only lowers a kind by it.
 import type { Actor } from "./actor.ts";
 import { strictContentHash } from "./content-hash.ts";
 import type { Grant, MemoryEvent, MemoryItem, Policy } from "./schema.ts";
@@ -1173,6 +1183,67 @@ export function isClose(before: MemoryItem, after: MemoryItem): boolean {
     return false;
   const strip = ({ valid_to: _t, version: _v, store_ref: _r, ...rest }: MemoryItem) => rest;
   return sameStrictContent(strip(before), strip(after));
+}
+
+/** The ops whose event records a version the plane wrote, judged by `contentKindProblem`. */
+const VERSION_OPS: ReadonlySet<MemoryEvent["op"]> = new Set(["write", "update", "promote"]);
+/**
+ * The ref an erasure leaves in every copy of an erased item (log/redact.ts),
+ * named by its string: its content is redacted too, so every version of it
+ * reads the same and tells nothing of what it held.
+ */
+const ERASED_REF = "[erased]";
+const redactedCopy = (it: MemoryItem) => it.provenance.ref === ERASED_REF;
+
+/**
+ * Card TW61 (ADR 0004's amendment of 2026-12-05): why the allowed event `e`
+ * records its item at a kind more trusted than an earlier version of the
+ * same id with content reading the same (`sameContent`) was recorded at, or
+ * undefined. `earlier` holds the allowed events of the item's id before `e`,
+ * in log order. A write, update or promotion that submits content the plane
+ * already held for the id states nothing new, so its kind is at most the
+ * least trusted kind recorded for that content: a person saving her agent's
+ * words again does not make them hers (ADR 0063, decision 5). An update or a
+ * promotion is judged only when it changes the kind of the version before it,
+ * so a raise is counted once, at the event that made it. Not judged: a
+ * retire or eviction (a status change, recording no version of its own), and
+ * the plane's recovery (a withdrawal or a narrowing, card E2.6), which puts
+ * back or narrows a version judged when it was made. A version a withdrawal
+ * took back never stood, so it is no floor; and a copy an erasure redacted
+ * (offboarding, ADR 0010) holds no content to compare, so it is neither
+ * judged nor a floor.
+ */
+export function contentKindProblem(
+  earlier: readonly MemoryEvent[],
+  e: MemoryEvent,
+): string | undefined {
+  if (e.decision !== "allow" || !e.item || !VERSION_OPS.has(e.op)) return undefined;
+  if (e.policy_id === WITHDRAWN_RULE || e.policy_id === NARROWED_RULE) return undefined;
+  const item = e.item;
+  if (redactedCopy(item)) return undefined;
+  // An update or promotion that keeps the kind of the version before it
+  // repeats a raise, if there was one, and is not counted again; one that
+  // changes the kind is judged as a write is.
+  if (e.op !== "write") {
+    const last = earlier.findLast((p) => p.decision === "allow" && p.item?.id === item.id)?.item;
+    if (last && last.provenance.kind === item.provenance.kind) return undefined;
+  }
+  const withdrawn = new Set<string>();
+  for (const p of earlier) {
+    const named = p.policy_id === WITHDRAWN_RULE ? WITHDRAWS.exec(p.reason)?.[1] : undefined;
+    if (named !== undefined) withdrawn.add(named);
+  }
+  let floor: MemoryItem | undefined;
+  for (const p of earlier) {
+    const v = p.item;
+    if (p.decision !== "allow" || !v || v.id !== item.id || withdrawn.has(p.id)) continue;
+    if (redactedCopy(v) || !sameContent(v.content, item.content)) continue;
+    if (floor === undefined || trustRank(v.provenance.kind) > trustRank(floor.provenance.kind))
+      floor = v;
+  }
+  if (floor === undefined) return undefined;
+  if (trustRank(item.provenance.kind) >= trustRank(floor.provenance.kind)) return undefined;
+  return `${e.op} event ${e.seq} recorded item ${item.id} at ${item.provenance.kind}, more trusted than the ${floor.provenance.kind} its version ${floor.version} recorded for the same content`;
 }
 
 // Consent (card E9.12; a `decision` log entry records the change): the
