@@ -17,6 +17,6 @@ supersedes: none
 
 **Why.** Review finding 1: a grant vanished silently, even for identical text. Carrying a grant over new words would share words nobody consented to (ADR 0021, D4); not saying so left Sam's loss unexplained.
 
-**Result.** `answerInterview` compares values first. Before an answer, every surface shows who reads it now (the owner always sees the grantees; the MCP tool shows no values). After, `dropped` names them, and `judgeWrite` appends "this version does not carry N grants of version V", with no grantee or content, for every surface's rewrite.
+**Result.** `answerInterview` compares values first. Before an answer, every surface shows who reads it now (the owner always sees the grantees; the MCP tool shows no values). After, `dropped` names them, and `judgeWrite` appends "this version does not carry N live grants of version V", with no grantee or content, when the item's owner rewrites it dropping an unexpired grant.
 
-**Consequence.** Rewrites that dropped grants elsewhere now explain themselves too.
+**Consequence.** An owner's rewrite that drops a live grant on any surface explains itself too; every other write's reason is unchanged.
