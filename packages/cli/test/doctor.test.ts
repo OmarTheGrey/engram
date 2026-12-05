@@ -3,7 +3,7 @@
 // the repository run against a copy of the files they read, so a test can
 // break one without touching the checkout.
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, utimesSync } from "node:fs";
 import { cp, mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createFakeAdapter, createLettaAdapter, createMcpMemoryAdapter } from "@engram/adapters";
@@ -676,10 +676,28 @@ describe("engram doctor: the local model (card TW48), reported, never a failure"
     await writeFile(file, "weights");
     expect(await checkLocalModels(repo, {})).toEqual([
       "ok",
-      `local/tiny at ${file}, sha256 ${sha} as pinned`,
+      `local/tiny at ${file}, sha256 ${sha} as pinned (hashed now)`,
     ]);
     const elsewhere = await tempDir();
     expect((await checkLocalModels(repo, { ENGRAM_LOCAL_MODELS: elsewhere }))[0]).toBe("skip");
+  });
+
+  it("hashes once: the sidecar vouches until the file changes, or --rehash-models asks (review fix pass)", async () => {
+    const { repo, sha, file } = await checkout("weights");
+    await mkdir(join(repo, ".engram", "models", "tiny"), { recursive: true });
+    await writeFile(file, "weights");
+    await checkLocalModels(repo, {});
+    expect(JSON.parse(readFileSync(`${file}.verified.json`, "utf8"))).toMatchObject({
+      bytes: 7,
+      sha256: sha,
+    });
+    expect((await checkLocalModels(repo, {}))[1]).toMatch(/as at its last full check/);
+    expect((await checkLocalModels(repo, {}, true))[1]).toMatch(/hashed now/);
+    // Same size, other bytes, a later time: the sidecar no longer vouches.
+    await writeFile(file, "weightz");
+    const later = new Date(Date.now() + 5000);
+    utimesSync(file, later, later);
+    expect((await checkLocalModels(repo, {}))[0]).toBe("warn");
   });
 
   it("present and different: a warning, not a failure", async () => {

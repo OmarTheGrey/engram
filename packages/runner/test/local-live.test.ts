@@ -4,12 +4,13 @@
 // refused there as before; its cassettes sit in a folder of its build; it is
 // metered at zero; and a replay of its cassettes makes zero new calls. The
 // engine is the scripted stand-in, so no weights and no network are needed.
-import { mkdtempSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { LOCAL_API, localModelId, readLocalModels, standInEngine } from "@engram/model";
 import { afterAll, describe, expect, test } from "vitest";
 import { readRunnerConfig } from "../src/config.ts";
+import { liveJudgeCall } from "../src/judge.ts";
 import {
   builtinLiveModels,
   LiveRunRefused,
@@ -145,5 +146,43 @@ describe("a bad ENGRAM_LOCAL_BACKEND", () => {
     expect(() =>
       liveConfig(rn1, { model: SHORT, repo: REPO, env: { ENGRAM_LOCAL_BACKEND: "metal" } }),
     ).toThrow(/ENGRAM_LOCAL_BACKEND=metal/);
+  });
+});
+
+describe("review fix pass", () => {
+  test("a local judge resolves to its build, and the judge call reaches the local provider", async () => {
+    const judged = { ...rn1, judge: { model: SHORT, temperature: 0, max_tokens: 64 } };
+    const config = liveConfig(judged, {
+      model: SHORT,
+      repo: REPO,
+      cassettes: fresh(),
+      env: OFFLINE,
+    });
+    expect(config.judge?.model).toBe(CPU);
+    expect(() => liveOptions(config, builtinLiveModels(), OFFLINE)).not.toThrow();
+    const engine = standInEngine();
+    const call = liveJudgeCall(builtinLiveModels({ local: { engine } }));
+    const reply = await call({
+      model: config.judge?.model as string,
+      messages: [{ role: "user", content: "Is the answer correct?" }],
+      seed: 1,
+    });
+    expect(reply.text).toMatch(/^stand-in reply/);
+    expect(engine.seen[0]?.seed).toBe(1);
+  });
+
+  test("a replay names an old build's id and reads its folder, needing no weights", () => {
+    const old = `${SHORT}/cpu-000000000000`;
+    expect(() => liveConfig(rn1, { model: old, repo: REPO, env: {} })).toThrow(/fingerprint/);
+    const cassettes = fresh();
+    writeFileSync(join(cassettes, "k.json"), "{}");
+    const config = replayConfig(rn1, { model: old, repo: REPO, cassettes, env: OFFLINE });
+    expect(config.model).toBe(old);
+    expect(() =>
+      replayConfig(rn1, { model: "local/nope/cpu-000000000000", repo: REPO, cassettes }),
+    ).toThrow(/no local model/);
+    expect(() => replayConfig(rn1, { model: `${SHORT}/cpu-zz`, repo: REPO, cassettes })).toThrow(
+      /backend/,
+    );
   });
 });

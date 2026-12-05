@@ -1299,6 +1299,14 @@ export const OPTIONS = {
     },
     json: JSON_OUT,
     host: { ...HOST, help: "the host engram serve would bind", card: "E8.12" },
+    "rehash-models": flag({
+      type: "boolean",
+      label: "Rehash local models",
+      help: "hash each local model's weights again, even when the sidecar of its last check vouches for them",
+      control: "toggle",
+      advanced: true,
+      card: "TW48",
+    }),
     ...AUTH_OPTIONS,
   },
   discover: {

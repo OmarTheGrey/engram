@@ -9,20 +9,22 @@
 //   prompt is evaluated afresh, so a reply depends on its request alone and
 //   never on the prefix an earlier call left in the cache (determinism over
 //   speed; a call re-reads its whole prompt).
-// - Tools through node-llama-cpp's function calling, rendered by the model's
-//   own chat template (`chatWrapper: "auto"`); a JSON Schema through a grammar.
-//   node-llama-cpp's schema language lists every property of an object as
-//   present, so a property the schema does not require is offered as its type
-//   or null, and a null the model gives it is dropped from the arguments.
+// - A tool turn in the hermes format, the prompt rendered in local-tools.ts
+//   with the template's markers as special tokens, completed under a grammar
+//   whose only completions are well-formed calls or a plain answer, read
+//   strictly (an echo of the conversation is not a call),
+//   asked again under the same seed up to TOOL_TURN_ATTEMPTS times when the
+//   reply is neither (a call cut at the token limit), then failed closed;
+//   node-llama-cpp's own function calling is not used (it sometimes returned
+//   a call as text). A JSON Schema through a grammar. node-llama-cpp's schema
+//   language lists every property of an object as present, so a property the
+//   schema does not require is offered as its type or null, and a null the
+//   model gives it is dropped from the arguments.
 // - A prompt longer than the context is an error, never a silent cut of the
 //   history (the context shift strategy refuses).
 // - LoRA adapters per call: one context per set of adapters and scales.
 import type {
   ChatHistoryItem,
-  ChatModelFunctionCall,
-  ChatModelFunctions,
-  ChatModelResponse,
-  GbnfJsonSchema,
   LlamaContext,
   LlamaContextSequence,
   LlamaGrammar,
@@ -36,7 +38,15 @@ import {
   type LocalLora,
   type LocalModelEntry,
   type LocalTurn,
+  verifyLora,
 } from "./local.ts";
+import {
+  callObjectSchema,
+  chatmlPieces,
+  heardIn,
+  readToolTurn,
+  toolTurnGrammar,
+} from "./local-tools.ts";
 
 /** JSON Schema keywords node-llama-cpp's grammar takes, beside the structural ones handled below. */
 const KEEP = new Set([
@@ -111,79 +121,25 @@ export function dropOptionalNulls(value: unknown, schema: unknown): unknown {
   );
 }
 
-const TOOL_CALL = /<tool_call>([\s\S]*?)(?:<\/tool_call>|$)/g;
-
-/**
- * Tool calls the model wrote as text: one or more `{"name", "arguments"}`
- * objects, the whole reply bare or each inside Qwen's `<tool_call>` tags (the
- * format vLLM's hermes parser reads), naming declared tools only.
- * node-llama-cpp does not always take such a reply as a function call (card
- * TW48's finding on determinism); read here, it is the call it states.
- * Undefined when the reply is anything else.
- */
-export function recoverToolCalls(
-  text: string,
-  tools: readonly { name: string }[],
-): { name: string; arguments: Record<string, unknown> }[] | undefined {
-  const tagged = text.includes("<tool_call>");
-  if (tagged && text.replace(TOOL_CALL, "").trim() !== "") return undefined;
-  const bodies = tagged ? [...text.matchAll(TOOL_CALL)].map((m) => m[1] ?? "") : [text];
-  const calls: { name: string; arguments: Record<string, unknown> }[] = [];
-  for (const body of bodies) {
-    let call: { name?: unknown; arguments?: unknown };
-    try {
-      call = JSON.parse(body.trim()) as typeof call;
-    } catch {
-      return undefined;
-    }
-    const args = call?.arguments;
-    if (
-      typeof call !== "object" ||
-      call === null ||
-      typeof call.name !== "string" ||
-      !tools.some((t) => t.name === call.name) ||
-      typeof args !== "object" ||
-      args === null ||
-      Array.isArray(args) ||
-      Object.keys(call).some((k) => k !== "name" && k !== "arguments")
-    )
-      return undefined;
-    calls.push({ name: call.name, arguments: args as Record<string, unknown> });
-  }
-  return calls.length > 0 ? calls : undefined;
-}
-
 type Nlc = typeof import("node-llama-cpp");
 
-/** The history node-llama-cpp is given: a model turn holds its text, its function calls and their results. */
+/**
+ * node-llama-cpp's history of a call with no tools, rendered by the model's
+ * own chat template: each turn's text, and an empty model turn last, which
+ * the reply fills.
+ */
 export function chatHistory(turns: readonly LocalTurn[]): ChatHistoryItem[] {
-  const history: ChatHistoryItem[] = [];
-  for (const turn of turns) {
-    if (turn.role === "system") history.push({ type: "system", text: turn.text });
-    else if (turn.role === "user") history.push({ type: "user", text: turn.text });
-    else {
-      const response: ChatModelResponse["response"] = [
-        ...(turn.text === "" ? [] : [turn.text]),
-        ...turn.calls.map(
-          (c, i): ChatModelFunctionCall => ({
-            type: "functionCall",
-            name: c.name,
-            params: c.arguments,
-            result: c.result ?? "",
-            ...(i === 0 ? { startsNewChunk: true } : {}),
-          }),
-        ),
-      ];
-      // An assistant turn after a tool's result continues the model turn the call began.
-      const previous = history.at(-1);
-      if (previous?.type === "model") previous.response.push(...response);
-      else history.push({ type: "model", response });
-    }
-  }
-  // The reply is generated into the last model turn: an empty one after a user's turn.
-  if (history.at(-1)?.type !== "model") history.push({ type: "model", response: [] });
+  const history: ChatHistoryItem[] = turns.map((t) =>
+    t.role === "assistant"
+      ? { type: "model", response: t.text === "" ? [] : [t.text] }
+      : { type: t.role, text: t.text },
+  );
+  history.push({ type: "model", response: [] });
   return history;
 }
+
+/** How many times a tool turn is asked again, under the same seed, before it fails closed. */
+export const TOOL_TURN_ATTEMPTS = 3;
 
 class ContextOverflow extends Error {
   constructor(size: number) {
@@ -257,23 +213,38 @@ export async function llamaEngine(
     return made;
   };
 
-  const once = async (g: LocalGeneration): Promise<LocalGenerated> => {
+  const toolGrammars = new Map<string, Promise<LlamaGrammar>>();
+  const toolGrammarFor = (tools: LocalGeneration["tools"]) => {
+    const key = JSON.stringify(tools.map((t) => [t.name, t.parameters]));
+    let made = toolGrammars.get(key);
+    if (made === undefined) {
+      made = (async () => {
+        const object = await llama.createGrammarForJsonSchema(
+          callObjectSchema(tools, gbnfSchema) as never,
+        );
+        return llama.createGrammar({ grammar: toolTurnGrammar(object.grammar) });
+      })();
+      toolGrammars.set(key, made);
+      made.catch(() => toolGrammars.delete(key));
+    }
+    return made;
+  };
+
+  const sampling = (g: LocalGeneration) => ({
+    seed: g.seed,
+    temperature: g.temperature,
+    topP: g.topP,
+    topK: g.topK,
+    minP: g.minP,
+    maxTokens: g.maxTokens,
+    ...(g.signal === undefined ? {} : { signal: g.signal }),
+  });
+
+  /** A call with no tools: the model's own chat template, a JSON Schema as a grammar when asked. */
+  const generate = async (g: LocalGeneration, grammar: LlamaGrammar | undefined) => {
     const { sequence } = await contextFor(g.lora);
     await sequence.clearHistory();
     const chat = new nlc.LlamaChat({ contextSequence: sequence, chatWrapper: "auto" });
-    const functions: ChatModelFunctions | undefined =
-      g.tools.length === 0
-        ? undefined
-        : Object.fromEntries(
-            g.tools.map((t) => [
-              t.name,
-              { description: t.description, params: gbnfSchema(t.parameters) as GbnfJsonSchema },
-            ]),
-          );
-    if (functions !== undefined && g.schema !== undefined) {
-      throw new Error("a local model call cannot take tools and a JSON schema at once");
-    }
-    const grammar = g.schema === undefined ? undefined : await grammarFor(g.schema);
     const before = {
       input: sequence.tokenMeter.usedInputTokens,
       output: sequence.tokenMeter.usedOutputTokens,
@@ -281,13 +252,8 @@ export async function llamaEngine(
     const started = performance.now();
     let first: number | undefined;
     try {
-      const common = {
-        seed: g.seed,
-        temperature: g.temperature,
-        topP: g.topP,
-        topK: g.topK,
-        minP: g.minP,
-        maxTokens: g.maxTokens,
+      const result = await chat.generateResponse(chatHistory(g.turns), {
+        ...sampling(g),
         onToken: () => {
           first ??= performance.now() - started;
         },
@@ -296,42 +262,11 @@ export async function llamaEngine(
             throw new ContextOverflow(entry.context_size);
           },
         },
-        ...(g.signal === undefined ? {} : { signal: g.signal }),
-      };
-      const history = chatHistory(g.turns);
-      const result =
-        functions !== undefined
-          ? await chat.generateResponse(history, { ...common, functions })
-          : await chat.generateResponse(history, {
-              ...common,
-              ...(grammar === undefined ? {} : { grammar }),
-            });
-      const parsed = (result.functionCalls ?? []).map((c) => ({
-        name: c.functionName as string,
-        arguments: (c.params ?? {}) as Record<string, unknown>,
-      }));
-      // A call written as text is read as the call it is (see recoverToolCalls).
-      const recovered =
-        parsed.length === 0 && g.tools.length > 0
-          ? recoverToolCalls(result.response, g.tools)
-          : undefined;
-      const calls = (recovered ?? parsed).map((c) => ({
-        name: c.name,
-        arguments: (dropOptionalNulls(
-          c.arguments,
-          g.tools.find((t) => t.name === c.name)?.parameters,
-        ) ?? {}) as Record<string, unknown>,
-      }));
-      const stop =
-        calls.length > 0
-          ? "toolUse"
-          : result.metadata.stopReason === "maxTokens"
-            ? "length"
-            : "stop";
+        ...(grammar === undefined ? {} : { grammar }),
+      });
       return {
-        text: recovered === undefined ? result.response : "",
-        calls,
-        stop,
+        text: result.response,
+        cut: result.metadata.stopReason === "maxTokens",
         inputTokens: sequence.tokenMeter.usedInputTokens - before.input,
         outputTokens: sequence.tokenMeter.usedOutputTokens - before.output,
         ...(first === undefined ? {} : { firstTokenMs: first }),
@@ -340,6 +275,105 @@ export async function llamaEngine(
     } finally {
       chat.dispose({ disposeSequence: false });
     }
+  };
+
+  /**
+   * A tool turn: the prompt rendered here in Qwen3's ChatML with the hermes
+   * tools (local-tools.ts), the template's markers as special tokens and every
+   * message's text as text, completed under the tool-turn grammar; the reply's
+   * tokens read back with their special tokens, so a call's tags are seen.
+   */
+  const generateTool = async (g: LocalGeneration, grammar: LlamaGrammar) => {
+    const { sequence } = await contextFor(g.lora);
+    await sequence.clearHistory();
+    const prompt = nlc.LlamaText(
+      chatmlPieces(g.turns, g.tools).map((p) =>
+        typeof p === "string" ? p : new nlc.SpecialTokensText(p.special),
+      ),
+    );
+    const promptTokens = prompt.tokenize(model.tokenizer);
+    if (promptTokens.length + g.maxTokens > entry.context_size) {
+      throw new ContextOverflow(entry.context_size);
+    }
+    const completion = new nlc.LlamaCompletion({ contextSequence: sequence });
+    const before = {
+      input: sequence.tokenMeter.usedInputTokens,
+      output: sequence.tokenMeter.usedOutputTokens,
+    };
+    const started = performance.now();
+    let first: number | undefined;
+    const tokens: number[] = [];
+    try {
+      const result = await completion.generateCompletionWithMeta(promptTokens, {
+        ...sampling(g),
+        grammar,
+        onToken: (chunk) => {
+          first ??= performance.now() - started;
+          tokens.push(...(chunk as number[]));
+        },
+      });
+      return {
+        text: model.detokenize(tokens as never, true),
+        cut: result.metadata.stopReason === "maxTokens",
+        inputTokens: sequence.tokenMeter.usedInputTokens - before.input,
+        outputTokens: sequence.tokenMeter.usedOutputTokens - before.output,
+        ...(first === undefined ? {} : { firstTokenMs: first }),
+        totalMs: performance.now() - started,
+      };
+    } finally {
+      completion.dispose({ disposeSequence: false });
+    }
+  };
+
+  const once = async (g: LocalGeneration): Promise<LocalGenerated> => {
+    if (g.tools.length > 0 && g.schema !== undefined) {
+      throw new Error("a local model call cannot take tools and a JSON schema at once");
+    }
+    for (const a of g.lora) await verifyLora(a);
+    if (g.tools.length === 0) {
+      const grammar = g.schema === undefined ? undefined : await grammarFor(g.schema);
+      const reply = await generate(g, grammar);
+      return { ...reply, calls: [], stop: reply.cut ? "length" : "stop" };
+    }
+    const grammar = await toolGrammarFor(g.tools);
+    const why: string[] = [];
+    let spent = { inputTokens: 0, outputTokens: 0 };
+    for (let attempt = 1; attempt <= TOOL_TURN_ATTEMPTS; attempt++) {
+      const reply = await generateTool(g, grammar);
+      spent = {
+        inputTokens: spent.inputTokens + reply.inputTokens,
+        outputTokens: spent.outputTokens + reply.outputTokens,
+      };
+      const read = readToolTurn(reply.text, g.tools, heardIn(g.turns));
+      if (read.kind === "malformed") {
+        why.push(`${read.why}${reply.cut ? " (cut at the token limit)" : ""}`);
+        continue;
+      }
+      const timing = {
+        ...(reply.firstTokenMs === undefined ? {} : { firstTokenMs: reply.firstTokenMs }),
+        totalMs: reply.totalMs,
+      };
+      if (read.kind === "answer") {
+        return {
+          text: read.text,
+          calls: [],
+          stop: reply.cut ? "length" : "stop",
+          ...spent,
+          ...timing,
+        };
+      }
+      const calls = read.calls.map((c) => ({
+        name: c.name,
+        arguments: (dropOptionalNulls(
+          c.arguments,
+          g.tools.find((t) => t.name === c.name)?.parameters,
+        ) ?? {}) as Record<string, unknown>,
+      }));
+      return { text: "", calls, stop: "toolUse", ...spent, ...timing };
+    }
+    throw new Error(
+      `the local model gave neither a well-formed tool call nor an answer in ${TOOL_TURN_ATTEMPTS} attempts under seed ${g.seed} (${why.join("; ")}); the call fails closed`,
+    );
   };
 
   let queue: Promise<unknown> = Promise.resolve();

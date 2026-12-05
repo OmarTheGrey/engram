@@ -32,7 +32,14 @@
 // packages/runner/src/model/provider-keys.json, which `make api` generates
 // from pi-ai: the CLI never imports pi-ai (AGENTS.md, what not to do).
 import { createHash } from "node:crypto";
-import { createReadStream, existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import {
+  createReadStream,
+  existsSync,
+  readdirSync,
+  readFileSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { access, constants, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -746,16 +753,40 @@ async function fileSha256(path: string): Promise<string> {
 }
 
 /**
+ * The sidecar `make local-model` and every verified load write beside a
+ * local model's weights (packages/model/src/local.ts, `verifiedSidecar`):
+ * size, modification time and sha256 at the last full hash.
+ */
+function sidecarVouches(path: string, sha: string): boolean {
+  try {
+    const stat = statSync(path);
+    const side = readJson(`${path}.verified.json`) as {
+      bytes?: unknown;
+      mtime_ms?: unknown;
+      sha256?: unknown;
+    };
+    return side.bytes === stat.size && side.mtime_ms === stat.mtimeMs && side.sha256 === sha;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Whether a local model is installed (card TW48): each model the registry
  * pins, looked for at <models>/<name>/<file>, the models folder
  * ENGRAM_LOCAL_MODELS or the checkout's .engram/models. A file with the
  * pinned size and sha256 is ok, with its path and hash; none on disk is a
  * skip naming the command that fetches one; a file that differs is a
- * warning. Never a failure: a local model is optional.
+ * warning. Never a failure: a local model is optional. The 2.5 GB are hashed
+ * only when the sidecar of the last check does not vouch for the file as it
+ * is now (size, modification time, pinned hash), or with `rehash`
+ * (`--rehash-models`); a successful hash rewrites the sidecar, a cache beside
+ * the weights, never the log.
  */
 export async function checkLocalModels(
   repo: string | undefined,
   env: Readonly<Record<string, string | undefined>>,
+  rehash = false,
 ): Promise<CheckResult> {
   if (repo === undefined) return NO_REPO;
   const registry = join(repo, LOCAL_MODELS);
@@ -770,14 +801,31 @@ export async function checkLocalModels(
   for (const m of models) {
     const path = join(dir, m.name, m.file);
     if (!existsSync(path)) continue;
-    const size = statSync(path).size;
-    if (size !== m.bytes) {
-      wrong.push(`${path} has ${size} bytes, not the pinned ${m.bytes}`);
+    const stat = statSync(path);
+    if (stat.size !== m.bytes) {
+      wrong.push(`${path} has ${stat.size} bytes, not the pinned ${m.bytes}`);
+      continue;
+    }
+    if (!rehash && sidecarVouches(path, m.sha256)) {
+      ok.push(
+        `local/${m.name} at ${path}, sha256 ${m.sha256} as pinned (size and time as at its last full check; --rehash-models hashes it again)`,
+      );
       continue;
     }
     const got = await fileSha256(path);
-    if (got !== m.sha256) wrong.push(`${path} has sha256 ${got}, not the pinned ${m.sha256}`);
-    else ok.push(`local/${m.name} at ${path}, sha256 ${got} as pinned`);
+    if (got !== m.sha256) {
+      wrong.push(`${path} has sha256 ${got}, not the pinned ${m.sha256}`);
+      continue;
+    }
+    try {
+      writeFileSync(
+        `${path}.verified.json`,
+        `${JSON.stringify({ bytes: stat.size, mtime_ms: stat.mtimeMs, sha256: got }, null, 2)}\n`,
+      );
+    } catch {
+      // A read-only folder only costs the next check a rehash.
+    }
+    ok.push(`local/${m.name} at ${path}, sha256 ${got} as pinned (hashed now)`);
   }
   if (wrong.length > 0) return ["warn", `${wrong.join("; ")}; make local-model fetches it again`];
   if (ok.length > 0) return ["ok", ok.join("; ")];
@@ -916,7 +964,9 @@ export async function doctorCommand(args: string[], io: Io): Promise<number> {
   await check("provider keys", () => checkProviderKeys(io.repo, io.env));
   await check("benchmark pins", () => checkBenchmarkPins(io.repo));
   await check("pi pin", () => checkPiPin(io.repo));
-  await check("local model", () => checkLocalModels(io.repo, io.env));
+  await check("local model", () =>
+    checkLocalModels(io.repo, io.env, values["rehash-models"] === true),
+  );
   await check("node", () => checkNode(io.nodeVersion));
   await check("harness memory", () =>
     checkHarnessMemory(

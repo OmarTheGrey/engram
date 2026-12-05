@@ -28,8 +28,9 @@
 //   before it.
 // - What a call can ask: a JSON schema (a request's `responseSchema`, or the
 //   OpenAI `response_format` the judge sends), enforced as a grammar; tool
-//   calls, through node-llama-cpp's function calling with the model's own chat
-//   template; LoRA adapters per call, each with a scale (card TW57 trains them).
+//   calls in the hermes format under a grammar that admits only a well-formed
+//   call or a plain answer (local-tools.ts, review fix pass); LoRA adapters,
+//   each with a scale and named in the model id by its sha256 (card TW57).
 // - The engine is an interface: `llamaEngine` (local-llama.ts, which alone
 //   imports node-llama-cpp, and only when a real model is loaded, as nli.ts
 //   imports onnxruntime-node), or `standInEngine`, a scripted stand-in that
@@ -45,6 +46,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  writeFileSync,
   writeSync,
 } from "node:fs";
 import { join, resolve } from "node:path";
@@ -73,7 +75,7 @@ export const LOCAL_API = "engram-local";
 /** The runtime every local reply depends on: part of every local model's fingerprint. */
 export const LOCAL_RUNTIME = "node-llama-cpp@3.22.3";
 /** This provider's version: raised when a change here can change a reply (the history it renders, a default). */
-export const LOCAL_PROVIDER_VERSION = 2;
+export const LOCAL_PROVIDER_VERSION = 3;
 /** Where node-llama-cpp runs the model: its prebuilt CPU, CUDA and Vulkan binaries. */
 export const LOCAL_BACKENDS = ["cpu", "cuda", "vulkan"] as const;
 export type LocalBackend = (typeof LOCAL_BACKENDS)[number];
@@ -169,8 +171,13 @@ export function localBuild(
   entry: LocalModelEntry,
   backend: LocalBackend,
   runtime: string = LOCAL_RUNTIME,
+  lora: readonly LocalLora[] = [],
 ) {
   return {
+    // Each LoRA adapter by its file's sha256 and its scale (review fix pass): an
+    // adapted call is another model, so it never shares a cache entry with a
+    // plain one. Absent with no adapter, so a plain build's id is unchanged.
+    ...(lora.length === 0 ? {} : { lora: lora.map((a) => ({ sha256: a.sha256, scale: a.scale })) }),
     provider: LOCAL_PROVIDER_VERSION,
     runtime,
     backend,
@@ -188,8 +195,9 @@ export function localModelId(
   entry: LocalModelEntry,
   backend: LocalBackend,
   runtime: string = LOCAL_RUNTIME,
+  lora: readonly LocalLora[] = [],
 ): string {
-  const fingerprint = sha256(canonicalJson(localBuild(entry, backend, runtime))).slice(0, 12);
+  const fingerprint = sha256(canonicalJson(localBuild(entry, backend, runtime, lora))).slice(0, 12);
   return `${LOCAL_PROVIDER}/${entry.name}/${backend}-${fingerprint}`;
 }
 
@@ -204,16 +212,30 @@ export interface ResolvedLocalModel {
   backend: LocalBackend;
 }
 
+export interface ResolveLocalOptions {
+  /** The LoRA adapters the build carries (card TW57); none by default. */
+  lora?: readonly LocalLora[];
+  /**
+   * Check a full id's fingerprint against this build (default). A replay sets
+   * it false: it reads a recorded build's folder and needs no weights, so
+   * only the id's form and its registered name are checked (review fix pass).
+   */
+  checkBuild?: boolean;
+}
+
 /**
  * `local/<name>` resolved to the build ENGRAM_LOCAL_BACKEND names, or a full
  * id checked against the current build of its own backend. Refused: a name
- * the registry lacks, an unknown backend, a fingerprint of another build.
+ * the registry lacks, an unknown backend, a fingerprint of another build
+ * (unless `checkBuild` is false).
  */
 export function resolveLocalModel(
   model: string,
   env: NodeJS.ProcessEnv = process.env,
   models: readonly LocalModelEntry[] = readLocalModels(),
+  options: ResolveLocalOptions = {},
 ): ResolvedLocalModel {
+  const lora = options.lora ?? [];
   const [provider, name, build, ...rest] = model.split("/");
   if (provider !== LOCAL_PROVIDER || !name || rest.length > 0) {
     throw new Error(`${model} is not local/<name> or local/<name>/<backend>-<fingerprint>`);
@@ -226,12 +248,13 @@ export function resolveLocalModel(
   }
   if (build === undefined) {
     const backend = localBackend(env);
-    return { id: localModelId(entry, backend), entry, backend };
+    return { id: localModelId(entry, backend, LOCAL_RUNTIME, lora), entry, backend };
   }
   const parsed = /^(cpu|cuda|vulkan)-([0-9a-f]{12})$/.exec(build);
   if (parsed === null) throw new Error(`${model}: ${build} is not <backend>-<12 hex fingerprint>`);
   const backend = parsed[1] as LocalBackend;
-  const id = localModelId(entry, backend);
+  if (options.checkBuild === false) return { id: model, entry, backend };
+  const id = localModelId(entry, backend, LOCAL_RUNTIME, lora);
   if (id !== model) {
     throw new Error(
       `${model}: its fingerprint ${parsed[2]} is not this build's (${id}); the GGUF, ${LOCAL_RUNTIME.split("@")[0]}'s version or a load setting changed, so name local/${name} to record afresh`,
@@ -263,11 +286,52 @@ async function fileSha256(path: string): Promise<string> {
 const verified = new Set<string>();
 
 /**
- * The pinned file's path once it is on disk with the pinned size and sha256;
- * refused, naming the file, when it is missing or differs. A file is hashed
- * once per process while its size and time stay the same.
+ * The sidecar beside a verified file (review fix pass): its size, modification
+ * time and sha256 when the hash was last checked, so a later check (a run's
+ * load, `engram doctor`) rehashes 2.5 GB only when the file changed.
  */
-export async function verifyLocalModel(entry: LocalModelEntry, dir: string): Promise<string> {
+export const verifiedSidecar = (path: string): string => `${path}.verified.json`;
+
+/** Whether the sidecar vouches for `path` as it is now, with the pinned hash. */
+export function sidecarVouches(path: string, sha: string): boolean {
+  try {
+    const stat = statSync(path);
+    const side = JSON.parse(readFileSync(verifiedSidecar(path), "utf8")) as {
+      bytes?: unknown;
+      mtime_ms?: unknown;
+      sha256?: unknown;
+    };
+    return side.bytes === stat.size && side.mtime_ms === stat.mtimeMs && side.sha256 === sha;
+  } catch {
+    return false;
+  }
+}
+
+/** Records that `path`, as it is now, hashed to `sha`. Best effort: a read-only folder only costs a rehash. */
+export function writeSidecar(path: string, sha: string): void {
+  try {
+    const stat = statSync(path);
+    writeFileSync(
+      verifiedSidecar(path),
+      `${JSON.stringify({ bytes: stat.size, mtime_ms: stat.mtimeMs, sha256: sha }, null, 2)}
+`,
+    );
+  } catch {
+    // The next check hashes again.
+  }
+}
+
+/**
+ * The pinned file's path once it is on disk with the pinned size and sha256;
+ * refused, naming the file, when it is missing or differs. The file is
+ * hashed only when its sidecar does not vouch for it (`rehash` forces it),
+ * and once per process while its size and time stay the same.
+ */
+export async function verifyLocalModel(
+  entry: LocalModelEntry,
+  dir: string,
+  options: { rehash?: boolean } = {},
+): Promise<string> {
   const path = localModelPath(entry, dir);
   if (!existsSync(path)) throw new LocalModelMissing(path, entry);
   const stat = statSync(path);
@@ -276,8 +340,14 @@ export async function verifyLocalModel(entry: LocalModelEntry, dir: string): Pro
       `${path} has ${stat.size} bytes, not the pinned ${entry.bytes}; fetch it again with make local-model NAME=${entry.name}`,
     );
   }
-  const seen = `${path}\n${stat.size}\n${stat.mtimeMs}\n${entry.sha256}`;
-  if (verified.has(seen)) return path;
+  const seen = `${path}
+${stat.size}
+${stat.mtimeMs}
+${entry.sha256}`;
+  if (options.rehash !== true && (verified.has(seen) || sidecarVouches(path, entry.sha256))) {
+    verified.add(seen);
+    return path;
+  }
   const got = await fileSha256(path);
   if (got !== entry.sha256) {
     throw new Error(
@@ -285,6 +355,7 @@ export async function verifyLocalModel(entry: LocalModelEntry, dir: string): Pro
     );
   }
   verified.add(seen);
+  writeSidecar(path, got);
   return path;
 }
 
@@ -326,6 +397,7 @@ export async function fetchLocalModel(
   if (existsSync(partial) && statSync(partial).size === entry.bytes) {
     if ((await fileSha256(partial)) === entry.sha256) {
       renameSync(partial, path);
+      writeSidecar(path, entry.sha256);
       return "fetched";
     }
     rmSync(partial);
@@ -380,6 +452,7 @@ export async function fetchLocalModel(
     );
   }
   renameSync(partial, path);
+  writeSidecar(path, got);
   return "fetched";
 }
 
@@ -412,6 +485,30 @@ export interface LocalLora {
   path: string;
   /** Its weight: 0 turns it off, 1 is full strength. */
   scale: number;
+  /** The file's sha256: part of the model id, checked before the adapter is attached. */
+  sha256: string;
+}
+
+/** A LoRA adapter for `path` at `scale`, its file hashed now. */
+export async function loraAdapter(path: string, scale: number): Promise<LocalLora> {
+  return { path, scale, sha256: await fileSha256(path) };
+}
+
+/** Adapters already checked in this process, by path and hash. */
+const loraChecked = new Set<string>();
+
+/** Refuses an adapter whose file is missing or is not the file its sha256 names. */
+export async function verifyLora(adapter: LocalLora): Promise<void> {
+  const key = `${adapter.path}\n${adapter.sha256}`;
+  if (loraChecked.has(key)) return;
+  if (!existsSync(adapter.path)) throw new Error(`LoRA adapter ${adapter.path} is missing`);
+  const got = await fileSha256(adapter.path);
+  if (got !== adapter.sha256) {
+    throw new Error(
+      `LoRA adapter ${adapter.path} has sha256 ${got}, not the ${adapter.sha256} its model id names`,
+    );
+  }
+  loraChecked.add(key);
 }
 
 /** Everything one local call is generated from. */
@@ -634,6 +731,7 @@ export function transcriptGeneration(
   entry: LocalModelEntry,
   context: TranscriptContext,
   options: SimpleStreamOptions | undefined,
+  lora: readonly LocalLora[] = [],
 ): LocalGeneration {
   const params = (options?.samplingParams ?? {}) as Record<string, unknown>;
   const seed = checkSeed(params.seed);
@@ -690,7 +788,6 @@ export function transcriptGeneration(
     | { type?: string; json_schema?: { schema?: Record<string, unknown> } }
     | undefined;
   const schema = format?.type === "json_schema" ? format.json_schema?.schema : undefined;
-  const lora = params.lora as LocalLora[] | undefined;
   return {
     turns,
     tools: options?.toolChoice === "none" ? [] : [...tools.values()],
@@ -703,7 +800,7 @@ export function transcriptGeneration(
     }),
     maxTokens: options?.maxTokens ?? entry.max_tokens,
     ...(schema === undefined ? {} : { schema }),
-    lora: lora ?? [],
+    lora: [...lora],
     ...(options?.signal === undefined ? {} : { signal: options.signal }),
   };
 }
@@ -759,15 +856,19 @@ export interface LocalCallOptions extends LocalEngineOptions {
 /** The model of a request, checked to be this process's build of a registered model. */
 function buildOf(model: string, options: LocalCallOptions): ResolvedLocalModel {
   const env = options.env ?? process.env;
-  const resolved = resolveLocalModel(model, env, options.models ?? readLocalModels());
+  const lora = options.lora ?? [];
+  const resolved = resolveLocalModel(model, env, options.models ?? readLocalModels(), {
+    lora,
+    checkBuild: false,
+  });
   const backend = localBackend(env);
-  const here = localModelId(resolved.entry, backend);
+  const here = localModelId(resolved.entry, backend, LOCAL_RUNTIME, lora);
   if (model !== here) {
     throw new Error(
-      `${model} is not this process's build of ${resolved.entry.name}: it runs ${here} (ENGRAM_LOCAL_BACKEND=${backend}); a request names the build it runs on, ${here}, so its cache key does`,
+      `${model} is not this process's build of ${resolved.entry.name}${lora.length === 0 ? "" : ` with its ${lora.length} LoRA adapter(s)`}: it runs ${here} (ENGRAM_LOCAL_BACKEND=${backend}); a request names the build it runs on, ${here}, so its cache key does`,
     );
   }
-  return resolved;
+  return { ...resolved, id: here, backend };
 }
 
 /**
@@ -804,9 +905,13 @@ const ZERO_USAGE = {
 };
 
 /** The pi-ai model of one registered model on one backend. */
-function piModel(entry: LocalModelEntry, backend: LocalBackend): Model<Api> {
+function piModel(
+  entry: LocalModelEntry,
+  backend: LocalBackend,
+  lora: readonly LocalLora[] = [],
+): Model<Api> {
   return {
-    id: localModelId(entry, backend).slice(LOCAL_PROVIDER.length + 1),
+    id: localModelId(entry, backend, LOCAL_RUNTIME, lora).slice(LOCAL_PROVIDER.length + 1),
     name: `${entry.name} (${backend}, node-llama-cpp)`,
     api: LOCAL_API,
     provider: LOCAL_PROVIDER,
@@ -866,6 +971,8 @@ export interface LocalProviderOptions extends LocalEngineOptions {
   /** A fixed engine instead of loading one (tests, the stand-in). */
   engine?: LocalEngine;
   models?: readonly LocalModelEntry[];
+  /** LoRA adapters every model of this provider carries, in its id (card TW57). */
+  lora?: readonly LocalLora[];
 }
 
 /**
@@ -883,7 +990,8 @@ export function localProvider(options: LocalProviderOptions = {}): {
   const env = options.env ?? process.env;
   const entries = options.models ?? readLocalModels();
   const backend = localBackend(env);
-  const models = entries.map((e) => piModel(e, backend));
+  const lora = options.lora ?? [];
+  const models = entries.map((e) => piModel(e, backend, lora));
   const run = (model: Model<Api>, context: TranscriptContext, stream?: SimpleStreamOptions) => {
     const out = createAssistantMessageEventStream();
     const base = {
@@ -895,10 +1003,10 @@ export function localProvider(options: LocalProviderOptions = {}): {
     };
     queueMicrotask(async () => {
       try {
-        const entry = entries.find((e) => piModel(e, backend).id === model.id);
+        const entry = entries.find((e) => piModel(e, backend, lora).id === model.id);
         if (entry === undefined)
           throw new Error(`no local model ${model.provider}/${model.id} on ${backend}`);
-        const generation = transcriptGeneration(entry, context, stream);
+        const generation = transcriptGeneration(entry, context, stream, lora);
         const engine =
           options.engine ?? (await loadLocalEngine(entry, backend, { ...options, env }));
         const reply = await engine.generate(generation);

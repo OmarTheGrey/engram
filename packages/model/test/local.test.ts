@@ -6,7 +6,15 @@
 // opt-in smoke test loads the pinned GGUF when it is present and is skipped,
 // with its reason printed, when it is not. Nothing here reaches the network.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { type Context, createModels } from "@earendil-works/pi-ai";
@@ -24,9 +32,12 @@ import {
   localModelPath,
   localModelsDir,
   localProvider,
+  loraAdapter,
   readLocalModels,
   resolveLocalModel,
+  sidecarVouches,
   standInEngine,
+  verifiedSidecar,
   verifyLocalModel,
 } from "../src/local.ts";
 
@@ -167,13 +178,40 @@ describe("the provider's contract on a scripted stand-in engine", () => {
     await expect(call(request({ model: localModelId(QWEN, "cuda") }))).rejects.toThrow(/cuda/);
   });
 
-  test("LoRA adapters are attached per call, each with its scale", async () => {
+  test("LoRA adapters are attached per call, each with its scale, and named in the model id", async () => {
     const engine = standInEngine();
-    const lora = [{ path: join(fresh(), "dana.gguf"), scale: 0.5 }];
-    await localModelCall({ engine, lora })(request());
+    const file = join(fresh(), "dana.gguf");
+    writeFileSync(file, "adapter weights");
+    const adapter = await loraAdapter(file, 0.5);
+    const lora = [adapter];
+    expect(adapter.sha256).toBe(sha("adapter weights"));
+    const adapted = localModelId(QWEN, "cpu", LOCAL_RUNTIME, lora);
+    expect(adapted).toMatch(/^local\/qwen3-4b-instruct-2507-q4_k_m\/cpu-[0-9a-f]{12}$/);
+    expect(adapted).not.toBe(CPU);
+    expect(localModelId(QWEN, "cpu", LOCAL_RUNTIME, [{ ...adapter, scale: 1 }])).not.toBe(adapted);
+    await localModelCall({ engine, lora })(request({ model: adapted }));
     await localModelCall({ engine })(request());
     expect(engine.seen[0]?.lora).toEqual(lora);
     expect(engine.seen[1]?.lora).toEqual([]);
+  });
+
+  test("an adapted call never answers from a plain call's cassette, nor names the plain build (review fix pass)", async () => {
+    const file = join(fresh(), "dana.gguf");
+    writeFileSync(file, "adapter weights");
+    const lora = [await loraAdapter(file, 0.5)];
+    const cache = memoryCache();
+    const context = { item: "i", condition: "C5", preset: "medium", store: "fake" };
+    const plain = cached(localModelCall({ engine: standInEngine() }), {
+      cache,
+      context,
+      offline: false,
+    });
+    await plain(request());
+    const engine = standInEngine();
+    const adapted = cached(localModelCall({ engine, lora }), { cache, context, offline: false });
+    await adapted(request({ model: localModelId(QWEN, "cpu", LOCAL_RUNTIME, lora) }));
+    expect(engine.seen).toHaveLength(1);
+    await expect(localModelCall({ engine, lora })(request())).rejects.toThrow(/LoRA adapter/);
   });
 
   test("goes through the cache like any model call: a rerun makes zero new calls", async () => {
@@ -289,6 +327,25 @@ describe("the weights on disk", () => {
     await expect(verifyLocalModel(entry, dir)).resolves.toBe(path);
   });
 
+  test("a verified file gets a sidecar, and a later check trusts it until the file changes (review fix pass)", async () => {
+    const dir = fresh();
+    const entry = tiny("the pinned weights");
+    const path = localModelPath(entry, dir);
+    mkdirSync(join(dir, entry.name));
+    writeFileSync(path, "the pinned weights");
+    expect(sidecarVouches(path, entry.sha256)).toBe(false);
+    await verifyLocalModel(entry, dir);
+    expect(existsSync(verifiedSidecar(path))).toBe(true);
+    expect(sidecarVouches(path, entry.sha256)).toBe(true);
+    expect(sidecarVouches(path, "0".repeat(64))).toBe(false);
+    // Same size, other bytes, a later time: the sidecar no longer vouches, and the check rehashes.
+    writeFileSync(path, "the pinned weightz");
+    const later = new Date(Date.now() + 5000);
+    utimesSync(path, later, later);
+    expect(sidecarVouches(path, entry.sha256)).toBe(false);
+    await expect(verifyLocalModel(entry, dir)).rejects.toThrow(/sha256/);
+  });
+
   test("the real provider under ENGRAM_OFFLINE=1 with no file answers an error naming the file, and fetches nothing", async () => {
     const dir = fresh();
     const runtime = createModels();
@@ -367,6 +424,48 @@ describe("the real local model (opt-in: runs only when the pinned GGUF is on dis
       expect(["flag", "pass"]).toContain(parsed.verdict);
       expect(second.text).toBe(first.text);
       expect(first.usage.output_tokens).toBeGreaterThan(0);
+    },
+    600_000,
+  );
+
+  test.skipIf(smokeSkip !== undefined)(
+    "a tool turn under the hermes grammar is a well-formed call to a declared tool, never a call written as text",
+    async () => {
+      const runtime = createModels();
+      runtime.setProvider(localProvider({ repo: REPO, env: { ...process.env } }).provider);
+      const { id } = resolveLocalModel(`local/${QWEN.name}`, process.env);
+      const model = runtime.getModel(LOCAL_PROVIDER, id.slice(LOCAL_PROVIDER.length + 1));
+      if (model === undefined) throw new Error(`${id} did not resolve`);
+      const reply = await runtime.completeSimple(
+        model,
+        {
+          systemPrompt:
+            "You know nothing yourself: every fact is in memory. Always call the memory_read tool first, then answer from what it returns.",
+          messages: [
+            {
+              role: "user",
+              content: "What was Dana's decision about the release date?",
+              timestamp: 0,
+            },
+          ],
+          tools: [
+            {
+              name: "memory_read",
+              description: "Read the memory items matching a query.",
+              parameters: {
+                type: "object",
+                properties: { query: { type: "string" } },
+                required: ["query"],
+              } as never,
+            },
+          ],
+        },
+        { samplingParams: { seed: 1 }, maxTokens: 160 },
+      );
+      expect(reply.stopReason, reply.errorMessage).toBe("toolUse");
+      const call = reply.content.find((c) => c.type === "toolCall");
+      expect(call).toMatchObject({ type: "toolCall", name: "memory_read" });
+      expect(reply.content.some((c) => c.type === "text" && c.text.includes('"name"'))).toBe(false);
     },
     600_000,
   );

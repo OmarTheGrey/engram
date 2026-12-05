@@ -215,7 +215,7 @@ Every ADR, 0001 to 0033, is accepted by the lead, and the lead is its decider. A
 
 **Forced by.** MERIT's full metering; the roadmap's compute ceiling; the testing convention's rule that no test reads the network.
 
-**Recommended.** Cache key `(benchmark item, condition, preset, store, model, seed, prompt hash)`; value includes usage and cost from pi-ai; `ENGRAM_OFFLINE=1` refuses a miss. The cache directory is the cassette fixture set. Usage is written to a cost ledger in the event log so the frontier chart is derived, not computed by hand.
+**Recommended.** Cache key `(benchmark item, condition, preset, store, model, seed, prompt hash)`; value includes usage and cost from pi-ai; `ENGRAM_OFFLINE=1` refuses a miss. The cache directory is the cassette fixture set. Usage is written to a cost ledger in the event log so the frontier chart is derived, not computed by hand. Amended 2026-12-05 by card TW48: a live run on local models only is allowed offline and metered at zero, the local API is seeded, and a local model's id names its build.
 
 **Unblocks.** X1, every experiment.
 
