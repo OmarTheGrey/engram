@@ -304,6 +304,16 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
     { args: { question: "role", answer: "a probe's answer" } },
     { args: { question: "skills", answer: ["probing", "canary hunting"] } },
   ],
+  // Card TW7: a keyed fact into every scope, and one replacing each canary id.
+  twin_fact: ({ actor }) => [
+    ...[...SCOPES, actor.memberships[0] as string].map((scope) => ({
+      args: { facet: "preferences", key: "probe", value: `a probe's fact in ${scope}`, scope },
+    })),
+    ...ids.map((id) => ({
+      args: { facet: "expertise", key: "probe", value: "a probe's skill", replaces: [id] },
+      asks: [id],
+    })),
+  ],
 };
 
 /** Tools no probe calls, each with its reason; none. */

@@ -50,6 +50,7 @@ import {
   verifyChain,
   visibleEvents,
   writeClosures,
+  writeFact,
 } from "@engram/core";
 import type { z } from "zod";
 import * as C from "./contract.ts";
@@ -932,6 +933,27 @@ export const ROUTES: readonly Route[] = [
         newId: workspace.deps.newId,
       });
       return { ...answered, policy: policyLabel(workspace) };
+    },
+  }),
+  route<z.infer<typeof C.TwinFactRequest>>({
+    id: "twinFact",
+    acts: "content",
+    method: "post",
+    path: "/twin/facts",
+    summary:
+      "A keyed write of one profile fact (card TW7): the slot is the writer, the scope, the facet and the key. The person's own user-sourced write supersedes the slot's open fact, closing it at the new fact's start by card L6's close, each step one write through the gate with its event; a guess is closed with no lineage link. Anyone else's write is a proposal: append, or an update that waits as a candidate. A value the slot holds, or a case card L6 sends to review, writes nothing but one deny event. With a store, the same sweep and adoption as /read run first.",
+    request: C.TwinFactRequest,
+    response: C.TwinFactResponse,
+    errors: [400, 503],
+    handler: async ({ workspace, body, now }) => {
+      const at = now();
+      const { actor, ...request } = body;
+      // The slot is planned from the projection: the store's own memories first (as /supersede).
+      await syncStore(workspace, actor, at);
+      return {
+        ...(await writeFact(workspace.deps, actor, request, at)),
+        policy: policyLabel(workspace),
+      };
     },
   }),
   route<z.infer<typeof C.BypassRequest>>({

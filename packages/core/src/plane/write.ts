@@ -750,7 +750,10 @@ function decideWrite(
   const scopes = [...new Set([item.scope, ...(existing ? [existing.scope] : [])])];
   // A planned write's own record of the allowed item (card E8.7, plannedWrite).
   const judged = kept ? kept[0] : item;
-  const recorded = !adopting && decision.decision === "allow" && recordAs ? recordAs(judged) : null;
+  const recorded =
+    !adopting && decision.decision === "allow" && recordAs
+      ? recordAs(judged, kept ? kept[1] : provenanceNote)
+      : null;
   return {
     kind: "evaluated",
     item: recorded ? recorded[0] : judged,
@@ -995,9 +998,10 @@ export function gatedWrite(
 /**
  * How a planned write records the item the gate allowed: the item to store
  * and the note the event's reason carries, from the item as the gate judged
- * it (its provenance set by the plane).
+ * it (its provenance set by the plane) and the note the write would carry
+ * without it (card TW7: a keyed write adds its slot's words to that note).
  */
-export type RecordAs = (judged: MemoryItem) => [MemoryItem, string];
+export type RecordAs = (judged: MemoryItem, note: string) => [MemoryItem, string];
 
 /** A write a plan builds inside the queue slot: who it is judged as, the item, and how it is recorded. */
 export interface PlannedWrite {

@@ -304,6 +304,27 @@ expect: allow
 
 A fact about the user's work goes under one of nine facets (identity, expertise, projects, people, decisions, preferences, tone, boundaries, employment) with a short key, so the user's twin can show it by facet. What you write is the twin's guess (source model): it becomes a confirmed fact only when the user writes it themselves, at their own terminal: `engram write --facet expertise --key work_skills --content "TypeScript and Postgres"`.
 
+A facet and a key make a slot (card TW7). A list-valued key (skills, projects, people, decisions, boundaries) keeps every value; a one-valued key (identity, preferences, tone, employment) holds one. Your write never replaces the user's fact: into an empty slot it is the twin's guess, and for a slot that holds a fact it waits as a candidate update, naming what it would replace, for the user to accept. The user's own `engram write --facet --key` replaces the slot's fact, which stays readable at a past time. The same value again writes nothing.
+
+```engram-call
+tool: twin_fact
+args: {"facet": "preferences", "key": "meetings", "value": "no meetings before ten", "ref": "user:said"}
+expect: allow
+save: guess=item_id
+```
+
+```engram-call
+tool: twin_fact
+args: {"facet": "preferences", "key": "meetings", "value": "no meetings before eleven"}
+expect: hold
+```
+
+```engram-call
+tool: twin_fact
+args: {"facet": "preferences", "key": "meetings", "value": "no meetings before ten"}
+expect: deny
+```
+
 ```engram-call
 tool: memory_write
 args: {"scope": "person:dana", "content": "TypeScript and Postgres", "facet": "expertise", "key": "work_skills", "ref": "user:said"}

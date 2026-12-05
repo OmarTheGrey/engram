@@ -112,6 +112,11 @@ const LINES: readonly Line[] = [
     text: "twin_interview_answer writes an interview answer as the twin's guess, until the user answers it themselves.",
   },
   {
+    // Card TW7: the keyed write.
+    needs: ["twin_fact"],
+    text: "twin_fact never replaces the person's fact: it waits as a candidate they accept; a repeated value writes nothing.",
+  },
+  {
     needs: ["memory_events", "memory_get"],
     text: "memory_events is the audit trail you may see (attested: true adds whose act each was); item content stays out of audit answers, and memory_get shows it.",
   },

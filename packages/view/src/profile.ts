@@ -6,8 +6,9 @@
 // the standing the plane gave it (confirmed, adopted, guessed, external),
 // shown apart with its count; the person's notes (no facet) have their own
 // heading and no standing word; the person's own candidates, waiting for
-// them, are a group of their own. Card TW10's full profile screen, with its
-// corrections, builds on it.
+// them, are a group of their own, each with its proposal (card TW7): what
+// accepting it would do to its slot, naming the facts it would replace.
+// Card TW10's full profile screen, with its corrections, builds on it.
 import type { TwinProfile } from "@engram/sdk";
 
 type Entry = TwinProfile["facets"]["identity"]["confirmed"][number];
@@ -55,6 +56,11 @@ export interface ProfileRow {
   policy_id: string | null;
   /** Why it is no fact; absent for a fact. */
   problem?: string;
+  /**
+   * A waiting candidate's proposal for its slot, in a line (card TW7): what
+   * accepting it would append, replace or restate; absent otherwise.
+   */
+  proposal?: string;
 }
 
 export interface ProfileSection {
@@ -118,8 +124,19 @@ function rowOf(p: TwinProfile, e: Entry | Other): ProfileRow {
     : { ...base, label: e.class, value: text(e.content), standing: null, problem: e.problem };
 }
 
+/** A waiting candidate's proposal in a line (card TW7), naming each fact it would replace and its value. */
+export function proposalText(proposal: NonNullable<Waiting["proposal"]>): string {
+  const value = (v: string | string[]) => oneLine(typeof v === "string" ? v : v.join("; "));
+  if (proposal.action === "update")
+    return `update: would replace ${proposal.replaces.map((r) => `${r.item_id} (${value(r.value)}, ${r.kind})`).join(", ")}`;
+  if (proposal.action === "abort")
+    return `abort: ${proposal.same_as?.item_id ?? "the slot"} holds this value already`;
+  return "append: adds to its slot, replacing nothing";
+}
+
 function waitingRow(p: TwinProfile, e: Waiting): ProfileRow {
   return {
+    ...(e.proposal === null ? {} : { proposal: proposalText(e.proposal) }),
     itemId: e.item_id,
     label: e.facet === null ? e.class : e.facet,
     value: text(e.content),
@@ -206,7 +223,11 @@ export function profileLines(p: TwinProfile): string[] {
   }
   if (v.waiting.length > 0) {
     lines.push("", "waiting for you: your own candidates, not yet accepted");
-    for (const r of v.waiting) lines.push(`  ${profileRowText(r).trimStart()}`);
+    for (const r of v.waiting)
+      lines.push(
+        `  ${profileRowText(r).trimStart()}`,
+        ...(r.proposal === undefined ? [] : [`    ${r.proposal}`]),
+      );
   }
   if (v.leftOut.length > 0) {
     lines.push("", "left out by the budget (shown to you only)");

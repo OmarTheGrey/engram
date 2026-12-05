@@ -59,7 +59,11 @@ write options:
   --id <uuidv7>  --scope <scope>  --class <episodic|semantic>
   --confidence <0..1>  --valid-from <iso>  --valid-to <iso>
   --facet <facet> --key <key>  a twin profile fact {facet, key, value: the content}, checked
-                              before it is sent (card TW6)
+                              before it is sent (card TW6), written as a keyed write (card
+                              TW7): it closes the slot's open fact of a single-valued key at
+                              its start, or adds beside a list's; the same value writes nothing
+  --replaces <id>             with --facet: a fact of a list-valued slot to close; repeatable
+  --keep-both                 with --facet: a plain write beside the slot's facts, closing nothing
   the plane records a write as source user by the acting principal, whatever the item claims
 
 promote options:

@@ -22,6 +22,9 @@ import {
   DiffSide,
   Explanation,
   FacetSection,
+  FactClose,
+  FactWrite,
+  FactWritten,
   FindingAction,
   Grant,
   InterviewAnswer,
@@ -50,6 +53,9 @@ import {
   SCHEMA_VERSION,
   ScopeDiff,
   SimReport,
+  Slot,
+  SlotFactRef,
+  SlotProposal,
   SupersessionChain,
   SupersessionProposal,
   Timestamp,
@@ -612,6 +618,24 @@ export const TwinInterviewAnswerResponse = z
     description:
       "One answer: its outcome (written, unchanged, conflict) in a word and in words, the write's decision and item, the fact it was filed as, the earlier answer it replaced and the grants it did not carry, and the interview after it.",
   });
+
+/**
+ * The keyed write of one profile fact (card TW7): core's request with the
+ * actor, and core's answer with the policy it was decided under.
+ */
+export { FactClose, FactWritten, Slot, SlotFactRef, SlotProposal };
+export const TwinFactRequest = FactWrite.extend({ actor: Actor }).meta({
+  description:
+    "A keyed write of one profile fact (card TW7): the fact {facet, key, value} and, optionally, its scope, id, confidence, ref, validity window and the facts of its slot it replaces. Only the slot's person, writing as source user, supersedes; anyone else's write is a proposal.",
+});
+export const TwinFactResponse = FactWritten.extend({
+  policy: z
+    .string()
+    .meta({ description: "The policy the writes were decided under: <id> v<version>." }),
+}).meta({
+  description:
+    "What a keyed write did (card TW7), with every write's event as the writer is shown it, and the policy.",
+});
 
 /** The diff between two snapshots of a scope (card E8.10): core's answer, under its own name. */
 export { DiffCounts, DiffEntry, DiffPoint, DiffSide, ScopeDiff };
@@ -1237,6 +1261,13 @@ export const COMPONENTS = {
   TwinInterviewResponse,
   TwinInterviewAnswerRequest,
   TwinInterviewAnswerResponse,
+  Slot,
+  SlotFactRef,
+  SlotProposal,
+  FactClose,
+  FactWritten,
+  TwinFactRequest,
+  TwinFactResponse,
   DiffPoint,
   DiffSide,
   DiffEntry,

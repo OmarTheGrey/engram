@@ -18,9 +18,9 @@ What needs the lead: a resolution that would change what a decision the lead mad
 
 | | count |
 |---|---|
-| pairs checked | 162 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9; one by card TW31, row P7; one by card TW48, row N20; one by card TW9, row S18; one by card TW39, row O7) |
+| pairs checked | 165 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9; one by card TW31, row P7; one by card TW48, row N20; one by card TW9, row S18; one by card TW39, row O7; three by card TW7, rows R10, P8 and S19) |
 | agree | 66 |
-| refine | 72 (stated 64, plain 8) |
+| refine | 75 (stated 67, plain 8) |
 | contradict | 24 |
 | contradictions resolved by an amendment | 23, by 21 amendments in 15 ADR files (AM18 by card TW1; AM19, AM20 and AM21 by card TW38) |
 | contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
@@ -66,6 +66,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | R7 | 0005, 0027 | the access clock is the server's and never before the log's head | agree | both amendments of card RV5; item 19 |
 | R8 | 0027, 0057 | a write moving an item out of a scope is on that scope's timeline, shown as a move out under a fixed rule id; the scope diff counts it | refine, stated | 0027 amendment of 2026-12-03 (card E8.10, V2-7); 0057 decision 3 and Consequences |
 | R9 | 0009, 0047 | does a read count an item reached only through a grant that does not admit it | refine, stated by 0047 | 0009 decision D5; 0047's by-id rule, extended by its amendment of card TW6 (2026-12-05) to a narrowed read (`ReadQuery.within`); a plain read counts as before |
+| R10 | 0005, 0063 | does a person's keyed write close a profile fact's predecessor without a plan | refine, stated by 0005 | 0005 amendment of card TW7 (2026-12-05): the owner's user-sourced keyed write is the acceptance of card L6's close, review cases write nothing; 0063 amendment of card TW7, decision 11 read with keys |
 
 ### E. Erasure and offboarding
 
@@ -116,6 +117,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | P5 | 0029, 0004 | each MEM-INV-Bench channel maps to a kind | agree | 0029 amendments |
 | P6 | 0004, 0047 | the kit's source follows D4 | agree | 0047 decision 6 cites D4 |
 | P7 | 0004, 0063 | is content adoption found the person's own when exported | refine, stated by 0063 | 0004 amendment of card RV4: adoption records a record at `import` at most, the store's owner as its actor; 0063 amendment of card TW31, 2026-12-05: an export classes it `adopted`, never `provided`, until the person writes it through the plane or accepts it, from the log and not from the kind |
+| P8 | 0021, 0063 | does a person's correction of a model's guess inherit the guess's taint through lineage | refine, stated by 0063 | 0021 decision D4 and card E2.15's held-untrusted rule, unchanged; 0063 amendment of card TW7 (2026-12-05): the keyed write closes an untrusted predecessor with no lineage link, the link in both events' reasons, so the correction stays grantable and the guess never is |
 
 ### W. The write gate and content guards
 
@@ -247,6 +249,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | S16 | 0022, 0047 | framework and MCP writes are source `model` in process | agree | 0047 decision 6 |
 | S17 | 0060, 0063 | the twin's MCP tools against the agent profile's description budget | refine, stated by 0060 | 0060 decisions 2, 3 and 13 and its amendment of card TW6 (2026-12-05): a `twin` toolset with its own budget of 2,000 characters, the rest held to 6,500; 0063 decisions 1 and 11 |
 | S18 | 0021, 0063 | the interview's answers: a template the model relays against the person's typed words | refine, stated by 0021 | 0021's amendment of card TW9 (2026-12-05): the person's own surfaces write their typed words as `user`, a model's relay is the twin's guess; 0063 decisions 4 and 12 |
+| S19 | 0060, 0063 | the keyed write over MCP | refine, stated by 0060 | 0060 amendment of card TW7 (2026-12-05): `twin_fact` in the twin toolset, `memory_write` with a facet on the same route, both as source model, so neither supersedes; 0063 amendment of card TW7 |
 
 ### X. Experiments and statistics
 

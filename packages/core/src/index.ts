@@ -96,4 +96,5 @@ export * from "./time.ts";
 export * from "./twin/facets.ts";
 export * from "./twin/interview.ts";
 export * from "./twin/profile.ts";
+export * from "./twin/slots.ts";
 export * from "./visible.ts";

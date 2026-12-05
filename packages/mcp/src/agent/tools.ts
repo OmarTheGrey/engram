@@ -19,6 +19,7 @@ import {
   checkProfileFact,
   type Explanation,
   FACETS,
+  type FactWritten,
   GRANT_CANDIDATE_ID,
   type InterviewState,
   loadPreset,
@@ -130,6 +131,82 @@ function factProblem(args: Record<string, unknown>): string | undefined {
   if ((args.class ?? "semantic") !== "semantic") return "a profile fact is a semantic item";
   const checked = checkProfileFact({ facet: args.facet, key: args.key, value: args.content });
   return checked.ok ? undefined : `not a profile fact: ${checked.problem}`;
+}
+
+/**
+ * The keyed write's body (card TW7) for a profile fact: the fact, its scope
+ * and the write's own fields, as source model; `replaces` from the tool's
+ * own argument, or memory_write's `supersedes`.
+ */
+function factBody(args: Record<string, unknown>, ctx: ToolContext, value: unknown) {
+  const replaces =
+    args.replaces !== undefined
+      ? (args.replaces as string[])
+      : args.supersedes !== undefined
+        ? [String(args.supersedes)]
+        : undefined;
+  return {
+    actor: ctx.content,
+    fact: { facet: args.facet, key: args.key, value },
+    scope: args.scope === undefined ? ctx.content.id : String(args.scope),
+    ref: args.ref ?? `mcp:tool_call/${ctx.requestId}`,
+    confidence: args.confidence ?? 0.5,
+    ...(args.valid_to === undefined ? {} : { valid_to: args.valid_to }),
+    ...(replaces === undefined ? {} : { replaces }),
+  };
+}
+
+/** POST /twin/facts (card TW7): the keyed write's answer, or the tool's failure. */
+async function writeKeyed(
+  tool: AgentTool,
+  ctx: ToolContext,
+  body: Record<string, unknown>,
+): Promise<FactWritten | ToolResult> {
+  const answer = await post(ctx.client)("/api/v1/twin/facts", { body });
+  if (answer.data === undefined) return failed(tool, answer);
+  const w = answer.data as FactWritten;
+  if (w.item !== null)
+    ctx.record({
+      op: "write",
+      as: "agent",
+      at: w.event.ts,
+      item: w.item as unknown as Extract<WorkloadStep, { op: "write" }>["item"],
+    });
+  return w;
+}
+
+/**
+ * A keyed write's answer as the model is shown it (card TW7): its outcome
+ * and the proposal's line and reason in text; ids, the action and the rule
+ * in structured content, never a value (decision 6).
+ */
+function factResult(w: FactWritten): ToolResult {
+  const structured = {
+    // Not `outcome`, which a result's class takes (kit.ts errorResult).
+    slot_outcome: w.outcome,
+    item_id: w.item?.id ?? null,
+    scope: w.slot.scope,
+    status: w.item?.status ?? null,
+    event_id: w.event.id,
+    decision: w.event.decision,
+    policy_id: w.event.policy_id,
+    proposal: {
+      action: w.proposal.action,
+      replaces: w.proposal.replaces.map((r) => r.item_id),
+      same_as: w.proposal.same_as?.item_id ?? null,
+    },
+    open: w.open,
+  };
+  if (w.item === null) return decided(w.event, () => ({ text: "" }), structured);
+  return {
+    text: [
+      `engram: twin fact ${w.outcome} in ${w.slot.scope}, facet ${w.slot.facet}: ${w.proposal.line}`,
+      w.proposal.reason,
+      writeResultText(w.item),
+    ].join("\n"),
+    structured,
+    ...(w.item.status === "candidate" ? { next: { outcome: "hold" as const } } : {}),
+  };
 }
 
 /** The item a write or a check sends: the tool's parameters only, never an actor's or a source's. */
@@ -519,6 +596,11 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       const problem = factProblem(args);
       if (problem !== undefined)
         return errorResult("invalid", `memory_write: ${problem}`, { example: this.example });
+      // Card TW7: a profile fact is a keyed write, so no agent's fact sits beside the slot's.
+      if (args.facet !== undefined) {
+        const w = await writeKeyed(this as AgentTool, ctx, factBody(args, ctx, args.content));
+        return "outcome" in w ? factResult(w) : w;
+      }
       const item = itemOf(args, ctx);
       const answer = await post(ctx.client)("/api/v1/items", {
         body: { actor: ctx.content, item },
@@ -1626,6 +1708,37 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       );
     },
   }),
+  tool({
+    name: "twin_fact",
+    title: "Twin fact",
+    description:
+      "State one profile fact for the person you act for, keyed by facet and key. You never replace their fact: an empty slot takes yours as a guess; a held one-valued key gets a candidate update for them to accept; the same value writes nothing.",
+    parameters: Type.Object({
+      facet: Type.Union(FACETS.map((f) => Type.Literal(f))),
+      key: Type.String({ description: "lower-case words joined by _ such as meetings" }),
+      value: Type.Union([Type.String(), Type.Array(Type.String())]),
+      scope: Type.Optional(Type.String({ description: "you when absent" })),
+      replaces: Type.Optional(
+        Type.Array(Type.String(), { description: "ids of a list-valued slot's facts it replaces" }),
+      ),
+      ref: Type.Optional(Type.String({ description: "where the fact came from" })),
+      confidence: Type.Optional(Type.Number({ minimum: 0, maximum: 1 })),
+      valid_to: Type.Optional(Time()),
+    }),
+    annotations: WRITES,
+    toolset: "twin",
+    acts: actsOf("twinFact"),
+    example: { facet: "preferences", key: "meetings", value: "no meetings before ten" },
+    async run(args, ctx) {
+      const checked = checkProfileFact({ facet: args.facet, key: args.key, value: args.value });
+      if (!checked.ok)
+        return errorResult("invalid", `twin_fact: not a profile fact: ${checked.problem}`, {
+          example: this.example,
+        });
+      const w = await writeKeyed(this as AgentTool, ctx, factBody(args, ctx, args.value));
+      return "outcome" in w ? factResult(w) : w;
+    },
+  }),
 ];
 
 /**
@@ -1823,6 +1936,7 @@ export const ROUTE_TOOLS: Readonly<Record<string, string>> = {
   twinProfile: "twin_profile",
   twinInterview: "twin_interview",
   twinInterviewAnswer: "twin_interview_answer",
+  twinFact: "twin_fact",
   viewer: "memory_context",
   health: "memory_context",
 };

@@ -164,6 +164,8 @@ const ownItem = (actor: Ctx["actor"], scope: string, id: string) => ({
   schema_version: 1,
 });
 const SCOPES = ["person:dana", "team:x", "person:fred"];
+/** A profile fact for card TW7's keyed write: a probe's own, so it names no canary. */
+const PROBE_FACT = { facet: "preferences", key: "probe", value: "a probe's preference" };
 /**
  * A well-formed replay (card E9.6) for the procedure routes' probes, under
  * one fixed item id whatever id a probe asks about, so its sha256 is the same
@@ -317,6 +319,17 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
   policyDiff: () => [{ body: { candidate: loadPreset("permissive") } }],
   supersede: ({ actor }) =>
     byId((id) => ({ body: { actor, item_id: id, accept: [] }, asks: [id] })),
+  // Card TW7: a keyed write into every scope under a fresh id, and one
+  // replacing each canary id and the never-held id (refused alike, 400).
+  twinFact: ({ actor }) => [
+    ...[...SCOPES, actor.memberships[0] as string].map((scope) => ({
+      body: { actor, fact: PROBE_FACT, scope },
+    })),
+    ...byId((id) => ({
+      body: { actor, fact: PROBE_FACT, scope: actor.memberships[0] as string, replaces: [id] },
+      asks: [id],
+    })),
+  ],
   // Card TW6: a twin profile of every person scope, the actor's own and one no one holds.
   twinProfile: ({ actor }) =>
     ["person:dana", "person:fred", actor.id, "person:nobody"].map((person) => ({
@@ -732,6 +745,18 @@ Canary procedure ${canary.nonce}. Use when probing.
         (actor, id) => ({ body: { actor, item_id: id, to: "team:x", replay: PROBE_REPLAY } }),
       ],
       ["supersede", (actor, id) => ({ body: { actor, item_id: id, accept: [] } })],
+      // Card TW7: a keyed write naming a hidden id as the fact it replaces.
+      [
+        "twinFact",
+        (actor, id) => ({
+          body: {
+            actor,
+            fact: PROBE_FACT,
+            scope: actor.memberships[0] as string,
+            replaces: [id],
+          },
+        }),
+      ],
       // Card E8.7: one answer for every id that names no open finding the actor may see.
       [
         "resolveFinding",

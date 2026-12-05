@@ -76,6 +76,25 @@ function profile(over: Partial<TwinProfile> = {}): TwinProfile {
         content: { facet: "tone", key: "register", value: "plain" },
         valid_from: "2026-11-06T00:00:00Z",
         valid_to: null,
+        proposal: {
+          action: "update",
+          facet: "tone",
+          key: "register",
+          value: "plain",
+          replaces: [
+            {
+              item_id: "id-3",
+              version: 1,
+              value: "formal",
+              valid_from: "2026-11-01T00:00:00Z",
+              valid_to: null,
+              kind: "model",
+            },
+          ],
+          same_as: null,
+          reason: "only person:dana's own user-sourced write supersedes",
+          line: "- UPDATE::plain",
+        },
       },
     ],
     not_owned: [{ item_id: "id-7", reason: "owned by person:hr, not person:dana: ..." }],
@@ -143,6 +162,9 @@ describe("profileView", () => {
     expect(own.waiting.map((r) => [r.itemId, r.label, r.policy_id])).toEqual([
       ["id-6", "tone", null],
     ]);
+    // Card TW7: what accepting it would do to its slot.
+    expect(own.waiting[0]?.proposal).toBe("update: would replace id-3 (formal, model)");
+    expect(profileLines(profile())).toContain("    update: would replace id-3 (formal, model)");
     expect(own.leftOut).toEqual([{ itemId: "id-4", reason: "left out by the budget: ..." }]);
     expect(own.notOwned.map((l) => l.itemId)).toEqual(["id-7"]);
     const other = profileView(colleague());

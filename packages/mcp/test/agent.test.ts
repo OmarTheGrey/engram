@@ -62,6 +62,7 @@ const AGENT = [
   "twin_profile",
   "twin_interview",
   "twin_interview_answer",
+  "twin_fact",
 ];
 
 /** The next: line of `outcome` for a session listing every tool, under delegation. */

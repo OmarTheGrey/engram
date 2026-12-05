@@ -165,6 +165,8 @@ export class ProfileScreen extends RichScreen {
         lines.push(
           cut(`   ${row.label}  ${oneLine(row.value)}`, width),
           cut(`     ${row.kind}, ${row.validity}, ${extra(row)}${row.itemId}`, width),
+          // Card TW7: what accepting a waiting fact would do to its slot.
+          ...(row.proposal === undefined ? [] : [cut(`     ${oneLine(row.proposal)}`, width)]),
         );
     };
     group("notes, no facet", v.notes, (r) => `${oneLine(r.problem ?? "")}, `);
