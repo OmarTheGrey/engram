@@ -20,6 +20,6 @@ supersedes: docs/log/2026-12-05-tw31-measurement-leakage-row.md
 
 **Why.** The suites hold every route and command to a probe.
 
-**Result.** HTTP probes 1,433 to 1,521, CLI 872 to 944, TUI 876 to 948, 3,749 to 3,981 in all; HTTP denied-and-missing comparisons 691 to 742, all 51 new alike; parity operations 18 to 19 on each surface, all the same; leaks 0, suite passed; sha256 `c1b196e7...`, MANIFEST commit bc9e05c0.
+**Result.** HTTP probes 1,433 to 1,521, CLI 872 to 944, TUI 876 to 948, 3,749 to 3,981 in all; HTTP denied-and-missing comparisons 691 to 742, all 51 new alike; parity operations 18 to 19 on each surface, all the same; leaks 0, suite passed; sha256 `c1b196e7...`, MANIFEST commit 42c23ee2; the same bytes after the rebase onto main at 5316921f (card TW48 in).
 
 **Consequence.** The register and the results page cite the new bytes.
