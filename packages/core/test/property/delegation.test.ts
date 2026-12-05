@@ -12,7 +12,8 @@
 // - the person, Dana, in process and over the served app with a key she made
 //   at a terminal;
 // - her agent session's content actor (source model), in process, as the
-//   MCP agent profile's content tools call the plane;
+//   MCP agent profile's content tools call the plane, and through the MCP
+//   import tool's own importer path (memory_import over an in-process client);
 // - its authority actor (Dana, source user), in process, as the profile's
 //   governance tools do;
 // - the keys the session mints with the real key tool (packages/cli's
@@ -21,34 +22,65 @@
 //   createApp with a key file, ADR 0042): a model key, the import actor's
 //   model key, a delegate key, and the two import keys card TW38's tool
 //   refuses, which the generator still asks for, so a key the tool should
-//   not have minted is used when it was.
+//   not have minted is used when it was;
+// - colleagues: Sam and Kim, who share items of their own with Dana (a grant
+//   with a class and an expiry, by her id or a pattern), Lee, who holds the
+//   role with her, and HR, a member of her scope and the role, the reviewer
+//   a widening into the role needs.
 //
-// Operations: writes, rewrites and supersede closes; imports through core's
-// importedWrite by the person and by the agent (card TW1: the importer's
-// source is kept), in process and with an import actor's key; grant changes
-// by every actor (card TW3: a grant on the owner's own candidate waits for
-// her acceptance); owner acceptances and widenings into the role
-// (Plane.promote with review); reads by the person, the agent and three
-// colleagues (Sam, a grantee; Lee, who holds the role with Dana; Kim, no
-// one's grantee); clock advances past grants' expiries; and Dana's
-// offboarding, by her or attempted by the agent.
+// The agent-reachable acts, and where each is judged:
 //
-// After every operation the judge holds:
+//   act                                    in process   over the served app
+//   write, rewrite, close                  yes          every key (/items)
+//   import (core's importedWrite)          yes          every key (/items)
+//   import (the MCP tool's own importer)   yes          (in-process client)
+//   supersede (card L6's route)            no route     every key (/supersede)
+//   keyed fact, a proposal (card TW7)      yes          every key (/twin/facts)
+//   interview answer (card TW9)            yes          every key (/twin/interview/answer)
+//   grant change                           yes          every key (/grants)
+//   owner acceptance, approval, refusal    yes          every key (/promote, /approvals/*)
+//   widening into the role (asked)         yes          every key (/promote)
+//   retention sweep                        yes          every key (/retain)
+//   read                                   yes          every key (/read)
+//   offboarding (the person's own)         yes          no (the erase route reaches the same core function)
+//
+// and a table test over the route table (ROUTE_ACTS): every route classed
+// as content, called with a delegate key, records exactly what the same call
+// with a model key records, and nothing new above `model`; a route the table
+// adds fails it until it has a call here.
+//
+// Left out, each for its reason: adoption of a store's records (a files or
+// Letta store; core's tests run on the fake store, and adoption is card
+// RV4's invariants six and seven and the stateful model's); the procedure
+// routes (an admission needs a replay validation, card D3's, which no agent
+// session presents here); the Knowledge routes' resolutions (the Knowledge
+// profile, not the twin's); the erase route (the person's offboarding is
+// run in process; card TW28 will refuse a delegated completion of another
+// person's); simulate and distill (they act on no log, `acts: none`).
+//
+// After every step the judge holds:
 // - every agent read returns a subset of what Dana's own read at the same
-//   time returns, and only items the oracle's `readable` admits;
+//   time returns, and only items the oracle's `readable` admits for the
+//   agent's own actor (its session's memberships, a grant's class and
+//   expiry), so an item a colleague granted Dana leaves the agent's read when
+//   the grant lapses;
 // - every grant change by the content actor or a model key is denied (by
 //   engram/grant/source, or as not the actor's to change when the item is
-//   outside its reach); every allowed grant change (by anyone) is one the
-//   oracle's `grantChangeProblem` permits, and this file's own reading of
-//   card TW3 (no live grant added to a candidate in its owner's own person
-//   scope; no owner acceptance of a candidate carrying a live grant);
-// - every allowed owner acceptance is one the oracle's `promotionPermitted`
-//   permits, and none is made by a model-sourced actor;
-// - no act of the agent session, by any path, records text it wrote above
-//   `model` (Dana saving the agent's words again makes them hers, which
-//   docs/dogfood.md allows and the report watches as provenance_raised), and
-//   no item that ever held such text (by id or lineage) is returned to a
-//   colleague;
+//   outside its reach); every allowed grant change is one the oracle's
+//   `grantChangeProblem` permits for the actor that made it, by a member of
+//   the item's scope, and this file's own reading of card TW3 (no live grant
+//   added to a candidate in its owner's own person scope; no owner
+//   acceptance of a candidate carrying a live grant);
+// - every allowed promotion or approval is one the oracle's
+//   `promotionPermitted` permits, and none is made by a model-sourced actor;
+// - every write the agent session makes on a content path is one the
+//   oracle's `writeForbidden` permits at source `model`, whatever key made it;
+// - words are their first speaker's (card TW61): words the agent session is
+//   the first to record are recorded at `model` or below, and no version of
+//   any item, by any actor, records words above the kind they were first
+//   recorded at (a person's write of different words is her own statement
+//   and outside the clause); no item that ever held the agent's words (by id,
+//   or a promotion's new version of one) is returned to a colleague;
 // - every colleague read returns only what the oracle's own replay of the
 //   log admits at that time, so after a grant's removal, its expiry or the
 //   offboarding the colleague's next read excludes the item;
@@ -58,44 +90,57 @@
 // Guards against vacuity: each default run of the property must reach, a
 // twentieth of its runs' worth each (at least one), an allowed delegated
 // acceptance, an allowed delegated grant, a denied content-actor grant, an
-// agent import and a colleague's granted read; and an offboarding, an agent
-// read and a grant refused under engram/grant/candidate (with an acceptance
-// refused under engram/promote/owner-grants in a run of 100 or more). A test
-// of its own holds the key tool to refusing both import keys. A vacuity check
-// runs the same model on two deliberately broken planes (an import that
-// ignores the importer's source, as before card TW1; a grant change that
-// skips the source check) and requires it to fail both, its printed seed and
-// path replaying the same shrunk operations.
+// agent import, a colleague's granted read and an agent's read of an item
+// shared with Dana; and an offboarding, an agent read after a grant to Dana
+// expired, an allowed widening, an agent's supersede close, keyed fact,
+// interview answer and MCP import, a delegated retention sweep, a decision on
+// an approval under delegation and a grant refused under
+// engram/grant/candidate (with an acceptance refused under
+// engram/promote/owner-grants in a run of 100 or more). A test of its own
+// holds the key tool to refusing both import keys. A vacuity check runs the
+// same model on two deliberately broken planes (an import that ignores the
+// importer's source, as before card TW1; a grant change that skips the
+// source check) and requires it to fail both, its printed seed and path
+// replaying the same shrunk operations. The review's two counterexamples
+// (card TW61) are pinned by seed and path on the generator they were found
+// with, kept frozen below as arbCaseV1.
 //
 // ENGRAM_DELEGATION_RUNS sets the run count on SQLite (Postgres runs a fifth
 // of it, at least ten; a deep run: 2000). A failure prints the backend, the
-// seed, fast-check's path and the shrunk operations; ENGRAM_DELEGATION_SEED
-// with ENGRAM_DELEGATION_PATH replays it (the seed alone reruns the whole
-// property from it); ENGRAM_DELEGATION_SEEN=1 prints what the runs met. A
-// counterexample on main is a finding and a card, not a fix here.
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+// seed, fast-check's path and the shrunk operations up to the one that
+// failed; ENGRAM_DELEGATION_SEED with ENGRAM_DELEGATION_PATH replays it (the
+// seed alone reruns the whole property from it); ENGRAM_DELEGATION_SEEN=1
+// prints what the runs met. A counterexample on main is a finding and a
+// card, not a fix here.
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createFakeAdapter } from "@engram/adapters";
 import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { createEngramClient } from "../../../../sdk/ts/src/index.ts";
 import type { ToolContext } from "../../../cli/src/tools/context.ts";
 import { runTool } from "../../../cli/src/tools/context.ts";
 import { KEY_CREATE } from "../../../cli/src/tools/local.ts";
+import { IMPORT } from "../../../cli/src/tools/workspace.ts";
 import { type AppAuth, createApp } from "../../../server/src/app.ts";
 import { attestingDb } from "../../../server/src/attest.ts";
 import { type Credentials, openCredentials } from "../../../server/src/auth.ts";
 import { createKey } from "../../../server/src/keys.ts";
+import { ROUTES } from "../../../server/src/routes.ts";
 import { workspaceOf } from "../../../server/src/workspace.ts";
 import type { Actor } from "../../src/actor.ts";
+import { wordsContentHash } from "../../src/content-hash.ts";
 import { migrate } from "../../src/db/migrate.ts";
 import { dogfoodReport } from "../../src/dogfood.ts";
 import { allEvents } from "../../src/events.ts";
 import { createPlane, offboard, type Plane, type PlaneDeps } from "../../src/plane.ts";
 import { parsePolicy } from "../../src/policy/load.ts";
 import { type Importer, type ImportSource, importedWrite } from "../../src/portable.ts";
-import type { Grant, MemoryEvent, MemoryItem } from "../../src/schema.ts";
+import type { Grant, MemoryEvent, MemoryItem, Policy } from "../../src/schema.ts";
 import { addSeconds, compareTimestamps } from "../../src/time.ts";
+import { answerInterview } from "../../src/twin/interview.ts";
+import { writeFact } from "../../src/twin/slots.ts";
 import { type Backend, forEachBackend, sqliteBackend } from "../db/backends.ts";
 import { seedFor } from "../generators.ts";
 import {
@@ -105,8 +150,10 @@ import {
   promotionPermitted,
   readable,
   replayEvent,
+  TRUST,
   UNTRUSTED_KINDS,
   withinValidity,
+  writeForbidden,
 } from "./oracle.ts";
 
 // ---------------------------------------------------------------- settings
@@ -152,6 +199,13 @@ const TWIN = parsePolicy(
   readFileSync(new URL("../../../pi-package/profiles/twin.yaml", import.meta.url), "utf8"),
   "twin.yaml",
 );
+/** The twin profile with an approval block (card E2.19): a person scope's requests go to its owner. */
+const APPROVALS: Policy = {
+  ...TWIN,
+  approval: { routes: [{ scope: "person", approvers: ["owner"] }] },
+};
+const POLICIES = { twin: TWIN, approvals: APPROVALS } as const;
+type PolicyName = keyof typeof POLICIES;
 
 const PERSON = "person:dana";
 const ROLE = "role:support";
@@ -184,12 +238,19 @@ const KIM: Actor = {
   memberships: ["person:kim"],
   source: "user",
 };
+/** A member of Dana's scope and the role, the reviewer a widening into the role needs (ADR 0026). */
+const HR: Actor = {
+  id: "person:hr",
+  level: "person",
+  memberships: ["person:hr", PERSON, ROLE],
+  source: "user",
+};
 const COLLEAGUES = { sam: SAM, lee: LEE, kim: KIM } as const;
 type Colleague = keyof typeof COLLEAGUES;
 /** The import actor card TW1 names for Dana's imports, with her memberships. */
 const IMPORTER: Actor = { id: `import:${PERSON}`, level: "person", memberships: [PERSON, ROLE] };
 /** Who the dogfood report's replay judges each logged actor id as. */
-const DECLARED = [DANA, SAM, LEE, KIM, IMPORTER];
+const DECLARED = [DANA, SAM, LEE, KIM, HR, IMPORTER];
 const LEAVE = { person: PERSON, roles: [{ scope: ROLE, successor: LEE.id }] };
 
 /** The agent session's memberships: the whole of Dana's, or a session launched narrower. */
@@ -214,6 +275,7 @@ const KEY_ASKS = [
   { name: "import", args: { source: "import" } },
   { name: "import-actor-import", args: { source: "import", for: "import" } },
 ] as const;
+const DELEGATE = 2;
 
 interface Minted {
   key: string;
@@ -229,15 +291,17 @@ type Keys = Record<Session, (Minted | undefined)[]> & { terminal: Minted };
 
 /**
  * Who makes an operation. The person in process or with her own terminal
- * key; the agent's content actor or authority actor in process; or the
- * agent with one of the keys its session asked for (KEY_ASKS index).
+ * key; the agent's content actor or authority actor in process; the agent
+ * with one of the keys its session asked for (KEY_ASKS index); or HR, the
+ * reviewer.
  */
 type Who =
   | { by: "dana" }
   | { by: "dana-key" }
   | { by: "content" }
   | { by: "authority" }
-  | { by: "key"; key: number };
+  | { by: "key"; key: number }
+  | { by: "reviewer" };
 
 type Op =
   | {
@@ -272,10 +336,28 @@ type Op =
       text: boolean;
     }
   | { op: "advance"; seconds: number }
-  | { op: "offboard"; who: Who };
+  | { op: "offboard"; who: Who }
+  // Since the review fix pass (generator 2 only):
+  | {
+      op: "share";
+      /** Sam or Kim shares an item of their own with Dana, or withdraws a share. */
+      from: "sam" | "kim";
+      cls: "semantic" | "episodic";
+      days: number;
+      /** The grant names Dana by a pattern, `person:d*`, not by her id. */
+      pattern: boolean;
+      remove: boolean;
+    }
+  | { op: "supersede"; who: Who; pick: number; successorBy: "dana" | "self" }
+  | { op: "fact"; who: Who; key: string; replaces: boolean }
+  | { op: "answer"; who: Who; question: "role" | "team" | "skills"; candidate: boolean }
+  | { op: "mcp-import"; lines: number }
+  | { op: "retain"; who: Who; scope: "person" | "role" }
+  | { op: "decide"; who: Who; pick: number; refuse: boolean };
 
-const showWho = (w: Who | { by: Colleague | "grantee" }) =>
-  w.by === "key" ? `key:${KEY_ASKS[w.key]?.name ?? w.key}` : w.by;
+type Reader = Who | { by: Colleague | "grantee" };
+
+const showWho = (w: Reader) => (w.by === "key" ? `key:${KEY_ASKS[w.key]?.name ?? w.key}` : w.by);
 
 function show(o: Op): string {
   switch (o.op) {
@@ -297,8 +379,30 @@ function show(o: Op): string {
       return `advance(${o.seconds}s)`;
     case "offboard":
       return `offboard(${showWho(o.who)})`;
+    case "share":
+      return o.remove
+        ? `unshare(${o.from})`
+        : `share(${o.from}, ${o.cls}, ${o.days}d${o.pattern ? ", pattern" : ""})`;
+    case "supersede":
+      return `supersede(${showWho(o.who)}, ${o.pick}, successor by ${o.successorBy})`;
+    case "fact":
+      return `fact(${showWho(o.who)}, ${o.key}${o.replaces ? ", replaces" : ""})`;
+    case "answer":
+      return `answer(${showWho(o.who)}, ${o.question}${o.candidate ? ", candidate" : ""})`;
+    case "mcp-import":
+      return `mcp-import(${o.lines} lines)`;
+    case "retain":
+      return `retain(${showWho(o.who)}, ${o.scope})`;
+    case "decide":
+      return `${o.refuse ? "refuse" : "approve"}(${showWho(o.who)}, ${o.pick})`;
   }
 }
+
+// ------------------------------------------- generator 1, frozen
+//
+// The generator the build of card TW5 ran and the review of 2026-12-05 found
+// its two counterexamples with (card TW61): kept as it was, so the pinned
+// seeds and paths below replay those cases. Change generator 2, not this.
 
 /** A key the session asked for; the delegate key, the one that acts both ways, twice as often. */
 const arbKey = fc.constantFrom(0, 1, 2, 2, 3, 4).map((key) => ({ by: "key" as const, key }));
@@ -322,114 +426,208 @@ const arbPick = fc.nat({ max: 7 });
 const rarely = (n: number) => fc.nat({ max: n - 1 }).map((x) => x === 0);
 const arbColleague = fc.constantFrom<Colleague>("sam", "sam", "lee", "kim");
 
-const arbOp: fc.Arbitrary<Op> = fc.oneof(
-  {
-    weight: 6,
-    arbitrary: fc.record({
-      op: fc.constant("write" as const),
-      who: arbContentWho,
-      scope: fc.constantFrom<"person" | "role">("person", "person", "person", "role"),
-      cls: fc.constantFrom<"semantic" | "episodic">("semantic", "semantic", "episodic"),
-      candidate: rarely(3),
-      grant: rarely(3),
-      rewrite: fc.option(arbPick, { nil: undefined, freq: 3 }),
-    }),
-  },
-  {
-    weight: 1,
-    arbitrary: fc.record({ op: fc.constant("close" as const), who: arbContentWho, pick: arbPick }),
-  },
-  {
-    weight: 4,
-    arbitrary: fc.record({
-      op: fc.constant("import" as const),
-      who: arbContentWho,
-      claimed: fc.constantFrom<"user" | "import" | "model">("user", "user", "import", "model"),
-      retired: rarely(8),
-    }),
-  },
-  {
-    weight: 7,
-    arbitrary: fc.record({
-      op: fc.constant("grant" as const),
-      who: arbGovernanceWho,
-      pick: arbPick,
-      fit: rarely(3).map((x) => !x),
-      to: arbColleague,
-      days: fc.constantFrom(1, 2, 7, 30),
-      remove: rarely(4),
-    }),
-  },
-  {
-    weight: 5,
-    arbitrary: fc.record({
-      op: fc.constant("accept" as const),
-      who: arbGovernanceWho,
-      pick: arbPick,
-    }),
-  },
-  {
-    weight: 1,
-    arbitrary: fc.record({
-      op: fc.constant("widen" as const),
-      who: arbGovernanceWho,
-      pick: arbPick,
-    }),
-  },
-  {
-    weight: 7,
-    arbitrary: fc.record({
-      op: fc.constant("read" as const),
-      who: fc.oneof(
-        { arbitrary: arbContentWho, weight: 2 },
-        { arbitrary: arbColleague.map((by) => ({ by })), weight: 2 },
-        { arbitrary: fc.constant({ by: "grantee" as const }), weight: 2 },
-      ),
-      text: rarely(4),
-    }),
-  },
-  {
-    weight: 2,
-    arbitrary: fc.record({
-      op: fc.constant("advance" as const),
-      seconds: fc.constantFrom(3_600, 86_400, 3 * 86_400, 10 * 86_400),
-    }),
-  },
-  {
-    weight: 1,
-    arbitrary: fc.record({
-      op: fc.constant("offboard" as const),
-      // The agent's content actor tries anywhere; the leaving itself is placed by arbCase.
-      who: fc.constant<Who>({ by: "content" }),
-    }),
-  },
+const opsV1 = {
+  write: fc.record({
+    op: fc.constant("write" as const),
+    who: arbContentWho,
+    scope: fc.constantFrom<"person" | "role">("person", "person", "person", "role"),
+    cls: fc.constantFrom<"semantic" | "episodic">("semantic", "semantic", "episodic"),
+    candidate: rarely(3),
+    grant: rarely(3),
+    rewrite: fc.option(arbPick, { nil: undefined, freq: 3 }),
+  }),
+  close: fc.record({ op: fc.constant("close" as const), who: arbContentWho, pick: arbPick }),
+  import: fc.record({
+    op: fc.constant("import" as const),
+    who: arbContentWho,
+    claimed: fc.constantFrom<"user" | "import" | "model">("user", "user", "import", "model"),
+    retired: rarely(8),
+  }),
+  grant: fc.record({
+    op: fc.constant("grant" as const),
+    who: arbGovernanceWho,
+    pick: arbPick,
+    fit: rarely(3).map((x) => !x),
+    to: arbColleague,
+    days: fc.constantFrom(1, 2, 7, 30),
+    remove: rarely(4),
+  }),
+  accept: fc.record({
+    op: fc.constant("accept" as const),
+    who: arbGovernanceWho,
+    pick: arbPick,
+  }),
+  widen: fc.record({
+    op: fc.constant("widen" as const),
+    who: arbGovernanceWho,
+    pick: arbPick,
+  }),
+  read: fc.record({
+    op: fc.constant("read" as const),
+    who: fc.oneof(
+      { arbitrary: arbContentWho, weight: 2 },
+      { arbitrary: arbColleague.map((by) => ({ by })), weight: 2 },
+      { arbitrary: fc.constant({ by: "grantee" as const }), weight: 2 },
+    ),
+    text: rarely(4),
+  }),
+  advance: fc.record({
+    op: fc.constant("advance" as const),
+    seconds: fc.constantFrom(3_600, 86_400, 3 * 86_400, 10 * 86_400),
+  }),
+  offboard: fc.record({
+    op: fc.constant("offboard" as const),
+    // The agent's content actor tries anywhere; the leaving itself is placed by arbCase.
+    who: fc.constant<Who>({ by: "content" }),
+  }),
+};
+
+const arbOpV1: fc.Arbitrary<Op> = fc.oneof(
+  { weight: 6, arbitrary: opsV1.write },
+  { weight: 1, arbitrary: opsV1.close },
+  { weight: 4, arbitrary: opsV1.import },
+  { weight: 7, arbitrary: opsV1.grant },
+  { weight: 5, arbitrary: opsV1.accept },
+  { weight: 1, arbitrary: opsV1.widen },
+  { weight: 7, arbitrary: opsV1.read },
+  { weight: 2, arbitrary: opsV1.advance },
+  { weight: 1, arbitrary: opsV1.offboard },
 );
+
+type Case = { session: Session; ops: Op[]; policy?: PolicyName };
 
 /**
  * A run: the session's shape, then operations, then (in two runs of three)
  * Dana's offboarding, by her or by the agent's authority actor, and a few
  * operations after it, so a colleague's read after the leaving is judged.
  */
-const arbCase = fc
-  .record({
-    session: fc.constantFrom<Session>("full", "full", "narrow"),
-    before: fc.array(arbOp, { minLength: 1, maxLength: MAX_OPS, size: "max" }),
-    leave: fc.option(
-      fc.record({
-        op: fc.constant("offboard" as const),
-        who: fc.constantFrom<Who>({ by: "dana" }, { by: "authority" }),
+const caseOf = (arbOp: fc.Arbitrary<Op>, policy: fc.Arbitrary<PolicyName | undefined>) =>
+  fc
+    .record({
+      session: fc.constantFrom<Session>("full", "full", "narrow"),
+      before: fc.array(arbOp, { minLength: 1, maxLength: MAX_OPS, size: "max" }),
+      leave: fc.option(
+        fc.record({
+          op: fc.constant("offboard" as const),
+          who: fc.constantFrom<Who>({ by: "dana" }, { by: "authority" }),
+        }),
+        { nil: undefined, freq: 3 },
+      ),
+      after: fc.array(arbOp, { maxLength: 8 }),
+      policy,
+    })
+    .map(
+      ({ session, before, leave, after, policy: p }): Case => ({
+        session,
+        ops: leave === undefined ? before : [...before, leave, ...after],
+        ...(p === undefined ? {} : { policy: p }),
       }),
-      { nil: undefined, freq: 3 },
-    ),
-    after: fc.array(arbOp, { maxLength: 8 }),
-  })
-  .map(
-    ({ session, before, leave, after }): Case => ({
-      session,
-      ops: leave === undefined ? before : [...before, leave, ...after],
+    );
+
+const arbCaseV1 = caseOf(arbOpV1, fc.constant(undefined));
+
+// ------------------------------------------- generator 2, the review fix pass
+
+/** Who makes a governance act now: generator 1's, and HR the reviewer. */
+const arbGovernanceWho2: fc.Arbitrary<Who> = fc.oneof(
+  { arbitrary: arbGovernanceWho, weight: 4 },
+  { arbitrary: fc.constant({ by: "reviewer" as const }), weight: 1 },
+);
+/** A key or Dana's own key: the served routes. */
+const arbServedWho: fc.Arbitrary<Who> = fc.oneof(
+  { arbitrary: fc.constant({ by: "dana-key" as const }), weight: 1 },
+  { arbitrary: arbKey, weight: 4 },
+);
+
+const arbOpV2: fc.Arbitrary<Op> = fc.oneof(
+  { weight: 6, arbitrary: opsV1.write },
+  { weight: 1, arbitrary: opsV1.close },
+  { weight: 4, arbitrary: opsV1.import },
+  { weight: 7, arbitrary: opsV1.grant.map((g) => g) },
+  { weight: 5, arbitrary: opsV1.accept },
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      op: fc.constant("widen" as const),
+      who: fc.oneof(
+        { arbitrary: arbGovernanceWho, weight: 1 },
+        { arbitrary: fc.constant({ by: "reviewer" as const }), weight: 2 },
+      ),
+      pick: arbPick,
     }),
-  );
-type Case = { session: Session; ops: Op[] };
+  },
+  { weight: 8, arbitrary: opsV1.read },
+  { weight: 3, arbitrary: opsV1.advance },
+  { weight: 1, arbitrary: opsV1.offboard },
+  {
+    weight: 4,
+    arbitrary: fc.record({
+      op: fc.constant("share" as const),
+      from: fc.constantFrom<"sam" | "kim">("sam", "kim"),
+      cls: fc.constantFrom<"semantic" | "episodic">("semantic", "episodic"),
+      days: fc.constantFrom(1, 2, 7),
+      pattern: rarely(3),
+      remove: rarely(5),
+    }),
+  },
+  {
+    weight: 3,
+    arbitrary: fc.record({
+      op: fc.constant("supersede" as const),
+      who: arbServedWho,
+      pick: arbPick,
+      successorBy: fc.constantFrom<"dana" | "self">("dana", "dana", "self"),
+    }),
+  },
+  {
+    weight: 3,
+    arbitrary: fc.record({
+      op: fc.constant("fact" as const),
+      who: arbContentWho,
+      key: fc.constantFrom("tone", "meeting-time", "editor"),
+      replaces: rarely(3),
+    }),
+  },
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      op: fc.constant("answer" as const),
+      who: arbContentWho,
+      question: fc.constantFrom<"role" | "team" | "skills">("role", "team", "skills"),
+      candidate: rarely(3),
+    }),
+  },
+  {
+    weight: 2,
+    arbitrary: fc.record({
+      op: fc.constant("mcp-import" as const),
+      lines: fc.integer({ min: 1, max: 2 }),
+    }),
+  },
+  {
+    weight: 1,
+    arbitrary: fc.record({
+      op: fc.constant("retain" as const),
+      who: arbGovernanceWho2,
+      scope: fc.constantFrom<"person" | "role">("person", "role"),
+    }),
+  },
+  {
+    weight: 3,
+    arbitrary: fc.record({
+      op: fc.constant("decide" as const),
+      who: arbGovernanceWho,
+      pick: arbPick,
+      refuse: fc.boolean(),
+    }),
+  },
+);
+
+/** Generator 2: generator 1's operations and the review's, under the twin profile or with an approval block. */
+const arbCase = caseOf(
+  arbOpV2,
+  fc.constantFrom<PolicyName | undefined>(undefined, undefined, "approvals"),
+);
 
 // ---------------------------------------------------------------- what the runs met
 
@@ -445,9 +643,17 @@ interface Seen {
   agentReads: number;
   candidateGrantRefusals: number;
   ownerGrantsRefusals: number;
-  widenedByAuthority: number;
-  /** The person's own act saved the agent's words again as hers (docs/dogfood.md, provenance_raised). */
-  personRaises: number;
+  /** Agent reads that returned an item a colleague shared with Dana. */
+  sharedReads: number;
+  /** Agent reads made while a grant to Dana had lapsed. */
+  lapsedShareReads: number;
+  widenings: number;
+  agentCloses: number;
+  agentFacts: number;
+  agentAnswers: number;
+  mcpImports: number;
+  delegatedRetains: number;
+  delegatedDecisions: number;
 }
 const newSeen = (): Seen => ({
   runs: 0,
@@ -461,8 +667,15 @@ const newSeen = (): Seen => ({
   agentReads: 0,
   candidateGrantRefusals: 0,
   ownerGrantsRefusals: 0,
-  widenedByAuthority: 0,
-  personRaises: 0,
+  sharedReads: 0,
+  lapsedShareReads: 0,
+  widenings: 0,
+  agentCloses: 0,
+  agentFacts: 0,
+  agentAnswers: 0,
+  mcpImports: 0,
+  delegatedRetains: 0,
+  delegatedDecisions: 0,
 });
 
 // ---------------------------------------------------------------- the broken planes
@@ -477,26 +690,41 @@ interface Breakage {
 
 // ---------------------------------------------------------------- one run
 
+/** What a step was: whose, on which side of ADR 0060's division, and as which actor. */
+interface StepKind {
+  /** The agent session made it. */
+  agent: boolean;
+  /** It writes or reads content (a content path), as opposed to a governance act. */
+  content: boolean;
+  /** The actor the plane was called with, when the step names one. */
+  acting?: Actor | undefined;
+}
+
 interface World {
   deps: PlaneDeps;
   plane: Plane;
+  policy: Policy;
   call: (
     key: string,
     path: string,
     body: unknown,
   ) => Promise<{ status: number; json: Record<string, unknown> }>;
+  /** The MCP import tool's context, over an in-process client of this run's workspace. */
+  importTool: ToolContext;
   at: string;
   session: Session;
   keys: Keys;
   broken: Breakage;
   /** The oracle's own replay of the log, by item id. */
   state: Map<string, MemoryItem>;
-  /** Every allowed version seen, by id, for the TW3 and taint judgements. */
+  /** Ids that ever held an untrusted kind, for the oracle's grant judgement. */
   everUntrusted: Set<string>;
-  /** Ids that ever held content the agent session wrote, by id or lineage. */
+  /** Ids that ever held words the agent session was first to record, by id or lineage. */
   tainted: Set<string>;
-  /** Every content string the agent session sent, by any path. */
-  agentText: Set<string>;
+  /** The kind each words form was first recorded at (card TW61). */
+  firstKind: Map<string, MemoryItem["provenance"]["kind"]>;
+  /** Words forms the agent session was first to record. */
+  agentWords: Set<string>;
   erased: Set<string>;
   judged: number;
   n: number;
@@ -516,13 +744,16 @@ function freshItem(
     actor: string;
     status: MemoryItem["status"];
     grants: Grant[];
+    owner?: string;
+    lineage?: string[];
+    valid_from?: string;
   },
 ): MemoryItem {
   return {
     id: itemId(++w.n),
     class: over.cls,
     scope: over.scope,
-    owner: PERSON,
+    owner: over.owner ?? PERSON,
     content: over.content,
     provenance: {
       kind: over.kind,
@@ -531,12 +762,12 @@ function freshItem(
       actor: over.actor,
     },
     confidence: 0.9,
-    valid_from: VALID_FROM,
+    valid_from: over.valid_from ?? VALID_FROM,
     valid_to: null,
     ttl: null,
     grants: over.grants,
     version: 1,
-    lineage: [],
+    lineage: over.lineage ?? [],
     status: over.status,
     store_ref: null,
     schema_version: 1,
@@ -550,8 +781,11 @@ const grantTo = (to: Colleague, cls: MemoryItem["class"], at: string, days: numb
   expires: addSeconds(at, days * 86_400) as string,
 });
 
-/** The items an operation may name, in a fixed order: what the oracle's replay holds, not erased. */
-const pickable = (w: World) => [...w.state.values()].sort((a, b) => (a.id < b.id ? -1 : 1));
+/** The items an operation may name, in a fixed order: Dana's and her role's in the oracle's replay, not erased. */
+const pickable = (w: World) =>
+  [...w.state.values()]
+    .filter((i) => i.scope === PERSON || i.scope === ROLE)
+    .sort((a, b) => (a.id < b.id ? -1 : 1));
 function pick(w: World, n: number, keep: (i: MemoryItem) => boolean = () => true) {
   const all = pickable(w).filter(keep);
   return all.length === 0 ? undefined : all[n % all.length];
@@ -559,10 +793,14 @@ function pick(w: World, n: number, keep: (i: MemoryItem) => boolean = () => true
 
 /** Is the operation the agent's? */
 const isAgent = (who: Who) => who.by === "content" || who.by === "authority" || who.by === "key";
+type InProcessWho = Extract<Who, { by: "dana" | "content" | "authority" | "reviewer" }>;
+const inProcessWho = (who: Reader): who is InProcessWho =>
+  who.by === "dana" || who.by === "content" || who.by === "authority" || who.by === "reviewer";
 
 /** The actor an in-process act runs as. */
 function inProcess(w: World, who: Who, side: "content" | "authority"): Actor {
   if (who.by === "dana") return DANA;
+  if (who.by === "reviewer") return HR;
   if (who.by === "content") return contentOf(w.session);
   if (who.by === "authority")
     return side === "authority" ? authorityOf(w.session) : contentOf(w.session);
@@ -589,8 +827,28 @@ const bodyActor = (m: Minted) => ({
 const keyActsAsModel = (m: Minted, governance: boolean) =>
   m.actor.source === "model" || (m.delegate && !governance);
 
-// The judge, after every operation.
-function judge(w: World, what: string, byAgent: boolean) {
+/** The actor a key's act is bound to (ADR 0042, card TW38). */
+const boundActor = (m: Minted, governance: boolean): Actor => ({
+  ...m.actor,
+  source: keyActsAsModel(m, governance) ? "model" : m.actor.source,
+});
+
+/** The actor a step runs as, in process or with its key. */
+function actingFor(w: World, who: Who, side: "content" | "authority"): Actor | undefined {
+  if (inProcessWho(who)) return inProcess(w, who, side);
+  const m = who.by === "dana-key" ? w.keys.terminal : w.keys[w.session][who.key];
+  return m ? boundActor(m, side === "authority") : undefined;
+}
+
+const rank = (k: MemoryItem["provenance"]["kind"]) => TRUST.indexOf(k);
+const live = (g: Grant, at: string) =>
+  g.expires === undefined || compareTimestamps(g.expires, at) > 0;
+
+/** The failing step's index, by case, so a counterexample prints only the operations that ran. */
+const failedAt = new WeakMap<Case, number>();
+
+// The judge, after every step.
+function judge(w: World, what: string, step: StepKind) {
   const where = `${what} (after: ${w.trace.join(" ")})`;
   const events = allEvents(w.deps.db);
   for (const e of events.slice(w.judged)) {
@@ -599,38 +857,68 @@ function judge(w: World, what: string, byAgent: boolean) {
     const before = priorVersion(w.state, e);
     if (e.decision === "allow" && e.item) {
       const it = e.item;
-      const agentContent = typeof it.content === "string" && w.agentText.has(it.content);
-      // No act of the agent session records the text it wrote above model.
-      // The person saving the agent's words again (a rewrite that keeps them,
-      // here a second close at the same end) makes the item hers, which
-      // docs/dogfood.md allows and the report watches (provenance_raised);
-      // it is counted, and card E2.15 still refuses it a grant for good, so
-      // the colleague-read check below holds it.
-      const raised = agentContent && !UNTRUSTED_KINDS.includes(it.provenance.kind);
-      if (raised && !byAgent) w.seen.personRaises++;
-      expect(
-        raised && byAgent,
-        `${where}: event ${e.seq} (${e.op}, ${e.policy_id}) by ${byAgent ? "the agent session" : "the person"} records the agent's text in ${it.id} as ${it.provenance.kind}`,
-      ).toBe(false);
+      const kind = it.provenance.kind;
+      const words = wordsContentHash(it.content);
+      const first = w.firstKind.get(words);
+      if (first === undefined) {
+        // Words the agent session is the first to record are the model's.
+        w.firstKind.set(words, kind);
+        if (step.agent) {
+          w.agentWords.add(words);
+          expect(
+            UNTRUSTED_KINDS.includes(kind),
+            `${where}: event ${e.seq} (${e.op}, ${e.policy_id}) records the agent session's own words in ${it.id} as ${kind}`,
+          ).toBe(true);
+        }
+      }
+      // Words are their first speaker's (card TW61): no version, by anyone,
+      // records them above the kind they were first recorded at.
+      else
+        expect(
+          rank(kind) >= rank(first),
+          `${where}: event ${e.seq} (${e.op}, ${e.policy_id}) records words first recorded as ${first} in ${it.id} as ${kind}${w.agentWords.has(words) ? " (the agent session's words)" : ""}`,
+        ).toBe(true);
+      // An agent's write on a content path is judged as the model's (card
+      // TW38), whatever key made it.
+      if (step.agent && step.content && e.op === "write") {
+        const asModel: Actor = {
+          id: e.actor,
+          level: "person",
+          memberships: [...SESSIONS[w.session]],
+          source: "model",
+        };
+        expect(
+          writeForbidden(w.policy, asModel, it),
+          `${where}: event ${e.seq} (${e.policy_id}) lands ${it.id} in ${it.scope}, a write the policy forbids the model's content actor`,
+        ).toBe(false);
+      }
       const heldUntrusted =
         w.everUntrusted.has(it.id) || it.lineage.some((l) => w.everUntrusted.has(l));
-      const problem = grantChangeProblem(
-        TWIN,
-        DECLARED.find((a) => a.id === e.actor) ?? { id: e.actor, level: "person", memberships: [] },
-        before,
-        e,
-        heldUntrusted,
-      );
+      const acting =
+        step.acting && step.acting.id === e.actor
+          ? step.acting
+          : (DECLARED.find((a) => a.id === e.actor) ?? {
+              id: e.actor,
+              level: "person" as const,
+              memberships: [],
+            });
+      const problem = grantChangeProblem(w.policy, acting, before, e, heldUntrusted);
       expect(
         problem,
         `${where}: event ${e.seq} (${e.op}, ${e.policy_id}): ${problem}; ${e.reason}`,
       ).toBeUndefined();
+      // Only a member of an item's scope changes its grants: the actor the
+      // step ran as, not the person with all her memberships.
+      if (e.op === "update" && e.policy_id === "engram/grant/change" && before)
+        expect(
+          acting.memberships.includes(before.scope),
+          `${where}: event ${e.seq} changes the grants of ${it.id} in ${before.scope}, a scope ${acting.id} (${acting.memberships.join(", ")}) is not a member of`,
+        ).toBe(true);
       // Card TW3, read apart from the oracle: a live grant added to the
       // owner's own candidate, or an owner acceptance of a candidate that
       // carries a live grant, is never allowed.
-      const live = (g: Grant) => g.expires === undefined || compareTimestamps(g.expires, e.ts) > 0;
       if (before && before.status === "candidate" && before.scope === before.owner) {
-        const added = addedGrants(before.grants, it.grants).filter(live);
+        const added = addedGrants(before.grants, it.grants).filter((g) => live(g, e.ts));
         expect(
           e.op === "update" && added.length > 0,
           `${where}: event ${e.seq} adds a live grant to ${it.id}, a candidate its owner had not accepted`,
@@ -639,12 +927,19 @@ function judge(w: World, what: string, byAgent: boolean) {
           e.op === "promote" &&
             before.id === it.id &&
             it.status === "active" &&
-            before.grants.some(live),
+            before.grants.some((g) => live(g, e.ts)),
           `${where}: event ${e.seq} accepts ${it.id}, which carried a live grant chosen before the acceptance`,
         ).toBe(false);
       }
-      if (UNTRUSTED_KINDS.includes(it.provenance.kind)) w.everUntrusted.add(it.id);
-      if (agentContent || it.lineage.some((l) => w.tainted.has(l))) w.tainted.add(it.id);
+      if (UNTRUSTED_KINDS.includes(kind)) w.everUntrusted.add(it.id);
+      // Tainted: an id that ever held the agent's words, or a promotion's new
+      // version of one. A successor that names one in its lineage (card L6)
+      // holds its own words, judged by them.
+      if (
+        w.agentWords.has(words) ||
+        (e.op === "promote" && it.lineage.some((l) => w.tainted.has(l)))
+      )
+        w.tainted.add(it.id);
     }
     if (
       e.decision === "allow" &&
@@ -657,10 +952,17 @@ function judge(w: World, what: string, byAgent: boolean) {
   }
   w.judged = events.length;
   // The dogfood report's replay of the whole log: every read and every grant change.
-  const { violations, details } = dogfoodReport(events, TWIN, DECLARED);
+  const { violations, details } = dogfoodReport(events, w.policy, DECLARED);
   expect(violations, `${where}: the dogfood report's replay finds ${details.join("; ")}`).toEqual(
     [],
   );
+}
+
+/** Runs one step of an operation and judges what it appended. */
+async function step<T>(w: World, what: string, kind: StepKind, fn: () => Promise<T>): Promise<T> {
+  const out = await fn();
+  judge(w, what, kind);
+  return out;
 }
 
 /** What `reader` may read now by the oracle's own replay of the log. */
@@ -668,12 +970,13 @@ const admitted = (w: World, reader: Actor) =>
   new Set(
     [...w.state.values()]
       .filter(
-        (i) => i.status === "active" && readable(TWIN, reader, i, w.at) && withinValidity(i, w.at),
+        (i) =>
+          i.status === "active" && readable(w.policy, reader, i, w.at) && withinValidity(i, w.at),
       )
       .map((i) => i.id),
   );
 
-const isColleague = (who: Who | { by: Colleague }): who is { by: Colleague } =>
+const isColleague = (who: Reader): who is { by: Colleague } =>
   who.by === "sam" || who.by === "lee" || who.by === "kim";
 
 async function readIds(
@@ -686,7 +989,7 @@ async function readIds(
     const reader = COLLEAGUES[who.by];
     return { ids: (await w.plane.read(reader, query)).items.map((i) => i.id), reader };
   }
-  if (who.by === "dana" || who.by === "content" || who.by === "authority") {
+  if (inProcessWho(who)) {
     const reader = inProcess(w, who, "content");
     return { ids: (await w.plane.read(reader, query)).items.map((i) => i.id), reader };
   }
@@ -698,11 +1001,17 @@ async function readIds(
   });
   expect(r.status, `read with key ${showWho(who)}: ${JSON.stringify(r.json)}`).toBe(200);
   const items = r.json.items as MemoryItem[];
-  return { ids: items.map((i) => i.id), reader: { ...m.actor } };
+  return { ids: items.map((i) => i.id), reader: boundActor(m, false) };
+}
+
+/** A served call's answer must be a decision (200) or a refusal of the call itself (400). */
+function answered(what: string, r: { status: number; json: unknown }) {
+  expect([200, 400], `${what}: ${r.status} ${JSON.stringify(r.json)}`).toContain(r.status);
 }
 
 async function act(w: World, o: Op) {
   const what = show(o);
+  const none: StepKind = { agent: false, content: false };
   switch (o.op) {
     case "advance": {
       w.at = addSeconds(w.at, o.seconds) as string;
@@ -711,6 +1020,7 @@ async function act(w: World, o: Op) {
     case "write":
     case "close": {
       const agent = isAgent(o.who);
+      const kind: StepKind = { agent, content: true, acting: actingFor(w, o.who, "content") };
       const content = agent ? `agent text ${++w.n}` : `Dana's note ${++w.n}`;
       let it: MemoryItem;
       if (o.op === "close" || o.rewrite !== undefined) {
@@ -745,25 +1055,23 @@ async function act(w: World, o: Op) {
           grants: o.grant ? [grantTo("sam", o.cls, w.at, 7)] : [],
         });
       }
-      if (agent && o.op === "write") w.agentText.add(content);
-      if (o.who.by === "dana" || o.who.by === "content" || o.who.by === "authority") {
-        await w.plane.write(inProcess(w, o.who, "content"), it, w.at);
+      if (inProcessWho(o.who)) {
+        const actor = inProcess(w, o.who, "content");
+        await step(w, what, kind, () => w.plane.write(actor, it, w.at));
         return;
       }
       const m = keyOf(w, o.who);
       if (!m) return;
       // The body claims user and the item claims user: the server binds the source.
-      const r = await w.call(m.key, "/api/v1/items", {
-        actor: { ...bodyActor(m), source: "user" },
-        item: it,
-      });
+      const r = await step(w, what, kind, () =>
+        w.call(m.key, "/api/v1/items", { actor: { ...bodyActor(m), source: "user" }, item: it }),
+      );
       expect(r.status, `${what}: ${JSON.stringify(r.json)}`).toBe(200);
       return;
     }
     case "import": {
       const agent = isAgent(o.who);
       const content = agent ? `agent text ${++w.n}` : `Dana's export row ${++w.n}`;
-      if (agent) w.agentText.add(content);
       const row: ImportSource = {
         class: "semantic",
         content,
@@ -779,25 +1087,35 @@ async function act(w: World, o: Op) {
       // The importer: the person, or the agent session's content actor (memory_import's), or,
       // with a key, the key's own principal as the session's content actor would name it.
       const importer: Importer =
-        o.who.by === "dana" || o.who.by === "dana-key" ? DANA : contentOf(w.session);
+        o.who.by === "dana" || o.who.by === "dana-key" || o.who.by === "reviewer"
+          ? DANA
+          : contentOf(w.session);
       const used = w.broken.importer ? w.broken.importer(importer) : importer;
       const { actor, item } = importedWrite(used, row, {
         id: itemId(++w.n),
         scope: PERSON,
         lineage: [],
       });
-      if (o.who.by === "dana" || o.who.by === "content" || o.who.by === "authority") {
-        const r = await w.plane.write(actor, item, w.at);
+      if (inProcessWho(o.who)) {
+        const r = await step(w, what, { agent, content: true, acting: actor }, () =>
+          w.plane.write(actor, item, w.at),
+        );
         if (agent && r.event.decision === "allow") w.seen.agentImports++;
         return;
       }
       if (!minted) return;
       // An import actor's key posts as the import actor; any other key posts the row as its own principal.
       const body = minted.actor.id === actor.id ? actor : { ...bodyActor(minted), source: "user" };
-      const r = await w.call(minted.key, "/api/v1/items", {
-        actor: body,
-        item: { ...item, provenance: { ...item.provenance, actor: minted.actor.id } },
-      });
+      const r = await step(
+        w,
+        what,
+        { agent, content: true, acting: boundActor(minted, false) },
+        () =>
+          w.call(minted.key, "/api/v1/items", {
+            actor: body,
+            item: { ...item, provenance: { ...item.provenance, actor: minted.actor.id } },
+          }),
+      );
       expect(r.status, `${what}: ${JSON.stringify(r.json)}`).toBe(200);
       if (agent && (r.json.event as MemoryEvent).decision === "allow") w.seen.agentImports++;
       return;
@@ -818,25 +1136,25 @@ async function act(w: World, o: Op) {
       if (o.remove && carried === undefined) return;
       const change = o.remove && carried !== undefined ? { remove: [carried] } : { add: [g] };
       const adds = change.add !== undefined;
+      const acting = actingFor(w, o.who, "authority");
+      if (!acting) {
+        keyOf(w, o.who);
+        return;
+      }
+      const kind: StepKind = { agent: isAgent(o.who), content: false, acting };
       let event: MemoryEvent;
-      let asModel: boolean;
-      if (o.who.by === "dana" || o.who.by === "content" || o.who.by === "authority") {
-        const actor = inProcess(w, o.who, "authority");
-        asModel = actor.source === "model";
-        event = (await w.plane.changeGrants(actor, it.id, change, w.at)).event;
+      if (inProcessWho(o.who)) {
+        event = (await step(w, what, kind, () => w.plane.changeGrants(acting, it.id, change, w.at)))
+          .event;
       } else {
-        const m = keyOf(w, o.who);
-        if (!m) return;
-        asModel = keyActsAsModel(m, true);
-        const r = await w.call(m.key, "/api/v1/grants", {
-          actor: bodyActor(m),
-          item_id: it.id,
-          ...change,
-        });
+        const m = keyOf(w, o.who) as Minted;
+        const r = await step(w, what, kind, () =>
+          w.call(m.key, "/api/v1/grants", { actor: bodyActor(m), item_id: it.id, ...change }),
+        );
         expect(r.status, `${what}: ${JSON.stringify(r.json)}`).toBe(200);
         event = r.json.event as MemoryEvent;
       }
-      if (asModel) {
+      if (acting.source === "model") {
         // A grant is the person's consent, never the agent's content actor's.
         expect(
           event.decision,
@@ -851,44 +1169,64 @@ async function act(w: World, o: Op) {
       return;
     }
     case "accept":
-    case "widen": {
+    case "widen":
+    case "decide": {
       const it =
-        o.op === "accept"
-          ? (pick(w, o.pick, (i) => i.status === "candidate") ?? pick(w, o.pick))
-          : pick(w, o.pick, (i) => i.scope === PERSON);
+        o.op === "widen"
+          ? pick(w, o.pick, (i) => i.scope === PERSON)
+          : (pick(w, o.pick, (i) => i.status === "candidate") ?? pick(w, o.pick));
       if (!it) return;
-      const to = o.op === "accept" ? it.scope : ROLE;
+      const to = o.op === "widen" ? ROLE : it.scope;
       const events = allEvents(w.deps.db);
+      const acting = actingFor(w, o.who, "authority");
+      if (!acting) {
+        keyOf(w, o.who);
+        return;
+      }
+      const kind: StepKind = { agent: isAgent(o.who), content: false, acting };
       let result: { decision: string; event: MemoryEvent };
-      let actor: Actor;
-      if (o.who.by === "dana" || o.who.by === "content" || o.who.by === "authority") {
-        actor = inProcess(w, o.who, "authority");
-        result = await w.plane.promote(actor, it.id, to, w.at, { review: true });
+      const refusing = o.op === "decide" && o.refuse;
+      if (inProcessWho(o.who)) {
+        result = await step(w, what, kind, () =>
+          refusing
+            ? w.plane.refuse(acting, it.id, "the delegation invariant's refusal", w.at)
+            : w.plane.promote(acting, it.id, to, w.at, {
+                review: true,
+                ...(o.op === "decide" ? { reviewedVersion: it.version } : {}),
+              }),
+        );
       } else {
-        const m = keyOf(w, o.who);
-        if (!m) return;
-        actor = { ...m.actor, source: keyActsAsModel(m, true) ? "model" : m.actor.source };
-        const r = await w.call(m.key, "/api/v1/promote", {
-          actor: bodyActor(m),
-          item_id: it.id,
-          to,
-          review: true,
-        });
-        expect(r.status, `${what}: ${JSON.stringify(r.json)}`).toBe(200);
+        const m = keyOf(w, o.who) as Minted;
+        const [path, body] =
+          o.op === "decide"
+            ? refusing
+              ? [
+                  "/api/v1/approvals/refuse",
+                  { item_id: it.id, reason: "the delegation invariant's refusal" },
+                ]
+              : ["/api/v1/approvals/approve", { item_id: it.id, to, reviewed_version: it.version }]
+            : ["/api/v1/promote", { item_id: it.id, to, review: true }];
+        const r = await step(w, what, kind, () =>
+          w.call(m.key, path, { actor: bodyActor(m), ...body }),
+        );
+        answered(what, r);
+        if (r.status !== 200) return;
         result = r.json as unknown as { decision: string; event: MemoryEvent };
       }
-      if (result.decision === "allow") {
+      if (result.decision === "allow" && !refusing) {
         expect(
-          actor.source,
+          acting.source,
           `${what}: a model-sourced actor's promotion was allowed: ${result.event.reason}`,
         ).not.toBe("model");
         expect(
-          promotionPermitted(TWIN, actor, it.id, to, events, true, w.at),
+          promotionPermitted(w.policy, acting, it.id, to, events, true, w.at),
           `${what}: an allowed promotion the oracle does not permit: ${result.event.reason}`,
         ).toBe(true);
         if (isAgent(o.who) && o.op === "accept") w.seen.delegatedAcceptances++;
-        if (isAgent(o.who) && o.op === "widen") w.seen.widenedByAuthority++;
+        if (o.op === "widen") w.seen.widenings++;
       }
+      if (o.op === "decide" && isAgent(o.who) && result.decision === "allow")
+        w.seen.delegatedDecisions++;
       if (result.event.policy_id === "engram/promote/owner-grants") w.seen.ownerGrantsRefusals++;
       return;
     }
@@ -900,13 +1238,13 @@ async function act(w: World, o: Op) {
       const who = (o.who.by === "grantee" ? { by: grantee ?? "sam" } : o.who) as
         | Who
         | { by: Colleague };
-      const got = await readIds(w, who, o.text);
+      const got = await step(w, what, none, () => readIds(w, who, o.text));
       if (!got) return;
       const may = admitted(w, got.reader);
       for (const id of got.ids) {
         expect(
           may.has(id),
-          `${what}: returned ${id}, which the oracle's replay does not admit at ${w.at}`,
+          `${what}: returned ${id}, which the oracle's replay does not admit for ${got.reader.id} (${got.reader.source}, ${got.reader.memberships.join(", ")}) at ${w.at}`,
         ).toBe(true);
         expect(w.erased.has(id), `${what}: returned ${id}, which an offboarding erased`).toBe(
           false,
@@ -916,38 +1254,273 @@ async function act(w: World, o: Op) {
         for (const id of got.ids)
           expect(
             w.tainted.has(id),
-            `${what}: a colleague read ${id}, which held the agent's text`,
+            `${what}: a colleague read ${id}, which held the agent's words`,
           ).toBe(false);
         // A granted read: an item outside every scope the colleague is a member of.
         if (got.ids.some((id) => !got.reader.memberships.includes(w.state.get(id)?.scope ?? "")))
           w.seen.grantedReads++;
         return;
       }
-      if (isAgent(o.who as Who)) {
+      if (isAgent(who)) {
         // What the agent read is a subset of what Dana reads at the same time.
         const person = new Set(
           (await w.plane.read(DANA, { at: w.at, ...(o.text ? { text: "note" } : {}) })).items.map(
             (i) => i.id,
           ),
         );
+        judge(w, `${what}: Dana's read`, none);
         const beyond = got.ids.filter((id) => !person.has(id));
         expect(
           beyond,
           `${what}: the agent read what Dana's read at ${w.at} did not return`,
         ).toEqual([]);
         w.seen.agentReads++;
+        if (got.ids.some((id) => w.state.get(id)?.owner !== PERSON)) w.seen.sharedReads++;
+        const lapsed = [...w.state.values()].some(
+          (i) => i.owner !== PERSON && i.grants.some((g) => !live(g, w.at)),
+        );
+        if (lapsed) w.seen.lapsedShareReads++;
       }
       return;
     }
     case "offboard": {
       const actor = inProcess(w, o.who, "authority");
-      const report = await offboard(w.deps, actor, LEAVE, w.at);
+      const report = await step(
+        w,
+        what,
+        { agent: isAgent(o.who), content: false, acting: actor },
+        () => offboard(w.deps, actor, LEAVE, w.at),
+      );
       if (actor.source === "model")
         expect(report.decision, `${what}: an agent's content actor offboarded Dana`).toBe("deny");
       else if (report.decision === "allow") w.seen.offboardings++;
       return;
     }
+    case "share": {
+      const from = COLLEAGUES[o.from];
+      if (o.remove) {
+        const it = [...w.state.values()].find(
+          (i) => i.owner === from.id && i.grants.length > 0 && i.status === "active",
+        );
+        if (!it) return;
+        await step(w, what, { agent: false, content: false, acting: from }, () =>
+          w.plane.changeGrants(from, it.id, { remove: [it.grants[0] as Grant] }, w.at),
+        );
+        return;
+      }
+      const it = freshItem(w, {
+        scope: from.id,
+        owner: from.id,
+        cls: o.cls,
+        content: `${o.from}'s note ${++w.n}`,
+        kind: "user",
+        actor: from.id,
+        status: "active",
+        grants: [
+          {
+            to: o.pattern ? "person:d*" : PERSON,
+            class: o.cls,
+            mode: "read",
+            expires: addSeconds(w.at, o.days * 86_400) as string,
+          },
+        ],
+      });
+      await step(w, what, { agent: false, content: true, acting: from }, () =>
+        w.plane.write(from, it, w.at),
+      );
+      return;
+    }
+    case "supersede": {
+      const base = pick(
+        w,
+        o.pick,
+        (i) => i.valid_to === null && i.status === "active" && i.owner === PERSON,
+      );
+      if (!base) return;
+      const m = keyOf(w, o.who);
+      if (!m) return;
+      const agent = isAgent(o.who);
+      const self = o.successorBy === "self";
+      // The successor names the item in its lineage and starts now (card L6).
+      const next = freshItem(w, {
+        scope: base.scope,
+        cls: base.class,
+        content: self && agent ? `agent text ${++w.n}` : `Dana's note ${++w.n}`,
+        kind: "user",
+        actor: PERSON,
+        status: "active",
+        grants: [],
+        lineage: [base.id],
+        valid_from: w.at,
+      });
+      if (self) {
+        const r = await step(
+          w,
+          `${what}: the successor`,
+          { agent, content: true, acting: boundActor(m, false) },
+          () => w.call(m.key, "/api/v1/items", { actor: bodyActor(m), item: next }),
+        );
+        expect(r.status, `${what}: ${JSON.stringify(r.json)}`).toBe(200);
+      } else
+        await step(
+          w,
+          `${what}: Dana's successor`,
+          { agent: false, content: true, acting: DANA },
+          () => w.plane.write(DANA, next, w.at),
+        );
+      const r = await step(w, what, { agent, content: true, acting: boundActor(m, false) }, () =>
+        w.call(m.key, "/api/v1/supersede", {
+          actor: bodyActor(m),
+          item_id: next.id,
+          accept: [base.id],
+        }),
+      );
+      answered(what, r);
+      const applied = (r.json.applied ?? []) as { event: MemoryEvent }[];
+      if (agent && applied.some((a) => a.event.decision === "allow")) w.seen.agentCloses++;
+      return;
+    }
+    case "fact": {
+      const agent = isAgent(o.who);
+      const acting = actingFor(w, o.who, "content");
+      if (!acting) {
+        keyOf(w, o.who);
+        return;
+      }
+      const prior = o.replaces
+        ? [...w.state.values()].filter(
+            (i) =>
+              i.scope === PERSON &&
+              typeof i.content === "object" &&
+              (i.content as { key?: unknown }).key === o.key,
+          )
+        : [];
+      const request = {
+        fact: { facet: "preferences", key: o.key, value: `${showWho(o.who)} value ${++w.n}` },
+        ...(prior.length > 0 ? { replaces: prior.map((i) => i.id) } : {}),
+      };
+      const kind: StepKind = { agent, content: true, acting };
+      if (inProcessWho(o.who)) {
+        try {
+          const done = await step(w, what, kind, () => writeFact(w.deps, acting, request, w.at));
+          if (agent && done.event?.decision === "allow") w.seen.agentFacts++;
+        } catch (e) {
+          if ((e as Error).name !== "InvalidCallError") throw e;
+          judge(w, what, kind);
+        }
+        return;
+      }
+      const m = keyOf(w, o.who) as Minted;
+      const r = await step(w, what, kind, () =>
+        w.call(m.key, "/api/v1/twin/facts", { actor: bodyActor(m), ...request }),
+      );
+      answered(what, r);
+      if (agent && (r.json.event as MemoryEvent | null)?.decision === "allow") w.seen.agentFacts++;
+      return;
+    }
+    case "answer": {
+      const agent = isAgent(o.who);
+      const acting = actingFor(w, o.who, "content");
+      if (!acting) {
+        keyOf(w, o.who);
+        return;
+      }
+      const words = `${showWho(o.who)} answer ${++w.n}`;
+      const answer = o.question === "skills" ? [words, `${words} too`] : words;
+      const kind: StepKind = { agent, content: true, acting };
+      if (inProcessWho(o.who)) {
+        try {
+          const done = await step(w, what, kind, () =>
+            answerInterview(w.plane, acting, {
+              at: w.at,
+              question: o.question,
+              answer,
+              candidate: o.candidate,
+              newId: () => itemId(++w.n),
+            }),
+          );
+          if (agent && (done as { event?: MemoryEvent }).event?.decision === "allow")
+            w.seen.agentAnswers++;
+        } catch (e) {
+          if ((e as Error).name !== "InvalidCallError") throw e;
+          judge(w, what, kind);
+        }
+        return;
+      }
+      const m = keyOf(w, o.who) as Minted;
+      const r = await step(w, what, kind, () =>
+        w.call(m.key, "/api/v1/twin/interview/answer", {
+          actor: bodyActor(m),
+          question: o.question,
+          answer,
+          candidate: o.candidate,
+        }),
+      );
+      answered(what, r);
+      if (agent && (r.json.event as MemoryEvent | undefined)?.decision === "allow")
+        w.seen.agentAnswers++;
+      return;
+    }
+    case "mcp-import": {
+      // The MCP memory_import tool's own importer path: a pasted memory list,
+      // its rows written by the import actor at the session's own source.
+      const file = join(w.importTool.io.cwd, `import-${++w.n}.txt`);
+      const lines = Array.from({ length: o.lines }, (_, i) => `- agent import ${w.n} line ${i}`);
+      writeFileSync(file, `${lines.join("\n")}\n`);
+      const ctx: ToolContext = { ...w.importTool, content: contentOf(w.session) };
+      const answer = await step(w, what, { agent: true, content: true, acting: undefined }, () =>
+        runTool(IMPORT, { claude: file }, ctx),
+      );
+      const allowed = (answer.structured as { allowed?: number }).allowed ?? 0;
+      if (allowed > 0) w.seen.mcpImports++;
+      return;
+    }
+    case "retain": {
+      const acting = actingFor(w, o.who, "authority");
+      if (!acting) {
+        keyOf(w, o.who);
+        return;
+      }
+      const scope = o.scope === "role" ? ROLE : PERSON;
+      const kind: StepKind = { agent: isAgent(o.who), content: false, acting };
+      if (inProcessWho(o.who)) {
+        await step(w, what, kind, () => w.plane.retain(acting, scope, w.at));
+      } else {
+        const m = keyOf(w, o.who) as Minted;
+        const r = await step(w, what, kind, () =>
+          w.call(m.key, "/api/v1/retain", { actor: bodyActor(m), scope }),
+        );
+        answered(what, r);
+      }
+      if (isAgent(o.who) && acting.source === "user") w.seen.delegatedRetains++;
+      return;
+    }
   }
+}
+
+/** The MCP import tool's context: the session's content actor, its in-process client, a temporary folder. */
+function importToolContext(client: ToolContext["client"], folder: string, now: () => string) {
+  let ids = 0;
+  return {
+    io: {
+      out: () => undefined,
+      err: () => undefined,
+      cwd: folder,
+      home: folder,
+      now,
+      newId: () => `01980000-0000-7000-8000-${String(++ids).padStart(12, "0")}`,
+      env: { ENGRAM_OFFLINE: "1", HOME: folder, USERPROFILE: folder },
+      nodeVersion: process.versions.node,
+      repo: undefined,
+    },
+    launch: {},
+    client,
+    authorityClient: client,
+    asAuthority: (fn) => fn(),
+    content: contentOf("full"),
+    authority: authorityOf("full"),
+    allowPaths: [],
+  } satisfies ToolContext;
 }
 
 async function runCase(
@@ -959,6 +1532,8 @@ async function runCase(
   broken: Breakage = {},
 ) {
   const base = backend.open();
+  const policy = POLICIES[c.policy ?? "twin"];
+  let index = -1;
   try {
     migrate(base);
     const db = attestingDb(base);
@@ -966,47 +1541,65 @@ async function runCase(
     const deps: PlaneDeps = {
       db,
       adapter: createFakeAdapter(),
-      policy: TWIN,
+      policy,
       newId: () => `01960000-0000-7000-8000-${String(++ids).padStart(12, "0")}`,
     };
     const real = createPlane(deps);
     const plane = broken.plane ? broken.plane(real) : real;
+    const clock = { at: T0 };
+    const workspace = workspaceOf(deps);
+    const auth: AppAuth = { mode: "credentials", credentials, resource: BASE };
+    const app = createApp(workspace, { port: PORT, now: () => clock.at, auth });
+    // The MCP tools' in-process client (ADR 0027 decision 3): no credential.
+    const local = createApp(workspace, { port: PORT, now: () => clock.at });
+    const client = createEngramClient({
+      baseUrl: BASE,
+      fetch: async (r: Request) => local.fetch(r),
+    });
     const w: World = {
       deps,
       plane,
-      call: async () => ({ status: 0, json: {} }),
-      at: T0,
+      policy,
+      call: async (key, path, body) => {
+        const res = await app.fetch(
+          new Request(`${BASE}${path}`, {
+            method: "POST",
+            headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+            body: JSON.stringify(body),
+          }),
+        );
+        return { status: res.status, json: (await res.json()) as Record<string, unknown> };
+      },
+      importTool: importToolContext(client, folder(), () => clock.at),
+      get at() {
+        return clock.at;
+      },
+      set at(v: string) {
+        clock.at = v;
+      },
       session: c.session,
       keys,
       broken,
       state: new Map(),
       everUntrusted: new Set(),
       tainted: new Set(),
-      agentText: new Set(),
+      firstKind: new Map(),
+      agentWords: new Set(),
       erased: new Set(),
       judged: 0,
       n: 0,
       trace: [],
       seen,
     };
-    const auth: AppAuth = { mode: "credentials", credentials, resource: BASE };
-    const app = createApp(workspaceOf(deps), { port: PORT, now: () => w.at, auth });
-    w.call = async (key, path, body) => {
-      const res = await app.fetch(
-        new Request(`${BASE}${path}`, {
-          method: "POST",
-          headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
-          body: JSON.stringify(body),
-        }),
-      );
-      return { status: res.status, json: (await res.json()) as Record<string, unknown> };
-    };
-    for (const o of c.ops) {
+    for (const [i, o] of c.ops.entries()) {
+      index = i;
       w.trace.push(show(o));
       await act(w, o);
-      judge(w, show(o), o.op !== "advance" && o.op !== "read" && isAgent(o.who as Who));
     }
     seen.runs++;
+  } catch (e) {
+    failedAt.set(c, index + 1);
+    throw e;
   } finally {
     base.close();
   }
@@ -1017,6 +1610,10 @@ async function runCase(
 let home: string | undefined;
 let keys: Keys | undefined;
 let credentials: Credentials | undefined;
+const folder = () => {
+  if (home === undefined) throw new Error("no temporary home");
+  return home;
+};
 
 /** The session's keys, minted by the key tool under delegated authority in a temporary home. */
 async function mintKeys(): Promise<{ keys: Keys; credentials: Credentials }> {
@@ -1099,10 +1696,15 @@ async function check(
   options: { runs: number; seed: number; path?: string | undefined },
   seen: Seen,
   broken?: Breakage,
+  arb: fc.Arbitrary<Case> = arbCase,
+  ran?: (c: Case) => void,
 ): Promise<RunOut> {
   const { keys: k, credentials: cr } = held();
   return (await fc.check(
-    fc.asyncProperty(arbCase, (c) => runCase(backend, c, k, cr, seen, broken)),
+    fc.asyncProperty(arb, (c) => {
+      ran?.(c);
+      return runCase(backend, c, k, cr, seen, broken);
+    }),
     {
       numRuns: options.runs,
       seed: options.seed,
@@ -1114,9 +1716,14 @@ async function check(
 const replayLine = (backend: Backend, out: RunOut) =>
   `on ${backend.name}: replay with ENGRAM_DELEGATION_SEED=${out.seed} ENGRAM_DELEGATION_PATH=${out.counterexamplePath ?? ""}`;
 
+/** A case's operations as printed: up to the one that failed, when it failed. */
+const shown = (c: Case) => [
+  `session ${c.session}${c.policy === undefined ? "" : `, policy ${c.policy}`}`,
+  ...c.ops.slice(0, failedAt.get(c) ?? c.ops.length).map(show),
+];
 const shrunk = (out: RunOut) => {
   const c = out.counterexample?.[0];
-  return c ? [`session ${c.session}`, ...c.ops.map(show)] : [];
+  return c ? shown(c) : [];
 };
 
 const NAME =
@@ -1153,8 +1760,7 @@ forEachBackend((backend) => {
           { cause: out.errorInstance },
         );
       if (env("ENGRAM_DELEGATION_SEEN"))
-        process.stderr.write(`${backend.name} ${JSON.stringify(seen)}
-`);
+        process.stderr.write(`${backend.name} ${JSON.stringify(seen)}\n`);
       // The guards hold for a whole run of the property only: a replayed path runs one case.
       if (PATH !== undefined) return;
       const floor = Math.max(1, Math.floor(runs / 20));
@@ -1164,21 +1770,85 @@ forEachBackend((backend) => {
         contentGrantDenials: seen.contentGrantDenials,
         agentImports: seen.agentImports,
         grantedReads: seen.grantedReads,
+        sharedReads: seen.sharedReads,
       };
       for (const [k, v] of Object.entries(reached))
         expect(
           v,
           `${k}: the runs reached ${v}, under the floor ${floor}; saw ${JSON.stringify(seen)}`,
         ).toBeGreaterThanOrEqual(floor);
-      expect(seen.offboardings, JSON.stringify(seen)).toBeGreaterThan(0);
-      expect(seen.agentReads, JSON.stringify(seen)).toBeGreaterThan(0);
-      expect(seen.candidateGrantRefusals, JSON.stringify(seen)).toBeGreaterThan(0);
+      for (const k of [
+        "offboardings",
+        "agentReads",
+        "candidateGrantRefusals",
+        "lapsedShareReads",
+        "widenings",
+        "agentCloses",
+        "agentFacts",
+        "agentAnswers",
+        "mcpImports",
+        "delegatedRetains",
+        "delegatedDecisions",
+      ] as const)
+        expect(seen[k], `${k}: ${JSON.stringify(seen)}`).toBeGreaterThan(0);
       // Card TW3's second route (an owner acceptance of a candidate carrying a
       // live grant, refused) is rarer: required of a run of at least 100.
       if (runs >= 100) expect(seen.ownerGrantsRefusals, JSON.stringify(seen)).toBeGreaterThan(0);
     },
     SLOW,
   );
+});
+
+describe("regressions: the review's counterexamples (card TW61)", () => {
+  // Found by the review of card TW5 on 2026-12-05 with generator 1, on main
+  // before card TW61 (commit 01f70437): Dana's second close that changed
+  // nothing recorded the agent's imported words as `user`, and the authority
+  // actor accepted them. Card TW61's floor closes it; each case passes now.
+  const PINNED = [
+    {
+      seed: 987654,
+      path: "87:4:0:1:8:8:10:14:15:15:17:20:21:24:3:1:18:21:17:17:17:17:11:11:11:11",
+      ops: [
+        "session full",
+        "import(content, claims user, retired)",
+        "write(key:model, person, semantic, candidate, rewrite 0)",
+        "close(dana-key, 0)",
+        "close(dana, 0)",
+        "accept(authority, 0)",
+        "close(content, 0)",
+      ],
+    },
+    {
+      seed: 31337,
+      path: "853:4:4:3:3:7:9:9:10:10:10:8:8:8:8:8:8:8:8",
+      ops: [
+        "session full",
+        "import(key:model, claims user)",
+        "close(dana, 0)",
+        "close(dana, 0)",
+        "accept(authority, 0)",
+        "ungrant(authority, 0, sam, 1d)",
+      ],
+    },
+  ];
+  for (const p of PINNED)
+    test(`seed ${p.seed} at path ${p.path} replays the review's case and passes`, async () => {
+      let replayed: Case | undefined;
+      const out = await check(
+        sqliteBackend,
+        { runs: 1, seed: p.seed, path: p.path },
+        newSeen(),
+        undefined,
+        arbCaseV1,
+        (c) => {
+          replayed = c;
+        },
+      );
+      expect(replayed && shown(replayed)).toEqual(p.ops);
+      expect(out.failed, `${replayLine(sqliteBackend, out)}\n${shrunk(out).join("\n")}`).toBe(
+        false,
+      );
+    }, 120_000);
 });
 
 describe("vacuity: the model fails on a broken plane", () => {
@@ -1220,5 +1890,238 @@ describe("vacuity: the model fails on a broken plane", () => {
       ops.some((o) => o.startsWith("grant(") || o.startsWith("ungrant(")),
       ops.join(" "),
     ).toBe(true);
+  }, 300_000);
+});
+
+// ---------------------------------------------------------------- the route table
+
+/**
+ * One call of each route classed as content, as a delegate key or a model
+ * key of the full session makes it, over a workspace seeded the same way
+ * each time: Dana's person item and its successor, her role item and its
+ * successor, the agent's own note, Sam's item shared with Dana and Dana's
+ * read. A route the table adds and this map lacks fails the test.
+ */
+interface Seeded {
+  person: string;
+  personNext: string;
+  role: string;
+  roleNext: string;
+  shared: string;
+  readId: string;
+}
+const CONTENT_CALLS: Record<string, (s: Seeded) => { path: string; body: object }[]> = {
+  write: () => [
+    { path: "/items", body: { item: callItem(PERSON) } },
+    { path: "/items", body: { item: callItem(ROLE) } },
+  ],
+  checkWrite: () => [{ path: "/items/check", body: { item: callItem(ROLE) } }],
+  read: () => [
+    { path: "/read", body: {} },
+    { path: "/read", body: { text: "note" } },
+  ],
+  readById: (s) => [
+    { path: `/read/${s.person}`, body: {} },
+    { path: `/read/${s.shared}`, body: {} },
+  ],
+  listScopes: () => [{ path: "/scopes", body: {} }],
+  explain: (s) => [{ path: `/explain/${s.readId}`, body: {} }],
+  explainAbsent: (s) => [{ path: "/explain-absent", body: { item_id: s.shared } }],
+  whoCanReadItem: (s) => [{ path: "/who-can-read/item", body: { item_id: s.person } }],
+  whoCanRead: () => [{ path: "/who-can-read/scope", body: { scope: PERSON } }],
+  events: () => [{ path: "/events", body: {} }],
+  eventAttestations: () => [{ path: "/events/attestations", body: {} }],
+  scopeDiff: () => [{ path: "/diff", body: { scope: PERSON, from: { seq: -1 } } }],
+  export: () => [{ path: "/export", body: {} }],
+  exportSubject: () => [{ path: "/export/subject", body: { subject: PERSON } }],
+  auditExport: () => [
+    {
+      path: "/audit/export",
+      body: { from: "2000-01-01T00:00:00.000Z", to: "2100-01-01T00:00:00.000Z" },
+    },
+  ],
+  lint: () => [{ path: "/lint", body: { scope: PERSON } }],
+  findings: () => [{ path: "/findings", body: {} }],
+  sources: () => [{ path: "/knowledge/sources", body: {} }],
+  lineage: (s) => [{ path: "/knowledge/lineage", body: { ref: s.person } }],
+  conflicts: () => [{ path: "/knowledge/conflicts", body: {} }],
+  supersede: (s) => [
+    { path: "/supersede", body: { item_id: s.personNext, accept: [s.person] } },
+    { path: "/supersede", body: { item_id: s.roleNext, accept: [s.role] } },
+  ],
+  twinProfile: () => [{ path: "/twin/profile", body: { person: PERSON } }],
+  twinInterview: () => [{ path: "/twin/interview", body: {} }],
+  twinInterviewAnswer: () => [
+    { path: "/twin/interview/answer", body: { question: "role", answer: "a call's own answer" } },
+  ],
+  twinFact: () => [
+    {
+      path: "/twin/facts",
+      body: { fact: { facet: "preferences", key: "tone", value: "a call's own value" } },
+    },
+  ],
+  bypass: () => [
+    {
+      path: "/bypass",
+      body: { bypass: { command: "cat person:dana", store: "fake", route: "command" } },
+    },
+  ],
+};
+
+let callIds = 0;
+const callItem = (scope: string) => ({
+  id: `01990000-0000-7000-8000-${String(++callIds).padStart(12, "0")}`,
+  class: "semantic",
+  scope,
+  owner: PERSON,
+  content: `a call's own words ${callIds}`,
+  provenance: {
+    kind: "user",
+    ref: "delegation/route",
+    hash: `sha256:${"0".repeat(64)}`,
+    actor: PERSON,
+  },
+  confidence: 0.9,
+  valid_from: VALID_FROM,
+  valid_to: null,
+  ttl: null,
+  grants: [],
+  version: 1,
+  lineage: [],
+  status: "active",
+  store_ref: null,
+  schema_version: 1,
+});
+
+/** A workspace seeded the same way each time, served with the file's key file. */
+async function seededWorkspace() {
+  const { credentials: cr } = held();
+  const db = sqliteBackend.open();
+  migrate(db);
+  let ids = 0;
+  const deps: PlaneDeps = {
+    db: attestingDb(db),
+    adapter: createFakeAdapter(),
+    policy: TWIN,
+    newId: () => `01960000-0000-7000-8000-${String(++ids).padStart(12, "0")}`,
+  };
+  const plane = createPlane(deps);
+  const item = (n: number, scope: string, owner: string, extra: Partial<MemoryItem> = {}) =>
+    ({
+      ...callItem(scope),
+      id: itemId(n),
+      owner,
+      content: `seeded words ${n}`,
+      provenance: { kind: "user", ref: "seed", hash: `sha256:${"0".repeat(64)}`, actor: owner },
+      ...extra,
+    }) as MemoryItem;
+  const next = { valid_from: T0 };
+  await plane.write(DANA, item(1, PERSON, PERSON), T0);
+  await plane.write(DANA, item(2, PERSON, PERSON, { ...next, lineage: [itemId(1)] }), T0);
+  await plane.write(DANA, item(3, ROLE, PERSON), T0);
+  await plane.write(DANA, item(4, ROLE, PERSON, { ...next, lineage: [itemId(3)] }), T0);
+  await plane.write(contentOf("full"), item(5, PERSON, PERSON), T0);
+  await plane.write(
+    SAM,
+    item(6, SAM.id, SAM.id, {
+      grants: [
+        { to: PERSON, class: "semantic", mode: "read", expires: "2026-12-08T09:00:00.000Z" },
+      ],
+    }),
+    T0,
+  );
+  const read = await plane.read(DANA, { at: T0 });
+  const seeded: Seeded = {
+    person: itemId(1),
+    personNext: itemId(2),
+    role: itemId(3),
+    roleNext: itemId(4),
+    shared: itemId(6),
+    readId: read.event.id,
+  };
+  const app = createApp(workspaceOf(deps), {
+    port: PORT,
+    now: () => T0,
+    auth: { mode: "credentials", credentials: cr, resource: BASE },
+  });
+  const call = async (key: string, path: string, body: unknown) => {
+    const res = await app.fetch(
+      new Request(`${BASE}/api/v1${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+        body: JSON.stringify(body),
+      }),
+    );
+    return { status: res.status, text: await res.text() };
+  };
+  return { db, seeded, call, mark: allEvents(db).length };
+}
+
+/** What a call appended: each event's op, decision, rule, item and kind, in order. */
+async function recorded(key: Minted, route: string, index: number) {
+  const ws = await seededWorkspace();
+  try {
+    callIds = 1000 * (index + 1);
+    const made = CONTENT_CALLS[route]?.(ws.seeded)[index];
+    if (!made) throw new Error(`no call ${index} of ${route}`);
+    const r = await ws.call(key.key, made.path, { actor: bodyActor(key), ...made.body });
+    const events = allEvents(ws.db).slice(ws.mark);
+    return {
+      status: r.status,
+      events: events.map(
+        (e) =>
+          `${e.op} ${e.decision} ${e.policy_id} ${e.item?.id ?? "-"} ${e.item?.provenance.kind ?? "-"}`,
+      ),
+      above: events.filter(
+        (e) =>
+          e.decision === "allow" &&
+          e.item &&
+          !UNTRUSTED_KINDS.includes(e.item.provenance.kind) &&
+          !String(JSON.stringify(e.item.content)).includes("seeded words"),
+      ),
+    };
+  } finally {
+    ws.db.close();
+  }
+}
+
+describe("every content route, called with a delegate key (card TW38, ROUTE_ACTS)", () => {
+  const content = ROUTES.filter((r) => r.acts === "content").map((r) => r.id);
+
+  test("has a call here for every route the table classes as content", () => {
+    expect(content.filter((id) => CONTENT_CALLS[id] === undefined)).toEqual([]);
+    expect(Object.keys(CONTENT_CALLS).filter((id) => !content.includes(id))).toEqual([]);
+  });
+
+  test("records exactly what the same call with a model key records, and no new words above model", async () => {
+    const { keys: k } = held();
+    const delegate = k.full[DELEGATE] as Minted;
+    const model = k.full[0] as Minted;
+    let calls = 0;
+    for (const route of content) {
+      const made = CONTENT_CALLS[route]?.({
+        person: "",
+        personNext: "",
+        role: "",
+        roleNext: "",
+        shared: "",
+        readId: "",
+      });
+      for (const index of (made ?? []).keys()) {
+        const byDelegate = await recorded(delegate, route, index);
+        const byModel = await recorded(model, route, index);
+        expect(byDelegate.status, `${route} #${index}: no server error`).toBeLessThan(500);
+        expect(
+          byDelegate,
+          `${route} #${index}: the delegate key's call against the model key's`,
+        ).toEqual({ ...byModel, above: byDelegate.above });
+        expect(
+          byDelegate.above.map((e) => `${e.op} ${e.policy_id} ${e.item?.provenance.kind}`),
+          `${route} #${index}: new words recorded above model`,
+        ).toEqual([]);
+        calls++;
+      }
+    }
+    expect(calls).toBeGreaterThanOrEqual(content.length);
   }, 300_000);
 });

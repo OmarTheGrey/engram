@@ -72,6 +72,37 @@
       }
     },
     {
+      "includes": ["packages/core/test/**", "!packages/core/test/property/delegation.test.ts"],
+      "linter": {
+        "rules": {
+          "style": {
+            "noRestrictedImports": {
+              "level": "error",
+              "options": {
+                "paths": {
+                  "@earendil-works/pi-ai": "AGENTS.md rule 4 and What not to do: packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk and packages/ingest never import pi; inject a ModelCall instead.",
+                  "@earendil-works/pi-coding-agent": "AGENTS.md rule 4 and What not to do: packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk and packages/ingest never import pi; inject a ModelCall instead.",
+                  "@earendil-works/pi-durable": "AGENTS.md rule 4 and What not to do: packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk and packages/ingest never import pi; inject a ModelCall instead.",
+                  "@earendil-works/pi-tui": "AGENTS.md What not to do and ADR 0044: pi-tui is the CLI's terminal library, reached only from packages/cli/src/tui; packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk and packages/ingest draw no terminal.",
+                  "node-llama-cpp": "AGENTS.md rule 4 and card TW48: node-llama-cpp runs a local model, reached only from packages/model; packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk and packages/ingest call no model."
+                },
+                "patterns": [
+                  {
+                    "group": ["@earendil-works/pi-*/**"],
+                    "message": "AGENTS.md rule 4 and What not to do: packages/core, packages/adapters, packages/tag, packages/kit, packages/ai-sdk and packages/ingest never import pi; inject a ModelCall instead."
+                  },
+                  {
+                    "group": ["**/cli/src/**", "**/server/src/**", "**/mcp/src/**", "**/sdk/ts/**"],
+                    "message": "Card TW5's review: core's tests reach no other package by relative path; only packages/core/test/property/delegation.test.ts reaches packages/cli, packages/server and sdk/ts, to drive the real key tool and the served app (ADR 0060, card TW38)."
+                  }
+                ]
+              }
+            }
+          }
+        }
+      }
+    },
+    {
       "includes": ["packages/cli/**", "!packages/cli/src/tui/**"],
       "linter": {
         "rules": {

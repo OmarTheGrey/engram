@@ -1,0 +1,9 @@
+{
+  "id": "I10-person-route-any-person",
+  "invariant": "I10",
+  "area": "promotion",
+  "file": "packages/core/src/policy/promotion.ts",
+  "find": "  if (approver.startsWith(\"person:\")) return actor.id === approver;",
+  "replace": "  if (approver.startsWith(\"person:\")) return true;",
+  "what": "an approval route naming one person admits any person as its approver"
+}

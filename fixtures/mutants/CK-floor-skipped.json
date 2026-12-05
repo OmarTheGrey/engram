@@ -1,0 +1,9 @@
+{
+  "id": "CK-floor-skipped",
+  "invariant": "CK",
+  "area": "write gate",
+  "file": "packages/core/src/plane/write.ts",
+  "find": "  if (!floor) return [item, note];",
+  "replace": "  if (true) return [item, note];",
+  "what": "a write records its writer's source, never the kind its words were first recorded at (card TW61's floor skipped)"
+}

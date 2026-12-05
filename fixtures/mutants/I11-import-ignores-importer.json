@@ -1,0 +1,9 @@
+{
+  "id": "I11-import-ignores-importer",
+  "invariant": "I11",
+  "area": "import",
+  "file": "packages/core/src/portable.ts",
+  "find": "  return leastTrusted([claimed, \"import\", importer ?? \"model\"]);",
+  "replace": "  return leastTrusted([claimed, \"import\"]);",
+  "what": "an import ignores its importer's source, as before card TW1, so an agent's import is recorded as import"
+}

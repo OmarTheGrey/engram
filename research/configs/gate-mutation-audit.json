@@ -4,7 +4,7 @@
   "hypothesis": "none",
   "status": "proof of concept",
   "card": "X16",
-  "wording": "how many hand-written mutants of the write gate, the read filter, retention, promotion, adoption, offboarding, the trust floors and the log's chain the invariants' property tests kill, per invariant: a proof of concept that the invariants bite, on the code's own tests with no model, never a hypothesis result",
+  "wording": "how many hand-written mutants of the write gate, the read filter, retention, promotion, adoption, offboarding, the trust floors, the log's chain, the approval queue, imports and the content floor the invariants' property tests kill, per invariant: a proof of concept that the invariants bite, on the code's own tests with no model, never a hypothesis result",
   "mutants": "fixtures/mutants",
   "audited": ["packages"],
   "copy_exclude": ["docs", "research"],
@@ -72,6 +72,21 @@
       "id": "I9",
       "file": "packages/core/test/property/chain.test.ts",
       "name": "every injected tamper is detected, and an offboarding's erasure still verifies"
+    },
+    {
+      "id": "I10",
+      "file": "packages/core/test/property/approvals.test.ts",
+      "name": "no candidate becomes active without an allow by a routed approver before its request expires"
+    },
+    {
+      "id": "I11",
+      "file": "packages/core/test/property/delegation.test.ts",
+      "name": "an agent session never reads what its person could not, never grants what she could not, and leaves nothing above model"
+    },
+    {
+      "id": "CK",
+      "file": "packages/core/test/property/content-kind.test.ts",
+      "name": "writes, closes, reopens, imports, acceptances and grant changes on one id"
     }
   ]
 }
