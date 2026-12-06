@@ -132,7 +132,17 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 | TW38 | a key an agent makes cannot outrank the agent | done (#247) | TW1 (merged) |
 | TW3 | a grant waits for acceptance | done (#249) | none |
 | TW4 | whose act it was: the attestation on the timeline | done (#250, ADR 0066) | none |
-| TW2 to TW35, TW39 to TW43 | the employee twin: the profile, the interview, asking the twin, ingestion of the person's own work, handover and the demonstration | in work from 2026-12-05, six cards at a time: TW39, TW6, TW4 and TW21 first; TW3 done (#249) | the plan's order (its section 7). The lead lifted the pilots' freeze on 2026-12-05, so each card merges when reviewed and green; TW30 waits for the dogfood's end |
+| TW21 | `packages/ingest`: the person's own agent sessions, scan and stage | done (#253) | TW1 (merged) |
+| TW6 | twin facets and the profile read | done (#255) | none |
+| TW31 | portability classes in the bundle | done (#257) | none |
+| TW48 | a local model: live runs with no key and no network | done (#259) | none |
+| TW9 | the interview: a twin from the person's own answers | done (#260) | TW6 (merged) |
+| TW39 | the policy options the plan's cards need, all absent by default | done (#262) | none |
+| TW7 | keyed slots: a preference replaces its predecessor | done (#263) | TW6 (merged) |
+| TW61 | a write that changes nothing raises nothing | done (#265) | none |
+| TW5 | the delegation invariant | done (#266) | TW1, TW38 (merged) |
+| TW40 | declare an opt-out: consent on a surface | done (#268) | none |
+| the other Twin cards | the rest of the plan: the person's confirmation, asking the twin, purposes, the leaver's lifecycle, more ingestion, handover, wave 6's showpieces and the demonstration | not started; building paused on 2026-12-06 at the lead's word. Ten cards and tasks with no open dependency are handed to two members in `docs/tasks/twin-delegable.md` | the plan's order (its section 7); each card merges when reviewed and green (the pilots' freeze was lifted on 2026-12-05); TW30 waits for the dogfood's end |
 | TW37 | three evaluation proposals written into the pre-registration's proposals | not started; registering any is the lead's decision | none |
 | TW36 | the A2A card | superseded by TW52 on 2026-12-05 | none |
 | TW44 | the licence rule | done as card LD4 (ADR 0064) | none |
