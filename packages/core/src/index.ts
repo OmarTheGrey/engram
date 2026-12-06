@@ -112,6 +112,7 @@ export * from "./policy/grants.ts";
 export * from "./policy/load.ts";
 export * from "./policy/promotion.ts";
 export * from "./policy/retention.ts";
+export * from "./policy/withhold.ts";
 export * from "./portable.ts";
 export * from "./receipt.ts";
 export * from "./replay.ts";

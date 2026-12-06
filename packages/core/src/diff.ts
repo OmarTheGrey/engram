@@ -69,6 +69,7 @@ import { type Actor, checkCall, InvalidCallError } from "./actor.ts";
 import type { Db } from "./db/db.ts";
 import { currentItems, lastSeq } from "./events.ts";
 import { accessTime } from "./plane/read.ts";
+import { withholdLookup } from "./plane/withheld.ts";
 import { evaluateRead, readableScope } from "./policy/evaluate.ts";
 import { type Snapshot, snapshotsAt } from "./replay.ts";
 import { Id, MemoryItem, type Policy, Scope, Timestamp } from "./schema.ts";
@@ -261,16 +262,25 @@ function causeOn(
     : "absent";
 }
 
-/** The ids of `scope` the read filter admits to `viewer` on `side`. */
+/**
+ * The ids of `scope` the read filter admits to `viewer` on `side`, less any
+ * item a withhold in force now keeps from it (card TW11: as a right, a
+ * withhold is judged now, at both sides, as memberships and the policy are).
+ */
 function readableOn(
   policy: Policy,
   viewer: Actor,
   scope: string,
   side: DiffSideState,
+  withheld: EventView["withheld"],
 ): Map<string, MemoryItem> {
   const out = new Map<string, MemoryItem>();
   for (const [id, item] of side.snapshot.items)
-    if (item.scope === scope && evaluateRead(policy, viewer, item, side.at).admitted)
+    if (
+      item.scope === scope &&
+      evaluateRead(policy, viewer, item, side.at).admitted &&
+      withheld?.(viewer, item) !== true
+    )
       out.set(id, item);
   return out;
 }
@@ -290,8 +300,8 @@ export function diffSides(
   view: EventView,
 ): { counts: DiffCounts; entries: DiffEntry[]; readable: [number, number] } {
   const { policy } = view;
-  const before = readableOn(policy, viewer, scope, from);
-  const after = readableOn(policy, viewer, scope, to);
+  const before = readableOn(policy, viewer, scope, from, view.withheld);
+  const after = readableOn(policy, viewer, scope, to, view.withheld);
   const shown = (version: MemoryItem) =>
     itemVisibleTo(viewer, version, view) ? disclosedItem(viewer, version, view) : null;
   const entry = (
@@ -417,7 +427,13 @@ export function scopeDiff(
   if (a.seq > b.seq || (a.seq !== -1 && compareTimestamps(sideA.at, sideB.at) > 0))
     throw new InvalidCallError(reversed(from, to));
   const items = new Map(currentItems(db).map((i) => [i.id, i]));
-  const view: EventView = { policy, at, current: (id) => items.get(id) };
+  const withheld = withholdLookup(db, at);
+  const view: EventView = {
+    policy,
+    at,
+    current: (id) => items.get(id),
+    ...(withheld === undefined ? {} : { withheld }),
+  };
   const { counts, entries, readable } = diffSides(actor, scope, sideA, sideB, view);
   const side = (s: DiffSideState, n: number): DiffSide => ({
     point: s.point,

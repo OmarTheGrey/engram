@@ -62,6 +62,7 @@ import {
   type PortabilityClass,
 } from "./plane/origins.ts";
 import { accessTime } from "./plane/read.ts";
+import { withholdLookup } from "./plane/withheld.ts";
 import { grantMatches, readableScope, scopeLevel } from "./policy/evaluate.ts";
 import { leastTrusted } from "./policy/promotion.ts";
 import {
@@ -780,10 +781,13 @@ export function subjectAccessOf(
 ): SubjectAccessReport {
   const items = currentItems(db);
   const projected = new Map(items.map((i) => [i.id, i]));
+  const when = accessTime(db, at);
+  const withheld = withholdLookup(db, when);
   const view: EventView = {
     policy,
-    at: accessTime(db, at),
+    at: when,
     current: (id) => projected.get(id),
+    ...(withheld === undefined ? {} : { withheld }),
   };
   const report = subjectAccessReport(policy, subject, rows, items, view, at, allEvents(db));
   // The subject's own declarations, never anyone else's (card TW40's review, F9).

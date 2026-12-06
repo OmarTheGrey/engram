@@ -94,6 +94,7 @@ import { type DeclaredReading, declaredLookup } from "./consent.ts";
 import { inWriteQueue } from "./queue.ts";
 import { accessTime } from "./read.ts";
 import { budgetRefusal, enforceBudget } from "./retention.ts";
+import { withholdLookup } from "./withheld.ts";
 import { refProblem, retiredContent } from "./write.ts";
 
 export { PROMOTE_CONFLICT_ID };
@@ -545,7 +546,14 @@ async function decideAndCommit(
   // promoter is shown them (card RD1, visible.ts): a reviewer who is not the
   // owner sees no grant naming anyone else, and no lineage id it may not ask for.
   const projected = new Map(currentItems(db).map((i) => [i.id, i]));
-  const view = { policy, at: accessTime(db, at), current: (i: string) => projected.get(i) };
+  const when = accessTime(db, at);
+  const withheld = withholdLookup(db, when);
+  const view = {
+    policy,
+    at: when,
+    current: (i: string) => projected.get(i),
+    ...(withheld === undefined ? {} : { withheld }),
+  };
   const visibleItem = readableScope(policy, actor, stored.scope)
     ? disclosedItem(actor, stored, view)
     : null;

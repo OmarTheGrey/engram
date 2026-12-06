@@ -296,6 +296,57 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(malformed.response.status).toBe(400);
   });
 
+  it("withhold, releaseWithhold, pause, resume, withholds: a person keeps an item back, pauses, and lifts both (card TW11)", async () => {
+    const { client } = testWorkspace();
+    const owner = { ...dana, source: "user" as const };
+    const item = itemFor(111);
+    const written = await client.POST("/api/v1/items", { body: { actor: owner, item } });
+    expect(written.response.status).toBe(200);
+    const held = await client.POST("/api/v1/withhold", {
+      body: { actor: owner, item_id: item.id, level: "private", for_seconds: 3600 },
+    });
+    hit.add("withhold");
+    expect(held.response.status).toBe(200);
+    const change = C.WithholdChangeResponse.parse(held.data);
+    expect(change.event).toMatchObject({
+      op: "gate",
+      decision: "allow",
+      policy_id: "engram/withhold/set",
+      item_id: null,
+      scope_to: null,
+      ts: NOW,
+    });
+    expect(change.withhold).toMatchObject({ target: "item", item_id: item.id, agent: false });
+    const paused = await client.POST("/api/v1/pause", { body: { actor: owner } });
+    hit.add("pause");
+    expect(C.WithholdChangeResponse.parse(paused.data).event.policy_id).toBe(
+      "engram/withhold/pause",
+    );
+    const listed = await client.POST("/api/v1/withholds", { body: { actor: owner } });
+    hit.add("withholds");
+    const list = C.WithholdListResponse.parse(listed.data);
+    expect(list).toMatchObject({ answered: true, paused: true, person: "person:dana" });
+    expect(list.withholds.map((w) => w.target)).toEqual(["item", "pause"]);
+    const resumed = await client.POST("/api/v1/resume", { body: { actor: owner } });
+    hit.add("resume");
+    expect(C.WithholdChangeResponse.parse(resumed.data).decision).toBe("allow");
+    const released = await client.POST("/api/v1/withhold/release", {
+      body: { actor: owner, id: change.withhold?.id as string },
+    });
+    hit.add("releaseWithhold");
+    expect(C.WithholdChangeResponse.parse(released.data).event.policy_id).toBe(
+      "engram/withhold/release",
+    );
+    // A request the plane refuses before the log: both an item and a facet, a public level.
+    for (const body of [
+      { actor: owner, item_id: item.id, facet: "expertise" as const },
+      { actor: owner, item_id: item.id, level: "public" as const },
+    ]) {
+      const bad = await client.POST("/api/v1/withhold", { body });
+      expect(bad.response.status).toBe(400);
+    }
+  });
+
   it("changeGrants: a change the gate refuses is 200 with its deny event", async () => {
     const { client } = testWorkspace();
     const owner = { ...dana, source: "user" as const };

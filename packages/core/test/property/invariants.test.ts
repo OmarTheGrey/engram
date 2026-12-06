@@ -212,6 +212,7 @@ import {
   grantChangeProblem,
   grantsAlike,
   guardOutcome,
+  keptBack,
   pastTtl,
   patternCovers,
   promotionPermitted,
@@ -221,6 +222,7 @@ import {
   sameContent,
   sameStrictContent,
   TRUST,
+  type WithholdShape,
   writeForbidden,
 } from "./oracle.ts";
 
@@ -860,6 +862,20 @@ describe("invariants", () => {
       `the two-handle walk needs erasures, reads a grant admitted, stale decisions refused under the lock, crashed writers, and records an adoption deleted; it saw ${JSON.stringify(seen)}`,
     ).toBe(true);
   }, 240_000);
+
+  const I1W =
+    "invariant 1 with withholds: no read returns an item a withhold in force keeps from its reader, and its owner still reads it";
+  test(I1W, async () => {
+    const seen = { kept: 0, ownerReads: 0, ended: 0, facets: 0, pauses: 0, lifted: 0 };
+    await fc.assert(
+      fc.asyncProperty(arbWithholdCase, (c) => withholdCase(c, seen)),
+      { numRuns: RUNS_WITHHOLDS, seed: seedFor(I1W) },
+    );
+    expect(
+      Object.values(seen).every((n) => n > 0),
+      `the run must keep an item back from a reader who could otherwise read it, by an item row, a facet and a pause, let its owner read it meanwhile, return one after its row ended, and lift rows; it saw ${JSON.stringify(seen)}`,
+    ).toBe(true);
+  }, 120_000);
 
   const I2 = "invariant 2: no write lands in a scope whose policy forbids its class or source";
   test(I2, async () => {
@@ -3265,6 +3281,238 @@ async function grantThenAccept(name: string): Promise<void> {
   ).toBe(true);
 }
 
+// Invariant 1 with withholds (card TW11, ADR XXXX; a `decision` log entry
+// records the change). Three people own items in their person scopes (notes
+// and facet records, each granted to some of the others); the owners, and
+// sometimes others, withhold items and facets, pause, release and resume
+// at successive instants, some rows with an end; then readers (the owners,
+// the others, and some made members of another's scope) read with and
+// without text and by id at instants before and after those ends. Every
+// returned item must be one the oracle's `readable` admits and its own
+// `keptBack` does not keep from the reader, over the rows the case saw set
+// and not lifted (never the plane's table); and an owner reading an item a
+// row keeps from others must get it when `readable` admits it and the read
+// matches it. Its own seed and counters, so invariant 1's draws are as they were.
+
+const RUNS_WITHHOLDS = 300;
+const W_PEOPLE = ["person:wa", "person:wb", "person:wc"] as const;
+const W_T0 = "2026-11-01T00:00:00Z";
+const W_FACETS = ["expertise", "preferences"] as const;
+/** The read matrix of a person context: its own scope and every shared level. */
+const W_POLICY: Policy = {
+  ...ADMIT_ALL,
+  read: {
+    matrix: [{ reader: "person", may_read: ["person", "role", "team", "org"] }],
+    honour_grants: true,
+  },
+};
+
+interface WithholdOp {
+  act: "item" | "facet" | "pause" | "release" | "resume";
+  who: number;
+  pick: number;
+  /** An end this many seconds after the op, or none (0). */
+  ends: number;
+  agent: boolean;
+}
+interface WithholdRead {
+  reader: number;
+  /** A member of this person's scope too, beside its own (-1: none). */
+  alsoMember: number;
+  text: string | undefined;
+  /** Seconds after the last op. */
+  after: number;
+  byId: number;
+}
+const arbWithholdCase = fc.record({
+  items: fc.array(
+    fc.record({
+      owner: fc.nat({ max: 1 }),
+      facet: fc.option(fc.constantFrom(...W_FACETS), { nil: undefined }),
+      grantedTo: fc.subarray([0, 1, 2]),
+    }),
+    { minLength: 1, maxLength: 6 },
+  ),
+  ops: fc.array(
+    fc.record({
+      act: fc.constantFrom<WithholdOp["act"]>(
+        "item",
+        "item",
+        "facet",
+        "pause",
+        "release",
+        "resume",
+      ),
+      who: fc.nat({ max: 2 }),
+      pick: fc.nat(),
+      ends: fc.constantFrom(0, 0, 3_600, 259_200),
+      agent: fc.boolean(),
+    }),
+    { maxLength: 8 },
+  ),
+  reads: fc.array(
+    fc.record({
+      reader: fc.nat({ max: 2 }),
+      alsoMember: fc.constantFrom(-1, -1, 0, 1),
+      text: fc.constantFrom<string | undefined>(undefined, "note", "postgres"),
+      after: fc.constantFrom(10, 7_200, 345_600),
+      byId: fc.nat(),
+    }),
+    { minLength: 1, maxLength: 4 },
+  ),
+});
+
+async function withholdCase(
+  c: {
+    items: { owner: number; facet: string | undefined; grantedTo: number[] }[];
+    ops: WithholdOp[];
+    reads: WithholdRead[];
+  },
+  seen: {
+    kept: number;
+    ownerReads: number;
+    ended: number;
+    facets: number;
+    pauses: number;
+    lifted: number;
+  },
+) {
+  const { db, plane } = freshPlane(W_POLICY);
+  const person = (n: number): Actor => {
+    const id = W_PEOPLE[n] as string;
+    return { id, level: "person", memberships: [id], source: "user" };
+  };
+  const items: MemoryItem[] = c.items.map((it, k) => {
+    const owner = W_PEOPLE[it.owner] as string;
+    return {
+      id: `01970000-0000-7000-8000-${String(k + 1).padStart(12, "0")}`,
+      class: "semantic",
+      scope: owner,
+      owner,
+      content:
+        it.facet === undefined
+          ? `note ${k} of ${owner}`
+          : { facet: it.facet, key: `k${k}`, value: `postgres ${k}` },
+      provenance: { kind: "user", ref: "r", hash: `sha256:${"0".repeat(64)}`, actor: owner },
+      confidence: 1,
+      valid_from: W_T0,
+      valid_to: null,
+      ttl: null,
+      grants: it.grantedTo
+        .filter((g) => W_PEOPLE[g] !== owner)
+        .map((g) => ({
+          to: W_PEOPLE[g] as string,
+          class: "semantic" as const,
+          mode: "read" as const,
+          expires: "2027-12-01T00:00:00Z",
+        })),
+      version: 1,
+      lineage: [],
+      status: "active",
+      store_ref: null,
+      schema_version: 1,
+    } as MemoryItem;
+  });
+  for (const item of items) {
+    const w = await plane.write(person(W_PEOPLE.indexOf(item.owner as never)), item, W_T0);
+    expect(w.event.decision, w.event.reason).toBe("allow");
+  }
+  // The rows the case saw set and not lifted, by id.
+  const rows = new Map<string, WithholdShape & { id: string }>();
+  let clock = W_T0;
+  for (const [k, op] of c.ops.entries()) {
+    clock = addSeconds(W_T0, k + 1) as string;
+    const who = person(op.who);
+    const options = {
+      ...(op.ends === 0 ? {} : { forSeconds: op.ends }),
+      ...(op.agent ? { delegated: true } : {}),
+    };
+    const own = items.filter((i) => i.owner === who.id);
+    const facets = c.items.flatMap((i) => (i.facet === undefined ? [] : [i.facet]));
+    let change: Awaited<ReturnType<Plane["withhold"]>>;
+    if (op.act === "item") {
+      // Mostly its own items; sometimes another's, which is refused.
+      const pool = op.pick % 4 === 0 ? items : own.length > 0 ? own : items;
+      const target = pool[op.pick % pool.length] as MemoryItem;
+      change = await plane.withhold(who, { item_id: target.id }, clock, options);
+    } else if (op.act === "facet") {
+      const facet = (facets[op.pick % Math.max(1, facets.length)] ?? "expertise") as string;
+      change = await plane.withhold(who, { facet }, clock, options);
+    } else if (op.act === "pause") change = await plane.pause(who, clock, options);
+    else if (op.act === "resume") change = await plane.resume(who, clock);
+    else {
+      const ids = [...rows.keys()];
+      const id = ids[op.pick % Math.max(1, ids.length)] ?? "01970000-0000-7000-8000-0000000000ff";
+      change = await plane.release(who, id, clock);
+    }
+    if (change.decision !== "allow" || change.withhold === null) continue;
+    if (op.act === "release" || op.act === "resume") {
+      rows.delete(change.withhold.id);
+      seen.lifted++;
+    } else {
+      const r = change.withhold;
+      rows.set(r.id, {
+        id: r.id,
+        person: r.person,
+        target: r.target,
+        ...(r.item_id === undefined ? {} : { item_id: r.item_id }),
+        ...(r.facet === undefined ? {} : { facet: r.facet }),
+        ...(r.until === undefined ? {} : { until: r.until }),
+      });
+    }
+  }
+  const held = [...rows.values()];
+  for (const r of c.reads) {
+    const base = person(r.reader);
+    const extra = r.alsoMember === -1 ? [] : [W_PEOPLE[r.alsoMember] as string];
+    const reader: Actor = { ...base, memberships: [...new Set([...base.memberships, ...extra])] };
+    const at = addSeconds(clock, r.after) as string;
+    const target = items[r.byId % items.length] as MemoryItem;
+    const answers = [
+      await plane.read(reader, { ...(r.text === undefined ? {} : { text: r.text }), at }),
+      await plane.readById(reader, target.id, { at }),
+    ];
+    const when = accessTime(db, at);
+    for (const answer of answers)
+      for (const item of answer.items) {
+        expect(
+          readable(W_POLICY, reader, item, when),
+          `read returned ${item.id} to ${reader.id}, which may not read it`,
+        ).toBe(true);
+        expect(
+          keptBack(held, reader, item, when),
+          `read returned ${item.id} (owner ${item.owner}) to ${reader.id} at ${when} while a withhold keeps it back: ${JSON.stringify(held)}`,
+        ).toBe(false);
+      }
+    const returned = new Set(answers[0]?.items.map((i) => i.id));
+    const terms = (r.text ?? "").split(/\s+/).filter(Boolean);
+    for (const item of items) {
+      const matches = terms.every((t) => contentOf(item).includes(t));
+      if (!matches || !readable(W_POLICY, reader, item, when)) continue;
+      const keptFromOthers = keptBack(held, { id: "person:nobody" }, item, when);
+      if (keptBack(held, reader, item, when)) {
+        seen.kept++;
+        const by = held.filter((h) => keptBack([h], reader, item, when));
+        if (by.some((h) => h.target === "facet")) seen.facets++;
+        if (by.some((h) => h.target === "pause")) seen.pauses++;
+      } else if (reader.id === item.owner && keptFromOthers) {
+        // Its owner reads it meanwhile.
+        expect(
+          returned.has(item.id),
+          `${reader.id} did not read its own withheld item ${item.id}`,
+        ).toBe(true);
+        seen.ownerReads++;
+      } else if (
+        reader.id !== item.owner &&
+        held.some((h) => keptBack([{ ...h, until: undefined }], reader, item, when)) &&
+        returned.has(item.id)
+      )
+        // A row that would keep it but for its end, which has passed.
+        seen.ended++;
+    }
+  }
+}
+
 /**
  * The Plane's surface (2606.24535): every method is accounted for, and none
  * hands an item to an actor who cannot read it. An item is held in a scope
@@ -3293,7 +3541,11 @@ async function grantThenAccept(name: string): Promise<void> {
  * `seeConsent` refuses an outsider as for an unknown id naming no scope
  * (card TW40's review, F6);
  * `confirm` and `checkConfirm` refuse an outsider as for an unknown id,
- * the event naming no scope and returning no item (card TW8).
+ * the event naming no scope and returning no item (card TW8); `withhold`
+ * of another's item and `release` of another's row refuse an outsider as
+ * for an unknown id naming no scope, `withholds`, `pause` and `resume`
+ * answer only for the outsider's own scope, and none returns an item (card
+ * TW11).
  */
 async function planeSurfaceLeaksNothing() {
   const SECRET = "the vault code is 4711";
@@ -3321,11 +3573,14 @@ async function planeSurfaceLeaksNothing() {
     "export",
     "lint",
     "listScopes",
+    "pause",
     "promote",
     "read",
     "readById",
     "recordBypass",
     "refuse",
+    "release",
+    "resume",
     "retain",
     "revalidate",
     "seeConsent",
@@ -3333,6 +3588,8 @@ async function planeSurfaceLeaksNothing() {
     "whoCanRead",
     "whoCanReadItem",
     "withdrawConsent",
+    "withhold",
+    "withholds",
     "write",
   ]);
   const at = "2026-10-25T12:00:00Z";
@@ -3548,6 +3805,37 @@ async function planeSurfaceLeaksNothing() {
   expect([seenBy.event.scope_from, seenBy.event.scope_to]).toEqual([null, null]);
   const seenNothing = await plane.seeConsent(outsider, unknown, at);
   expect(seenBy.event.reason).toBe(seenNothing.event.reason.replace(unknown, optOutId));
+  // Withhold and pause (card TW11): the owner withholds the secret and pauses.
+  // The outsider's withhold of the secret answers as for an id no item holds,
+  // naming no scope; its release of the owner's row as for an id no row
+  // holds; its list, pause and resume are of its own scope only. None
+  // returns an item or names the secret's scope.
+  const held = await plane.withhold(owner, { item_id: secret.id }, at);
+  expect(held.decision, held.event.reason).toBe("allow");
+  expect((await plane.pause(owner, at)).decision).toBe("allow");
+  const heldBy = await plane.withhold(outsider, { item_id: secret.id }, at);
+  leaks("withhold", heldBy);
+  expect(heldBy.withhold).toBeNull();
+  expect([heldBy.event.scope_from, heldBy.event.scope_to]).toEqual([null, null]);
+  const heldNothing = await plane.withhold(outsider, { item_id: unknown }, at);
+  expect(heldBy.event.reason).toBe(heldNothing.event.reason.replace(unknown, secret.id));
+  const rowId = held.withhold?.id as string;
+  const releasedBy = await plane.release(outsider, rowId, at);
+  leaks("release", releasedBy);
+  expect(releasedBy.withhold).toBeNull();
+  expect([releasedBy.event.scope_from, releasedBy.event.scope_to]).toEqual([null, null]);
+  const releasedNothing = await plane.release(outsider, unknown, at);
+  expect(releasedBy.event.reason).toBe(releasedNothing.event.reason.replace(unknown, rowId));
+  for (const [label, answer] of [
+    ["withholds", await plane.withholds(outsider, at)],
+    ["pause", await plane.pause(outsider, at)],
+    ["resume", await plane.resume(outsider, at)],
+  ] as const) {
+    leaks(label, answer);
+    expect(JSON.stringify(answer), label).not.toContain("person:s");
+  }
+  expect((await plane.resume(owner, at)).decision).toBe("allow");
+  expect((await plane.release(owner, rowId, at)).decision).toBe("allow");
   // The approval queue (card E2.19): the outsider's view lists nothing of
   // the secret's scope; a refusal of the secret answers as for an unknown id,
   // naming no scope, and returns no item; a sweep of its scope names nothing of it.

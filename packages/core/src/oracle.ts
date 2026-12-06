@@ -74,6 +74,13 @@
 // reading over the opt-outs a person declared, which that property's runs
 // with declarations judge the Plane by too.
 //
+// Withholds (card TW11, ADR XXXX; a `decision` log entry records the
+// change) add `keptBack`, at the end of the file: no read returns an item to
+// a reader other than its owner while a withhold the caller saw set, and
+// not lifted, covers it at the read's access time. It is not read by
+// `readable`, so invariant 1's own draws are unchanged; its own test
+// (invariant 1 with withholds) judges the Plane by both.
+//
 // The grant cap (card E2.21, ADR 0034, decisions 3 and 6; a `decision` log
 // entry records the change) adds `expiryCapProblem`: under grants.expiry_cap
 // on, every grant a write or grant change adds (all of a new item's) names the
@@ -1666,4 +1673,45 @@ export function landingProblem(
   if (actor.memberships.indexOf(item.scope) === -1)
     return { rule: "review", why: `its approver is not a member of the ${at} scope it entered` };
   return undefined;
+}
+
+// Card TW11 (ADR XXXX; a `decision` log entry records the change): the
+// oracle's reading of a withhold, apart from policy/withhold.ts. A row holds
+// back items of its person's own scope that the person owns: the one item it
+// names, every item whose content is a record naming its facet, or, for a
+// pause, all of them; it holds while the time is before its end, or always
+// with none; it never holds an item back from its owner.
+
+/** A withhold as the oracle reads it: the row's fields, as the caller saw it set. */
+export interface WithholdShape {
+  person: string;
+  target: "item" | "facet" | "pause";
+  item_id?: string;
+  facet?: string;
+  until?: string;
+}
+
+/**
+ * Whether one of `rows` (those the caller saw set and not lifted, never the
+ * plane's table) keeps `item` from `reader` at `at`.
+ */
+export function keptBack(
+  rows: readonly WithholdShape[],
+  reader: Pick<Actor, "id">,
+  item: MemoryItem,
+  at: string,
+): boolean {
+  if (reader.id === item.owner) return false;
+  const named =
+    typeof item.content === "object" && item.content !== null && !Array.isArray(item.content)
+      ? (item.content as Record<string, unknown>).facet
+      : undefined;
+  for (const row of rows) {
+    if (row.person !== item.owner || row.person !== item.scope) continue;
+    if (row.until !== undefined && compareTimestamps(at, row.until) >= 0) continue;
+    if (row.target === "pause") return true;
+    if (row.target === "item" && row.item_id === item.id) return true;
+    if (row.target === "facet" && named === row.facet) return true;
+  }
+  return false;
 }

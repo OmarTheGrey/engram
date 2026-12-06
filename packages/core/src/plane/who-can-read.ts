@@ -51,6 +51,13 @@ import {
   withinValidity,
 } from "../policy/evaluate.ts";
 import {
+  heldText,
+  ownRead,
+  WITHHOLD_PAUSE_ID,
+  WITHHOLD_SET_ID,
+  type WithholdRow,
+} from "../policy/withhold.ts";
+import {
   Grant,
   Id,
   type MemoryItem,
@@ -61,6 +68,7 @@ import {
 } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
 import { accessTime } from "./read.ts";
+import { heldRows } from "./withheld.ts";
 
 /** One entry of the symbolic reader set: who it admits, and the rule or grant that admits them. */
 export const ReaderEntry = z
@@ -116,7 +124,7 @@ export const WhoCanReadAnswer = z
     }),
     closed: z.strictObject({ policy_id: z.string(), reason: z.string() }).nullable().meta({
       description:
-        "Why nobody may read the item now (its status, ttl or validity window), or null.",
+        "Why nobody may read the item now (its status, ttl or validity window), or, to its owner, why nobody but the owner may (a withhold or a pause, card TW11); or null.",
     }),
     dormant: z.array(z.strictObject({ grant: z.string(), reason: z.string() })).meta({
       description: "To the owner only: the item's grants that admit nobody now, each with why.",
@@ -255,12 +263,50 @@ export function whoCanReadItemAs(
   itemId: string,
   item: MemoryItem | undefined,
   at: string,
+  held: readonly WithholdRow[] = [],
 ): WhoCanReadAnswer {
   const member = item !== undefined && readableScope(policy, actor, item.scope);
   if (item === undefined || !(member || evaluateRead(policy, actor, item, at).admitted))
     return refusal(itemId, at, itemRefusal(actor, itemId));
+  // A withheld item (card TW11) is out of every reader's reach but its
+  // owner's: anyone else is answered as for an unknown id.
+  if (held.length > 0 && !ownRead(actor, item))
+    return refusal(itemId, at, itemRefusal(actor, itemId));
   const full = itemReaders(policy, item, at);
   const owner = member && actor.id === item.owner;
+  if (owner && held.length > 0) {
+    // To its owner: no reader while a withhold holds it, every grant dormant
+    // for it, and the withholds named (the owner set them).
+    const words = held.map(
+      (r) => `${r.target === "pause" ? "pause" : "withhold"} ${r.id} (${heldText(r)})`,
+    );
+    const why = `kept from every reader but its owner ${item.owner} by ${words.join(" and ")}`;
+    return {
+      answered: true,
+      target: itemId,
+      at,
+      reason: `answered for ${actor.id}, the item's owner: every reader and every grant`,
+      readers: [],
+      grants_shown: "all",
+      closed: full.closed ?? {
+        policy_id: held.some((r) => r.target === "pause") ? WITHHOLD_PAUSE_ID : WITHHOLD_SET_ID,
+        reason: why,
+      },
+      dormant: [
+        ...full.dormant,
+        ...full.readers.flatMap((r) =>
+          r.kind === "grant"
+            ? [
+                {
+                  grant: r.grant,
+                  reason: `the ${grantText(r.grant_detail)} admits nobody now: ${why}`,
+                },
+              ]
+            : [],
+        ),
+      ],
+    };
+  }
   if (owner)
     return {
       answered: true,
@@ -344,7 +390,9 @@ export async function whoCanReadItem(
       `Plane.whoCanReadItem: invalid item id ${JSON.stringify(itemId)}; expected a UUIDv7`,
     );
   const when = accessTime(deps.db, at);
-  return whoCanReadItemAs(deps.policy, actor, itemId, itemById(deps.db, itemId), when);
+  const item = itemById(deps.db, itemId);
+  const held = item === undefined ? [] : heldRows(deps.db, item, when);
+  return whoCanReadItemAs(deps.policy, actor, itemId, item, when, held);
 }
 
 /** Plane.whoCanRead: the call checked, judged at the read's access time. */

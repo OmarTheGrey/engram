@@ -1,0 +1,355 @@
+// Withhold and pause: what a twin keeps back (card TW11, ADR XXXX). Pure and
+// deterministic, like the other evaluators: no clock (a row is judged at the
+// time the caller passes), no store, no model.
+//
+// A withhold is a row the person sets for their own person scope: an item,
+// a facet (card TW6's record: every item whose content names that facet), or
+// the whole scope (a pause), kept out of every read but the owner's own
+// until a date or until it is lifted. The rows live in the side table
+// `withholds` (plane/withhold.ts), never in the policy, and each set and
+// clear is one `gate` event. The read filter applies them after
+// evaluateRead admits an item (`withheldFrom`, below): an item a row in
+// force covers is, for any reader but its owner, out of that reader's reach,
+// exactly as an item never granted to it, so it is not a candidate, not
+// counted in `filtered`, and its id answers as an unknown id (ADR 0063,
+// decision 8; ADR 0047, decision 2). With no row in force nothing changes.
+//
+// Who. Only the person whose scope it is, from their own person context and
+// acting as user, sets or lifts a row; an agent under delegated authority
+// acts for its person as user (ADR 0060, decision 4) and may set one, since
+// a withhold only narrows who reads, but only with an end at most
+// AGENT_WITHHOLD_DAYS after it is set, and never a `sensitive` one; it may
+// never lift one (its lifting routes act as content, so a delegate's call is
+// the model's, which `evaluateLift` refuses). An id or item naming nothing of
+// the actor's own scope is refused alike for another person's and for none.
+//
+// The levels (ADR 0065, decision 2; WeClone's vocabulary, idea only: the
+// names and one rule). A row carries one of WeClone's four sensitivity
+// levels, in the order WeClone ranks them: `public` names what nothing holds
+// back, so no row carries it; `normal` is a withhold for a while ("disregard
+// for now"), always with an end; `private`, the default, with an end or
+// none; `sensitive` is held in its source: no end, no date lifts it, and no
+// grant reaches it, earlier or later, until the person releases it. WeClone's
+// rule "when unsure, take the higher level" is kept twice: a row that names
+// no level is `private`, the higher of the two a row may hold with or
+// without an end; and where several rows cover one item, the highest level
+// among those in force is the item's (`heldLevel`).
+import type { Actor } from "../actor.ts";
+import type { MemoryItem } from "../schema.ts";
+import { addSeconds, compareTimestamps } from "../time.ts";
+
+/** WeClone's four sensitivity levels, lowest first (ADR 0065, decision 2). */
+export const WITHHOLD_LEVELS = ["public", "normal", "private", "sensitive"] as const;
+export type WithholdLevel = (typeof WITHHOLD_LEVELS)[number];
+/** The level a row takes when none is named: "when unsure, take the higher level". */
+export const DEFAULT_WITHHOLD_LEVEL: WithholdLevel = "private";
+
+/** What a row holds back: one item, every item of a facet, or the whole scope (a pause). */
+export type WithholdTarget = "item" | "facet" | "pause";
+
+/** A row of the side table `withholds`, as the plane reads it. */
+export interface WithholdRow {
+  id: string;
+  /** The person whose scope it is; the scope's name is the person's id. */
+  person: string;
+  target: WithholdTarget;
+  /** The item held back, on an item row. */
+  item_id?: string;
+  /** The facet held back, on a facet row. */
+  facet?: string;
+  level: WithholdLevel;
+  /** The end, exclusive: in force before it. Absent: until lifted. */
+  until?: string;
+  set_by: string;
+  set_at: string;
+  /** The seq of the event that set it. */
+  set_seq: number;
+  /** Set by an agent under its person's delegated authority. */
+  agent: boolean;
+}
+
+/** A row's own fields, as a set asks for it. */
+export interface WithholdSpec {
+  target: WithholdTarget;
+  item_id?: string;
+  facet?: string;
+  level: WithholdLevel;
+  until?: string;
+}
+
+/** The rule of an allowed withhold of an item or a facet. */
+export const WITHHOLD_SET_ID = "engram/withhold/set";
+/** The rule of an allowed lift of a withhold (a release). */
+export const WITHHOLD_RELEASE_ID = "engram/withhold/release";
+/** The rule of an allowed pause. */
+export const WITHHOLD_PAUSE_ID = "engram/withhold/pause";
+/** The rule of an allowed resume. */
+export const WITHHOLD_RESUME_ID = "engram/withhold/resume";
+/** Not the person acting as user from their own person context. */
+export const WITHHOLD_OWNER_ID = "engram/withhold/owner";
+/** An item or a row that is not the actor's own: alike for another's and for none. */
+export const WITHHOLD_UNKNOWN_ID = "engram/withhold/unknown";
+/** The same row is already set, or the twin is already paused. */
+export const WITHHOLD_DUPLICATE_ID = "engram/withhold/duplicate";
+/** A resume while not paused. */
+export const WITHHOLD_NOT_PAUSED_ID = "engram/withhold/not-paused";
+/** The scope holds WITHHOLD_LIMIT rows. */
+export const WITHHOLD_LIMIT_ID = "engram/withhold/limit";
+/** An agent's row with no end, a later one than AGENT_WITHHOLD_DAYS, or a sensitive one. */
+export const WITHHOLD_AGENT_BOUND_ID = "engram/withhold/agent-bound";
+
+/** Every rule id the withhold acts decide under, for the dogfood report's list. */
+export const WITHHOLD_RULE_IDS: readonly string[] = [
+  WITHHOLD_AGENT_BOUND_ID,
+  WITHHOLD_DUPLICATE_ID,
+  WITHHOLD_LIMIT_ID,
+  WITHHOLD_NOT_PAUSED_ID,
+  WITHHOLD_OWNER_ID,
+  WITHHOLD_PAUSE_ID,
+  WITHHOLD_RELEASE_ID,
+  WITHHOLD_RESUME_ID,
+  WITHHOLD_SET_ID,
+  WITHHOLD_UNKNOWN_ID,
+];
+
+/** The furthest end an agent's row may have, in days after it is set (as card TW40's opt-outs). */
+export const AGENT_WITHHOLD_DAYS = 30;
+/** The most rows one person scope holds. */
+export const WITHHOLD_LIMIT = 256;
+
+/** The rank of a level, lowest first. */
+export const levelRank = (level: WithholdLevel): number => WITHHOLD_LEVELS.indexOf(level);
+
+/** The facet a content names, when it is a record with a facet field: any item, not only a valid fact. */
+export function facetOfContent(content: MemoryItem["content"]): string | undefined {
+  if (content === null || typeof content !== "object" || Array.isArray(content)) return undefined;
+  const facet = (content as { facet?: unknown }).facet;
+  return typeof facet === "string" ? facet : undefined;
+}
+
+/** Whether `row` covers `item`: an item of the row's person scope, owned by the person, of its target. */
+export function covers(row: WithholdRow, item: MemoryItem): boolean {
+  if (item.scope !== row.person || item.owner !== row.person) return false;
+  switch (row.target) {
+    case "item":
+      return item.id === row.item_id;
+    case "facet":
+      return facetOfContent(item.content) === row.facet;
+    case "pause":
+      return true;
+  }
+}
+
+/** Whether `row` is in force at `at`: before its end, or with none. */
+export function inForce(row: Pick<WithholdRow, "until">, at: string): boolean {
+  return row.until === undefined || compareTimestamps(at, row.until) < 0;
+}
+
+/** The rows in force at `at` that cover `item`, in the order given. */
+export function holding(rows: readonly WithholdRow[], item: MemoryItem, at: string): WithholdRow[] {
+  return rows.filter((r) => inForce(r, at) && covers(r, item));
+}
+
+/** The highest level among `rows`, or undefined for none: the item's level when several hold it. */
+export function heldLevel(rows: readonly WithholdRow[]): WithholdLevel | undefined {
+  let top: WithholdLevel | undefined;
+  for (const r of rows) if (top === undefined || levelRank(r.level) > levelRank(top)) top = r.level;
+  return top;
+}
+
+/** Whether `reader` reads `item` as its owner: the one reader a withhold never keeps it from. */
+export const ownRead = (reader: Pick<Actor, "id">, item: Pick<MemoryItem, "owner">): boolean =>
+  reader.id === item.owner;
+
+/**
+ * Whether an item is kept from a reader: the predicate the read filter's
+ * callers apply after evaluateRead admits. Bound to one time.
+ */
+export type Withheld = (reader: Actor, item: MemoryItem) => boolean;
+
+/**
+ * The read filter's check over `rows` at `at`: an item is kept from every
+ * reader but its owner while a row in force covers it. Undefined when no row
+ * is in force, so a caller with nothing held back runs exactly what it ran
+ * before the card.
+ */
+export function withheldFrom(rows: readonly WithholdRow[], at: string): Withheld | undefined {
+  const live = rows.filter((r) => inForce(r, at));
+  if (live.length === 0) return undefined;
+  const byPerson = new Map<string, WithholdRow[]>();
+  for (const r of live) byPerson.set(r.person, [...(byPerson.get(r.person) ?? []), r]);
+  return (reader, item) =>
+    !ownRead(reader, item) && (byPerson.get(item.owner)?.some((r) => covers(r, item)) ?? false);
+}
+
+/** The words a row is named by in reasons: what it holds and until when, never an item's content. */
+export function heldText(
+  row: Pick<WithholdRow, "target" | "item_id" | "facet" | "until" | "level">,
+) {
+  const what =
+    row.target === "item"
+      ? `item ${row.item_id}`
+      : row.target === "facet"
+        ? `facet ${row.facet} (each of its items)`
+        : "every item";
+  return `${what}, level ${row.level}, ${row.until === undefined ? "until lifted" : `until ${row.until}`}`;
+}
+
+/** What is wrong with a set's level and end, as a surface reports it before the log is touched. */
+export function specProblems(spec: Pick<WithholdSpec, "level" | "until" | "target">): string[] {
+  const out: string[] = [];
+  if (!WITHHOLD_LEVELS.includes(spec.level))
+    out.push(`level ${JSON.stringify(spec.level)} is not one of ${WITHHOLD_LEVELS.join(", ")}`);
+  else if (spec.level === "public")
+    out.push(
+      "level public names what nothing holds back: a withhold is normal, private or sensitive",
+    );
+  else if (spec.level === "sensitive" && spec.until !== undefined)
+    out.push(
+      "a sensitive withhold is held in its source: it takes no end, only the person lifts it",
+    );
+  else if (spec.level === "normal" && spec.until === undefined)
+    out.push("a normal withhold is for a while: give it an end (until, or a length)");
+  if (spec.target === "pause" && spec.level !== DEFAULT_WITHHOLD_LEVEL)
+    out.push("a pause takes no level");
+  return out;
+}
+
+/** What a set, a lift, a pause or a resume decided. */
+export interface WithholdDecision {
+  decision: "allow" | "deny";
+  policy_id: string;
+  /** Why, in words; on allow, null: the plane states what it recorded. */
+  reason: string | null;
+  /** On a duplicate, the id of the row already set. */
+  existing?: string;
+}
+
+/** The actor is the person whose scope `person` is, in their own person context. */
+function personOf(actor: Actor, person: string): boolean {
+  return actor.id === person && actor.level === "person" && actor.memberships.includes(person);
+}
+
+const deny = (policy_id: string, reason: string, existing?: string): WithholdDecision => ({
+  decision: "deny",
+  policy_id,
+  reason,
+  ...(existing === undefined ? {} : { existing }),
+});
+
+/** The same row: target, item, facet, level and end equal. */
+const sameRow = (a: WithholdSpec, b: WithholdSpec) =>
+  a.target === b.target &&
+  a.item_id === b.item_id &&
+  a.facet === b.facet &&
+  a.level === b.level &&
+  a.until === b.until;
+
+/**
+ * The set rule, for a withhold and a pause alike. `item` is the projected
+ * item an item row names (undefined when the id names none). The actor's
+ * own scope is its id; anyone not in their own person context is refused
+ * naming nothing; an item not of the actor's own person scope is refused as
+ * an unknown id; then the source, an agent's bound, a duplicate and the limit.
+ */
+export function evaluateSet(
+  actor: Actor,
+  spec: WithholdSpec,
+  item: MemoryItem | undefined,
+  existing: readonly WithholdRow[],
+  options: { delegated?: boolean; at: string },
+): WithholdDecision {
+  const verb = spec.target === "pause" ? "pause" : "withhold";
+  if (!personOf(actor, actor.id))
+    return deny(
+      WITHHOLD_OWNER_ID,
+      `${actor.id} cannot ${verb}: only a person, from their own person context, keeps back what their own scope holds`,
+    );
+  if (
+    spec.target === "item" &&
+    (item === undefined || item.scope !== actor.id || item.owner !== actor.id)
+  )
+    return deny(
+      WITHHOLD_UNKNOWN_ID,
+      `${actor.id} has no item ${spec.item_id} in its own person scope; nothing was withheld`,
+    );
+  if (actor.source !== "user")
+    return deny(
+      WITHHOLD_OWNER_ID,
+      `${actor.id} acts with source ${actor.source ?? "none"}; only the person acting as user may ${verb} (an agent under delegated authority acts as user for its person)`,
+    );
+  if (options.delegated === true) {
+    const limit = addSeconds(options.at, AGENT_WITHHOLD_DAYS * 86_400);
+    if (
+      spec.level === "sensitive" ||
+      spec.until === undefined ||
+      (limit !== null && compareTimestamps(spec.until, limit) > 0)
+    )
+      return deny(
+        WITHHOLD_AGENT_BOUND_ID,
+        `an agent may ${verb} for its person only with an end at most ${AGENT_WITHHOLD_DAYS} days after it is set, and never at level sensitive; only the person sets one with no end, a later one or a sensitive one`,
+      );
+  }
+  if (spec.target === "pause") {
+    const paused = existing.find((r) => r.target === "pause");
+    if (paused !== undefined)
+      return deny(
+        WITHHOLD_DUPLICATE_ID,
+        `${actor.id}'s twin is already paused, as ${paused.id}; nothing was added`,
+        paused.id,
+      );
+  } else {
+    const same = existing.find((r) => sameRow(r, spec));
+    if (same !== undefined)
+      return deny(
+        WITHHOLD_DUPLICATE_ID,
+        `${actor.id} already holds this withhold, set as ${same.id}; nothing was added`,
+        same.id,
+      );
+  }
+  if (existing.length >= WITHHOLD_LIMIT)
+    return deny(
+      WITHHOLD_LIMIT_ID,
+      `${actor.id} already holds ${existing.length} withholds, the most one person scope may hold (${WITHHOLD_LIMIT}); release one first`,
+    );
+  return {
+    decision: "allow",
+    policy_id: spec.target === "pause" ? WITHHOLD_PAUSE_ID : WITHHOLD_SET_ID,
+    reason: null,
+  };
+}
+
+/**
+ * The lift rule, for a release and a resume alike. `row` is the row named
+ * (for a resume, the pause; undefined when there is none). A row that is not
+ * of the actor's own scope is refused as an unknown id, for another's and
+ * for none alike; only the person acting as user lifts their own: an agent,
+ * delegated or not, narrows what its person's twin shares and never widens it
+ * again, so the restraint is not the agent's to lift.
+ */
+export function evaluateLift(
+  actor: Actor,
+  kind: "release" | "resume",
+  asked: string,
+  row: WithholdRow | undefined,
+): WithholdDecision {
+  if (kind === "resume" && !personOf(actor, actor.id))
+    return deny(
+      WITHHOLD_OWNER_ID,
+      `${actor.id} cannot resume: only a person, from their own person context, resumes their twin`,
+    );
+  if (kind === "release" && (row === undefined || !personOf(actor, row.person)))
+    return deny(WITHHOLD_UNKNOWN_ID, `${actor.id} has no withhold ${asked}; nothing was released`);
+  if (actor.source !== "user")
+    return deny(
+      WITHHOLD_OWNER_ID,
+      `${actor.id} acts with source ${actor.source ?? "none"}; only the person acting as user ${kind === "resume" ? "resumes their twin" : "releases a withhold"}: an agent may keep back for its person, never lift`,
+    );
+  if (kind === "resume" && row === undefined)
+    return deny(WITHHOLD_NOT_PAUSED_ID, `${actor.id}'s twin is not paused; nothing was resumed`);
+  return {
+    decision: "allow",
+    policy_id: kind === "resume" ? WITHHOLD_RESUME_ID : WITHHOLD_RELEASE_ID,
+    reason: null,
+  };
+}

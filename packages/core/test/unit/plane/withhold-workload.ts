@@ -64,7 +64,9 @@ export const toSam: Grant = {
 };
 
 const mine = (n: number, content: MemoryItem["content"], over: Partial<MemoryItem> = {}) =>
-  item(n, { scope: "person:dana", owner: "person:dana", content, ...over });
+  item(n, { scope: "person:dana", owner: "person:dana", content, ...over } as Parameters<
+    typeof item
+  >[1]);
 
 /** Dana's items: a note, two facts of two facets, a newer note superseding the first, a team item. */
 export const ITEMS = {

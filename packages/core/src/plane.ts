@@ -73,6 +73,18 @@ import { listScopes, type ScopeList } from "./plane/scopes.ts";
 import { simulate } from "./plane/simulate.ts";
 import type { WhoCanReadAnswer } from "./plane/who-can-read.ts";
 import { whoCanRead, whoCanReadItem } from "./plane/who-can-read.ts";
+import {
+  listWithholds,
+  type PauseOptions,
+  pause,
+  release,
+  resume,
+  type WithholdChange,
+  type WithholdList,
+  type WithholdOptions,
+  type WithholdRequest,
+  withhold,
+} from "./plane/withhold.ts";
 import { checkWrite, gatedWrite } from "./plane/write.ts";
 import type { OptOut } from "./policy/consent.ts";
 import type { GrantChange } from "./policy/grants.ts";
@@ -223,6 +235,19 @@ export {
   whoCanReadAs,
   whoCanReadItemAs,
 } from "./plane/who-can-read.ts";
+export { heldRows, withholdLookup } from "./plane/withheld.ts";
+export type {
+  ListedWithhold,
+  PauseOptions,
+  WithholdChange,
+  WithholdList,
+  WithholdOptions,
+  WithholdRequest,
+} from "./plane/withhold.ts";
+export {
+  WITHHOLD_TABLE,
+  withholdRows,
+} from "./plane/withhold-table.ts";
 export {
   ADOPT_SEALED_ID,
   retiredContent,
@@ -635,6 +660,49 @@ export interface Plane {
    */
   seeConsent(actor: Actor, optOutId: string, at: string): Promise<ConsentChange>;
   /**
+   * Keeps an item or a facet of the actor's own person scope from every
+   * reader but the actor, until a date or until released (card TW11, ADR
+   * XXXX): from then on a read by anyone else answers the item as one out of
+   * its reach, an unknown id to a by-id read, whatever grant names the
+   * reader. Only the person, from their own person context and acting as
+   * user, sets one; an agent under delegated authority acts for its person
+   * as user (`options.delegated`) and only with an end within 30 days, never
+   * `sensitive`. WeClone's level (ADR 0065) is `private` when not named.
+   * Kept in the side table `withholds`; every decision is one `gate` event
+   * naming no item and no scope. Runs in the write queue. An invalid actor,
+   * time or request (no target or two, an unknown facet, a level that does
+   * not fit its end, an end not after now) is refused with InvalidCallError
+   * before the log is touched.
+   */
+  withhold(
+    actor: Actor,
+    request: WithholdRequest,
+    at: string,
+    options?: WithholdOptions,
+  ): Promise<WithholdChange>;
+  /**
+   * Lifts a withhold or a pause the actor set (card TW11): only the person
+   * acting as user, never an agent. An id naming no row of the actor's own
+   * is refused alike for another person's and for none. One `gate` event
+   * either way; on allow the row is deleted.
+   */
+  release(actor: Actor, withholdId: string, at: string): Promise<WithholdChange>;
+  /**
+   * Pauses the actor's twin (card TW11): every item of its person scope kept
+   * from every reader but the actor until it resumes, or until
+   * `options.until`; an agent pauses for its person only with an end within
+   * 30 days. One `gate` event either way.
+   */
+  pause(actor: Actor, at: string, options?: PauseOptions): Promise<WithholdChange>;
+  /** Resumes the actor's paused twin (card TW11): the person's own act, never an agent's. One `gate` event either way. */
+  resume(actor: Actor, at: string): Promise<WithholdChange>;
+  /**
+   * What the actor holds back in its own person scope at `at` (card TW11):
+   * every row, whether each is in force, and whether its twin is paused.
+   * Answered only from the actor's own person context. Appends no event.
+   */
+  withholds(actor: Actor, at: string): Promise<WithholdList>;
+  /**
    * The approval queue at `at` as `actor` may see it (card E2.19,
    * plane/approvals.ts): every request (a held write, or a promotion asked
    * for that waits for a reviewer) on an item whose scope the actor may read
@@ -896,6 +964,11 @@ export function createPlane(deps: PlaneDeps): Plane {
       checkConfirm(deps, actor, itemId, at, options),
     withdrawConsent: (actor, optOutId, at) => withdrawConsent(deps, actor, optOutId, at),
     consent: async (actor, scope, at) => listConsent(deps, actor, scope, at),
+    withhold: (actor, request, at, options) => withhold(deps, actor, request, at, options),
+    release: (actor, withholdId, at) => release(deps, actor, withholdId, at),
+    pause: (actor, at, options) => pause(deps, actor, at, options),
+    resume: (actor, at) => resume(deps, actor, at),
+    withholds: async (actor, at) => listWithholds(deps, actor, at),
     approvals: (actor, at) => queuedRequests(deps, actor, at),
     refuse: async (actor, itemId, reason, at, options) =>
       refuse(deps, actor, itemId, reason, at, options),

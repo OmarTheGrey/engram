@@ -1,0 +1,163 @@
+// Card TW11 over HTTP (ADR XXXX): POST /withhold, /withhold/release, /pause,
+// /resume and /withholds. Dana grants Eve an item; an agent with Dana's
+// delegate key withholds it for her, as her governance act attested as
+// delegated (the route acts as authority), only with an end; Eve's read
+// then answers as for an item never granted to her; the same delegate key's
+// release and resume are the model's (the routes act as content) and are
+// refused; Dana's own key lifts them. A list is answered to Dana and holds
+// nothing for Eve.
+import { join } from "node:path";
+import { WITHHOLD_AGENT_BOUND_ID, WITHHOLD_OWNER_ID, WITHHOLD_SET_ID } from "@engram/core";
+import { describe, expect, it } from "vitest";
+import { type AppAuth, createApp } from "../src/app.ts";
+import { attestations } from "../src/attest.ts";
+import { openCredentials } from "../src/auth.ts";
+import { createKey } from "../src/keys.ts";
+import { ROUTES } from "../src/routes.ts";
+import { attestedWorkspace, DANA, EVE, tempDir } from "./auth-helpers.ts";
+import { BASE, itemFor, NOW, PORT } from "./helpers.ts";
+
+const EXPIRES = "2026-12-29T12:00:00.000Z";
+const asDana = { id: "person:dana", level: "person", memberships: ["person:dana"] };
+const asEve = { id: "person:eve", level: "person", memberships: ["person:eve"] };
+
+type Change = {
+  decision: string;
+  withhold: { id: string; agent: boolean; until?: string } | null;
+  event: { id: string; decision: string; policy_id: string; reason: string; scope_to: null };
+};
+type Read = { items: { id: string }[]; filtered: number; event: { reason: string } };
+
+async function served() {
+  const dir = await tempDir();
+  const path = join(dir, "keys.json");
+  const personKey = createKey(path, { actor: DANA, expires: EXPIRES, now: NOW }).key;
+  const delegateKey = createKey(path, {
+    actor: DANA,
+    expires: EXPIRES,
+    now: NOW,
+    delegate: true,
+  }).key;
+  const eveKey = createKey(path, { actor: EVE, expires: EXPIRES, now: NOW }).key;
+  const creds = openCredentials({ keys: path }, (p) => p);
+  if (creds === undefined) throw new Error("no credentials");
+  const { raw, workspace } = attestedWorkspace();
+  const auth: AppAuth = { mode: "credentials", credentials: creds, resource: BASE };
+  const app = createApp(workspace, { port: PORT, now: () => NOW, auth });
+  const call = async (path: string, key: string, body: unknown) => {
+    const r = await app.fetch(
+      new Request(`${BASE}/api/v1${path}`, {
+        method: "POST",
+        headers: { "content-type": "application/json", authorization: `Bearer ${key}` },
+        body: JSON.stringify(body),
+      }),
+    );
+    return { status: r.status, body: (await r.json()) as Record<string, unknown> };
+  };
+  // Dana's two items, the first granted to Eve.
+  const granted = itemFor(1, { content: "Dana's travel plan" });
+  const other = itemFor(2, { content: "Dana's other note" });
+  for (const item of [granted, other])
+    expect((await call("/items", personKey, { actor: asDana, item })).status).toBe(200);
+  const grant = await call("/grants", personKey, {
+    actor: asDana,
+    item_id: granted.id,
+    add: [{ to: "person:eve", class: "semantic", mode: "read", expires: EXPIRES }],
+  });
+  expect((grant.body as { decision: string }).decision).toBe("allow");
+  return { raw, workspace, call, personKey, delegateKey, eveKey, granted: granted.id as string };
+}
+
+describe("withhold and pause over HTTP (card TW11)", () => {
+  it("lets a delegate key withhold for its person only with an end, keeps the item from a grantee, and leaves its lifting to the person's own key", async () => {
+    const { raw, call, personKey, delegateKey, eveKey, granted } = await served();
+    const before = (await call(`/read/${granted}`, eveKey, { actor: asEve })).body as Read;
+    expect(before.items.map((i) => i.id)).toEqual([granted]);
+
+    const open = (await call("/withhold", delegateKey, { actor: asDana, item_id: granted }))
+      .body as Change;
+    expect(open.event).toMatchObject({ decision: "deny", policy_id: WITHHOLD_AGENT_BOUND_ID });
+    const held = (
+      await call("/withhold", delegateKey, { actor: asDana, item_id: granted, for_seconds: 7200 })
+    ).body as Change;
+    expect(held.decision, held.event.reason).toBe("allow");
+    expect(held.event).toMatchObject({ policy_id: WITHHOLD_SET_ID, scope_to: null });
+    expect(held.withhold).toMatchObject({ agent: true, until: "2026-10-29T14:00:00.000Z" });
+    expect(attestations(raw).find((a) => a.event_id === held.event.id)?.method).toBe("delegated");
+
+    // Eve, a grantee, reads it as an id the log never held.
+    const byId = (await call(`/read/${granted}`, eveKey, { actor: asEve })).body as Read;
+    const none = (
+      await call("/read/01920000-0000-7000-8000-000000000999", eveKey, { actor: asEve })
+    ).body as Read;
+    expect(byId.items).toEqual([]);
+    expect(byId.filtered).toBe(none.filtered);
+    expect(byId.event.reason).toBe(
+      none.event.reason.replace("01920000-0000-7000-8000-000000000999", granted),
+    );
+    // Dana reads it.
+    const own = (await call(`/read/${granted}`, personKey, { actor: asDana })).body as Read;
+    expect(own.items.map((i) => i.id)).toEqual([granted]);
+
+    // The delegate key's release is the model's, and refused; Dana's own key lifts it.
+    const id = held.withhold?.id as string;
+    const byAgent = (await call("/withhold/release", delegateKey, { actor: asDana, id }))
+      .body as Change;
+    expect(byAgent.event).toMatchObject({ decision: "deny", policy_id: WITHHOLD_OWNER_ID });
+    const byPerson = (await call("/withhold/release", personKey, { actor: asDana, id }))
+      .body as Change;
+    expect(byPerson.decision, byPerson.event.reason).toBe("allow");
+    const after = (await call(`/read/${granted}`, eveKey, { actor: asEve })).body as Read;
+    expect(after.items.map((i) => i.id)).toEqual([granted]);
+  });
+
+  it("pauses through a delegate key with an end; only the person's own key resumes", async () => {
+    const { call, personKey, delegateKey, eveKey } = await served();
+    const paused = (await call("/pause", delegateKey, { actor: asDana, for_seconds: 3600 }))
+      .body as Change;
+    expect(paused.decision, paused.event.reason).toBe("allow");
+    const eves = (await call("/read", eveKey, { actor: asEve })).body as Read;
+    expect(eves.items).toEqual([]);
+    const byAgent = (await call("/resume", delegateKey, { actor: asDana })).body as Change;
+    expect(byAgent.event).toMatchObject({ decision: "deny", policy_id: WITHHOLD_OWNER_ID });
+    const listed = (await call("/withholds", personKey, { actor: asDana })).body as {
+      paused: boolean;
+      withholds: { target: string; agent: boolean; attestation: { method: string } | null }[];
+    };
+    expect(listed.paused).toBe(true);
+    expect(listed.withholds).toMatchObject([{ target: "pause", agent: true }]);
+    expect(listed.withholds[0]?.attestation).toMatchObject({ method: "delegated" });
+    // Eve's list is of her own scope: nothing of Dana's.
+    const evesList = (await call("/withholds", eveKey, { actor: asEve })).body;
+    expect(evesList).toMatchObject({ answered: true, paused: false, withholds: [] });
+    expect(JSON.stringify(evesList)).not.toContain("person:dana");
+    const resumed = (await call("/resume", personKey, { actor: asDana })).body as Change;
+    expect(resumed.decision, resumed.event.reason).toBe("allow");
+    expect(((await call("/read", eveKey, { actor: asEve })).body as Read).items).toHaveLength(1);
+  });
+
+  it("refuses a malformed withhold with 400 and appends nothing", async () => {
+    const { call, personKey, workspace, granted } = await served();
+    const before = workspace.plane.events().length;
+    for (const body of [
+      { actor: asDana },
+      { actor: asDana, item_id: granted, facet: "expertise" },
+      { actor: asDana, item_id: granted, level: "public" },
+      { actor: asDana, item_id: granted, level: "sensitive", for_seconds: 600 },
+      { actor: asDana, facet: "hobbies" },
+    ])
+      expect((await call("/withhold", personKey, body)).status, JSON.stringify(body)).toBe(400);
+    expect(workspace.plane.events()).toHaveLength(before);
+  });
+
+  it("places withholding and pausing on the authority side and listing, releasing and resuming on the content side", () => {
+    const acts = Object.fromEntries(ROUTES.map((r) => [r.id, r.acts]));
+    expect(acts).toMatchObject({
+      withhold: "authority",
+      pause: "authority",
+      releaseWithhold: "content",
+      resume: "content",
+      withholds: "content",
+    });
+  });
+});

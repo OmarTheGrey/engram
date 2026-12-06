@@ -69,6 +69,7 @@ import { type MemoryEvent, type Policy, ProvenanceKind } from "../schema.ts";
 import { type EventView, visibleEvents } from "../visible.ts";
 import { ADOPT_NARROWED_ID, ADOPTION_PREFIX } from "./commit.ts";
 import { accessTime } from "./read.ts";
+import { withholdLookup } from "./withheld.ts";
 
 type Kind = (typeof ProvenanceKind.options)[number];
 
@@ -253,11 +254,15 @@ export function eventAttestations(
       "Plane.eventAttestations: invalid seqs; expected event seqs (whole numbers, 0 or more)",
     );
   const items = new Map(currentItems(deps.db).map((i) => [i.id, i]));
+  const when = accessTime(deps.db, at);
+  const withheld = withholdLookup(deps.db, when);
   const view: EventView = {
     policy: deps.policy,
     // Never before the log's head (card RV5, RV-CORE-3), as /events judges it.
-    at: accessTime(deps.db, at),
+    at: when,
     current: (id) => items.get(id),
+    // What a withhold keeps from the viewer is shown as the read filter would (card TW11).
+    ...(withheld === undefined ? {} : { withheld }),
   };
   return attestationsShownTo(actor, allEvents(deps.db), view, readAttestations(deps.db), query);
 }

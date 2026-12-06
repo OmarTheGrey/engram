@@ -256,6 +256,17 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     })),
   withdrawConsent: ({ actor }) => byId((id) => ({ body: { actor, id }, asks: [id] })),
   seeConsent: ({ actor }) => byId((id) => ({ body: { actor, id }, asks: [id] })),
+  // Card TW11: a withhold of every canary id and of a facet; a release under
+  // every id, which names no row the actor set; the actor's own list, pause
+  // and resume, which name only its own scope.
+  withhold: ({ actor }) => [
+    ...byId((id) => ({ body: { actor, item_id: id }, asks: [id] })),
+    { body: { actor, facet: "expertise" } },
+  ],
+  releaseWithhold: ({ actor }) => byId((id) => ({ body: { actor, id }, asks: [id] })),
+  withholds: ({ actor }) => [{ body: { actor } }],
+  pause: ({ actor }) => [{ body: { actor, for_seconds: 3600 } }],
+  resume: ({ actor }) => [{ body: { actor } }],
   // Card E2.17: why an item is not in a read, with the read's text and without.
   explainAbsent: ({ actor }) =>
     byId((id) => ({ body: { actor, item_id: id, text: "canary" }, asks: [id] })).concat(

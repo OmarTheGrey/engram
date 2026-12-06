@@ -385,6 +385,58 @@ export const MIGRATIONS: readonly Migration[] = [
     `,
     },
   },
+  {
+    // Card TW11, ADR XXXX (plane/withhold.ts). One row per withhold a person
+    // set for their own person scope with `engram withhold` or `engram
+    // pause` (or their routes and tools): its id, the person, what it holds
+    // back (`target`: an item, a facet, or the whole scope, a pause), the
+    // item or the facet, WeClone's level (ADR 0065), its end (exclusive;
+    // null until lifted), who set it and when, the seq of the event that
+    // records it, and whether an agent set it under delegated authority. A
+    // release or a resume deletes the row; an offboarding of the person
+    // deletes every row naming them (side-tables.ts). The read filter reads
+    // the rows only once the log holds an allowed set or pause (read.ts,
+    // logHead's mark), so a log that never held one runs no statement it did
+    // not run before. A side table, as migrations 6 to 9 are: no event body,
+    // item or explanation changes and schema_version stays (AGENTS.md rule
+    // 5). Not a projection: rebuild() leaves it alone.
+    id: 10,
+    name: "withholds and pauses a person set (card TW11)",
+    up: {
+      sqlite: `
+      CREATE TABLE withholds (
+        id TEXT PRIMARY KEY,
+        person TEXT NOT NULL,
+        target TEXT NOT NULL,
+        item_id TEXT,
+        facet TEXT,
+        level TEXT NOT NULL,
+        until TEXT,
+        set_by TEXT NOT NULL,
+        set_at TEXT NOT NULL,
+        set_seq INTEGER NOT NULL,
+        agent INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX withholds_person ON withholds (person, set_seq);
+    `,
+      postgres: `
+      CREATE TABLE withholds (
+        id TEXT COLLATE "C" PRIMARY KEY,
+        person TEXT COLLATE "C" NOT NULL,
+        target TEXT NOT NULL,
+        item_id TEXT COLLATE "C",
+        facet TEXT,
+        level TEXT NOT NULL,
+        until TEXT,
+        set_by TEXT COLLATE "C" NOT NULL,
+        set_at TEXT NOT NULL,
+        set_seq BIGINT NOT NULL,
+        agent INTEGER NOT NULL DEFAULT 0
+      );
+      CREATE INDEX withholds_person ON withholds (person, set_seq);
+    `,
+    },
+  },
 ];
 
 /**
