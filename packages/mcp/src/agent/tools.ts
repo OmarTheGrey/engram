@@ -20,6 +20,8 @@ import {
   checkProfileFact,
   type Explanation,
   FACETS,
+  type FacetGrantDone,
+  type FacetGrantPlan,
   type FactWritten,
   GRANT_CANDIDATE_ID,
   type InterviewState,
@@ -40,6 +42,7 @@ import {
   type Annotations,
   type Answer,
   answered,
+  type ConfirmPlan,
   decided,
   errorResult,
   failed,
@@ -438,6 +441,134 @@ function acceptFirst(ctx: ToolContext): string {
 /** Each grant of a change, in words. */
 const grantWords = (g: { to: string; class?: string; mode: string; expires?: string }) =>
   `a ${g.mode} grant to ${g.to}${g.class === undefined ? "" : ` for ${g.class}`}${g.expires === undefined ? "" : ` until ${g.expires}`}`;
+
+/** A facet grant's request from a tool's arguments: a grant names the semantic class when it names none, as every profile fact is semantic (card TW12). */
+function facetRequest(args: Record<string, unknown>) {
+  type G = { to: string; class?: string; mode: string; expires?: string };
+  const semantic = (gs: unknown) =>
+    gs === undefined ? undefined : (gs as G[]).map((g) => ({ class: "semantic", ...g }));
+  const add = semantic(args.add);
+  const remove = semantic(args.remove);
+  return {
+    facet: String(args.facet),
+    ...(add === undefined ? {} : { add }),
+    ...(remove === undefined ? {} : { remove }),
+  };
+}
+
+/** One plan entry as a tool shows it: its id, version, key and scope, never its value (decision 7). */
+const entryWords = (e: FacetGrantPlan["will"][number]) =>
+  `${e.item_id} v${e.version} ${e.key} (${e.scope})`;
+
+/** A facet grant's plan in words: the change, each item it will change, each it cannot with its rule. */
+function facetPlanText(plan: FacetGrantPlan): string {
+  const change = [
+    ...plan.add.map((g) => `add ${grantWords(g)}`),
+    ...plan.remove.map((g) => `remove ${grantWords(g)}`),
+  ].join("; ");
+  const will =
+    plan.will.length === 0
+      ? "no item it can change"
+      : `${plan.will.length} item(s), each its own grant event: ${plan.will.map(entryWords).join("; ")}`;
+  const cannot =
+    plan.cannot.length === 0
+      ? ""
+      : ` It cannot change ${plan.cannot.length}: ${plan.cannot.map((e) => `${entryWords(e)}: ${e.policy_id}`).join("; ")}.`;
+  return `facet ${plan.facet} of ${plan.person} (plan ${plan.digest}): ${change}, on ${will}.${cannot} A fact filed later is not granted by this act; a grant lets its holder read the fact until it expires.`;
+}
+
+/** A plan's structured content: ids, versions, keys, scopes, kinds and rules; no value. */
+function facetPlanMeta(plan: FacetGrantPlan) {
+  const entry = (e: FacetGrantPlan["will"][number]) => ({
+    item_id: e.item_id,
+    version: e.version,
+    key: e.key,
+    scope: e.scope,
+    kind: e.kind,
+    status: e.status,
+    policy_id: e.policy_id,
+  });
+  return {
+    person: plan.person,
+    facet: plan.facet,
+    digest: plan.digest,
+    will: plan.will.map(entry),
+    cannot: plan.cannot.map(entry),
+    counts: plan.counts,
+    content_withheld: true,
+  };
+}
+
+/** What a facet grant's act did, in words and as structured content without values. */
+function facetDone(done: FacetGrantDone): ToolResult {
+  const c = done.counts;
+  const refused = done.entries.filter((e) => e.outcome !== "granted");
+  const lines = [
+    `engram: facet ${done.facet}: ${c.granted} granted, ${c.refused} refused${c.failed > 0 ? `, ${c.failed} failed, ${c.not_attempted} not attempted` : ""}; each its own event.`,
+    ...refused.map(
+      (e) =>
+        `${e.item_id}: ${e.outcome}${e.policy_id === null ? "" : ` (${e.policy_id})`}${e.policy_id === "engram/grant/stale" ? ", changed after the plan: plan again" : ""}`,
+    ),
+    ...(done.skipped.length === 0
+      ? []
+      : [
+          `skipped, as the plane refuses them: ${done.skipped.map((e) => `${e.item_id} ${e.key}: ${e.policy_id}`).join("; ")}`,
+        ]),
+    ...(done.not_planned.length === 0
+      ? []
+      : [
+          `not granted, filed after the plan: ${done.not_planned.map((e) => `${e.item_id} ${e.key}`).join("; ")}; plan again to include them`,
+        ]),
+    ...(done.stopped === null ? [] : [`stopped: ${done.stopped}`]),
+  ];
+  const structured = {
+    person: done.person,
+    facet: done.facet,
+    entries: done.entries.map((e) => ({
+      item_id: e.item_id,
+      version: e.version,
+      outcome: e.outcome,
+      event_id: e.event_id,
+      policy_id: e.policy_id,
+      new_version: e.new_version,
+    })),
+    skipped: done.skipped.map((e) => ({ item_id: e.item_id, key: e.key, policy_id: e.policy_id })),
+    not_planned: done.not_planned.map((e) => ({ item_id: e.item_id, key: e.key })),
+    counts: c,
+    stopped: done.stopped,
+    /** The act's decision: allow when it granted anything; each item's own is in entries. */
+    decision: c.granted > 0 ? "allow" : "deny",
+    content_withheld: true,
+  };
+  if (c.granted === 0 && done.entries.length > 0)
+    return errorResult(
+      done.stopped === null ? "deny" : "failure",
+      lines.join("\n"),
+      {},
+      structured,
+    );
+  return { text: lines.join("\n"), structured };
+}
+
+/** The facet grant's plan as the authority actor, or the failed answer. */
+async function facetPlan(
+  ctx: ToolContext,
+  args: Record<string, unknown>,
+): Promise<{ plan: FacetGrantPlan } | { answer: Answer }> {
+  const answer = await ctx.asAuthority(() =>
+    post(ctx.authorityClient)("/api/v1/twin/grants", {
+      body: { actor: ctx.authority, ...facetRequest(args) },
+    }),
+  );
+  if (answer.data === undefined) return { answer };
+  return { plan: (answer.data as { plan: FacetGrantPlan }).plan };
+}
+
+/** What a facet grant's confirm token binds besides its arguments: the plan's items and versions. */
+interface FacetBound {
+  digest: string;
+  planned: { item_id: string; version: number }[];
+}
 
 export const MEMORY_CONTEXT_NAME = "memory_context";
 
@@ -1743,6 +1874,66 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       return "outcome" in w ? factResult(w) : w;
     },
   }),
+  // Card TW12 (ADR 0063 decision 11): grant a facet, one act, many grants.
+  // A governance act as the authority actor, as every grant change is (ADR
+  // 0060 decision 4); its confirm token binds the plan's items and versions,
+  // so the act changes exactly what the plan showed (ADR 0060's amendment).
+  tool({
+    name: "twin_grant_facet",
+    title: "Twin grant facet",
+    description:
+      "Grant (or remove) one read grant on every fact of one facet you own, such as expertise to a colleague. Plans first: each fact it will grant, each it cannot with the rule; confirm with its token. One event per grant; later facts never join.",
+    parameters: Type.Object({
+      facet: Type.Union(FACETS.map((f) => Type.Literal(f))),
+      add: Type.Optional(Type.Array(Grant)),
+      remove: Type.Optional(Type.Array(Grant)),
+      confirm: Type.Optional(Type.String()),
+    }),
+    annotations: DESTRUCTIVE,
+    toolset: "twin",
+    acts: actsOf("twinGrantFacet"),
+    example: {
+      facet: "expertise",
+      add: [{ to: "person:<id>", mode: "read", expires: "2027-01-01T00:00:00Z" }],
+    },
+    async confirm(args, ctx): Promise<ConfirmPlan | undefined> {
+      const got = await facetPlan(ctx, args);
+      // A refused plan, or one with nothing to change, is answered by the run.
+      if (!("plan" in got) || got.plan.will.length === 0) return undefined;
+      const bound: FacetBound = {
+        digest: got.plan.digest,
+        planned: got.plan.will.map(({ item_id, version }) => ({ item_id, version })),
+      };
+      return { text: facetPlanText(got.plan), bound };
+    },
+    async run(args, ctx) {
+      const bound = ctx.confirmed as FacetBound | undefined;
+      if (bound === undefined) {
+        const got = await facetPlan(ctx, args);
+        if (!("plan" in got)) return failed(this as AgentTool, got.answer);
+        const text = `engram: nothing to change: ${facetPlanText(got.plan)}`;
+        // Every fact of the facet is one the plane refuses: the plan is the refusal.
+        if (got.plan.cannot.length > 0)
+          return errorResult(
+            "deny",
+            text,
+            {
+              line: "each fact listed is refused for its rule, so nothing was granted; a guess of yours never can be, and the user's own statement of a fact can, when the user asks.",
+            },
+            facetPlanMeta(got.plan),
+          );
+        return { text, structured: facetPlanMeta(got.plan) };
+      }
+      const answer = await ctx.asAuthority(() =>
+        post(ctx.authorityClient)("/api/v1/twin/grants", {
+          body: { actor: ctx.authority, ...facetRequest(args), planned: bound.planned },
+        }),
+      );
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      const { done } = answer.data as { done: FacetGrantDone };
+      return facetDone(done);
+    },
+  }),
   // Card TW40 (ADR 0052's amendment of 2026-12-05): what is not recorded in
   // the person's scope. Declaring narrows it, a governance act the agent may
   // make for its person; only the person widens it again, so a withdrawal
@@ -2080,6 +2271,7 @@ export const ROUTE_TOOLS: Readonly<Record<string, string>> = {
   twinInterview: "twin_interview",
   twinInterviewAnswer: "twin_interview_answer",
   twinFact: "twin_fact",
+  twinGrantFacet: "twin_grant_facet",
   viewer: "memory_context",
   health: "memory_context",
 };

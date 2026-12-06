@@ -618,6 +618,23 @@ export const OPTIONS = {
       control: "list",
       card: "E8.15a",
     }),
+    facet: flag({
+      type: "string",
+      label: "Every fact of a facet",
+      help: "instead of an item: every fact of this twin facet you own, one grant change each, after a plan",
+      control: "choice",
+      choices: FACETS,
+      advanced: true,
+      card: "TW12",
+    }),
+    confirm: flag({
+      type: "string",
+      label: "Confirm the facet plan",
+      help: "with --facet: the plan code the plan printed; the act runs only while the plan is unchanged",
+      control: "text",
+      advanced: true,
+      card: "TW12",
+    }),
   },
   // Card TW40: a person's consent opt-outs. One parse config for the three subcommands, as review's.
   consent: {
@@ -1899,7 +1916,9 @@ export const REGISTRY: readonly CommandSpec[] = [
     listed: true,
     group: "memory",
     positionals: [ITEM],
-    options: OPTIONS.grants,
+    // Card TW12: --facet and --confirm are the facet grant's, below.
+    options: omit(OPTIONS.grants, ["facet", "confirm"]),
+    parse: OPTIONS.grants,
     allowPositionals: true,
     helpSection: [
       "grants options:",
@@ -1920,6 +1939,45 @@ export const REGISTRY: readonly CommandSpec[] = [
       PLANE_EXITS.usage,
     ],
     writes: () => "state",
+    env: PLANE_ENV,
+    handler: H.grants,
+  },
+  {
+    // Card TW12. The name's words and the positional make the command line:
+    // grants --facet <facet>, as read --item <id>.
+    name: "grants --facet",
+    title: "Grant a facet",
+    usage: "grants --facet <facet>",
+    summary: "add or remove a grant on every fact of a twin facet you own, after a plan",
+    listed: true,
+    // Home at 120x40 is full; the palette reaches it.
+    home: false,
+    group: "memory",
+    positionals: [{ name: "facet", label: "Facet", required: true }],
+    options: omit(OPTIONS.grants, ["facet"]),
+    parse: OPTIONS.grants,
+    allowPositionals: true,
+    helpSection: [
+      "grants --facet options (card TW12):",
+      "  --facet <facet>             every fact of this twin facet you own, instead of an item:",
+      "                              identity, expertise, projects, people, decisions,",
+      "                              preferences, tone, boundaries or employment",
+      "  --add, --remove             as for grants; a grant's class is semantic unless given",
+      "  --confirm <code>            act on the plan of this code: one grant change per planned",
+      "                              fact, each its own event, each refused if the fact changed",
+      "                              since the plan; refused whole when the plan's code moved",
+      "  without --confirm, the plan alone: each fact it will change and each it cannot, with",
+      "  the rule, and its code; nothing is written. A fact filed later is never granted by it;",
+      "  exit 1 on a refused fact or a changed plan",
+    ],
+    listedIn: [],
+    exitCodes: [
+      { code: 0, when: "a plan printed, or every planned fact granted" },
+      { code: 1, when: "a planned fact refused, a changed plan, or an error" },
+      PLANE_EXITS.usage,
+    ],
+    // The plan alone writes nothing; the confirmed act is one grant change per fact.
+    writes: (v) => (typeof v.confirm === "string" ? "state" : "none"),
     env: PLANE_ENV,
     handler: H.grants,
   },

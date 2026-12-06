@@ -9,6 +9,8 @@ import {
   GRANT_CHANGE_ID,
   GRANT_OWNER_ID,
   GRANT_SOURCE_ID,
+  GRANT_STALE_ID,
+  GRANT_STATUS_ID,
   grantText,
   sameGrant,
 } from "../../../src/policy/grants.ts";
@@ -104,5 +106,75 @@ describe("evaluateGrantChange", () => {
     expect(
       evaluateGrantChange(testPolicy(), omar, id(1), owned, { add: [{ ...g, to: "*" }] }, AT),
     ).toMatchObject({ policy_id: WRITE_GRANT_ID, grants: null });
+  });
+});
+
+describe("evaluateGrantChange with the version a change was planned on (card TW12)", () => {
+  const owned = item(1, { owner: omar.id, version: 3 });
+
+  test("refuses a change planned on another version, naming both, before any other check of the item", () => {
+    const d = evaluateGrantChange(testPolicy(), omar, id(1), owned, { add: [g] }, AT, {
+      version: 2,
+    });
+    expect(d).toMatchObject({
+      decision: "deny",
+      policy_id: GRANT_STALE_ID,
+      grants: null,
+      visible: true,
+    });
+    expect(d.reason).toContain("version 3");
+    expect(d.reason).toContain("version 2");
+    // A retired item planned on another version is stale first: plan again.
+    expect(
+      evaluateGrantChange(
+        testPolicy(),
+        omar,
+        id(1),
+        { ...owned, status: "retired" },
+        { add: [g] },
+        AT,
+        { version: 2 },
+      ).policy_id,
+    ).toBe(GRANT_STALE_ID);
+    expect(
+      evaluateGrantChange(
+        testPolicy(),
+        omar,
+        id(1),
+        { ...owned, status: "retired" },
+        { add: [g] },
+        AT,
+        { version: 3 },
+      ).policy_id,
+    ).toBe(GRANT_STATUS_ID);
+  });
+
+  test("decides as without a version when the version matches", () => {
+    const at = evaluateGrantChange(testPolicy(), omar, id(1), owned, { add: [g] }, AT, {
+      version: 3,
+    });
+    expect(at).toEqual(evaluateGrantChange(testPolicy(), omar, id(1), owned, { add: [g] }, AT));
+    expect(at.policy_id).toBe(GRANT_CHANGE_ID);
+  });
+
+  test("says nothing of a version to an actor who may not change the item: membership, source and owner come first", () => {
+    const outsider = { ...omar, memberships: [] };
+    const hidden = evaluateGrantChange(testPolicy(), outsider, id(1), owned, { add: [g] }, AT, {
+      version: 1,
+    });
+    expect(hidden).toEqual(
+      evaluateGrantChange(testPolicy(), outsider, id(1), owned, { add: [g] }, AT),
+    );
+    expect(hidden.reason).not.toContain("version");
+    const agent = { ...omar, source: "model" as const };
+    expect(
+      evaluateGrantChange(testPolicy(), agent, id(1), owned, { add: [g] }, AT, { version: 1 })
+        .policy_id,
+    ).toBe(GRANT_SOURCE_ID);
+    const sara = { ...omar, id: "person:sara" };
+    expect(
+      evaluateGrantChange(testPolicy(), sara, id(1), owned, { add: [g] }, AT, { version: 1 })
+        .policy_id,
+    ).toBe(GRANT_OWNER_ID);
   });
 });

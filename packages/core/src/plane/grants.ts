@@ -46,6 +46,7 @@ import {
   GRANT_CONFLICT_ID,
   type GrantChange,
   type GrantContext,
+  type GrantDecision,
 } from "../policy/grants.ts";
 import { Grant, Id, type MemoryItem, SCHEMA_VERSION } from "../schema.ts";
 import {
@@ -110,24 +111,75 @@ export function activatedBy(db: Db, id: string): string | undefined {
   return status === "active" ? rule : undefined;
 }
 
+/** What a grant change may name besides the change itself (card TW12). */
+export interface GrantChangeOptions {
+  /**
+   * The version of the item the change was planned on: a change of an item
+   * at any other version is refused under engram/grant/stale (ADR 0034's
+   * amendment of 2026-12-06). Absent, no version is checked.
+   */
+  version?: number;
+}
+
+/**
+ * Every check a grant change on `item` (the projected item of `itemId`, or
+ * undefined) passes before its commit, in the order decideAndCommit runs
+ * them, without committing anything: the pure gate (evaluateGrantChange,
+ * with the rule that last made the item active when the change adds a grant
+ * under content guards), then an offboarding erasing the item's person scope
+ * (engram/offboard/erasing), then the held-untrusted rule (card E2.15). The
+ * one judgement both Plane.changeGrants and card TW12's facet plan read, so a
+ * plan names exactly the rule the act would be decided under. Reads the log;
+ * appends nothing.
+ */
+export function judgeGrantChange(
+  deps: Pick<PlaneDeps, "db" | "policy">,
+  actor: Actor,
+  itemId: string,
+  item: MemoryItem | undefined,
+  change: GrantChange,
+  at: string,
+  options: GrantChangeOptions = {},
+): GrantDecision {
+  const { db, policy } = deps;
+  // Read only when it can matter: the change adds a grant and the policy has
+  // content guards (the injection screen among them).
+  const context: GrantContext = {
+    ...(item && (change.add?.length ?? 0) > 0 && policy.content_guards
+      ? { activatedBy: activatedBy(db, itemId) }
+      : {}),
+    ...(options.version === undefined ? {} : { version: options.version }),
+  };
+  const d = evaluateGrantChange(policy, actor, itemId, item, change, at, context);
+  if (d.decision === "deny" || d.grants === null || !item) return d;
+  const deny = (reason: string, policy_id: string): GrantDecision => ({
+    decision: "deny",
+    reason,
+    policy_id,
+    grants: null,
+    visible: true,
+  });
+  // Only a member who may read the item gets here, so the reason may name its scope.
+  if (erasureOpen(db, item.scope)) return deny(erasingReason(item.scope), ERASING_ID);
+  // No grant added to an item that held untrusted content (card E2.15, finding E14-F3).
+  const held = heldUntrustedRefusal(db, item, { ...item, grants: d.grants });
+  if (held) return deny(held.reason, held.policy_id);
+  return d;
+}
+
 async function decideAndCommit(
   deps: PlaneDeps,
   actor: Actor,
   itemId: string,
   change: GrantChange,
   at: string,
+  options: GrantChangeOptions,
 ): Promise<GrantResult> {
   const { db, adapter, newId, policy } = deps;
   // The head before the projection is read (commit.ts).
   const basis = basisNow(db, [itemId], []);
   const item = itemById(db, itemId);
-  // Read only when it can matter: the change adds a grant and the policy has
-  // content guards (the injection screen among them).
-  const context: GrantContext =
-    item && (change.add?.length ?? 0) > 0 && policy.content_guards
-      ? { activatedBy: activatedBy(db, itemId) }
-      : {};
-  const d = evaluateGrantChange(policy, actor, itemId, item, change, at, context);
+  const d = judgeGrantChange(deps, actor, itemId, item, change, at, options);
   const scope = d.visible && item ? item.scope : null;
   const common = {
     ts: at,
@@ -144,11 +196,6 @@ async function decideAndCommit(
     event: appendEvent(db, { ...common, id: newId(), decision: "deny", reason, policy_id }),
   });
   if (d.decision === "deny" || d.grants === null || !item) return refuse(d.reason, d.policy_id);
-  // Only a member who may read the item gets here, so the reason may name its scope.
-  if (erasureOpen(db, item.scope)) return refuse(erasingReason(item.scope), ERASING_ID);
-  // No grant added to an item that held untrusted content (card E2.15, finding E14-F3).
-  const held = heldUntrustedRefusal(db, item, { ...item, grants: d.grants });
-  if (held) return refuse(held.reason, held.policy_id);
   const decided = { ...basis, scopes: [item.scope] };
 
   const next = {
@@ -219,8 +266,8 @@ async function decideAndCommit(
 }
 
 /**
- * Plane.changeGrants. The call is checked (actor, time, item id and the
- * change) before the log is touched; then the decide-and-commit runs in one
+ * Plane.changeGrants. The call is checked (actor, time, item id, the change
+ * and a version when one is given) before the log is touched; then the decide-and-commit runs in one
  * slot of the write queue.
  */
 export function changeGrants(
@@ -229,6 +276,7 @@ export function changeGrants(
   itemId: string,
   change: GrantChange,
   at: string,
+  options: GrantChangeOptions = {},
 ): Promise<GrantResult> {
   checkCall(actor, at, "changeGrants");
   if (!Id.safeParse(itemId).success)
@@ -236,5 +284,11 @@ export function changeGrants(
       `Plane.changeGrants: invalid item id ${JSON.stringify(itemId)}; expected a UUIDv7`,
     );
   const checked = checkChange(change);
-  return inWriteQueue(deps.db, () => decideAndCommit(deps, actor, itemId, checked, at));
+  const version = options?.version;
+  if (version !== undefined && !(Number.isSafeInteger(version) && version >= 1))
+    throw new InvalidCallError(
+      `Plane.changeGrants: version ${JSON.stringify(version)} is not a whole number of at least 1`,
+    );
+  const opts: GrantChangeOptions = version === undefined ? {} : { version };
+  return inWriteQueue(deps.db, () => decideAndCommit(deps, actor, itemId, checked, at, opts));
 }

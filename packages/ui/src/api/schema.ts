@@ -782,6 +782,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/twin/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Grant a facet (card TW12, ADR 0063 decision 11): without planned, the plan alone, appending no event: every fact of the facet the actor owns, each judged by exactly the checks a grant change runs, what it will change and what it cannot with each rule, the counts and a digest. With planned, the act: one grant change per planned item, in order, each naming the version the plan read (engram/grant/stale when the item moved on), each its own event; a refusal does not stop the rest, and nothing filed after the plan is granted. With a store, the same sweep and adoption as /read run first. */
+        post: operations["twinGrantFacet"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bypass": {
         parameters: {
             query?: never;
@@ -2114,6 +2131,100 @@ export interface components {
                 grants: components["schemas"]["Grant"][];
             }[];
             /** @description The policy the writes were decided under: <id> v<version>. */
+            policy: string;
+        };
+        PlannedItem: {
+            item_id: string;
+            version: number;
+        };
+        /** @description One fact of the facet in a facet grant's plan (card TW12): its id, version, scope, key and value, and the rule and reason the grant change would be decided under. */
+        FacetPlanEntry: {
+            item_id: string;
+            version: number;
+            scope: string;
+            key: string;
+            value: components["schemas"]["JsonValue"];
+            /** @enum {string} */
+            kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+            /** @enum {string} */
+            status: "active" | "candidate" | "retired";
+            /** Format: date-time */
+            valid_from: string;
+            valid_to: string | null;
+            policy_id: string;
+            reason: string;
+        };
+        /** @description A facet grant's plan (card TW12): the actor's own facts of the facet it will change, those it cannot with each rule, the counts and a digest naming the plan. Appends no event. */
+        FacetGrantPlan: {
+            person: string;
+            /** @enum {string} */
+            facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+            /** Format: date-time */
+            at: string;
+            add: components["schemas"]["Grant"][];
+            remove: components["schemas"]["Grant"][];
+            will: components["schemas"]["FacetPlanEntry"][];
+            cannot: components["schemas"]["FacetPlanEntry"][];
+            counts: {
+                will: number;
+                cannot: number;
+                by_rule: {
+                    [key: string]: number;
+                };
+            };
+            digest: string;
+        };
+        /** @description What a facet grant's act did with one planned item (card TW12): granted, refused, failed or not attempted, with its event. */
+        FacetActEntry: {
+            item_id: string;
+            version: number;
+            /** @enum {string} */
+            outcome: "granted" | "refused" | "failed" | "not_attempted";
+            event_id: string | null;
+            policy_id: string | null;
+            reason: string | null;
+            new_version: number | null;
+        };
+        /** @description What a facet grant's act did (card TW12): one entry per planned item, the facet's items it skipped with each rule, those filed after the plan and not granted, the counts, and why it stopped early, if it did. */
+        FacetGrantDone: {
+            person: string;
+            /** @enum {string} */
+            facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+            /** Format: date-time */
+            at: string;
+            entries: components["schemas"]["FacetActEntry"][];
+            skipped: components["schemas"]["FacetPlanEntry"][];
+            not_planned: components["schemas"]["FacetPlanEntry"][];
+            counts: {
+                granted: number;
+                refused: number;
+                failed: number;
+                not_attempted: number;
+                skipped: number;
+                not_planned: number;
+                refused_by_rule: {
+                    [key: string]: number;
+                };
+            };
+            stopped: string | null;
+        };
+        /** @description Grant a facet (card TW12): the facet and the grants to add or remove on each of the actor's own facts of it; with planned, the act over exactly those items. */
+        TwinGrantFacetRequest: {
+            /** @enum {string} */
+            facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+            add?: components["schemas"]["Grant"][];
+            remove?: components["schemas"]["Grant"][];
+            actor: components["schemas"]["Actor"];
+            /** @description The act: the items of a plan to change, each with the version the plan read, as its will list named them. Absent, the call is the plan alone and appends no event. */
+            planned?: components["schemas"]["PlannedItem"][];
+        };
+        /** @description A facet grant's plan and, with planned, its act (card TW12): one grant change per planned item, each its own event. */
+        TwinGrantFacetResponse: {
+            /** @description The plan at the call's time; with planned, as it stood before the act. */
+            plan: components["schemas"]["FacetGrantPlan"];
+            /** @description What the act did, item by item; null for a plan alone. */
+            done: components["schemas"]["FacetGrantDone"] | null;
+            /** @description The policy the grant changes were decided under: <id> v<version>. */
             policy: string;
         };
         /** @description A point in the log: after an event seq, or at a time. */
@@ -6992,6 +7103,102 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TwinFactResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinGrantFacet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinGrantFacetRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinGrantFacetResponse"];
                 };
             };
             /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */

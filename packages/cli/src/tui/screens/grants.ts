@@ -22,7 +22,7 @@ import {
   grantLabel,
   shownGrants,
 } from "@engram/view";
-import type { CommandSpec, Values } from "../../registry.ts";
+import { type CommandSpec, command, type Values } from "../../registry.ts";
 import { TextField } from "../fields.ts";
 import { cut, para } from "../layout.ts";
 import type { Ctx } from "../screen.ts";
@@ -126,6 +126,8 @@ export class GrantsScreen extends RichScreen {
       { kind: "button", id: "apply", label: "Add to the change" },
       { kind: "button", id: "send", label: "Apply the change" },
       ...this.advancedStops(),
+      // Card TW12: the same change on every fact of a twin facet, after its plan.
+      { kind: "button", id: "facet", label: "Grant a facet" },
     );
     return out;
   }
@@ -292,6 +294,16 @@ export class GrantsScreen extends RichScreen {
           await this.send(ctx);
           return true;
         }
+        if (stop?.id === "facet" && (name === "accept" || name === "toggle")) {
+          // Card TW12: the facet grant's own form, with this screen's log and the draft grant.
+          const draft = this.draftChange();
+          const db = (this.form.get("db") as string | undefined) || undefined;
+          ctx.openCommand(command("grants --facet") as CommandSpec, {
+            ...(db === undefined ? {} : { db }),
+            ...(draft === undefined || draft === "bad" ? {} : { add: [draft.spec] }),
+          });
+          return true;
+        }
         if (stop?.kind === "list" && (name === "accept" || name === "toggle")) {
           // A grant chosen for removal joins the pending change; chosen again, it leaves it.
           const g = this.shownList[this.selected];
@@ -367,6 +379,11 @@ export class GrantsScreen extends RichScreen {
       this.extraRow(ctx, "expires", "Expires", width, GRANT_EXPIRY_HINT),
       `   ${this.button(ctx, "apply", "Add to the change")}   ${this.button(ctx, "send", "Apply the change")}   ctrl+s`,
       ...this.advancedLines(ctx, width),
+      // Card TW12: the same grant on every fact of a twin facet, after its plan.
+      cut(
+        `   ${this.button(ctx, "facet", "Grant a facet")}   every fact of a twin facet you own, after a plan`,
+        width,
+      ),
     );
     if (this.pending.length > 0)
       out.push(

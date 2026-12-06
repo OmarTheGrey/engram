@@ -16,7 +16,11 @@
 // loop: a loop is one `##` section of one file, and each loop gets a fresh
 // workspace, on the medium preset unless the section holds a line
 // `<!-- engram-call policy: {...} -->`, whose JSON is laid over medium's
-// top-level keys (content guards on, for a loop that shows a hold).
+// top-level keys (content guards on, for a loop that shows a hold). A line
+// `<!-- engram-call facts: [...] -->` (card TW12) names profile facts the
+// person stated themselves, at a terminal, before the loop: each written in
+// the workspace as dana's own (source user) in her person scope, since no
+// tool of the session can state a fact as the person.
 import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -53,6 +57,8 @@ export interface SkillLoop {
   name: string;
   /** Keys laid over the medium preset for this loop's workspace. */
   policy: Record<string, unknown>;
+  /** Profile facts the person stated before the loop (card TW12). */
+  facts: Record<string, unknown>[];
   calls: SkillCall[];
 }
 
@@ -76,14 +82,18 @@ export function parseCalls(file: string, text: string): SkillLoop[] {
   const loops: SkillLoop[] = [];
   let loop = "";
   let policy: Record<string, unknown> = {};
+  let facts: Record<string, unknown>[] = [];
   let block: { start: number; body: string[] } | undefined;
   lines.forEach((line, i) => {
     if (block === undefined && line.startsWith("## ")) {
       loop = line.slice(3).trim();
       policy = {};
+      facts = [];
     }
     const over = /^<!-- engram-call policy: (.*) -->$/.exec(line.trim());
     if (block === undefined && over !== null) policy = JSON.parse(over[1] as string);
+    const stated = /^<!-- engram-call facts: (.*) -->$/.exec(line.trim());
+    if (block === undefined && stated !== null) facts = JSON.parse(stated[1] as string);
     if (block === undefined && line.trim() === "```engram-call") {
       block = { start: i + 1, body: [] };
       return;
@@ -102,7 +112,7 @@ export function parseCalls(file: string, text: string): SkillLoop[] {
       const call = parseBlock(file, loop, block.start, block.body);
       let current = loops.at(-1);
       if (current === undefined || current.name !== loop) {
-        current = { file, name: loop, policy, calls: [] };
+        current = { file, name: loop, policy, facts, calls: [] };
         loops.push(current);
       }
       current.calls.push(call);

@@ -15,6 +15,7 @@ import { createFakeAdapter } from "@engram/adapters";
 import {
   type Actor,
   appendEvent,
+  FACETS,
   itemById,
   loadPreset,
   type MemoryItem,
@@ -320,6 +321,13 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
       asks: [id],
     })),
   ],
+  // Card TW12: a facet grant of every facet, and a removal; the plan names
+  // only the actor's own facts, and the act changes only what the plan named.
+  twin_grant_facet: () =>
+    FACETS.flatMap((facet) => [
+      { args: { facet, add: [{ to: "person:probe", mode: "read", expires: EXPIRES }] } },
+      { args: { facet, remove: [{ to: "person:probe", mode: "read", expires: EXPIRES }] } },
+    ]),
 };
 
 /** Tools no probe calls, each with its reason; none. */

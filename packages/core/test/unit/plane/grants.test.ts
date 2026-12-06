@@ -27,6 +27,7 @@ import {
   GRANT_EXPIRED_ID,
   GRANT_OWNER_ID,
   GRANT_SOURCE_ID,
+  GRANT_STALE_ID,
   GRANT_STATUS_ID,
   GRANT_UNCHANGED_ID,
 } from "../../../src/policy/grants.ts";
@@ -271,6 +272,58 @@ describe("calls no event could record are refused before the log is touched", ()
     ).rejects.toBeInstanceOf(InvalidCallError);
     expect(env.plane.events()).toHaveLength(before);
   });
+});
+
+describe("a grant change that names the version it was planned on (card TW12)", () => {
+  test("lands at that version, and is one deny event under engram/grant/stale at any other, nothing changed", async () => {
+    const env = await seeded();
+    const at = await env.plane.changeGrants(dana, id(1), { add: [toSam] }, AT, { version: 1 });
+    expect(at.decision, at.event.reason).toBe("allow");
+    expect(at.item?.version).toBe(2);
+    const before = currentItems(env.db);
+    const log = env.plane.events().length;
+    const writes = env.adapter.writes;
+    const stale = await env.plane.changeGrants(dana, id(1), { remove: [toSam] }, LATER, {
+      version: 1,
+    });
+    expect(stale).toMatchObject({ decision: "deny", item: null });
+    expect(stale.event).toMatchObject({
+      op: "update",
+      decision: "deny",
+      policy_id: GRANT_STALE_ID,
+      scope_from: "person:dana",
+    });
+    expect(stale.event.reason).toContain("version 2");
+    expect(env.plane.events()).toHaveLength(log + 1);
+    expect(currentItems(env.db)).toEqual(before);
+    expect(env.adapter.writes).toBe(writes);
+    expect(await readsAs(env, sam)).toEqual([id(1)]);
+  });
+
+  test("a version is no way to learn of an item: Sam naming any version is refused as for an unknown id", async () => {
+    const env = await seeded();
+    const hidden = await env.plane.changeGrants(sam, id(1), { add: [toSam] }, AT, { version: 7 });
+    const unknown = await env.plane.changeGrants(sam, id(99), { add: [toSam] }, AT, {
+      version: 7,
+    });
+    expect(hidden.event.policy_id).toBe(GRANT_OWNER_ID);
+    expect(hidden.event.reason.replace(id(1), "<id>")).toBe(
+      unknown.event.reason.replace(id(99), "<id>"),
+    );
+    expect([hidden.event.scope_from, hidden.event.scope_to]).toEqual([null, null]);
+  });
+
+  test.each([0, -1, 1.5, Number.NaN])(
+    "version %s is refused before the log is touched",
+    async (v) => {
+      const env = await seeded();
+      const before = env.plane.events().length;
+      await expect(
+        env.plane.changeGrants(dana, id(1), { add: [toSam] }, AT, { version: v }),
+      ).rejects.toBeInstanceOf(InvalidCallError);
+      expect(env.plane.events()).toHaveLength(before);
+    },
+  );
 });
 
 describe("the store", () => {

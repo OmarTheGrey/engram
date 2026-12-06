@@ -21,7 +21,14 @@
 // compared field by field.
 import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { type Actor, allEvents, type MemoryEvent, openSqlite, shownReadReason } from "@engram/core";
+import {
+  type Actor,
+  allEvents,
+  FACETS,
+  type MemoryEvent,
+  openSqlite,
+  shownReadReason,
+} from "@engram/core";
 import { createEngramClient } from "@engram/sdk";
 import { createApp, type Listening, listen, openWorkspace } from "@engram/server";
 import { beforeAll, describe, expect, it } from "vitest";
@@ -602,6 +609,17 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
       ...["grants", id, "--add"],
       `${a.id},class=semantic,mode=read,expires=2026-12-01T00:00:00Z`,
     ]),
+  // Card TW12: a facet grant's plan of every facet, and an act on a plan code no plan has.
+  "grants --facet": (a) => [
+    ...FACETS.map((facet) => [
+      ...["grants", "--facet", facet, "--add"],
+      `${a.id},mode=read,expires=2026-12-01T00:00:00Z`,
+    ]),
+    [
+      ...["grants", "--facet", "expertise", "--confirm", "0000000000000000", "--add"],
+      `${a.id},mode=read,expires=2026-12-01T00:00:00Z`,
+    ],
+  ],
   explain: () => [seededReadId(), MISSING_READ].map((id) => ["explain", id]),
   // Card E2.17: why an item is not in a read, with the read's text and without.
   "explain --absent": () =>

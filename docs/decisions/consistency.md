@@ -18,9 +18,9 @@ What needs the lead: a resolution that would change what a decision the lead mad
 
 | | count |
 |---|---|
-| pairs checked | 173 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9; one by card TW31, row P7; one by card TW48, row N20; one by card TW9, row S18; one by card TW39, row O7; three by card TW7, rows R10, P8 and S19; two by card TW61, rows P9 and P10; four by card TW40, rows G20 to G23; two by card TW2, rows G24 and I11) |
+| pairs checked | 175 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9; one by card TW31, row P7; one by card TW48, row N20; one by card TW9, row S18; one by card TW39, row O7; three by card TW7, rows R10, P8 and S19; two by card TW61, rows P9 and P10; four by card TW40, rows G20 to G23; two by card TW2, rows G24 and I11; two by card TW12, rows G25 and S20) |
 | agree | 65 (card TW2 judged I4, M5 and M8 again: refine, stated) |
-| refine | 82 (stated 74, plain 8) |
+| refine | 84 (stated 76, plain 8) |
 | contradict | 26 |
 | contradictions resolved by an amendment | 25, by 24 amendments in 15 ADR files (AM18 by card TW1; AM19, AM20 and AM21 by card TW38; AM22, AM23 and AM24 by card TW2) |
 | contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
@@ -57,6 +57,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | G22 | 0010, 0052 | is a person's declared opt-out erased with the person | refine, stated by 0052 | 0010 (the person scope erased at offboarding); 0052's amendment of card TW40: the rows naming the person are deleted in the report's transaction and counted, by the register of person-keyed side tables (`packages/core/src/side-tables.ts`) |
 | G23 | 0038, 0052 | a declared opt-out without a schema change | agree | 0038's side tables beside the log; 0052's amendment of card TW40: migration 9, `consent_opt_outs`, no schema_version bump, each change a `gate` event with an existing op |
 | G24 | 0034, 0060 | can an agent change its owner's grant | **contradict** | 0034 decision 8, "No MCP tool and no pi tool: an agent's actor is model-sourced and would always be refused"; 0060 decisions 3 and 4, `memory_grants` made by the authority actor, the owner with source `user`, behind a confirm token (decision 9) and attested delegated (decision 5); 0060's Supersedes line does not name 0034. Resolved: AM22 (card TW2, 2026-12-06); bounded by cards TW1, TW38 and TW3; pi has no grant tool |
+| G25 | 0034, 0063 | grant a facet: one act, many grants, and no grant over text the plan did not show | refine, stated by 0034 | 0063 decision 11 (each grant its own event, no standing rule); 0034's amendment of card TW12 (2026-12-06): `Plane.changeGrants` may name the version it was planned on (`engram/grant/stale`), one judgement (`judgeGrantChange`) for the plan and the act, a fact filed later never granted |
 
 ### R. Reads and what a read reveals
 
@@ -258,6 +259,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | S17 | 0060, 0063 | the twin's MCP tools against the agent profile's description budget | refine, stated by 0060 | 0060 decisions 2, 3 and 13 and its amendment of card TW6 (2026-12-05): a `twin` toolset with its own budget of 2,000 characters, the rest held to 6,500; 0063 decisions 1 and 11 |
 | S18 | 0021, 0063 | the interview's answers: a template the model relays against the person's typed words | refine, stated by 0021 | 0021's amendment of card TW9 (2026-12-05): the person's own surfaces write their typed words as `user`, a model's relay is the twin's guess; 0063 decisions 4 and 12 |
 | S19 | 0060, 0063 | the keyed write over MCP | refine, stated by 0060 | 0060 amendment of card TW7 (2026-12-05): `twin_fact` in the twin toolset, `memory_write` with a facet on the same route, both as source model, so neither supersedes; 0063 amendment of card TW7 |
+| S20 | 0060, 0063 | a facet grant over MCP | refine, stated by 0060 | 0060 amendment of card TW12 (2026-12-06): `twin_grant_facet` as the authority actor in the twin toolset, its confirm token binding the plan's items and versions (`ConfirmPlan`), values withheld; 0063 decision 11 |
 
 ### X. Experiments and statistics
 

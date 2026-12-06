@@ -26,12 +26,14 @@ import {
   type ExportResult,
   eventAttestations,
   eventById,
+  grantFacet,
   InvalidCallError,
   itemById,
   listConflicts,
   listFindings,
   listSources,
   type MemoryItem,
+  planFacetGrant,
   planSupersession,
   policyDiff,
   procedureQueue,
@@ -1041,6 +1043,32 @@ export const ROUTES: readonly Route[] = [
         ...(await writeFact(workspace.deps, actor, request, at)),
         policy: policyLabel(workspace),
       };
+    },
+  }),
+  route<z.infer<typeof C.TwinGrantFacetRequest>>({
+    id: "twinGrantFacet",
+    // A governance act (ADR 0060, decision 4): each grant it makes is a grant
+    // change, the owner's consent, made as the authority actor under
+    // delegation and attested so; the plan alone reads as the same actor.
+    acts: "authority",
+    method: "post",
+    path: "/twin/grants",
+    summary:
+      "Grant a facet (card TW12, ADR 0063 decision 11): without planned, the plan alone, appending no event: every fact of the facet the actor owns, each judged by exactly the checks a grant change runs, what it will change and what it cannot with each rule, the counts and a digest. With planned, the act: one grant change per planned item, in order, each naming the version the plan read (engram/grant/stale when the item moved on), each its own event; a refusal does not stop the rest, and nothing filed after the plan is granted. With a store, the same sweep and adoption as /read run first.",
+    request: C.TwinGrantFacetRequest,
+    response: C.TwinGrantFacetResponse,
+    errors: [400, 503],
+    handler: async ({ workspace, body, now }) => {
+      const at = now();
+      const { actor, planned, ...request } = body;
+      // The facet is planned from the projection: the store's own memories first (as /supersede).
+      await syncStore(workspace, actor, at);
+      const plan = planFacetGrant(workspace.deps, actor, request, at);
+      const done =
+        planned === undefined
+          ? null
+          : await grantFacet(workspace.plane, workspace.deps, actor, { ...request, planned }, at);
+      return { plan, done, policy: policyLabel(workspace) };
     },
   }),
   route<z.infer<typeof C.BypassRequest>>({

@@ -255,7 +255,12 @@ describe("card TW12: grant a facet, one act, many grants", () => {
     // she has not seen in the plan, which the act must not grant unseen.
     const rewritten = await plane.write(
       DANA,
-      { ...databases, content: fact("databases", "Postgres and MySQL"), store_ref: null },
+      {
+        ...databases,
+        content: fact("databases", "Postgres and MySQL"),
+        version: databases.version + 1,
+        store_ref: null,
+      } as MemoryItem,
       PLAN_AT,
     );
     expect(rewritten.event.decision, rewritten.event.reason).toBe("allow");

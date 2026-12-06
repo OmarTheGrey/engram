@@ -7,13 +7,16 @@
 // checked against the block's `expect`, and values saved for later blocks
 // (a read_id, an item id, a confirm token). A skill example that stops
 // working fails the build.
-import { loadPreset, type Policy } from "@engram/core";
+import { loadPreset, type MemoryItem, type Policy } from "@engram/core";
 import { describe, expect, it } from "vitest";
 import { AGENT_TOOLS } from "../src/agent/tools.ts";
-import { agentClient, agentWorkspace } from "./agent-helpers.ts";
+import { agentClient, agentWorkspace, DANA_X, userItem } from "./agent-helpers.ts";
+import { NOW } from "./helpers.ts";
 import { at, classify, fill, skillLoops } from "./skill-calls.ts";
 
 const loops = skillLoops();
+/** Dana at her own terminal: the person, source user. */
+const DANA_USER = { ...DANA_X, source: "user" as const };
 
 describe("the skill's examples", () => {
   it("has examples, and every loop's calls each name a tool and an outcome", () => {
@@ -29,6 +32,12 @@ describe("the skill's examples", () => {
     it(`runs ${loop.file}, ${loop.name}`, async () => {
       const policy = { ...loadPreset("medium"), ...loop.policy } as unknown as Policy;
       const ws = await agentWorkspace(policy);
+      // Card TW12: the facts the person stated themselves before the loop.
+      for (const [i, fact] of loop.facts.entries()) {
+        const stated = { ...userItem(200 + i, "person:dana", ""), content: fact } as MemoryItem;
+        const w = await ws.workspace.plane.write(DANA_USER, stated, NOW);
+        expect(w.event.decision, `${loop.file}, ${loop.name}: ${w.event.reason}`).toBe("allow");
+      }
       const { call } = await agentClient(ws);
       const saved: Record<string, unknown> = {};
       for (const c of loop.calls) {

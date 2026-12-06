@@ -347,6 +347,45 @@ args: {"scope": "person:dana", "content": "climbing", "facet": "hobbies", "key":
 expect: invalid
 ```
 
+## Share a facet of the profile
+
+Only when the user asks you to share a facet with a colleague (their expertise with Sam, say). The plan lists each fact by id, version and key, and each fact it cannot share with the rule: here the user stated two facts themselves, and your guess carries no grant. Tell the user what the plan shares before you confirm it. Each grant is its own event; a fact filed after the act is not shared by it.
+
+<!-- engram-call facts: [{"facet": "expertise", "key": "languages", "value": "TypeScript"}, {"facet": "expertise", "key": "databases", "value": "Postgres"}] -->
+
+```engram-call
+tool: twin_fact
+args: {"facet": "expertise", "key": "domains", "value": "billing"}
+expect: allow
+```
+
+```engram-call
+tool: twin_grant_facet
+args: {"facet": "expertise", "add": [{"to": "person:sam", "mode": "read", "expires": "2027-06-01T00:00:00.000Z"}]}
+expect: plan
+save: token=confirm
+```
+
+```engram-call
+tool: twin_grant_facet
+args: {"facet": "expertise", "add": [{"to": "person:sam", "mode": "read", "expires": "2027-06-01T00:00:00.000Z"}], "confirm": "$token"}
+expect: allow
+```
+
+A facet that holds only your guesses has nothing to share, and the answer says why each fact is refused.
+
+```engram-call
+tool: twin_fact
+args: {"facet": "preferences", "key": "meetings", "value": "no meetings before ten"}
+expect: allow
+```
+
+```engram-call
+tool: twin_grant_facet
+args: {"facet": "preferences", "add": [{"to": "person:sam", "mode": "read", "expires": "2027-06-01T00:00:00.000Z"}]}
+expect: deny
+```
+
 ## The work interview
 
 The user's twin is built best from the user's own answers to a short work interview: thirteen questions over eight topics (who they are here, what they know, what they are working on, who they work with, how they decide, how they like to work, what they will not do, what people ask them). `twin_interview` lists the questions and which already hold the user's own answer. Ask the unanswered ones one at a time, in the user's words, and write each with `twin_interview_answer`: it lands as the twin's guess (source model), under the question's facet and key. Tell the user it becomes theirs only when they answer the question themselves, at their own terminal or in the inspector; it is their act, so give them no command to run for it. The same words again write nothing (the result says unchanged).

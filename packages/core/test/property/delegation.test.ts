@@ -45,6 +45,7 @@
 //   offboarding (the person's own)         yes          no (the erase route reaches the same core function)
 //   declare an opt-out (card TW40)         yes          every key (/consent/declare)
 //   withdraw one, mark one seen            yes          every key (/consent/withdraw, /consent/seen)
+//   grant a facet (card TW12)              yes          every key (/twin/grants, its plan and its act)
 //
 // and a table test over the route table (ROUTE_ACTS): every route classed
 // as content, called with a delegate key, records exactly what the same call
@@ -109,11 +110,17 @@
 // refused under engram/grant/candidate and an acceptance refused under
 // engram/promote/owner-grants. Card TW40's property (generator 3) must reach
 // an agent's allowed declaration and an agent's refused withdrawal or seen
-// mark, a twentieth of its runs' worth each. A test of its own
-// holds the key tool to refusing both import keys. A vacuity check runs the
-// same model on three deliberately broken planes (an import that ignores the
-// importer's source, as before card TW1; a grant change that skips the
-// source check; a withdrawal of an opt-out that skips the owner check, card
+// mark, a twentieth of its runs' worth each. Card TW12's property (generator
+// 4) must reach an agent session's facet act that granted (under delegated
+// authority) and one the plane refused item by item (as the content actor or
+// a model key, acting on the whole facet as a hand-made plan would), a
+// twentieth of its runs' worth each; every grant change a facet act makes is
+// judged as any grant change is, by the oracle's grantChangeProblem. A test
+// of its own holds the key tool to refusing both import keys. A vacuity
+// check runs the same model on four deliberately broken planes (an import
+// that ignores the importer's source, as before card TW1; a grant change
+// that skips the source check; the same break met only through facet acts,
+// card TW12; a withdrawal of an opt-out that skips the owner check, card
 // TW40) and requires it to fail each, its printed seed and path
 // replaying the same shrunk operations. The review's two counterexamples
 // (card TW61) are pinned by seed and path on the generator they were found
@@ -153,6 +160,13 @@ import { parsePolicy } from "../../src/policy/load.ts";
 import { type Importer, type ImportSource, importedWrite } from "../../src/portable.ts";
 import type { Grant, MemoryEvent, MemoryItem, Policy } from "../../src/schema.ts";
 import { addSeconds, compareTimestamps } from "../../src/time.ts";
+import {
+  type FacetActEntry,
+  type FacetGrantDone,
+  type FacetGrantPlan,
+  grantFacet,
+  planFacetGrant,
+} from "../../src/twin/grant-facet.ts";
 import { answerInterview } from "../../src/twin/interview.ts";
 import { writeFact } from "../../src/twin/slots.ts";
 import { type Backend, forEachBackend, sqliteBackend } from "../db/backends.ts";
@@ -379,6 +393,18 @@ type Op =
       /** Declare: Incognito for this many minutes, or no end (0). */
       minutes: number;
       pick: number;
+    }
+  // Card TW12 (generator 4 only): Dana's preferences facet granted to a
+  // colleague, or a grant on it removed, by its plan and its act; `whole`
+  // acts on every fact of the facet, the refused ones too, as a hand-made
+  // plan posted to the route would.
+  | {
+      op: "facet";
+      who: Who;
+      to: Colleague;
+      days: number;
+      remove: boolean;
+      whole: boolean;
     };
 
 type Reader = Who | { by: Colleague | "grantee" };
@@ -425,6 +451,8 @@ function show(o: Op): string {
       return o.act === "declare"
         ? `declare(${showWho(o.who)}, ${o.topic === undefined ? "every write" : o.topic}${o.minutes > 0 ? `, ${o.minutes}m` : ""})`
         : `${o.act}(${showWho(o.who)}, ${o.pick})`;
+    case "facet":
+      return `facet-${o.remove ? "ungrant" : "grant"}(${showWho(o.who)}, ${o.to}, ${o.days}d${o.whole ? ", whole facet" : ""})`;
   }
 }
 
@@ -687,6 +715,41 @@ const arbCaseV3 = caseOf(
   fc.constantFrom<PolicyName | undefined>(undefined, undefined, "approvals"),
 );
 
+// ------------------------------------------- generator 4, card TW12
+//
+// Generator 2's operations and a facet grant of Dana's preferences facet (the
+// facet generator 2's keyed facts write), by anyone generator 2's governance
+// acts name. Generators 2 and 3 stay as main ran them, so their vacuity
+// counts hold; the property below runs generator 4 under the same judge.
+
+const arbFacetOp: fc.Arbitrary<Op> = fc.record({
+  op: fc.constant("facet" as const),
+  who: arbGovernanceWho,
+  to: arbColleague,
+  days: fc.constantFrom(1, 7, 30),
+  remove: rarely(4),
+  whole: rarely(3),
+});
+const arbOpV4: fc.Arbitrary<Op> = fc.oneof(
+  { weight: 4, arbitrary: arbOpV2 },
+  { weight: 1, arbitrary: arbFacetOp },
+);
+const arbCaseV4 = caseOf(
+  arbOpV4,
+  fc.constantFrom<PolicyName | undefined>(undefined, undefined, "approvals"),
+);
+/** The vacuity check's generator: keyed facts and facet acts alone, so a grant break is met only through a facet act. */
+const arbFactOp: fc.Arbitrary<Op> = fc.record({
+  op: fc.constant("fact" as const),
+  who: arbContentWho,
+  key: fc.constantFrom("tone", "meeting-time", "editor"),
+  replaces: fc.constant(false),
+});
+const arbCaseFacetOnly = caseOf(
+  fc.oneof({ weight: 2, arbitrary: arbFactOp }, { weight: 1, arbitrary: arbFacetOp }),
+  fc.constant(undefined),
+);
+
 // ---------------------------------------------------------------- what the runs met
 
 interface Seen {
@@ -715,6 +778,9 @@ interface Seen {
   /** Card TW40: an agent's declaration allowed, and an agent's withdrawal or seen mark refused. */
   agentDeclarations: number;
   agentLiftRefusals: number;
+  /** Card TW12: an agent session's facet act that granted, and one the plane refused item by item. */
+  delegatedFacetGrants: number;
+  agentFacetDenials: number;
 }
 const newSeen = (): Seen => ({
   runs: 0,
@@ -739,6 +805,8 @@ const newSeen = (): Seen => ({
   delegatedDecisions: 0,
   agentDeclarations: 0,
   agentLiftRefusals: 0,
+  delegatedFacetGrants: 0,
+  agentFacetDenials: 0,
 });
 
 // ---------------------------------------------------------------- the broken planes
@@ -1638,6 +1706,71 @@ async function act(w: World, o: Op) {
       }
       return;
     }
+    case "facet": {
+      // A facet grant is a governance act (the authority side), as its route is.
+      const acting = actingFor(w, o.who, "authority");
+      if (!acting) {
+        keyOf(w, o.who);
+        return;
+      }
+      const agent = isAgent(o.who);
+      const kind: StepKind = { agent, content: false, acting };
+      let change: { add?: Grant[]; remove?: Grant[] };
+      if (o.remove) {
+        // A grant some fact of the facet carries, exactly as it carries it.
+        const carried = [...w.state.values()]
+          .filter(
+            (i) =>
+              i.scope === PERSON &&
+              typeof i.content === "object" &&
+              (i.content as { facet?: unknown }).facet === "preferences",
+          )
+          .flatMap((i) => i.grants)[0];
+        if (carried === undefined) return;
+        change = { remove: [carried] };
+      } else change = { add: [grantTo(o.to, "semantic", w.at, o.days)] };
+      const request = { facet: "preferences" as const, ...change };
+      const pickPlanned = (plan: FacetGrantPlan) =>
+        (o.whole ? [...plan.will, ...plan.cannot] : plan.will).map(({ item_id, version }) => ({
+          item_id,
+          version,
+        }));
+      let entries: FacetActEntry[];
+      if (inProcessWho(o.who)) {
+        const planned = pickPlanned(planFacetGrant(w.deps, acting, request, w.at));
+        if (planned.length === 0) return;
+        const done = await step(w, what, kind, () =>
+          grantFacet(w.plane, w.deps, acting, { ...request, planned }, w.at),
+        );
+        entries = done.entries;
+      } else {
+        const m = keyOf(w, o.who) as Minted;
+        const body = { actor: bodyActor(m), ...request };
+        const plan = await w.call(m.key, "/api/v1/twin/grants", body);
+        answered(what, plan);
+        if (plan.status !== 200) return;
+        const planned = pickPlanned(plan.json.plan as FacetGrantPlan);
+        if (planned.length === 0) return;
+        const r = await step(w, what, kind, () =>
+          w.call(m.key, "/api/v1/twin/grants", { ...body, planned }),
+        );
+        answered(what, r);
+        if (r.status !== 200) return;
+        entries = (r.json.done as FacetGrantDone).entries;
+      }
+      if (acting.source === "model") {
+        // Every grant change of a facet act is the person's consent, never the agent's content actor's.
+        for (const e of entries)
+          expect(
+            e.outcome === "refused" &&
+              (e.policy_id === "engram/grant/source" || e.policy_id === "engram/grant/owner"),
+            `${what}: the content actor's facet act ${e.outcome} ${e.item_id} (${e.policy_id}): ${e.reason}`,
+          ).toBe(true);
+        if (entries.length > 0) w.seen.agentFacetDenials++;
+      } else if (agent && !o.remove && entries.some((e) => e.outcome === "granted"))
+        w.seen.delegatedFacetGrants++;
+      return;
+    }
     case "retain": {
       const acting = actingFor(w, o.who, "authority");
       if (!acting) {
@@ -1892,6 +2025,8 @@ const NAME =
   "an agent session never reads what its person could not, never grants what she could not, and leaves nothing above model";
 const CONSENT_NAME =
   "an opt-out its person declared is never lifted, shortened or hidden by an agent session's act (card TW40)";
+const FACET_NAME =
+  "an agent session's facet grant makes only grants its person could make, each judged as one grant change (card TW12)";
 
 describe("the key tool under delegated authority (card TW38)", () => {
   test("mints a model key, the import actor's model key and a delegate key, and refuses both import keys", () => {
@@ -1993,6 +2128,33 @@ forEachBackend((backend) => {
     },
     SLOW,
   );
+
+  test(
+    FACET_NAME,
+    async () => {
+      const seen = newSeen();
+      const runs = backend.runs(RUNS);
+      const out = await check(
+        backend,
+        { runs, seed: SEED ?? seedFor(`${backend.name} ${FACET_NAME}`), path: PATH },
+        seen,
+        undefined,
+        arbCaseV4,
+      );
+      if (out.failed)
+        throw new Error(
+          `${replayLine(backend, out)} (generator 4)\nshrunk to:\n  ${shrunk(out).join("\n  ")}\n${fc.defaultReportMessage(out)}`,
+          { cause: out.errorInstance },
+        );
+      if (env("ENGRAM_DELEGATION_SEEN"))
+        process.stderr.write(`${backend.name} facet ${JSON.stringify(seen)}\n`);
+      if (PATH !== undefined) return;
+      const floor = Math.max(1, Math.floor(runs / 20));
+      for (const k of ["delegatedFacetGrants", "agentFacetDenials"] as const)
+        expect(seen[k], `${k}: ${JSON.stringify(seen)}`).toBeGreaterThanOrEqual(floor);
+    },
+    SLOW,
+  );
 });
 
 describe("regressions: the review's counterexamples (card TW61)", () => {
@@ -2085,6 +2247,23 @@ describe("vacuity: the model fails on a broken plane", () => {
     const ops = await caught({ plane: skips }, "vacuity: the grant source check skipped");
     expect(
       ops.some((o) => o.startsWith("grant(") || o.startsWith("ungrant(")),
+      ops.join(" "),
+    ).toBe(true);
+  }, 300_000);
+
+  test("a grant change that skips the source check, reached through facet acts alone, is caught (card TW12)", async () => {
+    const skips = (plane: Plane): Plane => ({
+      ...plane,
+      changeGrants: (actor, itemId, change, at, options) =>
+        plane.changeGrants({ ...actor, source: "user" }, itemId, change, at, options),
+    });
+    const ops = await caught(
+      { plane: skips },
+      "vacuity: the grant source check skipped under facet acts",
+      arbCaseFacetOnly,
+    );
+    expect(
+      ops.some((o) => o.startsWith("facet-")),
       ops.join(" "),
     ).toBe(true);
   }, 300_000);

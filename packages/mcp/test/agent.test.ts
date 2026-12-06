@@ -63,6 +63,8 @@ const AGENT = [
   "twin_interview",
   "twin_interview_answer",
   "twin_fact",
+  // Card TW12.
+  "twin_grant_facet",
   // Card TW40, in the twin toolset.
   "memory_consent",
   "memory_consent_declare",
@@ -129,6 +131,8 @@ describe("the agent profile's listing", () => {
       "memory_resolve_finding",
       "memory_resolve_conflict",
       "memory_procedure_admit",
+      // Card TW12: a facet grant is many grant changes.
+      "twin_grant_facet",
     ]);
   });
 

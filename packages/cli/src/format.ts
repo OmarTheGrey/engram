@@ -4,6 +4,9 @@ import type {
   Actor,
   CaseReport,
   Explanation,
+  FacetGrantDone,
+  FacetGrantPlan,
+  FacetPlanEntry,
   Grant,
   MemoryEvent,
   MemoryItem,
@@ -14,7 +17,7 @@ import type {
   StepOutcome,
   WhoCanReadAnswer,
 } from "@engram/core";
-import { nextStepOf } from "@engram/core";
+import { grantText, nextStepOf } from "@engram/core";
 import type {
   ConsentChangeResponse,
   ConsentListResponse,
@@ -224,6 +227,68 @@ export function grantLines(grants: readonly Grant[]): string[] {
       (g) =>
         `  ${g.to}: ${g.class ?? "any class"}, ${g.mode}, ${g.expires === undefined ? "no expiry" : `until ${g.expires}`}`,
     ),
+  ];
+}
+
+/** A fact's value in a line: a list joined, cut at 80 characters. */
+const valueLine = (v: unknown) => {
+  const t = Array.isArray(v) ? v.join("; ") : typeof v === "string" ? v : JSON.stringify(v);
+  return t.length > 80 ? `${t.slice(0, 79)}...` : t;
+};
+
+/**
+ * A facet grant's plan (card TW12): what it will change and what it cannot,
+ * each fact by id, version, key, scope, kind and value (the person's own,
+ * shown to the person at the terminal), each refusal with its rule and
+ * reason, and the plan's code.
+ */
+export function facetPlanLines(plan: FacetGrantPlan): string[] {
+  const change = [
+    ...plan.add.map((g) => `add ${grantText(g)}`),
+    ...plan.remove.map((g) => `remove ${grantText(g)}`),
+  ];
+  const entry = (e: FacetPlanEntry) =>
+    `  ${e.item_id} v${e.version} ${e.key} (${e.scope}, ${e.kind}${e.status === "active" ? "" : `, ${e.status}`}): ${valueLine(e.value)}`;
+  return [
+    `facet ${plan.facet} of ${plan.person}: plan ${plan.digest}`,
+    `change on each fact: ${change.join("; ")}`,
+    plan.will.length === 0
+      ? "will change: no fact"
+      : `will change ${plural(plan.will.length, "fact")}, one grant change and one event each:`,
+    ...plan.will.map(entry),
+    ...(plan.cannot.length === 0
+      ? []
+      : [
+          `cannot change ${plural(plan.cannot.length, "fact")}:`,
+          ...plan.cannot.flatMap((e) => [`${entry(e)}`, `    ${e.policy_id}: ${e.reason}`]),
+        ]),
+    "a fact filed after the act is not granted by it: nothing joins by itself",
+  ];
+}
+
+/** What a facet grant's act did (card TW12), item by item, and what it skipped. */
+export function facetDoneLines(done: FacetGrantDone): string[] {
+  const c = done.counts;
+  const rules = Object.entries(c.refused_by_rule)
+    .map(([r, n]) => `${r} ${n}`)
+    .join(", ");
+  return [
+    `facet ${done.facet} of ${done.person}: ${c.granted} granted, ${c.refused} refused${rules === "" ? "" : ` (${rules})`}${c.failed > 0 ? `, ${c.failed} failed, ${c.not_attempted} not attempted` : ""}`,
+    ...done.entries.map(
+      (e) =>
+        `  ${e.item_id}: ${e.outcome}${e.new_version === null ? "" : `, version ${e.new_version}`}${e.policy_id === null || e.outcome === "granted" ? "" : `: ${e.policy_id}: ${e.reason ?? ""}`}`,
+    ),
+    ...(done.skipped.length === 0
+      ? []
+      : [
+          `skipped, as the plane refuses them: ${done.skipped.map((e) => `${e.item_id} ${e.key} (${e.policy_id})`).join("; ")}`,
+        ]),
+    ...(done.not_planned.length === 0
+      ? []
+      : [
+          `not granted, filed after the plan: ${done.not_planned.map((e) => `${e.item_id} ${e.key}`).join("; ")}; plan again to include them`,
+        ]),
+    ...(done.stopped === null ? [] : [`stopped: ${done.stopped}`]),
   ];
 }
 

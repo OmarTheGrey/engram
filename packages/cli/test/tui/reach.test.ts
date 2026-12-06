@@ -303,6 +303,13 @@ const PATHS: Readonly<
       await h.press("R");
     },
   },
+  "grants --facet": {
+    from: "the grants screen, Grant a facet",
+    drive: async (h) => {
+      await h.press("g");
+      await pressOn(h, "facet");
+    },
+  },
   "twin profile": {
     from: "the read screen, T on a selected item (and the Who can read screen's button)",
     drive: async (h) => {

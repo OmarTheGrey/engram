@@ -15,6 +15,7 @@ commands:
   promote <itemId>  promote an item through the plane's promotion gate
   supersede <itemId>  propose end dates for the versions an item supersedes; apply accepted ones
   grants <itemId>   add or remove grants on an item, as its owner
+  grants --facet <facet>  add or remove a grant on every fact of a twin facet you own, after a plan
   review            the approval queue: list its requests, approve or reject one
   explain <readId>  the explanations a read recorded
   explain --absent <id> [query]  why an item is not in the read a query would make now: the first stage that kept it out
@@ -134,6 +135,18 @@ grants options:
                               carries it; repeatable
   with the store and actor options above; one governed change, decided by the plane
   and recorded as one event; exit 1 on deny
+
+grants --facet options (card TW12):
+  --facet <facet>             every fact of this twin facet you own, instead of an item:
+                              identity, expertise, projects, people, decisions,
+                              preferences, tone, boundaries or employment
+  --add, --remove             as for grants; a grant's class is semantic unless given
+  --confirm <code>            act on the plan of this code: one grant change per planned
+                              fact, each its own event, each refused if the fact changed
+                              since the plan; refused whole when the plan's code moved
+  without --confirm, the plan alone: each fact it will change and each it cannot, with
+  the rule, and its code; nothing is written. A fact filed later is never granted by it;
+  exit 1 on a refused fact or a changed plan
 
 review options (card E8.8; the approval queue of ADR 0053):
   list                        every request on an item of a scope you may read as a member: its

@@ -11,6 +11,7 @@
    Expires        [                                          ]  max 365 days (twin, knowledge); a UTC date or time
    [ Add to the change ]   [ Apply the change ]   ctrl+s
    ▸ Advanced: id, the test clock and this command's workspace flags
+   [ Grant a facet ]   every fact of a twin facet you own, after a plan
 
  ✓ allow   exit 0  allow
  u undo on 01940000-0000-7000-8000-000000000001 (removes it again, a new governed change)
@@ -18,7 +19,6 @@
  allow: a fixture rule lets the owner change grants
  policy fixture/grant/change
  log engram.db
-
 
 
 

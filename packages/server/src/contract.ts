@@ -22,6 +22,12 @@ import {
   DiffPoint,
   DiffSide,
   Explanation,
+  FACET_GRANT_MAX,
+  FacetActEntry,
+  FacetGrantDone,
+  FacetGrantPlan,
+  FacetGrantRequest,
+  FacetPlanEntry,
   FacetSection,
   FactClose,
   FactWrite,
@@ -41,6 +47,7 @@ import {
   MemoryEvent,
   MemoryItem,
   OptOut,
+  PlannedItem,
   Policy,
   PolicyChange,
   PolicyDiff,
@@ -642,6 +649,35 @@ export const TwinFactResponse = FactWritten.extend({
   description:
     "What a keyed write did (card TW7), with every write's event as the writer is shown it, and the policy.",
 });
+
+/** Grant a facet (card TW12): core's plan and act, under their own names. */
+export { FacetActEntry, FacetGrantDone, FacetGrantPlan, FacetPlanEntry, PlannedItem };
+export const TwinGrantFacetRequest = FacetGrantRequest.extend({
+  actor: Actor,
+  planned: z.array(PlannedItem).min(1).max(FACET_GRANT_MAX).optional().meta({
+    description:
+      "The act: the items of a plan to change, each with the version the plan read, as its will list named them. Absent, the call is the plan alone and appends no event.",
+  }),
+}).meta({
+  description:
+    "Grant a facet (card TW12): the facet and the grants to add or remove on each of the actor's own facts of it; with planned, the act over exactly those items.",
+});
+export const TwinGrantFacetResponse = z
+  .strictObject({
+    plan: FacetGrantPlan.meta({
+      description: "The plan at the call's time; with planned, as it stood before the act.",
+    }),
+    done: FacetGrantDone.nullable().meta({
+      description: "What the act did, item by item; null for a plan alone.",
+    }),
+    policy: z
+      .string()
+      .meta({ description: "The policy the grant changes were decided under: <id> v<version>." }),
+  })
+  .meta({
+    description:
+      "A facet grant's plan and, with planned, its act (card TW12): one grant change per planned item, each its own event.",
+  });
 
 /** The diff between two snapshots of a scope (card E8.10): core's answer, under its own name. */
 export { DiffCounts, DiffEntry, DiffPoint, DiffSide, ScopeDiff };
@@ -1385,6 +1421,13 @@ export const COMPONENTS = {
   FactWritten,
   TwinFactRequest,
   TwinFactResponse,
+  PlannedItem,
+  FacetPlanEntry,
+  FacetGrantPlan,
+  FacetActEntry,
+  FacetGrantDone,
+  TwinGrantFacetRequest,
+  TwinGrantFacetResponse,
   DiffPoint,
   DiffSide,
   DiffEntry,

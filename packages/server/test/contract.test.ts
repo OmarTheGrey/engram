@@ -605,6 +605,60 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(workspace.plane.events().length).toBe(count);
   });
 
+  it("twinGrantFacet: the plan appends nothing; the act is one grant event per planned item; a bad facet is 400 (card TW12)", async () => {
+    const { client, workspace } = testWorkspace();
+    const user = { ...dana, source: "user" as const };
+    const skill = (key: string, value: string) => ({ facet: "expertise", key, value });
+    for (const [k, v] of [
+      ["languages", "TypeScript"],
+      ["databases", "Postgres"],
+    ] as const)
+      await client.POST("/api/v1/twin/facts", { body: { actor: user, fact: skill(k, v) } });
+    const grant = {
+      to: eve.id,
+      class: "semantic" as const,
+      mode: "read" as const,
+      expires: "2027-01-01T00:00:00Z",
+    };
+    const count = workspace.plane.events().length;
+    const planned = await client.POST("/api/v1/twin/grants", {
+      body: { actor: user, facet: "expertise", add: [grant] },
+    });
+    hit.add("twinGrantFacet");
+    expect(planned.response.status).toBe(200);
+    const p = C.TwinGrantFacetResponse.parse(planned.data);
+    expect(p.done).toBeNull();
+    expect(p.plan.counts).toMatchObject({ will: 2, cannot: 0 });
+    expect(p.plan.digest).toMatch(/^[0-9a-f]{16}$/);
+    expect(workspace.plane.events().length).toBe(count);
+    const acted = await client.POST("/api/v1/twin/grants", {
+      body: {
+        actor: user,
+        facet: "expertise",
+        add: [grant],
+        planned: p.plan.will.map(({ item_id, version }) => ({ item_id, version })),
+      },
+    });
+    const a = C.TwinGrantFacetResponse.parse(acted.data);
+    expect(a.done?.counts).toMatchObject({ granted: 2, refused: 0 });
+    expect(
+      workspace.plane
+        .events()
+        .slice(count)
+        .map((e) => e.policy_id),
+    ).toEqual(["engram/grant/change", "engram/grant/change"]);
+    const after = workspace.plane.events().length;
+    for (const body of [
+      { actor: user, facet: "hobbies", add: [grant] },
+      { actor: user, facet: "expertise" },
+      { actor: user, facet: "expertise", add: [grant], planned: [] },
+    ]) {
+      const refused = await client.POST("/api/v1/twin/grants", { body: body as never });
+      expect(refused.response.status).toBe(400);
+    }
+    expect(workspace.plane.events().length).toBe(after);
+  });
+
   it("retain: a member sweeps its scope; a non-member gets a deny event", async () => {
     const { client } = testWorkspace();
     const own = await client.POST("/api/v1/retain", {

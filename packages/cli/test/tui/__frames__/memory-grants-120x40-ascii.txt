@@ -11,6 +11,7 @@
    Expires        [                                          ]  max 365 days (twin, knowledge); a UTC date or time
    [ Add to the change ]   [ Apply the change ]   ctrl+s
    ~ Advanced: id, the test clock and this command's workspace flags
+   [ Grant a facet ]   every fact of a twin facet you own, after a plan
 
  + allow   exit 0  allow
  u undo on 01940000-0000-7000-8000-000000000001 (removes it again, a new governed change)
@@ -35,10 +36,9 @@
 
 
 
-
 $ engram grants 01940000-0000-7000-8000-000000000001 --...2-01T00:00:00Z --owner dana --db engram.db --root mem   exit 0
  ctrl+g help  ctrl+s apply  enter on a grant chooses it  u undo  tab next  alt+c copy  alt+p commands  esc back
 --- styles
 r0 c0-119 inverse
 r8 c20-20 inverse
-r14 c1-1 fg #00A67A
+r15 c1-1 fg #00A67A

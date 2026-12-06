@@ -120,6 +120,7 @@ export * from "./simulate.ts";
 export * from "./supersede.ts";
 export * from "./time.ts";
 export * from "./twin/facets.ts";
+export * from "./twin/grant-facet.ts";
 export * from "./twin/interview.ts";
 export * from "./twin/profile.ts";
 export * from "./twin/slots.ts";
