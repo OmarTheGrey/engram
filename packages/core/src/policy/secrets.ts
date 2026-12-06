@@ -72,11 +72,15 @@
 //   spelt in words is not key material), and overlap resolution.
 // - Ported from gitleaks (https://github.com/gitleaks/gitleaks), see
 //   ../vendor/gitleaks-rules.ts, which scripts/gitleaks-rules.ts generates.
+// - The identifier packs (card TW47) are ported from Doppelganger in
+//   ./identifiers.ts, whose header names the commit; they join the
+//   personal-data rows only when the policy names them (guardRulesFor).
 
 import { canonicalJson } from "../model.ts";
-import type { MemoryItem, Policy } from "../schema.ts";
+import type { ContentGuards, MemoryItem, Policy } from "../schema.ts";
 import { GITLEAKS_ALLOW, GITLEAKS_RULES, type GitleaksAllow } from "../vendor/gitleaks-rules.ts";
 import type { WriteDecision } from "./evaluate.ts";
+import { packRules } from "./identifiers.ts";
 
 /** A guard's rule ids (ADR 0039). */
 export const SECRET_ID = "engram/write/secret";
@@ -830,6 +834,30 @@ export const GUARD_RULES: readonly GuardRule[] = SECRET_TABLE.flatMap((e) =>
   e.rule ? [e.rule] : [],
 );
 
+/** Where an identifier pack's rows join GUARD_RULES: right after the personal-data rows, before gitleaks'. */
+const PACK_AT = VENDOR.length + HEURISTIC.length + PERSONAL.length;
+const withPacks = new Map<string, readonly GuardRule[]>();
+
+/**
+ * The rules a policy's content guards scan with (card TW47): GUARD_RULES
+ * itself, the same array, unless `identifier_packs` names a pack; then
+ * GUARD_RULES with the named packs' rows (policy/identifiers.ts) after the
+ * personal-data rows, so every existing rule keeps its place and rank. The
+ * packs are pii rows, so they act only where the pii guard is on.
+ */
+export function guardRulesFor(guards: ContentGuards | undefined): readonly GuardRule[] {
+  const packs = guards?.identifier_packs;
+  if (packs === undefined || packs.length === 0) return GUARD_RULES;
+  const rows = packRules(packs);
+  const key = rows.map((r) => r.kind).join(",");
+  let rules = withPacks.get(key);
+  if (rules === undefined) {
+    rules = [...GUARD_RULES.slice(0, PACK_AT), ...rows, ...GUARD_RULES.slice(PACK_AT)];
+    withPacks.set(key, rules);
+  }
+  return rules;
+}
+
 /** The redactor's last entry, any run of 32 or more key characters, which plane/bypass.ts applies apart. */
 export const REDACTION_LONG_TOKEN = (() => {
   const e = BYPASS[BYPASS.length - 1] as TableEntry;
@@ -1053,7 +1081,7 @@ export function contentGuard(
   policy: Policy,
   item: MemoryItem,
   existing: MemoryItem | undefined,
-  rules: readonly GuardRule[] = GUARD_RULES,
+  rules: readonly GuardRule[] = guardRulesFor(policy.content_guards),
 ): WriteDecision | null {
   const guards = policy.content_guards;
   if (!guards) return null;

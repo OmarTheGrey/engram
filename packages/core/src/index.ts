@@ -109,6 +109,7 @@ export {
 export * from "./policy/diff.ts";
 export * from "./policy/evaluate.ts";
 export * from "./policy/grants.ts";
+export * from "./policy/identifiers.ts";
 export * from "./policy/load.ts";
 export * from "./policy/promotion.ts";
 export * from "./policy/retention.ts";

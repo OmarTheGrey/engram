@@ -289,6 +289,9 @@ function firstRows(policy: Policy): Policy["read"]["matrix"] {
 }
 
 function refuseUntranslatable(policy: Policy): void {
+  // Every content guard option but `off` is refused, the identifier packs of
+  // card TW47 too: a list is never `off`, and a check digit over a matched
+  // span is a computation Cedar's request attributes cannot carry.
   const on = [
     ...Object.entries(policy.content_guards ?? {})
       .filter(([, v]) => v !== "off")

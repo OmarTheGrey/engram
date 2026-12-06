@@ -46,9 +46,19 @@ Decision 4 left a keyed hash as a later decision. Card E2.16 takes it for the on
 - **Where the key may be.** Under ADR 0051's key provider the table holds it wrapped (associated data `engram.digest-key.v1` and the key's id), so a copy of the database alone does not let a guess be confirmed; no surface configures a provider yet, and without one the table holds the key, which then protects against the readers of events (the inspector, exports, audit reports, spans) but not against a reader of the database. The key is in no event, bundle, export, span, report or doctor line.
 - **What stays.** Notes written as a plain sha256 before the key stay confirmable: the log is append-only and chained, so the key cannot protect them after the fact. `engram doctor` counts them.
 
+## Amendment of 2026-12-06: the identifier packs (card TW47)
+
+The personal-data guard held a fixed set of identifiers. Card TW47 adds national identifiers by their check digits, ported from Doppelganger (`docs/absorbed.md`), without changing what `pii` holds today.
+
+- **An opt-in list beside `pii`.** `content_guards.identifier_packs` names packs (`br`, `ca`, `cn`, `in`, `sg`); absent, the guard's rule table is today's, object for object. A named pack's rows join the personal-data rows, before the gitleaks rows, and act only under `pii` set to `review` or `block`. No preset names one; the option is additive and optional (ADR 0002, D2), so no `schema_version` bump. The Cedar export refuses a policy that names one, as it refuses any guard; the policy diff lists the packs and counts a dropped pack as a widening.
+- **Held only by the check digit.** A pack is a detector with a validator or nothing: Brazil's CPF, China's resident identity number and Singapore's NRIC or FIN, whose check rarely passes by chance, are block-tier; Canada's SIN and India's Aadhaar, one check digit over a plain digit run, are review-tier. Format-only detectors are not taken.
+- **The reason.** As decision 4: the row's kind, which begins with its pack (`pii/in-aadhaar`), and the match's length; no character of the value.
+- **A narrowing, not a removal.** A pack lowers the chance an identifier is stored. Nothing here removes personal data, and no document calls it so.
+
 ## Sources
 
 - `docs/research/absorb/04-security.md`; `docs/research/absorb/19-github-scout.md` (the guards read at source level and their licences).
 - ADR 0007; ADR 0014; ADR 0004.
 - OWASP Agent Memory Guard and its AMSB scenarios.
 - `docs/tasks/lead-decisions.md`, item 50.
+- NotYuSheng/Doppelganger at 681ab52c, `ingest/redaction/` and `docs/redaction.md` (the identifier packs, card TW47).
