@@ -18,9 +18,9 @@ What needs the lead: a resolution that would change what a decision the lead mad
 
 | | count |
 |---|---|
-| pairs checked | 182 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9; one by card TW31, row P7; one by card TW48, row N20; one by card TW9, row S18; one by card TW39, row O7; three by card TW7, rows R10, P8 and S19; two by card TW61, rows P9 and P10; four by card TW40, rows G20 to G23; two by card TW2, rows G24 and I11; two by card TW12, rows G25 and S20; four by card TW8 for ADR 0067, rows G26 to G29; three by card TW13, rows R11, I12 and S21) |
-| agree | 66 (card TW2 judged I4, M5 and M8 again: refine, stated) |
-| refine | 90 (stated 82, plain 8) |
+| pairs checked | 187 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9; one by card TW31, row P7; one by card TW48, row N20; one by card TW9, row S18; one by card TW39, row O7; three by card TW7, rows R10, P8 and S19; two by card TW61, rows P9 and P10; four by card TW40, rows G20 to G23; two by card TW2, rows G24 and I11; two by card TW12, rows G25 and S20; four by card TW8 for ADR 0067, rows G26 to G29; three by card TW13, rows R11, I12 and S21; five by card TW11, rows G30 to G34) |
+| agree | 67 (card TW2 judged I4, M5 and M8 again: refine, stated) |
+| refine | 94 (stated 86, plain 8) |
 | contradict | 26 |
 | contradictions resolved by an amendment | 25, by 24 amendments in 15 ADR files (AM18 by card TW1; AM19, AM20 and AM21 by card TW38; AM22, AM23 and AM24 by card TW2) |
 | contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
@@ -62,6 +62,11 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | G27 | 0021, 0063, 0067 | can a confirmed guess be shared though model content never carries a grant | refine, stated by 0067 | 0021 D4 and card E2.15's held-untrusted rule stay; 0063 decision 5; 0067 decisions 1 and 8: the statement is a new item with no lineage, `user`, grantable; the guess keeps its kind and stays refused every grant |
 | G28 | 0063, 0067 | where the confirmation's link is kept | refine, stated by 0063 | 0063 decision 5 ("in a side table and in the event's reason"); its amendment of card TW8 and 0067 decision 5: a projection of the statement's own event (its provenance ref and reason), chained with it and redacted with the person; no side table |
 | G29 | 0004, 0067 | does a confirmation defeat the content floor | agree | 0004's amendment of card TW61 (words are their first speaker's on an item and its lineage); 0067 decision 8: the statement's floor is its confirming version, no agent path reaches a grantable statement (the probe and the delegation invariant's generator 4) |
+| G30 | 0047, XXXX | what a read reveals of an item its owner keeps back | refine, stated by XXXX | 0047 decision 2 (an id out of reach answers as an unknown id) and 0009 D5; XXXX decision 4: a withheld item is out of every other reader's reach, not a candidate, not counted in `filtered`, its id answered as unknown, so a colleague's answer is the one for an item never shared with it |
+| G31 | 0060, XXXX | may an agent withhold, pause, release or resume for its person | refine, stated by XXXX | 0060 decision 4 (a governance act a delegate makes as user); XXXX decision 7: withholding and pausing narrow who reads, a delegate makes them with an end within 30 days, never sensitive; releasing and resuming are the person's only, their routes on the content side, a seventh act in 0065 decision 8 |
+| G32 | 0041, XXXX | what the Cedar export says of a withhold | refine, stated by XXXX | 0041 decision 5 (agreement for what it models); XXXX consequences: the export translates the policy, which holds no withhold, and its decisions agree with the plane's only for reads no withhold covers |
+| G33 | 0010, XXXX | is a person's withhold erased with the person | refine, stated by XXXX | 0010 (the person scope erased at offboarding); XXXX decision 1: the rows naming the person are deleted in the report's transaction and counted, by the register of person-keyed side tables |
+| G34 | 0038, XXXX | a withhold without a schema change | agree | 0038's side tables beside the log; XXXX decisions 1 and 6: migration 10, `withholds`, no schema_version bump, each change a `gate` event with an existing op |
 
 ### R. Reads and what a read reveals
 

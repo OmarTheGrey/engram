@@ -1371,7 +1371,7 @@ export const CONSENT = plane({
 
 /** The subcommands of `engram withhold` (card TW11). */
 const WITHHOLD_USAGE =
-  "give a subcommand: engram withhold [list] | set (--item <id> | --facet <facet>) [--level <level>] [--until <time> | --for <duration>] | release <id>";
+  "give a subcommand: engram withhold [list] | set (--item <id> | --facet <facet>) [--sensitivity <level>] [--until <time> | --for <duration>] | release <id>";
 
 /** An end from --until or --for: the time, or the length in seconds the plane counts from its own clock. */
 function endFlags(values: { until?: string | undefined; for?: string | undefined }): {
@@ -1403,7 +1403,7 @@ export const WITHHOLD = plane({
     const sub = given ?? (targeted ? "set" : "list");
     if (sub !== "list" && sub !== "set" && sub !== "release") throw new UsageError(WITHHOLD_USAGE);
     if (sub !== "set")
-      for (const flag of ["item", "facet", "level", "until", "for"] as const)
+      for (const flag of ["item", "facet", "sensitivity", "until", "for"] as const)
         if (values[flag] !== undefined)
           throw new UsageError(`--${flag} is set's: engram withhold ${sub} takes none`);
     if (sub !== "release" && rest.length > 0)
@@ -1433,7 +1433,7 @@ export const WITHHOLD = plane({
       request: {
         ...(values.item === undefined ? {} : { item_id: values.item }),
         ...(values.facet === undefined ? {} : { facet: values.facet }),
-        ...(values.level === undefined ? {} : { level: values.level }),
+        ...(values.sensitivity === undefined ? {} : { level: values.sensitivity }),
         ...(end.until === undefined ? {} : { until: end.until }),
         ...(end.forSeconds === undefined ? {} : { for_seconds: end.forSeconds }),
       },

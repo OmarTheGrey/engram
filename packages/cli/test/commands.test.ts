@@ -221,12 +221,13 @@ withhold options (card TW11; ADR XXXX):
   list                        what you keep back in your person scope: each withhold and
                               pause, whether it is in force now, and whose act it was;
                               nothing is appended
-  set (--item <id> | --facet <facet>) [--level <level>] [--until <time> | --for <duration>]
+  set (--item <id> | --facet <facet>) [--sensitivity <level>]
+      [--until <time> | --for <duration>]
                               keep an item, or every item of a facet, from every reader but
                               you until the end or until you release it: a reader is then
-                              answered as for an item never shared with it; --level is
-                              normal (with an end), private (the default) or sensitive (no
-                              end, whatever grant exists); one gate event
+                              answered as for an item never shared with it; --sensitivity
+                              is normal (with an end), private (the default) or sensitive
+                              (no end, whatever grant exists); one gate event
   release <id>                lift a withhold or a pause you set; only you, acting as user,
                               lift one, never an agent; one gate event
   engram withhold --item <id> is set; an agent's withhold always ends, within 30 days

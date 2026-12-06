@@ -96,3 +96,7 @@ ADR 0063 chose, on 2026-12-05, to integrate no twin engine (decision 2), to trai
 ## Amendment (2026-12-05, card TW40): a sixth act
 
 Decision 8's list of acts an agent cannot finish alone gains a sixth: lifting an opt-out its person declared (`engram consent withdraw`, ADR 0052's amendment of 2026-12-05). An agent under delegated authority may declare one for its person, ending within 30 days, but withdrawing one widens what is recorded, so only the person acting as user does it; the MCP tool answers the agent that the person lifts it by their own act, with no command to copy. Marking an agent's declaration seen is the person's act too. Accepted by the orchestrating session under the lead's instruction of 2026-12-03; the lead may overturn it (`docs/log/2026-12-05-tw40-change-review-fix-pass.md`).
+
+## Amendment (2026-12-06, card TW11): a seventh act
+
+Decision 8's list of acts an agent cannot finish alone gains a seventh: lifting a withhold or a pause its person set (`engram withhold release`, `engram resume`; ADR XXXX). An agent under delegated authority may withhold an item or a facet, or pause the twin, for its person, ending within 30 days and never at level `sensitive`, since that only narrows who reads; releasing or resuming widens it again, so only the person acting as user does it, and the MCP tool answers the agent that the person lifts it by their own act, with no command to copy. Accepted by the orchestrating session under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-05; the lead may overturn it.
