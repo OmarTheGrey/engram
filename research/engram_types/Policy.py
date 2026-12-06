@@ -69,6 +69,7 @@ class ContentGuards(TypedDict, closed=True):
     pii: NotRequired[Literal["off", "review", "block"]]
     injection_screen: NotRequired[Literal["off", "default", "hardened"]]
     max_content_bytes: NotRequired[int]
+    identifier_packs: NotRequired[list[Literal["br", "ca", "cn", "in", "sg"]]]
 
 
 class Trust(TypedDict, closed=True):
