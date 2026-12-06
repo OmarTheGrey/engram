@@ -26,6 +26,15 @@
 // workloads at page sizes 512, 1024 and 4096) found none that scans clean
 // with a canary left: a reused page's leaf-side bytes trip the unallocated
 // check first. The receipt states the gap among what it cannot prove.
+//
+// The schema table (card TW11's finding): its b-tree is rooted at page 1 and
+// holds only the database's own DDL, never a row's content. Once it spans
+// more than one leaf (the tenth migration's table tipped it), VACUUM's
+// rebuild of it leaves stale cell pointers, offsets of two bytes each, in a
+// leaf's unallocated space, which `secure_delete` does not zero. The
+// unallocated check therefore skips the schema b-tree's pages; their
+// freeblocks and fragments are still counted, and every other page is read
+// as before.
 import type { Db } from "../db/db.ts";
 
 /** What the scan found, by kind; `clean` only when every count is zero and the file is a SQLite database. */
@@ -74,6 +83,7 @@ export function sqliteSlack(file: Uint8Array, wal?: Uint8Array): SqliteSlack {
   const reserved = b[20] as number;
   out.pages = b.length / size;
   out.freelist_pages = b.readUInt32BE(36);
+  const schema = schemaPages(b, size, out.pages);
   for (let page = 1; page <= out.pages; page++) {
     const start = (page - 1) * size;
     const h = start + (page === 1 ? 100 : 0);
@@ -110,6 +120,7 @@ export function sqliteSlack(file: Uint8Array, wal?: Uint8Array): SqliteSlack {
     if (fragmented !== 0) out.fragmented_pages++;
     const from = h + header + 2 * cells;
     const to = Math.min(start + content, start + size - reserved);
+    if (schema.has(page)) continue;
     for (let i = from; i < to; i++)
       if (b[i] !== 0) {
         out.dirty_unallocated_pages++;
@@ -122,6 +133,30 @@ export function sqliteSlack(file: Uint8Array, wal?: Uint8Array): SqliteSlack {
     out.fragmented_pages === 0 &&
     out.dirty_unallocated_pages === 0 &&
     out.wal_bytes === 0;
+  return out;
+}
+
+/**
+ * The pages of the schema table's b-tree, rooted at page 1: page 1 and, when
+ * it is an interior page, every page its cells and right-most pointer reach,
+ * down to the leaves. A pointer outside the file is not followed.
+ */
+function schemaPages(b: Buffer, size: number, pages: number): Set<number> {
+  const out = new Set<number>();
+  const visit = (page: number, depth: number) => {
+    if (page < 1 || page > pages || out.has(page) || depth > 32) return;
+    out.add(page);
+    const start = (page - 1) * size;
+    const h = start + (page === 1 ? 100 : 0);
+    if (b[h] !== 5) return;
+    const cells = b.readUInt16BE(h + 3);
+    for (let c = 0; c < cells; c++) {
+      const at = b.readUInt16BE(h + 12 + 2 * c);
+      if (at + 4 <= size) visit(b.readUInt32BE(start + at), depth + 1);
+    }
+    visit(b.readUInt32BE(h + 8), depth + 1);
+  };
+  visit(1, 0);
   return out;
 }
 

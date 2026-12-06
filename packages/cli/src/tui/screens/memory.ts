@@ -14,6 +14,7 @@ import { ExplainScreen, ReadScreen } from "./read.ts";
 import { ReviewScreen } from "./review.ts";
 import { SupersedeScreen, WhoScreen } from "./who.ts";
 import { WhyNotScreen } from "./why-not.ts";
+import { WithholdScreen } from "./withhold.ts";
 import { PromoteScreen, WriteScreen } from "./write.ts";
 
 type Make = (spec: CommandSpec, ctx: Ctx, values: Values, positionals: readonly string[]) => Screen;
@@ -38,6 +39,8 @@ const SCREENS: Readonly<Record<string, Make>> = {
   "twin interview": (s, c, v, p) => new InterviewScreen(s, c, v, p),
   // Card TW40: what is not recorded; declare and withdraw also have their generated forms.
   "consent list": (s, c, v, p) => new ConsentScreen(s, c, v, p),
+  // Card TW11: what is held back; withhold, release, pause and resume also have their generated forms.
+  "withhold list": (s, c, v, p) => new WithholdScreen(s, c, v, p),
 };
 
 /** The commands with a screen of their own here. */

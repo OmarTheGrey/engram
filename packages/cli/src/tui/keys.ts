@@ -37,6 +37,8 @@ export const EVERYWHERE: readonly ScreenKind[] = [
   "interview",
   // Card TW40.
   "consent",
+  // Card TW11.
+  "withhold",
   "surface",
 ];
 
@@ -64,6 +66,8 @@ export const RICH: readonly ScreenKind[] = [
   "interview",
   // Card TW40.
   "consent",
+  // Card TW11.
+  "withhold",
 ];
 
 /** The rich screens that show a command's result, with its plain and JSON views. */
@@ -279,6 +283,7 @@ export const KEYS: readonly KeyAction[] = [
       "profile",
       "interview",
       "consent",
+      "withhold",
       "surface",
     ],
   },
@@ -472,6 +477,35 @@ export const KEYS: readonly KeyAction[] = [
     label: "g",
     description: "pick the next of the twin's guesses for Confirm a guess",
     where: ["profile"],
+  },
+  // Card TW11: what is held back.
+  {
+    action: "withhold",
+    keys: ["w"],
+    label: "w",
+    description: "withhold the item or facet typed, for the length typed (it asks first)",
+    where: ["withhold"],
+  },
+  {
+    action: "release",
+    keys: ["x"],
+    label: "x",
+    description: "release the selected withhold (it asks first)",
+    where: ["withhold"],
+  },
+  {
+    action: "pause",
+    keys: ["p"],
+    label: "p",
+    description: "pause your twin, for the length typed (it asks first)",
+    where: ["withhold"],
+  },
+  {
+    action: "resume",
+    keys: ["u"],
+    label: "u",
+    description: "resume your paused twin (it asks first)",
+    where: ["withhold"],
   },
   {
     action: "queue",

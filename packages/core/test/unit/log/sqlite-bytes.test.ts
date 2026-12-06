@@ -108,4 +108,40 @@ describe("sqliteSlack, one detector at a time", () => {
       unallocated: 0,
     });
   });
+
+  // Card TW11's finding: a schema table that spans leaves (every migration
+  // applied, plus a table of its own) keeps stale cell pointers in a leaf's
+  // unallocated space after VACUUM, which secure_delete does not zero. They
+  // are offsets into DDL, never a row's content, so the schema b-tree's pages
+  // are not read for unallocated bytes; a row's page still is.
+  test("a multi-page schema reclaimed scans clean, and a row's freed bytes in it are still found", () => {
+    const tables = (db: DatabaseSync) => {
+      for (let i = 0; i < 40; i++)
+        db.exec(
+          `CREATE TABLE s${i} (id TEXT PRIMARY KEY, person TEXT NOT NULL, target TEXT NOT NULL, item_id TEXT, facet TEXT, level TEXT NOT NULL)`,
+        );
+    };
+    const reclaimed = crafted((db) => {
+      tables(db);
+      db.exec("VACUUM");
+    });
+    expect(counts(reclaimed.bytes)).toEqual({
+      clean: true,
+      freelist: 0,
+      freeblocks: 0,
+      fragmented: 0,
+      unallocated: 0,
+    });
+    const freed = crafted((db) => {
+      tables(db);
+      db.exec("VACUUM");
+      db.exec("PRAGMA secure_delete = OFF");
+      const insert = db.prepare("INSERT INTO t (v) VALUES (?)");
+      insert.run("first row");
+      insert.run(`${CANARY} the last row written, nearest the cell pointers`);
+      db.exec("DELETE FROM t WHERE id = 2");
+    });
+    expect(freed.text).toContain(CANARY);
+    expect(counts(freed.bytes)).toMatchObject({ clean: false, unallocated: 1 });
+  });
 });

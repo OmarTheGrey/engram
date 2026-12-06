@@ -300,10 +300,11 @@ describe("the routes, through the generated client, on the fake store", () => {
     const { client } = testWorkspace();
     const owner = { ...dana, source: "user" as const };
     const item = itemFor(111);
+    const itemId = item.id as string;
     const written = await client.POST("/api/v1/items", { body: { actor: owner, item } });
     expect(written.response.status).toBe(200);
     const held = await client.POST("/api/v1/withhold", {
-      body: { actor: owner, item_id: item.id, level: "private", for_seconds: 3600 },
+      body: { actor: owner, item_id: itemId, level: "private", for_seconds: 3600 },
     });
     hit.add("withhold");
     expect(held.response.status).toBe(200);
@@ -316,7 +317,7 @@ describe("the routes, through the generated client, on the fake store", () => {
       scope_to: null,
       ts: NOW,
     });
-    expect(change.withhold).toMatchObject({ target: "item", item_id: item.id, agent: false });
+    expect(change.withhold).toMatchObject({ target: "item", item_id: itemId, agent: false });
     const paused = await client.POST("/api/v1/pause", { body: { actor: owner } });
     hit.add("pause");
     expect(C.WithholdChangeResponse.parse(paused.data).event.policy_id).toBe(
@@ -339,8 +340,8 @@ describe("the routes, through the generated client, on the fake store", () => {
     );
     // A request the plane refuses before the log: both an item and a facet, a public level.
     for (const body of [
-      { actor: owner, item_id: item.id, facet: "expertise" as const },
-      { actor: owner, item_id: item.id, level: "public" as const },
+      { actor: owner, item_id: itemId, facet: "expertise" as const },
+      { actor: owner, item_id: itemId, level: "public" as const },
     ]) {
       const bad = await client.POST("/api/v1/withhold", { body });
       expect(bad.response.status).toBe(400);

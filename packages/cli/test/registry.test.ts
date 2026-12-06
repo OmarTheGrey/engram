@@ -119,6 +119,12 @@ const ADDED = [
   "consent seen",
   // Card TW12.
   "grants --facet",
+  // Card TW11.
+  "withhold list",
+  "withhold set",
+  "withhold release",
+  "pause",
+  "resume",
 ];
 
 describe("HELP from the registry", () => {
@@ -272,6 +278,11 @@ describe("the registry's entries", () => {
       ["consent declare", {}, {}, "state"],
       ["consent withdraw", {}, {}, "state"],
       ["consent seen", {}, {}, "state"],
+      ["withhold list", ROOT, SERVER, "none"],
+      ["withhold set", {}, {}, "state"],
+      ["withhold release", {}, {}, "state"],
+      ["pause", {}, {}, "state"],
+      ["resume", {}, {}, "state"],
       ["explain", ROOT, SERVER, "none"],
       ["explain --absent", ROOT, SERVER, "none"],
       ["events", ROOT, SERVER, "none"],

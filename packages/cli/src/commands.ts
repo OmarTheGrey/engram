@@ -89,7 +89,11 @@ import {
   scopesLines,
   simulationLines,
   supersedeLines,
+  type WithholdChangeAnswer,
+  type WithholdListAnswer,
   whoCanReadLines,
+  withholdLines,
+  withholdRowLine,
 } from "./format.ts";
 import { type BundleHeader, bundleText, MAX_INPUT_BYTES, parseBundle } from "./import/bundle.ts";
 import { parseClaudeMemory } from "./import/claude.ts";
@@ -1365,6 +1369,172 @@ export const CONSENT = plane({
   },
 });
 
+/** The subcommands of `engram withhold` (card TW11). */
+const WITHHOLD_USAGE =
+  "give a subcommand: engram withhold [list] | set (--item <id> | --facet <facet>) [--level <level>] [--until <time> | --for <duration>] | release <id>";
+
+/** An end from --until or --for: the time, or the length in seconds the plane counts from its own clock. */
+function endFlags(values: { until?: string | undefined; for?: string | undefined }): {
+  until?: string;
+  forSeconds?: number;
+} {
+  if (values.for !== undefined && values.until !== undefined)
+    throw new UsageError("--for sets the end from now: give it or --until, not both");
+  if (values.for !== undefined) return { forSeconds: durationOf(values.for) / 1000 };
+  if (values.until !== undefined) return { until: windowTime("--until", values.until) as string };
+  return {};
+}
+
+/**
+ * `engram withhold [list] | set | release <id>` (card TW11, ADR XXXX): what
+ * the person keeps back from every reader but themself, through the
+ * generated client. list is one POST /withholds and appends nothing; set is
+ * POST /withhold for an item or a facet of the actor's own person scope,
+ * as user; release is POST /withhold/release. `engram withhold --item <id>`
+ * with no subcommand is set. The plane decides each, one gate event. Exit 0
+ * when listed or allowed, 1 when refused or denied.
+ */
+export const WITHHOLD = plane({
+  options: OPTIONS.withhold,
+  allowPositionals: true,
+  prepare(values, positionals, io) {
+    const [given, ...rest] = positionals;
+    const targeted = values.item !== undefined || values.facet !== undefined;
+    const sub = given ?? (targeted ? "set" : "list");
+    if (sub !== "list" && sub !== "set" && sub !== "release") throw new UsageError(WITHHOLD_USAGE);
+    if (sub !== "set")
+      for (const flag of ["item", "facet", "level", "until", "for"] as const)
+        if (values[flag] !== undefined)
+          throw new UsageError(`--${flag} is set's: engram withhold ${sub} takes none`);
+    if (sub !== "release" && rest.length > 0)
+      throw new UsageError(`engram withhold ${sub} takes no positional argument`);
+    if (sub === "release" && (rest.length !== 1 || !Id.safeParse(rest[0]).success))
+      throw new UsageError(
+        "give exactly one withhold id, as engram withhold list names it: engram withhold release <id>",
+      );
+    if (sub === "set" && (values.item === undefined) === (values.facet === undefined))
+      throw new UsageError("give what to keep back: --item <id> or --facet <facet>, one of them");
+    if (values.item !== undefined && !Id.safeParse(values.item).success)
+      throw new UsageError(`--item ${values.item} is not an item id`);
+    const clock = callClock(values, io);
+    const actor = buildActor(values, values.owner, "user");
+    const end = sub === "set" ? endFlags(values) : {};
+    return {
+      io: clock.io,
+      flags: values,
+      session:
+        sub === "list"
+          ? { requireStore: false, readOnlyStore: true }
+          : ({ requireStore: false } as const),
+      actor: () => actor,
+      json: values.json === true,
+      sub,
+      id: rest[0] ?? "",
+      request: {
+        ...(values.item === undefined ? {} : { item_id: values.item }),
+        ...(values.facet === undefined ? {} : { facet: values.facet }),
+        ...(values.level === undefined ? {} : { level: values.level }),
+        ...(end.until === undefined ? {} : { until: end.until }),
+        ...(end.forSeconds === undefined ? {} : { for_seconds: end.forSeconds }),
+      },
+    };
+  },
+  request: (p, actor) => {
+    const who = must(actor);
+    if (p.sub === "list") return { route: "list" as const, body: { actor: who } };
+    if (p.sub === "release") return { route: "release" as const, body: { actor: who, id: p.id } };
+    return { route: "set" as const, body: { actor: who, ...p.request } };
+  },
+  call: async (conn, request) => {
+    if (request.route === "list")
+      return {
+        kind: "list" as const,
+        list: result(
+          await conn.client.POST("/api/v1/withholds", { body: request.body }),
+        ) as unknown as WithholdListAnswer,
+      };
+    const answer =
+      request.route === "release"
+        ? result(await conn.client.POST("/api/v1/withhold/release", { body: request.body }))
+        : result(await conn.client.POST("/api/v1/withhold", { body: request.body as never }));
+    return { kind: "change" as const, change: answer as unknown as WithholdChangeAnswer };
+  },
+  print: (p, _actor, answer, conn) => {
+    if (answer.kind === "list")
+      return {
+        code: answer.list.answered ? 0 : 1,
+        out: p.json ? json(answer.list) : text([...withholdLines(answer.list), logHint(conn)]),
+      };
+    return withholdChangeOut(p.json, answer.change, conn);
+  },
+});
+
+/** A withhold, release, pause or resume's answer, as the terminal prints it. */
+function withholdChangeOut(asJson: boolean, c: WithholdChangeAnswer, conn: Connection) {
+  return {
+    code: c.decision === "allow" ? 0 : 1,
+    out: asJson
+      ? json(c)
+      : text([
+          ...decisionLines(c.event as unknown as MemoryEvent, null),
+          ...(c.withhold === null ? [] : [withholdRowLine(c.withhold)]),
+          logHint(conn),
+        ]),
+  };
+}
+
+/**
+ * `engram pause [--until <time> | --for <duration>]` (card TW11): every item
+ * of the actor's person scope kept from every reader but the actor until it
+ * resumes (POST /pause). One gate event; exit 1 on deny.
+ */
+export const PAUSE = plane({
+  options: OPTIONS.pause,
+  allowPositionals: false,
+  prepare(values, _positionals, io) {
+    const clock = callClock(values, io);
+    const actor = buildActor(values, values.owner, "user");
+    const end = endFlags(values);
+    return {
+      io: clock.io,
+      flags: values,
+      session: { requireStore: false } as const,
+      actor: () => actor,
+      json: values.json === true,
+      end,
+    };
+  },
+  request: (p, actor) => ({
+    actor: must(actor),
+    ...(p.end.until === undefined ? {} : { until: p.end.until }),
+    ...(p.end.forSeconds === undefined ? {} : { for_seconds: p.end.forSeconds }),
+  }),
+  call: async (conn, body) =>
+    result(await conn.client.POST("/api/v1/pause", { body })) as unknown as WithholdChangeAnswer,
+  print: (p, _actor, answer, conn) => withholdChangeOut(p.json, answer, conn),
+});
+
+/** `engram resume` (card TW11): the person's own act (POST /resume). One gate event; exit 1 on deny. */
+export const RESUME = plane({
+  options: OPTIONS.resume,
+  allowPositionals: false,
+  prepare(values, _positionals, io) {
+    const clock = callClock(values, io);
+    const actor = buildActor(values, values.owner, "user");
+    return {
+      io: clock.io,
+      flags: values,
+      session: { requireStore: false } as const,
+      actor: () => actor,
+      json: values.json === true,
+    };
+  },
+  request: (_p, actor) => ({ actor: must(actor) }),
+  call: async (conn, body) =>
+    result(await conn.client.POST("/api/v1/resume", { body })) as unknown as WithholdChangeAnswer,
+  print: (p, _actor, answer, conn) => withholdChangeOut(p.json, answer, conn),
+});
+
 /**
  * `engram explain <readId>`: the explanations a read recorded. Or `engram
  * explain --absent <id> [query]` (card E2.17): why the item is not in the
@@ -2178,6 +2348,15 @@ export function grantsCommand(args: string[], io: Io): Promise<number> {
 }
 export function consentCommand(args: string[], io: Io): Promise<number> {
   return runPlane(CONSENT, args, io);
+}
+export function withholdCommand(args: string[], io: Io): Promise<number> {
+  return runPlane(WITHHOLD, args, io);
+}
+export function pauseCommand(args: string[], io: Io): Promise<number> {
+  return runPlane(PAUSE, args, io);
+}
+export function resumeCommand(args: string[], io: Io): Promise<number> {
+  return runPlane(RESUME, args, io);
 }
 export function explainCommand(args: string[], io: Io): Promise<number> {
   return runPlane(EXPLAIN, args, io);

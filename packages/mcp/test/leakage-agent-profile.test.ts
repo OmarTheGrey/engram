@@ -251,6 +251,19 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
   memory_consent: () => [{ args: {} }, ...SCOPES.map((scope) => ({ args: { scope } }))],
   memory_consent_declare: () => [{ args: { topic: "tw40 probe topic" } }],
   memory_consent_withdraw: () => ids.map((id) => ({ args: { id }, asks: [id] })),
+  // Card TW11: the actor's own list; a release under every id, which names
+  // no row the actor set, and a resume; a withhold of every id, of a facet,
+  // and a pause, each with an end.
+  twin_withholds: () => [
+    { args: {} },
+    ...ids.map((id) => ({ args: { release: id }, asks: [id] })),
+    { args: { resume: true } },
+  ],
+  twin_withhold: () => [
+    ...ids.map((id) => ({ args: { item_id: id, for_minutes: 60 }, asks: [id] })),
+    { args: { facet: "expertise", for_minutes: 60 } },
+    { args: { pause: true, for_minutes: 60 } },
+  ],
   memory_lint: ({ actor }) =>
     [...SCOPES, actor.memberships[0] as string].map((scope) => ({ args: { scope } })),
   memory_findings: () => [{ args: {} }, ...SCOPES.map((scope) => ({ args: { scope } }))],

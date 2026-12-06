@@ -232,6 +232,58 @@ const PATHS: Readonly<
       await h.press("e");
     },
   },
+  // Card TW11: what is held back, reached from the policy screen.
+  "withhold list": {
+    from: "the policy screen, What is held back",
+    drive: async (h) => {
+      await h.press("y");
+      await pressOn(h, "button:withholds");
+    },
+  },
+  "withhold set": {
+    from: "what is held back, w with a facet typed",
+    drive: async (h) => {
+      await h.press("y");
+      await pressOn(h, "button:withholds");
+      await h.focusField("facet");
+      await h.type("expertise");
+      await h.focusField("withhold");
+      await h.press("w");
+    },
+  },
+  "withhold release": {
+    from: "what is held back, x on a listed withhold",
+    drive: async (h) => {
+      const cwd = h.io.cwd;
+      const d = await cli(
+        ["withhold", "set", "--facet", "expertise", "--owner", "dana", "--db", "engram.db"],
+        { cwd, home: cwd },
+      );
+      expect(d.code, d.err).toBe(0);
+      await h.press("y");
+      await pressOn(h, "button:withholds");
+      await h.focusField("held");
+      await h.press("x");
+    },
+  },
+  pause: {
+    from: "what is held back, p",
+    drive: async (h) => {
+      await h.press("y");
+      await pressOn(h, "button:withholds");
+      await h.focusField("pause");
+      await h.press("p");
+    },
+  },
+  resume: {
+    from: "what is held back, u",
+    drive: async (h) => {
+      await h.press("y");
+      await pressOn(h, "button:withholds");
+      await h.focusField("resume");
+      await h.press("u");
+    },
+  },
   "policy test": {
     from: "the policy screen, Test cases",
     drive: async (h) => {

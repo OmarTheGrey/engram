@@ -1,7 +1,7 @@
  engram  Policy in force                                              in process  log ~/engram.db  person:dana (person)
  fixture.policy v1   read only: a policy is edited in its file, then named with --policy
   Find [                          ]
- [ Test cases ]  [ Diff against a ceiling ]  [ What is not recorded ]   cases, a candidate, the opt-outs
+ [ Test cases ]  [ Diff against a ceiling ]  [ What is not recorded ]  [ Held back ]   cases, a candidate, the opt-outs
 
  >   id  fixture.policy
      version  1

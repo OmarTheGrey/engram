@@ -2,7 +2,7 @@
  fixture.policy v1   read only: a policy is edited in its file, then named with --policy
  opened from a decision: policy id fixture/write/team
   Find [                          ]
- [ Test cases ]  [ Diff against a ceiling ]  [ What is not recorded ]   cases, a candidate, the opt-outs
+ [ Test cases ]  [ Diff against a ceiling ]  [ What is not recorded ]  [ Held back ]   cases, a candidate, the opt-outs
 
  >   id  fixture.policy
      version  1

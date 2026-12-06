@@ -72,6 +72,9 @@ const AGENT = [
   "memory_consent",
   "memory_consent_declare",
   "memory_consent_withdraw",
+  // Card TW11, in the twin toolset.
+  "twin_withholds",
+  "twin_withhold",
 ];
 
 /** The next: line of `outcome` for a session listing every tool, under delegation. */

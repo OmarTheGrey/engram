@@ -23,6 +23,9 @@ import type {
   ConsentListResponse,
   ConsentOptOut,
   EventAttestation,
+  WithholdChangeResponse,
+  WithholdListResponse,
+  WithholdRowShape,
 } from "@engram/sdk";
 import {
   attestationLine,
@@ -516,5 +519,41 @@ export function consentLines(a: ConsentListAnswer): string[] {
       ? ["  nothing is held back: every write the policy allows is recorded"]
       : []),
     `  ${TOPIC_MATCH_NOTE}`,
+  ];
+}
+
+/** What POST /withholds answers (card TW11). */
+export type WithholdListAnswer = WithholdListResponse;
+/** What POST /withhold, /withhold/release, /pause and /resume answer. */
+export type WithholdChangeAnswer = WithholdChangeResponse;
+
+/** What a withhold holds back, in words: its target, level and end. */
+export function withholdWords(w: WithholdRowShape): string {
+  const what =
+    w.target === "pause"
+      ? "a pause: every item of your person scope"
+      : w.target === "facet"
+        ? `facet ${w.facet}: each of its items`
+        : `item ${w.item_id}`;
+  const end = w.until === undefined ? "until lifted" : `until ${w.until}`;
+  return w.target === "pause" ? `${what}, ${end}` : `${what}, level ${w.level}, ${end}`;
+}
+
+/** One withhold as a line: its id and its words. */
+export const withholdRowLine = (w: WithholdRowShape): string =>
+  `withhold ${w.id} of ${w.person}: ${withholdWords(w)}`;
+
+/** What a person keeps back (card TW11): each withhold and pause, in the order set. */
+export function withholdLines(a: WithholdListAnswer): string[] {
+  if (!a.answered) return [a.reason];
+  return [
+    `${a.person}: ${plural(a.withholds.length, "withhold")}; ${a.paused ? "your twin is paused: no one but you reads your person scope" : "your twin is not paused"}`,
+    ...a.withholds.map(
+      (w) =>
+        `  ${w.id}  ${withholdWords(w)}; ${w.in_force ? "in force" : "ended"}; set by ${w.agent ? "your agent, under your delegated authority" : w.set_by} at ${w.set_at}`,
+    ),
+    ...(a.withholds.length === 0
+      ? ["  nothing is held back: every reader the policy and your grants admit reads it"]
+      : []),
   ];
 }

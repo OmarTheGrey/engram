@@ -282,7 +282,7 @@ The structural diff of a candidate policy (preset or document) against the works
 - Read-only, idempotent. Acts as: nothing is recorded.
 - A minimal call: `{"candidate":"strict"}`
 
-## twin: a person's twin: its profile by facet, as you may see it (card TW6), and the work interview that builds it (card TW9), and what it does not record (card TW40); later twin cards add here
+## twin: a person's twin: its profile by facet, as you may see it (card TW6), and the work interview that builds it (card TW9), what it does not record (card TW40), and what it keeps back (card TW11); later twin cards add here
 
 ### `twin_profile`
 
@@ -363,3 +363,19 @@ Withdraw an opt-out by id. Only the person lifts one, by their own act: an agent
 - Arguments: `id`: string.
 - Changes state. Acts as: you, source model.
 - A minimal call: `{"id":"<an opt-out id from memory_consent>"}`
+
+### `twin_withholds`
+
+What your person keeps back: each withhold and pause with its id, level, end and whose act it was. No one but your person reads what one holds. Lifting one is your person's act.
+
+- Arguments: `release` (optional): string; `resume` (optional): boolean.
+- Read-only, idempotent. Acts as: you, source model.
+- A minimal call: `{}`
+
+### `twin_withhold`
+
+When your person asks, keep an item or a facet of their scope, or all of it (pause), from every reader but them, with an end (for_minutes or until, within 30 days). Only your person lifts it.
+
+- Arguments: `item_id` (optional): string; `facet` (optional): "identity" or "expertise" or "projects" or "people" or "decisions" or "preferences" or "tone" or "boundaries" or "employment"; `pause` (optional): boolean; `level` (optional): "normal" or "private"; `for_minutes` (optional): integer; `until` (optional): string.
+- Changes state. Acts as: you, source user under delegated authority (model otherwise).
+- A minimal call: `{"facet":"preferences","for_minutes":120}`

@@ -710,6 +710,17 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
       ["twin", "confirm", id],
       ["twin", "confirm", id, "--check"],
     ]),
+  // Card TW11: the actor's own list; a withhold of every canary id and of a
+  // facet; a release under every id, which names no row the actor set; the
+  // actor's own pause, for an hour, and resume.
+  "withhold list": () => [["withhold", "list"]],
+  "withhold set": () => [
+    ...ids.map((id) => ["withhold", "set", "--item", id]),
+    ["withhold", "set", "--facet", "expertise"],
+  ],
+  "withhold release": () => ids.map((id) => ["withhold", "release", id]),
+  pause: () => [["pause", "--for", "1h"]],
+  resume: () => [["resume"]],
 };
 const seededReadId = () => seeded.danaReadId;
 

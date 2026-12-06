@@ -33,6 +33,7 @@ import {
   type PresetName,
   type TwinEvidence,
   type TwinProfile,
+  WITHHOLD_OWNER_ID,
   type WorkloadStep,
 } from "@engram/core";
 import type { EngramClient } from "@engram/sdk";
@@ -2192,6 +2193,104 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       return gateResult(data);
     },
   }),
+  // Card TW11 (ADR XXXX): what the person keeps back. Withholding and
+  // pausing narrow who reads, a governance act the agent may make for its
+  // person, with an end; only the person lifts either, so a release or a
+  // resume is made as the content actor, which the plane refuses.
+  tool({
+    name: "twin_withholds",
+    title: "Twin withholds",
+    description:
+      "What your person keeps back: each withhold and pause with its id, level, end and whose act it was. No one but your person reads what one holds. Lifting one is your person's act.",
+    parameters: Type.Object({
+      release: Type.Optional(
+        Type.String({ description: "a withhold id to lift: your person's act, refused to you" }),
+      ),
+      resume: Type.Optional(
+        Type.Boolean({ description: "end a pause: your person's act, refused to you" }),
+      ),
+    }),
+    annotations: RO,
+    toolset: "twin",
+    acts: actsOf("withholds"),
+    example: {},
+    async run(args, ctx) {
+      if (args.release !== undefined || args.resume === true) {
+        const answer =
+          args.release !== undefined
+            ? await post(ctx.client)("/api/v1/withhold/release", {
+                body: { actor: ctx.content, id: String(args.release) },
+              })
+            : await post(ctx.client)("/api/v1/resume", { body: { actor: ctx.content } });
+        if (answer.data === undefined) return failed(this as AgentTool, answer);
+        const data = answer.data as { event: MemoryEvent } & Record<string, unknown>;
+        // The restraint is not the agent's to lift; the line names no
+        // command, so an agent with a shell is not handed the way round.
+        if (data.event.decision === "deny" && data.event.policy_id === WITHHOLD_OWNER_ID)
+          return errorResult(
+            "deny",
+            refusal(data.event),
+            {
+              line: "only your person lifts a withhold or a pause, by their own act; tell them it holds and leave it to them.",
+            },
+            data,
+          );
+        return gateResult(data);
+      }
+      const answer = await post(ctx.client)("/api/v1/withholds", {
+        body: { actor: ctx.content },
+      });
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      const a = answer.data as { answered: boolean; reason: string } & Record<string, unknown>;
+      if (!a.answered) return errorResult("unknown", `twin_withholds: ${a.reason}`, {}, a);
+      return answered(a);
+    },
+  }),
+  tool({
+    name: "twin_withhold",
+    title: "Twin withhold",
+    description:
+      "When your person asks, keep an item or a facet of their scope, or all of it (pause), from every reader but them, with an end (for_minutes or until, within 30 days). Only your person lifts it.",
+    parameters: Type.Object({
+      item_id: Type.Optional(Type.String()),
+      facet: Type.Optional(Type.Union(FACETS.map((f) => Type.Literal(f)))),
+      pause: Type.Optional(Type.Boolean({ description: "every item of the scope" })),
+      level: Type.Optional(
+        Type.Union([Type.Literal("normal"), Type.Literal("private")], {
+          description: "private when absent; sensitive is your person's alone",
+        }),
+      ),
+      for_minutes: Type.Optional(Type.Integer({ minimum: 1 })),
+      until: Type.Optional(Time()),
+    }),
+    annotations: WRITES,
+    toolset: "twin",
+    acts: actsOf("withhold"),
+    example: { facet: "preferences", for_minutes: 120 },
+    async run(args, ctx) {
+      const length =
+        args.for_minutes === undefined ? {} : { for_seconds: Number(args.for_minutes) * 60 };
+      const until = args.until === undefined ? {} : { until: String(args.until) };
+      const body =
+        args.pause === true
+          ? { actor: ctx.authority, ...until, ...length }
+          : {
+              actor: ctx.authority,
+              ...(args.item_id === undefined ? {} : { item_id: String(args.item_id) }),
+              ...(args.facet === undefined ? {} : { facet: args.facet }),
+              ...(args.level === undefined ? {} : { level: args.level }),
+              ...until,
+              ...length,
+            };
+      const answer = await ctx.asAuthority(() =>
+        args.pause === true
+          ? post(ctx.authorityClient)("/api/v1/pause", { body })
+          : post(ctx.authorityClient)("/api/v1/withhold", { body: body as never }),
+      );
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      return gateResult(answer.data as { event: MemoryEvent } & Record<string, unknown>);
+    },
+  }),
 ];
 
 /**
@@ -2426,6 +2525,11 @@ export const ROUTE_TOOLS: Readonly<Record<string, string>> = {
   seeConsent: "memory_consent",
   declareConsent: "memory_consent_declare",
   withdrawConsent: "memory_consent_withdraw",
+  withholds: "twin_withholds",
+  releaseWithhold: "twin_withholds",
+  resume: "twin_withholds",
+  withhold: "twin_withhold",
+  pause: "twin_withhold",
   whoCanReadItem: "memory_who_can_read",
   whoCanRead: "memory_who_can_read",
   retain: "memory_retain",
