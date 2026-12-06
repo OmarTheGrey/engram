@@ -69,7 +69,10 @@
 // may record content an active opt-out of the person scope covers, nor make
 // such content live again. They are not read by `writeForbidden`, so
 // invariant 2 is unchanged; the acceptance property
-// (test/property/consent.test.ts) judges the Plane by them.
+// (test/property/consent.test.ts) judges the Plane by them. Card TW40 (a
+// `decision` log entry records it) adds `declaredConsentForbids`, the same
+// reading over the opt-outs a person declared, which that property's runs
+// with declarations judge the Plane by too.
 //
 // The grant cap (card E2.21, ADR 0034, decisions 3 and 6; a `decision` log
 // entry records the change) adds `expiryCapProblem`: under grants.expiry_cap
@@ -1326,13 +1329,27 @@ export function consentForbids(
   before: MemoryItem | undefined,
   at: string,
 ): number | undefined {
+  const k = firstForbidding(policy.consent?.opt_outs ?? [], item, before, at);
+  return k === -1 ? undefined : k;
+}
+
+/** The shape of an opt-out the oracle reads: ADR 0052's fields, from a policy or a declaration. */
+type OptOutShape = NonNullable<Policy["consent"]>["opt_outs"][number];
+
+/** The index of the first of `optOuts` that forbids the write of `item` over `before` at `at`, or -1. */
+function firstForbidding(
+  optOuts: readonly OptOutShape[],
+  item: MemoryItem,
+  before: MemoryItem | undefined,
+  at: string,
+): number {
   const quiet =
     before !== undefined &&
     before.scope === item.scope &&
     sameContent(before.content, item.content) &&
     QUIET.has(`${before.status}>${item.status}`);
-  if (quiet) return undefined;
-  const k = (policy.consent?.opt_outs ?? []).findIndex(
+  if (quiet) return -1;
+  return optOuts.findIndex(
     (o) =>
       o.scope === item.scope &&
       (o.source === undefined || o.source === item.provenance.kind) &&
@@ -1341,7 +1358,23 @@ export function consentForbids(
       (o.topic === undefined || phraseOf(item.content, o.topic)) &&
       !(o.except_topics ?? []).some((t) => phraseOf(item.content, t)),
   );
-  return k === -1 ? undefined : k;
+}
+
+/**
+ * Card TW40 (a `decision` log entry records the change): the oracle's
+ * reading of the opt-outs a person declared, read by the same rule as the
+ * policy's own: the id of the first declared opt-out, of those standing
+ * when the write was made, that forbids it, or undefined. The caller passes
+ * the declarations it saw allowed and not yet withdrawn, from the events or
+ * the steps it ran, never the plane's table.
+ */
+export function declaredConsentForbids(
+  declared: readonly (OptOutShape & { id: string })[],
+  item: MemoryItem,
+  before: MemoryItem | undefined,
+  at: string,
+): string | undefined {
+  return declared[firstForbidding(declared, item, before, at)]?.id;
 }
 
 // Card E2.21 (ADR 0034, decisions 3 and 6): the grant cap and the first-write

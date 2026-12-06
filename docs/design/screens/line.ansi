@@ -2,12 +2,13 @@ engram tui, line mode. Type a number or a command name; help explains; quit leav
 acting as person:dana (person), a member of person:dana, team:core
 memory: 1 read  2 read --item  3 write  4 check  5 promote  6 supersede  7 grants  8 review list  9 review approve  10 r
 eview reject  11 explain  12 explain --absent  13 who-can-read  14 scopes  15 twin profile  16 twin interview
-policy: 17 retain  18 lint  19 simulate  20 policy  21 policy test  22 policy diff
-audit: 23 events  24 log verify  25 log checkpoint  26 audit export  27 audit verify  28 audit ropa  29 verify-receipt
-data: 30 export  31 export --subject  32 import  33 erase  34 ingest scan  35 ingest stage
-surfaces: 36 serve  37 mcp setup  38 mcp install  39 hook setup  40 codex hook setup  41 hook install  42 key create  43
- key list  44 key revoke
-machine: 45 operator-key create  46 operator-key rotate  47 doctor  48 discover
+policy: 17 consent list  18 consent declare  19 consent withdraw  20 consent seen  21 retain  22 lint  23 simulate  24 p
+olicy  25 policy test  26 policy diff
+audit: 27 events  28 log verify  29 log checkpoint  30 audit export  31 audit verify  32 audit ropa  33 verify-receipt
+data: 34 export  35 export --subject  36 import  37 erase  38 ingest scan  39 ingest stage
+surfaces: 40 serve  41 mcp setup  42 mcp install  43 hook setup  44 codex hook setup  45 hook install  46 key create  47
+ key list  48 key revoke
+machine: 49 operator-key create  50 operator-key rotate  51 doctor  52 discover
 command: > write
 write one item through the plane's write gate
 content: > The deploy key rotates every 90 days.

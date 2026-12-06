@@ -107,6 +107,12 @@ const ADDED = [
   "twin profile",
   // Card TW9.
   "twin interview",
+  // Card TW40.
+  "consent list",
+  "consent declare",
+  "consent withdraw",
+  // Card TW40's review, F6.
+  "consent seen",
 ];
 
 describe("HELP from the registry", () => {
@@ -249,6 +255,10 @@ describe("the registry's entries", () => {
       ["review list", ROOT, SERVER, "none"],
       ["review approve", {}, {}, "state"],
       ["review reject", {}, {}, "retire"],
+      ["consent list", ROOT, SERVER, "none"],
+      ["consent declare", {}, {}, "state"],
+      ["consent withdraw", {}, {}, "state"],
+      ["consent seen", {}, {}, "state"],
       ["explain", ROOT, SERVER, "none"],
       ["explain --absent", ROOT, SERVER, "none"],
       ["events", ROOT, SERVER, "none"],

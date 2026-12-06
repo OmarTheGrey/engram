@@ -40,7 +40,9 @@ export type ScreenKind =
   // Card TW6: the twin profile.
   | "profile"
   // Card TW9: the twin interview.
-  | "interview";
+  | "interview"
+  // Card TW40: what is not recorded.
+  | "consent";
 
 /** The overlays, which take the keys while open. */
 export type OverlayKind = "help" | "palette" | "confirm";

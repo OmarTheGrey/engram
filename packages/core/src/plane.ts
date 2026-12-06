@@ -42,6 +42,15 @@ import {
   refuse,
 } from "./plane/approvals.ts";
 import { recordBypass } from "./plane/bypass.ts";
+import {
+  type ConsentChange,
+  type ConsentList,
+  type DeclareOptions,
+  declareConsent,
+  listConsent,
+  seeConsent,
+  withdrawConsent,
+} from "./plane/consent.ts";
 import { type AbsenceExplanation, explainAbsent } from "./plane/explain-absent.ts";
 import { type ExportResult, exportBundle } from "./plane/export.ts";
 import { changeGrants } from "./plane/grants.ts";
@@ -59,6 +68,7 @@ import { simulate } from "./plane/simulate.ts";
 import type { WhoCanReadAnswer } from "./plane/who-can-read.ts";
 import { whoCanRead, whoCanReadItem } from "./plane/who-can-read.ts";
 import { checkWrite, gatedWrite } from "./plane/write.ts";
+import type { OptOut } from "./policy/consent.ts";
 import type { GrantChange } from "./policy/grants.ts";
 import type { Explanation, MemoryEvent, MemoryItem, Policy } from "./schema.ts";
 import type { SimReport, Workload } from "./simulate.ts";
@@ -110,6 +120,18 @@ export {
   staleness,
   touchedSince,
 } from "./plane/commit.ts";
+export {
+  CONSENT_TABLE,
+  type ConsentChange,
+  type ConsentList,
+  consentTable,
+  type DeclaredReading,
+  type DeclareOptions,
+  declaredLookup,
+  declaredRows,
+  type ListedOptOut,
+  type PolicyOptOut,
+} from "./plane/consent.ts";
 export {
   ABSENCE_STAGES,
   ABSENT_MATCH_ID,
@@ -501,6 +523,49 @@ export interface Plane {
    */
   changeGrants(actor: Actor, itemId: string, change: GrantChange, at: string): Promise<GrantResult>;
   /**
+   * Declares a consent opt-out of ADR 0052's shape for the actor's own
+   * person scope (card TW40, ADR 0052's amendment of 2026-12-05): a topic,
+   * a provenance source, a window, carve-outs, or none of them (every
+   * write). Only the person whose scope it is, from their own person
+   * context and acting as user, declares one; an agent under delegated
+   * authority acts for its person as user. Kept in the side table
+   * `consent_opt_outs`, never in the policy; from then on the write gate and
+   * the promotion gate judge it after the policy's own opt-outs
+   * (`engram/write/consent`, naming it `declared opt-out <id>`). Every
+   * decision is one `gate` event. Runs in the write queue. An invalid actor,
+   * time or opt-out (its shape, a topic with no word, a carve-out that
+   * removes the topic, an empty window, a limit) is refused with
+   * InvalidCallError before the log is touched.
+   */
+  declareConsent(
+    actor: Actor,
+    optOut: OptOut,
+    at: string,
+    options?: DeclareOptions,
+  ): Promise<ConsentChange>;
+  /**
+   * Withdraws an opt-out the actor declared (card TW40): only the person
+   * acting as user lifts one, never an agent. An id naming no opt-out of the
+   * actor's own scope is refused alike for another person's and for none,
+   * naming no scope. Every decision is one `gate` event; on allow the row is
+   * deleted. Runs in the write queue. An invalid actor, time or id is
+   * refused with InvalidCallError.
+   */
+  withdrawConsent(actor: Actor, optOutId: string, at: string): Promise<ConsentChange>;
+  /**
+   * What is not being recorded in a person scope at `at` (card TW40): the
+   * opt-outs declared there and the policy's own, each with whether its
+   * window holds. Answered only to a member who may read the scope; anyone
+   * else gets nothing, whatever the scope holds. Appends no event.
+   */
+  consent(actor: Actor, scope: string, at: string): Promise<ConsentList>;
+  /**
+   * The person, acting as user, marks that they saw a declaration of their
+   * scope (card TW40's review, F6): an agent's declaration of every write is
+   * a notice until then. Never an agent's act. One `gate` event either way.
+   */
+  seeConsent(actor: Actor, optOutId: string, at: string): Promise<ConsentChange>;
+  /**
    * The approval queue at `at` as `actor` may see it (card E2.19,
    * plane/approvals.ts): every request (a held write, or a promotion asked
    * for that waits for a reviewer) on an item whose scope the actor may read
@@ -754,6 +819,11 @@ export function createPlane(deps: PlaneDeps): Plane {
     lint: async (actor, at, scope, options) => lint(deps, actor, at, scope, options),
     changeGrants: async (actor, itemId, change, at) =>
       changeGrants(deps, actor, itemId, change, at),
+    declareConsent: (actor, optOut, at, options) =>
+      declareConsent(deps, actor, optOut, at, options),
+    seeConsent: (actor, optOutId, at) => seeConsent(deps, actor, optOutId, at),
+    withdrawConsent: (actor, optOutId, at) => withdrawConsent(deps, actor, optOutId, at),
+    consent: async (actor, scope, at) => listConsent(deps, actor, scope, at),
     approvals: (actor, at) => queuedRequests(deps, actor, at),
     refuse: async (actor, itemId, reason, at, options) =>
       refuse(deps, actor, itemId, reason, at, options),

@@ -236,6 +236,19 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
   changeGrants: ({ actor }) =>
     byId((id) => ({ body: { actor, item_id: id, add: [grantTo(actor.id)] }, asks: [id] })),
   whoCanReadItem: ({ actor }) => byId((id) => ({ body: { actor, item_id: id }, asks: [id] })),
+  // Card TW40: what is not recorded in each scope; a declaration for each
+  // person scope (its topic matches no probe's content); a withdrawal under
+  // every id, which names no opt-out the actor declared.
+  consent: ({ actor }) => [
+    { body: { actor } },
+    ...[...SCOPES, "team:nobody"].map((scope) => ({ body: { actor, scope } })),
+  ],
+  declareConsent: ({ actor }) =>
+    [...new Set(["person:dana", "person:fred", actor.id])].map((scope) => ({
+      body: { actor, opt_out: { scope, topic: "tw40 probe topic" } },
+    })),
+  withdrawConsent: ({ actor }) => byId((id) => ({ body: { actor, id }, asks: [id] })),
+  seeConsent: ({ actor }) => byId((id) => ({ body: { actor, id }, asks: [id] })),
   // Card E2.17: why an item is not in a read, with the read's text and without.
   explainAbsent: ({ actor }) =>
     byId((id) => ({ body: { actor, item_id: id, text: "canary" }, asks: [id] })).concat(

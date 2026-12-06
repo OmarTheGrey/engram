@@ -112,8 +112,10 @@ import {
   OFFBOARD_BEGIN_ID,
   OFFBOARD_REPORT_ID,
   OFFBOARD_SWEPT_ID,
+  scopeMarks,
 } from "./plane/commit.ts";
 import { HANDOVER_ID, NOT_HANDED_OVER_ID } from "./plane/offboard.ts";
+import { CONSENT_DECLARE_ID } from "./policy/consent.ts";
 import { STORE_FAILURE_ID } from "./policy/evaluate.ts";
 import { type MemoryEvent, type Policy, SCHEMA_VERSION, Timestamp } from "./schema.ts";
 
@@ -497,6 +499,7 @@ export function receiptLimits(
   targets: readonly ReceiptTarget[],
   mode: "redact" | "shred",
   shred: ReceiptPredicate["shred"],
+  declared = false,
 ): ReceiptLimit[] {
   const out: ReceiptLimit[] = [];
   const shredded = shred?.state === "shredded";
@@ -532,6 +535,15 @@ export function receiptLimits(
         out.push({
           target: "log",
           what: "provenance refs and hashes, the content hashes erase events keep, and content written before erasure.mode was shred are not sealed: their copies in free pages, the write-ahead log or a backup are reached by nothing",
+        });
+      // Card TW40's review, F4: the person declared consent opt-outs, whose
+      // words (a topic, carve-outs) lived only in a side table row the
+      // offboarding deleted; under redaction they are not sealed, so the
+      // deleted row's bytes stay in the same unreclaimed places.
+      if (declared && mode === "redact")
+        out.push({
+          target: "log",
+          what: "the person declared consent opt-outs: their topics and carve-outs, in the rows the offboarding deleted from the side table consent_opt_outs, are not sealed under redaction, so they stay in the log database's free pages and write-ahead log until a reclaim (PRAGMA secure_delete = ON, VACUUM, PRAGMA wal_checkpoint(TRUNCATE); engram erase --reclaim) on SQLite, and in dead tuples until a vacuum on Postgres; under erasure.mode shred they are sealed under the person's data key",
         });
       if (t.backend === "sqlite" && mode === "redact")
         out.push({
@@ -619,6 +631,13 @@ interface PredicateInput {
   wrapped: ReadonlyMap<number, WrappedKeyDigest>;
 }
 
+/** Whether the person declared a consent opt-out before this offboarding's report (card TW40's review, F4). */
+function declaredBefore(db: Db, ob: Offboarding): boolean {
+  return scopeMarks(db, ob.person).some(
+    (e) => e.policy_id === CONSENT_DECLARE_ID && e.seq < ob.report.seq,
+  );
+}
+
 function predicateOf(db: Db, input: PredicateInput): ReceiptPredicate {
   const { ob, policy } = input;
   const mode = shredding(policy) ? "shred" : "redact";
@@ -641,7 +660,7 @@ function predicateOf(db: Db, input: PredicateInput): ReceiptPredicate {
     manifest: manifestOf(db, ob),
     shred,
     targets: input.targets,
-    cannot_prove: receiptLimits(input.targets, mode, shred),
+    cannot_prove: receiptLimits(input.targets, mode, shred, declaredBefore(db, ob)),
     notes: [...NOTES],
   };
 }

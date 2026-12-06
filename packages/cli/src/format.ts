@@ -15,8 +15,20 @@ import type {
   WhoCanReadAnswer,
 } from "@engram/core";
 import { nextStepOf } from "@engram/core";
-import type { EventAttestation } from "@engram/sdk";
-import { attestationLine, attestationsBySeq } from "@engram/view";
+import type {
+  ConsentChangeResponse,
+  ConsentListResponse,
+  ConsentOptOut,
+  EventAttestation,
+} from "@engram/sdk";
+import {
+  attestationLine,
+  attestationsBySeq,
+  consentNotice,
+  consentWhose,
+  consentWords,
+  TOPIC_MATCH_NOTE,
+} from "@engram/view";
 
 const n4 = (x: number) => x.toFixed(4);
 
@@ -405,4 +417,35 @@ export function reviewLines(requests: readonly QueuedRequest[], actor: Actor): s
     else lines.push("    you may not decide it");
   }
   return lines;
+}
+
+/** What POST /consent answers (card TW40). */
+export type ConsentListAnswer = ConsentListResponse;
+/** What POST /consent/declare and /consent/withdraw answer. */
+export type ConsentChangeAnswer = ConsentChangeResponse;
+
+/** An opt-out's fields in words, for the person's own terminal: its topic's words included. */
+export const optOutWords: (o: ConsentOptOut) => string = consentWords;
+
+/** What is not recorded in a scope (card TW40): the declared opt-outs, then the policy's own. */
+export function consentLines(a: ConsentListAnswer): string[] {
+  if (!a.answered) return [a.reason];
+  const state = (active: boolean) => (active ? "in force" : "outside its window");
+  const notice = consentNotice(a);
+  return [
+    ...(notice === null ? [] : [`notice: ${notice}`]),
+    `${a.scope}: ${plural(a.declared.length, "declared opt-out")}, ${plural(a.policy_opt_outs.length, "opt-out")} of policy ${a.policy}`,
+    ...a.declared.map(
+      (o) =>
+        `  ${o.id}  ${optOutWords(o)}; ${state(o.active)}; declared by ${consentWhose(o)} at ${o.declared_at}${o.notice ? "; not yet seen: engram consent seen <id>" : ""}`,
+    ),
+    ...a.policy_opt_outs.map(
+      (p) =>
+        `  policy consent.opt_outs[${p.index}]  ${optOutWords(p.opt_out)}; ${state(p.active)}; changed only in the policy file`,
+    ),
+    ...(a.declared.length + a.policy_opt_outs.length === 0
+      ? ["  nothing is held back: every write the policy allows is recorded"]
+      : []),
+    `  ${TOPIC_MATCH_NOTE}`,
+  ];
 }

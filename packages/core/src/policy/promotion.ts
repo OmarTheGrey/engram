@@ -43,6 +43,7 @@
 import type { Actor } from "../actor.ts";
 import type { MemoryItem, Policy, ScopeLevel } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
+import type { DeclaredLookup } from "./consent.ts";
 import {
   evaluateWrite,
   grantMatches,
@@ -319,6 +320,12 @@ export interface PromotionEvidence {
    * 7da8def05ab4, obsidian_wiki/staging.py, ported).
    */
   reviewedVersion?: number;
+  /**
+   * The plane's lookup of the opt-outs a person declared for a scope (card
+   * TW40, plane/consent.ts): the promotion is judged as a write by them too,
+   * so an owner does not accept a covered candidate while one holds.
+   */
+  declared?: DeclaredLookup;
 }
 
 export type PromotionCheck =
@@ -657,8 +664,11 @@ export function evaluatePromotion(
     // checks the item is exactly that). Neither transition is judged by
     // grants.expiry_cap's cap or first-write rule (ADR 0034, decision 6; card
     // E2.21): the new version only keeps grants an earlier write held to them.
-    // Consent's windows are judged at the promotion's time (card E9.12).
-    { promotion: true, consentAt: at },
+    // Consent's windows are judged at the promotion's time (card E9.12),
+    // and the declared opt-outs with the policy's (card TW40).
+    evidence.declared === undefined
+      ? { promotion: true, consentAt: at }
+      : { promotion: true, consentAt: at, declared: evidence.declared },
   );
   if (write.decision === "deny")
     return deny("write", `as a write into ${target}: ${write.reason}`, write.policy_id);

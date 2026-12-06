@@ -79,6 +79,31 @@ export {
 } from "./plane/revalidate.ts";
 export * from "./plane.ts";
 export * from "./policy/cases.ts";
+export {
+  AGENT_DECLARATION_DAYS,
+  CARVE_OUT_LIMIT,
+  CONSENT_AGENT_BOUND_ID,
+  CONSENT_DECLARE_ID,
+  CONSENT_DUPLICATE_ID,
+  CONSENT_ID,
+  CONSENT_LIMIT_ID,
+  CONSENT_OWNER_ID,
+  CONSENT_SEEN_ID,
+  CONSENT_UNKNOWN_ID,
+  CONSENT_WITHDRAW_ID,
+  type ConsentDecision,
+  coveringDeclared,
+  DECLARED_LIMIT,
+  type DeclaredLookup,
+  type DeclaredOptOut,
+  declarationProblems,
+  declaredText,
+  evaluateDeclaration,
+  evaluateSeen,
+  evaluateWithdrawal,
+  sameOptOut,
+  TOPIC_LIMIT,
+} from "./policy/consent.ts";
 export * from "./policy/diff.ts";
 export * from "./policy/evaluate.ts";
 export * from "./policy/grants.ts";
@@ -90,6 +115,7 @@ export * from "./receipt.ts";
 export * from "./replay.ts";
 export * from "./residue.ts";
 export * from "./schema.ts";
+export * from "./side-tables.ts";
 export * from "./simulate.ts";
 export * from "./supersede.ts";
 export * from "./time.ts";

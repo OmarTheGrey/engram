@@ -83,12 +83,14 @@ import {
   ERASING_ID,
   erasingReason,
   erasureOpen,
+  memoMarks,
   ownBytes,
   PROMOTE_CONFLICT_ID,
   removedAncestor,
   settle,
   staleness,
 } from "./commit.ts";
+import { type DeclaredReading, declaredLookup } from "./consent.ts";
 import { inWriteQueue } from "./queue.ts";
 import { accessTime } from "./read.ts";
 import { budgetRefusal, enforceBudget } from "./retention.ts";
@@ -251,6 +253,7 @@ export function promotionDecision(
   at: string,
   options: PromoteOptions,
   restore?: Restore,
+  consent: DeclaredReading = declaredLookup(deps.db, memoMarks(deps.db)),
 ): PromotionDecision {
   const { db, policy } = deps;
   const decided = applySafetyScan(
@@ -284,6 +287,8 @@ export function promotionDecision(
         ...(options.reviewedVersion === undefined
           ? {}
           : { reviewedVersion: options.reviewedVersion }),
+        // The opt-outs the person declared for the target (card TW40).
+        declared: consent.lookup,
       },
       // A restore is judged without its own retirement (card D4).
       restore === undefined
@@ -352,7 +357,11 @@ async function decideAndCommit(
   // an allowed admission as a gate event until a release ADRs 0026 and 0049 allow.
   // A drift restore (card D4) goes through here too, so it meets the scan as
   // any admission does; it carries no release, so a held restore stays retired.
-  const d = promotionDecision(deps, actor, item, toScope, at, options, restore);
+  // One read of each scope's marks serves the declared opt-outs' lookup and
+  // the erasure check below (card TW40).
+  const marksOf = memoMarks(db);
+  const consent = declaredLookup(db, marksOf);
+  const d = promotionDecision(deps, actor, item, toScope, at, options, restore, consent);
   const visible = d.policy_id !== PROMOTE_MEMBERSHIP_ID;
   const common = {
     ...base,
@@ -379,7 +388,7 @@ async function decideAndCommit(
 
   // An allowed promotion is shown to someone who may see the source, so the
   // reason may name the scope.
-  const erasing = [item.scope, toScope].find((s) => erasureOpen(db, s));
+  const erasing = [item.scope, toScope].find((s) => erasureOpen(db, s, marksOf));
   if (erasing) {
     const event = appendEvent(db, {
       ...common,
@@ -405,7 +414,13 @@ async function decideAndCommit(
     });
     return { decision: "deny", item: null, event, events: [event] };
   }
-  const decided = { ...basis, scopes: [...new Set([item.scope, toScope])] };
+  const decided = {
+    ...basis,
+    scopes: [...new Set([item.scope, toScope])],
+    // A declaration after the head in a scope whose rows the decision read
+    // makes it stale (card TW40, commit.ts staleness).
+    ...(consent.consulted.size > 0 ? { consent: [...consent.consulted] } : {}),
+  };
 
   const fresh = d.transition === "new-version";
   const toStore: MemoryItem = {

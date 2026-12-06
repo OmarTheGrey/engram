@@ -50,6 +50,7 @@ import type { Actor } from "./actor.ts";
 import { contentHash } from "./content-hash.ts";
 import type { Db } from "./db/db.ts";
 import { allEvents, currentItems } from "./events.ts";
+import { declaredRows } from "./plane/consent.ts";
 import {
   classOf,
   classReason,
@@ -75,12 +76,35 @@ import { type EventView, eventVisibleTo, idShownTo } from "./visible.ts";
 /**
  * The bundle format's name and version (docs/bundle.md). Version 2 (card
  * TW31) adds each row's portability class and the header's counts; an
- * importer reads versions 1 and 2 and refuses any other.
+ * importer reads versions 1, 2 and 3 (BUNDLE_VERSION_CONSENT) and refuses
+ * any other.
  */
 export const BUNDLE_FORMAT = "engram-bundle";
 export const BUNDLE_VERSION = 2;
+/**
+ * The version of a bundle that carries the exporter's declared consent
+ * opt-outs (card TW40's review, F9): version 2's rows and header, and the
+ * header's `consent`, the opt-outs the person declared for their own scope.
+ * Readers of versions 1 and 2 hold their headers to exact field lists, so an
+ * added field is a new version; an export with no declaration stays version 2,
+ * byte for byte.
+ */
+export const BUNDLE_VERSION_CONSENT = 3;
 /** The bundle versions an importer reads. */
-export const BUNDLE_VERSIONS_READ: readonly number[] = [1, 2];
+export const BUNDLE_VERSIONS_READ: readonly number[] = [1, 2, 3];
+
+/** A declared opt-out as a bundle carries it: its fields, when it was declared, and whether an agent declared it. */
+export interface BundleOptOut {
+  id: string;
+  scope: string;
+  topic?: string;
+  source?: string;
+  since?: string;
+  until?: string;
+  except_topics?: string[];
+  declared_at: string;
+  agent: boolean;
+}
 
 /** How many rows of each class, every class named. */
 export type ClassCounts = Record<PortabilityClass, number>;
@@ -612,6 +636,12 @@ export interface SubjectAccessReport {
   granted: Accounted;
   /** Events the subject made that the bundle does not carry, counted by operation and decision. */
   own_events_elsewhere: { total: number; by_op: Record<string, Record<string, number>> };
+  /**
+   * The consent opt-outs the subject declared for their own scope, which the
+   * bundle carries (card TW40's review, F9): how many, and how many an agent
+   * declared for them. Present only when there is one.
+   */
+  consent?: { declared: number; by_agent: number };
   notes: string[];
 }
 
@@ -752,5 +782,30 @@ export function subjectAccessOf(
     at: accessTime(db, at),
     current: (id) => projected.get(id),
   };
-  return subjectAccessReport(policy, subject, rows, items, view, at, allEvents(db));
+  const report = subjectAccessReport(policy, subject, rows, items, view, at, allEvents(db));
+  // The subject's own declarations, never anyone else's (card TW40's review, F9).
+  const declared = subject.id.startsWith("person:") ? declaredRows(db, subject.id) : [];
+  if (declared.length === 0) return report;
+  const { notes, ...rest } = report;
+  return {
+    ...rest,
+    consent: { declared: declared.length, by_agent: declared.filter((o) => o.agent).length },
+    notes,
+  };
+}
+
+/** The opt-outs `actor` declared for its own person scope, as a bundle carries them (F9); none for anyone else. */
+export function bundleOptOuts(db: Db, actor: Actor): BundleOptOut[] {
+  if (!actor.id.startsWith("person:") || !actor.memberships.includes(actor.id)) return [];
+  return declaredRows(db, actor.id).map((o) => ({
+    id: o.id,
+    scope: o.scope,
+    ...(o.topic === undefined ? {} : { topic: o.topic }),
+    ...(o.source === undefined ? {} : { source: o.source }),
+    ...(o.since === undefined ? {} : { since: o.since }),
+    ...(o.until === undefined ? {} : { until: o.until }),
+    ...(o.except_topics === undefined ? {} : { except_topics: o.except_topics }),
+    declared_at: o.declared_at,
+    agent: o.agent,
+  }));
 }

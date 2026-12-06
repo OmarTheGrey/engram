@@ -232,7 +232,7 @@ forEachBackend((backend) => {
         later,
         MIGRATIONS.filter((m) => m.id !== 5),
       ),
-    ).toEqual([1, 2, 3, 4, 6, 7, 8]);
+    ).toEqual(MIGRATIONS.map((m) => m.id).filter((id) => id !== 5));
     const first = appendEvent(later, event());
     const attest = (seq: number, id: string) =>
       later

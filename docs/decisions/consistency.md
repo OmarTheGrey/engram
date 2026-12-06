@@ -18,9 +18,9 @@ What needs the lead: a resolution that would change what a decision the lead mad
 
 | | count |
 |---|---|
-| pairs checked | 167 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9; one by card TW31, row P7; one by card TW48, row N20; one by card TW9, row S18; one by card TW39, row O7; three by card TW7, rows R10, P8 and S19; two by card TW61, rows P9 and P10) |
-| agree | 67 |
-| refine | 76 (stated 68, plain 8) |
+| pairs checked | 171 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9; one by card TW31, row P7; one by card TW48, row N20; one by card TW9, row S18; one by card TW39, row O7; three by card TW7, rows R10, P8 and S19; two by card TW61, rows P9 and P10; four by card TW40, rows G20 to G23) |
+| agree | 68 |
+| refine | 79 (stated 71, plain 8) |
 | contradict | 24 |
 | contradictions resolved by an amendment | 23, by 21 amendments in 15 ADR files (AM18 by card TW1; AM19, AM20 and AM21 by card TW38) |
 | contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
@@ -52,6 +52,10 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | G17 | 0049, 0060 | can an agent give the owner's acceptance itself | **contradict** | 0049, "the approval is user-sourced, so the agent cannot give it to itself"; 0060 decision 4, the delegate's authority actor is the owner with source `user`. Resolved: AM18 (card TW1, 2026-12-05) |
 | G18 | 0021, 0062 | does model content carry no grants through import | refine, stated by 0021 and 0062 | 0021 D4; 0062 decision 5; both amendments of card TW1, 2026-12-05: an import keeps its importer's source |
 | G19 | 0034, 0049 | may a candidate in its owner's own person scope take a grant before its acceptance | refine, stated by 0034 and 0049 | 0034 decision 2; 0049 decision 4, its amendment of 2026-12-03 ("Never blocked") and card TW1's ("Not changed"); both amendments of card TW3, 2026-12-05: a grant change adding a live grant there is refused under `engram/grant/candidate`, and the owner alone never accepts a candidate carrying one (`engram/promote/owner-grants`); a shared scope's candidate takes one as before |
+| G20 | 0052, 0060 | may an agent declare or lift its person's opt-out | refine, stated by 0052 | 0052 decision 1 ("No command declares one") and its amendment of card TW40, 2026-12-05: declaring narrows what is recorded, a governance act a delegate makes as user (0060 decision 4, attested by decision 5); withdrawing is the person's only, its route on the content side, so a delegate's call is the model's and refused |
+| G21 | 0041, 0052 | what the Cedar export says of a declared opt-out | refine, stated by 0052 | 0041 decision 5 (agreement for what it models); 0052's amendment of card TW40: the export translates the policy, which holds no declared opt-out, and its decisions agree with the plane's only for writes no declared row covers |
+| G22 | 0010, 0052 | is a person's declared opt-out erased with the person | refine, stated by 0052 | 0010 (the person scope erased at offboarding); 0052's amendment of card TW40: the rows naming the person are deleted in the report's transaction and counted, by the register of person-keyed side tables (`packages/core/src/side-tables.ts`) |
+| G23 | 0038, 0052 | a declared opt-out without a schema change | agree | 0038's side tables beside the log; 0052's amendment of card TW40: migration 9, `consent_opt_outs`, no schema_version bump, each change a `gate` event with an existing op |
 
 ### R. Reads and what a read reveals
 

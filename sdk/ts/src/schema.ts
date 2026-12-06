@@ -255,6 +255,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/consent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** What is not being recorded in a person scope now (card TW40): the consent opt-outs its person declared and the policy's own, each with whether its window holds. Answered only to a member who may read the scope. Appends no event. */
+        post: operations["consent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/consent/declare": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Declare a consent opt-out for the actor's own person scope (card TW40, ADR 0052's amendment): a topic, a source, a window (Incognito) or carve-outs. Only the person acting as user declares; from then on a covered write is denied under engram/write/consent. 200 with the decision's gate event. */
+        post: operations["declareConsent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/consent/withdraw": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw a consent opt-out the actor declared (card TW40): only the person acting as user lifts one, never an agent. An id naming no opt-out of the actor's own is refused alike, naming no scope. 200 with the decision's gate event. */
+        post: operations["withdrawConsent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/consent/seen": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark a declaration of the actor's own scope seen (card TW40's review, F6): an agent's declaration of every write is a notice until the person, acting as user, sees it. 200 with the decision's gate event. */
+        post: operations["seeConsent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/who-can-read/item": {
         parameters: {
             query?: never;
@@ -1440,6 +1508,115 @@ export interface components {
             actor: components["schemas"]["Actor"];
             scope: string;
         };
+        /** @description A consent opt-out (ADR 0052): the person scope it covers, and optionally a topic (whole words of the content: plurals and paraphrase are not caught), a provenance source, a window (since inclusive, until exclusive) and carve-out topics. One that sets none covers every write to the scope; one with only a window is Incognito. */
+        ConsentOptOut: {
+            scope: string;
+            topic?: string;
+            /** @enum {string} */
+            source?: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+            /** Format: date-time */
+            since?: string;
+            /** Format: date-time */
+            until?: string;
+            except_topics?: string[];
+        };
+        /** @description An opt-out a person declared for their person scope (card TW40). */
+        DeclaredOptOut: {
+            scope: string;
+            topic?: string;
+            /** @enum {string} */
+            source?: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+            /** Format: date-time */
+            since?: string;
+            /** Format: date-time */
+            until?: string;
+            except_topics?: string[];
+            /** @description The opt-out's id, as a refusal and a withdrawal name it. */
+            id: string;
+            declared_by: string;
+            /** Format: date-time */
+            declared_at: string;
+            /** @description The seq of the declaring event. */
+            declared_seq: number;
+            /** @description Declared by an agent under its person's delegated authority (card TW40's review, F6). */
+            agent: boolean;
+            /**
+             * Format: date-time
+             * @description When the person marked an agent's declaration seen.
+             */
+            seen_at?: string;
+        };
+        ConsentDeclareRequest: {
+            actor: components["schemas"]["Actor"];
+            opt_out: components["schemas"]["ConsentOptOut"];
+            /** @description Incognito for this many seconds from the server's own clock: the plane makes the window [now, now + for_seconds); give it or the opt-out's since and until, not both. */
+            for_seconds?: number;
+        };
+        ConsentWithdrawRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description The id of an opt-out the actor declared. */
+            id: string;
+        };
+        ConsentSeenRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description The id of an opt-out of the actor's own scope it saw. */
+            id: string;
+        };
+        /** @description A declaration, withdrawal or seen mark (card TW40): the decision, the opt-out it concerns (null on a deny), and the change's one gate event. */
+        ConsentChangeResponse: {
+            /** @enum {string} */
+            decision: "allow" | "deny";
+            opt_out: components["schemas"]["DeclaredOptOut"] | null;
+            event: components["schemas"]["MemoryEvent"];
+        };
+        ConsentListRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description The person scope; the actor's own id when absent. */
+            scope?: string;
+        };
+        /** @description What is not being recorded in a person scope now (card TW40): the opt-outs its person declared, each with whose act it was, and the policy's own, each with whether its window holds. Answered only to a member who may read the scope; anyone else gets answered false and empty lists. Appends no event. */
+        ConsentListResponse: {
+            answered: boolean;
+            reason: string;
+            scope: string;
+            policy: string;
+            declared: {
+                scope: string;
+                topic?: string;
+                /** @enum {string} */
+                source?: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+                /** Format: date-time */
+                since?: string;
+                /** Format: date-time */
+                until?: string;
+                except_topics?: string[];
+                /** @description The opt-out's id, as a refusal and a withdrawal name it. */
+                id: string;
+                declared_by: string;
+                /** Format: date-time */
+                declared_at: string;
+                /** @description The seq of the declaring event. */
+                declared_seq: number;
+                /** @description Declared by an agent under its person's delegated authority (card TW40's review, F6). */
+                agent: boolean;
+                /**
+                 * Format: date-time
+                 * @description When the person marked an agent's declaration seen.
+                 */
+                seen_at?: string;
+                active: boolean;
+                /** @description Whose act the declaration was, as the viewer is shown it (card TW4). */
+                attestation: components["schemas"]["EventAttestation"] | null;
+                /** @description An agent's declaration of every write or a whole source, not yet seen by the person. */
+                notice: boolean;
+            }[];
+            notices: number;
+            policy_opt_outs: {
+                index: number;
+                opt_out: components["schemas"]["ConsentOptOut"];
+                active: boolean;
+            }[];
+        };
         /** @description One entry of a who-can-read answer: every member of a scope reading as a level (the read matrix row that admits them), or every actor a live grant on the item names (the grant that admits them). */
         ReaderEntry: {
             /** @constant */
@@ -1666,6 +1843,8 @@ export interface components {
             sync: components["schemas"]["StoreSync"] | null;
             /** @description The policy the read was decided under: <id> v<version>. */
             policy: string;
+            /** @description To the person reading their own profile alone, and only when there is one: how many opt-outs of every write their agent declared that they have not seen (card TW40's review, F6), as /consent counts them. */
+            consent_notices?: number;
         };
         /** @description One topic of the work interview, in the order it is asked. */
         InterviewTopic: {
@@ -2110,8 +2289,8 @@ export interface components {
         ExportResponse: {
             /** @constant */
             format: "engram-bundle";
-            /** @constant */
-            version: 2;
+            /** @description 2, or 3 when the bundle carries the exporter's declared consent opt-outs (card TW40's review, F9). */
+            version: 2 | 3;
             /** Format: date-time */
             exported_at: string;
             exported_by: string;
@@ -2135,6 +2314,21 @@ export interface components {
                 adopted: number;
             };
             rows: components["schemas"]["BundleRow"][];
+            /** @description Version 3 only: the consent opt-outs the exporter declared for its own person scope (card TW40's review, F9). */
+            consent?: {
+                id: string;
+                scope: string;
+                topic?: string;
+                source?: string;
+                /** Format: date-time */
+                since?: string;
+                /** Format: date-time */
+                until?: string;
+                except_topics?: string[];
+                /** Format: date-time */
+                declared_at: string;
+                agent: boolean;
+            }[];
             /** @description Asked for with explain: the rows a portable export left out, by id. Not part of the bundle file. */
             left_out?: components["schemas"]["NotPortableRow"][];
         };
@@ -4136,6 +4330,354 @@ export interface operations {
             };
             /** @description the workspace has no store */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    consent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentListRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentListResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    declareConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentDeclareRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentChangeResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    withdrawConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentWithdrawRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentChangeResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    seeConsent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ConsentSeenRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConsentChangeResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

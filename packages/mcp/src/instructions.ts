@@ -29,6 +29,8 @@ const GOVERNANCE = [
   "memory_resolve_conflict",
   "memory_procedure_check",
   "memory_procedure_admit",
+  // Card TW40: declaring an opt-out narrows what is recorded, for the person.
+  "memory_consent_declare",
 ];
 
 /** The tools whose irreversible calls take a confirm token. */

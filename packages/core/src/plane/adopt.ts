@@ -195,9 +195,11 @@ import {
   erasureOpen,
   lastRemoval,
   logHead,
+  memoMarks,
   removedAncestor,
   touchedSince,
 } from "./commit.ts";
+import { declaredLookup } from "./consent.ts";
 import { inWriteQueue } from "./queue.ts";
 import { adoptedItem, adoptWrite, refHolders, retiredContent } from "./write.ts";
 
@@ -736,7 +738,11 @@ function deniedOnlyForSource(
   if (!parsed.success) return false;
   const [item] = adoptedItem(actor, parsed.data, held, sameContent(parsed.data));
   const retired = retiredContent(deps.db, item.scope);
-  const asAdopted = evaluateWrite(deps.policy, actor, item, held, retired, at);
+  // Judged as the adoption's own decision was, the opt-outs the person
+  // declared included (card TW40), so a consent refusal is never taken for
+  // a refusal of the source alone.
+  const options = { declared: declaredLookup(deps.db, memoMarks(deps.db)).lookup };
+  const asAdopted = evaluateWrite(deps.policy, actor, item, held, retired, at, options);
   if (asAdopted.decision === "allow") return false;
   if (asAdopted.check !== "source-not-allowed" && asAdopted.check !== "source-isolation")
     return false;
@@ -744,8 +750,8 @@ function deniedOnlyForSource(
   if (kind === item.provenance.kind) return false;
   const asHeld = { ...item, provenance: { ...item.provenance, kind } } as MemoryItem;
   return (
-    evaluateWrite(deps.policy, { ...actor, source: kind }, asHeld, held, retired, at).decision ===
-    "allow"
+    evaluateWrite(deps.policy, { ...actor, source: kind }, asHeld, held, retired, at, options)
+      .decision === "allow"
   );
 }
 

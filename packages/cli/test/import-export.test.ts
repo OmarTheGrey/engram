@@ -523,13 +523,13 @@ describe("engram import: the import actor", () => {
     expect(r.err).toContain(text);
   });
 
-  it("refuses a file that is not a version 1 or 2 bundle, before any write", async () => {
+  it("refuses a file that is not a version 1, 2 or 3 bundle, before any write", async () => {
     const dir = await tempDir();
     const b = await workspace();
     const cases: [string, string][] = [
       [
-        '{"format":"engram-bundle","version":3}\n',
-        "bundle version 3; this engram reads versions 1 and 2",
+        '{"format":"engram-bundle","version":4}\n',
+        "bundle version 4; this engram reads versions 1, 2 and 3",
       ],
       ['{"format":"engram-bundle","version":2}\n', "line 1: the header has fields other than"],
       ['{"hello":1}\n', "not an Engram bundle"],
@@ -551,8 +551,51 @@ describe("engram import: the import actor", () => {
 });
 
 // Card TW31: the bundle is version 2, each row carrying its portability
-// class; an importer reads versions 1 and 2, and never takes a row's class
+// class; an importer reads versions 1, 2 and 3, and never takes a row's class
 // from the file: the plane classes the row again from what it records.
+// Card TW40's review, F9: an exporter who declared opt-outs gets a version 3
+// bundle, version 2 with the header's `consent`, their own declarations and
+// no one else's; an import reads and checks them and declares none (the
+// person declares again); an exporter with none still gets version 2.
+describe("bundle version 3 (card TW40's review, F9)", () => {
+  it("carries the exporter's own declarations, never a colleague's; an import declares none", async () => {
+    const a = await workspace();
+    await populate(a.store);
+    const declared = await cli(["consent", "declare", ...a.store, ...DANA, "--topic", "salary"]);
+    expect(declared.code, declared.out + declared.err).toBe(0);
+    const mine = rowsOf((await exportAs(a.store)).out).header;
+    expect(mine.version).toBe(3);
+    expect(mine.consent).toMatchObject([{ scope: "person:dana", topic: "salary", agent: false }]);
+    // sam reads dana's scope and declared nothing: version 2, no consent.
+    const sams = rowsOf((await exportAs(a.store, SAM)).out).header;
+    expect([sams.version, "consent" in sams]).toEqual([2, false]);
+
+    const file = join(await tempDir(), "v3.jsonl");
+    writeFileSync(file, (await exportAs(a.store)).out, "utf8");
+    const b = await workspace();
+    const imported = await cli(["import", file, ...b.store, ...DANA, "--json"]);
+    expect(imported.code, imported.err).toBe(0);
+    const listed = await cli(["consent", ...b.store, ...DANA, "--json"]);
+    expect((JSON.parse(listed.out) as { declared: unknown[] }).declared).toEqual([]);
+    expect(rowsOf((await exportAs(b.store)).out).header.version).toBe(2);
+  });
+
+  it("refuses a version 3 header whose consent names another scope", async () => {
+    const a = await workspace();
+    await populate(a.store);
+    await cli(["consent", "declare", ...a.store, ...DANA, "--topic", "salary"]);
+    const text = (await exportAs(a.store)).out;
+    const [head, ...rest] = text.split(/\r?\n/);
+    const header = JSON.parse(head as string) as { consent: { scope: string }[] };
+    (header.consent[0] as { scope: string }).scope = "person:sam";
+    const file = join(await tempDir(), "forged-v3.jsonl");
+    writeFileSync(file, [JSON.stringify(header), ...rest].join("\n"), "utf8");
+    const r = await cli(["import", file, ...(await workspace()).store, ...DANA]);
+    expect(r.code).toBe(2);
+    expect(r.err).toContain("holds no list of the exporter's own declared opt-outs in consent");
+  });
+});
+
 describe("bundle version 2 (card TW31)", () => {
   it("round-trips: a version 2 bundle imports, and exports again as version 2 with the same classes", async () => {
     const a = await workspace();

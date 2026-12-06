@@ -768,6 +768,27 @@ nav {
   margin: 0.5rem 0;
 }
 
+/* What is not recorded (card TW40): the queue's table and form, for opt-outs. */
+.consent {
+  display: block;
+}
+.consent-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.consent-table > * > tr > * {
+  border-bottom: 1px solid var(--line);
+  padding: 0.35rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+.consent-declare {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+}
+
 /* The diff screen (card E8.10). */
 .scope-diff-form {
   display: flex;

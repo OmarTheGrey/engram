@@ -20,6 +20,7 @@ import {
   auditStatement,
   BUNDLE_FORMAT,
   BUNDLE_VERSION,
+  BUNDLE_VERSION_CONSENT,
   checkProcedure,
   currentItems,
   type ExportResult,
@@ -86,6 +87,14 @@ export interface RouteContext<Req> {
    * refuses a self-asserted actor (ADR 0046, decision 7, as card E9.6 amends it).
    */
   selfAsserted?: boolean;
+  /**
+   * The request is an agent's act under a person's delegated authority: a
+   * key marked for delegation, or the MCP server's authority client's header
+   * (DELEGATION_HEADER). Only the consent declaration reads it (card TW40's
+   * review, F6), to bound an agent's declaration; a person who sends the
+   * header only narrows what they may declare.
+   */
+  delegated?: boolean;
 }
 
 /**
@@ -139,7 +148,9 @@ const bundleOf = (
   policy: string,
 ): z.infer<typeof C.ExportResponse> => ({
   format: BUNDLE_FORMAT,
-  version: BUNDLE_VERSION,
+  // A bundle carrying the exporter's declared opt-outs is version 3 (card
+  // TW40's review, F9); one with none stays version 2, byte for byte.
+  version: exported.consent.length === 0 ? BUNDLE_VERSION : BUNDLE_VERSION_CONSENT,
   exported_at: at,
   exported_by: by,
   policy,
@@ -147,6 +158,7 @@ const bundleOf = (
   classes: exported.classes,
   omitted: exported.omitted,
   rows: exported.rows,
+  ...(exported.consent.length === 0 ? {} : { consent: exported.consent }),
 });
 
 /** The projected item of an id, through core, for servedImport's held kind. */
@@ -451,6 +463,69 @@ export const ROUTES: readonly Route[] = [
         { add: body.add, remove: body.remove },
         now(),
       ),
+  }),
+  route<z.infer<typeof C.ConsentListRequest>>({
+    id: "consent",
+    acts: "content",
+    method: "post",
+    path: "/consent",
+    summary:
+      "What is not being recorded in a person scope now (card TW40): the consent opt-outs its person declared and the policy's own, each with whether its window holds. Answered only to a member who may read the scope. Appends no event.",
+    request: C.ConsentListRequest,
+    response: C.ConsentListResponse,
+    errors: [400],
+    handler: ({ workspace, body, now }) =>
+      workspace.plane.consent(body.actor, body.scope ?? body.actor.id, now()),
+  }),
+  route<z.infer<typeof C.ConsentDeclareRequest>>({
+    id: "declareConsent",
+    // A governance act (ADR 0060, decision 4; ADR 0052's amendment): an
+    // opt-out only narrows what is recorded, so an agent under delegated
+    // authority may declare one for its person, as user, attested as delegated.
+    acts: "authority",
+    method: "post",
+    path: "/consent/declare",
+    summary:
+      "Declare a consent opt-out for the actor's own person scope (card TW40, ADR 0052's amendment): a topic, a source, a window (Incognito) or carve-outs. Only the person acting as user declares; from then on a covered write is denied under engram/write/consent. 200 with the decision's gate event.",
+    request: C.ConsentDeclareRequest,
+    response: C.ConsentChangeResponse,
+    errors: [400],
+    handler: ({ workspace, body, now, delegated }) =>
+      workspace.plane.declareConsent(body.actor, body.opt_out, now(), {
+        ...(body.for_seconds === undefined ? {} : { forSeconds: body.for_seconds }),
+        delegated: delegated === true,
+      }),
+  }),
+  route<z.infer<typeof C.ConsentWithdrawRequest>>({
+    id: "withdrawConsent",
+    // Not a governance act an agent may make: a withdrawal widens what is
+    // recorded again, and the restraint an opt-out puts on an agent is not
+    // the agent's to lift (ADR 0052's amendment). On the content side, a
+    // delegate key's call is the model's, which the plane refuses.
+    acts: "content",
+    method: "post",
+    path: "/consent/withdraw",
+    summary:
+      "Withdraw a consent opt-out the actor declared (card TW40): only the person acting as user lifts one, never an agent. An id naming no opt-out of the actor's own is refused alike, naming no scope. 200 with the decision's gate event.",
+    request: C.ConsentWithdrawRequest,
+    response: C.ConsentChangeResponse,
+    errors: [400],
+    handler: ({ workspace, body, now }) =>
+      workspace.plane.withdrawConsent(body.actor, body.id, now()),
+  }),
+  route<z.infer<typeof C.ConsentSeenRequest>>({
+    id: "seeConsent",
+    // The person's own act: an agent's notice is seen by the person, never
+    // by the agent; on the content side, a delegate's call is the model's.
+    acts: "content",
+    method: "post",
+    path: "/consent/seen",
+    summary:
+      "Mark a declaration of the actor's own scope seen (card TW40's review, F6): an agent's declaration of every write is a notice until the person, acting as user, sees it. 200 with the decision's gate event.",
+    request: C.ConsentSeenRequest,
+    response: C.ConsentChangeResponse,
+    errors: [400],
+    handler: ({ workspace, body, now }) => workspace.plane.seeConsent(body.actor, body.id, now()),
   }),
   route<z.infer<typeof C.WhoCanReadItemRequest>>({
     id: "whoCanReadItem",
@@ -891,7 +966,19 @@ export const ROUTES: readonly Route[] = [
         ...(body.at === undefined ? {} : { valid_at: body.at }),
         ...(body.budget === undefined ? {} : { budget: body.budget }),
       });
-      return { ...read, sync, policy: policyLabel(workspace) };
+      // The person's own profile says when their agent declared an opt-out
+      // of every write they have not seen (card TW40's review, F6); a list
+      // through the plane, which appends nothing.
+      const notices =
+        body.actor.id === body.person
+          ? (await workspace.plane.consent(body.actor, body.person, at)).notices
+          : 0;
+      return {
+        ...read,
+        sync,
+        policy: policyLabel(workspace),
+        ...(notices > 0 ? { consent_notices: notices } : {}),
+      };
     },
   }),
   route<z.infer<typeof C.TwinInterviewRequest>>({

@@ -8,9 +8,10 @@
 // as every read does). Its Interview button opens the twin interview (card
 // TW9), which builds the profile from the person's own answers. Card TW10's
 // full profile screen, with its corrections, builds on it. Every word about the profile is the
-// plane's, grouped by @engram/view's profileView.
+// plane's, grouped by @engram/view's profileView. Card TW40's review (F6): an
+// agent's unseen opt-out of every write is a notice at its top.
 import type { TwinProfileResponse } from "@engram/sdk";
-import { profileCounts, profileView, type Standing } from "@engram/view";
+import { consentNotice, profileCounts, profileView, type Standing } from "@engram/view";
 import { command } from "../../registry.ts";
 import { cut, para } from "../layout.ts";
 import type { Ctx } from "../screen.ts";
@@ -127,6 +128,11 @@ export class ProfileScreen extends RichScreen {
       return out;
     }
     const v = profileView(a.profile);
+    // Card TW40's review, F6: an agent's unseen opt-out of every write heads
+    // the person's own profile; the consent screen marks it seen.
+    const notice = consentNotice({ notices: a.consent_notices ?? 0 });
+    if (notice !== null)
+      out.push("", ...para(t.status("warn", `${notice} (engram consent)`), width));
     const lines: string[] = [
       cut(` ${oneLine(v.heading)}, read ${oneLine(a.profile.read_id)}`, width),
       cut(` ${profileCounts(v)}`, width),

@@ -59,6 +59,12 @@
 // this call cannot reach. It carries no content. One summary event
 // (`engram/offboard/report`) records the offboarding in the log.
 //
+// Person-keyed side tables (card TW40, side-tables.ts). In the transaction
+// that appends the report, every registered side table loses its rows naming
+// the person (today the consent opt-outs the person declared), and the
+// report counts them by table (erased.side_table_rows). The report's reason
+// and events are unchanged by it.
+//
 // Across db handles (card E2.6, plane/commit.ts). The erasure is marked
 // before any store record is deleted: one event (engram/offboard/begin),
 // appended in the transaction that reads what will be erased and handed
@@ -135,6 +141,7 @@ import { REDACTED, REDACTED_HASH, redacted, redactedLintReason } from "../log/re
 import type { PlaneDeps } from "../plane.ts";
 import { STORE_FAILURE_ID, scopeLevel } from "../policy/evaluate.ts";
 import { type MemoryEvent, type MemoryItem, Principal, SCHEMA_VERSION, Scope } from "../schema.ts";
+import { sweepPersonRows } from "../side-tables.ts";
 import {
   type Basis,
   closesClause,
@@ -212,6 +219,12 @@ export interface DeletionReport {
     events_redacted: number;
     /** Explanation rows removed. */
     explanation_rows: number;
+    /**
+     * Rows of each person-keyed side table (side-tables.ts) that named the
+     * person, deleted in the report's transaction (card TW40), by table;
+     * every registered table named, 0 when it held none. Empty on a deny.
+     */
+    side_table_rows: Record<string, number>;
   };
   /** What this erasure does not reach, in words; no content. */
   not_reached: string[];
@@ -264,6 +277,7 @@ async function run(
     not_found_in_store: [],
     events_redacted: 0,
     explanation_rows: 0,
+    side_table_rows: {},
   };
 
   const scopes = [person, ...roles.map((r) => r.scope)];
@@ -800,7 +814,11 @@ async function run(
   // crash before the report leaves both the key and the frozen scope.
   const shred = shredding(deps.policy);
   const shredNow = shred && keptBack.length === 0;
-  const { report, versions, reason } = db.transaction(() => {
+  const { report, versions, reason, sideRows } = db.transaction(() => {
+    // The rows of person-keyed side tables naming the person go with the
+    // report (card TW40, side-tables.ts): a crash before it keeps them, with
+    // the frozen scope, until a rerun completes.
+    const sideRows = sweepPersonRows(db, person);
     let versions: number[] | null = null;
     if (shredNow) {
       if (dataKeyState(db, person).state === "none")
@@ -825,7 +843,7 @@ async function run(
       reason: `${counted}${shredClause}; ${closesClause(begun.id)}`,
       policy_id: OFFBOARD_REPORT_ID,
     });
-    return { report, versions, reason: `${counted}${shredClause}` };
+    return { report, versions, reason: `${counted}${shredClause}`, sideRows };
   });
   events.push(report);
   // Defence in depth (ADR 0051, decision 9): the write-ahead log's frames of
@@ -836,6 +854,21 @@ async function run(
     shredNow &&
     db.dialect === "sqlite" &&
     Number(db.prepare("PRAGMA wal_checkpoint(TRUNCATE)").get()?.busy ?? 0) !== 0;
+  // Card TW40's review, F4: under redaction the deleted rows of the
+  // person-keyed side tables (a declared opt-out's topic) are not sealed, so
+  // their bytes stay where any deleted row's do until a reclaim.
+  const sideDeleted = Object.values(sideRows).reduce((n, k) => n + k, 0);
+  if (!shred && sideDeleted > 0)
+    not_reached.push(
+      `${sideDeleted} row${sideDeleted === 1 ? "" : "s"} of person-keyed side tables (${Object.entries(
+        sideRows,
+      )
+        .filter(([, k]) => k > 0)
+        .map(([t]) => t)
+        .join(
+          ", ",
+        )}) were deleted; under redaction their words (a declared opt-out's topic and carve-outs) are not sealed, so they stay in the log database's free pages and write-ahead log until a reclaim (engram erase --reclaim on SQLite; a vacuum on Postgres)`,
+    );
   if (shred)
     not_reached.push(
       ...(shredNow
@@ -877,6 +910,7 @@ async function run(
       not_found_in_store: notFound,
       events_redacted: redactedEvents,
       explanation_rows: explanationRows,
+      side_table_rows: sideRows,
     },
     not_reached,
     events,

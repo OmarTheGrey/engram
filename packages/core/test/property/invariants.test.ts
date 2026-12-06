@@ -3286,7 +3286,12 @@ async function grantThenAccept(name: string): Promise<void> {
  * `approvals` lists only requests in scopes the caller may read, `refuse`
  * refuses an outsider as for an unknown id with no item and no scope, and
  * `expireRequests` sweeps only a scope the caller is a member of (card E2.19);
- * `explainAbsent` returns no item (card E2.17).
+ * `explainAbsent` returns no item (card E2.17);
+ * `consent` answers an outsider with nothing, as for a scope holding no
+ * opt-out, `withdrawConsent` refuses it as for an unknown id naming no
+ * scope, and `declareConsent` for another's scope names none (card TW40);
+ * `seeConsent` refuses an outsider as for an unknown id naming no scope
+ * (card TW40's review, F6).
  */
 async function planeSurfaceLeaksNothing() {
   const SECRET = "the vault code is 4711";
@@ -3302,6 +3307,8 @@ async function planeSurfaceLeaksNothing() {
     "approvals",
     "changeGrants",
     "checkWrite",
+    "consent",
+    "declareConsent",
     "distill",
     "events",
     "expireRequests",
@@ -3317,9 +3324,11 @@ async function planeSurfaceLeaksNothing() {
     "refuse",
     "retain",
     "revalidate",
+    "seeConsent",
     "simulate",
     "whoCanRead",
     "whoCanReadItem",
+    "withdrawConsent",
     "write",
   ]);
   const at = "2026-10-25T12:00:00Z";
@@ -3489,6 +3498,39 @@ async function planeSurfaceLeaksNothing() {
     reason: empty.reason.replace("person:z", "person:s"),
   });
   expect(plane.events().length, "a who-can-read query appends no event").toBe(asked);
+  // Consent (card TW40): the owner declares an opt-out of person:s whose
+  // topic holds the secret's word ("vaults" covers no write of "vault", so
+  // nothing below is refused by it). The outsider's list of person:s is the
+  // answer a scope holding none gets, but its name; its withdrawal of the
+  // owner's opt-out answers as for an unknown id, naming no scope; its
+  // declaration for person:s is refused naming no scope. None carries the topic.
+  const declared = await plane.declareConsent(owner, { scope: "person:s", topic: "vaults" }, at);
+  expect(declared.decision, declared.event.reason).toBe("allow");
+  const optOutId = declared.opt_out?.id as string;
+  const consentOf = await plane.consent(outsider, "person:s", at);
+  leaks("consent", consentOf);
+  const consentOfNone = await plane.consent(outsider, "person:z", at);
+  expect(consentOf).toEqual({
+    ...consentOfNone,
+    scope: "person:s",
+    reason: consentOfNone.reason.replace("person:z", "person:s"),
+  });
+  const withdrawn = await plane.withdrawConsent(outsider, optOutId, at);
+  leaks("withdrawConsent", withdrawn);
+  expect(withdrawn.opt_out).toBeNull();
+  expect([withdrawn.event.scope_from, withdrawn.event.scope_to]).toEqual([null, null]);
+  const withdrawnNothing = await plane.withdrawConsent(outsider, unknown, at);
+  expect(withdrawn.event.reason).toBe(withdrawnNothing.event.reason.replace(unknown, optOutId));
+  const declaredFor = await plane.declareConsent(outsider, { scope: "person:s", topic: "x" }, at);
+  leaks("declareConsent", declaredFor);
+  expect(declaredFor.opt_out).toBeNull();
+  expect([declaredFor.event.scope_from, declaredFor.event.scope_to]).toEqual([null, null]);
+  const seenBy = await plane.seeConsent(outsider, optOutId, at);
+  leaks("seeConsent", seenBy);
+  expect(seenBy.opt_out).toBeNull();
+  expect([seenBy.event.scope_from, seenBy.event.scope_to]).toEqual([null, null]);
+  const seenNothing = await plane.seeConsent(outsider, unknown, at);
+  expect(seenBy.event.reason).toBe(seenNothing.event.reason.replace(unknown, optOutId));
   // The approval queue (card E2.19): the outsider's view lists nothing of
   // the secret's scope; a refusal of the secret answers as for an unknown id,
   // naming no scope, and returns no item; a sweep of its scope names nothing of it.

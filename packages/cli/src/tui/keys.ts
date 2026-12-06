@@ -35,6 +35,8 @@ export const EVERYWHERE: readonly ScreenKind[] = [
   "profile",
   // Card TW9.
   "interview",
+  // Card TW40.
+  "consent",
   "surface",
 ];
 
@@ -60,6 +62,8 @@ export const RICH: readonly ScreenKind[] = [
   "profile",
   // Card TW9.
   "interview",
+  // Card TW40.
+  "consent",
 ];
 
 /** The rich screens that show a command's result, with its plain and JSON views. */
@@ -274,6 +278,7 @@ export const KEYS: readonly KeyAction[] = [
       "review",
       "profile",
       "interview",
+      "consent",
       "surface",
     ],
   },
@@ -437,6 +442,28 @@ export const KEYS: readonly KeyAction[] = [
     label: "x",
     description: "reject the selected request with the reason typed (it asks first)",
     where: ["review"],
+  },
+  // Card TW40: what is not recorded.
+  {
+    action: "declare",
+    keys: ["d"],
+    label: "d",
+    description: "declare an opt-out from the fields: a topic, or Incognito (it asks first)",
+    where: ["consent"],
+  },
+  {
+    action: "withdraw",
+    keys: ["x"],
+    label: "x",
+    description: "withdraw the selected declared opt-out (it asks first)",
+    where: ["consent"],
+  },
+  {
+    action: "seen",
+    keys: ["e"],
+    label: "e",
+    description: "mark the selected agent's declaration seen (it asks first)",
+    where: ["consent"],
   },
   {
     action: "queue",

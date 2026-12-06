@@ -128,6 +128,7 @@ forEachBackend((backend) => {
         INSERT INTO chain_checkpoints (n, size, root, head, at, note) VALUES (0, 1, 'r0', 'h0', '2026-12-03T09:00:00Z', 'n');
         INSERT INTO data_keys (scope, version, kek, alg, wrapped, created_at) VALUES ('person:omar', 1, 'k', 'a', 'w', '2026-12-03T09:00:00Z');
         INSERT INTO digest_keys (pos, id, key) VALUES (0, 'd0', 'ab');
+        INSERT INTO consent_opt_outs (id, scope, declared_by, declared_at, declared_seq) VALUES ('c0', 'person:omar', 'person:omar', '2026-12-03T09:00:00Z', 1);
       `);
       expect(
         Object.entries(counts(used)).filter(([t, n]) => t !== "schema_migrations" && n === 0),

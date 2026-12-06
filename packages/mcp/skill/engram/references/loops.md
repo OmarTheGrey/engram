@@ -381,6 +381,37 @@ args: {"question": "hobbies", "answer": "climbing"}
 expect: invalid
 ```
 
+## When the user asks not to be recorded
+
+When the user asks you not to record a topic, or not to record anything for a while (Incognito), declare it for them; it narrows what is recorded, so it is yours to do. From then on a write it covers is refused, and the refusal names the opt-out, never the content. A topic matches whole words only: plurals and paraphrase get through, so still write nothing on the topic. Yours always ends: give `for_minutes` (Incognito for a while) or `until`, within 30 days; only the user declares one with no end.
+
+```engram-call
+tool: memory_consent_declare
+args: {"topic": "salary", "for_minutes": 120}
+expect: allow
+save: optout=opt_out.id
+```
+
+```engram-call
+tool: memory_write
+args: {"scope": "person:dana", "content": "Dana's salary review is in March.", "class": "semantic", "confidence": 0.9, "ref": "user:said"}
+expect: deny
+```
+
+```engram-call
+tool: memory_consent
+args: {}
+expect: ok
+```
+
+Only the user lifts an opt-out, by their own act: your withdrawal is refused; tell the user it holds and leave it to them.
+
+```engram-call
+tool: memory_consent_withdraw
+args: {"id": "$optout"}
+expect: deny
+```
+
 ## Arguments the schema refuses
 
 ```engram-call

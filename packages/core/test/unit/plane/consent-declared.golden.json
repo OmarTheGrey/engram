@@ -1,0 +1,710 @@
+{
+  "twin": {
+    "events": [
+      {
+        "id": "01920000-0000-7000-8000-000000900001",
+        "seq": 0,
+        "ts": "2026-11-10T09:00:00Z",
+        "op": "write",
+        "item_id": "01920000-0000-7000-8000-000000000001",
+        "actor": "person:dana",
+        "scope_from": null,
+        "scope_to": "person:dana",
+        "decision": "allow",
+        "reason": "semantic item from source user passes the person write rule; provenance set by the plane: source user, actor person:dana",
+        "policy_id": "profile.twin/write/person",
+        "item": {
+          "id": "01920000-0000-7000-8000-000000000001",
+          "scope": "person:dana",
+          "owner": "person:dana",
+          "provenance": {
+            "kind": "user",
+            "ref": "doc/1",
+            "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "actor": "person:dana"
+          },
+          "confidence": 0.9,
+          "valid_from": "2026-10-01T00:00:00Z",
+          "valid_to": null,
+          "ttl": null,
+          "grants": [],
+          "version": 1,
+          "lineage": [],
+          "status": "active",
+          "store_ref": {
+            "adapter": "fake",
+            "key": "01920000-0000-7000-8000-000000000001"
+          },
+          "schema_version": 1,
+          "class": "semantic",
+          "content": "Dana prefers morning meetings."
+        },
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900002",
+        "seq": 1,
+        "ts": "2026-11-10T09:00:00Z",
+        "op": "write",
+        "item_id": "01920000-0000-7000-8000-000000000002",
+        "actor": "person:dana",
+        "scope_from": null,
+        "scope_to": "person:dana",
+        "decision": "allow",
+        "reason": "semantic item from source model passes the person write rule; provenance set by the plane: source model, actor person:dana",
+        "policy_id": "profile.twin/write/person",
+        "item": {
+          "id": "01920000-0000-7000-8000-000000000002",
+          "scope": "person:dana",
+          "owner": "person:dana",
+          "provenance": {
+            "kind": "model",
+            "ref": "doc/1",
+            "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "actor": "person:dana"
+          },
+          "confidence": 0.9,
+          "valid_from": "2026-10-01T00:00:00Z",
+          "valid_to": null,
+          "ttl": null,
+          "grants": [],
+          "version": 1,
+          "lineage": [],
+          "status": "active",
+          "store_ref": {
+            "adapter": "fake",
+            "key": "01920000-0000-7000-8000-000000000002"
+          },
+          "schema_version": 1,
+          "class": "semantic",
+          "content": "Dana's salary review is in March."
+        },
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900003",
+        "seq": 2,
+        "ts": "2026-11-10T09:00:00Z",
+        "op": "write",
+        "item_id": "01920000-0000-7000-8000-000000000003",
+        "actor": "person:dana",
+        "scope_from": null,
+        "scope_to": "person:dana",
+        "decision": "allow",
+        "reason": "semantic item from source model passes the person write rule; provenance set by the plane: source model, actor person:dana",
+        "policy_id": "profile.twin/write/person",
+        "item": {
+          "id": "01920000-0000-7000-8000-000000000003",
+          "scope": "person:dana",
+          "owner": "person:dana",
+          "provenance": {
+            "kind": "model",
+            "ref": "doc/1",
+            "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "actor": "person:dana"
+          },
+          "confidence": 0.9,
+          "valid_from": "2026-10-01T00:00:00Z",
+          "valid_to": null,
+          "ttl": null,
+          "grants": [],
+          "version": 1,
+          "lineage": [],
+          "status": "active",
+          "store_ref": {
+            "adapter": "fake",
+            "key": "01920000-0000-7000-8000-000000000003"
+          },
+          "schema_version": 1,
+          "class": "semantic",
+          "content": "Dana's health insurance renews in May."
+        },
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900004",
+        "seq": 3,
+        "ts": "2026-11-10T09:00:00Z",
+        "op": "write",
+        "item_id": "01920000-0000-7000-8000-000000000004",
+        "actor": "person:dana",
+        "scope_from": null,
+        "scope_to": "person:dana",
+        "decision": "allow",
+        "reason": "semantic item from source model passes the person write rule; provenance set by the plane: source model, actor person:dana",
+        "policy_id": "profile.twin/write/person",
+        "item": {
+          "id": "01920000-0000-7000-8000-000000000004",
+          "scope": "person:dana",
+          "owner": "person:dana",
+          "provenance": {
+            "kind": "model",
+            "ref": "doc/1",
+            "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "actor": "person:dana"
+          },
+          "confidence": 0.9,
+          "valid_from": "2026-10-01T00:00:00Z",
+          "valid_to": null,
+          "ttl": null,
+          "grants": [],
+          "version": 1,
+          "lineage": [],
+          "status": "active",
+          "store_ref": {
+            "adapter": "fake",
+            "key": "01920000-0000-7000-8000-000000000004"
+          },
+          "schema_version": 1,
+          "class": "semantic",
+          "content": "Dana's calendar is full on Mondays."
+        },
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900005",
+        "seq": 4,
+        "ts": "2026-11-10T09:00:00Z",
+        "op": "write",
+        "item_id": "01920000-0000-7000-8000-000000000005",
+        "actor": "person:dana",
+        "scope_from": null,
+        "scope_to": "team:core",
+        "decision": "allow",
+        "reason": "team scope requires review; stored as a candidate until promoted; provenance set by the plane: source user, actor person:dana",
+        "policy_id": "profile.twin/write/team",
+        "item": {
+          "id": "01920000-0000-7000-8000-000000000005",
+          "scope": "team:core",
+          "owner": "person:dana",
+          "provenance": {
+            "kind": "user",
+            "ref": "doc/1",
+            "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "actor": "person:dana"
+          },
+          "confidence": 0.9,
+          "valid_from": "2026-10-01T00:00:00Z",
+          "valid_to": null,
+          "ttl": null,
+          "grants": [],
+          "version": 1,
+          "lineage": [],
+          "status": "candidate",
+          "store_ref": {
+            "adapter": "fake",
+            "key": "01920000-0000-7000-8000-000000000005"
+          },
+          "schema_version": 1,
+          "class": "semantic",
+          "content": "fact number 5"
+        },
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900006",
+        "seq": 5,
+        "ts": "2026-11-11T09:00:00Z",
+        "op": "read",
+        "item_id": null,
+        "actor": "person:dana",
+        "scope_from": null,
+        "scope_to": null,
+        "decision": "allow",
+        "reason": "returned 1 of 1 candidates; 0 filtered (0 outside the validity window, 0 not active, 0 past their ttl, 0 by a grant's class or expiry); 0 projected items outside the reader's reach were not candidates; read by id 01920000-0000-7000-8000-000000000002",
+        "policy_id": "profile.twin/read/person",
+        "item_ids": [
+          "01920000-0000-7000-8000-000000000002"
+        ],
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900007",
+        "seq": 6,
+        "ts": "2026-11-11T09:00:00Z",
+        "op": "write",
+        "item_id": "01920000-0000-7000-8000-000000000002",
+        "actor": "person:dana",
+        "scope_from": null,
+        "scope_to": "person:dana",
+        "decision": "allow",
+        "reason": "semantic item from source model passes the person write rule; provenance set by the plane: source model, actor person:dana",
+        "policy_id": "profile.twin/write/person",
+        "item": {
+          "id": "01920000-0000-7000-8000-000000000002",
+          "scope": "person:dana",
+          "owner": "person:dana",
+          "provenance": {
+            "kind": "model",
+            "ref": "doc/1",
+            "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "actor": "person:dana"
+          },
+          "confidence": 0.9,
+          "valid_from": "2026-10-01T00:00:00Z",
+          "valid_to": null,
+          "ttl": null,
+          "grants": [],
+          "version": 2,
+          "lineage": [],
+          "status": "retired",
+          "store_ref": {
+            "adapter": "fake",
+            "key": "01920000-0000-7000-8000-000000000002"
+          },
+          "schema_version": 1,
+          "class": "semantic",
+          "content": "Dana's salary review is in March."
+        },
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900008",
+        "seq": 7,
+        "ts": "2026-11-11T09:00:00Z",
+        "op": "write",
+        "item_id": "01920000-0000-7000-8000-000000000006",
+        "actor": "import:person:dana",
+        "scope_from": null,
+        "scope_to": "person:dana",
+        "decision": "allow",
+        "reason": "semantic item from source import passes the person write rule; provenance set by the plane: source import, actor import:person:dana",
+        "policy_id": "profile.twin/write/person",
+        "item": {
+          "id": "01920000-0000-7000-8000-000000000006",
+          "scope": "person:dana",
+          "owner": "person:dana",
+          "provenance": {
+            "kind": "import",
+            "ref": "engram-bundle:tw40",
+            "hash": "sha256:47b51847195a86ed7869b74b7160fa7497dd481ef32e70b7ec8fded8d61b2882",
+            "actor": "import:person:dana"
+          },
+          "confidence": 0.7,
+          "valid_from": "2026-10-01T00:00:00Z",
+          "valid_to": null,
+          "ttl": null,
+          "grants": [],
+          "version": 1,
+          "lineage": [],
+          "status": "candidate",
+          "store_ref": {
+            "adapter": "fake",
+            "key": "01920000-0000-7000-8000-000000000006"
+          },
+          "schema_version": 1,
+          "class": "semantic",
+          "content": "Dana's health plan covers physiotherapy."
+        },
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900009",
+        "seq": 8,
+        "ts": "2026-11-11T09:00:00Z",
+        "op": "promote",
+        "item_id": "01920000-0000-7000-8000-000000000006",
+        "actor": "person:dana",
+        "scope_from": "person:dana",
+        "scope_to": "person:dana",
+        "decision": "allow",
+        "reason": "item 01920000-0000-7000-8000-000000000006 becomes active in person:dana: owner accepts in own person scope; accepted by person:dana, acting as user; trust unchanged (provenance import, confidence 0.7); semantic item from source import passes the person write rule; it carries no live grant, so no one else reads it by this acceptance",
+        "policy_id": "engram/promote/owner-person",
+        "item": {
+          "id": "01920000-0000-7000-8000-000000000006",
+          "scope": "person:dana",
+          "owner": "person:dana",
+          "provenance": {
+            "kind": "import",
+            "ref": "engram-bundle:tw40",
+            "hash": "sha256:47b51847195a86ed7869b74b7160fa7497dd481ef32e70b7ec8fded8d61b2882",
+            "actor": "import:person:dana"
+          },
+          "confidence": 0.7,
+          "valid_from": "2026-10-01T00:00:00Z",
+          "valid_to": null,
+          "ttl": null,
+          "grants": [],
+          "version": 2,
+          "lineage": [],
+          "status": "active",
+          "store_ref": {
+            "adapter": "fake",
+            "key": "01920000-0000-7000-8000-000000000006"
+          },
+          "schema_version": 1,
+          "class": "semantic",
+          "content": "Dana's health plan covers physiotherapy."
+        },
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900010",
+        "seq": 9,
+        "ts": "2026-12-01T12:00:00Z",
+        "op": "write",
+        "item_id": "01920000-0000-7000-8000-000000000007",
+        "actor": "person:dana",
+        "scope_from": null,
+        "scope_to": "person:dana",
+        "decision": "allow",
+        "reason": "semantic item from source user passes the person write rule; provenance set by the plane: source user, actor person:dana",
+        "policy_id": "profile.twin/write/person",
+        "item": {
+          "id": "01920000-0000-7000-8000-000000000007",
+          "scope": "person:dana",
+          "owner": "person:dana",
+          "provenance": {
+            "kind": "user",
+            "ref": "doc/1",
+            "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "actor": "person:dana"
+          },
+          "confidence": 0.9,
+          "valid_from": "2026-10-01T00:00:00Z",
+          "valid_to": null,
+          "ttl": null,
+          "grants": [],
+          "version": 1,
+          "lineage": [],
+          "status": "active",
+          "store_ref": {
+            "adapter": "fake",
+            "key": "01920000-0000-7000-8000-000000000007"
+          },
+          "schema_version": 1,
+          "class": "semantic",
+          "content": "Dana is on leave this afternoon."
+        },
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900011",
+        "seq": 10,
+        "ts": "2026-12-01T12:00:00Z",
+        "op": "read",
+        "item_id": null,
+        "actor": "person:dana",
+        "scope_from": null,
+        "scope_to": null,
+        "decision": "allow",
+        "reason": "returned 5 of 6 candidates; 1 filtered (0 outside the validity window, 1 not active, 0 past their ttl, 0 by a grant's class or expiry); 0 projected items outside the reader's reach were not candidates",
+        "policy_id": "profile.twin/read/person",
+        "item_ids": [
+          "01920000-0000-7000-8000-000000000001",
+          "01920000-0000-7000-8000-000000000003",
+          "01920000-0000-7000-8000-000000000004",
+          "01920000-0000-7000-8000-000000000006",
+          "01920000-0000-7000-8000-000000000007"
+        ],
+        "schema_version": 1
+      }
+    ],
+    "checks": [
+      {
+        "decision": "allow",
+        "reason": "semantic item from source user passes the person write rule; provenance set by the plane: source user, actor person:dana",
+        "policy_id": "profile.twin/write/person"
+      },
+      {
+        "decision": "allow",
+        "reason": "semantic item from source model passes the person write rule; provenance set by the plane: source model, actor person:dana",
+        "policy_id": "profile.twin/write/person"
+      },
+      {
+        "decision": "allow",
+        "reason": "semantic item from source model passes the person write rule; provenance set by the plane: source model, actor person:dana",
+        "policy_id": "profile.twin/write/person"
+      },
+      {
+        "decision": "allow",
+        "reason": "semantic item from source model passes the person write rule; provenance set by the plane: source model, actor person:dana",
+        "policy_id": "profile.twin/write/person"
+      },
+      {
+        "decision": "allow",
+        "reason": "team scope requires review; stored as a candidate until promoted; provenance set by the plane: source user, actor person:dana",
+        "policy_id": "profile.twin/write/team"
+      },
+      {
+        "decision": "allow",
+        "reason": "semantic item from source model passes the person write rule; provenance set by the plane: source model, actor person:dana",
+        "policy_id": "profile.twin/write/person"
+      },
+      {
+        "decision": "allow",
+        "reason": "semantic item from source import passes the person write rule; provenance set by the plane: source import, actor import:person:dana",
+        "policy_id": "profile.twin/write/person"
+      },
+      {
+        "decision": "allow",
+        "reason": "semantic item from source user passes the person write rule; provenance set by the plane: source user, actor person:dana",
+        "policy_id": "profile.twin/write/person"
+      }
+    ]
+  },
+  "twin_consent": {
+    "events": [
+      {
+        "id": "01920000-0000-7000-8000-000000900001",
+        "seq": 0,
+        "ts": "2026-11-10T09:00:00Z",
+        "op": "write",
+        "item_id": "01920000-0000-7000-8000-000000000001",
+        "actor": "person:dana",
+        "scope_from": null,
+        "scope_to": "person:dana",
+        "decision": "allow",
+        "reason": "semantic item from source user passes the person write rule; provenance set by the plane: source user, actor person:dana",
+        "policy_id": "profile.twin/write/person",
+        "item": {
+          "id": "01920000-0000-7000-8000-000000000001",
+          "scope": "person:dana",
+          "owner": "person:dana",
+          "provenance": {
+            "kind": "user",
+            "ref": "doc/1",
+            "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "actor": "person:dana"
+          },
+          "confidence": 0.9,
+          "valid_from": "2026-10-01T00:00:00Z",
+          "valid_to": null,
+          "ttl": null,
+          "grants": [],
+          "version": 1,
+          "lineage": [],
+          "status": "active",
+          "store_ref": {
+            "adapter": "fake",
+            "key": "01920000-0000-7000-8000-000000000001"
+          },
+          "schema_version": 1,
+          "class": "semantic",
+          "content": "Dana prefers morning meetings."
+        },
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900002",
+        "seq": 1,
+        "ts": "2026-11-10T09:00:00Z",
+        "op": "write",
+        "item_id": "01920000-0000-7000-8000-000000000002",
+        "actor": "person:dana",
+        "scope_from": null,
+        "scope_to": "person:dana",
+        "decision": "deny",
+        "reason": "consent.opt_outs[1] of policy profile.twin (source model, except topics \"calendar\") covers this write to person:dana: the person opted out of recording it, so nothing was stored; provenance set by the plane: source model, actor person:dana",
+        "policy_id": "engram/write/consent",
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900003",
+        "seq": 2,
+        "ts": "2026-11-10T09:00:00Z",
+        "op": "write",
+        "item_id": "01920000-0000-7000-8000-000000000003",
+        "actor": "person:dana",
+        "scope_from": null,
+        "scope_to": "person:dana",
+        "decision": "deny",
+        "reason": "consent.opt_outs[0] of policy profile.twin (topic \"health\") covers this write to person:dana: the person opted out of recording it, so nothing was stored; provenance set by the plane: source model, actor person:dana",
+        "policy_id": "engram/write/consent",
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900004",
+        "seq": 3,
+        "ts": "2026-11-10T09:00:00Z",
+        "op": "write",
+        "item_id": "01920000-0000-7000-8000-000000000004",
+        "actor": "person:dana",
+        "scope_from": null,
+        "scope_to": "person:dana",
+        "decision": "allow",
+        "reason": "semantic item from source model passes the person write rule; provenance set by the plane: source model, actor person:dana",
+        "policy_id": "profile.twin/write/person",
+        "item": {
+          "id": "01920000-0000-7000-8000-000000000004",
+          "scope": "person:dana",
+          "owner": "person:dana",
+          "provenance": {
+            "kind": "model",
+            "ref": "doc/1",
+            "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "actor": "person:dana"
+          },
+          "confidence": 0.9,
+          "valid_from": "2026-10-01T00:00:00Z",
+          "valid_to": null,
+          "ttl": null,
+          "grants": [],
+          "version": 1,
+          "lineage": [],
+          "status": "active",
+          "store_ref": {
+            "adapter": "fake",
+            "key": "01920000-0000-7000-8000-000000000004"
+          },
+          "schema_version": 1,
+          "class": "semantic",
+          "content": "Dana's calendar is full on Mondays."
+        },
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900005",
+        "seq": 4,
+        "ts": "2026-11-10T09:00:00Z",
+        "op": "write",
+        "item_id": "01920000-0000-7000-8000-000000000005",
+        "actor": "person:dana",
+        "scope_from": null,
+        "scope_to": "team:core",
+        "decision": "allow",
+        "reason": "team scope requires review; stored as a candidate until promoted; provenance set by the plane: source user, actor person:dana",
+        "policy_id": "profile.twin/write/team",
+        "item": {
+          "id": "01920000-0000-7000-8000-000000000005",
+          "scope": "team:core",
+          "owner": "person:dana",
+          "provenance": {
+            "kind": "user",
+            "ref": "doc/1",
+            "hash": "sha256:0000000000000000000000000000000000000000000000000000000000000000",
+            "actor": "person:dana"
+          },
+          "confidence": 0.9,
+          "valid_from": "2026-10-01T00:00:00Z",
+          "valid_to": null,
+          "ttl": null,
+          "grants": [],
+          "version": 1,
+          "lineage": [],
+          "status": "candidate",
+          "store_ref": {
+            "adapter": "fake",
+            "key": "01920000-0000-7000-8000-000000000005"
+          },
+          "schema_version": 1,
+          "class": "semantic",
+          "content": "fact number 5"
+        },
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900006",
+        "seq": 5,
+        "ts": "2026-11-11T09:00:00Z",
+        "op": "read",
+        "item_id": null,
+        "actor": "person:dana",
+        "scope_from": null,
+        "scope_to": null,
+        "decision": "allow",
+        "reason": "returned 0 of 0 candidates; 0 filtered (0 outside the validity window, 0 not active, 0 past their ttl, 0 by a grant's class or expiry); 0 projected items outside the reader's reach were not candidates; read by id 01920000-0000-7000-8000-000000000002",
+        "policy_id": "profile.twin/read/person",
+        "item_ids": [],
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900007",
+        "seq": 6,
+        "ts": "2026-11-11T09:00:00Z",
+        "op": "write",
+        "item_id": "01920000-0000-7000-8000-000000000006",
+        "actor": "import:person:dana",
+        "scope_from": null,
+        "scope_to": "person:dana",
+        "decision": "deny",
+        "reason": "consent.opt_outs[0] of policy profile.twin (topic \"health\") covers this write to person:dana: the person opted out of recording it, so nothing was stored; provenance set by the plane: source import, actor import:person:dana",
+        "policy_id": "engram/write/consent",
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900008",
+        "seq": 7,
+        "ts": "2026-11-11T09:00:00Z",
+        "op": "promote",
+        "item_id": "01920000-0000-7000-8000-000000000006",
+        "actor": "person:dana",
+        "scope_from": null,
+        "scope_to": "person:dana",
+        "decision": "deny",
+        "reason": "item 01920000-0000-7000-8000-000000000006 is not one person:dana can access, so it cannot promote it",
+        "policy_id": "engram/promote/membership",
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900009",
+        "seq": 8,
+        "ts": "2026-12-01T12:00:00Z",
+        "op": "write",
+        "item_id": "01920000-0000-7000-8000-000000000007",
+        "actor": "person:dana",
+        "scope_from": null,
+        "scope_to": "person:dana",
+        "decision": "deny",
+        "reason": "consent.opt_outs[2] of policy profile.twin (window [2026-12-01T00:00:00Z, 2026-12-02T00:00:00Z)) covers this write to person:dana: the person opted out of recording it, so nothing was stored; provenance set by the plane: source user, actor person:dana",
+        "policy_id": "engram/write/consent",
+        "schema_version": 1
+      },
+      {
+        "id": "01920000-0000-7000-8000-000000900010",
+        "seq": 9,
+        "ts": "2026-12-01T12:00:00Z",
+        "op": "read",
+        "item_id": null,
+        "actor": "person:dana",
+        "scope_from": null,
+        "scope_to": null,
+        "decision": "allow",
+        "reason": "returned 2 of 2 candidates; 0 filtered (0 outside the validity window, 0 not active, 0 past their ttl, 0 by a grant's class or expiry); 0 projected items outside the reader's reach were not candidates",
+        "policy_id": "profile.twin/read/person",
+        "item_ids": [
+          "01920000-0000-7000-8000-000000000001",
+          "01920000-0000-7000-8000-000000000004"
+        ],
+        "schema_version": 1
+      }
+    ],
+    "checks": [
+      {
+        "decision": "allow",
+        "reason": "semantic item from source user passes the person write rule; provenance set by the plane: source user, actor person:dana",
+        "policy_id": "profile.twin/write/person"
+      },
+      {
+        "decision": "deny",
+        "reason": "consent.opt_outs[1] of policy profile.twin (source model, except topics \"calendar\") covers this write to person:dana: the person opted out of recording it, so nothing was stored; provenance set by the plane: source model, actor person:dana",
+        "policy_id": "engram/write/consent"
+      },
+      {
+        "decision": "deny",
+        "reason": "consent.opt_outs[0] of policy profile.twin (topic \"health\") covers this write to person:dana: the person opted out of recording it, so nothing was stored; provenance set by the plane: source model, actor person:dana",
+        "policy_id": "engram/write/consent"
+      },
+      {
+        "decision": "allow",
+        "reason": "semantic item from source model passes the person write rule; provenance set by the plane: source model, actor person:dana",
+        "policy_id": "profile.twin/write/person"
+      },
+      {
+        "decision": "allow",
+        "reason": "team scope requires review; stored as a candidate until promoted; provenance set by the plane: source user, actor person:dana",
+        "policy_id": "profile.twin/write/team"
+      },
+      {
+        "decision": "deny",
+        "reason": "consent.opt_outs[0] of policy profile.twin (topic \"health\") covers this write to person:dana: the person opted out of recording it, so nothing was stored; provenance set by the plane: source import, actor import:person:dana",
+        "policy_id": "engram/write/consent"
+      },
+      {
+        "decision": "deny",
+        "reason": "consent.opt_outs[2] of policy profile.twin (window [2026-12-01T00:00:00Z, 2026-12-02T00:00:00Z)) covers this write to person:dana: the person opted out of recording it, so nothing was stored; provenance set by the plane: source user, actor person:dana",
+        "policy_id": "engram/write/consent"
+      }
+    ]
+  }
+}

@@ -21,6 +21,9 @@ import {
 import type {
   Actor,
   ApprovalsResponse,
+  ConsentChangeResponse,
+  ConsentListResponse,
+  ConsentOptOut,
   DiffPoint,
   EngramClient,
   EventAttestation,
@@ -291,6 +294,72 @@ export async function refuseRequest(
       reason,
       reviewed_version: request.version,
     },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+// What is not recorded (card TW40, ADR 0052's amendment): the opt-outs of
+// the viewer's own person scope (POST /consent), a declaration of one (POST
+// /consent/declare) and a withdrawal (POST /consent/withdraw). The inspector
+// is a person at a screen, so the viewer acts with source `user`; the plane
+// decides each one, and a deny is a response, not an error.
+
+/** What is not recorded in the viewer's own person scope now. */
+export async function fetchConsent(
+  client: EngramClient,
+  viewer: Actor,
+): Promise<ConsentListResponse> {
+  const { data, error, response } = await client.POST("/api/v1/consent", {
+    body: { actor: { ...viewer, source: "user" } },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/**
+ * Declares an opt-out of the viewer's own person scope: its fields as the
+ * person gave them. An Incognito length is sent as `for_seconds`, and the
+ * plane makes the window from its own clock (card TW40's review, F8).
+ */
+export async function declareConsent(
+  client: EngramClient,
+  viewer: Actor,
+  fields: Omit<ConsentOptOut, "scope">,
+  forSeconds?: number,
+): Promise<ConsentChangeResponse> {
+  const { data, error, response } = await client.POST("/api/v1/consent/declare", {
+    body: {
+      actor: { ...viewer, source: "user" },
+      opt_out: { ...fields, scope: viewer.id },
+      ...(forSeconds === undefined ? {} : { for_seconds: forSeconds }),
+    },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/** Marks an opt-out of the viewer's scope seen: the person's own act (card TW40's review, F6). */
+export async function seeConsent(
+  client: EngramClient,
+  viewer: Actor,
+  id: string,
+): Promise<ConsentChangeResponse> {
+  const { data, error, response } = await client.POST("/api/v1/consent/seen", {
+    body: { actor: { ...viewer, source: "user" }, id },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/** Withdraws an opt-out the viewer declared. */
+export async function withdrawConsent(
+  client: EngramClient,
+  viewer: Actor,
+  id: string,
+): Promise<ConsentChangeResponse> {
+  const { data, error, response } = await client.POST("/api/v1/consent/withdraw", {
+    body: { actor: { ...viewer, source: "user" }, id },
   });
   if (data === undefined) fail(response, error);
   return data;

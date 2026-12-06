@@ -260,6 +260,42 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(C.ReadResponse.parse(read.data).items.map((i) => i.id)).toEqual([id(501)]);
   });
 
+  it("consent, declareConsent, withdrawConsent: a person declares, lists and withdraws an opt-out (card TW40)", async () => {
+    const { client } = testWorkspace();
+    const owner = { ...dana, source: "user" as const };
+    const declared = await client.POST("/api/v1/consent/declare", {
+      body: { actor: owner, opt_out: { scope: "person:dana", topic: "salary" } },
+    });
+    hit.add("declareConsent");
+    expect(declared.response.status).toBe(200);
+    const change = C.ConsentChangeResponse.parse(declared.data);
+    expect(change.event).toMatchObject({
+      op: "gate",
+      decision: "allow",
+      policy_id: "engram/consent/declare",
+      ts: NOW,
+    });
+    const listed = await client.POST("/api/v1/consent", { body: { actor: owner } });
+    hit.add("consent");
+    const list = C.ConsentListResponse.parse(listed.data);
+    expect(list).toMatchObject({ answered: true, scope: "person:dana" });
+    expect(list.declared.map((o) => o.id)).toEqual([change.opt_out?.id]);
+    const withdrawn = await client.POST("/api/v1/consent/withdraw", {
+      body: { actor: owner, id: change.opt_out?.id as string },
+    });
+    hit.add("withdrawConsent");
+    const seen = await client.POST("/api/v1/consent/seen", {
+      body: { actor: owner, id: change.opt_out?.id as string },
+    });
+    hit.add("seeConsent");
+    expect(C.ConsentChangeResponse.parse(seen.data).event.policy_id).toBe("engram/consent/unknown");
+    expect(C.ConsentChangeResponse.parse(withdrawn.data).decision).toBe("allow");
+    const malformed = await client.POST("/api/v1/consent/withdraw", {
+      body: { actor: owner, id: "not-an-id" },
+    });
+    expect(malformed.response.status).toBe(400);
+  });
+
   it("changeGrants: a change the gate refuses is 200 with its deny event", async () => {
     const { client } = testWorkspace();
     const owner = { ...dana, source: "user" as const };

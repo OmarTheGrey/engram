@@ -13,7 +13,8 @@
       "!fixtures",
       "!packages/*/src/vendor",
       "!research/results",
-      "!research/configs/openrouter-endpoints"
+      "!research/configs/openrouter-endpoints",
+      "!packages/core/test/unit/plane/consent-declared.golden.json"
     ]
   },
   "formatter": {

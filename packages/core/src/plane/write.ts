@@ -52,6 +52,7 @@ import type { Db } from "../db/db.ts";
 import { appendEvent, erases } from "../events.ts";
 import { itemById, itemsByStoreRef } from "../items.ts";
 import type { PlaneDeps, WriteCheckResult, WriteResult } from "../plane.ts";
+import type { DeclaredLookup } from "../policy/consent.ts";
 import {
   evaluateWrite,
   readableScope,
@@ -77,6 +78,8 @@ import {
   erasureOpen,
   lastRemoval,
   logHead,
+  type MarksOf,
+  memoMarks,
   ownBytes,
   removedAncestor,
   settle,
@@ -84,6 +87,7 @@ import {
   touchedSince,
   WRITE_CONFLICT_ID,
 } from "./commit.ts";
+import { declaredLookup } from "./consent.ts";
 import { inWriteQueue } from "./queue.ts";
 import { budgetRefusal, enforceBudget } from "./retention.ts";
 
@@ -631,9 +635,10 @@ function planeRefusal(
   item: MemoryItem,
   existing: MemoryItem | undefined,
   adopting: boolean,
+  marksOf?: MarksOf,
 ): { reason: string; policy_id: string } | null {
   const scopes = [...new Set([item.scope, ...(existing ? [existing.scope] : [])])];
-  const erasing = scopes.find((s) => erasureOpen(db, s));
+  const erasing = scopes.find((s) => erasureOpen(db, s, marksOf));
   if (erasing) return { reason: erasingReason(erasing), policy_id: ERASING_ID };
   if (adopting || existing) return null;
   // A new item under an id an offboarding took out of the store, erased or
@@ -757,13 +762,16 @@ export function judgeWrite(
   at: string,
   adopted?: [MemoryItem, string],
   floor?: ContentFloor | null,
+  declared?: DeclaredLookup,
 ): WriteJudgement {
   const adopting = adopted !== undefined;
   let [item, provenanceNote] = withContentFloor(
     ...(adopted ?? withPlaneProvenance(actor, input, policy, existing)),
     floor,
   );
-  let decision = evaluateWrite(policy, actor, item, existing, retired, at);
+  // Card TW40: the opt-outs the person declared, read only when consent judges the write.
+  const options = declared === undefined ? undefined : { declared };
+  let decision = evaluateWrite(policy, actor, item, existing, retired, at, options);
   // The import cap only lowers the kind recorded (card E2.15): a write the
   // gate refuses at the attested `import` stays refused, so a rule that
   // admits the lower kind and not `import` admits nothing more.
@@ -777,7 +785,7 @@ export function judgeWrite(
       ...input,
       provenance: { ...input.provenance, kind: "import", actor: actor.id },
     } as MemoryItem;
-    const plain = evaluateWrite(policy, actor, attested, existing, retired, at);
+    const plain = evaluateWrite(policy, actor, attested, existing, retired, at, options);
     if (plain.decision === "deny") {
       item = attested;
       provenanceNote = `provenance set by the plane: source import, actor ${actor.id}`;
@@ -874,6 +882,10 @@ function decideWrite(
     (existing ? canRead(existing.scope) : lineage.length > 0) && provisional !== leastTrustedKind()
       ? contentFloor(deps.db, parsed.data.id, parsed.data.content, lineage, canRead)
       : null;
+  // One read of each scope's marks serves the declared opt-outs' lookup and
+  // the erasure check below (card TW40, plane/consent.ts).
+  const marksOf = memoMarks(deps.db);
+  const consent = declaredLookup(deps.db, marksOf);
   const { item, provenanceNote, decision } = judgeWrite(
     deps.policy,
     actor,
@@ -883,13 +895,14 @@ function decideWrite(
     at,
     capped,
     floor,
+    consent.lookup,
   );
   if (decision.decision === "allow") {
     // A landing that trust.protect_trusted keeps from evicting a more trusted
     // item is refused too (card E2.11; plane/retention.ts budgetRefusal).
     // Adoption keeps only grants the plane holds (adoptedItem), so it adds none.
     const refused =
-      planeRefusal(deps.db, actor, item, existing, adopting) ??
+      planeRefusal(deps.db, actor, item, existing, adopting, marksOf) ??
       shredRefusal(deps, item, adopting) ??
       (adopting ? null : heldUntrustedRefusal(deps.db, existing, item)) ??
       budgetRefusal(deps, actor, item, decision.status ?? item.status, at);
@@ -925,7 +938,12 @@ function decideWrite(
     item: final,
     decision,
     provenanceNote: finalNote,
-    basis: { head, items: [item.id], scopes },
+    basis: {
+      head,
+      items: [item.id],
+      scopes,
+      ...(consent.consulted.size > 0 ? { consent: [...consent.consulted] } : {}),
+    },
     isNew: existing === undefined,
   };
 }

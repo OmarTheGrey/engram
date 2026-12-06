@@ -19,7 +19,9 @@ import type { PlaneDeps } from "../plane.ts";
 import { readRuleId } from "../policy/evaluate.ts";
 import {
   type BundleOptions,
+  type BundleOptOut,
   type BundleRow,
+  bundleOptOuts,
   bundleRows,
   type ClassCounts,
   classCounts,
@@ -45,6 +47,8 @@ export interface ExportResult {
   omitted: ClassCounts;
   /** The rows a portable export left out, each with its class, reason and next step, ordered by id; empty otherwise. */
   left_out: NotPortable[];
+  /** The consent opt-outs the exporter declared for its own person scope (card TW40's review, F9); empty for anyone else. */
+  consent: BundleOptOut[];
 }
 
 /** The words an export event's reason starts with; no read path reason does. */
@@ -148,6 +152,7 @@ export async function exportBundle(
       classes: classCounts(rows),
       omitted,
       left_out: left.map(notPortable),
+      consent: bundleOptOuts(db, actor),
     };
   });
 }

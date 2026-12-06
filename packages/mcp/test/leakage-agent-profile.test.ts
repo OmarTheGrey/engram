@@ -244,6 +244,12 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
     add: [{ to: "person:probe", class: "semantic", mode: "read", expires: EXPIRES }],
   })),
   memory_retain: () => SCOPES.map((scope) => ({ args: { scope } })),
+  // Card TW40: what is not recorded in each scope; a declaration for the
+  // actor's own scope (its topic matches no probe's content); a withdrawal
+  // under every id, which names no opt-out the actor declared.
+  memory_consent: () => [{ args: {} }, ...SCOPES.map((scope) => ({ args: { scope } }))],
+  memory_consent_declare: () => [{ args: { topic: "tw40 probe topic" } }],
+  memory_consent_withdraw: () => ids.map((id) => ({ args: { id }, asks: [id] })),
   memory_lint: ({ actor }) =>
     [...SCOPES, actor.memberships[0] as string].map((scope) => ({ args: { scope } })),
   memory_findings: () => [{ args: {} }, ...SCOPES.map((scope) => ({ args: { scope } }))],

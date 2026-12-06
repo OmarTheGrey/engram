@@ -639,6 +639,16 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
     ["twin", "interview", "--question", "role", "--answer", "a probe's answer"],
     ["twin", "interview", "--question", "skills", "--answer", "probing", "--answer", "canaries"],
   ],
+  // Card TW40: what is not recorded in each scope; a declaration for the
+  // actor's own scope (its topic matches no probe's content); a withdrawal
+  // under every id, which names no opt-out the actor declared.
+  "consent list": () => [
+    ["consent", "list"],
+    ...[...SCOPES, "team:nobody"].map((s) => ["consent", "list", "--scope", s]),
+  ],
+  "consent declare": () => [["consent", "declare", "--topic", "tw40 probe topic"]],
+  "consent withdraw": () => ids.map((id) => ["consent", "withdraw", id]),
+  "consent seen": () => ids.map((id) => ["consent", "seen", id]),
 };
 const seededReadId = () => seeded.danaReadId;
 
