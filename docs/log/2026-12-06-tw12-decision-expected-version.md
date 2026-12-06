@@ -16,7 +16,7 @@ supersedes: none
 
 **What.** `Plane.changeGrants` takes an optional `{ version }` and refuses a change of an item at any other version under the new rule `engram/grant/stale` (ADR 0034's amendment of card TW12), checked after membership, source and owner and before anything about the item. The checks a grant change runs are now one function, `judgeGrantChange`, which the facet plan reads.
 
-**Why.** The card had the act compare versions itself, outside the write queue, so a write queued between the check and the grant would slip through. Inside the gate, the decision and the commit under the log's lock see one version. It also closes, for callers that pass a version, the backlog row "A grant over text the owner never saw".
+**Why.** The card had the act compare versions itself, outside the write queue, so a write queued between the check and the grant would slip through. Inside the gate, the decision and the commit under the log's lock see one version. It also partly closes the backlog row "A grant over text the owner never saw".
 
 **Result.** Absent, every path decides byte for byte as before; a hidden id with any version is refused as an unknown one.
 

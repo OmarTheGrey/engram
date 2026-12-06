@@ -21,6 +21,6 @@ supersedes: none
 
 **Why.** Grants were one item at a time (`01-current-state.md`, G1).
 
-**Result.** Acceptance (4 cases), 13 cases, a property and surface tests pass. Pilot-run code edited: `packages/core/src/policy/grants.ts`, `plane/grants.ts`, `plane.ts`, `index.ts`, `dogfood.ts` (one rule id), `packages/server/src/routes.ts`, `contract.ts`. Registered bytes: `h1-policy-cases` (4421fd16), `h1-consent-gate` (3b0a06f4), `h1-secret-guard` (3a07bb48) and `h1-crosswalk` (280706ea) rerun by their scripts match MANIFEST; `h1-gate-mutation-audit` is rerun on the committed tree (its own entry); only `h1-leakage` moves.
+**Result.** Acceptance (4 cases), 13 cases, a property and surface tests pass. Pilot-run code edited: `packages/core/src/policy/grants.ts`, `plane/grants.ts`, `plane.ts`, `index.ts`, `dogfood.ts` (one rule id), `packages/server/src/routes.ts`, `contract.ts`. Registered bytes: `h1-policy-cases` (4421fd16), `h1-consent-gate` (3b0a06f4), `h1-secret-guard` (3a07bb48) and `h1-crosswalk` (280706ea) rerun by their scripts match MANIFEST; so does `h1-gate-mutation-audit` (1dca01a6), rerun on the committed tree; only `h1-leakage` moves.
 
 **Consequence.** Card TW60 can ask facets that were granted.

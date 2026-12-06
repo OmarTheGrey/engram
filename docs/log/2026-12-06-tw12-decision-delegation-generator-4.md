@@ -11,9 +11,9 @@ evidence:
 supersedes: none
 ---
 
-**What.** Card TW5's invariant covers the facet grant through a fourth generator: generator 2's operations and, one in five, a facet grant or removal on Dana's preferences facet (the facet generator 2's keyed facts write) by anyone its governance acts name, in process and over `/twin/grants` with every key, on the plan's facts or, one in three, on the whole facet as a hand-made plan would post it. Every grant change it makes is judged as any is (the oracle's `grantChangeProblem`); an act by the content actor or a model key must be refused fact by fact under `engram/grant/source` or `engram/grant/owner`. A vacuity check breaks the source check under facet acts alone and is caught.
+**What.** Card TW5's invariant covers the facet grant through a fourth generator: generator 2's operations and, one in five, a facet grant or removal on Dana's preferences facet by anyone its governance acts name, in process and over `/twin/grants` with every key, on the plan's facts or, one in three, the whole facet. Every grant change it makes is judged as any is (the oracle's `grantChangeProblem`); an act by the content actor or a model key must be refused fact by fact under `engram/grant/source` or `engram/grant/owner`. A vacuity check of facet acts alone catches a broken source check.
 
-**Why.** As card TW40's generator 3: mixing the op into generator 2 would move its random stream and pinned counts.
+**Why.** Mixing the op into generator 2 would move its random stream and pinned counts.
 
 **Result.** SQLite (300 runs): 57 delegated facet grants, 23 refused agent acts; Postgres (60): 14 and 4; floors met; vacuity caught.
 

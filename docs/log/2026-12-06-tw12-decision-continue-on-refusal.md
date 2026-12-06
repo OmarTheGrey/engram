@@ -12,7 +12,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** A facet grant's act goes on past a refused fact and stops at a thrown failure. Each planned fact is one `Plane.changeGrants`; a deny (stale version, source, candidate, any rule) is reported with its event and rule, and the next fact is tried. A transient store failure, which `changeGrants` rethrows after its deny event, ends the act there: that fact is `failed`, the rest `not_attempted`, and `stopped` says why.
+**What.** A facet grant's act goes on past a refused fact and stops at a thrown failure. Each planned fact is one `Plane.changeGrants`; a deny is reported with its event and rule, and the next fact is tried. A transient store failure, which `changeGrants` rethrows after its deny event, ends the act there: that fact is `failed`, the rest `not_attempted`, and `stopped` says why.
 
 **Why.** Each grant is its own consent to one fact (ADR 0063, decision 11), so one fact rewritten since the plan should not withhold the others the owner chose. A store that fails will likely fail again, as `writeClosures` stops (card L6).
 

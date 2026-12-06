@@ -11,10 +11,10 @@
    Expires        [                                          ]  max 365 days (twin, knowledge); a UTC date or time
    [ Add to the change ]   [ Apply the change ]   ctrl+s
    ▸ Advanced: id, the test clock and this command's workspace flags
-                        ┌─ Remove a grant? ────────────────────────────────────────────────────┐
- The change, one call   │ Removes the grant of person:sam as person:dana (person): the item is │
-   - --remove person:sam│ then not read through it. The plane decides.                         │
-                        │                                                                      │
+   [ Grant a facet ]   e┌─ Remove a grant? ────────────────────────────────────────────────────┐
+                        │ Removes the grant of person:sam as person:dana (person): the item is │
+ The change, one call   │ then not read through it. The plane decides.                         │
+   - --remove person:sam│                                                                      │
                         │ $ engram grants 01930000-0000-7000-8000-000000000001 --remove        │
                         │ person:sam,mode=read --db engram.db --owner dana --root mem          │
                         │                                                                      │

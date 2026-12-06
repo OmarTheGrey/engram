@@ -12,10 +12,10 @@
    Ex|                                                                    |s ...
    [ | Type person:sam to go on: [                                     ]  |
    ~ |                                                                    |
-     |       [ Cancel ]      [ Remove ]                                   |
- The |                                                                    |
-   - | enter removes once the holder is typed   esc cancel                |
-     +--------------------------------------------------------------------+
+   [ |       [ Cancel ]      [ Remove ]                                   |
+     |                                                                    |
+ The | enter removes once the holder is typed   esc cancel                |
+   - +--------------------------------------------------------------------+
 
 
 
