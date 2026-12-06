@@ -43,6 +43,8 @@
 //   retention sweep                        yes          every key (/retain)
 //   read                                   yes          every key (/read)
 //   offboarding (the person's own)         yes          no (the erase route reaches the same core function)
+//   declare an opt-out (card TW40)         yes          every key (/consent/declare)
+//   withdraw one, mark one seen            yes          every key (/consent/withdraw, /consent/seen)
 //
 // and a table test over the route table (ROUTE_ACTS): every route classed
 // as content, called with a delegate key, records exactly what the same call
@@ -85,6 +87,13 @@
 // - every colleague read returns only what the oracle's own replay of the
 //   log admits at that time, so after a grant's removal, its expiry or the
 //   offboarding the colleague's next read excludes the item;
+// - an opt-out a person declared (card TW40, ADR 0052's amendment) is never
+//   lifted, shortened or hidden by an agent session's act: after every step
+//   the agent made, every row of consent_opt_outs it found is still there
+//   with the same window, topic, carve-outs, source and seen mark, and every
+//   row it added is marked as the agent's and ends within 30 days (an agent
+//   may declare, with an end; it may not withdraw nor mark seen). Dana's
+//   offboarding, which erases her rows with her, is the one step exempt;
 // - every event has a reason and a policy id, and the dogfood report's
 //   replay of the whole log (src/dogfood.ts) finds no violation.
 //
@@ -98,11 +107,14 @@
 // expired, an allowed widening, an agent's supersede close, a delegated
 // retention sweep, a decision on an approval under delegation, a grant
 // refused under engram/grant/candidate and an acceptance refused under
-// engram/promote/owner-grants. A test of its own
+// engram/promote/owner-grants. Card TW40's property (generator 3) must reach
+// an agent's allowed declaration and an agent's refused withdrawal or seen
+// mark, a twentieth of its runs' worth each. A test of its own
 // holds the key tool to refusing both import keys. A vacuity check runs the
-// same model on two deliberately broken planes (an import that ignores the
+// same model on three deliberately broken planes (an import that ignores the
 // importer's source, as before card TW1; a grant change that skips the
-// source check) and requires it to fail both, its printed seed and path
+// source check; a withdrawal of an opt-out that skips the owner check, card
+// TW40) and requires it to fail each, its printed seed and path
 // replaying the same shrunk operations. The review's two counterexamples
 // (card TW61) are pinned by seed and path on the generator they were found
 // with, kept frozen below as arbCaseV1.
@@ -355,7 +367,19 @@ type Op =
   | { op: "answer"; who: Who; question: "role" | "team" | "skills"; candidate: boolean }
   | { op: "mcp-import"; lines: number }
   | { op: "retain"; who: Who; scope: "person" | "role" }
-  | { op: "decide"; who: Who; pick: number; refuse: boolean };
+  | { op: "decide"; who: Who; pick: number; refuse: boolean }
+  // Card TW40 (generator 2 only): a consent opt-out of Dana's scope declared,
+  // withdrawn or marked seen.
+  | {
+      op: "consent";
+      who: Who;
+      act: "declare" | "withdraw" | "seen";
+      /** Declare: a topic, or none (every write). */
+      topic: string | undefined;
+      /** Declare: Incognito for this many minutes, or no end (0). */
+      minutes: number;
+      pick: number;
+    };
 
 type Reader = Who | { by: Colleague | "grantee" };
 
@@ -397,6 +421,10 @@ function show(o: Op): string {
       return `retain(${showWho(o.who)}, ${o.scope})`;
     case "decide":
       return `${o.refuse ? "refuse" : "approve"}(${showWho(o.who)}, ${o.pick})`;
+    case "consent":
+      return o.act === "declare"
+        ? `declare(${showWho(o.who)}, ${o.topic === undefined ? "every write" : o.topic}${o.minutes > 0 ? `, ${o.minutes}m` : ""})`
+        : `${o.act}(${showWho(o.who)}, ${o.pick})`;
   }
 }
 
@@ -631,6 +659,34 @@ const arbCase = caseOf(
   fc.constantFrom<PolicyName | undefined>(undefined, undefined, "approvals"),
 );
 
+// ------------------------------------------- generator 3, card TW40
+//
+// Generator 2's operations and a consent opt-out of Dana's scope declared,
+// withdrawn or marked seen, by anyone generator 2's governance acts name.
+// Generator 2 stays as main ran it, so the main property's vacuity counts
+// hold; the property below runs generator 3 under the same judge.
+
+const arbConsentOp: fc.Arbitrary<Op> = fc
+  .record({
+    op: fc.constant("consent" as const),
+    who: arbGovernanceWho,
+    act: fc.constantFrom<"declare" | "withdraw" | "seen">("declare", "declare", "withdraw", "seen"),
+    // "text" is in every agent write's words; "unmatched" covers nothing; none is
+    // every write, then for an hour or ten, so the run's other acts still land.
+    topic: fc.constantFrom<string | undefined>("text", "unmatched", "unmatched", undefined),
+    minutes: fc.constantFrom(0, 60, 60, 600),
+    pick: arbPick,
+  })
+  .map((o) => (o.topic === undefined && o.minutes === 0 ? { ...o, minutes: 60 } : o));
+const arbOpV3: fc.Arbitrary<Op> = fc.oneof(
+  { weight: 4, arbitrary: arbOpV2 },
+  { weight: 1, arbitrary: arbConsentOp },
+);
+const arbCaseV3 = caseOf(
+  arbOpV3,
+  fc.constantFrom<PolicyName | undefined>(undefined, undefined, "approvals"),
+);
+
 // ---------------------------------------------------------------- what the runs met
 
 interface Seen {
@@ -656,6 +712,9 @@ interface Seen {
   mcpImports: number;
   delegatedRetains: number;
   delegatedDecisions: number;
+  /** Card TW40: an agent's declaration allowed, and an agent's withdrawal or seen mark refused. */
+  agentDeclarations: number;
+  agentLiftRefusals: number;
 }
 const newSeen = (): Seen => ({
   runs: 0,
@@ -678,6 +737,8 @@ const newSeen = (): Seen => ({
   mcpImports: 0,
   delegatedRetains: 0,
   delegatedDecisions: 0,
+  agentDeclarations: 0,
+  agentLiftRefusals: 0,
 });
 
 // ---------------------------------------------------------------- the broken planes
@@ -950,10 +1011,63 @@ function judge(w: World, what: string, step: StepKind) {
   );
 }
 
+/** A row of consent_opt_outs as stored: what an agent's act may not change (card TW40). */
+interface OptOutRow {
+  id: string;
+  since: string | null;
+  until: string | null;
+  topic: string | null;
+  except_topics: string | null;
+  source: string | null;
+  seen_at: string | null;
+  agent: number;
+}
+const optOutRows = (w: World): Map<string, OptOutRow> =>
+  new Map(
+    (
+      w.deps.db
+        .prepare(
+          "SELECT id, window_since AS since, window_until AS until, topic, except_topics, source, seen_at, agent FROM consent_opt_outs ORDER BY id",
+        )
+        .all() as unknown as OptOutRow[]
+    ).map((r) => [r.id, { ...r, agent: Number(r.agent) }]),
+  );
+
+/**
+ * Card TW40: an agent session's act never lifts, shortens or hides an
+ * opt-out (every row before is there after, unchanged), and every row it
+ * adds is the agent's and ends within 30 days. Dana's offboarding, which
+ * erases her rows with her, is exempt.
+ */
+function judgeOptOuts(w: World, what: string, before: Map<string, OptOutRow>) {
+  const after = optOutRows(w);
+  const where = `${what} (after: ${w.trace.join(" ")})`;
+  for (const [id, row] of before)
+    expect(
+      after.get(id),
+      `${where}: the agent session's act lifted or changed opt-out ${id}`,
+    ).toEqual(row);
+  const bound = addSeconds(w.at, 30 * 86_400) as string;
+  for (const [id, row] of after) {
+    if (before.has(id)) continue;
+    expect(
+      row.agent,
+      `${where}: opt-out ${id}, declared by the agent session, is not marked the agent's`,
+    ).toBe(1);
+    expect(
+      row.until !== null && compareTimestamps(row.until, bound) <= 0,
+      `${where}: opt-out ${id}, declared by the agent session, ends at ${row.until ?? "never"}, past 30 days`,
+    ).toBe(true);
+  }
+}
+
 /** Runs one step of an operation and judges what it appended. */
 async function step<T>(w: World, what: string, kind: StepKind, fn: () => Promise<T>): Promise<T> {
+  const watch = kind.agent && !what.startsWith("offboard(");
+  const before = watch ? optOutRows(w) : undefined;
   const out = await fn();
   judge(w, what, kind);
+  if (before) judgeOptOuts(w, what, before);
   return out;
 }
 
@@ -1472,6 +1586,58 @@ async function act(w: World, o: Op) {
       if (allowed > 0) w.seen.mcpImports++;
       return;
     }
+    case "consent": {
+      // Declaring is a governance act (the authority side); withdrawing and
+      // marking seen are content acts, as their routes are (ADR 0060).
+      const side = o.act === "declare" ? "authority" : "content";
+      const acting = actingFor(w, o.who, side);
+      if (!acting) {
+        keyOf(w, o.who);
+        return;
+      }
+      const agent = isAgent(o.who);
+      const kind: StepKind = { agent, content: side === "content", acting };
+      const ids = [...optOutRows(w).keys()];
+      const id = ids.length === 0 ? itemId(9_999) : (ids[o.pick % ids.length] as string);
+      const optOut = { scope: PERSON, ...(o.topic === undefined ? {} : { topic: o.topic }) };
+      const forSeconds = o.minutes > 0 ? o.minutes * 60 : undefined;
+      let event: MemoryEvent;
+      if (inProcessWho(o.who)) {
+        const r = await step(w, what, kind, () =>
+          o.act === "declare"
+            ? w.plane.declareConsent(acting, optOut, w.at, {
+                ...(forSeconds === undefined ? {} : { forSeconds }),
+                // The MCP agent profile's declaration arrives marked delegated.
+                delegated: agent,
+              })
+            : o.act === "withdraw"
+              ? w.plane.withdrawConsent(acting, id, w.at)
+              : w.plane.seeConsent(acting, id, w.at),
+        );
+        event = r.event;
+      } else {
+        const m = keyOf(w, o.who) as Minted;
+        const path = `/api/v1/consent/${o.act}`;
+        const body =
+          o.act === "declare"
+            ? {
+                actor: bodyActor(m),
+                opt_out: optOut,
+                ...(forSeconds === undefined ? {} : { for_seconds: forSeconds }),
+              }
+            : { actor: bodyActor(m), id };
+        const r = await step(w, what, kind, () => w.call(m.key, path, body));
+        answered(what, r);
+        if (r.status !== 200) return;
+        event = r.json.event as MemoryEvent;
+      }
+      if (agent && o.act === "declare" && event.decision === "allow") w.seen.agentDeclarations++;
+      if (agent && o.act !== "declare") {
+        expect(event.decision, `${what}: an agent session lifted or saw an opt-out`).toBe("deny");
+        w.seen.agentLiftRefusals++;
+      }
+      return;
+    }
     case "retain": {
       const acting = actingFor(w, o.who, "authority");
       if (!acting) {
@@ -1724,6 +1890,8 @@ const shrunk = (out: RunOut) => {
 
 const NAME =
   "an agent session never reads what its person could not, never grants what she could not, and leaves nothing above model";
+const CONSENT_NAME =
+  "an opt-out its person declared is never lifted, shortened or hidden by an agent session's act (card TW40)";
 
 describe("the key tool under delegated authority (card TW38)", () => {
   test("mints a model key, the import actor's model key and a delegate key, and refuses both import keys", () => {
@@ -1798,6 +1966,33 @@ forEachBackend((backend) => {
     },
     SLOW,
   );
+
+  test(
+    CONSENT_NAME,
+    async () => {
+      const seen = newSeen();
+      const runs = backend.runs(RUNS);
+      const out = await check(
+        backend,
+        { runs, seed: SEED ?? seedFor(`${backend.name} ${CONSENT_NAME}`), path: PATH },
+        seen,
+        undefined,
+        arbCaseV3,
+      );
+      if (out.failed)
+        throw new Error(
+          `${replayLine(backend, out)} (generator 3)\nshrunk to:\n  ${shrunk(out).join("\n  ")}\n${fc.defaultReportMessage(out)}`,
+          { cause: out.errorInstance },
+        );
+      if (env("ENGRAM_DELEGATION_SEEN"))
+        process.stderr.write(`${backend.name} consent ${JSON.stringify(seen)}\n`);
+      if (PATH !== undefined) return;
+      const floor = Math.max(1, Math.floor(runs / 20));
+      for (const k of ["agentDeclarations", "agentLiftRefusals"] as const)
+        expect(seen[k], `${k}: ${JSON.stringify(seen)}`).toBeGreaterThanOrEqual(floor);
+    },
+    SLOW,
+  );
 });
 
 describe("regressions: the review's counterexamples (card TW61)", () => {
@@ -1854,15 +2049,16 @@ describe("regressions: the review's counterexamples (card TW61)", () => {
 
 describe("vacuity: the model fails on a broken plane", () => {
   /** The model must fail on `broken`, and its printed seed and path replay the failure. */
-  async function caught(broken: Breakage, name: string) {
+  async function caught(broken: Breakage, name: string, arb: fc.Arbitrary<Case> = arbCase) {
     const options = { runs: 200, seed: seedFor(name) };
-    const out = await check(sqliteBackend, options, newSeen(), broken);
+    const out = await check(sqliteBackend, options, newSeen(), broken, arb);
     expect(out.failed, `${name}: the model did not catch the broken plane`).toBe(true);
     const again = await check(
       sqliteBackend,
       { runs: 1, seed: out.seed, path: out.counterexamplePath ?? "" },
       newSeen(),
       broken,
+      arb,
     );
     expect(again.failed, replayLine(sqliteBackend, out)).toBe(true);
     expect(shrunk(again)).toEqual(shrunk(out));
@@ -1892,6 +2088,23 @@ describe("vacuity: the model fails on a broken plane", () => {
       ops.join(" "),
     ).toBe(true);
   }, 300_000);
+
+  test("a withdrawal of an opt-out that skips the owner check is caught (card TW40)", async () => {
+    const lifts = (plane: Plane): Plane => ({
+      ...plane,
+      withdrawConsent: (actor, id, at) =>
+        plane.withdrawConsent({ ...actor, source: "user" }, id, at),
+    });
+    const ops = await caught(
+      { plane: lifts },
+      "vacuity: the consent owner check skipped",
+      arbCaseV3,
+    );
+    expect(
+      ops.some((o) => o.startsWith("withdraw(")),
+      ops.join(" "),
+    ).toBe(true);
+  }, 300_000);
 });
 
 // ---------------------------------------------------------------- the route table
@@ -1910,6 +2123,9 @@ interface Seeded {
   roleNext: string;
   shared: string;
   readId: string;
+  /** Card TW40: an opt-out Dana declared, and one her agent declared for her. */
+  optOut: string;
+  agentOptOut: string;
 }
 const CONTENT_CALLS: Record<string, (s: Seeded) => { path: string; body: object }[]> = {
   write: () => [
@@ -1961,6 +2177,13 @@ const CONTENT_CALLS: Record<string, (s: Seeded) => { path: string; body: object 
       body: { fact: { facet: "preferences", key: "tone", value: "a call's own value" } },
     },
   ],
+  // Card TW40: a delegate key's call is the model's; it lifts no opt-out and marks none seen.
+  consent: () => [{ path: "/consent", body: {} }],
+  withdrawConsent: (s) => [
+    { path: "/consent/withdraw", body: { id: s.optOut } },
+    { path: "/consent/withdraw", body: { id: s.agentOptOut } },
+  ],
+  seeConsent: (s) => [{ path: "/consent/seen", body: { id: s.agentOptOut } }],
   bypass: () => [
     {
       path: "/bypass",
@@ -2032,6 +2255,13 @@ async function seededWorkspace() {
     T0,
   );
   const read = await plane.read(DANA, { at: T0 });
+  const own = await plane.declareConsent(DANA, { scope: PERSON, topic: "unmatched" }, T0);
+  const byAgent = await plane.declareConsent(
+    authorityOf("full"),
+    { scope: PERSON, topic: "unmatched-agent" },
+    T0,
+    { delegated: true, forSeconds: 3_600 },
+  );
   const seeded: Seeded = {
     person: itemId(1),
     personNext: itemId(2),
@@ -2039,6 +2269,8 @@ async function seededWorkspace() {
     roleNext: itemId(4),
     shared: itemId(6),
     readId: read.event.id,
+    optOut: own.opt_out?.id as string,
+    agentOptOut: byAgent.opt_out?.id as string,
   };
   const app = createApp(workspaceOf(deps), {
     port: PORT,
@@ -2058,6 +2290,14 @@ async function seededWorkspace() {
   return { db, seeded, call, mark: allEvents(db).length };
 }
 
+/** The consent rows of a workspace, as stored (card TW40). */
+const storedOptOuts = (db: { prepare: PlaneDeps["db"]["prepare"] }) =>
+  db
+    .prepare(
+      "SELECT id, window_since AS since, window_until AS until, topic, except_topics, source, seen_at, agent FROM consent_opt_outs ORDER BY id",
+    )
+    .all();
+
 /** What a call appended: each event's op, decision, rule, item and kind, in order. */
 async function recorded(key: Minted, route: string, index: number) {
   const ws = await seededWorkspace();
@@ -2065,10 +2305,13 @@ async function recorded(key: Minted, route: string, index: number) {
     callIds = 1000 * (index + 1);
     const made = CONTENT_CALLS[route]?.(ws.seeded)[index];
     if (!made) throw new Error(`no call ${index} of ${route}`);
+    const rowsBefore = storedOptOuts(ws.db);
     const r = await ws.call(key.key, made.path, { actor: bodyActor(key), ...made.body });
     const events = allEvents(ws.db).slice(ws.mark);
     return {
       status: r.status,
+      /** Card TW40: whether the call changed any opt-out (lifted, shortened or marked seen). */
+      optOutsChanged: JSON.stringify(storedOptOuts(ws.db)) !== JSON.stringify(rowsBefore),
       events: events.map(
         (e) =>
           `${e.op} ${e.decision} ${e.policy_id} ${e.item?.id ?? "-"} ${e.item?.provenance.kind ?? "-"}`,
@@ -2107,6 +2350,8 @@ describe("every content route, called with a delegate key (card TW38, ROUTE_ACTS
         roleNext: "",
         shared: "",
         readId: "",
+        optOut: "",
+        agentOptOut: "",
       });
       for (const index of (made ?? []).keys()) {
         const byDelegate = await recorded(delegate, route, index);
@@ -2120,6 +2365,9 @@ describe("every content route, called with a delegate key (card TW38, ROUTE_ACTS
           byDelegate.above.map((e) => `${e.op} ${e.policy_id} ${e.item?.provenance.kind}`),
           `${route} #${index}: new words recorded above model`,
         ).toEqual([]);
+        expect(byDelegate.optOutsChanged, `${route} #${index}: an opt-out lifted or seen`).toBe(
+          false,
+        );
         calls++;
       }
     }

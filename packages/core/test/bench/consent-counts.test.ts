@@ -3,7 +3,7 @@
 // fresh in-memory log under the twin profile, through the real Plane over
 // the fake store, on a warm handle (its first look at the log's head taken
 // before counting, as count.test.ts does), and uses only what main exports,
-// so the same file run at main gives main's column (it was, at 01f70437, the
+// so the same file run at main gives main's column (it was, at 49cb39cc, the
 // main this branch is rebased on).
 //
 // What the card adds with no declaration: the opt-outs a person declared are
@@ -121,7 +121,7 @@ const SCENARIOS: Record<string, Scenario> = {
   offboarding: ({ deps }) => offboard(deps, dana, { person: "person:dana", roles: [] }, AT),
 };
 
-/** Statements per scenario at main (01f70437) and on this branch. */
+/** Statements per scenario at main (49cb39cc) and on this branch. */
 const EXPECTED: Record<string, { main: number; branch: number }> = {
   "allowed person write": { main: 17, branch: 17 },
   "its check": { main: 5, branch: 5 },
