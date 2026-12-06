@@ -18,11 +18,11 @@ What needs the lead: a resolution that would change what a decision the lead mad
 
 | | count |
 |---|---|
-| pairs checked | 171 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9; one by card TW31, row P7; one by card TW48, row N20; one by card TW9, row S18; one by card TW39, row O7; three by card TW7, rows R10, P8 and S19; two by card TW61, rows P9 and P10; four by card TW40, rows G20 to G23) |
-| agree | 68 |
-| refine | 79 (stated 71, plain 8) |
-| contradict | 24 |
-| contradictions resolved by an amendment | 23, by 21 amendments in 15 ADR files (AM18 by card TW1; AM19, AM20 and AM21 by card TW38) |
+| pairs checked | 173 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9; one by card TW31, row P7; one by card TW48, row N20; one by card TW9, row S18; one by card TW39, row O7; three by card TW7, rows R10, P8 and S19; two by card TW61, rows P9 and P10; four by card TW40, rows G20 to G23; two by card TW2, rows G24 and I11) |
+| agree | 65 (card TW2 judged I4, M5 and M8 again: refine, stated) |
+| refine | 82 (stated 74, plain 8) |
+| contradict | 26 |
+| contradictions resolved by an amendment | 25, by 24 amendments in 15 ADR files (AM18 by card TW1; AM19, AM20 and AM21 by card TW38; AM22, AM23 and AM24 by card TW2) |
 | contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
 | code findings, each with a backlog row | 17 |
 | questions for the lead | 4, all answered on 2026-12-01 (section "Questions for the lead") |
@@ -49,13 +49,14 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | G14 | 0040, 0052 | the owner exemption reaches the downgrade rule only | agree | 0040 decision 3; 0052 decision 3 |
 | G15 | 0049, 0039 and 0004 | can a screen-held item carry grants | **contradict** | 0049 decision 5, "carries no grants"; 0039 decision 5 (the screen reads `tool` and `document`); 0004 D4 (only model, compaction and external carry none). Resolved: AM16; code finding F1 |
 | G16 | 0010, 0034 | a handover keeps grants; erasure deletes them | agree | 0010 amendment of card E9.7; 0034 Offboarding and adoption |
-| G17 | 0049, 0060 | can an agent give the owner's acceptance itself | **contradict** | 0049, "the approval is user-sourced, so the agent cannot give it to itself"; 0060 decision 4, the delegate's authority actor is the owner with source `user`. Resolved: AM18 (card TW1, 2026-12-05) |
+| G17 | 0049, 0060 | can an agent give the owner's acceptance itself | **contradict** | 0049, "the approval is user-sourced, so the agent cannot give it to itself"; 0060 decision 4, the delegate's authority actor is the owner with source `user`. Resolved: AM18 (card TW1, 2026-12-05); decision 3's "so it can never accept; neither surface exposes promotion at all", the same subject, by AM23 (card TW2, 2026-12-06): `memory_promote` and `memory_approve` accept as the owner under delegated authority |
 | G18 | 0021, 0062 | does model content carry no grants through import | refine, stated by 0021 and 0062 | 0021 D4; 0062 decision 5; both amendments of card TW1, 2026-12-05: an import keeps its importer's source |
 | G19 | 0034, 0049 | may a candidate in its owner's own person scope take a grant before its acceptance | refine, stated by 0034 and 0049 | 0034 decision 2; 0049 decision 4, its amendment of 2026-12-03 ("Never blocked") and card TW1's ("Not changed"); both amendments of card TW3, 2026-12-05: a grant change adding a live grant there is refused under `engram/grant/candidate`, and the owner alone never accepts a candidate carrying one (`engram/promote/owner-grants`); a shared scope's candidate takes one as before |
 | G20 | 0052, 0060 | may an agent declare or lift its person's opt-out | refine, stated by 0052 | 0052 decision 1 ("No command declares one") and its amendment of card TW40, 2026-12-05: declaring narrows what is recorded, a governance act a delegate makes as user (0060 decision 4, attested by decision 5); withdrawing is the person's only, its route on the content side, so a delegate's call is the model's and refused |
 | G21 | 0041, 0052 | what the Cedar export says of a declared opt-out | refine, stated by 0052 | 0041 decision 5 (agreement for what it models); 0052's amendment of card TW40: the export translates the policy, which holds no declared opt-out, and its decisions agree with the plane's only for writes no declared row covers |
 | G22 | 0010, 0052 | is a person's declared opt-out erased with the person | refine, stated by 0052 | 0010 (the person scope erased at offboarding); 0052's amendment of card TW40: the rows naming the person are deleted in the report's transaction and counted, by the register of person-keyed side tables (`packages/core/src/side-tables.ts`) |
 | G23 | 0038, 0052 | a declared opt-out without a schema change | agree | 0038's side tables beside the log; 0052's amendment of card TW40: migration 9, `consent_opt_outs`, no schema_version bump, each change a `gate` event with an existing op |
+| G24 | 0034, 0060 | can an agent change its owner's grant | **contradict** | 0034 decision 8, "No MCP tool and no pi tool: an agent's actor is model-sourced and would always be refused"; 0060 decisions 3 and 4, `memory_grants` made by the authority actor, the owner with source `user`, behind a confirm token (decision 9) and attested delegated (decision 5); 0060's Supersedes line does not name 0034. Resolved: AM22 (card TW2, 2026-12-06); bounded by cards TW1, TW38 and TW3; pi has no grant tool |
 
 ### R. Reads and what a read reveals
 
@@ -143,10 +144,10 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | M2 | 0026, 0049 | the owner as reviewer in a person scope | refine, stated both ways | 0049 Supersedes line; 0026 pointer |
 | M3 | 0026, 0046 | the validation record as a Plane argument | refine, stated by 0046 | 0046 Supersedes line |
 | M4 | 0049, 0053 | the `owner` route | refine, stated by 0053 | 0053 decision 7 |
-| M5 | 0042, 0049 | an agent's key never accepts | agree | 0049 decision 3; 0042 decision 4 |
+| M5 | 0042, 0049 | an agent's key never accepts | refine, stated by 0042 and 0049 (judged again by card TW2, 2026-12-06; agree before) | 0049 decision 3 and Consequences, "a key held for the agent cannot accept by sending `user`"; 0042 decision 4. A model key still never accepts; a delegate key (0060 decision 5) accepts as the owner, its governance acts `user` and attested delegated: 0042's amendments of card TW38 (AM19) and card TW2 (AM24), 0049's of card TW2 (AM23) |
 | M6 | 0049 and 0026, 0053 | the owner's own release of a procedure's hold | **contradict** (unstated widening) | 0049 decision 2, "A procedural candidate is not either"; 0026 pointer, "for one place only"; 0053 decision 7, "card D5's own release of a procedure". Resolved: AM4 |
 | M7 | 0040, 0049 | floors still apply after acceptance | agree | 0049 decision 4 |
-| M8 | 0042, 0046 | no surface exposes `replay` | agree | 0046 decision 7; no route, command or tool carries it |
+| M8 | 0042, 0046 | no surface exposes `replay` | refine, stated by 0046 (judged again by card TW2, 2026-12-06; agree before) | 0046 decision 7; its amendment of card E9.6 (2026-12-03): `POST /procedures/check` and `/procedures/admit` take a replay from an actor 0042 verified, never under the waiver; its amendment of card E8.18 (2026-12-04): the MCP agent profile's `memory_procedure_check` and `memory_procedure_admit` carry one as the delegate; the CLI and the pi extension carry none |
 
 ### Q. Approvals
 
@@ -161,15 +162,16 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | pair | ADRs | subject | verdict | sources |
 |---|---|---|---|---|
 | I1 | 0027, 0042 | loopback only and a self-asserted actor, until authentication | refine, stated by 0042 | 0042 Supersedes line |
-| I2 | 0022, 0042 | MCP identity at launch, "authenticate nothing" | refine, stated through 0027 decision 4, which 0042 amends | 0022 decision; 0042 decision 4 keeps MCP at `model` |
+| I2 | 0022, 0042 | MCP identity at launch, "authenticate nothing" | refine, stated through 0027 decision 4, which 0042 amends | 0022 decision; 0042 decision 4 keeps MCP at `model` (its content calls; its governance calls under delegated authority are the launch principal's with source `user`, pair I11) |
 | I3 | 0006, 0026 | "the caller cannot" set its source | refine, stated by 0026 | 0026 P5-2 names 0006 |
-| I4 | 0022, 0027, 0042 | every MCP call is source `model` | agree | 0042 decision 4 |
+| I4 | 0022, 0027, 0042 | every MCP call is source `model` | refine, stated by 0022 and 0042 (judged again by card TW2, 2026-12-06; agree before) | 0042 decision 4; 0027 decision 5. Since 0060 every content call is `model` and, under delegated authority, every governance call the launch principal's with source `user`: 0022's amendment of card E8.18 (2026-12-04) and 0042's of card TW2 (AM24) |
 | I5 | 0002, 0042 | attestations in a side table, no schema change | agree | 0042 decision 8 |
 | I6 | 0042, 0060 | the source of a delegate key's content act | **contradict** | 0042 decision 4, the actor carries the mapping's source; 0060 decision 4, content the model writes is never the person's word, and decision 5 makes the delegate key the authority actor's. Resolved: AM19 and AM21 (card TW38, 2026-12-05) |
 | I7 | 0060, 0062 | can a key an agent makes outrank its content actor | **contradict** | 0062 decisions 8 and 10, a key for the import actor of source `import`; 0060 decision 4, the agent's content is `model`. Resolved: AM20 (card TW38, 2026-12-05) |
 | I8 | 0042, 0066 | who may read an attestation row | refine, stated by 0066 | 0042 decision 8 records the rows and names no reader; 0066 decisions 1 to 4: a row is shown only beside an event `visibleEvents` shows, its issuer and subject to the credential's own actor only, never to a self-asserted viewer |
 | I9 | 0060, 0066 | an auditor tells a delegated act from a person's by the row | refine, stated by 0066 | 0060 decision 5, "a route that shows the attestation rows is a backlog row"; 0066 decision 7 is that route, with the CLI, the MCP tool, the inspector and the terminal interface; the source of a delegated act follows 0060 decision 4 and AM21 |
 | I10 | 0009, 0047, 0066 | a read is shown only to its maker | agree | 0009 D5; 0047 decision 4; 0066 decision 4 withholds an adoption a read made from anyone but its reader |
+| I11 | 0042, 0060 | is every MCP tool call the agent's, with source `model` | **contradict** | 0042 decision 4, "The MCP surface keeps ADR 0027 decision 5: every tool call is the agent's, with source `model`"; 0060 decision 4, governance acts by the authority actor with source `user`, in process and over `--server` with `ENGRAM_AUTHORITY_TOKEN`; 0060's Supersedes line names 0042 for verified actors and attestation only. Resolved: AM24 (card TW2, 2026-12-06); 0022 already carried card E8.18's amendment |
 
 ### O. Policy options and presets
 
@@ -312,6 +314,9 @@ Each is a dated section "Amendment (2026-12-01, card ADRC)" at the end of the la
 | AM19 | 0042 | 0042 decision 4; 0060 decisions 4 and 5 | 0060's division: a delegate key's content act is `model`, its governance act `user`, chosen per route (`acts`) | the lead's delegation of 2026-12-03; card TW38 | `2026-12-05-tw38-decision-agent-key-never-outranks.md` |
 | AM20 | 0062 | 0062 decisions 8 and 10; 0060 decision 4 | 0060: a key an agent session makes is a model key, the import actor's model key or a delegate key | the lead's delegation of 2026-12-03; card TW38 | `2026-12-05-tw38-decision-agent-key-never-outranks.md` |
 | AM21 | 0060 | 0060 decisions 4 and 5, the delegate key as the authority actor's credential; 0042 decision 4 | 0060's division holds for the key itself: its content acts are `model`, one list of `acts` shared by routes and tools | the lead's delegation of 2026-12-03; card TW38 | `2026-12-05-tw38-decision-agent-key-never-outranks.md` |
+| AM22 | 0034 | 0034 decision 8, "No MCP tool"; 0060 decisions 3, 4, 5 and 9 | 0060: the agent profile's `memory_grants` is the owner's grant under delegated authority; refused under `--authority model`, in c7 and over `--http` with credentials; no pi tool | ADR 0060 and the code (no new decision); card TW2 | `2026-12-06-tw2-decision-grant-surfaces-amendment.md` |
+| AM23 | 0049 | 0049 decision 3, "neither surface exposes promotion at all"; 0060 decisions 4, 5 and 9 | 0060: the agent profile's `memory_promote` and `memory_approve` accept as the owner under delegated authority; pi exposes none | ADR 0060 and the code (no new decision); card TW2 | `2026-12-06-tw2-decision-acceptance-surfaces-amendment.md` |
+| AM24 | 0042 | 0042 decision 4's MCP sentence; 0060 decisions 4 and 5 | 0060: content calls `model`, governance calls the launch principal's `user` under delegated authority, attested delegated | ADR 0060 and the code (no new decision); card TW2 | `2026-12-06-tw2-decision-mcp-source-amendment.md` |
 | AL1 | 0047 and 0042 | each other (pair R3) | both: the kit refuses a credential that is not `model` | the lead's answer of 2026-12-01, "Kit refuses non-model keys" | `2026-12-01-adrc-decision-lead-kit-refuses.md` |
 | AL2 | 0005 | its own decision, "latest valid version" (finding F3) | what a read returns: every admitted version whose window is open | the lead's answer of 2026-12-01, "Amend the wording now" | `2026-12-01-adrc-decision-lead-amends-reads.md` |
 
@@ -352,7 +357,7 @@ The decisive line of each ADR, read on main after #202. "holds" means the code d
 | 0019 | TypeScript 7, Node 24, biome, vitest; `scripts/test/no-docker.test.ts` | holds |
 | 0020 | `LICENSE` and the root `package.json`: Apache-2.0 | holds |
 | 0021 | grant shape (`packages/core/src/policy/evaluate.ts`); offboarding (`packages/core/src/plane/offboard.ts`); the interview (`packages/core/src/twin/interview.ts`, card TW9) | holds (F13 closed by card TW9) |
-| 0022 | MCP tools at source `model` (`packages/mcp/src/server.ts`); the hook | holds; more tools than four behind flags (stale wording); the hook over `--server` (F15) |
+| 0022 | MCP tools at source `model` (`packages/mcp/src/server.ts`); the hook | holds; more tools than four behind flags (stale wording); the hook over `--server` (F15); since card E8.18 the agent profile's governance calls are the launch principal's with source `user` under delegated authority (`packages/mcp/src/agent/profile.ts`; 0022's amendment of 2026-12-04) |
 | 0023 | tag `prereg-v0` exists; `prereg-v1` is due before 15 December | holds |
 | 0024 | `pg_advisory_xact_lock`, `READ COMMITTED` (`packages/core/src/db/postgres.ts`) | holds |
 | 0025 | `mayRetireByTtl` (`packages/core/src/policy/retention.ts`); budget refusal (`packages/core/src/plane/retention.ts`) | holds |
@@ -364,7 +369,7 @@ The decisive line of each ADR, read on main after #202. "holds" means the code d
 | 0031 | `CONDITION_TABLE` (`packages/runner/src/config.ts`); `READ_LIMIT = 20` (`packages/runner/src/conditions.ts`) | holds |
 | 0032 | `Workload` (`packages/core/src/simulate.ts`); `memory_simulate`; the `/simulate` route | holds |
 | 0033 | `packages/model` depends on core and pi-ai only | holds |
-| 0034 | `grantDefect`, the check order (`packages/core/src/policy/grants.ts`); the cap (`packages/core/src/policy/evaluate.ts`) | holds; since 2026-12-03 the check order also has `engram/grant/held-review` after `grantDefect` (ADR 0049's amendment of 2026-12-03, card E9.9c), and `engram/grant/held-untrusted` (card E2.15) is not in ADR 0034's list either; see ADR 0034's note of 2026-12-03; since 2026-12-05 it also has `engram/grant/candidate` before `engram/grant/held-review` (ADR 0034's amendment of that date, card TW3) |
+| 0034 | `grantDefect`, the check order (`packages/core/src/policy/grants.ts`); the cap (`packages/core/src/policy/evaluate.ts`) | holds; since 2026-12-03 the check order also has `engram/grant/held-review` after `grantDefect` (ADR 0049's amendment of 2026-12-03, card E9.9c), and `engram/grant/held-untrusted` (card E2.15) is not in ADR 0034's list either; see ADR 0034's note of 2026-12-03; since 2026-12-05 it also has `engram/grant/candidate` before `engram/grant/held-review` (ADR 0034's amendment of that date, card TW3); decision 8's surfaces: the MCP agent profile's `memory_grants` under delegated authority, no pi tool (AM22, card TW2) |
 | 0035 | `research/scripts/h4_request_identity.py` | holds |
 | 0036 | the proxy (`packages/model/src/proxy.ts`) | holds, except the deposit (F5) |
 | 0037 | `docs/absorbed.md`, `NOTICE`, `scripts/check-absorbed.ts` | holds |
@@ -372,14 +377,14 @@ The decisive line of each ADR, read on main after #202. "holds" means the code d
 | 0039 | guards off by default (`packages/core/src/policy/secrets.ts`) | holds, except decisions 3 and 6 as worded (F9) |
 | 0040 | floor and shield (`packages/core/src/policy/trust.ts`) | holds |
 | 0041 | `exportCedar` (`packages/core/src/policy/cedar.ts`); the engine a development dependency only | holds |
-| 0042 | `bindActor` ignores the sent source, and records a delegate key's content act as `model` by its route's `acts` (card TW38) (`packages/server/src/auth.ts`); the waiver (`packages/server/src/listen.ts`) | holds |
+| 0042 | `bindActor` ignores the sent source, and records a delegate key's content act as `model` by its route's `acts` (card TW38) (`packages/server/src/auth.ts`); the waiver (`packages/server/src/listen.ts`) | holds; decision 4's MCP sentence holds for content calls, and for every call outside delegated authority (AM24, card TW2) |
 | 0043 | `ENGRAM_OTLP_URL`, `ENGRAM_EXPORT_JSONL` only (`packages/server/src/export.ts`) | holds |
 | 0044 | pi-tui imported only under `packages/cli/src/tui` | holds |
 | 0045 | `AWM_SETTINGS` and the adapted instruction (`packages/core/src/distill/induce.ts`) | holds |
 | 0046 | `REPLAY_THRESHOLD`, `REPLAY_SEEDS` (`packages/core/src/distill/validate.ts`) | holds |
 | 0047 | the by-id filter (`packages/core/src/plane/read.ts`); `listScopes`; the kit's `source: "model"` | holds in process; on a credentialed server see F2 |
 | 0048 | the NLI revision and runtime (`packages/model/src/nli.ts`) | holds |
-| 0049 | `ownCandidate`, the non-user refusal, the held-item check (`packages/core/src/policy/promotion.ts`); the grant change's hold check (`evaluateGrantChange`, `packages/core/src/policy/grants.ts`) | holds for guard and screen holds since card E9.9b (F1), and for a grant added after the owner's acceptance since card E9.9c (`engram/grant/held-review`; ADR 0049's amendment of 2026-12-03, proposed); and a grant change before the owner's acceptance, refused under `engram/grant/candidate` since card TW3 (`ownPersonCandidate`, `packages/core/src/policy/grants.ts`), and the owner's acceptance of any candidate carrying a live grant, refused under `engram/promote/owner-grants` (ADR 0049's amendment of 2026-12-05) |
+| 0049 | `ownCandidate`, the non-user refusal, the held-item check (`packages/core/src/policy/promotion.ts`); the grant change's hold check (`evaluateGrantChange`, `packages/core/src/policy/grants.ts`) | holds for guard and screen holds since card E9.9b (F1), and for a grant added after the owner's acceptance since card E9.9c (`engram/grant/held-review`; ADR 0049's amendment of 2026-12-03, proposed); and a grant change before the owner's acceptance, refused under `engram/grant/candidate` since card TW3 (`ownPersonCandidate`, `packages/core/src/policy/grants.ts`), and the owner's acceptance of any candidate carrying a live grant, refused under `engram/promote/owner-grants` (ADR 0049's amendment of 2026-12-05); decision 3's surfaces: pi exposes no promotion, the MCP agent profile accepts as the owner under delegated authority (AM23, card TW2) |
 | 0050 | `revalidationDue`, `judgeDrift` (`packages/core/src/distill/drift.ts`) | holds |
 | 0051 | migration 7 `data_keys`; `shredDataKeys` (`packages/core/src/crypto/keys.ts`); sealing by card E9.13 (`packages/core/src/crypto/seal.ts`) | holds |
 | 0052 | `words()` with NFKC (`packages/core/src/policy/consent.ts`) | holds; the version wording is AM2 |
@@ -425,12 +430,12 @@ Sentences an earlier record still carries that a later record or a merged card o
 - 0015, "The audit runs from 23 to 28 November"; 0017, "a card before 1 December ... while any shard runs" (card X22 landed; no shards); 0029 and 0015, the poisoning arm "registered when the pre-registration leaves the backlog" (it is registered); 0030, "no measurement yet" of the mapping's reach (`research/scripts/h1_gatemem_reach.py`) and "the Letta store joins when PR 2 merges"; 0031, "H2 and H5 have C1 on GateMem" and the GPT-4o judge; 0035's title and decision, "proven".
 - 0022's four tools (`memory_supersede`, `memory_why_not` and the approval tools were added behind flags); 0022's launch identity for `--http` with credentials (0042).
 - 0024, `openDb` "in the CLI's setup" (now `packages/server/src/workspace.ts`); 0025, "no surface yet lets a person run a user-sourced sweep" (`engram retain`).
-- 0027, decision 4's loopback rule and "card E8.12, after Gate D" (0042); 0040, "Until then the limit is stated"; 0042, "The inspector sends no credential" (card E8.8 gave it one); 0049, "neither surface exposes promotion at all" (the MCP approval tools exist and the plane refuses them as `model`).
+- 0027, decision 4's loopback rule and "card E8.12, after Gate D" (0042); 0040, "Until then the limit is stated"; 0042, "The inspector sends no credential" (card E8.8 gave it one); 0049, "neither surface exposes promotion at all" (the c7 profile's approval tools exist and the plane refuses them as `model`; the agent profile's `memory_promote` and `memory_approve` accept as the owner under delegated authority; decision 3 carries card TW2's amendment of 2026-12-06, AM23).
 - 0008, "Card L3's proposed amendment above stays proposed" (accepted on 2026-12-01 with the rest of question 1).
 - 0038, "with a backfill checkpoint" (the code writes a genesis when a handle first keeps the chain); 0045, "Until the lead accepts this ADR ... lists 0045 among the ADRs left for the owner" (accepted; the list is empty); 0051, "nothing calls them yet" (the digest key uses the provider type); 0053, card E8.8 builds the sweep surface (F8).
 - `docs/architecture.md`: line 9 (`prereg-v1` "tagged and deposited"), 56 ("calling context"), 66 ("duplicate (hash, MinHash)"), 68 (lifecycle triggers listed as lints), 88 (provenance, erased ids, external), 93 (the cap "not built yet"), 101 (0009's amendment "proposed"), 110 (smoothed rate, environment hash retires, rejection retires, reinstatement), 112 (cards E8.8 and E2.19 "build the surface"), 191 ("loopback Host and Origin only"), 211 ("The inspector sends no credential yet"), 213 (Cedar "noted as v2 in ADR 0006"); line numbers as of the merge of #203.
 - AGENTS.md: "one adapter per store: files, mem0, letta" (the MCP memory store, card A6); "the Claude Code hook" (the Codex hook too); `engram tui --line` "answers exit 2 until card E8.15e" (line mode is built); `engram import`, "a candidate is read only after a reviewer promotes it" (0049's owner acceptance).
-- Code comments that still call accepted ADRs proposed (0045, 0046, 0050) or the open questions of ADR 0010 that item 38(a) answered (`packages/core/src/plane/offboard.ts`, `specs/README.md`), and `packages/core/src/lint.ts`, "they retire an active procedure" (0050: re-validation).
+- Code comments that still call accepted ADRs proposed (0045, 0046, 0050) or the open questions of ADR 0010 that item 38(a) answered (`packages/core/src/plane/offboard.ts`, `specs/README.md`), `packages/cli/src/erase.ts`, "an offboarding has no route yet" (`POST /erase` exists since card E8.20; the comment's other reason, that a verifier rereads the log and the store itself, still holds; found by card TW2), and `packages/core/src/lint.ts`, "they retire an active procedure" (0050: re-validation).
 - `docs/tasks/backlog.md`, the row "ADRs for the lead": "the rule itself is not yet built" (built by card E2.21).
 
 ## Questions for the lead
