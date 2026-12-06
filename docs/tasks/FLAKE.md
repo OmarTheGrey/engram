@@ -1,6 +1,6 @@
 # FLAKE The replay property "rebuild equals incremental" passes on embedded Postgres under the full suite's load
 
-Status: done in PR #218 (branch a4-flake), awaiting merge. Paths: `packages/core/test/db/backends.ts` (`logEmptier`), `packages/core/test/db/backends.test.ts`, `packages/core/test/replay/rebuild.test.ts`, `packages/core/test/replay/items-at.test.ts` (its two properties, the same cause; `docs/log/2026-12-03-flake-decision-items-at-too.md`).
+Status: done, merged in #218 (`1fffd3d6`, 2026-12-03); built on branch a4-flake. Paths: `packages/core/test/db/backends.ts` (`logEmptier`), `packages/core/test/db/backends.test.ts`, `packages/core/test/replay/rebuild.test.ts`, `packages/core/test/replay/items-at.test.ts` (its two properties, the same cause; `docs/log/2026-12-03-flake-decision-items-at-too.md`).
 
 From the roadmap's open findings (`docs/roadmap.md`, "Open findings, each left to a later card") and the failure entries that name the test: `docs/log/2026-11-26-e8-15-failure-rebuild-timeout-on-postgres.md`, `docs/log/2026-11-28-e2-15-failure-api-drops-and-load.md`, `docs/log/2026-11-28-e9-11-failure-rebuild-timeout.md`, `docs/log/2026-12-01-e8-8-failure-snapshot-update-ran-all.md`, `docs/log/2026-12-02-e9-9b-failure-rebuild-timeout.md`, `docs/log/2026-12-02-okp-change-fix-pass-gates.md`, `docs/log/2026-12-02-okp-change-after-main-gates.md`. The round of 2026-12-03 (closing round, card ten of ten). Lane: plane. Effort: S. No backlog row existed before this card; its last commit adds one, marked done.
 
