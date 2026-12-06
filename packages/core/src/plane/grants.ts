@@ -267,8 +267,8 @@ async function decideAndCommit(
 
 /**
  * Plane.changeGrants. The call is checked (actor, time, item id, the change
- * and a version when one is given) before the log is touched; then the decide-and-commit runs in one
- * slot of the write queue.
+ * and a version when one is given) before the log is touched; then the
+ * decide-and-commit runs in one slot of the write queue.
  */
 export function changeGrants(
   deps: PlaneDeps,
