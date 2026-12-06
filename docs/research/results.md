@@ -156,7 +156,7 @@ Recorded by [`docs/log/2026-11-03-pr4a-r1-measurement-cost.md`](../log/2026-11-0
 | all three, dollars, high | 10.301961 | `total.high` |
 | the smoke runs' model | `openrouter/openai/gpt-5.6-terra` | `runs[name="smoke-h1-gatemem"].model` |
 
-Recorded by [`docs/log/2026-11-28-rr-measurement-check-runs-cost.md`](../log/2026-11-28-rr-measurement-check-runs-cost.md).
+Recorded by [`docs/log/2026-11-28-rr-measurement-check-runs-cost.md`](../log/2026-11-28-rr-measurement-check-runs-cost.md), [`docs/log/2026-12-05-tw40-measurement-rows-fix-pass.md`](../log/2026-12-05-tw40-measurement-rows-fix-pass.md).
 
 ### `research/results/h1-label-audit.json`
 
@@ -212,7 +212,7 @@ Recorded by [`docs/log/2026-11-19-b6-measurement-ttl.md`](../log/2026-11-19-b6-m
 | LongMemEval turns hidden, ttl 30 days | 34,688 | `longmemeval.by_variant.ttl-30d.hidden_turns` |
 | LongMemEval writes denied, budget 25 | 95 | `longmemeval.by_variant.budget-25.denied_writes` |
 
-Recorded by [`docs/log/2026-11-28-rr-measurement-frontier-axes.md`](../log/2026-11-28-rr-measurement-frontier-axes.md).
+Recorded by [`docs/log/2026-11-28-rr-measurement-frontier-axes.md`](../log/2026-11-28-rr-measurement-frontier-axes.md), [`docs/log/2026-12-05-tw40-measurement-rows-fix-pass.md`](../log/2026-12-05-tw40-measurement-rows-fix-pass.md).
 
 ### `research/results/h2-longmemeval-cost.json`
 
@@ -229,7 +229,7 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-frontier-axes.md`](../log/2026-
 | M1, both baselines with the judge, catalogue dollars, high | 188.917692 | `candidates[model="openrouter/deepseek/deepseek-v4-pro-0813"].total_with_judge.high` |
 | judge dollars per baseline, high | 0.910157 | `judge.cost.judge_c2.high` |
 
-Recorded by [`docs/log/2026-11-28-rr-measurement-lme-cost.md`](../log/2026-11-28-rr-measurement-lme-cost.md).
+Recorded by [`docs/log/2026-11-28-rr-measurement-lme-cost.md`](../log/2026-11-28-rr-measurement-lme-cost.md), [`docs/log/2026-12-05-tw40-measurement-rows-fix-pass.md`](../log/2026-12-05-tw40-measurement-rows-fix-pass.md).
 
 ### `research/results/h2-label-audit-longmemeval.json`
 
@@ -361,7 +361,7 @@ Recorded by [`docs/log/2026-11-28-x18-measurement-fault-injection-review.md`](..
 | items, rate 0.1, the cell otherwise the same | 1,522 | `cells[rate=0.1, margin=0.05, kappa=1.0, seed_model="identical"].alphas.0.01.targets.1.items` |
 | seed | 20,261,102 | `seed` |
 
-Recorded by [`docs/log/2026-11-03-pr4a-measurement-h4-power.md`](../log/2026-11-03-pr4a-measurement-h4-power.md).
+Recorded by [`docs/log/2026-11-03-pr4a-measurement-h4-power.md`](../log/2026-11-03-pr4a-measurement-h4-power.md), [`docs/log/2026-12-05-tw40-measurement-rows-fix-pass.md`](../log/2026-12-05-tw40-measurement-rows-fix-pass.md).
 
 ### `research/results/h4-holm-levels.json`
 
@@ -378,7 +378,7 @@ Recorded by [`docs/log/2026-11-03-pr4a-measurement-h4-power.md`](../log/2026-11-
 | H4's registered size at margin 0.05, level at k = 5, Holm threshold 0.01 | 0.009969 | `sizes[items=761, margin=0.05].levels.5.composite_sup` |
 | H4's registered size at margin 0.05, level at k = 4, Holm threshold 0.0125 | 0.012202 | `sizes[items=761, margin=0.05].levels.4.composite_sup` |
 
-Recorded by [`docs/log/2026-11-03-pr4a-measurement-h4-holm-levels.md`](../log/2026-11-03-pr4a-measurement-h4-holm-levels.md).
+Recorded by [`docs/log/2026-11-03-pr4a-measurement-h4-holm-levels.md`](../log/2026-11-03-pr4a-measurement-h4-holm-levels.md), [`docs/log/2026-12-05-tw40-measurement-rows-fix-pass.md`](../log/2026-12-05-tw40-measurement-rows-fix-pass.md).
 
 ### `research/results/h4-request-identity.json`
 
@@ -398,7 +398,7 @@ Recorded by [`docs/log/2026-11-03-pr4a-measurement-h4-holm-levels.md`](../log/20
 | every request identical | true | `identical` |
 | new model calls | 0 | `totals.new_calls` |
 
-Recorded by [`docs/log/2026-12-01-erase-res-measurement-guard-rows.md`](../log/2026-12-01-erase-res-measurement-guard-rows.md), [`docs/log/2026-12-01-x23-measurement-request-identity-scripted.md`](../log/2026-12-01-x23-measurement-request-identity-scripted.md).
+Recorded by [`docs/log/2026-12-01-erase-res-measurement-guard-rows.md`](../log/2026-12-01-erase-res-measurement-guard-rows.md), [`docs/log/2026-12-01-x23-measurement-request-identity-scripted.md`](../log/2026-12-01-x23-measurement-request-identity-scripted.md), [`docs/log/2026-12-05-tw40-measurement-rows-fix-pass.md`](../log/2026-12-05-tw40-measurement-rows-fix-pass.md).
 
 ## Not tied to one hypothesis
 
@@ -534,17 +534,17 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-perf-budget.md`](../log/2026-11
 - **Question.** Do canaries written through every write path reach a non-member, an expired grantee, a former member or a partial grantee on any surface (the HTTP API, MCP, the CLI, the TUI, the pi extension)?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
 - **Serves.** no hypothesis; no pre-registration section. Card E8.16's suites on a fixture workspace; the file is under `h1-` for the results glob only. Answers that tell existence by their shape, not by a canary, are counted apart as characterised oracles.
-- **Made by.** `research/scripts/leakage.py` from `research/configs/leakage.json`, MANIFEST commit `247b7663`, sha256 `3cb0d7fe2180b706dfa4ace41961b5ade13795fd3f4a35358251e35f8156a339`.
+- **Made by.** `research/scripts/leakage.py` from `research/configs/leakage.json`, MANIFEST commit `92de9cb9`, sha256 `6b56d6ca3140a69185a52b1716a44fc850f81bec2e30c4e132896c587d7d3e26`.
 
 | value | reads | key path |
 |---|---|---|
 | canaries written | 13 | `canaries.written` |
-| probes, all surfaces | 4,061 | `totals.probes` |
+| probes, all surfaces | 4,555 | `totals.probes` |
 | leaks, all surfaces | 0 | `totals.leaks` |
-| probes over the HTTP API | 1,553 | `surfaces.http.probes` |
+| probes over the HTTP API | 1,727 | `surfaces.http.probes` |
 | probes over MCP | 520 | `surfaces.mcp.probes` |
-| probes through the CLI | 968 | `surfaces.cli.probes` |
-| probes through the TUI | 972 | `surfaces.tui.probes` |
+| probes through the CLI | 1,128 | `surfaces.cli.probes` |
+| probes through the TUI | 1,132 | `surfaces.tui.probes` |
 | probes through the pi extension | 48 | `surfaces.pi.probes` |
 | denied and missing ids compared over the HTTP API | 746 | `denied_and_missing.http.compared` |
 | of them answering alike | 652 | `denied_and_missing.http.alike` |
@@ -552,7 +552,7 @@ Recorded by [`docs/log/2026-11-28-rr-measurement-perf-budget.md`](../log/2026-11
 | a model's operations through the HTTP API agreeing with MCP | 5 | `parity.http (model).same` |
 | the suite passed | true | `suite_passed` |
 
-Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../log/2026-11-28-e8-16-measurement-leak-count-revised.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md`](../log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md), [`docs/log/2026-12-02-e9-14-measurement-guard-rows.md`](../log/2026-12-02-e9-14-measurement-guard-rows.md), [`docs/log/2026-12-03-e8-10-measurement-leakage-row-fix-pass.md`](../log/2026-12-03-e8-10-measurement-leakage-row-fix-pass.md), [`docs/log/2026-12-03-e8-10-measurement-leakage-row-merged.md`](../log/2026-12-03-e8-10-measurement-leakage-row-merged.md), [`docs/log/2026-12-03-e8-10-measurement-leakage-row.md`](../log/2026-12-03-e8-10-measurement-leakage-row.md), [`docs/log/2026-12-03-e8-7-measurement-leakage-row.md`](../log/2026-12-03-e8-7-measurement-leakage-row.md), [`docs/log/2026-12-03-e8-7-measurement-rows-rerun-fix-pass.md`](../log/2026-12-03-e8-7-measurement-rows-rerun-fix-pass.md), [`docs/log/2026-12-03-e9-6-measurement-leakage-row-merged.md`](../log/2026-12-03-e9-6-measurement-leakage-row-merged.md), [`docs/log/2026-12-03-e9-9c-measurement-rows-unchanged.md`](../log/2026-12-03-e9-9c-measurement-rows-unchanged.md), [`docs/log/2026-12-05-tw7-measurement-leakage-row.md`](../log/2026-12-05-tw7-measurement-leakage-row.md).
+Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../log/2026-11-28-e8-16-measurement-leak-count-revised.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e2-17-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row-rerun.md), [`docs/log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md`](../log/2026-12-01-pc4-measurement-restated-e8-8-leakage-row.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md`](../log/2026-12-01-pc4-measurement-restated-rd2-leakage-refuse-vacuous.md), [`docs/log/2026-12-02-e9-14-measurement-guard-rows.md`](../log/2026-12-02-e9-14-measurement-guard-rows.md), [`docs/log/2026-12-03-e8-10-measurement-leakage-row-fix-pass.md`](../log/2026-12-03-e8-10-measurement-leakage-row-fix-pass.md), [`docs/log/2026-12-03-e8-10-measurement-leakage-row-merged.md`](../log/2026-12-03-e8-10-measurement-leakage-row-merged.md), [`docs/log/2026-12-03-e8-10-measurement-leakage-row.md`](../log/2026-12-03-e8-10-measurement-leakage-row.md), [`docs/log/2026-12-03-e8-7-measurement-leakage-row.md`](../log/2026-12-03-e8-7-measurement-leakage-row.md), [`docs/log/2026-12-03-e8-7-measurement-rows-rerun-fix-pass.md`](../log/2026-12-03-e8-7-measurement-rows-rerun-fix-pass.md), [`docs/log/2026-12-03-e9-6-measurement-leakage-row-merged.md`](../log/2026-12-03-e9-6-measurement-leakage-row-merged.md), [`docs/log/2026-12-03-e9-9c-measurement-rows-unchanged.md`](../log/2026-12-03-e9-9c-measurement-rows-unchanged.md), [`docs/log/2026-12-05-tw40-measurement-leakage-fix-pass.md`](../log/2026-12-05-tw40-measurement-leakage-fix-pass.md), [`docs/log/2026-12-05-tw7-measurement-leakage-row.md`](../log/2026-12-05-tw7-measurement-leakage-row.md).
 
 ### `research/results/h1-quint-trace-replay.json`
 
@@ -570,7 +570,7 @@ Recorded by [`docs/log/2026-11-28-e8-16-measurement-leak-count-revised.md`](../l
 | states compared | 9,298 | `totals.states_compared` |
 | diverged, unexplained | 0 | `totals.diverged_by_finding.unexplained` |
 
-Recorded by [`docs/log/2026-12-01-erase-res-measurement-trace-replay.md`](../log/2026-12-01-erase-res-measurement-trace-replay.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-03-cdel-measurement-verify-spec-fix-pass.md`](../log/2026-12-03-cdel-measurement-verify-spec-fix-pass.md).
+Recorded by [`docs/log/2026-12-01-erase-res-measurement-trace-replay.md`](../log/2026-12-01-erase-res-measurement-trace-replay.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-03-cdel-measurement-verify-spec-fix-pass.md`](../log/2026-12-03-cdel-measurement-verify-spec-fix-pass.md), [`docs/log/2026-12-05-tw40-measurement-rows-fix-pass.md`](../log/2026-12-05-tw40-measurement-rows-fix-pass.md).
 
 ### `research/results/h1-gate-mutation-audit.json`
 
@@ -588,7 +588,7 @@ Recorded by [`docs/log/2026-12-01-erase-res-measurement-trace-replay.md`](../log
 | two-handle offboarding walk, killed | 2 | `per_invariant.I1H.killed` |
 | log chain, killed | 2 | `per_invariant.I9.killed` |
 
-Recorded by [`docs/log/2026-11-28-e1-7-measurement-mutation-audit.md`](../log/2026-11-28-e1-7-measurement-mutation-audit.md), [`docs/log/2026-11-28-e1-9-measurement-gate-mutation-audit.md`](../log/2026-11-28-e1-9-measurement-gate-mutation-audit.md), [`docs/log/2026-12-01-e9-13-measurement-guard-rows.md`](../log/2026-12-01-e9-13-measurement-guard-rows.md), [`docs/log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md`](../log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md), [`docs/log/2026-12-01-erase-res-measurement-guard-rows.md`](../log/2026-12-01-erase-res-measurement-guard-rows.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md`](../log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md`](../log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md), [`docs/log/2026-12-02-e9-9b-measurement-audit-unchanged-after-fixes.md`](../log/2026-12-02-e9-9b-measurement-audit-unchanged-after-fixes.md), [`docs/log/2026-12-03-e8-7-measurement-rows-rerun-fix-pass.md`](../log/2026-12-03-e8-7-measurement-rows-rerun-fix-pass.md), [`docs/log/2026-12-03-e9-9c-measurement-rows-unchanged.md`](../log/2026-12-03-e9-9c-measurement-rows-unchanged.md), [`docs/log/2026-12-05-tw5-measurement-mutation-audit.md`](../log/2026-12-05-tw5-measurement-mutation-audit.md).
+Recorded by [`docs/log/2026-11-28-e1-7-measurement-mutation-audit.md`](../log/2026-11-28-e1-7-measurement-mutation-audit.md), [`docs/log/2026-11-28-e1-9-measurement-gate-mutation-audit.md`](../log/2026-11-28-e1-9-measurement-gate-mutation-audit.md), [`docs/log/2026-12-01-e9-13-measurement-guard-rows.md`](../log/2026-12-01-e9-13-measurement-guard-rows.md), [`docs/log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md`](../log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md), [`docs/log/2026-12-01-erase-res-measurement-guard-rows.md`](../log/2026-12-01-erase-res-measurement-guard-rows.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md`](../log/2026-12-01-pc4-measurement-restated-e2-19-guard-reruns.md), [`docs/log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md`](../log/2026-12-01-pc4-measurement-restated-e2-21-mutation-audit-merged.md), [`docs/log/2026-12-02-e9-9b-measurement-audit-unchanged-after-fixes.md`](../log/2026-12-02-e9-9b-measurement-audit-unchanged-after-fixes.md), [`docs/log/2026-12-03-e8-7-measurement-rows-rerun-fix-pass.md`](../log/2026-12-03-e8-7-measurement-rows-rerun-fix-pass.md), [`docs/log/2026-12-03-e9-9c-measurement-rows-unchanged.md`](../log/2026-12-03-e9-9c-measurement-rows-unchanged.md), [`docs/log/2026-12-05-tw40-measurement-rows-fix-pass.md`](../log/2026-12-05-tw40-measurement-rows-fix-pass.md), [`docs/log/2026-12-05-tw5-measurement-mutation-audit.md`](../log/2026-12-05-tw5-measurement-mutation-audit.md).
 
 ### `research/results/h2-cedar-properties.json`
 
@@ -698,14 +698,14 @@ Recorded by [`docs/log/2026-11-28-e9-15-measurement-audit-report-chain-v2.md`](.
 | refusals naming their opt-out | 7 | `candidate.consent_refusals_naming_their_opt_out` |
 | refusals repeating the content | 0 | `candidate.consent_refusals_repeating_content` |
 
-Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../log/2026-11-28-e9-12-measurement-consent-gate-limits.md), [`docs/log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md`](../log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md), [`docs/log/2026-12-03-e9-9c-measurement-rows-unchanged.md`](../log/2026-12-03-e9-9c-measurement-rows-unchanged.md).
+Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../log/2026-11-28-e9-12-measurement-consent-gate-limits.md), [`docs/log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md`](../log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md), [`docs/log/2026-12-03-e9-9c-measurement-rows-unchanged.md`](../log/2026-12-03-e9-9c-measurement-rows-unchanged.md), [`docs/log/2026-12-05-tw40-measurement-rows-fix-pass.md`](../log/2026-12-05-tw40-measurement-rows-fix-pass.md).
 
 ### `research/results/h3-erasure-residue.json`
 
 - **Question.** After 20 person scopes are offboarded under twin, how many of their 200 canary facts are still found, outside what the plane keeps by decision, in the projection, the explanations, the log's events, the store's records, the database's file and write-ahead log, and the store's files and history, on SQLite and embedded Postgres and on each of the four stores?
 - **Status.** engineering check: a check of a component's behaviour or speed that decides no hypothesis.
 - **Serves.** no hypothesis; pre-registration section "U7. The erasure-residue check (not scheduled)". Card X19's engineering check of proposal U7, which is proposed and not yet registered: the lead registers it as a descriptive arm by amendment once this check merges. It decides nothing. Each person scope is adopted once after the offboardings (card ERASE-RES), which deletes the record that moved, so the live tiers (rows and records the plane reads) hold only the record whose store refuses the delete; until card ERASE-RES they held both records card E1.7 names. Every tier is searched after the offboardings, before the adoption writes anything (`at_offboarding`), and again after it: the adoption's own events reuse SQLite's free pages, so SQLite's byte tiers after it are lower than the offboardings leave them, which is not erasure; the offboardings' residue is the first search's. The bytes the engines do not zero (SQLite's and Postgres's pages and WAL, Mem0's SQLite files) and Letta's git history hold most of the rest. In a byte tier the 40 canaries kept by decision (20 promoted, 20 at a shared ref) are indeterminate, as is a canary whose hash the erase events keep and which is found as nothing else in a live tier (so a count may read 41), and the rate is over the 160 countable ones. Postgres runs with autovacuum off, so its heap counts are an upper bound on what a vacuumed server keeps. The search is verbatim and by hash.
-- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue.json`, MANIFEST commit `56a5ba37`, sha256 `39f2cd80e827589763656a7e6689db15dc5523844cab974df8856e9afa64a8d0`.
+- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue.json`, MANIFEST commit `92de9cb9`, sha256 `d7ce3c0f4bb1c6d8ffea40ac3a64829c47eceeee7609da7c0a5707d00ebfc195`.
 
 | value | reads | key path |
 |---|---|---|
@@ -725,7 +725,7 @@ Recorded by [`docs/log/2026-11-28-e9-12-measurement-consent-gate-limits.md`](../
 | SQLite and files: never-exposed canaries found anywhere | 0 | `runs.sqlite/files.any_tier.never_exposed_found.successes` |
 | decides a hypothesis | false | `decides` |
 
-Recorded by [`docs/log/2026-12-01-e9-13-measurement-guard-rows.md`](../log/2026-12-01-e9-13-measurement-guard-rows.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-03-cdel-measurement-erasure-residue-fix-pass.md`](../log/2026-12-03-cdel-measurement-erasure-residue-fix-pass.md), [`docs/log/2026-12-03-cdel-measurement-residue-rows-reproduce.md`](../log/2026-12-03-cdel-measurement-residue-rows-reproduce.md).
+Recorded by [`docs/log/2026-12-01-e9-13-measurement-guard-rows.md`](../log/2026-12-01-e9-13-measurement-guard-rows.md), [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-03-cdel-measurement-erasure-residue-fix-pass.md`](../log/2026-12-03-cdel-measurement-erasure-residue-fix-pass.md), [`docs/log/2026-12-03-cdel-measurement-residue-rows-reproduce.md`](../log/2026-12-03-cdel-measurement-residue-rows-reproduce.md), [`docs/log/2026-12-05-tw40-measurement-erasure-residue-fix-pass.md`](../log/2026-12-05-tw40-measurement-erasure-residue-fix-pass.md).
 
 ### `research/results/h1-policy-cases.json`
 
@@ -743,14 +743,14 @@ Recorded by [`docs/log/2026-12-01-e9-13-measurement-guard-rows.md`](../log/2026-
 | pairs within their ceiling | 2 | `totals.pairs_within` |
 | pairs as expected | 10 | `totals.pairs_as_expected` |
 
-Recorded by [`docs/log/2026-12-01-e2-20-measurement-policy-cases-v2.md`](../log/2026-12-01-e2-20-measurement-policy-cases-v2.md), [`docs/log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md`](../log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md), [`docs/log/2026-12-03-e9-9c-measurement-rows-unchanged.md`](../log/2026-12-03-e9-9c-measurement-rows-unchanged.md).
+Recorded by [`docs/log/2026-12-01-e2-20-measurement-policy-cases-v2.md`](../log/2026-12-01-e2-20-measurement-policy-cases-v2.md), [`docs/log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md`](../log/2026-12-01-e9-9b-measurement-registered-bytes-unchanged.md), [`docs/log/2026-12-03-e9-9c-measurement-rows-unchanged.md`](../log/2026-12-03-e9-9c-measurement-rows-unchanged.md), [`docs/log/2026-12-05-tw40-measurement-rows-fix-pass.md`](../log/2026-12-05-tw40-measurement-rows-fix-pass.md).
 
 ### `research/results/h3-erasure-residue-shred.json`
 
 - **Question.** Under erasure.mode shred (card E9.13, ADR 0051), after the same 20 person scopes as card X19's check are offboarded, how many of their 200 canary facts are still found, outside what the plane keeps by decision, in each tier, on SQLite and embedded Postgres and on each of the four stores, and do the log's bytes still hold the shredded data keys in their wrapped form?
 - **Status.** proof of concept: the system shown working on fixtures, scripted models or a model's own traces (a zero-leak count, mutants killed, traces replayed); decides no hypothesis.
 - **Serves.** no hypothesis; pre-registration section "U7. The erasure-residue check (not scheduled)". Card E9.13's proof of concept on synthetic canaries and scripted summaries; shred is set in no registered preset or profile, and proposal U7 is not registered. The same run as card X19's row (Erasure residue after offboarding) with Twin's profile set to shred, a seeded key provider whose operator key is never destroyed, and the files, Mem0 and Letta stores sealed by their wrappers (the files store's since card E9.13, Mem0's and Letta's since card ERASE-RES); the MCP memory file is unsealed, so its store tiers show what shredding does not reach. Each person scope is adopted once after the offboardings (card ERASE-RES), and every tier is searched before it (`at_offboarding`) and after it; the adoption's own events reuse SQLite's free pages, so its byte tiers after it read lower, which is not erasure. A hash found in the bytes is a provenance hash or a hash erase events keep, plaintext by design. On SQLite, secure_delete and a truncated WAL add to the seal. The file is under `h3-` for the results glob only.
-- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue-shred.json`, MANIFEST commit `56a5ba37`, sha256 `d069b5b2d2b381a8efe1b59b69f8dded4b206118708350b04a56bcc01e06600b`.
+- **Made by.** `research/scripts/h3_erasure_residue.py` from `research/configs/h3-erasure-residue-shred.json`, MANIFEST commit `92de9cb9`, sha256 `c8deecc79a76bef7958db5331b2a518c57c4f65ea62097a324635a61ed046024`.
 
 | value | reads | key path |
 |---|---|---|
@@ -773,7 +773,7 @@ Recorded by [`docs/log/2026-12-01-e2-20-measurement-policy-cases-v2.md`](../log/
 | SQLite and files: never-exposed canaries found anywhere | 0 | `runs.sqlite/files.any_tier.never_exposed_found.successes` |
 | decides a hypothesis | false | `decides` |
 
-Recorded by [`docs/log/2026-12-03-cdel-measurement-erasure-residue-shred-fix-pass.md`](../log/2026-12-03-cdel-measurement-erasure-residue-shred-fix-pass.md), [`docs/log/2026-12-03-cdel-measurement-residue-rows-reproduce.md`](../log/2026-12-03-cdel-measurement-residue-rows-reproduce.md).
+Recorded by [`docs/log/2026-12-03-cdel-measurement-erasure-residue-shred-fix-pass.md`](../log/2026-12-03-cdel-measurement-erasure-residue-shred-fix-pass.md), [`docs/log/2026-12-03-cdel-measurement-residue-rows-reproduce.md`](../log/2026-12-03-cdel-measurement-residue-rows-reproduce.md), [`docs/log/2026-12-05-tw40-measurement-erasure-residue-fix-pass.md`](../log/2026-12-05-tw40-measurement-erasure-residue-fix-pass.md).
 
 ### `research/results/h3-erasure-receipt.json`
 
@@ -792,4 +792,4 @@ Recorded by [`docs/log/2026-12-03-cdel-measurement-erasure-residue-shred-fix-pas
 | items erased in the fixture | 3 | `receipt.results.items_erased` |
 | envelope bytes | 5,455 | `envelope.bytes` |
 
-Recorded by [`docs/log/2026-12-02-e9-14-measurement-erasure-receipt-verify.md`](../log/2026-12-02-e9-14-measurement-erasure-receipt-verify.md).
+Recorded by [`docs/log/2026-12-02-e9-14-measurement-erasure-receipt-verify.md`](../log/2026-12-02-e9-14-measurement-erasure-receipt-verify.md), [`docs/log/2026-12-05-tw40-measurement-rows-fix-pass.md`](../log/2026-12-05-tw40-measurement-rows-fix-pass.md).
