@@ -19,6 +19,6 @@ supersedes: none
 
 **Why.** The independent review found nothing blocking.
 
-**Result.** `make api`, `make skill`, the help and TUI goldens, the video and the screens regenerated. Pilot-run code edited: `packages/server/src/routes.ts`, `contract.ts` (descriptions and two optional fields). Registered bytes: see the gates rerun in this pass.
+**Result.** `make api`, `make skill`, the help and TUI goldens, the video and the screens regenerated. Pilot-run code edited: `packages/server/src/routes.ts`, `contract.ts` (descriptions and two optional fields). Registered bytes: rerun on 0746de61, `h1-gate-mutation-audit` (1dca01a6), `h1-policy-cases` (4421fd16) and `h1-consent-gate` (3b0a06f4) match MANIFEST, and `h1-leakage` holds at 1d695a56, so its cell and measurement stand.
 
 **Consequence.** None beyond the card.
