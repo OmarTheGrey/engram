@@ -1764,7 +1764,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     name: "twin_ask",
     title: "Ask a twin",
     description:
-      "Ask a person's twin a question, read as you: only what they shared with you or you may read by membership. Answers evidence (ids, rules, grants) in the memory tag, or one refusal that never says why. No prose: write the answer yourself and cite ids.",
+      "Ask a person's twin, read as you: what they shared with you or your membership admits, as evidence in the memory tag, or one refusal. Cite its ids.",
     parameters: Type.Object({
       person: Type.String({ description: "person:<id>" }),
       question: Type.String({ minLength: 1, maxLength: 2000 }),

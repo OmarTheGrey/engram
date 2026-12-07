@@ -294,7 +294,7 @@ What a twin holds about a person (default you), as you may see it: facts by face
 
 ### `twin_ask`
 
-Ask a person's twin a question, read as you: only what they shared with you or you may read by membership. Answers evidence (ids, rules, grants) in the memory tag, or one refusal that never says why. No prose: write the answer yourself and cite ids.
+Ask a person's twin, read as you: what they shared with you or your membership admits, as evidence in the memory tag, or one refusal. Cite its ids.
 
 - Arguments: `person`: string; `question`: string; `at` (optional): string.
 - Read-only, idempotent. Acts as: you, source model.
