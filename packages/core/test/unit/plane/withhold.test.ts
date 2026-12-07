@@ -1,4 +1,4 @@
-// Acceptance for card TW11 (ADR XXXX): a person withholds an item or a facet
+// Acceptance for card TW11 (ADR 0069): a person withholds an item or a facet
 // of their person scope from every reader but themself until a date, and
 // pauses their twin, so that no one but them reads any of it until they
 // resume. Real Plane over the fake adapter under the twin profile.

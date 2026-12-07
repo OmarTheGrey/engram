@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** The acceptance test shows Dana her withhold event and shows Sam and Hana (a member of Dana's scope) none. A refusal for another person's item or row names no scope either and reads as one for an unknown id.
 
-**Consequence.** Differs from card TW40 on purpose; ADR XXXX, decision 6, says why.
+**Consequence.** Differs from card TW40 on purpose; ADR 0069, decision 6, says why.

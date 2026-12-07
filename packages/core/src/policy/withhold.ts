@@ -1,4 +1,4 @@
-// Withhold and pause: what a twin keeps back (card TW11, ADR XXXX). Pure and
+// Withhold and pause: what a twin keeps back (card TW11, ADR 0069). Pure and
 // deterministic, like the other evaluators: no clock (a row is judged at the
 // time the caller passes), no store, no model.
 //

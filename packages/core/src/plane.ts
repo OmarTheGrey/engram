@@ -662,7 +662,7 @@ export interface Plane {
   /**
    * Keeps an item or a facet of the actor's own person scope from every
    * reader but the actor, until a date or until released (card TW11, ADR
-   * XXXX): from then on a read by anyone else answers the item as one out of
+   * 0069): from then on a read by anyone else answers the item as one out of
    * its reach, an unknown id to a by-id read, whatever grant names the
    * reader. Only the person, from their own person context and acting as
    * user, sets one; an agent under delegated authority acts for its person

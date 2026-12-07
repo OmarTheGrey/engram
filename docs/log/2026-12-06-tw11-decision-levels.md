@@ -8,7 +8,7 @@ pillar: twin
 hypothesis: none
 evidence:
   - packages/core/src/policy/withhold.ts
-  - docs/decisions/XXXX-withhold-and-pause.md
+  - docs/decisions/0069-withhold-and-pause.md
 supersedes: none
 ---
 

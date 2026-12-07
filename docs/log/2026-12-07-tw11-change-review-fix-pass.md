@@ -13,7 +13,7 @@ evidence:
   - packages/core/test/unit/plane/withhold-side-doors.test.ts
   - packages/core/test/unit/log/sqlite-bytes.test.ts
   - packages/server/test/withhold.test.ts
-  - docs/decisions/XXXX-withhold-and-pause.md
+  - docs/decisions/0069-withhold-and-pause.md
 supersedes: none
 ---
 

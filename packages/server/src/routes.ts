@@ -562,7 +562,7 @@ export const ROUTES: readonly Route[] = [
   }),
   route<z.infer<typeof C.WithholdRequest>>({
     id: "withhold",
-    // A governance act (ADR 0060, decision 4; ADR XXXX): a withhold only
+    // A governance act (ADR 0060, decision 4; ADR 0069): a withhold only
     // narrows who reads, so an agent under delegated authority may set one
     // for its person, as user, attested as delegated, with an end within 30 days.
     acts: "authority",
@@ -592,7 +592,7 @@ export const ROUTES: readonly Route[] = [
   route<z.infer<typeof C.WithholdReleaseRequest>>({
     id: "releaseWithhold",
     // Not a governance act an agent may make: a release widens who reads
-    // again, and the restraint is not the agent's to lift (ADR XXXX). On the
+    // again, and the restraint is not the agent's to lift (ADR 0069). On the
     // content side, a delegate key's call is the model's, which the plane refuses.
     acts: "content",
     method: "post",

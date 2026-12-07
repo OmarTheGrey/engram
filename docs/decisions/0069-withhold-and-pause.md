@@ -1,4 +1,4 @@
-# ADR XXXX: Withhold and pause: what a person keeps back is out of every other reader's reach, in a side table, judged after the read filter admits
+# ADR 0069: Withhold and pause: what a person keeps back is out of every other reader's reach, in a side table, judged after the read filter admits
 
 Status: accepted, 2026-12-06, by the orchestrating session under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-05; the lead may overturn it.
 Deciders: drafted by card TW11 of the Twin plan (`docs/tasks/TW11.md`), decided by the orchestrating session under the lead's delegation.

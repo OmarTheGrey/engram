@@ -1386,7 +1386,7 @@ function endFlags(values: { until?: string | undefined; for?: string | undefined
 }
 
 /**
- * `engram withhold [list] | set | release <id>` (card TW11, ADR XXXX): what
+ * `engram withhold [list] | set | release <id>` (card TW11, ADR 0069): what
  * the person keeps back from every reader but themself, through the
  * generated client. list is one POST /withholds and appends nothing; set is
  * POST /withhold for an item or a facet of the actor's own person scope,

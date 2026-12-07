@@ -912,7 +912,7 @@ export const ConsentListResponse = z
       "What is not being recorded in a person scope now (card TW40): the opt-outs its person declared, each with whose act it was, and the policy's own, each with whether its window holds. Answered only to a member who may read the scope; anyone else gets answered false and empty lists. Appends no event.",
   });
 
-// Withhold and pause (card TW11, ADR XXXX): what a person keeps back from
+// Withhold and pause (card TW11, ADR 0069): what a person keeps back from
 // every reader but themself, in the side table `withholds`.
 export const WithholdLevelName = z.enum(WITHHOLD_LEVELS).meta({
   description:

@@ -7,13 +7,13 @@ chapter: design
 pillar: twin
 hypothesis: none
 evidence:
-  - docs/decisions/XXXX-withhold-and-pause.md
+  - docs/decisions/0069-withhold-and-pause.md
   - packages/core/src/plane/read.ts
   - packages/core/test/unit/plane/withhold.test.ts
 supersedes: none
 ---
 
-**What.** A withheld item is out of every other reader's reach: not a candidate, not counted in `filtered`, its id answered by a by-id read as an id the log never held (ADR XXXX, decision 4, extending ADR 0047's decision 2).
+**What.** A withheld item is out of every other reader's reach: not a candidate, not counted in `filtered`, its id answered by a by-id read as an id the log never held (ADR 0069, decision 4, extending ADR 0047's decision 2).
 
 **Why.** Card TW11 asked whether a withheld item counts in `filtered`. Counted, as a read with text counts an item behind a lapsed grant, it would tell a colleague that something it may once have read is now held back, against ADR 0063's decision 8.
 

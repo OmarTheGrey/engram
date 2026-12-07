@@ -1,4 +1,4 @@
-// The side table of card TW11's withholds (migration 10, ADR XXXX): reading
+// The side table of card TW11's withholds (migration 10, ADR 0069): reading
 // its rows and deleting a person's. A leaf module, so the read path
 // (read.ts) reads rows without importing the plane's withhold acts
 // (plane/withhold.ts), which import the read path's mark.

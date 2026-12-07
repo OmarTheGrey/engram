@@ -1,4 +1,4 @@
-// Card TW11 on the MCP agent profile (ADR XXXX): the withhold tools, in the
+// Card TW11 on the MCP agent profile (ADR 0069): the withhold tools, in the
 // twin toolset. Under delegated authority the agent withholds a facet and
 // pauses for its person, governance acts attested as delegated, each with an
 // end; with no end it is refused under engram/withhold/agent-bound; its

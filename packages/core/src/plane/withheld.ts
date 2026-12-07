@@ -1,5 +1,5 @@
 // The read filter's withhold check for every caller of the read filter but
-// Plane.read itself (card TW11, ADR XXXX): who-can-read, the scope list,
+// Plane.read itself (card TW11, ADR 0069): who-can-read, the scope list,
 // explain-absent, the supersede plan, the scope diff, the lints, the
 // findings and every answer that shows an item through visible.ts's
 // EventView. A leaf beside read.ts, so those callers import it without a

@@ -1,4 +1,4 @@
-// Card TW11 over HTTP (ADR XXXX): POST /withhold, /withhold/release, /pause,
+// Card TW11 over HTTP (ADR 0069): POST /withhold, /withhold/release, /pause,
 // /resume and /withholds. Dana grants Eve an item; an agent with Dana's
 // delegate key withholds it for her, as her governance act attested as
 // delegated (the route acts as authority), only with an end; Eve's read

@@ -1,4 +1,4 @@
-// Card TW11 against card TW13's ask (ADR XXXX, ADR 0068): a withheld item is
+// Card TW11 against card TW13's ask (ADR 0069, ADR 0068): a withheld item is
 // never a twin's evidence to an asker, and a paused twin answers every asker
 // with the refusal a person the log never held gets, word for word and event
 // for event; the person's own ask is unchanged.

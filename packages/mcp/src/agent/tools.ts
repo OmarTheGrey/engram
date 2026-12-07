@@ -2193,7 +2193,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       return gateResult(data);
     },
   }),
-  // Card TW11 (ADR XXXX): what the person keeps back. Withholding and
+  // Card TW11 (ADR 0069): what the person keeps back. Withholding and
   // pausing narrow who reads, a governance act the agent may make for its
   // person, with an end; only the person lifts either, so a release or a
   // resume is made as the content actor, which the plane refuses. The list

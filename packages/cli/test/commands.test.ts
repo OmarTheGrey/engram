@@ -217,7 +217,7 @@ consent options (card TW40; ADR 0052 and its amendment):
   (salaries is not salary); an agent's declaration always ends, within 30 days
   with the store and actor options above; exit 1 on deny
 
-withhold options (card TW11; ADR XXXX):
+withhold options (card TW11; ADR 0069):
   list                        what you keep back in your person scope: each withhold and
                               pause, whether it is in force now, and whose act it was;
                               nothing is appended

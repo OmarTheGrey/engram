@@ -1,4 +1,4 @@
-// The pure rules of card TW11 (ADR XXXX, packages/core/src/policy/withhold.ts):
+// The pure rules of card TW11 (ADR 0069, packages/core/src/policy/withhold.ts):
 // which items a row covers, when it is in force, which reader it keeps an
 // item from, the levels' order and the "higher level" rule, the shape a set
 // must have, and who may set or lift a row.

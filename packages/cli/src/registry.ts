@@ -2405,7 +2405,7 @@ export const REGISTRY: readonly CommandSpec[] = [
     parse: OPTIONS.withhold,
     allowPositionals: true,
     helpSection: [
-      "withhold options (card TW11; ADR XXXX):",
+      "withhold options (card TW11; ADR 0069):",
       "  list                        what you keep back in your person scope: each withhold and",
       "                              pause, whether it is in force now, and whose act it was;",
       "                              nothing is appended",

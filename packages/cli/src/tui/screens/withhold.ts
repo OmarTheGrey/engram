@@ -1,4 +1,4 @@
-// What is held back (card TW11, ADR XXXX): `engram withhold list`, the
+// What is held back (card TW11, ADR 0069): `engram withhold list`, the
 // withholds and the pause of the acting person's scope as core gives them,
 // each with its id, what it holds back, its level, its end, whether it is in
 // force and whose act it was. `w` withholds an item or a facet from the

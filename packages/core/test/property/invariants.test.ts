@@ -3281,7 +3281,7 @@ async function grantThenAccept(name: string): Promise<void> {
   ).toBe(true);
 }
 
-// Invariant 1 with withholds (card TW11, ADR XXXX; a `decision` log entry
+// Invariant 1 with withholds (card TW11, ADR 0069; a `decision` log entry
 // records the change). Three people own items in their person scopes (notes
 // and facet records, each granted to some of the others); the owners, and
 // sometimes others, withhold items and facets, pause, release and resume

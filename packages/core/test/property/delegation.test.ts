@@ -106,7 +106,7 @@
 //   confirmation lifts the agent's words to hers: from it on they are her
 //   statement, which the words-first clause above and the colleague clause
 //   then treat as hers;
-// - a withhold or a pause the person set (card TW11, ADR XXXX) is never
+// - a withhold or a pause the person set (card TW11, ADR 0069) is never
 //   lifted, shortened or changed by an agent session's act: after every
 //   step the agent made, every row of `withholds` it found is still there
 //   unchanged, and every row it added is the agent's, ends within 30 days

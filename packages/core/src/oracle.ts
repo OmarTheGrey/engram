@@ -74,7 +74,7 @@
 // reading over the opt-outs a person declared, which that property's runs
 // with declarations judge the Plane by too.
 //
-// Withholds (card TW11, ADR XXXX; a `decision` log entry records the
+// Withholds (card TW11, ADR 0069; a `decision` log entry records the
 // change) add `keptBack`, at the end of the file: no read returns an item to
 // a reader other than its owner while a withhold the caller saw set, and
 // not lifted, covers it at the read's access time. It is not read by
@@ -1675,7 +1675,7 @@ export function landingProblem(
   return undefined;
 }
 
-// Card TW11 (ADR XXXX; a `decision` log entry records the change): the
+// Card TW11 (ADR 0069; a `decision` log entry records the change): the
 // oracle's reading of a withhold, apart from policy/withhold.ts. A row holds
 // back items of its person's own scope that the person owns: the one item it
 // names, every item whose content is a record naming its facet, or, for a

@@ -386,7 +386,7 @@ export const MIGRATIONS: readonly Migration[] = [
     },
   },
   {
-    // Card TW11, ADR XXXX (plane/withhold.ts). One row per withhold a person
+    // Card TW11, ADR 0069 (plane/withhold.ts). One row per withhold a person
     // set for their own person scope with `engram withhold` or `engram
     // pause` (or their routes and tools): its id, the person, what it holds
     // back (`target`: an item, a facet, or the whole scope, a pause), the

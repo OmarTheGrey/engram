@@ -1,4 +1,4 @@
-// Withhold and pause on the plane (card TW11, ADR XXXX). A person keeps an
+// Withhold and pause on the plane (card TW11, ADR 0069). A person keeps an
 // item or a facet of their person scope from every reader but themself until
 // a date, or pauses their twin so that no one but them reads any of it until
 // they resume, and lists what is held back. The pure rules are
