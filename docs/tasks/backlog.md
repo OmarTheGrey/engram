@@ -542,3 +542,16 @@ What card ADRC found where an ADR and the code, or an ADR and a later document, 
 | A delegated content write recorded `user` under the loopback waiver | open, for card TW2 or a later card: under `--insecure-loopback` a request with the delegation header and a self-asserted `source: user` actor writes content recorded `user` with attestation `delegated` (older than card TW9: any content route, the interview's answer route among them). Content made under delegation is the model's (ADR 0060), so such a write should be recorded `model`, or refused | `docs/log/2026-12-05-tw9-finding-delegated-content-under-waiver.md` |
 | Interview answers from a shell or an RPC client | the known limit of any terminal command, stated, not fixed: `engram twin interview --question --answer`, run in process, is recorded as the person's own (unattested, shown as "you, unverified"), so an agent with a shell (pi's bash tool included) can record answers as the person's; and a client driving pi in RPC mode fills `/engram-interview`'s dialogs. Verified actors (ADR 0042, a key) are the fix for a deployment that needs it | `docs/log/2026-12-05-tw9-finding-answers-from-a-shell.md` |
 | One person's answers across processes | open: `answerInterview` takes one person's answers one at a time in a process, and `seen` refuses an answer made on an earlier answer that moved; two processes answering the same question in the same instant can still both write the same next version, the later one kept. A version check in the plane's commit would close it, a change to `Plane.write` beyond this card | `docs/log/2026-12-05-tw9-finding-concurrent-reanswer.md` |
+
+## Follow-ups from round 1 of the lead's Twin cards (2026-12-07)
+
+| item | what is left | where it is recorded |
+|---|---|---|
+| A canary that a random hash can contain | open: a CLI test checks output for the digits "4417", which a checkpoint's log hash or a receipt's HMAC can contain by chance, so the test fails at random; pick a canary no hex string can hold | TW8's and TW11's failure entries of 2026-12-07 |
+| The embedded Postgres teardown on Windows | open: removing the embedded Postgres folder can fail with `EBUSY` under load, so a run whose tests all pass exits non-zero (the leakage script then writes `suite_passed: false`) | TW12's failure entry of 2026-12-07 |
+| Withholds in the export bundle | open: the bundle does not carry a person's withholds | TW11's finding entries |
+| A frozen mutant for withholds | open: the gate mutation audit has no mutant for invariant 1 with withholds, since adding one moves its registered row | TW11's finding entries |
+| The expected version on a single grant change | open: `POST /grants`, `engram grants <id>` and `memory_grants` do not yet pass the expected version `Plane.changeGrants` accepts (card TW12) | TW12's change entry |
+| What a colleague would see | open, for card TW49: a preview of a colleague's answer needs a "read as" act | TW11's fix-pass entry |
+| The receipt's schema-page scan | open: card TW11's fix pass tightened it, and the second review of that fix was stopped before it reported | ADR 0069; the orchestrating session's entry of 2026-12-07 |
+| A stale comment on offboarding | open: `packages/cli/src/erase.ts` line 9 still says an offboarding has no route | TW2's change entry |
