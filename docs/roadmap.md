@@ -142,7 +142,12 @@ Every card not done, grouped by what it waits for. "Not started" means no pull r
 | TW61 | a write that changes nothing raises nothing | done (#265) | none |
 | TW5 | the delegation invariant | done (#266) | TW1, TW38 (merged) |
 | TW40 | declare an opt-out: consent on a surface | done (#268) | none |
-| the other Twin cards | the rest of the plan: the person's confirmation, asking the twin, purposes, the leaver's lifecycle, more ingestion, handover, wave 6's showpieces and the demonstration | not started; building paused on 2026-12-06 at the lead's word. Ten cards and tasks with no open dependency are handed to two members in `docs/tasks/twin-delegable.md` | the plan's order (its section 7); each card merges when reviewed and green (the pilots' freeze was lifted on 2026-12-05); TW30 waits for the dogfood's end |
+| TW2 | the records agree: ADRs 0034, 0042 and 0049 against 0060, and every merged card's status | done (#272) | TW1, TW38 (merged) |
+| TW12 | grant a facet: one act, many grants | done (#273) | TW6, TW3 (merged) |
+| TW8 | the person confirms: a guess becomes the person's own statement | done (#275, ADR 0067) | TW6, TW39, TW38 (merged) |
+| TW13 | ask the twin: evidence, read as the asker | done (#277, ADR 0068) | TW6 (merged) |
+| TW11 | withhold and pause: what a twin keeps back | done (#279, ADR 0069) | TW6 (merged) |
+| the other Twin cards | the rest of the plan: the profile screen, the owner's record, the answer contract, asking the person, purposes, the leaver's lifecycle, more ingestion, handover, wave 6's showpieces and the demonstration | not started. The lead keeps TW1 to TW16: round 1 (TW2, TW8, TW11, TW12, TW13) merged on 2026-12-07; round 2 (TW10, TW14, TW15, TW16) waits for the lead's word. Ten cards and tasks with no open dependency are handed to two members in `docs/tasks/twin-delegable.md` | the plan's order (its section 7); each card merges when reviewed and green (the pilots' freeze was lifted on 2026-12-05); TW30 waits for the dogfood's end |
 | TW37 | three evaluation proposals written into the pre-registration's proposals | not started; registering any is the lead's decision | none |
 | TW36 | the A2A card | superseded by TW52 on 2026-12-05 | none |
 | TW44 | the licence rule | done as card LD4 (ADR 0064) | none |
