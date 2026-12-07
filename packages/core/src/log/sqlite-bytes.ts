@@ -31,10 +31,12 @@
 // holds only the database's own DDL, never a row's content. Once it spans
 // more than one leaf (the tenth migration's table tipped it), VACUUM's
 // rebuild of it leaves stale cell pointers, offsets of two bytes each, in a
-// leaf's unallocated space, which `secure_delete` does not zero. The
-// unallocated check therefore skips the schema b-tree's pages; their
-// freeblocks and fragments are still counted, and every other page is read
-// as before.
+// leaf's unallocated space (with stale schema text), which `secure_delete`
+// does not zero and a second VACUUM leaves as it was. Such a page is
+// counted apart (`schema_unallocated_pages`) and reported as what it is,
+// not as slack where erased content can lie: the schema table holds the
+// database's DDL and never a row. Its freeblocks and fragments are still
+// counted as slack, and every other page is read as before.
 import type { Db } from "../db/db.ts";
 
 /** What the scan found, by kind; `clean` only when every count is zero and the file is a SQLite database. */
@@ -50,6 +52,8 @@ export interface SqliteSlack {
   fragmented_pages: number;
   /** B-tree pages whose unallocated space holds a non-zero byte. */
   dirty_unallocated_pages: number;
+  /** Pages of the schema table's b-tree whose unallocated space holds a non-zero byte: DDL, never a row, so not slack. */
+  schema_unallocated_pages: number;
   /** Bytes in the write-ahead log. */
   wal_bytes: number;
 }
@@ -67,6 +71,7 @@ export function sqliteSlack(file: Uint8Array, wal?: Uint8Array): SqliteSlack {
     freeblock_pages: 0,
     fragmented_pages: 0,
     dirty_unallocated_pages: 0,
+    schema_unallocated_pages: 0,
     wal_bytes: wal?.byteLength ?? 0,
   };
   const b = Buffer.from(file.buffer, file.byteOffset, file.byteLength);
@@ -120,10 +125,10 @@ export function sqliteSlack(file: Uint8Array, wal?: Uint8Array): SqliteSlack {
     if (fragmented !== 0) out.fragmented_pages++;
     const from = h + header + 2 * cells;
     const to = Math.min(start + content, start + size - reserved);
-    if (schema.has(page)) continue;
     for (let i = from; i < to; i++)
       if (b[i] !== 0) {
-        out.dirty_unallocated_pages++;
+        if (schema.has(page)) out.schema_unallocated_pages++;
+        else out.dirty_unallocated_pages++;
         break;
       }
   }

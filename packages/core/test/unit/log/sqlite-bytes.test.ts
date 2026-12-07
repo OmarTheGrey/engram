@@ -125,6 +125,8 @@ describe("sqliteSlack, one detector at a time", () => {
       tables(db);
       db.exec("VACUUM");
     });
+    // Counted apart and reported, never as slack.
+    expect(sqliteSlack(reclaimed.bytes).schema_unallocated_pages).toBeGreaterThan(0);
     expect(counts(reclaimed.bytes)).toEqual({
       clean: true,
       freelist: 0,

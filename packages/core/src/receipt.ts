@@ -1173,7 +1173,7 @@ function slackCheck(backend: string, bytes: ReceiptVerifyOptions["bytes"]): Rece
   return {
     name: "bytes",
     status: "ok",
-    detail: `the log's file holds no free page, freed cell, fragment or unallocated byte across ${plural(slack.pages, "page")}, and its write-ahead log is empty`,
+    detail: `the log's file holds no free page, freed cell, fragment or unallocated byte across ${plural(slack.pages, "page")}, and its write-ahead log is empty${slack.schema_unallocated_pages === 0 ? "" : `; ${plural(slack.schema_unallocated_pages, "page")} of the schema table keep stale bytes of its own DDL in their unallocated space after VACUUM, never a row's`}`,
   };
 }
 
