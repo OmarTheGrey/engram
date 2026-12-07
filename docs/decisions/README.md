@@ -68,10 +68,11 @@ Every ADR, 0001 to 0033, is accepted by the lead, and the lead is its decider. A
 | 0060 | The MCP server's agent profile: every route a tool, delegated authority for governance acts, confirm tokens for irreversible ones | accepted under the lead's instruction of 2026-12-03 (card E8.18); amended by cards TW4, TW6, TW7 and TW12 |
 | 0061 | Installing Engram into any harness with one command, and the Engram skill: executable, served by the server | accepted under the lead's instruction of 2026-12-03 (card E8.19) |
 | 0062 | Every CLI operation through the MCP: routes for core operations, CLI-supplied tools for local ones, secrets never in a result | accepted under the lead's instruction of 2026-12-03 (card E8.20) |
-| 0063 | The employee twin: built on the plane from the person's own words, asked as the asker, disclosed, and never a model of its own | accepted under the lead's instruction of 2026-12-03 (the Twin plan, `docs/tasks/twin-plan.md`); amended by cards TW31 and TW7 |
+| 0063 | The employee twin: built on the plane from the person's own words, asked as the asker, disclosed, and never a model of its own | accepted under the lead's instruction of 2026-12-03 (the Twin plan, `docs/tasks/twin-plan.md`); amended by cards TW31, TW7 and TW8 |
 | 0064 | Any open-source licence may be used, its terms kept on record | accepted on the lead's words of 2026-12-05; supersedes decisions 1 and 2 of ADR 0037 |
 | 0065 | The employee twin reopened: ports from any licence, bounded sidecars, showpieces in the product, and the plane still deciding every read and write | accepted under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-05 (wave 6 of the Twin plan, `docs/tasks/twin-plan.md`); supersedes in part decisions 2, 3 and 14 of ADR 0063 |
 | 0066 | Whose act it was: each event's attestation, shown only beside an event its viewer may see, a credential's identifiers to its own actor only, an adoption's to its reader only | accepted under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-05 (card TW4) |
+| XXXX | The person confirms: a guess becomes the person's statement only by the person's own act, the link read from the log | accepted under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-05 (card TW8); amends ADR 0063 decision 5's wording on where the link is kept |
 
 ---
 

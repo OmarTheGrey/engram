@@ -83,6 +83,15 @@ What the employee twin's cards build on (ADR 0063, decision 11). A profile is a 
 - `standingOf(kind, origin)`: confirmed, adopted, guessed or external, from the provenance kind and the item's origin as the log records it (`ReadWithin.origins`, `plane/origins.ts`), never from a field a store file can forge. Since card TW31's review fix pass it is the export's portability class renamed (`classOf` over `contentOrigin`, one reading of the log for both): confirmed is provided or observed, guessed is inferred; the least trusted kind any save of the content recorded counts, the person's import actor is the person, and a promotion by someone else keeps its source's maker. Card TW8 extends it with the person's confirmation.
 - `readTwinProfile(plane, reader, person, { at, valid_at?, budget? })`: the one entry. Guarantees: one `Plane.read` as the reader, never as the person (decision 6), narrowed (`ReadQuery.within`, `profileWithin`) to the person's scope and the person's own items elsewhere, so nothing else is returned, explained or counted for utility; an item reached only through a grant the read filter does not admit is never counted, so a colleague's answer, read event and visible events are the same whether ungranted or expired-grant facts exist (`test/property/twin-profile.test.ts`); `omitted` (the budget's and a read limit's) is shown to every reader, and the lists of what was left out and of what another principal owns, and the person's own waiting candidates, to the person alone. `arrangeProfile(read, reader, person)` is the pure arrangement of such a read; `twinProfile` is an alias that returns the profile alone.
 
+## The person confirms (card TW8)
+
+ADR XXXX, ADR 0063 decision 5. `src/plane/confirm.ts` and the pure rules in `src/policy/confirm.ts`.
+
+- `Plane.confirm(actor, itemId, at, { delegated?, id?, asked? })`: the owner's user-sourced statement of a guess's words as a new item, no lineage, no grants, ref `#confirms=<guess>`; the guess retired with its provenance kept. A profile fact goes through `writeFact` with the guess left out of its slot (`SlotConfirm`). `Plane.checkConfirm` gives the decision with no event.
+- Refusals, one deny event each: `engram/confirm/unknown` (said alike for an id the actor may not read and one never held), `owner`, `source`, `delegated` (unless `confirmation.delegated: on`), `not-a-guess` (retired, a window that covers no time, or content that is not `inferred`), `stale`.
+- `confirmActs(policy)`: the act's side of card TW38's division, content unless the option is on; `actingSource` lowers a delegated content act to `model`. The surface passes `delegated` from what it knows, never from a request body.
+- `confirmationOf(db, itemId)`, `confirmationsOf(db, person)`, `confirmationIn(event)`: the link, a projection of the statement's own event (its ref and the reason only `Plane.confirm` writes); no side table, so nothing for the register of person-keyed tables.
+
 ## The twin interview (card TW9)
 
 The fixed work interview that builds a person's profile from their own answers (ADR 0021's promise, ADR 0063 decisions 4 and 12). Pure but for the two entries, and no model anywhere.

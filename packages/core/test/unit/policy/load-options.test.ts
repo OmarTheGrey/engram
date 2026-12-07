@@ -386,9 +386,9 @@ describe("erasure.mode, built by card E9.13", () => {
 // whole blocks, since an empty `offboarding: {}` would already mean a
 // thirty-day redirect window (TW28) and an empty `confirmation: {}` names the
 // act it governs; procedures.person_content by its path, since `procedures`
-// holds options already built (D4, D5).
+// holds options already built (D4, D5). Card TW8 built confirmation and
+// lifted its row (the describe after the next).
 const TW39_NOT_BUILT = [
-  { path: ["confirmation"], card: "TW8" },
   { path: ["purposes"], card: "TW20" },
   { path: ["offboarding"], card: "TW28" },
   { path: ["procedures", "person_content"], card: "TW42" },
@@ -422,7 +422,7 @@ const TW39_VALUES: Record<string, string[]> = {
 };
 
 describe("the Twin plan's options (card TW39): absent by default, refused until their cards", () => {
-  test("the shared table holds one row per option, naming TW8, TW20, TW28 and TW42", () => {
+  test("the shared table holds one row per option not built, naming TW20, TW28 and TW42", () => {
     expect(NOT_BUILT_YET).toEqual(TW39_NOT_BUILT);
   });
 
@@ -456,7 +456,7 @@ describe("the Twin plan's options (card TW39): absent by default, refused until 
     expect([p?.line, p?.col]).toEqual([line + 1, (lines[line] ?? "").indexOf(key) + 1]);
   });
 
-  test("a policy setting all four is refused four times, in the table's order", () => {
+  test("a policy setting all four is refused three times, in the table's order: confirmation is built (card TW8)", () => {
     const text = withBlocks(
       [
         TW39_VALUES.confirmation?.[2],
@@ -466,11 +466,34 @@ describe("the Twin plan's options (card TW39): absent by default, refused until 
       ].join(""),
     );
     expect(problemsOf(text).map((p) => p.path.join("."))).toEqual([
-      "confirmation",
       "purposes",
       "offboarding",
       "procedures.person_content",
     ]);
+  });
+
+  // Card TW8: confirmation is built (policy/confirm.ts); every value the
+  // schema admits loads, and only `delegated: on` changes a decision.
+  test.each(TW39_VALUES.confirmation ?? [])(
+    "confirmation loads since card TW8 built it: %j",
+    (block) => {
+      const policy = parsePolicy(withBlocks(block), "policy");
+      expect(notBuiltOptions(policy)).toEqual([]);
+      expect(policy.confirmation).toBeDefined();
+    },
+  );
+
+  // Card TW8's review, finding 6: the Cedar export models no delegation, so
+  // it refuses confirmation.delegated on and exports off or empty as absent.
+  test("the Cedar export refuses confirmation.delegated on and exports it off as absent", () => {
+    const medium = loadPreset("medium");
+    const on: Policy = { ...medium, confirmation: { delegated: "on" } };
+    expect(() => exportCedar(on)).toThrow(CedarExportError);
+    expect(() => exportCedar(on)).toThrow("confirmation.delegated on");
+    expect(exportCedar({ ...medium, confirmation: { delegated: "off" } })).toEqual(
+      exportCedar(medium),
+    );
+    expect(exportCedar({ ...medium, confirmation: {} })).toEqual(exportCedar(medium));
   });
 
   test("procedures without person_content loads as before", () => {
@@ -649,9 +672,6 @@ describe("the Twin plan's options (card TW39): absent by default, refused until 
 describe("readers of an already-parsed policy refuse the Twin plan's options (card TW39)", () => {
   const medium = loadPreset("medium");
   const SET: [string, string, Policy][] = [
-    ["confirmation", "TW8", { ...medium, confirmation: {} }],
-    ["confirmation", "TW8", { ...medium, confirmation: { delegated: "off" } }],
-    ["confirmation", "TW8", { ...medium, confirmation: { delegated: "on" } }],
     ["purposes", "TW20", { ...medium, purposes: { list: ["evaluation"] } }],
     [
       "purposes",
@@ -778,8 +798,11 @@ describe("the diff lists the Twin plan's options (card TW39)", () => {
 
   test("policyDiff refuses a candidate or ceiling that sets one, as the loader would, naming its card", () => {
     expect(() => policyDiff(medium, set)).toThrow(InvalidCallError);
-    for (const card of ["TW8", "TW20", "TW28", "TW42"])
+    for (const card of ["TW20", "TW28", "TW42"])
       expect(() => policyDiff(medium, set)).toThrow(`card ${card} builds it`);
+    // Card TW8 built confirmation: policyDiff takes it, and lists it.
+    const only: Policy = { ...medium, confirmation: { delegated: "on" } };
+    expect(() => policyDiff(medium, only)).not.toThrow();
     expect(() => policyDiff(medium, medium, set)).toThrow("ceiling");
   });
 });

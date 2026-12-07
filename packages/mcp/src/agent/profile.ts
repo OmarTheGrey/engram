@@ -185,6 +185,24 @@ export function installAgentProfile(
       else overflowed = true;
     },
     listed: () => names,
+    // Card TW8: a yes or no asked of the person through the client, where the
+    // client declared form elicitation (MCP 2025-11-25; the pinned SDK's
+    // elicitInput). Its answer is the client application's: recorded, never
+    // taken as the person's act on its own (ADR XXXX).
+    ask: async (message, field) => {
+      if (server.getClientCapabilities()?.elicitation?.form === undefined) return "unsupported";
+      const r = await server.elicitInput({
+        mode: "form",
+        message,
+        requestedSchema: {
+          type: "object",
+          properties: { confirm: { type: "boolean", title: field } },
+          required: ["confirm"],
+        },
+      });
+      if (r.action !== "accept") return r.action;
+      return r.content?.confirm === true ? "accept" : "decline";
+    },
   });
 
   const simulate = async (args: Record<string, unknown>): Promise<ToolResult> => {

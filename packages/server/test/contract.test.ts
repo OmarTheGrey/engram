@@ -657,6 +657,53 @@ describe("the routes, through the generated client, on the fake store", () => {
       expect(refused.response.status).toBe(400);
     }
     expect(workspace.plane.events().length).toBe(after);
+  it("twinConfirm and its check: the person confirms her agent's guess; an agent's confirm is denied with its rule; a bad id is 400 (card TW8)", async () => {
+    const { client, workspace } = testWorkspace();
+    const agent = { ...dana, source: "model" as const };
+    const guess = await client.POST("/api/v1/items", {
+      body: {
+        actor: agent,
+        item: itemFor(801, {
+          scope: "person:dana",
+          owner: "person:dana",
+          content: "Dana prefers written updates.",
+        }),
+      },
+    });
+    expect(guess.response.status).toBe(200);
+    const id = (guess.data as { item: { id: string } }).item.id;
+    const check = await client.POST("/api/v1/twin/confirm/check", {
+      body: { actor: agent, item_id: id },
+    });
+    hit.add("twinConfirmCheck");
+    expect(C.CheckResponse.parse(check.data)).toMatchObject({
+      decision: "deny",
+      policy_id: "engram/confirm/source",
+    });
+    const byAgent = await client.POST("/api/v1/twin/confirm", {
+      body: { actor: agent, item_id: id },
+    });
+    hit.add("twinConfirm");
+    expect(C.TwinConfirmResponse.parse(byAgent.data)).toMatchObject({
+      outcome: "denied",
+      event: { policy_id: "engram/confirm/source" },
+    });
+    const byDana = C.TwinConfirmResponse.parse(
+      (
+        await client.POST("/api/v1/twin/confirm", {
+          body: { actor: { ...dana, source: "user" }, item_id: id },
+        })
+      ).data,
+    );
+    expect(byDana.outcome).toBe("confirmed");
+    expect(byDana.item?.provenance.kind).toBe("user");
+    expect(byDana.link).toMatchObject({ proposal_id: id, delegated: false, person: "person:dana" });
+    const count = workspace.plane.events().length;
+    const bad = await client.POST("/api/v1/twin/confirm", {
+      body: { actor: { ...dana, source: "user" }, item_id: "not-an-id" },
+    });
+    expect(bad.response.status).toBe(400);
+    expect(workspace.plane.events().length).toBe(count);
   });
 
   it("retain: a member sweeps its scope; a non-member gets a deny event", async () => {

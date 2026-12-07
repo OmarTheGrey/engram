@@ -7,7 +7,8 @@
 // Plane.changeGrants as the viewer (POST /grants); who can read an item is
 // Plane.whoCanReadItem as the viewer (POST /who-can-read/item, card E2.13);
 // whose act each event was is core's eventAttestations as the viewer (POST
-// /events/attestations, card TW4).
+// /events/attestations, card TW4); a confirmation of a guess is Plane.confirm
+// as the viewer (POST /twin/confirm, card TW8).
 
 import {
   attestationsBySeq,
@@ -42,6 +43,7 @@ import type {
   Replay,
   ResolveFindingResponse,
   ScopeDiff,
+  TwinConfirmResponse,
   TwinInterviewAnswerResponse,
   TwinInterviewResponse,
   TwinProfileResponse,
@@ -177,6 +179,25 @@ export async function fetchProfile(
   // Card TW7: `at`, the time validity windows are judged at, shows a slot's earlier value.
   const { data, error, response } = await client.POST("/api/v1/twin/profile", {
     body: { actor: viewer, person, ...(at === undefined || at === "" ? {} : { at }) },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/**
+ * The viewer confirms one of the twin's guesses as their own statement (card
+ * TW8): POST /twin/confirm as the viewer, a user-sourced person at their own
+ * inspector. The plane decides: on a served workspace the viewer's key does
+ * (a key marked for delegation is refused unless the policy allows it); it
+ * writes the statement, retires the guess, or refuses with one event.
+ */
+export async function confirmGuess(
+  client: EngramClient,
+  viewer: Actor,
+  itemId: string,
+): Promise<TwinConfirmResponse> {
+  const { data, error, response } = await client.POST("/api/v1/twin/confirm", {
+    body: { actor: { ...viewer, source: "user" }, item_id: itemId },
   });
   if (data === undefined) fail(response, error);
   return data;

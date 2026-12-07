@@ -92,9 +92,10 @@ export interface RouteContext<Req> {
   /**
    * The request is an agent's act under a person's delegated authority: a
    * key marked for delegation, or the MCP server's authority client's header
-   * (DELEGATION_HEADER). Only the consent declaration reads it (card TW40's
-   * review, F6), to bound an agent's declaration; a person who sends the
-   * header only narrows what they may declare.
+   * (DELEGATION_HEADER). The consent declaration reads it (card TW40's
+   * review, F6), to bound an agent's declaration, and the confirmation (card
+   * TW8), which core refuses to a delegated act unless the policy allows it;
+   * a person who sends the header only narrows what they may do.
    */
   delegated?: boolean;
 }
@@ -1070,6 +1071,52 @@ export const ROUTES: readonly Route[] = [
           : await grantFacet(workspace.plane, workspace.deps, actor, { ...request, planned }, at);
       return { plan, done, policy: policyLabel(workspace) };
     },
+  }),
+  route<z.infer<typeof C.TwinConfirmRequest>>({
+    id: "twinConfirm",
+    // Confirming mints the person's statement: content, not governance (ADR
+    // 0063 decision 5). The route stands on the authority side so a delegated
+    // call reaches core as the person with its delegation stated and attested,
+    // not already lowered to model with nothing to say why; core places the
+    // act on the division itself (policy/confirm.ts confirmActs): a delegated
+    // act is the model's, refused, unless the policy's confirmation.delegated
+    // is on (card TW8, ADR XXXX).
+    acts: "authority",
+    method: "post",
+    path: "/twin/confirm",
+    summary:
+      "The person confirms a guess (card TW8, ADR 0063 decision 5): the owner's user-sourced write of the guess's words as a new item with no lineage, the guess retired, the link read from the statement's own event (its provenance ref and its reason). A profile fact goes through the keyed write (card TW7), so its slot keeps one value. Refused, one deny event, to anyone who may not read the guess's scope (as an unknown id), to anyone but its owner, to an act whose source is not user, and to a delegated act (a key marked for delegation, the MCP authority client) unless the policy's confirmation.delegated is on, and to a guess the log already holds a confirmation of. With a store, the same sweep and adoption as /read run first.",
+    request: C.TwinConfirmRequest,
+    response: C.TwinConfirmResponse,
+    errors: [400, 503],
+    handler: async ({ workspace, body, now, delegated }) => {
+      const at = now();
+      await syncStore(workspace, body.actor, at);
+      return {
+        ...(await workspace.plane.confirm(body.actor, body.item_id, at, {
+          delegated: delegated === true,
+          ...(body.id === undefined ? {} : { id: body.id }),
+          ...(body.asked === undefined ? {} : { asked: body.asked }),
+        })),
+        policy: policyLabel(workspace),
+      };
+    },
+  }),
+  route<z.infer<typeof C.TwinConfirmRequest>>({
+    id: "twinConfirmCheck",
+    acts: "authority",
+    method: "post",
+    path: "/twin/confirm/check",
+    summary:
+      "The decision /twin/confirm would give now (card TW8), from the confirmation's rules and the write gate, with nothing stored and no event; delegated as /twin/confirm reads it.",
+    request: C.TwinConfirmRequest,
+    response: C.CheckResponse,
+    errors: [400],
+    handler: ({ workspace, body, now, delegated }) =>
+      workspace.plane.checkConfirm(body.actor, body.item_id, now(), {
+        delegated: delegated === true,
+        ...(body.id === undefined ? {} : { id: body.id }),
+      }),
   }),
   route<z.infer<typeof C.BypassRequest>>({
     id: "bypass",

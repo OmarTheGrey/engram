@@ -62,8 +62,16 @@ export interface ProfileRow {
    * possible; absent otherwise.
    */
   proposal?: string;
+  /**
+   * A guess of the twin's (a guessed fact, or a note whose standing is
+   * guessed): what its person may confirm as their own (card TW8); absent
+   * otherwise.
+   */
+  guess?: true;
   /** A fact's line about the twin's guesses it corrected (card TW7's review fix pass); absent otherwise. */
   corrects?: string;
+  /** A fact's line about the twin's guess it states as the person's own (card TW8); absent otherwise. */
+  confirms?: string;
 }
 
 export interface ProfileSection {
@@ -126,8 +134,19 @@ function rowOf(p: TwinProfile, e: Entry | Other): ProfileRow {
         ...(e.corrects.length === 0
           ? {}
           : { corrects: `corrects the twin's guess ${e.corrects.join(", ")}` }),
+        // Card TW8: the guess a confirmation states as the person's own.
+        ...(e.confirms === undefined || e.confirms.length === 0
+          ? {}
+          : { confirms: `confirms the twin's guess ${e.confirms.join(", ")}` }),
       }
-    : { ...base, label: e.class, value: text(e.content), standing: null, problem: e.problem };
+    : {
+        ...base,
+        label: e.class,
+        value: text(e.content),
+        standing: null,
+        problem: e.problem,
+        ...(e.standing === "guessed" ? { guess: true as const } : {}),
+      };
 }
 
 /** A waiting candidate's proposal in a line (card TW7), naming each fact it would replace and its value. */
@@ -206,6 +225,29 @@ export function profileView(p: TwinProfile): ProfileView {
   };
 }
 
+/**
+ * The first of the twin's guesses the viewer's own profile lists, by facet:
+ * what a Confirm a guess action offers first (card TW8); undefined on anyone
+ * else's profile or when none is listed.
+ */
+export function firstGuess(v: ProfileView): string | undefined {
+  return profileGuesses(v)[0]?.itemId;
+}
+
+/**
+ * Every guess the viewer's own profile lists, facts by facet then notes, each
+ * with its words on one line (card TW8's review, finding 9): what a confirm
+ * action offers, so the person sees the words before they make them theirs.
+ * Empty on anyone else's profile.
+ */
+export function profileGuesses(v: ProfileView): { itemId: string; label: string; words: string }[] {
+  if (!v.own) return [];
+  const rows = [...v.sections.flatMap((s) => s.rows), ...v.notes].filter(
+    (r) => r.standing === "guessed" || r.guess === true,
+  );
+  return rows.map((r) => ({ itemId: r.itemId, label: r.label, words: r.value }));
+}
+
 /** The counts on one line: facts by standing, notes, and what waits for the person. */
 export function profileCounts(v: ProfileView): string {
   const c = v.counts;
@@ -214,7 +256,7 @@ export function profileCounts(v: ProfileView): string {
 
 /** A row on one line: `confirmed  key: value  (kind, since ..., rule, id)`. */
 export const profileRowText = (r: ProfileRow) =>
-  `${(r.standing ?? "").padEnd(9)}  ${r.label}: ${r.value}  (${r.kind}${r.scope === null ? "" : `, in ${r.scope}`}, ${r.validity}${r.policy_id === null ? "" : `, ${r.policy_id}`}, ${r.itemId}${r.corrects === undefined ? "" : `; ${r.corrects}`})`;
+  `${(r.standing ?? "").padEnd(9)}  ${r.label}: ${r.value}  (${r.kind}${r.scope === null ? "" : `, in ${r.scope}`}, ${r.validity}${r.policy_id === null ? "" : `, ${r.policy_id}`}, ${r.itemId}${r.corrects === undefined ? "" : `; ${r.corrects}`}${r.confirms === undefined ? "" : `; ${r.confirms}`})`;
 
 /** The profile as text lines, as `engram twin profile` prints it. */
 export function profileLines(p: TwinProfile): string[] {

@@ -34,6 +34,7 @@ commands:
   who-can-read      who can read an item or a scope, each reader with the rule or grant admitting it
   scopes            the scopes the actor can see, by membership or through a grant
   twin profile      what a person's twin holds, by facet, as the actor may see it
+  twin confirm <itemId>  state your twin's guess as your own, which you can then share; the guess is retired
   twin interview    the work interview: your typed answers become your twin's profile
   serve             serve the HTTP API to authenticated callers, or on loopback with --insecure-loopback
   mcp               the MCP server for any agent harness, as one fixed principal
@@ -245,6 +246,18 @@ twin profile options (card TW6):
   them, each with what accepting it would do to its slot (card TW7); engram write --facet
   <facet> --key <key> --content <value> adds a confirmed fact, closing the slot's earlier
   value, which --at a past time still shows
+
+twin confirm options (card TW8, ADR 0063 decision 5):
+  <itemId>                    a guess of yours: what your agent wrote about you (model or
+                              compaction content), active or waiting as a candidate
+  you state its words as your own: a new item, source user, with no lineage to the guess,
+  which you may then grant; the guess is retired and stays refused every grant. The link
+  is kept in the log, in the new item's provenance ref and its event's reason. A profile
+  fact goes through the keyed write, so its slot keeps one value. Only the guess's owner, as
+  user, confirms: an agent's call is refused (engram/confirm/source), and a delegated one
+  too unless the policy's confirmation.delegated is on (engram/confirm/delegated)
+  --check                     the decision it would get now; nothing written, no event
+  with the store and actor options above; exit 1 on deny
 
 twin interview options (card TW9):
   with the store and actor options above: thirteen questions over eight topics (who you

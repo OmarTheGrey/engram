@@ -886,6 +886,17 @@ export const OPTIONS = {
     }),
     ...CLIENT_OPTIONS,
   },
+  // Card TW8: the person confirms a guess as their own statement.
+  "twin confirm": {
+    ...ITEM_ACTOR_OPTIONS,
+    check: flag({
+      type: "boolean",
+      label: "Check only",
+      help: "the decision a confirmation would get now: nothing written, no event",
+      control: "toggle",
+      card: "TW8",
+    }),
+  },
   // Card TW9: the twin interview, typed by the person.
   "twin interview": {
     ...STORE_OPTIONS,
@@ -2713,6 +2724,41 @@ export const REGISTRY: readonly CommandSpec[] = [
     handler: H.twin,
   },
   {
+    name: "twin confirm",
+    title: "Confirm a guess",
+    usage: "twin confirm <itemId>",
+    summary: "state your twin's guess as your own, which you can then share; the guess is retired",
+    listed: true,
+    home: false,
+    group: "memory",
+    positionals: [ITEM],
+    options: OPTIONS["twin confirm"],
+    allowPositionals: true,
+    helpSection: [
+      "twin confirm options (card TW8, ADR 0063 decision 5):",
+      "  <itemId>                    a guess of yours: what your agent wrote about you (model or",
+      "                              compaction content), active or waiting as a candidate",
+      "  you state its words as your own: a new item, source user, with no lineage to the guess,",
+      "  which you may then grant; the guess is retired and stays refused every grant. The link",
+      "  is kept in the log, in the new item's provenance ref and its event's reason. A profile",
+      "  fact goes through the keyed write, so its slot keeps one value. Only the guess's owner, as",
+      "  user, confirms: an agent's call is refused (engram/confirm/source), and a delegated one",
+      "  too unless the policy's confirmation.delegated is on (engram/confirm/delegated)",
+      "  --check                     the decision it would get now; nothing written, no event",
+      "  with the store and actor options above; exit 1 on deny",
+    ],
+    helpAfter: "twin profile",
+    listedIn: [],
+    exitCodes: [
+      { code: 0, when: "confirmed, held, unchanged, or a check that would allow" },
+      { code: 1, when: "denied, a check that would not allow, or an error" },
+      PLANE_EXITS.usage,
+    ],
+    writes: (v) => (v.check === true ? "none" : "state"),
+    env: PLANE_ENV,
+    handler: H.twin,
+  },
+  {
     name: "twin interview",
     title: "Twin interview",
     usage: "twin interview",
@@ -2743,7 +2789,7 @@ export const REGISTRY: readonly CommandSpec[] = [
       "                              it replaces (exit 1 and nothing written otherwise)",
       "  --dry-run                   show the questions only: no log opened, nothing written",
     ],
-    helpAfter: "twin profile",
+    helpAfter: "twin confirm",
     listedIn: [],
     exitCodes: [
       { code: 0, when: "asked, listed or answered" },

@@ -69,6 +69,15 @@ export interface ToolContext {
    * call showed (card TW12); undefined otherwise.
    */
   confirmed?: unknown;
+  /**
+   * Asks the person a yes or no question through the MCP client (the
+   * protocol's form elicitation, card TW8): `accept` only when the client
+   * answered accept with the box ticked; `unsupported` when the client
+   * declared no form elicitation. The answer is the client application's,
+   * which a harness may automate, so it is never the person's act on its own
+   * (ADR XXXX); absent outside an MCP session.
+   */
+  ask?(message: string, field: string): Promise<"accept" | "decline" | "cancel" | "unsupported">;
 }
 
 /**

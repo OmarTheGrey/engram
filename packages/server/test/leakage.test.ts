@@ -350,6 +350,18 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
       asks: [id],
     })),
   ],
+  // Card TW8: a confirmation and its check under every canary id and the
+  // never-held id: no probe owns a canary's guess, so each is refused, and a
+  // denied id answers as a never-held one (the pairs below).
+  // The review's finding 5: the statement id under every canary id too.
+  twinConfirm: ({ actor }) => [
+    ...byId((id) => ({ body: { actor, item_id: id }, asks: [id] })),
+    ...byId((id) => ({ body: { actor, item_id: MISSING_ID, id }, asks: [id, MISSING_ID] })),
+  ],
+  twinConfirmCheck: ({ actor }) => [
+    ...byId((id) => ({ body: { actor, item_id: id }, asks: [id] })),
+    ...byId((id) => ({ body: { actor, item_id: MISSING_ID, id }, asks: [id, MISSING_ID] })),
+  ],
   // Card TW6: a twin profile of every person scope, the actor's own and one no one holds.
   twinProfile: ({ actor }) =>
     ["person:dana", "person:fred", actor.id, "person:nobody"].map((person) => ({
@@ -803,6 +815,9 @@ Canary procedure ${canary.nonce}. Use when probing.
           },
         }),
       ],
+      // Card TW8: a confirmation, and its check, of a hidden id.
+      ["twinConfirm", (actor, id) => ({ body: { actor, item_id: id } })],
+      ["twinConfirmCheck", (actor, id) => ({ body: { actor, item_id: id } })],
       // Card E8.7: one answer for every id that names no open finding the actor may see.
       [
         "resolveFinding",

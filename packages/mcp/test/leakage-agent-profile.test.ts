@@ -328,6 +328,9 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
       { args: { facet, add: [{ to: "person:probe", mode: "read", expires: EXPIRES }] } },
       { args: { facet, remove: [{ to: "person:probe", mode: "read", expires: EXPIRES }] } },
     ]),
+  // Card TW8: a confirmation of each canary id and the never-held id: no
+  // probe owns a canary's guess, so each is refused, naming nothing it may not see.
+  twin_confirm: () => ids.map((id) => ({ args: { item_id: id }, asks: [id] })),
 };
 
 /** Tools no probe calls, each with its reason; none. */

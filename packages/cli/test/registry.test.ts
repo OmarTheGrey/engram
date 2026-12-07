@@ -105,6 +105,8 @@ const ADDED = [
   "ingest stage",
   // Card TW6.
   "twin profile",
+  // Card TW8.
+  "twin confirm",
   // Card TW9.
   "twin interview",
   // Card TW40.
@@ -280,6 +282,9 @@ describe("the registry's entries", () => {
       ["ingest scan", ROOT, SERVER, "none"],
       ["ingest stage", {}, {}, "state"],
       ["who-can-read", ROOT, SERVER, "none"],
+      // Card TW8: a confirmation writes; its check writes nothing.
+      ["twin confirm", {}, {}, "state"],
+      ["twin confirm", { check: true }, ROOT, "none"],
       // Card TW9: an answer writes; the list reads; a dry run opens nothing.
       ["twin interview", {}, {}, "state"],
       ["twin interview", { list: true }, {}, "audit"],

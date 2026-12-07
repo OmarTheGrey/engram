@@ -1,8 +1,9 @@
 // Card TW8 (ADR 0063, decision 5; ADR XXXX): the person confirms, and a guess
 // becomes the person's own statement. Plane.confirm is the owner's
 // user-sourced write of a proposal's words as a new item, the proposal
-// retired, the link kept in the side table `confirmations` and in the
-// event's reason, never in lineage, so the guess's model content does not
+// retired, the link kept in the statement's own event (its provenance ref
+// and its reason; ADR XXXX: a projection, no side table), never in lineage,
+// so the guess's model content does not
 // reach the statement and card E2.15's rule (engram/grant/held-untrusted)
 // still refuses every grant of the guess. A model-sourced actor never
 // confirms, and a delegated one only under `confirmation.delegated: on`,
@@ -23,9 +24,9 @@ import {
   CONFIRM_NOT_A_GUESS_ID,
   CONFIRM_OWNER_ID,
   CONFIRM_SOURCE_ID,
-  CONFIRM_TABLE,
   CONFIRM_UNKNOWN_ID,
   confirmationOf,
+  confirmationsOf,
 } from "../../../src/plane/confirm.ts";
 import { GRANT_HELD_UNTRUSTED_ID } from "../../../src/plane/write.ts";
 import type { Actor } from "../../../src/plane.ts";
@@ -111,11 +112,11 @@ async function withGuess(policy: Policy = TWIN) {
   return env;
 }
 
-const rows = (env: ReturnType<typeof fresh>) =>
-  env.db.prepare(`SELECT * FROM ${CONFIRM_TABLE} ORDER BY seq`).all();
+/** Every link the log records, by its confirmer: the projection, no table. */
+const rows = (env: ReturnType<typeof fresh>) => confirmationsOf(env.db, PERSON);
 
 describe("card TW8: the person confirms a guess", () => {
-  test("Dana's confirmation is a new user item with the same words, the guess retired, the link in the side table and the reason, no lineage", async () => {
+  test("Dana's confirmation is a new user item with the same words, the guess retired, the link in its event, no lineage", async () => {
     const env = await withGuess();
     const before = allEvents(env.db).length;
     const c = await env.plane.confirm(dana, id(1), T1);
@@ -145,23 +146,23 @@ describe("card TW8: the person confirms a guess", () => {
     expect(c.retired?.reason).toContain(stated.id);
     // Two events: the statement and the guess's retirement.
     expect(allEvents(env.db).length).toBe(before + 2);
-    // The side table: one row, read back as the link.
-    const [row] = rows(env);
-    expect(row).toMatchObject({
-      item_id: stated.id,
-      proposal_id: id(1),
-      person: PERSON,
-      scope: PERSON,
-      seq: event.seq,
-      delegated: 0,
-    });
-    expect(confirmationOf(env.db, stated.id)).toMatchObject({
-      item_id: stated.id,
-      proposal_id: id(1),
-      person: PERSON,
-      delegated: false,
-      verified: true,
-    });
+    // The link: read back from the statement's event, one per confirmation.
+    expect(stated.provenance.ref).toContain(`#confirms=${id(1)}`);
+    expect(rows(env)).toEqual([
+      {
+        item_id: stated.id,
+        proposal_id: id(1),
+        person: PERSON,
+        scope: PERSON,
+        seq: event.seq,
+        confirmed_at: event.ts,
+        delegated: false,
+        asked: null,
+      },
+    ]);
+    expect(confirmationOf(env.db, stated.id)).toEqual(rows(env)[0]);
+    // The guess itself is no confirmation.
+    expect(confirmationOf(env.db, id(1))).toBeUndefined();
     expect(c.link).toMatchObject({ item_id: stated.id, proposal_id: id(1) });
   });
 
@@ -178,7 +179,9 @@ describe("card TW8: the person confirms a guess", () => {
     // The guess still holds model content for good: no grant, even after.
     const after = await env.plane.changeGrants(dana, id(1), { add: [toSam] }, T3);
     expect(after.decision).toBe("deny");
-    // And a write of the guess's id carrying a grant is refused as held-untrusted.
+    // And a write of the guess's id carrying a grant is refused: its words stay
+    // model by card TW61's floor (the gate's grant rule), and it held model
+    // content for good (card E2.15's rule), whichever is reached first.
     const g = itemById(env.db, id(1)) as MemoryItem;
     const w = await env.plane.write(
       dana,
@@ -186,7 +189,7 @@ describe("card TW8: the person confirms a guess", () => {
       T3,
     );
     expect(w.event.decision).toBe("deny");
-    expect(w.event.policy_id).toBe(GRANT_HELD_UNTRUSTED_ID);
+    expect([GRANT_HELD_UNTRUSTED_ID, "engram/write/grant"]).toContain(w.event.policy_id);
   });
 
   test("a confirmation by Dana's content actor (source model) is denied with its rule, and writes nothing", async () => {
@@ -214,7 +217,7 @@ describe("card TW8: the person confirms a guess", () => {
     expect(allowed.item?.provenance.kind).toBe("user");
     expect(allowed.event?.reason).toContain("delegated");
     expect(rows(on)).toHaveLength(1);
-    expect(rows(on)[0]).toMatchObject({ delegated: 1 });
+    expect(rows(on)[0]).toMatchObject({ delegated: true });
     expect(confirmationOf(on.db, allowed.item?.id as string)?.delegated).toBe(true);
     // Under the option a model-sourced actor still never confirms.
     const env = await withGuess(DELEGATING);
@@ -250,6 +253,32 @@ describe("card TW8: the person confirms a guess", () => {
     );
     const c = await env.plane.confirm(dana, id(2), T1);
     expect(c.event?.policy_id).toBe(CONFIRM_NOT_A_GUESS_ID);
+  });
+
+  test("a guess closed at its own start covers no time and is refused as no guess (found by the delegation property)", async () => {
+    const env = await withGuess();
+    const g = itemById(env.db, id(1)) as MemoryItem;
+    const closed = await env.plane.write(
+      dana,
+      { ...g, version: g.version + 1, valid_to: g.valid_from } as MemoryItem,
+      T1,
+    );
+    expect(closed.event.decision, closed.event.reason).toBe("allow");
+    const c = await env.plane.confirm(dana, id(1), T2);
+    expect(c.event?.policy_id).toBe(CONFIRM_NOT_A_GUESS_ID);
+    expect(c.event?.reason).toContain("covers no time");
+  });
+
+  test("the person's portable export carries the statement as provided, its reason naming the guess, and leaves the guess out", async () => {
+    const env = await withGuess();
+    const c = await env.plane.confirm(dana, id(1), T1);
+    const out = await env.plane.export(dana, T2, { portable: true });
+    const row = out.rows.find((r) => r.item.id === c.item?.id);
+    expect(row?.portability).toBe("provided");
+    expect(row?.portability_reason).toContain(
+      `confirmed by its person from the twin's guess ${id(1)}`,
+    );
+    expect(out.rows.map((r) => r.item.id)).not.toContain(id(1));
   });
 
   test("checkConfirm gives the decision confirm would give, and appends nothing", async () => {

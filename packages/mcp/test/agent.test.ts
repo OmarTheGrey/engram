@@ -65,6 +65,8 @@ const AGENT = [
   "twin_fact",
   // Card TW12.
   "twin_grant_facet",
+  // Card TW8, in the twin toolset.
+  "twin_confirm",
   // Card TW40, in the twin toolset.
   "memory_consent",
   "memory_consent_declare",

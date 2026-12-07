@@ -24,6 +24,7 @@ import {
   type BundleRow,
   type CaseReport,
   CaseSuiteError,
+  type Confirmed,
   checkProfileFact,
   correctsOf,
   FACETS,
@@ -45,6 +46,7 @@ import {
   type MemoryItem,
   mapLineage,
   type NotPortable,
+  nextStepOf,
   PORTABILITY_CLASSES,
   type PolicyDiff,
   PRESETS,
@@ -59,9 +61,10 @@ import {
   Timestamp,
   type TwinProfile,
   type WhoCanReadAnswer,
+  type WriteCheckResult,
 } from "@engram/core";
 import type { EventAttestation } from "@engram/sdk";
-import { consentNotice, profileLines } from "@engram/view";
+import { consentNotice, contentText, profileLines } from "@engram/view";
 import { type Connection, connect, result, serverOf } from "./connect.ts";
 import {
   absenceLines,
@@ -1943,10 +1946,104 @@ export const TWIN_PROFILE = plane({
 export async function twinCommand(args: string[], io: Io): Promise<number> {
   const [sub, ...rest] = args;
   if (sub === "profile") return runPlane(TWIN_PROFILE, rest, io);
+  // Card TW8: the person confirms a guess.
+  if (sub === "confirm") return runPlane(TWIN_CONFIRM, rest, io);
   // Card TW9: the interview, typed by the person.
   if (sub === "interview") return (await import("./twin.ts")).twinInterviewCommand(rest, io);
-  throw new UsageError(`engram twin takes profile or interview, not ${JSON.stringify(sub ?? "")}`);
+  throw new UsageError(
+    `engram twin takes profile, confirm or interview, not ${JSON.stringify(sub ?? "")}`,
+  );
 }
+
+/**
+ * `engram twin confirm <item-id> [--check]` (card TW8, ADR 0063 decision 5):
+ * the person states a guess as their own, one POST /twin/confirm as a
+ * user-sourced actor (in process the CLI is the machine's user, ADR 0049's
+ * limit; over --server the credential decides). The plane writes the
+ * statement and retires the guess, or refuses with one deny event. --check is
+ * POST /twin/confirm/check: the decision, nothing written. Exit 0 when
+ * confirmed, held or unchanged (or a check that would allow), 1 otherwise.
+ */
+export const TWIN_CONFIRM = plane({
+  options: OPTIONS["twin confirm"],
+  allowPositionals: true,
+  prepare(values, positionals, io) {
+    const itemId = oneItemId(
+      positionals,
+      "give exactly one item id: engram twin confirm <item-id>",
+    );
+    const clock = callClock(values, io);
+    const actor = buildActor(values, values.owner, "user");
+    return {
+      io: clock.io,
+      flags: values,
+      session:
+        values.check === true
+          ? { requireStore: false, readOnlyStore: true }
+          : { requireStore: false },
+      actor: () => actor,
+      json: values.json === true,
+      itemId,
+      check: values.check === true,
+    };
+  },
+  request: (p, actor) => ({ check: p.check, body: { actor: must(actor), item_id: p.itemId } }),
+  call: async (conn, request) =>
+    request.check
+      ? {
+          kind: "check" as const,
+          check: result(
+            await conn.client.POST("/api/v1/twin/confirm/check", { body: request.body }),
+          ) as unknown as WriteCheckResult,
+        }
+      : {
+          kind: "confirm" as const,
+          confirmed: result(
+            await conn.client.POST("/api/v1/twin/confirm", { body: request.body }),
+          ) as unknown as Confirmed & { policy: string },
+        },
+  print: (p, _actor, answer, conn) => {
+    if (answer.kind === "check") {
+      const c = answer.check;
+      return {
+        code: c.decision === "allow" ? 0 : 1,
+        out: p.json
+          ? json(c)
+          : text([
+              `check: ${c.decision} (${c.policy_id}): ${nextStepOf(c.reason).reason}`,
+              ...(nextStepOf(c.reason).next === null
+                ? []
+                : [`next step: ${nextStepOf(c.reason).next}`]),
+              "nothing was written",
+            ]),
+      };
+    }
+    const c = answer.confirmed;
+    return {
+      code: c.outcome === "denied" ? 1 : 0,
+      out: p.json
+        ? json(c)
+        : text([
+            c.message,
+            // Card TW8's review, finding 9: the words stated, beside the ids.
+            ...(c.item === null ? [] : [`words: ${contentText(c.item)}`]),
+            ...(c.event === null ? [] : decisionLines(c.event, c.item)),
+            ...(c.retired === null
+              ? []
+              : [
+                  `guess ${c.retired.item_id} ${c.retired.decision}: retired (${c.retired.policy_id})`,
+                ]),
+            ...(c.ended.length === 0 ? [] : [`the slot's facts ended: ${c.ended.join(", ")}`]),
+            ...(c.link === null
+              ? []
+              : [
+                  `link: ${c.link.item_id} states ${c.link.proposal_id}${c.link.delegated ? ", delegated" : ""} (read from the statement's event, seq ${c.link.seq})`,
+                ]),
+            logHint(conn),
+          ]),
+    };
+  },
+});
 
 export function readCommand(args: string[], io: Io): Promise<number> {
   return runPlane(READ, args, io);

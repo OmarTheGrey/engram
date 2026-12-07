@@ -465,6 +465,14 @@ export const KEYS: readonly KeyAction[] = [
     description: "mark the selected agent's declaration seen (it asks first)",
     where: ["consent"],
   },
+  // Card TW8's review, finding 9: which of the twin's guesses to confirm.
+  {
+    action: "next-guess",
+    keys: ["g"],
+    label: "g",
+    description: "pick the next of the twin's guesses for Confirm a guess",
+    where: ["profile"],
+  },
   {
     action: "queue",
     keys: ["shift+a"],

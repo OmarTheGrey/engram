@@ -7,8 +7,11 @@
 // which the plane names to the person alone. A waiting candidate shows what
 // accepting it would do to its slot, and a time in "as of" reads the
 // profile as it stood then, so a fact a later one closed shows again (card
-// TW7). Card TW10's full profile screen, with its corrections, builds on it.
-// Nothing here decides anything.
+// TW7). On the viewer's own profile each of the twin's guesses offers
+// "Confirm as mine" (card TW8): POST /twin/confirm as the viewer, which the
+// plane decides; the panel then reads the profile again, where the statement
+// stands confirmed and names the guess it states. Card TW10's full profile
+// screen, with its corrections, builds on it. Nothing here decides anything.
 // Card TW40's review (F6): on the person's own profile, an agent's unseen
 // opt-out of every write is a notice at the top, pointing at the consent page.
 import {
@@ -22,7 +25,7 @@ import {
 } from "@engram/view";
 import { useState } from "react";
 import type { Actor, EngramClient, TwinProfileResponse } from "./api/index.ts";
-import { fetchProfile } from "./data.ts";
+import { confirmGuess, fetchProfile } from "./data.ts";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -39,11 +42,29 @@ export function ProfilePanel({
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [at, setAt] = useState("");
+  const [confirmed, setConfirmed] = useState<string | null>(null);
+  // Card TW8's review, finding 9: the guess asked about, its words shown first.
+  const [pending, setPending] = useState<{ itemId: string; label: string; words: string } | null>(
+    null,
+  );
   const open = () => {
     setBusy(true);
     setError(null);
     fetchProfile(client, viewer, person, at.trim())
       .then(setAnswer)
+      .catch((e) => setError(message(e)))
+      .finally(() => setBusy(false));
+  };
+  // Card TW8: the viewer's own act, decided by the plane; the profile is read again after.
+  const confirm = (itemId: string) => {
+    setPending(null);
+    setBusy(true);
+    setError(null);
+    confirmGuess(client, viewer, itemId)
+      .then((c) => {
+        setConfirmed(c.event === null ? c.message : `${c.message} (${c.event.policy_id})`);
+        return fetchProfile(client, viewer, person, at.trim()).then(setAnswer);
+      })
       .catch((e) => setError(message(e)))
       .finally(() => setBusy(false));
   };
@@ -67,12 +88,57 @@ export function ProfilePanel({
           {error}
         </p>
       )}
-      {answer !== null && <ProfileBody answer={answer} />}
+      {pending !== null && (
+        <div className="confirm-dialog" role="dialog" data-testid="profile-confirm-dialog">
+          <p>
+            State these words as your own? They become a new memory of yours, which you can then
+            share; the twin's guess <code>{pending.itemId}</code> is retired.
+          </p>
+          <blockquote data-testid="profile-confirm-words">
+            <strong>{pending.label}</strong>: {pending.words}
+          </blockquote>
+          <button
+            type="button"
+            data-testid="profile-confirm"
+            onClick={() => confirm(pending.itemId)}
+            disabled={busy}
+          >
+            Confirm as mine
+          </button>{" "}
+          <button
+            type="button"
+            data-testid="profile-confirm-cancel"
+            onClick={() => setPending(null)}
+          >
+            Cancel
+          </button>
+        </div>
+      )}
+      {confirmed !== null && (
+        <p className="muted" role="status" data-testid="profile-confirm-result">
+          {confirmed}
+        </p>
+      )}
+      {answer !== null && (
+        <ProfileBody
+          answer={answer}
+          onConfirm={viewer.id === person && !busy ? setPending : undefined}
+        />
+      )}
     </section>
   );
 }
 
-function Rows({ rows, testid }: { rows: ProfileRow[]; testid: string }) {
+function Rows({
+  rows,
+  testid,
+  onConfirm,
+}: {
+  rows: ProfileRow[];
+  testid: string;
+  /** On the viewer's own profile: ask to confirm a guess as theirs, its words shown first (card TW8). */
+  onConfirm?: ((guess: { itemId: string; label: string; words: string }) => void) | undefined;
+}) {
   return (
     <ul>
       {rows.map((r) => (
@@ -96,6 +162,27 @@ function Rows({ rows, testid }: { rows: ProfileRow[]; testid: string }) {
               <span className="muted" data-testid="profile-corrects">
                 {r.corrects}
               </span>
+            </>
+          )}
+          {r.confirms !== undefined && (
+            <>
+              <br />
+              <span className="muted" data-testid="profile-confirms">
+                {r.confirms}
+              </span>
+            </>
+          )}
+          {(r.standing === "guessed" || r.guess === true) && onConfirm !== undefined && (
+            <>
+              <br />
+              <button
+                type="button"
+                data-testid="profile-confirm-open"
+                title="State this guess as your own: a new item of yours, which you can then share; the guess is retired"
+                onClick={() => onConfirm({ itemId: r.itemId, label: r.label, words: r.value })}
+              >
+                Confirm as mine…
+              </button>
             </>
           )}
           {r.proposal !== undefined && (
@@ -136,7 +223,13 @@ function Listed({
   );
 }
 
-function ProfileBody({ answer }: { answer: TwinProfileResponse }) {
+function ProfileBody({
+  answer,
+  onConfirm,
+}: {
+  answer: TwinProfileResponse;
+  onConfirm?: ((guess: { itemId: string; label: string; words: string }) => void) | undefined;
+}) {
   const v = profileView(answer.profile);
   const notice = consentNotice({ notices: answer.consent_notices ?? 0 });
   return (
@@ -170,7 +263,7 @@ function ProfileBody({ answer }: { answer: TwinProfileResponse }) {
       {v.sections.map((s) => (
         <div key={s.facet} data-testid="profile-facet" data-facet={s.facet}>
           <h5>{s.facet}</h5>
-          <Rows rows={s.rows} testid="profile-row" />
+          <Rows rows={s.rows} testid="profile-row" onConfirm={onConfirm} />
         </div>
       ))}
       {v.empty.length > 0 && (
@@ -181,7 +274,7 @@ function ProfileBody({ answer }: { answer: TwinProfileResponse }) {
       {v.notes.length > 0 && (
         <div data-testid="profile-notes">
           <h5>Notes, no facet</h5>
-          <Rows rows={v.notes} testid="profile-note-row" />
+          <Rows rows={v.notes} testid="profile-note-row" onConfirm={onConfirm} />
         </div>
       )}
       {v.waiting.length > 0 && (

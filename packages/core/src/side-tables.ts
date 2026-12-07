@@ -10,9 +10,11 @@
 // (DeletionReport.erased.side_table_rows).
 //
 // Card TW40 created the register and the sweep, with its own table as the
-// first entry; the plan's cards TW8 (the confirmation link), TW11 (withhold
-// and pause), TW18 and TW28 register theirs here, and card TW29 checks the
-// list against every migration. Tables that are not person-keyed stay out:
+// first entry; the plan's cards TW11 (withhold and pause), TW18 and TW28
+// register theirs here, and card TW29 checks the list against every
+// migration. Card TW8 keeps no table: a confirmation's link is read from the
+// statement's own event (plane/confirm.ts), which the offboarding redacts
+// with the person's items (ADR XXXX). Tables that are not person-keyed stay out:
 // the event log and its projection (erased by the offboarding itself),
 // `event_attestations` (identifiers of who made each event, kept with the
 // events whose audit trail stays), `data_keys` (shredded in place, a

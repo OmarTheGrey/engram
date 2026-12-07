@@ -354,7 +354,8 @@ const MODEL_KINDS: ReadonlySet<Kind> = new Set(["model", "compaction"]);
  * wrote the words (that version's, else the writer's) only for a model or
  * compaction kind; the note says whose words they were first and that only
  * the person's confirmation (card TW8) can make them hers, naming no content
- * and no way round the rule. A write that submits words the plane already
+ * and no way round the rule (the confirm act is the person's, on a surface
+ * that is theirs, and no agent's). A write that submits words the plane already
  * holds states nothing new (ADR 0063, decision 5). Never raises.
  */
 export function withContentFloor(
@@ -380,7 +381,7 @@ export function withContentFloor(
       : `on an item this item's lineage names as ${floor.kind} content by version ${floor.version} of item ${floor.item}`;
   return [
     { ...item, provenance } as MemoryItem,
-    `${note}; provenance kind ${kind} kept: these words were first recorded ${where} (actor ${floor.actor}), and a write that submits words the plane already holds states nothing new, so it is recorded at that kind, not at ${was} (card TW61, ADR 0004); next: saving these words again cannot make them the writer's own; the confirm act of card TW8, not built yet, will; to state the fact oneself, write it in one's own words`,
+    `${note}; provenance kind ${kind} kept: these words were first recorded ${where} (actor ${floor.actor}), and a write that submits words the plane already holds states nothing new, so it is recorded at that kind, not at ${was} (card TW61, ADR 0004); next: saving these words again cannot make them the writer's own; only the person's own confirm act (card TW8), on a surface that is theirs, makes them the person's; to state the fact oneself, write it in one's own words`,
   ];
 }
 
@@ -1211,7 +1212,8 @@ export interface PlannedWrite {
 /** A plan's refusal: one deny event, nothing written. */
 export interface PlannedRefusal {
   item_id: string;
-  scope_to: string;
+  /** The scope the event names; null names none (a refusal that must tell its maker nothing, card TW8). */
+  scope_to: string | null;
   reason: string;
   policy_id: string;
 }
