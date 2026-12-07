@@ -1,8 +1,8 @@
-// Card TW8 (ADR 0063, decision 5; ADR XXXX): the person confirms, and a guess
+// Card TW8 (ADR 0063, decision 5; ADR 0067): the person confirms, and a guess
 // becomes the person's own statement. Plane.confirm is the owner's
 // user-sourced write of a proposal's words as a new item, the proposal
 // retired, the link kept in the statement's own event (its provenance ref
-// and its reason; ADR XXXX: a projection, no side table), never in lineage,
+// and its reason; ADR 0067: a projection, no side table), never in lineage,
 // so the guess's model content does not
 // reach the statement and card E2.15's rule (engram/grant/held-untrusted)
 // still refuses every grant of the guess. A model-sourced actor never

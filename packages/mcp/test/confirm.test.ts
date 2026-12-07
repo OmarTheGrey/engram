@@ -1,4 +1,4 @@
-// Card TW8 on the MCP agent profile (ADR 0063 decision 5, ADR XXXX): the
+// Card TW8 on the MCP agent profile (ADR 0063 decision 5, ADR 0067): the
 // twin_confirm tool. A guess becomes the person's statement only by the
 // person's own act. Under delegated authority the tool's call reaches the
 // plane as the person with the delegation stated, attested as delegated, and

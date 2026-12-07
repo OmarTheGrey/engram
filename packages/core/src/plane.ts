@@ -566,7 +566,7 @@ export interface Plane {
     options?: DeclareOptions,
   ): Promise<ConsentChange>;
   /**
-   * The person confirms a guess (card TW8, ADR 0063 decision 5, ADR XXXX):
+   * The person confirms a guess (card TW8, ADR 0063 decision 5, ADR 0067):
    * the owner's user-sourced write of the guess's words as a new item with
    * no lineage, the guess retired, the link kept in the statement's own
    * event (its provenance ref and its reason; `confirmationOf` reads it,

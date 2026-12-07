@@ -9,7 +9,7 @@ hypothesis: none
 evidence:
   - packages/core/src/plane/confirm.ts
   - packages/core/test/unit/plane/confirm-review.test.ts
-  - docs/decisions/XXXX-the-person-confirms.md
+  - docs/decisions/0067-the-person-confirms.md
 supersedes: none
 ---
 
@@ -19,4 +19,4 @@ supersedes: none
 
 **Result.** Each pinned by a test (core, server, leak suite).
 
-**Consequence.** ADR XXXX, decisions 1, 2, 5 and 6, as amended in the fix pass.
+**Consequence.** ADR 0067, decisions 1, 2, 5 and 6, as amended in the fix pass.

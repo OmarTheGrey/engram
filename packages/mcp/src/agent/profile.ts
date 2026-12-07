@@ -188,7 +188,7 @@ export function installAgentProfile(
     // Card TW8: a yes or no asked of the person through the client, where the
     // client declared form elicitation (MCP 2025-11-25; the pinned SDK's
     // elicitInput). Its answer is the client application's: recorded, never
-    // taken as the person's act on its own (ADR XXXX).
+    // taken as the person's act on its own (ADR 0067).
     ask: async (message, field) => {
       if (server.getClientCapabilities()?.elicitation?.form === undefined) return "unsupported";
       const r = await server.elicitInput({

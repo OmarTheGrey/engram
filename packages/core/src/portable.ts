@@ -166,7 +166,7 @@ export interface NotPortable {
  * Engram metadata, so the step never rewrites it). Inferred and external
  * content cannot; card TW8's confirmation, a new statement, is another act,
  * which the person makes on a surface of theirs: no command for it is named
- * here, since an agent may read an export (ADR XXXX).
+ * here, since an agent may read an export (ADR 0067).
  */
 export function notPortable(
   row: Pick<BundleRow, "item" | "portability" | "portability_reason">,

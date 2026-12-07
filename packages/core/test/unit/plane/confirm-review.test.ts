@@ -1,4 +1,4 @@
-// Card TW8's review fix pass (ADR XXXX): what the independent review found,
+// Card TW8's review fix pass (ADR 0067): what the independent review found,
 // each pinned. Two confirmations of one guess at once land one statement,
 // on SQLite and on embedded Postgres; a ref that names a guess is no
 // confirmation without the reason only Plane.confirm writes, so the profile

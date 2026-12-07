@@ -1,4 +1,4 @@
-// The person confirms (card TW8, ADR 0063 decision 5, ADR XXXX): a guess
+// The person confirms (card TW8, ADR 0063 decision 5, ADR 0067): a guess
 // becomes the person's own statement. Plane.confirm is the owner's
 // user-sourced write of a guess's words as a new item, the guess retired,
 // and the link between them kept in the statement's own event, never in
@@ -43,7 +43,7 @@
 // refusal names no scope and reads, word for word but for the id, as an id
 // the log never held.
 //
-// No side table (ADR XXXX). The link is a projection of the log, as ADR
+// No side table (ADR 0067). The link is a projection of the log, as ADR
 // 0053's approvals and ADR 0055's findings are: the statement's event is
 // digested by the hash chain, so an edited link is detected with it, and an
 // offboarding redacts it with the person's items, so nothing is left to
@@ -104,7 +104,7 @@ export * from "./confirm-link.ts";
 
 /** The provenance ref of a statement that is no profile fact. */
 export const CONFIRM_REF = "engram-confirm";
-/** What the surface tells core about the act (ADR XXXX: the surface passes, core decides). */
+/** What the surface tells core about the act (ADR 0067: the surface passes, core decides). */
 export interface ConfirmOptions {
   /**
    * The act is delegated: an agent under the person's authority (the MCP
@@ -220,7 +220,7 @@ function confirmNote(actor: Actor, proposal: string, options: ConfirmOptions): s
     options.delegated === true ? DELEGATED_WORDS : null,
     options.asked === "elicitation" ? ASKED_WORDS : null,
   ].filter((x) => x !== null);
-  return `a confirmation (card TW8, ADR XXXX): ${actor.id} ${statesWords(proposal)}${how.length === 0 ? "" : ` (${how.join("; ")})`}; the link is kept in this event (the statement's provenance ref and this reason), not in lineage, so the guess's model content does not reach this statement, and the guess itself stays refused every grant (engram/grant/held-untrusted)`;
+  return `a confirmation (card TW8, ADR 0067): ${actor.id} ${statesWords(proposal)}${how.length === 0 ? "" : ` (${how.join("; ")})`}; the link is kept in this event (the statement's provenance ref and this reason), not in lineage, so the guess's model content does not reach this statement, and the guess itself stays refused every grant (engram/grant/held-untrusted)`;
 }
 
 /** The statement of a guess that is no profile fact. */
@@ -274,7 +274,7 @@ function retireGuess(
       item: { ...now, status: "retired", version: now.version + 1, store_ref: null } as MemoryItem,
       recordAs: (judged) => [
         { ...judged, provenance: p } as MemoryItem,
-        `provenance kept as item ${now.id} holds it (kind ${p.kind}, actor ${p.actor}): retiring it changes no content; confirmed: ${actor.id} stated its words as their own in ${statement} (card TW8, ADR XXXX), so the guess is retired and its record kept; the link is in the statement's event, not in lineage`,
+        `provenance kept as item ${now.id} holds it (kind ${p.kind}, actor ${p.actor}): retiring it changes no content; confirmed: ${actor.id} stated its words as their own in ${statement} (card TW8, ADR 0067), so the guess is retired and its record kept; the link is in the statement's event, not in lineage`,
       ],
     };
   });

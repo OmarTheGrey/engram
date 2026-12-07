@@ -85,7 +85,7 @@ What the employee twin's cards build on (ADR 0063, decision 11). A profile is a 
 
 ## The person confirms (card TW8)
 
-ADR XXXX, ADR 0063 decision 5. `src/plane/confirm.ts` and the pure rules in `src/policy/confirm.ts`.
+ADR 0067, ADR 0063 decision 5. `src/plane/confirm.ts` and the pure rules in `src/policy/confirm.ts`.
 
 - `Plane.confirm(actor, itemId, at, { delegated?, id?, asked? })`: the owner's user-sourced statement of a guess's words as a new item, no lineage, no grants, ref `#confirms=<guess>`; the guess retired with its provenance kept. A profile fact goes through `writeFact` with the guess left out of its slot (`SlotConfirm`). `Plane.checkConfirm` gives the decision with no event.
 - Refusals, one deny event each: `engram/confirm/unknown` (said alike for an id the actor may not read and one never held), `owner`, `source`, `delegated` (unless `confirmation.delegated: on`), `not-a-guess` (retired, a window that covers no time, or content that is not `inferred`), `stale`.

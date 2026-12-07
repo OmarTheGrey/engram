@@ -19,4 +19,4 @@ supersedes: none
 
 **Result.** Ten unit tests pass.
 
-**Consequence.** ADR XXXX decision 1.
+**Consequence.** ADR 0067 decision 1.

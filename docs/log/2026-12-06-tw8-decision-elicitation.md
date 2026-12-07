@@ -19,4 +19,4 @@ supersedes: none
 
 **Result.** Seven MCP tests pass, elicitation driven by a real SDK client.
 
-**Consequence.** ADR XXXX decision 6.
+**Consequence.** ADR 0067 decision 6.

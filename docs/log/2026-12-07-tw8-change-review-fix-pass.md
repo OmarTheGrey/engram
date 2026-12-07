@@ -21,4 +21,4 @@ supersedes: none
 
 **Result.** Pilot-run code edited: `plane/origins.ts`, `portable.ts`, `twin/profile.ts`, `twin/slots.ts`, `dogfood.ts`, `plane.ts`, `routes.ts`, `contract.ts`. Registered bytes: unchanged (2026-12-07 finding).
 
-**Consequence.** ADR XXXX amended in place.
+**Consequence.** ADR 0067 amended in place.

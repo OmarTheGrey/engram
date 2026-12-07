@@ -9,7 +9,7 @@ hypothesis: none
 evidence:
   - packages/core/src/log/sqlite-bytes.ts
   - packages/cli/test/erase.test.ts
-  - docs/decisions/XXXX-the-person-confirms.md
+  - docs/decisions/0067-the-person-confirms.md
 supersedes: docs/log/2026-12-06-tw8-finding-schema-page-full.md
 ---
 

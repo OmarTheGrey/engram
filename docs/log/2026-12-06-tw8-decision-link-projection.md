@@ -9,7 +9,7 @@ hypothesis: none
 evidence:
   - packages/core/src/plane/confirm.ts
   - packages/core/test/unit/plane/offboard-side-tables.test.ts
-  - docs/decisions/XXXX-the-person-confirms.md
+  - docs/decisions/0067-the-person-confirms.md
 supersedes: none
 ---
 
@@ -19,4 +19,4 @@ supersedes: none
 
 **Result.** No migration, no register entry; after an offboarding no link of the person's is left to read (the offboarding test, SQLite and Postgres).
 
-**Consequence.** ADR XXXX decision 5; ADR 0063's amendment of card TW8 records the departure from "a side table".
+**Consequence.** ADR 0067 decision 5; ADR 0063's amendment of card TW8 records the departure from "a side table".

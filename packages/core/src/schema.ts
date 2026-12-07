@@ -374,7 +374,7 @@ export const GrantOptions = z.strictObject({
 
 /**
  * Who may confirm a guess as the person's own statement (card TW8, ADR 0063
- * decision 5, ADR XXXX). Built by card TW8 (policy/confirm.ts); absent is off.
+ * decision 5, ADR 0067). Built by card TW8 (policy/confirm.ts); absent is off.
  */
 export const ConfirmationOptions = z.strictObject({
   /**

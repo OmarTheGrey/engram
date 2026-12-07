@@ -17,7 +17,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** ADR 0063 decision 5 as code: `Plane.confirm` and `checkConfirm`, `POST /twin/confirm` and its check, `engram twin confirm`, the MCP tool `twin_confirm` (form elicitation under the option), the terminal interface's Confirm a guess, the inspector's Confirm as mine; `confirmation.delegated` built; generator 4 of the delegation invariant; ADR XXXX.
+**What.** ADR 0063 decision 5 as code: `Plane.confirm` and `checkConfirm`, `POST /twin/confirm` and its check, `engram twin confirm`, the MCP tool `twin_confirm` (form elicitation under the option), the terminal interface's Confirm a guess, the inspector's Confirm as mine; `confirmation.delegated` built; generator 4 of the delegation invariant; ADR 0067.
 
 **Why.** A twin's guess could never be shared, even once its person agreed.
 

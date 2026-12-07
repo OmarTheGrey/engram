@@ -1,4 +1,4 @@
-# ADR XXXX: The person confirms: a guess becomes the person's statement only by the person's own act, the link read from the log
+# ADR 0067: The person confirms: a guess becomes the person's statement only by the person's own act, the link read from the log
 
 Status: accepted, 2026-12-06, by the orchestrating session under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-05; the lead may overturn it
 Deciders: drafted by card TW8 (`docs/tasks/TW8.md`) and accepted by the orchestrating session under the lead's delegation

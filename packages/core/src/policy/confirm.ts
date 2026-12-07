@@ -1,4 +1,4 @@
-// The confirmation rule (card TW8, ADR 0063 decision 5, ADR XXXX): who may
+// The confirmation rule (card TW8, ADR 0063 decision 5, ADR 0067): who may
 // state a guess as the person's own statement. Pure: the plane
 // (plane/confirm.ts) reads the item, its origin and the attestation the
 // surface hands it, and asks here.

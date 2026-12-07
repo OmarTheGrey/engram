@@ -9,7 +9,7 @@ hypothesis: none
 evidence:
   - packages/core/src/policy/confirm.ts
   - packages/server/src/routes.ts
-  - docs/decisions/XXXX-the-person-confirms.md
+  - docs/decisions/0067-the-person-confirms.md
 supersedes: none
 ---
 
@@ -19,4 +19,4 @@ supersedes: none
 
 **Result.** Built; the delegation invariant's route test and generator 4 hold it.
 
-**Consequence.** ADR XXXX, decision 3.
+**Consequence.** ADR 0067, decision 3.

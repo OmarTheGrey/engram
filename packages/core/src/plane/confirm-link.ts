@@ -1,4 +1,4 @@
-// The link a confirmation leaves in the log (card TW8, ADR XXXX), pure: what
+// The link a confirmation leaves in the log (card TW8, ADR 0067), pure: what
 // a statement's provenance ref carries, what its reason says, and how one
 // event is read back as a confirmation. plane/confirm.ts writes it;
 // plane/origins.ts, the twin profile and the export read it. A ref alone is

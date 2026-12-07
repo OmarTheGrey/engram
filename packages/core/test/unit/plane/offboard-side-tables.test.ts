@@ -1,7 +1,7 @@
 // Card TW8, step 5 (the Twin plan's rule 10: what a card stores about a
 // person is erased with the person). Card TW40 created the register of
 // person-keyed side tables (side-tables.ts) and the offboarding's sweep over
-// it. Card TW8 keeps no table of its own (ADR XXXX): a confirmation's link is
+// it. Card TW8 keeps no table of its own (ADR 0067): a confirmation's link is
 // read from the statement's event, which the offboarding redacts with the
 // person's items. So after Dana confirms a guess, declares an opt-out and is
 // offboarded, no row of any registered table names her, no confirmation of

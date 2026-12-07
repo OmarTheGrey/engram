@@ -1953,7 +1953,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       return facetDone(done);
     },
   }),
-  // Card TW8 (ADR 0063 decision 5, ADR XXXX): a guess becomes the person's
+  // Card TW8 (ADR 0063 decision 5, ADR 0067): a guess becomes the person's
   // own statement only by the person's own act. The tool acts on its route's
   // side (authority), so its call reaches the plane as the person with the
   // delegation stated (DELEGATION_HEADER, attested by asAuthority), and the

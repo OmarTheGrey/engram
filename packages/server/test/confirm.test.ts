@@ -1,4 +1,4 @@
-// Card TW8 over HTTP (ADR 0063 decision 5, ADR XXXX): POST /twin/confirm and
+// Card TW8 over HTTP (ADR 0063 decision 5, ADR 0067): POST /twin/confirm and
 // /twin/confirm/check on a served workspace with credentials, under the twin
 // profile. Whether an act is delegated is the server's to say, from the
 // credential (a key marked for delegation), never the body's: the route

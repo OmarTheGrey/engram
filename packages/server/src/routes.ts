@@ -1080,7 +1080,7 @@ export const ROUTES: readonly Route[] = [
     // not already lowered to model with nothing to say why; core places the
     // act on the division itself (policy/confirm.ts confirmActs): a delegated
     // act is the model's, refused, unless the policy's confirmation.delegated
-    // is on (card TW8, ADR XXXX).
+    // is on (card TW8, ADR 0067).
     acts: "authority",
     method: "post",
     path: "/twin/confirm",

@@ -14,7 +14,7 @@
 // register theirs here, and card TW29 checks the list against every
 // migration. Card TW8 keeps no table: a confirmation's link is read from the
 // statement's own event (plane/confirm.ts), which the offboarding redacts
-// with the person's items (ADR XXXX). Tables that are not person-keyed stay out:
+// with the person's items (ADR 0067). Tables that are not person-keyed stay out:
 // the event log and its projection (erased by the offboarding itself),
 // `event_attestations` (identifiers of who made each event, kept with the
 // events whose audit trail stays), `data_keys` (shredded in place, a

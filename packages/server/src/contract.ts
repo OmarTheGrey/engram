@@ -683,7 +683,7 @@ export const TwinGrantFacetResponse = z
       "A facet grant's plan and, with planned, its act (card TW12): one grant change per planned item, each its own event.",
   });
 /**
- * The person confirms a guess (card TW8, ADR XXXX): the guess's id, and the
+ * The person confirms a guess (card TW8, ADR 0067): the guess's id, and the
  * statement's id when the caller names one. Whether the act is delegated is
  * never the body's to say: the server reads it from the credential (a key
  * marked for delegation) or the MCP authority client's header.

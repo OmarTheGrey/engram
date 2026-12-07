@@ -75,7 +75,7 @@ export interface ToolContext {
    * answered accept with the box ticked; `unsupported` when the client
    * declared no form elicitation. The answer is the client application's,
    * which a harness may automate, so it is never the person's act on its own
-   * (ADR XXXX); absent outside an MCP session.
+   * (ADR 0067); absent outside an MCP session.
    */
   ask?(message: string, field: string): Promise<"accept" | "decline" | "cancel" | "unsupported">;
 }
