@@ -39,7 +39,7 @@ Every ADR, 0001 to 0033, is accepted by the lead, and the lead is its decider. A
 | 0031 | What C1 and C4 are on GateMem and on MEM-INV-Bench | accepted |
 | 0032 | The simulator replays recorded calls through the plane on scratch logs | accepted |
 | 0033 | The model-call layer is its own package, @engram/model | accepted |
-| 0034 | A grant change is the owner's governed write: one update event, a new version in place | accepted by the lead, 2026-11-25 |
+| 0034 | A grant change is the owner's governed write: one update event, a new version in place | accepted by the lead, 2026-11-25; amended by card TW12 (a change may name the version it was planned on) |
 | 0035 | Store independence is a design property, proven by request identity; H4 tests policy equivalence on GateMem only | accepted under the lead's delegation, 2026-11-20 |
 | 0036 | Cassettes beyond the repository: live cassettes are deposited on Zenodo and fetched by sha256, and external harnesses replay through a local cassette proxy | accepted under the lead's delegation, 2026-11-20 |
 | 0037 | How Engram absorbs open-source work: a licence allowlist, four modes, and a register | accepted on the lead's instruction, 2026-11-21 |
@@ -65,7 +65,7 @@ Every ADR, 0001 to 0033, is accepted by the lead, and the lead is its decider. A
 | 0057 | The scope diff: each side is what the read filter admits to a member at that point, cut by the events its timeline shows; a move out shows to the scope it left | accepted under the lead's instruction of 2026-12-03 (card E8.10) |
 | 0058 | Knowledge lineage and conflicts: a source's items, versions and the viewer's own reads; a conflict settled by the earlier side's close, keeping its provenance | accepted under the lead's instruction of 2026-12-03 (card E9.3) |
 | 0059 | A conditional delete in the adapter contract; adoption's purge deletes only the bytes it refused | accepted under the lead's instruction of 2026-12-03 (card CDEL) |
-| 0060 | The MCP server's agent profile: every route a tool, delegated authority for governance acts, confirm tokens for irreversible ones | accepted under the lead's instruction of 2026-12-03 (card E8.18); amended by cards TW4, TW6 and TW7 |
+| 0060 | The MCP server's agent profile: every route a tool, delegated authority for governance acts, confirm tokens for irreversible ones | accepted under the lead's instruction of 2026-12-03 (card E8.18); amended by cards TW4, TW6, TW7 and TW12 |
 | 0061 | Installing Engram into any harness with one command, and the Engram skill: executable, served by the server | accepted under the lead's instruction of 2026-12-03 (card E8.19) |
 | 0062 | Every CLI operation through the MCP: routes for core operations, CLI-supplied tools for local ones, secrets never in a result | accepted under the lead's instruction of 2026-12-03 (card E8.20) |
 | 0063 | The employee twin: built on the plane from the person's own words, asked as the asker, disclosed, and never a model of its own | accepted under the lead's instruction of 2026-12-03 (the Twin plan, `docs/tasks/twin-plan.md`); amended by cards TW31 and TW7 |

@@ -4472,7 +4472,7 @@
     "/api/v1/twin/profile": {
       "post": {
         "operationId": "twinProfile",
-        "summary": "A person's twin profile as the actor may see it (card TW6, ADR 0063 decision 11): one read through the plane as the actor, its items of the person's scope arranged by facet, confirmed apart from guessed, each with its id, kind, validity and the rule that admitted it, the rest by class, within a budget in characters; a colleague gets only what was granted to it, and what was left out is told to the owner alone. With a store, the same sweep and adoption as /read run first.",
+        "summary": "A person's twin profile as the actor may see it (card TW6, ADR 0063 decision 11): one read through the plane as the actor, its items of the person's scope arranged by facet, confirmed apart from guessed, each with its id, kind, validity and the rule that admitted it, the rest by class, within a budget in characters; a colleague gets only what was granted to it, and what was left out is told to the owner alone. With a store folder named, the route first runs the store's sweep and adoption, as /read does, which may append their own events; the plan itself appends none.",
         "security": [
           {},
           {
@@ -4818,6 +4818,120 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/TwinFactResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "the workspace has no store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/twin/grants": {
+      "post": {
+        "operationId": "twinGrantFacet",
+        "summary": "Grant a facet (card TW12, ADR 0063 decision 11): without planned, the plan alone, which itself appends no event: every fact of the facet the actor owns as it stands now (closed facts too with include_closed, each marked), each judged by exactly the checks a grant change runs, what it will change and what it cannot with each rule, the counts and a digest; revoke removes every grant to one holder instead. With planned, the act: one grant change per planned item, in order, each naming the version the plan read (engram/grant/stale when the item moved on), each its own event; a refusal does not stop the rest, and nothing filed after the plan is granted. With a store, the same sweep and adoption as /read run first.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinGrantFacetRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinGrantFacetResponse"
                 }
               }
             }
@@ -11020,6 +11134,487 @@
         ],
         "additionalProperties": false,
         "description": "What a keyed write did (card TW7), with every write's event as the writer is shown it, and the policy."
+      },
+      "PlannedItem": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "item_id",
+          "version"
+        ],
+        "additionalProperties": false
+      },
+      "FacetPlanEntry": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "scope": {
+            "type": "string"
+          },
+          "key": {
+            "type": "string"
+          },
+          "value": {
+            "$ref": "#/components/schemas/JsonValue"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "document",
+              "tool",
+              "model",
+              "import",
+              "compaction",
+              "external"
+            ]
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "candidate",
+              "retired"
+            ]
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "closed": {
+            "type": "boolean"
+          },
+          "policy_id": {
+            "type": "string"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "version",
+          "scope",
+          "key",
+          "value",
+          "kind",
+          "status",
+          "valid_from",
+          "valid_to",
+          "closed",
+          "policy_id",
+          "reason"
+        ],
+        "additionalProperties": false,
+        "description": "One fact of the facet in a facet grant's plan (card TW12): its id, version, scope, key and value, and the rule and reason the grant change would be decided under."
+      },
+      "FacetGrantPlan": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "type": "string"
+          },
+          "facet": {
+            "type": "string",
+            "enum": [
+              "identity",
+              "expertise",
+              "projects",
+              "people",
+              "decisions",
+              "preferences",
+              "tone",
+              "boundaries",
+              "employment"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "add": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Grant"
+            }
+          },
+          "remove": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Grant"
+            }
+          },
+          "revoke": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "include_closed": {
+            "type": "boolean"
+          },
+          "will": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetPlanEntry"
+            }
+          },
+          "cannot": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetPlanEntry"
+            }
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "will": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "cannot": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "by_rule": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              }
+            },
+            "required": [
+              "will",
+              "cannot",
+              "by_rule"
+            ],
+            "additionalProperties": false
+          },
+          "digest": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "person",
+          "facet",
+          "at",
+          "add",
+          "remove",
+          "revoke",
+          "include_closed",
+          "will",
+          "cannot",
+          "counts",
+          "digest"
+        ],
+        "additionalProperties": false,
+        "description": "A facet grant's plan (card TW12): the actor's own facts of the facet it will change, those it cannot with each rule, the counts and a digest naming the plan. The plan itself appends no event (a surface with a store folder runs its sweep and adoption first, which may)."
+      },
+      "FacetActEntry": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "granted",
+              "refused",
+              "failed",
+              "not_attempted"
+            ]
+          },
+          "event_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "policy_id": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "reason": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "new_version": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0,
+                "maximum": 9007199254740991
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "item_id",
+          "version",
+          "outcome",
+          "event_id",
+          "policy_id",
+          "reason",
+          "new_version"
+        ],
+        "additionalProperties": false,
+        "description": "What a facet grant's act did with one planned item (card TW12): granted, refused, failed or not attempted, with its event."
+      },
+      "FacetGrantDone": {
+        "type": "object",
+        "properties": {
+          "person": {
+            "type": "string"
+          },
+          "facet": {
+            "type": "string",
+            "enum": [
+              "identity",
+              "expertise",
+              "projects",
+              "people",
+              "decisions",
+              "preferences",
+              "tone",
+              "boundaries",
+              "employment"
+            ]
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetActEntry"
+            }
+          },
+          "skipped": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetPlanEntry"
+            }
+          },
+          "not_planned": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FacetPlanEntry"
+            }
+          },
+          "counts": {
+            "type": "object",
+            "properties": {
+              "granted": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "refused": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "failed": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "not_attempted": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "skipped": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "not_planned": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 9007199254740991
+              },
+              "refused_by_rule": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "integer",
+                  "exclusiveMinimum": 0,
+                  "maximum": 9007199254740991
+                }
+              }
+            },
+            "required": [
+              "granted",
+              "refused",
+              "failed",
+              "not_attempted",
+              "skipped",
+              "not_planned",
+              "refused_by_rule"
+            ],
+            "additionalProperties": false
+          },
+          "stopped": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "required": [
+          "person",
+          "facet",
+          "at",
+          "entries",
+          "skipped",
+          "not_planned",
+          "counts",
+          "stopped"
+        ],
+        "additionalProperties": false,
+        "description": "What a facet grant's act did (card TW12): one entry per planned item, the facet's items it skipped with each rule, those filed after the plan and not granted, the counts, and why it stopped early, if it did."
+      },
+      "TwinGrantFacetRequest": {
+        "type": "object",
+        "properties": {
+          "facet": {
+            "type": "string",
+            "enum": [
+              "identity",
+              "expertise",
+              "projects",
+              "people",
+              "decisions",
+              "preferences",
+              "tone",
+              "boundaries",
+              "employment"
+            ]
+          },
+          "add": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Grant"
+            }
+          },
+          "remove": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Grant"
+            }
+          },
+          "revoke": {
+            "type": "string",
+            "minLength": 1
+          },
+          "include_closed": {
+            "type": "boolean"
+          },
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "planned": {
+            "description": "The act: the items of a plan to change, each with the version the plan read, as its will list named them. Absent, the call is the plan alone, which itself appends no event; with a store folder named, the route first runs the store's sweep and adoption, which may append their own.",
+            "minItems": 1,
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PlannedItem"
+            }
+          }
+        },
+        "required": [
+          "facet",
+          "actor"
+        ],
+        "additionalProperties": false,
+        "description": "Grant a facet (card TW12): the facet and the grants to add or remove on each of the actor's own facts of it; with planned, the act over exactly those items."
+      },
+      "TwinGrantFacetResponse": {
+        "type": "object",
+        "properties": {
+          "plan": {
+            "description": "The plan at the call's time; with planned, as it stood before the act.",
+            "$ref": "#/components/schemas/FacetGrantPlan"
+          },
+          "done": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/FacetGrantDone"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "What the act did, item by item; null for a plan alone."
+          },
+          "policy": {
+            "type": "string",
+            "description": "The policy the grant changes were decided under: <id> v<version>."
+          }
+        },
+        "required": [
+          "plan",
+          "done",
+          "policy"
+        ],
+        "additionalProperties": false,
+        "description": "A facet grant's plan and, with planned, its act (card TW12): one grant change per planned item, each its own event."
       },
       "DiffPoint": {
         "anyOf": [

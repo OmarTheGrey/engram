@@ -129,6 +129,9 @@ export function delegatingClient(client: EngramClient): EngramClient {
   return { ...client, POST: mark(client.POST), GET: mark(client.GET) } as EngramClient;
 }
 
+/** The key a bound plan takes beside the arguments in a confirm token (card TW12); no argument can be named so. */
+const BOUND_PLAN = "#plan";
+
 /** Sets the agent profile's handlers on `server`; returns the tools it lists. */
 export function installAgentProfile(
   server: Server,
@@ -237,14 +240,21 @@ export function installAgentProfile(
     const { confirm: token, ...plain } = args;
     const ctx = context(requestId);
     let plan: string | undefined;
+    // What a plan rests on besides the arguments (card TW12), bound into the token with them.
+    let bound: unknown;
     try {
-      plan = await tool.confirm?.(plain, ctx);
+      const planned = await tool.confirm?.(plain, ctx);
+      if (typeof planned === "object") {
+        plan = planned.text;
+        bound = planned.bound;
+      } else plan = planned;
     } catch (e) {
       return errorResult("failure", `${name}: ${e instanceof Error ? e.message : String(e)}`);
     }
+    const binds = bound === undefined ? plain : { ...plain, [BOUND_PLAN]: bound };
     if (plan !== undefined) {
       if (token === undefined) {
-        const issued = confirms.issue(name, plain);
+        const issued = confirms.issue(name, binds);
         return {
           text: `plan: ${plan}\nconfirm: ${issued.token}\nnext: to carry it out, call ${name} again with the same arguments and confirm set to this token within ${issued.expiresInS} seconds; otherwise do nothing.`,
           structured: {
@@ -255,12 +265,16 @@ export function installAgentProfile(
           },
         };
       }
-      const why = confirms.spend(String(token), name, plain);
-      if (why !== null) return errorResult("confirm", `${name}: ${why}; nothing was done`);
+      const why = confirms.spend(String(token), name, binds);
+      if (why !== null)
+        return errorResult(
+          "confirm",
+          `${name}: ${why}${bound === undefined ? "" : ", or what it rests on changed since it was shown"}; nothing was done`,
+        );
     }
     if (tool.name === "memory_simulate") return simulate(plain);
     try {
-      return await tool.run(plain, ctx);
+      return await tool.run(plain, bound === undefined ? ctx : { ...ctx, confirmed: bound });
     } catch (e) {
       return errorResult("failure", `${name}: ${e instanceof Error ? e.message : String(e)}`);
     }

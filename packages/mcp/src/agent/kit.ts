@@ -63,6 +63,24 @@ export interface ToolContext {
   record(step: WorkloadStep): void;
   /** The tool names this session lists. */
   listed(): readonly string[];
+  /**
+   * In a confirmed call's run, what the tool's confirm plan bound with its
+   * token (ConfirmPlan.bound), so the run acts on exactly the plan the first
+   * call showed (card TW12); undefined otherwise.
+   */
+  confirmed?: unknown;
+}
+
+/**
+ * A confirm plan that binds more than the arguments (card TW12): `text` is
+ * the plan in words; `bound` is what the plan rests on (a facet grant's
+ * items and their versions), bound into the token with the arguments, so the
+ * second call is refused when its fresh plan rests on anything else, and
+ * handed to the run as `ctx.confirmed` when it does not.
+ */
+export interface ConfirmPlan {
+  text: string;
+  bound: unknown;
 }
 
 /** The header a delegated act carries to a served workspace (ADR 0060 decision 5). */
@@ -107,9 +125,13 @@ export interface AgentTool {
    * For an irreversible act: the plan in words for these arguments, naming
    * the items it changes, or undefined when this call is not irreversible. A
    * plan makes the call two calls, the second carrying the confirm token the
-   * first returned. It may read through the context's clients; it changes nothing.
+   * first returned. It may read through the context's clients; it changes
+   * nothing. A ConfirmPlan binds what the plan rests on too (card TW12).
    */
-  confirm?: (args: Record<string, unknown>, ctx: ToolContext) => Promise<string | undefined>;
+  confirm?: (
+    args: Record<string, unknown>,
+    ctx: ToolContext,
+  ) => Promise<string | ConfirmPlan | undefined>;
   /** Presents a replay (ADR 0046): refused when the launch actor is self-asserted over HTTP. */
   replay?: true;
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult>;

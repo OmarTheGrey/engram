@@ -113,6 +113,8 @@ const ADDED = [
   "consent withdraw",
   // Card TW40's review, F6.
   "consent seen",
+  // Card TW12.
+  "grants --facet",
 ];
 
 describe("HELP from the registry", () => {
@@ -252,6 +254,9 @@ describe("the registry's entries", () => {
       ["supersede", { accept: [] }, {}, "none"],
       ["supersede", { accept: ["x"] }, {}, "state"],
       ["grants", {}, {}, "state"],
+      // Card TW12: the plan alone writes nothing; the confirmed act changes grants.
+      ["grants --facet", {}, {}, "none"],
+      ["grants --facet", { confirm: "0123456789abcdef" }, {}, "state"],
       ["review list", ROOT, SERVER, "none"],
       ["review approve", {}, {}, "state"],
       ["review reject", {}, {}, "retire"],

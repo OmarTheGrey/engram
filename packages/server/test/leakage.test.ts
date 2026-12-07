@@ -11,7 +11,14 @@
 // the registry of operations, a closed list of unprobed operations each with
 // its reason, a positive control, and no 500.
 import { createFakeAdapter } from "@engram/adapters";
-import { createPlane, loadPreset, type MemoryItem, migrate, openSqlite } from "@engram/core";
+import {
+  createPlane,
+  FACETS,
+  loadPreset,
+  type MemoryItem,
+  migrate,
+  openSqlite,
+} from "@engram/core";
 import { describe, expect, it } from "vitest";
 import { createApp } from "../src/app.ts";
 import { API_PREFIX, ROUTES, type Route } from "../src/routes.ts";
@@ -348,6 +355,20 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
     ["person:dana", "person:fred", actor.id, "person:nobody"].map((person) => ({
       body: { actor, person },
     })),
+  // Card TW12: a facet grant's plan of every facet, and its act naming each
+  // canary id and the never-held id as a planned item at version 1.
+  twinGrantFacet: ({ actor }) => [
+    ...FACETS.map((facet) => ({ body: { actor, facet, add: [grantTo(actor.id)] } })),
+    ...byId((id) => ({
+      body: {
+        actor,
+        facet: "expertise",
+        add: [grantTo(actor.id)],
+        planned: [{ item_id: id, version: 1 }],
+      },
+      asks: [id],
+    })),
+  ],
   // Card TW9: the interview as the actor, and an answer to a one-answer and
   // a list question, written into the actor's own person scope; an actor
   // that is no person is refused (400).
@@ -767,6 +788,18 @@ Canary procedure ${canary.nonce}. Use when probing.
             fact: PROBE_FACT,
             scope: actor.memberships[0] as string,
             replaces: [id],
+          },
+        }),
+      ],
+      // Card TW12: a facet grant's act naming a hidden id as a planned item.
+      [
+        "twinGrantFacet",
+        (actor, id) => ({
+          body: {
+            actor,
+            facet: "expertise",
+            add: [grantTo(actor.id)],
+            planned: [{ item_id: id, version: 1 }],
           },
         }),
       ],

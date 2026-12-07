@@ -20,6 +20,7 @@
 //   engram/write/grant-expiry-cap   an added grant expiring more than 365 days after `at`, under grants.expiry_cap (card E2.21)
 //   engram/grant/held-review an added live grant on an item active only through its owner's own acceptance that the content guards or the injection screen would hold (card E9.9c)
 //   engram/grant/candidate   an added live grant on an item that is still a candidate in its owner's own person scope: a grant waits for the owner's acceptance (card TW3)
+//   engram/grant/stale       the change names the version it was planned on, and the item is at another (card TW12)
 import type { Actor } from "../actor.ts";
 import type { Grant, MemoryItem, Policy } from "../schema.ts";
 import { compareTimestamps } from "../time.ts";
@@ -53,6 +54,7 @@ export const GRANT_STATUS_ID = "engram/grant/status";
 export const GRANT_CONFLICT_ID = "engram/grant/conflict";
 export const GRANT_HELD_REVIEW_ID = "engram/grant/held-review";
 export const GRANT_CANDIDATE_ID = "engram/grant/candidate";
+export const GRANT_STALE_ID = "engram/grant/stale";
 
 /**
  * Card TW3 (ADR 0034's and ADR 0049's amendments of 2026-12-05): is `item` a
@@ -78,6 +80,14 @@ export function ownPersonCandidate(item: MemoryItem): boolean {
  */
 export interface GrantContext {
   activatedBy?: string;
+  /**
+   * The version of the item the change was planned on (card TW12, ADR 0034's
+   * amendment of 2026-12-06): when given, a change of an item at any other
+   * version is refused under engram/grant/stale, so a grant is never made
+   * over text its owner did not see. Absent, no version is checked, as
+   * before.
+   */
+  version?: number;
 }
 
 /**
@@ -119,8 +129,9 @@ export interface GrantDecision {
  * failure decides: the item exists and the actor may read its scope as a
  * member (otherwise the refusal is the same for an unknown and a hidden item,
  * and names neither scope nor owner); the actor is user-sourced; the actor is
- * the item's owner; the item is not retired; every removal names a grant the
- * item carries; every addition passes grantDefect (the write gate's grant
+ * the item's owner; the item is at the version the change was planned on,
+ * when `context.version` names one (card TW12); the item is not retired;
+ * every removal names a grant the item carries; every addition passes grantDefect (the write gate's grant
  * rule, the item's class, unexpired at `at`, within 365 days of `at` when
  * grants.expiry_cap is on, not on the item already); the change adds no
  * grant live at `at` to an item that is still a candidate in its owner's own
@@ -162,6 +173,14 @@ export function evaluateGrantChange(
     );
   if (actor.id !== item.owner)
     return deny(GRANT_OWNER_ID, `only its owner ${item.owner} may change the grants of ${item.id}`);
+  // Card TW12: the change was planned on a version the item no longer is.
+  // Checked before anything else about the item, so whatever changed since
+  // (its text, its status, its grants), the answer is to plan again.
+  if (context.version !== undefined && item.version !== context.version)
+    return deny(
+      GRANT_STALE_ID,
+      `item ${item.id} is at version ${item.version}, not version ${context.version} the grant change was planned on: it changed after the plan, so its grants are not changed over a version its owner did not see; plan again`,
+    );
   if (item.status === "retired")
     return deny(GRANT_STATUS_ID, `item ${item.id} is retired; its grants are not changed`);
 

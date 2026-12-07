@@ -26,6 +26,9 @@ import {
   CaseSuiteError,
   checkProfileFact,
   correctsOf,
+  FACETS,
+  type FacetGrantDone,
+  type FacetGrantPlan,
   type FactWritten,
   type Grant,
   Id,
@@ -69,6 +72,8 @@ import {
   decisionLines,
   eventsLines,
   explanationLines,
+  facetDoneLines,
+  facetPlanLines,
   grantLines,
   optOutWords,
   plural,
@@ -1000,18 +1005,72 @@ function grantOf(flag: string, spec: string): Grant {
  * `engram grants <item-id> --add <grant>... --remove <grant>...` (card
  * E8.15a, over card E9.4's route): one grant change as a user-sourced actor,
  * which the plane allows only to the item's owner. Exit 0 on allow, 1 on deny.
+ *
+ * `engram grants --facet <facet> --add <grant>... [--confirm <code>]` (card
+ * TW12, over POST /twin/grants): the same change on every fact of the facet
+ * the actor owns. Without --confirm, the plan alone: each fact it will
+ * change and each it cannot with the rule, and the plan's code; nothing is
+ * written (exit 0). With --confirm, the plan is made again and the act runs
+ * only when its code is the one given, so the act is the plan the person
+ * read: one grant change per planned fact, each naming the version the plan
+ * read (a fact changed since is refused, engram/grant/stale), each its own
+ * event. A changed plan grants nothing and prints the plan as it is now.
+ * Exit 0 when every planned fact was granted, 1 otherwise. A grant names
+ * the semantic class when it names none, as every profile fact is semantic.
  */
+type GrantsAnswer =
+  | { kind: "item"; decision: "allow" | "deny"; item: MemoryItem | null; event: MemoryEvent }
+  | {
+      kind: "facet";
+      plan: FacetGrantPlan;
+      done: FacetGrantDone | null;
+      /** --confirm named a code the plan no longer has. */
+      changed: boolean;
+    };
+
+/** A plan code: sixteen lower-case hex characters, as a facet plan prints it. */
+const PLAN_CODE = /^[0-9a-f]{16}$/;
+
 export const GRANTS = plane({
   options: OPTIONS.grants,
   allowPositionals: true,
   prepare(values, positionals, io) {
-    const itemId = oneItemId(
-      positionals,
-      "give exactly one item id: engram grants <item-id> --add <grant> | --remove <grant>",
-    );
-    const add = (values.add ?? []).map((g) => grantOf("--add", g));
-    const remove = (values.remove ?? []).map((g) => grantOf("--remove", g));
-    if (add.length === 0 && remove.length === 0)
+    const facet = values.facet;
+    if (facet !== undefined && positionals.length > 0)
+      throw new UsageError(
+        "give an item id or --facet, not both: engram grants <item-id> ... | engram grants --facet <facet> ...",
+      );
+    if (facet === undefined && values.confirm !== undefined)
+      throw new UsageError("--confirm confirms a facet plan: give it with --facet");
+    if (facet !== undefined && !(FACETS as readonly string[]).includes(facet))
+      throw new UsageError(`--facet ${facet}: not a facet (${FACETS.join(", ")})`);
+    if (facet === undefined && (values.revoke !== undefined || values["include-closed"] === true))
+      throw new UsageError(
+        "--revoke and --include-closed shape a facet grant: give them with --facet",
+      );
+    if (values.revoke !== undefined && (values.add !== undefined || values.remove !== undefined))
+      throw new UsageError(
+        "--revoke removes every grant to its holder and is given alone, without --add or --remove",
+      );
+    if (values.revoke !== undefined && values.revoke.trim() === "")
+      throw new UsageError("--revoke names the holder whose grants it removes, such as person:sam");
+    if (values.confirm !== undefined && !PLAN_CODE.test(values.confirm))
+      throw new UsageError(
+        `--confirm ${values.confirm}: not a plan code (sixteen hex characters, as the plan printed it)`,
+      );
+    const itemId =
+      facet === undefined
+        ? oneItemId(
+            positionals,
+            "give exactly one item id, or --facet: engram grants <item-id> --add <grant> | --remove <grant>",
+          )
+        : undefined;
+    // Every profile fact is semantic: a facet grant names that class unless it names one.
+    const shaped = (g: Grant) =>
+      facet === undefined || g.class !== undefined ? g : { ...g, class: "semantic" as const };
+    const add = (values.add ?? []).map((g) => shaped(grantOf("--add", g)));
+    const remove = (values.remove ?? []).map((g) => shaped(grantOf("--remove", g)));
+    if (add.length === 0 && remove.length === 0 && values.revoke === undefined)
       throw new UsageError(
         "give a change: --add <to>[,class=<class>][,mode=<mode>][,expires=<iso>] or --remove <grant>",
       );
@@ -1024,32 +1083,104 @@ export const GRANTS = plane({
       actor: () => actor,
       json: values.json === true,
       itemId,
+      facet,
+      confirm: values.confirm,
+      revoke: values.revoke?.trim(),
+      includeClosed: values["include-closed"] === true,
       add,
       remove,
     };
   },
   request: (p, actor) => ({
-    actor: must(actor),
-    item_id: p.itemId,
-    ...(p.add.length > 0 ? { add: p.add } : {}),
-    ...(p.remove.length > 0 ? { remove: p.remove } : {}),
-  }),
-  call: async (conn, body) =>
-    result(await conn.client.POST("/api/v1/grants", { body })) as unknown as {
-      decision: "allow" | "deny";
-      item: MemoryItem | null;
-      event: MemoryEvent;
+    body: {
+      actor: must(actor),
+      ...(p.itemId === undefined ? {} : { item_id: p.itemId }),
+      ...(p.facet === undefined ? {} : { facet: p.facet }),
+      ...(p.add.length > 0 ? { add: p.add } : {}),
+      ...(p.remove.length > 0 ? { remove: p.remove } : {}),
+      ...(p.revoke === undefined ? {} : { revoke: p.revoke }),
+      ...(p.includeClosed ? { include_closed: true } : {}),
     },
-  print: (p, _actor, answer, conn) => ({
-    code: answer.decision === "allow" ? 0 : 1,
-    out: p.json
-      ? json(answer)
-      : text([
-          ...decisionLines(answer.event, answer.item),
-          ...(answer.item ? grantLines(answer.item.grants) : []),
-          logHint(conn),
-        ]),
+    confirm: p.confirm,
   }),
+  call: async (conn, { body, confirm }): Promise<GrantsAnswer> => {
+    const { item_id, facet, ...rest } = body;
+    if (facet === undefined) {
+      const answer = result(
+        await conn.client.POST("/api/v1/grants", {
+          body: { ...rest, item_id: item_id as string },
+        }),
+      ) as unknown as { decision: "allow" | "deny"; item: MemoryItem | null; event: MemoryEvent };
+      return { kind: "item", ...answer };
+    }
+    type Facet = { plan: FacetGrantPlan; done: FacetGrantDone | null };
+    const facetBody = { ...rest, facet } as never;
+    const planned = result(
+      await conn.client.POST("/api/v1/twin/grants", { body: facetBody }),
+    ) as unknown as Facet;
+    if (confirm === undefined) return { kind: "facet", ...planned, done: null, changed: false };
+    // The act runs only on the plan the person read: its code must stand.
+    if (planned.plan.digest !== confirm || planned.plan.will.length === 0)
+      return { kind: "facet", plan: planned.plan, done: null, changed: true };
+    const acted = result(
+      await conn.client.POST("/api/v1/twin/grants", {
+        body: {
+          ...(facetBody as object),
+          planned: planned.plan.will.map(({ item_id: id, version }) => ({ item_id: id, version })),
+        } as never,
+      }),
+    ) as unknown as Facet;
+    return { kind: "facet", plan: acted.plan, done: acted.done, changed: false };
+  },
+  print: (p, _actor, answer, conn) => {
+    if (answer.kind === "item")
+      return {
+        code: answer.decision === "allow" ? 0 : 1,
+        out: p.json
+          ? json({ decision: answer.decision, item: answer.item, event: answer.event })
+          : text([
+              ...decisionLines(answer.event, answer.item),
+              ...(answer.item ? grantLines(answer.item.grants) : []),
+              logHint(conn),
+            ]),
+      };
+    if (p.json)
+      return {
+        code:
+          answer.changed ||
+          (answer.done !== null && (answer.done.counts.refused > 0 || answer.done.stopped !== null))
+            ? 1
+            : 0,
+        out: json({ plan: answer.plan, done: answer.done, changed: answer.changed }),
+      };
+    if (answer.done === null) {
+      const lines = facetPlanLines(answer.plan);
+      if (answer.changed)
+        return {
+          code: 1,
+          out: text([
+            answer.plan.will.length === 0
+              ? `nothing was granted: plan ${answer.plan.digest} has no fact to change`
+              : `nothing was granted: the plan changed since code ${p.confirm} was printed (a fact was written, rewritten or granted meanwhile); this is the plan now:`,
+            ...lines,
+          ]),
+        };
+      return {
+        code: 0,
+        out: text([
+          ...lines,
+          answer.plan.will.length === 0
+            ? "nothing to change"
+            : `nothing was written; to act on this plan, run the same command with --confirm ${answer.plan.digest}`,
+        ]),
+      };
+    }
+    const done = answer.done;
+    return {
+      code: done.counts.refused > 0 || done.stopped !== null ? 1 : 0,
+      out: text([...facetDoneLines(done), logHint(conn)]),
+    };
+  },
 });
 
 /** The subcommands of `engram consent` (card TW40). */

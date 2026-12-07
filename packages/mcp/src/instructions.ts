@@ -31,6 +31,8 @@ const GOVERNANCE = [
   "memory_procedure_admit",
   // Card TW40: declaring an opt-out narrows what is recorded, for the person.
   "memory_consent_declare",
+  // Card TW12: a facet grant is one grant change per fact.
+  "twin_grant_facet",
 ];
 
 /** The tools whose irreversible calls take a confirm token. */
@@ -45,6 +47,7 @@ const TOKENED = [
   "memory_resolve_conflict",
   "memory_procedure_check",
   "memory_procedure_admit",
+  "twin_grant_facet",
 ];
 
 const LINES: readonly Line[] = [
@@ -108,12 +111,17 @@ const LINES: readonly Line[] = [
     // TW7's review fix pass); each tool's description says the rest.
     needs: [],
     needsAny: ["twin_profile", "twin_fact"],
-    text: "A twin profile fact you add is the twin's guess, never the person's statement, and never replaces the person's own fact.",
+    text: "A twin fact you add is the twin's guess, never the person's own.",
+  },
+  {
+    // Card TW12: a facet grant lets other people read the person's facts.
+    needs: ["twin_grant_facet"],
+    text: "twin_grant_facet: only when the user asks.",
   },
   {
     // Card TW9: the interview.
     needs: ["twin_interview_answer"],
-    text: "twin_interview_answer writes an interview answer as the twin's guess, until the user answers it themselves.",
+    text: "twin_interview_answer writes guesses until the user answers.",
   },
   {
     needs: ["memory_events", "memory_get"],

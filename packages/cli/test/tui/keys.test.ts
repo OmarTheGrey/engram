@@ -217,6 +217,8 @@ describe("the frame's keys", () => {
         "consent declare",
         "consent withdraw",
         "consent seen",
+        // The facet grant, on the grants screen (card TW12).
+        "grants --facet",
       ]).toContain(s.name);
     await wide.quit();
   });

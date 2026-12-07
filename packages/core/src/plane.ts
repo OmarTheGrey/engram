@@ -53,7 +53,10 @@ import {
 } from "./plane/consent.ts";
 import { type AbsenceExplanation, explainAbsent } from "./plane/explain-absent.ts";
 import { type ExportResult, exportBundle } from "./plane/export.ts";
-import { changeGrants } from "./plane/grants.ts";
+import { changeGrants, type GrantChangeOptions } from "./plane/grants.ts";
+
+export type { GrantChangeOptions } from "./plane/grants.ts";
+
 import { type LintOptions, type LintReport, lint } from "./plane/lint.ts";
 import { promote } from "./plane/promote.ts";
 import { filteredRead, readOne, storedExplanations } from "./plane/read.ts";
@@ -519,9 +522,19 @@ export interface Plane {
    * change is a new version in place (same id, version plus one) rewritten
    * to the store. Runs in the write queue. An invalid actor, time, item id or
    * change (malformed grants, or nothing to add or remove) is refused with
-   * InvalidCallError before the log is touched.
+   * InvalidCallError before the log is touched. With `options.version` (card
+   * TW12, ADR 0034's amendment of 2026-12-06), a change of an item at any
+   * other version is one deny event under engram/grant/stale, decided in the
+   * same queue slot as the rest, so a grant is never made over text its
+   * owner did not see.
    */
-  changeGrants(actor: Actor, itemId: string, change: GrantChange, at: string): Promise<GrantResult>;
+  changeGrants(
+    actor: Actor,
+    itemId: string,
+    change: GrantChange,
+    at: string,
+    options?: GrantChangeOptions,
+  ): Promise<GrantResult>;
   /**
    * Declares a consent opt-out of ADR 0052's shape for the actor's own
    * person scope (card TW40, ADR 0052's amendment of 2026-12-05): a topic,
@@ -817,8 +830,8 @@ export function createPlane(deps: PlaneDeps): Plane {
     promote: async (actor, itemId, toScope, at, options) =>
       promote(deps, actor, itemId, toScope, at, options),
     lint: async (actor, at, scope, options) => lint(deps, actor, at, scope, options),
-    changeGrants: async (actor, itemId, change, at) =>
-      changeGrants(deps, actor, itemId, change, at),
+    changeGrants: async (actor, itemId, change, at, options) =>
+      changeGrants(deps, actor, itemId, change, at, options),
     declareConsent: (actor, optOut, at, options) =>
       declareConsent(deps, actor, optOut, at, options),
     seeConsent: (actor, optOutId, at) => seeConsent(deps, actor, optOutId, at),

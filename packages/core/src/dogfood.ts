@@ -305,6 +305,8 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/grant/held-untrusted",
   "engram/grant/owner",
   "engram/grant/source",
+  // Card TW12: a grant change planned on a version the item no longer is.
+  "engram/grant/stale",
   "engram/grant/status",
   "engram/grant/unchanged",
   // Card OKP: the operator key rotated (crypto/rotate.ts).

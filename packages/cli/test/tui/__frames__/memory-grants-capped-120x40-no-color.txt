@@ -11,6 +11,7 @@
    Expires        [                                          ]  max 365 days (twin, knowledge); a UTC date or time
    [ Add to the change ]   [ Apply the change ]   ctrl+s
    ▸ Advanced: id, the test clock and this command's workspace flags
+   [ Grant a facet ]   every fact of a twin facet you own, after a plan
 
  ✗ deny   exit 1  deny or an error
  update 01940000-0000-7000-8000-000000000514 at 2026-10-25T12:00:00.000Z by person:dana
@@ -35,9 +36,8 @@
 
 
 
-
 $ engram grants 01940000-0000-7000-8000-000000000001 --...1-01T00:00:00Z --owner dana --db engram.db --root mem   exit 1
- ctrl+g help  ctrl+s apply  enter on a grant chooses it  u undo  tab next  alt+c copy  alt+p commands  esc back
+ ctrl+g help  ctrl+s apply  u undo  enter chooses  tab to Grant a facet  alt+c copy  alt+p commands  esc back
 --- styles
 r0 c0-119 inverse
 r8 c20-20 inverse
