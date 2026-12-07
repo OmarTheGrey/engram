@@ -7,7 +7,9 @@ chapter: design
 pillar: twin
 hypothesis: none
 evidence:
-  - packages/cli/src/tui/screens/withhold.ts\n  - packages/server/src/routes.ts\nsupersedes: none
+  - packages/cli/src/tui/screens/withhold.ts
+  - packages/server/src/routes.ts
+supersedes: none
 ---
 
 **What.** The review's improvement (F6): a preview, on the "What is held back" screen, of what a given colleague would get for a held item. Skipped.

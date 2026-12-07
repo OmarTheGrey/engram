@@ -7,7 +7,12 @@ chapter: implementation
 pillar: twin
 hypothesis: none
 evidence:
-  - packages/core/src/plane/grants.ts\n  - packages/core/src/plane/confirm.ts\n  - packages/core/src/plane/write.ts\n  - packages/core/src/plane/approvals.ts\n  - packages/core/test/unit/plane/withhold-side-doors.test.ts\nsupersedes: none
+  - packages/core/src/plane/grants.ts
+  - packages/core/src/plane/confirm.ts
+  - packages/core/src/plane/write.ts
+  - packages/core/src/plane/approvals.ts
+  - packages/core/test/unit/plane/withhold-side-doors.test.ts
+supersedes: none
 ---
 
 **What.** The review (F3): a member of the person scope (Hana) could tell a withheld item from a missing one through a grant change, a promotion, a confirmation and its check (`engram/confirm/owner` against `/unknown`), a write under the same id, and the approval queue.

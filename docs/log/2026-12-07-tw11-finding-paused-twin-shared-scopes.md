@@ -7,7 +7,10 @@ chapter: implementation
 pillar: twin
 hypothesis: none
 evidence:
-  - packages/core/src/plane/read.ts\n  - packages/core/test/unit/plane/withhold-side-doors.test.ts\n  - packages/server/test/withhold.test.ts\nsupersedes: none
+  - packages/core/src/plane/read.ts
+  - packages/core/test/unit/plane/withhold-side-doors.test.ts
+  - packages/server/test/withhold.test.ts
+supersedes: none
 ---
 
 **What.** The review (F2, blocking): a paused twin still answered the ask from shared scopes. The ask reads with owner equal to the person, so an active team item she owns was evidence. TW11's ask test passed only because twin.yaml holds team writes as candidates.

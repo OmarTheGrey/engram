@@ -7,7 +7,12 @@ chapter: implementation
 pillar: twin
 hypothesis: none
 evidence:
-  - packages/core/src/plane/withheld.ts\n  - packages/core/src/plane/promote.ts\n  - packages/core/src/plane/approvals.ts\n  - packages/core/src/plane/procedures.ts\n  - packages/core/test/unit/plane/withhold-side-doors.test.ts\nsupersedes: none
+  - packages/core/src/plane/withheld.ts
+  - packages/core/src/plane/promote.ts
+  - packages/core/src/plane/approvals.ts
+  - packages/core/src/plane/procedures.ts
+  - packages/core/test/unit/plane/withhold-side-doors.test.ts
+supersedes: none
 ---
 
 **What.** The review (F1, blocking): a grantee asking to promote, refuse a request for, or admit a withheld item was told the person scope and that grants exist, where a missing id names neither. `canReach` and its callers ignored withholds.
