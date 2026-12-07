@@ -10,12 +10,12 @@
 |   |   Scan sessions and exports   engram ingest scan                     |   |
 |   |   Export an audit report      engram audit export                    |   |
 |   |   Check a write               engram check                           |   |
-|   |   Write a memory              engram write                           |   |
-|   |   Grants on an item           engram grants <itemId>                 |t, |
-| 2 |   Read one item               engram read --item <id>                |   |
+|   |   Ask a twin                  engram twin ask <person> <question>    |   |
+|   |   Write a memory              engram write                           |t, |
+| 2 |   Grants on an item           engram grants <itemId>                 |   |
+|   |   Read one item               engram read --item <id>                |   |
 |   |   Who can read                engram who-can-read                    |   |
 |   |   Grant a facet               engram grants --facet <facet>          |   |
-|   |   Confirm a guess             engram twin confirm <itemId>           |   |
 |   |                                                                      |   |
 |   | enter open   tab fill   esc close                                    |   |
 +---+----------------------------------------------------------------------+---+

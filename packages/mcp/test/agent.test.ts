@@ -60,6 +60,7 @@ const AGENT = [
   "memory_policy_test",
   "memory_policy_diff",
   "twin_profile",
+  "twin_ask",
   "twin_interview",
   "twin_interview_answer",
   "twin_fact",

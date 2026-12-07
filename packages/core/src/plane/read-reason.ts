@@ -23,7 +23,11 @@
 // round 3, V-6); any other read's reason has no such clause, and its counts
 // no `cut`. A read of one item by its id (Plane.readById, card E8.14) ends
 // its reason with `; read by id <id>`, naming the id the reader asked for;
-// its counts are those of any read, over at most one candidate.
+// its counts are those of any read, over at most one candidate. A twin's ask
+// (card TW13, ADR 0068) ends its logged reason with `; asked of <person>`,
+// naming the person asked about so the person's record of asks (card TW14)
+// finds a refused ask too; shownReadReason drops that clause, so the asker
+// is shown the same reason whether the person exists or not.
 import { z } from "zod";
 import type { MemoryEvent } from "../schema.ts";
 
@@ -71,6 +75,7 @@ export function formatReadReason(
   validAt?: string,
   byId?: string,
   narrowedBy?: string,
+  askedOf?: string,
 ): string {
   const c = counts;
   return (
@@ -85,14 +90,16 @@ export function formatReadReason(
         "were not candidates") +
     (validAt === undefined ? "" : `${VALID_AT_CLAUSE}${validAt}`) +
     (narrowedBy === undefined ? "" : `${NARROWED_CLAUSE}${narrowedBy}`) +
-    (byId === undefined ? "" : `${BY_ID_CLAUSE}${byId}`)
+    (byId === undefined ? "" : `${BY_ID_CLAUSE}${byId}`) +
+    (askedOf === undefined ? "" : `${ASKED_CLAUSE}${askedOf}`)
   );
 }
 
 /**
  * What a narrowed read (ReadQuery.within, card TW6) was narrowed by, as its
- * reason names it ("scope", "scope and owner", "scope, owner and class"),
- * else null: for any other read, any other event, and a reason the plane did
+ * reason names it ("scope", "scope and owner", "scope, owner and class",
+ * and, narrowed to what the filter admits, "owner and admitted", card
+ * TW13), else null: for any other read, any other event, and a reason the plane did
  * not write.
  */
 export function readNarrowedBy(event: Pick<MemoryEvent, "op" | "reason">): string | null {
@@ -103,6 +110,9 @@ export function readNarrowedBy(event: Pick<MemoryEvent, "op" | "reason">): strin
 const VALID_AT_CLAUSE = "; validity windows judged at ";
 const BY_ID_CLAUSE = "; read by id ";
 const NARROWED_CLAUSE = "; narrowed by ";
+const ASKED_CLAUSE = "; asked of ";
+/** The asked-of clause at a reason's end, as formatReadReason writes it. */
+const ASKED_AT_END = /; asked of \S+$/;
 
 /** What a reader is shown in place of the out-of-reach count (card RD2). */
 export const OUT_OF_REACH_WITHHELD =
@@ -112,16 +122,28 @@ const OUT_OF_REACH_COUNT =
   /\d+ projected (?:item|items) outside the reader's reach were not candidates/;
 
 const REASON =
-  /^returned (\d+) of (\d+) candidates; (\d+) filtered \((\d+) outside the validity window, (\d+) not active, (\d+) past their ttl, (\d+) by a grant's class or expiry\); (?:(\d+) cut by the read limit; )?(?:(\d+) projected (item|items) outside the reader's reach were not candidates|items outside the reader's reach are not counted for the reader)(?:; validity windows judged at (\S+))?(?:; narrowed by ((?:scope|owner|class)(?:(?:, | and )(?:owner|class))*))?(?:; read by id (\S+))?$/;
+  /^returned (\d+) of (\d+) candidates; (\d+) filtered \((\d+) outside the validity window, (\d+) not active, (\d+) past their ttl, (\d+) by a grant's class or expiry\); (?:(\d+) cut by the read limit; )?(?:(\d+) projected (item|items) outside the reader's reach were not candidates|items outside the reader's reach are not counted for the reader)(?:; validity windows judged at (\S+))?(?:; narrowed by ((?:scope|owner|class)(?:(?:, | and )(?:owner|class|admitted))*))?(?:; read by id (\S+))?(?:; asked of (\S+))?$/;
 
 /**
  * A read event's reason as its reader is shown it (card RD2): formatReadReason's
  * count of the projected items outside the reader's reach replaced by
- * OUT_OF_REACH_WITHHELD, every other clause as written. Any other text, an
+ * OUT_OF_REACH_WITHHELD, and a twin's ask's `; asked of <person>` clause
+ * dropped (card TW13), every other clause as written. Any other text, an
  * older read's or another event's, is returned as it is but for that count.
  */
 export function shownReadReason(reason: string): string {
-  return reason.replace(OUT_OF_REACH_COUNT, OUT_OF_REACH_WITHHELD);
+  return reason.replace(OUT_OF_REACH_COUNT, OUT_OF_REACH_WITHHELD).replace(ASKED_AT_END, "");
+}
+
+/**
+ * The person a twin's ask was about (formatReadReason's `askedOf`, card
+ * TW13), from the read event as the log keeps it, else null: for any other
+ * read, any other event, a reason the plane did not write, and the form a
+ * reader is shown, which has no such clause.
+ */
+export function readAskedOf(event: Pick<MemoryEvent, "op" | "reason">): string | null {
+  if (event.op !== "read" || parseReadReason(event.reason) === null) return null;
+  return REASON.exec(event.reason)?.[14] ?? null;
 }
 
 /**

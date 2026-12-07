@@ -104,6 +104,8 @@ Keyed slots (card TW7, ADR 0063 and ADR 0005, their amendments of card TW7) appl
 
 The person's confirmation (card TW8, ADR 0067) is how a guess becomes the person's own statement: `Plane.confirm` writes the guess's words as a new item with no lineage, through the write gate (a profile fact through the keyed write), and retires the guess, each step its own write-queue slot. Who may confirm is a pure rule in core (`policy/confirm.ts`): the owner, user-sourced, and not under delegation unless the policy's `confirmation.delegated` is on. The surface passes whether the act is delegated (the credential's mark, the MCP authority client's header), and core places it on card TW38's division (`confirmActs`, `actingSource`). The link is a projection of the statement's own event, read by `confirmationOf`; it needs no side table.
 
+Asking a twin (card TW13, ADR 0068) is one `Plane.read` by the asker, never by the person: `twinEvidence` (packages/core/src/plane/twin.ts) narrows it with `ReadQuery.within` to the items the person owns when the read is judged and, with `within.admitted`, to what the read filter admits, so an item the filter removes is dropped before counting in any scope and the read event counts and names exactly what it returns. The answer is evidence (each item's id, standing, validity and the membership or grant that admitted it, under a disclosure line) or one refusal, the same whether nothing was shared with the asker, nothing matches or the person does not exist. No model is called and the question is never recorded. A plain read, a by-id read and the twin profile's read are unchanged. The surfaces are `POST /api/v1/twin/ask` (refused to a self-asserted actor), `engram twin ask` and the MCP tool `twin_ask`.
+
 ## Read path
 
 1. An agent calls `memory_read`, or pi assembles context before a model call.
@@ -205,7 +207,7 @@ Surfaces
                  tool definitions and memory tag; with --supersede also memory_supersede (card L6), off by default;
                  engram hook claude-code, a PreToolUse hook that blocks bypasses
   HTTP           packages/server, a Hono app over one route table (ADR 0027): /api/v1/items, /items/check, /read,
-                 /read/{itemId}, /scopes, /explain/{readId}, /promote, /grants, /supersede (card L6), /twin/profile and /twin/facts (cards TW6 and TW7), /twin/confirm and its check (card TW8), /retain, /events (visibleEvents), /events/attestations (whose act each visible event was, card TW4, ADR 0066),
+                 /read/{itemId}, /scopes, /explain/{readId}, /promote, /grants, /supersede (card L6), /twin/profile, /twin/ask and /twin/facts (cards TW6, TW13 and TW7), /twin/confirm and its check (card TW8), /retain, /events (visibleEvents), /events/attestations (whose act each visible event was, card TW4, ADR 0066),
                  /policy, /lint, /findings and /findings/resolve (card E8.7), /knowledge/sources, /knowledge/lineage, /knowledge/conflicts and /knowledge/conflicts/resolve (card E9.3), /simulate, /diff (card E8.10), /distill (501 naming `backlog`: no card implements it yet), /bypass, /viewer, /health;
                  a decision is 200 with its event;
                  a bearer API key or token, or --insecure-loopback (ADR 0042); RFC 9728 metadata at

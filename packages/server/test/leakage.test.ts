@@ -381,6 +381,14 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
       asks: [id],
     })),
   ],
+  // Card TW13: a question to the twin of every person scope, the actor's own
+  // and one no one holds, by a canary's word and in a sentence.
+  twinAsk: ({ actor }) =>
+    ["person:dana", "person:fred", actor.id, "person:nobody"].flatMap((person) =>
+      ["canary", "What did they write about the canary?"].map((question) => ({
+        body: { actor, person, question },
+      })),
+    ),
   // Card TW9: the interview as the actor, and an answer to a one-answer and
   // a list question, written into the actor's own person scope; an actor
   // that is no person is refused (400).
@@ -906,6 +914,36 @@ Canary procedure ${canary.nonce}. Use when probing.
         ),
         [],
       );
+      // Card TW13: dana's twin asked, on the canary workspace and on one
+      // holding only what the reader reaches; and, when it refuses, the same
+      // answer as the twin of a person no one holds (ADR 0063, decision 8).
+      const ask = (person: string) => ({
+        body: { actor: probe.actor, person, question: "canary" },
+      });
+      const asked = await (await served()).call(ROUTE("twinAsk"), ask(DANA.id));
+      compare(
+        `twinAsk ${probe.name} (reach)`,
+        asked,
+        [],
+        await (await served((REACH[probe.name] as () => MemoryItem[])())).call(
+          ROUTE("twinAsk"),
+          ask(DANA.id),
+        ),
+        [],
+      );
+      if (
+        (JSON.parse(asked.text) as { evidence?: { outcome?: string } }).evidence?.outcome ===
+        "refused"
+      ) {
+        const nobody = await (await served()).call(ROUTE("twinAsk"), ask("person:nobody"));
+        compare(
+          `twinAsk ${probe.name} (unknown alike)`,
+          { ...asked, text: asked.text.replaceAll(DANA.id, "<person>") },
+          [],
+          { ...nobody, text: nobody.text.replaceAll("person:nobody", "<person>") },
+          [],
+        );
+      }
       // Card TW9: the interview reads only the actor's own profile, so it is
       // the same on the canary workspace and on one holding only what the
       // reader reaches.

@@ -897,6 +897,15 @@ export const OPTIONS = {
       card: "TW8",
     }),
   },
+  // Card TW13: ask a person's twin, read as the actor.
+  "twin ask": {
+    ...STORE_OPTIONS,
+    as: AS,
+    level: LEVEL,
+    member: MEMBER,
+    at: { ...AT, label: "Judge validity windows at" },
+    ...CLIENT_OPTIONS,
+  },
   // Card TW9: the twin interview, typed by the person.
   "twin interview": {
     ...STORE_OPTIONS,
@@ -2759,6 +2768,46 @@ export const REGISTRY: readonly CommandSpec[] = [
     handler: H.twin,
   },
   {
+    name: "twin ask",
+    title: "Ask a twin",
+    usage: "twin ask <person> <question>",
+    summary:
+      "put a question to a person's memory, read as the actor: the items it may give, or one refusal",
+    listed: true,
+    // Home at 120x40 is full (card TW21's rows): the palette and a typed command reach it.
+    home: false,
+    group: "memory",
+    positionals: [
+      { name: "person", label: "Person", required: true, picker: "scope" },
+      { name: "question", label: "Question", required: true, variadic: true },
+    ],
+    options: OPTIONS["twin ask"],
+    allowPositionals: true,
+    helpSection: [
+      "twin ask options (card TW13):",
+      "  <person>                    whose twin: person:<id>, or a bare id read as one",
+      "  <question>                  the rest of the line, matched by its words as a read's text;",
+      "                              never recorded in the log",
+      "  --at <iso>                  the time validity windows are judged at, as for read",
+      "  with the store and actor options above: one read as the actor, never as the person,",
+      "  narrowed to the person's items and to what the read filter admits; each item of",
+      "  evidence with its id, standing, kind, validity and the membership or grant that",
+      "  admitted it, under a disclosure line, or one refusal, the same whether nothing was",
+      "  shared with you, nothing matches or there is no such person; no model is called;",
+      "  refused (403) by a server under --insecure-loopback; exit 1 on the refusal",
+    ],
+    helpAfter: "twin confirm",
+    listedIn: [],
+    exitCodes: [
+      { code: 0, when: "evidence" },
+      { code: 1, when: "the refusal, or an error" },
+      PLANE_EXITS.usage,
+    ],
+    writes: (v, ws) => (touchesStore(v, ws) ? "state" : "audit"),
+    env: PLANE_ENV,
+    handler: H.twin,
+  },
+  {
     name: "twin interview",
     title: "Twin interview",
     usage: "twin interview",
@@ -2789,7 +2838,7 @@ export const REGISTRY: readonly CommandSpec[] = [
       "                              it replaces (exit 1 and nothing written otherwise)",
       "  --dry-run                   show the questions only: no log opened, nothing written",
     ],
-    helpAfter: "twin confirm",
+    helpAfter: "twin ask",
     listedIn: [],
     exitCodes: [
       { code: 0, when: "asked, listed or answered" },

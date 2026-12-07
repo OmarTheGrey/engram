@@ -4573,6 +4573,110 @@
         }
       }
     },
+    "/api/v1/twin/ask": {
+      "post": {
+        "operationId": "twinAsk",
+        "summary": "Ask a person's twin a question as the actor (card TW13, ADR 0063 decisions 6 to 8): one read through the plane as the asker, never as the person, narrowed to the person's items and to what the read filter admits; the evidence is each returned item with its id, scope, class, kind, standing, validity, score and the membership or grant that admitted it, under a disclosure line, or one refusal, the same whether nothing was shared with the asker, nothing matches or there is no such person. No model is called, and the question is never recorded. Refused with 403 unverified_actor under --insecure-loopback, where the asker is self-asserted. With a store, the same sweep and adoption as /read run first.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinAskRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinAskResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor); or, on this route, an ask by a self-asserted actor under --insecure-loopback (unverified_actor, ADR 0063 decision 6)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/twin/interview": {
       "post": {
         "operationId": "twinInterview",
@@ -10033,6 +10137,318 @@
         ],
         "additionalProperties": false,
         "description": "The profile, the read that made it, and, with a store, what the workspace did before the read as its owner (as for /read)."
+      },
+      "TwinEvidenceItem": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "scope": {
+            "type": "string"
+          },
+          "class": {
+            "type": "string",
+            "enum": [
+              "episodic",
+              "semantic",
+              "procedural"
+            ]
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "user",
+              "document",
+              "tool",
+              "model",
+              "import",
+              "compaction",
+              "external"
+            ]
+          },
+          "standing": {
+            "type": "string",
+            "enum": [
+              "confirmed",
+              "adopted",
+              "guessed",
+              "external"
+            ]
+          },
+          "fact": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "facet": {
+                    "type": "string",
+                    "enum": [
+                      "identity",
+                      "expertise",
+                      "projects",
+                      "people",
+                      "decisions",
+                      "preferences",
+                      "tone",
+                      "boundaries",
+                      "employment"
+                    ]
+                  },
+                  "key": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "facet",
+                  "key"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                }
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number"
+          },
+          "valid_from": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "valid_to": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date-time",
+                "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "rank": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "score": {
+            "type": "object",
+            "properties": {
+              "total": {
+                "type": "number"
+              },
+              "components": {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "type": "number"
+                }
+              }
+            },
+            "required": [
+              "total",
+              "components"
+            ],
+            "additionalProperties": false
+          },
+          "admitted_by": {
+            "type": "string",
+            "enum": [
+              "membership",
+              "grant"
+            ]
+          },
+          "policy_id": {
+            "type": "string"
+          },
+          "grants_used": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "grant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Grant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "item_id",
+          "version",
+          "scope",
+          "class",
+          "kind",
+          "standing",
+          "fact",
+          "content",
+          "confidence",
+          "valid_from",
+          "valid_to",
+          "rank",
+          "score",
+          "admitted_by",
+          "policy_id",
+          "grants_used",
+          "grant"
+        ],
+        "additionalProperties": false,
+        "description": "One item of a twin's evidence: what the asker's own read returned of the person's items, with the rule or grant that admitted it."
+      },
+      "TwinEvidence": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "evidence",
+              "refused"
+            ]
+          },
+          "person": {
+            "type": "string"
+          },
+          "asker": {
+            "type": "string"
+          },
+          "read_id": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "valid_at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "disclosure": {
+            "type": "string"
+          },
+          "refusal": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TwinEvidenceItem"
+            }
+          }
+        },
+        "required": [
+          "outcome",
+          "person",
+          "asker",
+          "read_id",
+          "at",
+          "valid_at",
+          "disclosure",
+          "refusal",
+          "items"
+        ],
+        "additionalProperties": false,
+        "description": "A twin's answer to one question (card TW13, ADR 0063 decisions 6 to 8): the person's items the asker's own read returned, each with its admitting rule, under a disclosure line; or one refusal, the same whether nothing was shared, nothing matches or there is no such person. No model wrote it."
+      },
+      "TwinAskRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "person": {
+            "type": "string",
+            "description": "The person whose twin is asked, as their person scope: person:<id>. The read is always the actor's own; the person's rights are never used."
+          },
+          "question": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000,
+            "description": "The question, at most 2000 characters, matched by its words as a read's text is; never recorded in the log."
+          },
+          "at": {
+            "description": "The time validity windows are judged at, UTC ISO 8601, when the reader asks what was true at another time. The read itself happens at the server's clock: its event's ts, and the time status, ttl and grant expiry are judged at. It sweeps nothing, and the read event's reason records it.",
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          }
+        },
+        "required": [
+          "actor",
+          "person",
+          "question"
+        ],
+        "additionalProperties": false
+      },
+      "TwinAskResponse": {
+        "type": "object",
+        "properties": {
+          "evidence": {
+            "$ref": "#/components/schemas/TwinEvidence"
+          },
+          "event": {
+            "description": "The read event, as its reader is shown it (card RD2): it names exactly the evidence and counts nothing else.",
+            "$ref": "#/components/schemas/MemoryEvent"
+          },
+          "sync": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/StoreSync"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "policy": {
+            "type": "string",
+            "description": "The policy the read was decided under: <id> v<version>."
+          }
+        },
+        "required": [
+          "evidence",
+          "event",
+          "sync",
+          "policy"
+        ],
+        "additionalProperties": false,
+        "description": "The twin's evidence or its one refusal, the read that made it, and, with a store, what the workspace did before the read as its owner (as for /read)."
       },
       "InterviewTopic": {
         "type": "object",

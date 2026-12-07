@@ -92,6 +92,17 @@ ADR 0067, ADR 0063 decision 5. `src/plane/confirm.ts` and the pure rules in `src
 - `confirmActs(policy)`: the act's side of card TW38's division, content unless the option is on; `actingSource` lowers a delegated content act to `model`. The surface passes `delegated` from what it knows, never from a request body.
 - `confirmationOf(db, itemId)`, `confirmationsOf(db, person)`, `confirmationIn(event)`: the link, a projection of the statement's own event (its ref and the reason only `Plane.confirm` writes); no side table, so nothing for the register of person-keyed tables.
 
+## Ask the twin (card TW13)
+
+ADR 0063 decisions 6 to 8 as code, in `src/plane/twin.ts` (ADR 0068). No model is called.
+
+- `twinEvidence(plane, asker, person, question, at, { valid_at? })`: one `Plane.read` as the asker, never as the person, narrowed by `TWIN_ASK_WITHIN(person)` to the items the person owns when the read is judged and to what the read filter admits (`ReadWithin.admitted`), so the read event counts and names exactly what it returns. Returns `{ evidence, event }`.
+- `TwinEvidence`, `TwinEvidenceItem`: the answer's shape (Zod): `outcome` (`evidence` or `refused`), the person, the asker, the read id, the times, the disclosure line, the refusal or null, and per item its id, version, scope, class, kind, standing (`standingOf`), profile fact's facet and key, content, confidence, validity, rank and score, `admitted_by` (`membership` or `grant`), rule, grants used as the asker is shown them, and the admitting grant.
+- `arrangeEvidence(read, asker, person)`: pure, the read's items arranged as evidence in rank order.
+- `TWIN_DISCLOSURE`, `TWIN_REFUSAL`, `twinDisclosure`, `twinRefusal`: the two texts, with `{person}` and `{asker}`; the refusal is the same for not shared, nothing that matches and no such person.
+- `twinAsksOf(events, person)` and `readAskedOf(event)` (card TW13's review): every ask of a person's twin, evidence or refused, from the log's own record, whose reason ends `; asked of <person>` (`ReadWithin.logOwner`), a clause the asker is never shown (`shownReadReason` drops it); each with its asker, time, items and the trimmed reason, for card TW14's owner's record.
+- `questionTerms(question)`, `QUESTION_STOP_WORDS`, `QUESTION_MAX`: the words a question is matched on (punctuation and stop words dropped, unless nothing else remains); the question is never recorded.
+
 ## The twin interview (card TW9)
 
 The fixed work interview that builds a person's profile from their own answers (ADR 0021's promise, ADR 0063 decisions 4 and 12). Pure but for the two entries, and no model anywhere.

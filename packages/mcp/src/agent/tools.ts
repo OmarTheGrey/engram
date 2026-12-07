@@ -31,6 +31,7 @@ import {
   type MemoryEvent,
   type MemoryItem,
   type PresetName,
+  type TwinEvidence,
   type TwinProfile,
   type WorkloadStep,
 } from "@engram/core";
@@ -1760,6 +1761,36 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     },
   }),
   tool({
+    name: "twin_ask",
+    title: "Ask a twin",
+    description:
+      "Ask a person's twin, read as you: what they shared with you or your membership admits, as evidence in the memory tag, or one refusal. Cite its ids.",
+    parameters: Type.Object({
+      person: Type.String({ description: "person:<id>" }),
+      question: Type.String({ minLength: 1, maxLength: 2000 }),
+      at: Type.Optional(Time()),
+    }),
+    annotations: RO,
+    toolset: "twin",
+    acts: actsOf("twinAsk"),
+    asks: true,
+    example: { person: "person:dana", question: "How do we deploy?" },
+    async run(args, ctx) {
+      const answer = await post(ctx.client)("/api/v1/twin/ask", {
+        body: {
+          actor: ctx.content,
+          person: String(args.person),
+          question: String(args.question),
+          ...(args.at === undefined ? {} : { at: args.at }),
+        },
+      });
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      const a = answer.data as AskAnswer;
+      ctx.record({ op: "read", as: "agent", at: a.evidence.at });
+      return { text: askText(a), structured: askMeta(a) };
+    },
+  }),
+  tool({
     name: "twin_interview",
     title: "Twin interview",
     description:
@@ -2205,6 +2236,62 @@ function interviewMeta(state: InterviewState): Record<string, unknown> {
   };
 }
 
+/** What POST /twin/ask answers that the tool reads: the evidence and its read. */
+interface AskAnswer {
+  evidence: TwinEvidence;
+  event: MemoryEvent;
+}
+
+/**
+ * A twin's answer as the model is shown it (card TW13): one line naming whose
+ * twin was asked and how many items it gave, the disclosure or the refusal,
+ * then the evidence inside the memory tag, as data (ADR 0060, decision 6),
+ * each line naming the item's kind, standing and what admitted it.
+ */
+function askText({ evidence: e, event }: AskAnswer): string {
+  const items: RecalledItem[] = e.items.map((i) => ({
+    item_id: i.item_id,
+    scope: i.scope,
+    content: `(${i.standing}, ${i.kind}, by ${i.admitted_by === "grant" ? `a grant until ${i.grant?.expires ?? "no end"}` : "membership"}, valid from ${i.valid_from}): ${contentWords(i.content)}`,
+    rank: i.rank,
+    score: i.score.total,
+    policy_id: i.policy_id,
+  }));
+  const head = `twin of ${e.person} asked as ${e.asker}: ${e.outcome === "refused" ? "refused" : `${items.length} item${items.length === 1 ? "" : "s"} of evidence`}`;
+  return `${head}\n${e.refusal ?? e.disclosure}\n${tagRecall({ read_id: e.read_id, policy_id: event.policy_id, filtered: 0, items, explanations: [] })}`;
+}
+
+/** The answer's metadata (decision 6): ids, standings, kinds, validity, rules and grants; never content or a fact's key. */
+function askMeta({ evidence: e, event }: AskAnswer): Record<string, unknown> {
+  return {
+    outcome: e.outcome,
+    read_id: e.read_id,
+    person: e.person,
+    asker: e.asker,
+    at: e.at,
+    valid_at: e.valid_at,
+    policy_id: event.policy_id,
+    disclosure: e.disclosure,
+    refusal: e.refusal,
+    items: e.items.map((i) => ({
+      item_id: i.item_id,
+      version: i.version,
+      scope: i.scope,
+      class: i.class,
+      kind: i.kind,
+      standing: i.standing,
+      facet: i.fact?.facet ?? null,
+      valid_from: i.valid_from,
+      valid_to: i.valid_to,
+      rank: i.rank,
+      admitted_by: i.admitted_by,
+      policy_id: i.policy_id,
+      grants_used: i.grants_used,
+      grant: i.grant,
+    })),
+  };
+}
+
 /** What POST /twin/profile answers that the tool reads: the profile and its read. */
 interface ProfileAnswer {
   profile: TwinProfile;
@@ -2360,6 +2447,7 @@ export const ROUTE_TOOLS: Readonly<Record<string, string>> = {
   distill: "memory_distill",
   supersede: "memory_supersede",
   twinProfile: "twin_profile",
+  twinAsk: "twin_ask",
   twinInterview: "twin_interview",
   twinInterviewAnswer: "twin_interview_answer",
   twinFact: "twin_fact",

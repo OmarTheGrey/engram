@@ -30,7 +30,15 @@ import {
   shownReadReason,
 } from "@engram/core";
 import { createEngramClient } from "@engram/sdk";
-import { createApp, type Listening, listen, openWorkspace } from "@engram/server";
+import {
+  createApp,
+  createKey,
+  type Listening,
+  listen,
+  openCredentials,
+  openWorkspace,
+  type ServeAuth,
+} from "@engram/server";
 import { beforeAll, describe, expect, it } from "vitest";
 import { mcpAgent } from "../../mcp/test/leakage-agent.ts";
 import {
@@ -217,6 +225,12 @@ interface UserOp {
   name: string;
   argv: string[];
   http: { path: string; body: unknown };
+  /**
+   * Refused under the loopback waiver (card TW13: an ask of a twin, ADR 0063
+   * decision 6), so its server surface is served with a key of the actor's,
+   * which the CLI sends as ENGRAM_TOKEN.
+   */
+  verified?: { actor: Actor };
 }
 
 /** The user's operations, each with its command line and the API call it means. */
@@ -348,6 +362,13 @@ const USER_OPS = (readId: string): UserOp[] => [
     http: { path: "/twin/profile", body: { actor: SAM, person: DANA.id } },
   },
   {
+    // Card TW13.
+    name: "twin ask, as a grantee",
+    argv: ["twin", "ask", DANA.id, "canary", ...as(SAM)],
+    http: { path: "/twin/ask", body: { actor: SAM, person: DANA.id, question: "canary" } },
+    verified: { actor: SAM },
+  },
+  {
     // Card TW9.
     name: "twin interview, listed",
     argv: ["twin", "interview", "--list", ...as(SAM)],
@@ -397,12 +418,22 @@ async function through(surface: string, op: UserOp): Promise<Run> {
   if (surface === "cli --server") {
     const serverIds = { n: 0 };
     const ws = workspaceAt(dir, serverIds);
-    const server: Listening = await listen(ws, {
-      port: 0,
-      now: () => NOW,
-      auth: { insecureLoopback: true },
-    });
     const { io: plain, out } = io(dir, ids);
+    // Card TW13: an op refused under the waiver is served with the actor's own key.
+    let auth: ServeAuth = { insecureLoopback: true };
+    if (op.verified !== undefined) {
+      const keys = join(dir, "keys.json");
+      const { key } = createKey(keys, {
+        actor: { ...op.verified.actor, source: "user" },
+        expires: "2027-12-31T00:00:00.000Z",
+        now: NOW,
+      });
+      const credentials = openCredentials({ keys }, (p) => p);
+      if (credentials === undefined) throw new Error("no credentials");
+      auth = { credentials };
+      plain.env = { ENGRAM_TOKEN: key };
+    }
+    const server: Listening = await listen(ws, { port: 0, now: () => NOW, auth });
     try {
       await run([...op.argv, "--server", server.url, "--json"], plain);
     } finally {
@@ -649,6 +680,11 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
   "twin profile": (a) =>
     ["person:dana", "person:fred", a.id, "person:nobody"].map((p) => [
       ...["twin", "profile", "--person", p],
+    ]),
+  // Card TW13: a question to the twin of every person scope, the actor's own and one no one holds.
+  "twin ask": (a) =>
+    ["person:dana", "person:fred", a.id, "person:nobody"].map((p) => [
+      ...["twin", "ask", p, "What", "of", "the", "canary?"],
     ]),
   // Card TW9: the interview listed as the actor, and one answer of each shape
   // written into the actor's own person scope, through the one-call modes.

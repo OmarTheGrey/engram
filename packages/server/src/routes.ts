@@ -50,6 +50,7 @@ import {
   subjectAccessOf,
   subjectRefusal,
   syncBeforeRead,
+  twinEvidence,
   verifyChain,
   visibleEvents,
   writeClosures,
@@ -101,14 +102,39 @@ export interface RouteContext<Req> {
 }
 
 /**
- * A replay presented by an actor nobody verified (ADR 0046, decision 7): the
- * plane trusts a replay's presenter to be user-sourced, which a self-asserted
- * actor only claims. app.ts answers it 403 `unverified_actor`.
+ * Why a route refuses an actor nobody verified, in the words of its 403: a
+ * replay (ADR 0046, decision 7), whose presenter the plane trusts to be
+ * user-sourced, which a self-asserted actor only claims; or an ask of a
+ * person's twin (card TW13; ADR 0063, decision 6), which reads as the asker,
+ * so a self-asserted asker would read as anyone it names.
+ */
+export const UNVERIFIED = {
+  replay: {
+    clause:
+      "carries a replay, which the plane admits only from a verified user-sourced actor (ADR 0046, decision 7)",
+    remedy: "present it in process",
+    document:
+      "a replay presented by a self-asserted actor under --insecure-loopback (unverified_actor, ADR 0046 decision 7)",
+  },
+  ask: {
+    clause:
+      "asks a person's twin, which reads as the asker and so answers only a verified asker (ADR 0063, decision 6)",
+    remedy: "ask in process",
+    document:
+      "an ask by a self-asserted actor under --insecure-loopback (unverified_actor, ADR 0063 decision 6)",
+  },
+} as const;
+export type Unverified = keyof typeof UNVERIFIED;
+
+/**
+ * A call an actor nobody verified may not make (UNVERIFIED): app.ts answers
+ * it 403 `unverified_actor`, before the plane is called.
  */
 export class UnverifiedActorError extends Error {
-  constructor(what: string) {
+  constructor(what: string, why: Unverified = "replay") {
+    const { clause, remedy } = UNVERIFIED[why];
     super(
-      `${what} carries a replay, which the plane admits only from a verified user-sourced actor (ADR 0046, decision 7): this server takes actors as they assert themselves (--insecure-loopback); serve with --keys or --issuer, or present it in process`,
+      `${what} ${clause}: this server takes actors as they assert themselves (--insecure-loopback); serve with --keys or --issuer, or ${remedy}`,
     );
     this.name = "UnverifiedActorError";
   }
@@ -134,6 +160,8 @@ export interface Route<Req = unknown> {
   response: z.ZodType;
   /** The error statuses this route can answer with besides the guards' (app.ts). */
   errors: number[];
+  /** Why the route refuses a self-asserted actor with 403, when it does (UNVERIFIED). */
+  unverified?: Unverified;
   handler(ctx: RouteContext<Req>): Promise<unknown>;
 }
 
@@ -428,8 +456,9 @@ export const ROUTES: readonly Route[] = [
     request: C.AdmitProcedureRequest,
     response: C.GateResponse,
     errors: [400, 403, 503],
+    unverified: "replay",
     handler: ({ workspace, body, now, selfAsserted }) => {
-      if (selfAsserted === true) throw new UnverifiedActorError("POST /procedures/admit");
+      if (selfAsserted === true) throw new UnverifiedActorError("POST /procedures/admit", "replay");
       // Core admits in place only: another scope is 400 (E9.6-1).
       return admitProcedure(
         workspace.deps,
@@ -982,6 +1011,35 @@ export const ROUTES: readonly Route[] = [
         policy: policyLabel(workspace),
         ...(notices > 0 ? { consent_notices: notices } : {}),
       };
+    },
+  }),
+  route<z.infer<typeof C.TwinAskRequest>>({
+    id: "twinAsk",
+    acts: "content",
+    method: "post",
+    path: "/twin/ask",
+    summary:
+      "Ask a person's twin a question as the actor (card TW13, ADR 0063 decisions 6 to 8): one read through the plane as the asker, never as the person, narrowed to the person's items and to what the read filter admits; the evidence is each returned item with its id, scope, class, kind, standing, validity, score and the membership or grant that admitted it, under a disclosure line, or one refusal, the same whether nothing was shared with the asker, nothing matches or there is no such person. No model is called, and the question is never recorded. Refused with 403 unverified_actor under --insecure-loopback, where the asker is self-asserted. With a store, the same sweep and adoption as /read run first.",
+    request: C.TwinAskRequest,
+    response: C.TwinAskResponse,
+    errors: [400, 403],
+    unverified: "ask",
+    handler: async ({ workspace, body, now, selfAsserted }) => {
+      // Before anything is read or swept: a self-asserted asker reads as anyone it names.
+      if (selfAsserted === true) throw new UnverifiedActorError("POST /twin/ask", "ask");
+      const at = now();
+      const sync = await syncStore(workspace, body.actor, at);
+      const asked = await twinEvidence(
+        workspace.plane,
+        body.actor,
+        body.person,
+        body.question,
+        at,
+        {
+          ...(body.at === undefined ? {} : { valid_at: body.at }),
+        },
+      );
+      return { ...asked, sync, policy: policyLabel(workspace) };
     },
   }),
   route<z.infer<typeof C.TwinInterviewRequest>>({

@@ -42,6 +42,7 @@
 //   widening into the role (asked)         yes          every key (/promote)
 //   retention sweep                        yes          every key (/retain)
 //   read                                   yes          every key (/read)
+//   ask a twin (card TW13), a read          no           every key (/twin/ask, the route table)
 //   offboarding (the person's own)         yes          no (the erase route reaches the same core function)
 //   declare an opt-out (card TW40)         yes          every key (/consent/declare)
 //   withdraw one, mark one seen            yes          every key (/consent/withdraw, /consent/seen)
@@ -2481,6 +2482,12 @@ const CONTENT_CALLS: Record<string, (s: Seeded) => { path: string; body: object 
     { path: "/supersede", body: { item_id: s.roleNext, accept: [s.role] } },
   ],
   twinProfile: () => [{ path: "/twin/profile", body: { person: PERSON } }],
+  // Card TW13: a read as the agent, of Sam's twin (which shared an item with
+  // Dana) and of the role holder Lee's; it records one read and no words.
+  twinAsk: () => [
+    { path: "/twin/ask", body: { person: SAM.id, question: "note" } },
+    { path: "/twin/ask", body: { person: LEE.id, question: "role note" } },
+  ],
   twinInterview: () => [{ path: "/twin/interview", body: {} }],
   twinInterviewAnswer: () => [
     { path: "/twin/interview/answer", body: { question: "role", answer: "a call's own answer" } },

@@ -107,6 +107,8 @@ const ADDED = [
   "twin profile",
   // Card TW8.
   "twin confirm",
+  // Card TW13.
+  "twin ask",
   // Card TW9.
   "twin interview",
   // Card TW40.
@@ -249,6 +251,10 @@ describe("the registry's entries", () => {
       ["twin profile", {}, {}, "audit"],
       ["twin profile", ROOT, {}, "state"],
       ["twin profile", {}, SERVER, "state"],
+      // Card TW13: a read as the asker, so a store folder or a server may adopt and sweep.
+      ["twin ask", {}, {}, "audit"],
+      ["twin ask", ROOT, {}, "state"],
+      ["twin ask", {}, SERVER, "state"],
       ["write", {}, {}, "state"],
       ["check", ROOT, ROOT, "none"],
       ["promote", {}, {}, "state"],

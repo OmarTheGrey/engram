@@ -340,6 +340,17 @@ const PATHS: Readonly<
       await pressOn(h, "button:confirm");
     },
   },
+  // Card TW13: the profile screen's Ask button.
+  "twin ask": {
+    from: "the profile screen's Ask button (reached by T on the read screen)",
+    drive: async (h) => {
+      await h.press("r", SAVE);
+      if (h.overlay() === "confirm") await h.press("y");
+      await h.text();
+      await h.press("T");
+      await pressOn(h, "button:ask");
+    },
+  },
   "log checkpoint": {
     from: "the log verify screen, Checkpoint the log",
     drive: async (h) => {

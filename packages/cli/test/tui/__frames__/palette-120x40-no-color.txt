@@ -10,28 +10,28 @@
 │   [g] Grants on an│   Scan sessions and exports   engram ingest scan                             │                   │
 │   [Q] Approval que│   Export an audit report      engram audit export                            │                   │
 │   [E] Explain a re│   Check a write               engram check                                   │r: a log it cannot │
-│   [n] Who can read│   Write a memory              engram write                                   │t answer; 2 usage: │
-│   [u] Scopes you c│   Grants on an item           engram grants <itemId>                         │ a 501 naming a    │
-│ 2 Policy          │   Read one item               engram read --item <id>                        │                   │
-│   [t] Retention sw│   Who can read                engram who-can-read                            │                   │
-│   [l] Lint a scope│   Grant a facet               engram grants --facet <facet>                  │                   │
-│   [s] Simulate a p│   Confirm a guess             engram twin confirm <itemId>                   │                   │
-│   [y] Policy in fo│   Twin interview              engram twin interview                          │d                  │
-│ 3 Audit           │   Retention sweep             engram retain                                  │                   │
-│   [e] Events      │   Reject a request            engram review reject <itemId>                  │                   │
-│   [f] Verify the l│   What is not recorded        engram consent                                 │                   │
-│ 4 Data            │   Read and explain            engram read [query]                            │                   │
-│   [x] Export a bun│   Export a bundle             engram export                                  │                   │
-│   [i] Import a bun│   Erase a person              engram erase                                   │                   │
-│   [I] Scan session│   MCP server                  engram mcp                                     │                   │
-│   [G] Stage your o│   Explain a read              engram explain <readId>                        │                   │
-│ 5 Surfaces        │   Subject access export       engram export --subject <person>               │                   │
-│   [h] Serve the AP│   Twin profile                engram twin profile                            │                   │
-│   [m] MCP server  │   Lint a scope                engram lint                                    │                   │
-│   [b] Claude Code │   Supersede                   engram supersede <itemId>                      │                   │
-│   [a] Keys        │   Install into a harness      engram mcp install <harness>                   │                   │
-│ 6 Machine         │   Install a hook              engram hook install <harness>                  │                   │
-│   [d] Doctor      │   Serve the API and inspector engram serve                                   │                   │
+│   [n] Who can read│   Ask a twin                  engram twin ask <person> <question>            │t answer; 2 usage: │
+│   [u] Scopes you c│   Write a memory              engram write                                   │ a 501 naming a    │
+│ 2 Policy          │   Grants on an item           engram grants <itemId>                         │                   │
+│   [t] Retention sw│   Read one item               engram read --item <id>                        │                   │
+│   [l] Lint a scope│   Who can read                engram who-can-read                            │                   │
+│   [s] Simulate a p│   Grant a facet               engram grants --facet <facet>                  │                   │
+│   [y] Policy in fo│   Confirm a guess             engram twin confirm <itemId>                   │d                  │
+│ 3 Audit           │   Twin interview              engram twin interview                          │                   │
+│   [e] Events      │   Retention sweep             engram retain                                  │                   │
+│   [f] Verify the l│   Reject a request            engram review reject <itemId>                  │                   │
+│ 4 Data            │   What is not recorded        engram consent                                 │                   │
+│   [x] Export a bun│   Read and explain            engram read [query]                            │                   │
+│   [i] Import a bun│   Export a bundle             engram export                                  │                   │
+│   [I] Scan session│   Erase a person              engram erase                                   │                   │
+│   [G] Stage your o│   MCP server                  engram mcp                                     │                   │
+│ 5 Surfaces        │   Explain a read              engram explain <readId>                        │                   │
+│   [h] Serve the AP│   Subject access export       engram export --subject <person>               │                   │
+│   [m] MCP server  │   Twin profile                engram twin profile                            │                   │
+│   [b] Claude Code │   Lint a scope                engram lint                                    │                   │
+│   [a] Keys        │   Supersede                   engram supersede <itemId>                      │                   │
+│ 6 Machine         │   Install into a harness      engram mcp install <harness>                   │                   │
+│   [d] Doctor      │   Install a hook              engram hook install <harness>                  │                   │
 │   [D] Harness memo│                                                                              │                   │
 └───────────────────│ enter open   tab fill   esc close                                            │───────────────────┘
  · doctor not run th└──────────────────────────────────────────────────────────────────────────────┘

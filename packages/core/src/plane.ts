@@ -197,6 +197,7 @@ export {
   OUT_OF_REACH_WITHHELD,
   parseReadReason,
   ReadCounts,
+  readAskedOf,
   readByIdTarget,
   readCounts,
   readerCounts,
@@ -284,6 +285,25 @@ export interface ReadWithin {
    * as items, explained or counted for utility.
    */
   held?: boolean;
+  /**
+   * Keep only what the read filter admits (card TW13, the twin's ask): an
+   * item it matches that the filter removes (not active, past its ttl,
+   * outside the validity window, or reached through no admitting grant and
+   * no readable scope) is dropped before counting, whatever scope it is in,
+   * so the read event counts nothing but what it returns and the reader's
+   * answer is the same whether such items exist or not. The reason's clause
+   * ends "and admitted". Not with `held`, whose candidates are never
+   * admitted.
+   */
+  admitted?: boolean;
+  /**
+   * Name `owner` in the log's own record of the read (card TW13, the twin's
+   * ask): its reason ends `; asked of <owner>`, which the reader is never
+   * shown (shownReadReason drops it), so the person's record of who asked
+   * about them (card TW14) finds every ask, a refused one too, while the
+   * asker's answer is the same whether the person exists or not.
+   */
+  logOwner?: boolean;
 }
 
 /**

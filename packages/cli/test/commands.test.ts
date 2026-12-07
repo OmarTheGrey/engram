@@ -35,6 +35,7 @@ commands:
   scopes            the scopes the actor can see, by membership or through a grant
   twin profile      what a person's twin holds, by facet, as the actor may see it
   twin confirm <itemId>  state your twin's guess as your own, which you can then share; the guess is retired
+  twin ask <person> <question>  put a question to a person's memory, read as the actor: the items it may give, or one refusal
   twin interview    the work interview: your typed answers become your twin's profile
   serve             serve the HTTP API to authenticated callers, or on loopback with --insecure-loopback
   mcp               the MCP server for any agent harness, as one fixed principal
@@ -258,6 +259,18 @@ twin confirm options (card TW8, ADR 0063 decision 5):
   too unless the policy's confirmation.delegated is on (engram/confirm/delegated)
   --check                     the decision it would get now; nothing written, no event
   with the store and actor options above; exit 1 on deny
+
+twin ask options (card TW13):
+  <person>                    whose twin: person:<id>, or a bare id read as one
+  <question>                  the rest of the line, matched by its words as a read's text;
+                              never recorded in the log
+  --at <iso>                  the time validity windows are judged at, as for read
+  with the store and actor options above: one read as the actor, never as the person,
+  narrowed to the person's items and to what the read filter admits; each item of
+  evidence with its id, standing, kind, validity and the membership or grant that
+  admitted it, under a disclosure line, or one refusal, the same whether nothing was
+  shared with you, nothing matches or there is no such person; no model is called;
+  refused (403) by a server under --insecure-loopback; exit 1 on the refusal
 
 twin interview options (card TW9):
   with the store and actor options above: thirteen questions over eight topics (who you

@@ -18,9 +18,9 @@ What needs the lead: a resolution that would change what a decision the lead mad
 
 | | count |
 |---|---|
-| pairs checked | 179 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9; one by card TW31, row P7; one by card TW48, row N20; one by card TW9, row S18; one by card TW39, row O7; three by card TW7, rows R10, P8 and S19; two by card TW61, rows P9 and P10; four by card TW40, rows G20 to G23; two by card TW2, rows G24 and I11; two by card TW12, rows G25 and S20; four by card TW8 for ADR 0067, rows G26 to G29) |
+| pairs checked | 182 (nine added by card E8.7 for ADR 0055, rows N7 to N15; one by card E8.10, row R8; four by card E9.3 for ADR 0058, rows N16 to N19; two by card TW1, rows G17 and G18; two by card TW38, rows I6 and I7; one by card TW3, row G19; three by card TW4 for ADR 0066, rows I8 to I10; two by card TW6, rows S17 and R9; one by card TW31, row P7; one by card TW48, row N20; one by card TW9, row S18; one by card TW39, row O7; three by card TW7, rows R10, P8 and S19; two by card TW61, rows P9 and P10; four by card TW40, rows G20 to G23; two by card TW2, rows G24 and I11; two by card TW12, rows G25 and S20; four by card TW8 for ADR 0067, rows G26 to G29; three by card TW13, rows R11, I12 and S21) |
 | agree | 66 (card TW2 judged I4, M5 and M8 again: refine, stated) |
-| refine | 87 (stated 79, plain 8) |
+| refine | 90 (stated 82, plain 8) |
 | contradict | 26 |
 | contradictions resolved by an amendment | 25, by 24 amendments in 15 ADR files (AM18 by card TW1; AM19, AM20 and AM21 by card TW38; AM22, AM23 and AM24 by card TW2) |
 | contradictions left to the lead | 1 (R3), answered on 2026-12-01 and resolved by amendments to ADRs 0047 and 0042 |
@@ -77,6 +77,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | R8 | 0027, 0057 | a write moving an item out of a scope is on that scope's timeline, shown as a move out under a fixed rule id; the scope diff counts it | refine, stated | 0027 amendment of 2026-12-03 (card E8.10, V2-7); 0057 decision 3 and Consequences |
 | R9 | 0009, 0047 | does a read count an item reached only through a grant that does not admit it | refine, stated by 0047 | 0009 decision D5; 0047's by-id rule, extended by its amendment of card TW6 (2026-12-05) to a narrowed read (`ReadQuery.within`); a plain read counts as before |
 | R10 | 0005, 0063 | does a person's keyed write close a profile fact's predecessor without a plan | refine, stated by 0005 | 0005 amendment of card TW7 (2026-12-05): the owner's user-sourced keyed write is the acceptance of card L6's close, review cases write nothing; 0063 amendment of card TW7, decision 11 read with keys |
+| R11 | 0047, 0063, 0068 | does a twin's ask tell the asker that a person exists by what it counts | refine, stated by 0068 | 0047 decision 2 and its amendments of cards TW6 and TW13: a read narrowed to what the filter admits counts nothing it does not return; 0063 decision 8; 0068 decisions 3 and 4: one refusal, the same words, shape and read event as the asker is shown it for not shared, nothing that matches and no such person; the logged reason names the person asked, for the owner's record (card TW14), and the asker is shown it without that clause |
 
 ### E. Erasure and offboarding
 
@@ -177,6 +178,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | I9 | 0060, 0066 | an auditor tells a delegated act from a person's by the row | refine, stated by 0066 | 0060 decision 5, "a route that shows the attestation rows is a backlog row"; 0066 decision 7 is that route, with the CLI, the MCP tool, the inspector and the terminal interface; the source of a delegated act follows 0060 decision 4 and AM21 |
 | I10 | 0009, 0047, 0066 | a read is shown only to its maker | agree | 0009 D5; 0047 decision 4; 0066 decision 4 withholds an adoption a read made from anyone but its reader |
 | I11 | 0042, 0060 | is every MCP tool call the agent's, with source `model` | **contradict** | 0042 decision 4, "The MCP surface keeps ADR 0027 decision 5: every tool call is the agent's, with source `model`"; 0060 decision 4, governance acts by the authority actor with source `user`, in process and over `--server` with `ENGRAM_AUTHORITY_TOKEN`; 0060's Supersedes line names 0042 for verified actors and attestation only. Resolved: AM24 (card TW2, 2026-12-06); 0022 already carried card E8.18's amendment |
+| I12 | 0042, 0046, 0068 | may a self-asserted actor ask a twin | refine, stated by 0068 | 0042's waiver takes actors as they assert themselves; 0046 decision 7 and its amendments refuse a replay there; 0068 decision 7 refuses an ask there too (403 `unverified_actor`, the MCP tool's deny), and takes the CLI in process and stdio MCP's launch actor as the replay rule does |
 
 ### O. Policy options and presets
 
@@ -264,6 +266,7 @@ What needs the lead: a resolution that would change what a decision the lead mad
 | S18 | 0021, 0063 | the interview's answers: a template the model relays against the person's typed words | refine, stated by 0021 | 0021's amendment of card TW9 (2026-12-05): the person's own surfaces write their typed words as `user`, a model's relay is the twin's guess; 0063 decisions 4 and 12 |
 | S19 | 0060, 0063 | the keyed write over MCP | refine, stated by 0060 | 0060 amendment of card TW7 (2026-12-05): `twin_fact` in the twin toolset, `memory_write` with a facet on the same route, both as source model, so neither supersedes; 0063 amendment of card TW7 |
 | S20 | 0060, 0063 | a facet grant over MCP | refine, stated by 0060 | 0060 amendment of card TW12 (2026-12-06): `twin_grant_facet` as the authority actor in the twin toolset, its confirm token binding the plan's items and versions (`ConfirmPlan`), values withheld; 0063 decision 11 |
+| S21 | 0060, 0068 | the twin's ask over MCP | refine, stated by 0068 | 0060 decision 6 (content only in the memory tag) and its amendment of card TW6 (the twin toolset's budget); 0068 decision 8: `twin_ask` in the twin toolset, read-only, structured content of ids, rules, grants and the disclosure |
 
 ### X. Experiments and statistics
 

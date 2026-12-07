@@ -78,6 +78,7 @@ export {
   type RevalidateOptions,
   type RevalidationResult,
 } from "./plane/revalidate.ts";
+export * from "./plane/twin.ts";
 export * from "./plane.ts";
 export * from "./policy/cases.ts";
 export {

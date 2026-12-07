@@ -163,7 +163,8 @@ function checkWithin(within: unknown): void {
     fail("expected an object");
   const w = within as Record<string, unknown>;
   for (const k of Object.keys(w))
-    if (!["scopes", "owner", "classes", "origins", "held"].includes(k)) fail(`unknown field ${k}`);
+    if (!["scopes", "owner", "classes", "origins", "held", "admitted", "logOwner"].includes(k))
+      fail(`unknown field ${k}`);
   if (w.scopes === undefined && w.owner === undefined) fail("give scopes, an owner, or both");
   if (
     w.scopes !== undefined &&
@@ -177,8 +178,12 @@ function checkWithin(within: unknown): void {
     (!Array.isArray(w.classes) || w.classes.some((x) => !MemoryClass.safeParse(x).success))
   )
     fail("classes must be a list of classes");
-  for (const k of ["origins", "held"])
+  for (const k of ["origins", "held", "admitted", "logOwner"])
     if (w[k] !== undefined && typeof w[k] !== "boolean") fail(`${k} must be true or false`);
+  // A held candidate is never admitted, so the two cannot be asked together.
+  if (w.admitted === true && w.held === true) fail("admitted and held exclude each other");
+  // The owner named in the log (card TW13) needs an owner to name.
+  if (w.logOwner === true && w.owner === undefined) fail("logOwner needs an owner");
 }
 
 /** Whether an item is one a narrowed read keeps (ReadWithin). */
@@ -195,6 +200,7 @@ function withinWords(within: ReadWithin): string {
     ...(within.scopes === undefined ? [] : ["scope"]),
     ...(within.owner === undefined ? [] : ["owner"]),
     ...(within.classes === undefined ? [] : ["class"]),
+    ...(within.admitted === true ? ["admitted"] : []),
   ];
   return parts.length === 1
     ? (parts[0] as string)
@@ -298,13 +304,19 @@ export async function filteredRead(
     const hitRank = new Map(match?.order.map((id, r) => [id, r]));
     // A narrowed read (card TW6) keeps the items its narrowing matches and,
     // as a by-id read does, drops an item reached only through a grant the
-    // read filter does not admit before anything is counted. Absent, `pool`
-    // is `live` and the read is the one it always was.
+    // read filter does not admit before anything is counted; narrowed to
+    // what is admitted (card TW13, the twin's ask), it drops every item the
+    // read filter does not admit, so nothing is counted but what it returns.
+    // Absent, `pool` is `live` and the read is the one it always was.
     const pool =
       within === undefined
         ? live
         : live.filter(
-            (i) => withinMatches(within, i) && byIdCandidate(policy, actor, i, at, validAt),
+            (i) =>
+              withinMatches(within, i) &&
+              (within.admitted === true
+                ? evaluateRead(policy, actor, i, at, validAt).admitted
+                : byIdCandidate(policy, actor, i, at, validAt)),
           );
     const candidates =
       only !== undefined
@@ -398,6 +410,7 @@ export async function filteredRead(
       compareTimestamps(validAt, at) === 0 ? undefined : validAt,
       only,
       within === undefined ? undefined : withinWords(within),
+      within?.logOwner === true ? within.owner : undefined,
     );
     const appended = appendEvent(db, {
       id: newId(),
