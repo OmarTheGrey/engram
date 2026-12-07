@@ -5019,6 +5019,224 @@
         }
       }
     },
+    "/api/v1/twin/confirm": {
+      "post": {
+        "operationId": "twinConfirm",
+        "summary": "The person confirms a guess (card TW8, ADR 0063 decision 5): the owner's user-sourced write of the guess's words as a new item with no lineage, the guess retired, the link read from the statement's own event (its provenance ref and its reason). A profile fact goes through the keyed write (card TW7), so its slot keeps one value. Refused, one deny event, to anyone who may not read the guess's scope (as an unknown id), to anyone but its owner, to an act whose source is not user, and to a delegated act (a key marked for delegation, the MCP authority client) unless the policy's confirmation.delegated is on, and to a guess the log already holds a confirmation of. With a store, the same sweep and adoption as /read run first.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinConfirmRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TwinConfirmResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "the workspace has no store",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/twin/confirm/check": {
+      "post": {
+        "operationId": "twinConfirmCheck",
+        "summary": "The decision /twin/confirm would give now (card TW8), from the confirmation's rules and the write gate, with nothing stored and no event; delegated as /twin/confirm reads it.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinConfirmRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/bypass": {
       "post": {
         "operationId": "bypass",
@@ -9240,6 +9458,12 @@
             "items": {
               "type": "string"
             }
+          },
+          "confirms": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -9259,7 +9483,7 @@
           "corrects"
         ],
         "additionalProperties": false,
-        "description": "One profile fact: its record's facet, key and value, the guesses it corrected, and how the read admitted it."
+        "description": "One profile fact: its record's facet, key and value, the guesses it corrected or confirmed, and how the read admitted it."
       },
       "UnfacetedEntry": {
         "type": "object",
@@ -11615,6 +11839,270 @@
         ],
         "additionalProperties": false,
         "description": "A facet grant's plan and, with planned, its act (card TW12): one grant change per planned item, each its own event."
+      },
+      "ConfirmAsked": {
+        "type": "string",
+        "enum": [
+          "elicitation"
+        ]
+      },
+      "ConfirmOutcome": {
+        "type": "string",
+        "enum": [
+          "confirmed",
+          "held",
+          "unchanged",
+          "denied"
+        ]
+      },
+      "ConfirmLink": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string"
+          },
+          "proposal_id": {
+            "type": "string"
+          },
+          "person": {
+            "type": "string"
+          },
+          "scope": {
+            "type": "string"
+          },
+          "seq": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 9007199254740991
+          },
+          "confirmed_at": {
+            "type": "string"
+          },
+          "delegated": {
+            "type": "boolean"
+          },
+          "asked": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConfirmAsked"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "item_id",
+          "proposal_id",
+          "person",
+          "scope",
+          "seq",
+          "confirmed_at",
+          "delegated",
+          "asked"
+        ],
+        "additionalProperties": false,
+        "description": "A confirmation (card TW8), read from the statement's own event, which the hash chain digests: the person's statement, the guess it states, who confirmed it and when (the event's seq and time), whether the act was delegated (counted apart) and whether the calling surface says it asked the person through the MCP client."
+      },
+      "Confirmed": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/ConfirmOutcome"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny",
+              "ask"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryEvent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retired": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryEvent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retention": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemoryEvent"
+            }
+          },
+          "ended": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "link": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConfirmLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "outcome",
+          "decision",
+          "message",
+          "item",
+          "event",
+          "retired",
+          "retention",
+          "ended",
+          "link"
+        ],
+        "additionalProperties": false,
+        "description": "What a confirmation did (card TW8): the person's statement of a guess's words as a new item with no lineage, the guess retired, and the link its event records."
+      },
+      "TwinConfirmRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "item_id": {
+            "type": "string",
+            "description": "The guess to state as the actor's own: its id."
+          },
+          "id": {
+            "description": "The statement's id, a UUIDv7 the log does not hold; a fresh one when omitted. A confirmation writes a new item and never rewrites one: an id held by an item the actor may read is refused (400), and one held by an item it may not read is answered as a write under a held id is (engram/write/membership).",
+            "type": "string"
+          },
+          "asked": {
+            "description": "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. Recorded in the reason as stated; it raises nothing, and a call that is not delegated may not state it (400).",
+            "$ref": "#/components/schemas/ConfirmAsked"
+          }
+        },
+        "required": [
+          "actor",
+          "item_id"
+        ],
+        "additionalProperties": false,
+        "description": "A confirmation (card TW8): the guess's id, and optionally the statement's id and how the person was asked."
+      },
+      "TwinConfirmResponse": {
+        "type": "object",
+        "properties": {
+          "outcome": {
+            "$ref": "#/components/schemas/ConfirmOutcome"
+          },
+          "decision": {
+            "type": "string",
+            "enum": [
+              "allow",
+              "deny",
+              "ask"
+            ]
+          },
+          "message": {
+            "type": "string"
+          },
+          "item": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryItem"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "event": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryEvent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retired": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/MemoryEvent"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "retention": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MemoryEvent"
+            }
+          },
+          "ended": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "link": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/ConfirmLink"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "policy": {
+            "type": "string",
+            "description": "The policy the writes were decided under: <id> v<version>."
+          }
+        },
+        "required": [
+          "outcome",
+          "decision",
+          "message",
+          "item",
+          "event",
+          "retired",
+          "retention",
+          "ended",
+          "link",
+          "policy"
+        ],
+        "additionalProperties": false,
+        "description": "What a confirmation did (card TW8), with every event as the confirmer is shown it, and the policy."
       },
       "DiffPoint": {
         "anyOf": [

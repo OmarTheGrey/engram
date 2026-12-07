@@ -657,6 +657,8 @@ describe("the routes, through the generated client, on the fake store", () => {
       expect(refused.response.status).toBe(400);
     }
     expect(workspace.plane.events().length).toBe(after);
+  });
+
   it("twinConfirm and its check: the person confirms her agent's guess; an agent's confirm is denied with its rule; a bad id is 400 (card TW8)", async () => {
     const { client, workspace } = testWorkspace();
     const agent = { ...dana, source: "model" as const };

@@ -799,6 +799,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/twin/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The person confirms a guess (card TW8, ADR 0063 decision 5): the owner's user-sourced write of the guess's words as a new item with no lineage, the guess retired, the link read from the statement's own event (its provenance ref and its reason). A profile fact goes through the keyed write (card TW7), so its slot keeps one value. Refused, one deny event, to anyone who may not read the guess's scope (as an unknown id), to anyone but its owner, to an act whose source is not user, and to a delegated act (a key marked for delegation, the MCP authority client) unless the policy's confirmation.delegated is on, and to a guess the log already holds a confirmation of. With a store, the same sweep and adoption as /read run first. */
+        post: operations["twinConfirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/twin/confirm/check": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The decision /twin/confirm would give now (card TW8), from the confirmation's rules and the write gate, with nothing stored and no event; delegated as /twin/confirm reads it. */
+        post: operations["twinConfirmCheck"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/bypass": {
         parameters: {
             query?: never;
@@ -1730,7 +1764,7 @@ export interface components {
              */
             at?: string;
         };
-        /** @description One profile fact: its record's facet, key and value, the guesses it corrected, and how the read admitted it. */
+        /** @description One profile fact: its record's facet, key and value, the guesses it corrected or confirmed, and how the read admitted it. */
         ProfileFactEntry: {
             item_id: string;
             version: number;
@@ -1750,6 +1784,7 @@ export interface components {
             key: string;
             value: string | string[];
             corrects: string[];
+            confirms?: string[];
         };
         /** @description An item the person owns that is not a profile fact (text, a record with no valid facet, an episodic or procedural item), listed by class. */
         UnfacetedEntry: {
@@ -2230,6 +2265,59 @@ export interface components {
             /** @description What the act did, item by item; null for a plan alone. */
             done: components["schemas"]["FacetGrantDone"] | null;
             /** @description The policy the grant changes were decided under: <id> v<version>. */
+            policy: string;
+        };
+        /** @enum {string} */
+        ConfirmAsked: "elicitation";
+        /** @enum {string} */
+        ConfirmOutcome: "confirmed" | "held" | "unchanged" | "denied";
+        /** @description A confirmation (card TW8), read from the statement's own event, which the hash chain digests: the person's statement, the guess it states, who confirmed it and when (the event's seq and time), whether the act was delegated (counted apart) and whether the calling surface says it asked the person through the MCP client. */
+        ConfirmLink: {
+            item_id: string;
+            proposal_id: string;
+            person: string;
+            scope: string;
+            seq: number;
+            confirmed_at: string;
+            delegated: boolean;
+            asked: components["schemas"]["ConfirmAsked"] | null;
+        };
+        /** @description What a confirmation did (card TW8): the person's statement of a guess's words as a new item with no lineage, the guess retired, and the link its event records. */
+        Confirmed: {
+            outcome: components["schemas"]["ConfirmOutcome"];
+            /** @enum {string} */
+            decision: "allow" | "deny" | "ask";
+            message: string;
+            item: components["schemas"]["MemoryItem"] | null;
+            event: components["schemas"]["MemoryEvent"] | null;
+            retired: components["schemas"]["MemoryEvent"] | null;
+            retention: components["schemas"]["MemoryEvent"][];
+            ended: string[];
+            link: components["schemas"]["ConfirmLink"] | null;
+        };
+        /** @description A confirmation (card TW8): the guess's id, and optionally the statement's id and how the person was asked. */
+        TwinConfirmRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description The guess to state as the actor's own: its id. */
+            item_id: string;
+            /** @description The statement's id, a UUIDv7 the log does not hold; a fresh one when omitted. A confirmation writes a new item and never rewrites one: an id held by an item the actor may read is refused (400), and one held by an item it may not read is answered as a write under a held id is (engram/write/membership). */
+            id?: string;
+            /** @description elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. Recorded in the reason as stated; it raises nothing, and a call that is not delegated may not state it (400). */
+            asked?: components["schemas"]["ConfirmAsked"];
+        };
+        /** @description What a confirmation did (card TW8), with every event as the confirmer is shown it, and the policy. */
+        TwinConfirmResponse: {
+            outcome: components["schemas"]["ConfirmOutcome"];
+            /** @enum {string} */
+            decision: "allow" | "deny" | "ask";
+            message: string;
+            item: components["schemas"]["MemoryItem"] | null;
+            event: components["schemas"]["MemoryEvent"] | null;
+            retired: components["schemas"]["MemoryEvent"] | null;
+            retention: components["schemas"]["MemoryEvent"][];
+            ended: string[];
+            link: components["schemas"]["ConfirmLink"] | null;
+            /** @description The policy the writes were decided under: <id> v<version>. */
             policy: string;
         };
         /** @description A point in the log: after an event seq, or at a time. */
@@ -7271,6 +7359,189 @@ export interface operations {
             };
             /** @description the workspace has no store */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinConfirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinConfirmResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the workspace has no store */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinConfirmCheck: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinConfirmRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CheckResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

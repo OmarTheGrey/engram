@@ -1951,6 +1951,8 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       if (answer.data === undefined) return failed(this as AgentTool, answer);
       const { done } = answer.data as { done: FacetGrantDone };
       return facetDone(done);
+    },
+  }),
   // Card TW8 (ADR 0063 decision 5, ADR XXXX): a guess becomes the person's
   // own statement only by the person's own act. The tool acts on its route's
   // side (authority), so its call reaches the plane as the person with the
