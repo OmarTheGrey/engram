@@ -18,4 +18,4 @@ supersedes: none
 
 **Result.** The ask reads with `within.owner`, so the read event names only the person's items and counts no other owner's; filtering after a plain read would have recorded other owners' items under the ask, which card TW14's record of what a twin told would then over-report.
 
-**Consequence.** ADR XXXX records the change from the card's text; `filteredRead` gains only the `admitted` option.
+**Consequence.** ADR 0068 records the change from the card's text; `filteredRead` gains only the `admitted` option.

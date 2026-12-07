@@ -94,7 +94,7 @@ ADR 0067, ADR 0063 decision 5. `src/plane/confirm.ts` and the pure rules in `src
 
 ## Ask the twin (card TW13)
 
-ADR 0063 decisions 6 to 8 as code, in `src/plane/twin.ts` (ADR XXXX). No model is called.
+ADR 0063 decisions 6 to 8 as code, in `src/plane/twin.ts` (ADR 0068). No model is called.
 
 - `twinEvidence(plane, asker, person, question, at, { valid_at? })`: one `Plane.read` as the asker, never as the person, narrowed by `TWIN_ASK_WITHIN(person)` to the items the person owns when the read is judged and to what the read filter admits (`ReadWithin.admitted`), so the read event counts and names exactly what it returns. Returns `{ evidence, event }`.
 - `TwinEvidence`, `TwinEvidenceItem`: the answer's shape (Zod): `outcome` (`evidence` or `refused`), the person, the asker, the read id, the times, the disclosure line, the refusal or null, and per item its id, version, scope, class, kind, standing (`standingOf`), profile fact's facet and key, content, confidence, validity, rank and score, `admitted_by` (`membership` or `grant`), rule, grants used as the asker is shown them, and the admitting grant.

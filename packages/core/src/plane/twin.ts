@@ -1,4 +1,4 @@
-// Ask the twin (card TW13; ADR 0063, decisions 6, 7 and 8; ADR XXXX): a
+// Ask the twin (card TW13; ADR 0063, decisions 6, 7 and 8; ADR 0068): a
 // colleague's question about a person, answered with evidence and never with
 // prose.
 //

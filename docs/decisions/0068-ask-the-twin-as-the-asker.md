@@ -1,4 +1,4 @@
-# ADR XXXX: Asking a twin: one read as the asker, narrowed to the person's admitted items, answered with evidence or one refusal, and refused to an unverified asker
+# ADR 0068: Asking a twin: one read as the asker, narrowed to the person's admitted items, answered with evidence or one refusal, and refused to an unverified asker
 
 Status: accepted, 2026-12-06, by the orchestrating session under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-05; the lead may overturn it
 Deciders: drafted by card TW13 (`docs/tasks/TW13.md`) and accepted by the orchestrating session under the lead's delegation

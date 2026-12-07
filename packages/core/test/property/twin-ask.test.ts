@@ -1,4 +1,4 @@
-// Card TW13 (ADR 0063, decisions 6 and 8; ADR XXXX): ask the twin, over
+// Card TW13 (ADR 0063, decisions 6 and 8; ADR 0068): ask the twin, over
 // random items, grants, memberships and asks, on SQLite and embedded
 // Postgres, under the twin profile. Sam asks about Dana, Kim, himself or a
 // person the log never held, with Sam a member of the role scope or not; the

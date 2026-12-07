@@ -73,7 +73,7 @@ Every ADR, 0001 to 0033, is accepted by the lead, and the lead is its decider. A
 | 0065 | The employee twin reopened: ports from any licence, bounded sidecars, showpieces in the product, and the plane still deciding every read and write | accepted under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-05 (wave 6 of the Twin plan, `docs/tasks/twin-plan.md`); supersedes in part decisions 2, 3 and 14 of ADR 0063 |
 | 0066 | Whose act it was: each event's attestation, shown only beside an event its viewer may see, a credential's identifiers to its own actor only, an adoption's to its reader only | accepted under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-05 (card TW4) |
 | 0067 | The person confirms: a guess becomes the person's statement only by the person's own act, the link read from the log | accepted under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-05 (card TW8); amends ADR 0063 decision 5's wording on where the link is kept |
-| XXXX | Asking a twin: one read as the asker, narrowed to the person's admitted items, answered with evidence or one refusal, and refused to an unverified asker | accepted under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-05 (card TW13); amends ADR 0047 (a read narrowed to what the filter admits) |
+| 0068 | Asking a twin: one read as the asker, narrowed to the person's admitted items, answered with evidence or one refusal, and refused to an unverified asker | accepted under the lead's instruction of 2026-12-03 and the lead's words of 2026-12-05 (card TW13); amends ADR 0047 (a read narrowed to what the filter admits) |
 
 ---
 

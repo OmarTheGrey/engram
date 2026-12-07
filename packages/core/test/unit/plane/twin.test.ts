@@ -1,4 +1,4 @@
-// Card TW13 (ADR 0063, decisions 6 and 8; ADR XXXX): ask the twin. A
+// Card TW13 (ADR 0063, decisions 6 and 8; ADR 0068): ask the twin. A
 // colleague's question about a person reads through Plane.read as the asker,
 // never as the person, narrowed to the person's items, and answers with
 // evidence (each kept item's id, scope, class, kind, validity and the rule or

@@ -7,7 +7,7 @@ chapter: implementation
 pillar: twin
 hypothesis: none
 evidence:
-  - docs/decisions/XXXX-ask-the-twin-as-the-asker.md
+  - docs/decisions/0068-ask-the-twin-as-the-asker.md
   - packages/core/src/plane/twin.ts
   - packages/cli/src/tui/screens/profile.ts
   - docs/design/screens/twin-ask.ansi

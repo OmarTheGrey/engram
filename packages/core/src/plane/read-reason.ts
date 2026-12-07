@@ -24,7 +24,7 @@
 // no `cut`. A read of one item by its id (Plane.readById, card E8.14) ends
 // its reason with `; read by id <id>`, naming the id the reader asked for;
 // its counts are those of any read, over at most one candidate. A twin's ask
-// (card TW13, ADR XXXX) ends its logged reason with `; asked of <person>`,
+// (card TW13, ADR 0068) ends its logged reason with `; asked of <person>`,
 // naming the person asked about so the person's record of asks (card TW14)
 // finds a refused ask too; shownReadReason drops that clause, so the asker
 // is shown the same reason whether the person exists or not.

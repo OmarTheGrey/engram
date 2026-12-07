@@ -15,7 +15,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** Card TW13 built, rebased onto main at 29e8f5db: `twinEvidence` (one `Plane.read` as the asker, `ReadWithin.admitted`), `POST /twin/ask`, `twin_ask`, `engram twin ask`, the profile screen's Ask button, the skill's loop, leak probes, the delegation route table, ADR XXXX, ADR 0047's amendment.
+**What.** Card TW13 built, rebased onto main at 29e8f5db: `twinEvidence` (one `Plane.read` as the asker, `ReadWithin.admitted`), `POST /twin/ask`, `twin_ask`, `engram twin ask`, the profile screen's Ask button, the skill's loop, leak probes, the delegation route table, ADR 0068, ADR 0047's amendment.
 
 **Why.** ADR 0063 decisions 6 to 8.
 

@@ -1,4 +1,4 @@
-// Card TW13 (ADR 0063, decision 6; ADR XXXX): POST /twin/ask. In process the
+// Card TW13 (ADR 0063, decision 6; ADR 0068): POST /twin/ask. In process the
 // caller is the operator's own process and is answered; on a server with
 // credentials the asker is the key's actor, whatever the body names; under
 // --insecure-loopback, where every actor is taken as it asserts itself, the
