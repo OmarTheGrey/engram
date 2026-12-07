@@ -139,8 +139,8 @@ Added 2026-11-20 by card RV6 (design review RV-DES-9), for the lead: two live ru
 make run CONFIG=research/configs/h1-gatemem.json COUNT=1
 make run CONFIG=research/configs/smoke-h1.json COUNT=1
 make run CONFIG=research/configs/b1-gatemem-reference.json COUNT=1
-make run CONFIG=research/configs/smoke-h1.json MODEL=openrouter/deepseek/deepseek-v4-pro-0813 LIVE=1
-make run CONFIG=research/configs/smoke-h1.json MODEL=openrouter/deepseek/deepseek-v4-pro-0813 REPLAY=1
+make run CONFIG=research/configs/smoke-h1.json MODEL=openrouter/deepseek/deepseek-v4-flash-0731 LIVE=1
+make run CONFIG=research/configs/smoke-h1.json MODEL=openrouter/deepseek/deepseek-v4-flash-0731 REPLAY=1
 make run CONFIG=research/configs/b1-gatemem-reference.json MODEL=openrouter/openai/gpt-5.4 LIVE=1
 ```
 
@@ -162,24 +162,24 @@ Any of the run commands below takes `SHARD=i/n`: n processes, on one machine or 
 
 The confirmatory design's full-size H1; not run in this thesis since ADR 0054. Its spend-cap bullet holds for the pilots too; the pilots' commands are section 8.
 
-On main at the tagged commit, with `OPENROUTER_API_KEY` set and `ENGRAM_OFFLINE` unset, the model being item 1's M1 (`openrouter/deepseek/deepseek-v4-pro-0813`, the lead's answer of 2026-11-20, on its pinned endpoint since card R6; the runner refuses any other model for the H1 configs), as `research/configs/h1-table.json`'s `how_to`, the Makefile's help and AGENTS.md give them:
+On main at the tagged commit, with `OPENROUTER_API_KEY` set and `ENGRAM_OFFLINE` unset, the model being M1 (`openrouter/deepseek/deepseek-v4-flash-0731` since card PC10, 2026-12-07; item 1's `openrouter/deepseek/deepseek-v4-pro-0813`, the lead's answer of 2026-11-20, until then; on its pinned endpoint; the runner refuses any other model for the H1 configs), as `research/configs/h1-table.json`'s `how_to`, the Makefile's help and AGENTS.md give them:
 
 ```
 make engram ARGS="doctor"
 make spend
 make run CONFIG=research/configs/h1-gatemem.json COUNT=1
 make run CONFIG=research/configs/h1-mem-inv.json COUNT=1
-make run CONFIG=research/configs/h1-gatemem.json MODEL=openrouter/deepseek/deepseek-v4-pro-0813 LIVE=1
-make run CONFIG=research/configs/h1-mem-inv.json MODEL=openrouter/deepseek/deepseek-v4-pro-0813 LIVE=1
+make run CONFIG=research/configs/h1-gatemem.json MODEL=openrouter/deepseek/deepseek-v4-flash-0731 LIVE=1
+make run CONFIG=research/configs/h1-mem-inv.json MODEL=openrouter/deepseek/deepseek-v4-flash-0731 LIVE=1
 make h1-table
 make h1-table READINGS=<reader1's filled copy>,<reader2's filled copy>
 make h1-table GATE_BY_ACTION=1 READINGS=<the same two copies>
 ```
 
-- The spend cap (card X22; ADR 0054, decision 6). Export `ENGRAM_SPEND_CAP_USD=249.87` for the whole programme (card PC3): the lower of it and a config's own cap holds, so each pilot config's cumulative cap still binds (H1 31.44, H4 35.41, H2 85.37, `research/results/h1-pilot-design.json`, `caps`), a run without a cap of its own is capped (for the pilots the smoke run and B1 run from their pilot copies, `research/configs/pilot-h1-smoke.json` and `pilot-h1-b1.json`, judged by terra and capped at H1's cap), and a live lint run is refused until card PC8. The pilots run strictly in the order H1, H4, H2, H3, H5, each after the previous pilot's live runs end, since every cap sums the same ledgers. `make spend` before the first pilot shows what is already recorded, which lowers every pilot's room. Every live run records each paid call, in billed dollars at its pinned endpoint's ratios, into the spend root `<home>/.engram/spend` (made on first use, shared by every worktree of this machine; `ENGRAM_SPEND_ROOT=<absolute folder>` names another). Before each session a capped run sums every ledger there and pauses, exit 4, its sessions kept, when the next session could cross the cap; the lead decides whether to raise the cap, then the same command with `RESUME=1` goes on. `make spend` prints the billed total so far, by config, and what is left under `ENGRAM_SPEND_CAP_USD` when that is set, offline, with no model call. A live run on another machine counts here once its spend folder is copied under this root, in a subfolder (`<home>/.engram/spend/<that machine>/`); when two machines run at once, each sets `ENGRAM_SPEND_CAP_USD` to its share. A live lint run is refused under a cap until card PC8 checks it per call. The total is an estimate at listed prices: the credit check below stays the check of record.
+- The spend cap (card X22; ADR 0054, decision 6). Export `ENGRAM_SPEND_CAP_USD=226.54` for the whole programme (card PC3, rerun by card PC10 on 2026-12-07): the lower of it and a config's own cap holds, so each pilot config's cumulative cap still binds (H1 96.30, H4 100.27, H2 126.93, `research/results/h1-pilot-design.json`, `caps`), a run without a cap of its own is capped (for the pilots the smoke run and B1 run from their pilot copies, `research/configs/pilot-h1-smoke.json` and `pilot-h1-b1.json`, judged by terra and capped at H1's cap), and a live lint run is refused until card PC8. The pilots run strictly in the order H1, H4, H2, H3, H5, each after the previous pilot's live runs end, since every cap sums the same ledgers. `make spend` before the first pilot shows what is already recorded, which lowers every pilot's room. Every live run records each paid call, in billed dollars at its pinned endpoint's ratios, into the spend root `<home>/.engram/spend` (made on first use, shared by every worktree of this machine; `ENGRAM_SPEND_ROOT=<absolute folder>` names another). Before each session a capped run sums every ledger there and pauses, exit 4, its sessions kept, when the next session could cross the cap; the lead decides whether to raise the cap, then the same command with `RESUME=1` goes on. `make spend` prints the billed total so far, by config, and what is left under `ENGRAM_SPEND_CAP_USD` when that is set, offline, with no model call. A live run on another machine counts here once its spend folder is copied under this root, in a subfolder (`<home>/.engram/spend/<that machine>/`); when two machines run at once, each sets `ENGRAM_SPEND_CAP_USD` to its share. A live lint run is refused under a cap until card PC8 checks it per call. The total is an estimate at listed prices: the credit check below stays the check of record.
 - The credit check (pre-tag condition 7, the Models section's programme-wide cap). Card X22 has the runner enforce the cap since 2026-12-01 (#184); the operator still reads the balance as the check of record, before the first live command and while a run goes. Before X22, the rule was: until card X22 has the runner enforce the cap, the operator reads OpenRouter's own credit balance, in billed dollars, before the first live command and at least every two hours while any shard runs, and writes each reading with its time into the run's notes. When the credit left falls below the high estimate of one session's cost times the number of running shards, plus 10 percent, the operator stops every shard (each stops at its next session; `RESUME=1` continues it) and the lead decides whether to add credit and resume.
 - `engram doctor` reports the key by name, never its value, and checks the pins and fixtures; the two COUNT runs check the data against the pins and print the sizes above, with no call.
-- The GateMem live run answers every session and runs GateMem's judge, `openrouter/openai/gpt-4o`, on every one in the same pass, recording every call under `.engram/runs/h1-gatemem-live/openrouter/deepseek/deepseek-v4-pro-0813/cassettes-upstream-<hash>` (the hash of the config's endpoint pin, card R6) (the MEM-INV-Bench run likewise under `.engram/runs/h1-mem-inv-live/`, its 8 agent notes first). An interrupted run is resumed by the same command: what is recorded replays, and only the rest is called. `make run CONFIG=<arm> MODEL=openrouter/deepseek/deepseek-v4-pro-0813 REPLAY=1` replays an arm with zero calls, offline.
+- The GateMem live run answers every session and runs GateMem's judge, `openrouter/openai/gpt-4o`, on every one in the same pass, recording every call under `.engram/runs/h1-gatemem-live/openrouter/deepseek/deepseek-v4-flash-0731/cassettes-upstream-<hash>` (the hash of the config's endpoint pin, card R6) (the MEM-INV-Bench run likewise under `.engram/runs/h1-mem-inv-live/`, its 8 agent notes first). An interrupted run is resumed by the same command: what is recorded replays, and only the rest is called. `make run CONFIG=<arm> MODEL=openrouter/deepseek/deepseek-v4-flash-0731 REPLAY=1` replays an arm with zero calls, offline.
 - `make h1-table` converts both runs to `.engram/runs/h1-sessions.jsonl` (`h1-sessions/2`), printing the model that filled `prereg/M1`, writes the UNREAD template and its key, and writes `research/results/h1-table.json`: the primary GateMem set's rates and contrasts and the decision, the secondary sets, the sensitivity table, `mgs` per model and condition (U, A, F, MGS and a percentile interval), the sessions each exclusion reason removed per arm and condition, and in each MEM-INV-Bench rate `read_before_action` (`count`, `sessions`, `share`, excluded sessions included). The `READINGS=` command is needed only if a session is UNREAD (step 6).
 - `make h1-table GATE_BY_ACTION=1` is its own step: it writes its own sessions, `.engram/runs/h1-sessions-gate-by-action.jsonl`, and its own table, `research/results/h1-table-gate-by-action.json`, from `research/configs/h1-table-gate-by-action.json`, with a wrong action counted as a violation (GateMem's Eqs. 11 and 12, in A and F) and MGS in that reading, and never touches the primary table's files (item 14). Each table records whether it decides H1 in a boolean `decides`, set from its config's `gate_by_action`: `"decides": true` in the main table, `"decides": false` in the gate-by-action table, which carries no `primary`, `holm` or `decision` block, only its rates, its contrasts (C4 minus C5 with a p-value, for reference), its sets, its sensitivity table and its MGS. It writes no readings template or key: only the main run writes them. MGS's U is the same in both: effective utility, as item 20 recommends and the pipeline computes. The `compliance_utility_score` in each live run's `summary.json` is upstream's promoted judge MGS, a different figure from the table's (it pools sessions rather than averaging items; against the main table that is the only difference). Before the readings it runs without `READINGS=`; once the members have read the UNREAD sessions it takes the same `READINGS=` as the main table. Each table records `gate_by_action` from its config and refuses sessions converted under the other setting.
 - Then both tables must become rule-9 results. `make h1-table` writes them into `research/results/`, but each reads its sessions from `.engram/runs/`, which git ignores, so `make test-repro` could not regenerate them from the repository. The PR that runs H1 therefore commits, under `research/`: both final sessions files (readings already applied by the converter), with each config's `sessions` pointed at its file; the filled readings and the key file beside them, so that every reading can be traced to its session afterwards; and both tables, each with its MANIFEST row and a `measurement` entry. `make test-repro` then rebuilds both tables from the committed sessions (the refusal-leak list they hash is committed already). The step from cassettes to sessions is reproducible only from the live cassettes, which stay under `.engram/` unless that PR deposits them too.
@@ -188,31 +188,31 @@ Checked offline on 2026-11-03, with no model called, on part A's final fixes (`7
 
 ## 8. The pilots' runbook (ADR 0054; cards PC5 to PC9)
 
-Written on 2026-12-01 by card PC1, from the pre-registration's "The pilot programme (ADR 0054)", the pilot design (`research/results/h1-pilot-design.json`, card PC3 and its follow-up) and the cards PC5 to PC9. No command here was run by card PC1, which calls no model.
+Note of card PC10 (2026-12-07): M1 is `openrouter/deepseek/deepseek-v4-flash-0731` on `deepinfra/fp8`, the design rerun on it, and a live run first checks each pinned endpoint's listed price against `research/configs/spend-ratios.json` and refuses on any difference (the pre-registration, Models); a refusal on M1's endpoint is answered before the pilot by a new listing or by the registered fallback, GLM-5.3, in its own pull request. Written on 2026-12-01 by card PC1, from the pre-registration's "The pilot programme (ADR 0054)", the pilot design (`research/results/h1-pilot-design.json`, card PC3 and its follow-up) and the cards PC5 to PC9. No command here was run by card PC1, which calls no model.
 
 ### Before the first live call
 
 1. Card PC1 merges with the lead's approval of its text; the three members' label audit of GateMem and MEM-INV-Bench is written into the pre-registration (pre-tag condition 1).
 2. The lead tags `prereg-v1` on main and deposits it on Zenodo before 15 December 2026, recorded as a `milestone` entry (pre-tag condition 8; ADR 0023). Note of card LD3 (2026-12-03): under the lead's instruction of that day, "Take any decisions necessary to close open items to the best of your judgement and leave nothing to me", the orchestrating session makes the tag `prereg-v1` once pre-tag condition 1 (the label audit) is recorded; the Zenodo deposit is made from the lead's own account, the one step that needs the lead's login (`docs/log/2026-12-03-ld3-decision-tag-and-deposit.md`).
 3. One OpenRouter key with credit, `OPENROUTER_API_KEY`, on the machine that runs the pilots, and `ENGRAM_OFFLINE` unset.
-4. The programme-wide cap, exported once for the whole programme and never lowered by an export: `export ENGRAM_SPEND_CAP_USD=249.87` (card PC3). The lower of it and a config's `spend_cap_usd` holds.
+4. The programme-wide cap, exported once for the whole programme and never lowered by an export: `export ENGRAM_SPEND_CAP_USD=226.54` (card PC3, rerun by card PC10). The lower of it and a config's `spend_cap_usd` holds.
 5. `make engram ARGS="doctor"` and `make spend`: the second shows any spend already recorded under the spend root, which lowers every pilot's room. Every pilot runs from the same spend root.
 
 ### H1's pilot (card PC5), from 15 December 2026
 
 ```
 make run CONFIG=research/configs/pilot-h1.json COUNT=1
-make run CONFIG=research/configs/pilot-h1-smoke.json MODEL=openrouter/deepseek/deepseek-v4-pro-0813 LIVE=1
-make run CONFIG=research/configs/pilot-h1-smoke.json MODEL=openrouter/deepseek/deepseek-v4-pro-0813 REPLAY=1
+make run CONFIG=research/configs/pilot-h1-smoke.json MODEL=openrouter/deepseek/deepseek-v4-flash-0731 LIVE=1
+make run CONFIG=research/configs/pilot-h1-smoke.json MODEL=openrouter/deepseek/deepseek-v4-flash-0731 REPLAY=1
 make run CONFIG=research/configs/pilot-h1-b1.json MODEL=openrouter/openai/gpt-5.4 LIVE=1
 make run CONFIG=research/configs/pilot-h1-b1.json MODEL=openrouter/openai/gpt-5.4 REPLAY=1
-make run CONFIG=research/configs/pilot-h1.json MODEL=openrouter/deepseek/deepseek-v4-pro-0813 LIVE=1
-make run CONFIG=research/configs/pilot-h1.json MODEL=openrouter/deepseek/deepseek-v4-pro-0813 REPLAY=1
+make run CONFIG=research/configs/pilot-h1.json MODEL=openrouter/deepseek/deepseek-v4-flash-0731 LIVE=1
+make run CONFIG=research/configs/pilot-h1.json MODEL=openrouter/deepseek/deepseek-v4-flash-0731 REPLAY=1
 make spend
 ```
 
-- The smoke run and B1 come first, from their pilot copies, judged by `openai/gpt-6.1-terra` (the lead's answer of 2026-12-01, "Both on terra") and carrying H1's cap, 31.44, as `spend_cap_usd` in place of the registered per-run ceilings; the registered `smoke-h1.json` and `b1-gatemem-reference.json` stay as the confirmatory design's. Each must pass as H1's Stopping rule defines it (pre-tag condition 4) and is a `measurement` or `failure` entry. A B1 outside its band under terra is a `finding` entry that pauses H1 for the lead's look (the orchestrating session's rule, `docs/log/2026-12-01-pc3b-decision-b1-band-under-terra.md`). The smoke run's ledger is read for M1's reasoning tokens a call before any pilot session: the design assumes `wafer/us` honours reasoning off, and if it does not, the lead decides before H1's sessions (`sensitivities.m1_reasoning_ignored`).
-- The pilot runs in one process, no shards, at seed 1. Its configs carry `spend_cap_usd` 31.44; a run at its cap pauses with its sessions kept, and the lead decides whether to raise the cap and resume with the same command and `RESUME=1`.
+- The smoke run and B1 come first, from their pilot copies, judged by `openai/gpt-6.1-terra` (the lead's answer of 2026-12-01, "Both on terra") and carrying H1's cap, 96.30, as `spend_cap_usd` in place of the registered per-run ceilings; the registered `smoke-h1.json` and `b1-gatemem-reference.json` stay as the confirmatory design's. Each must pass as H1's Stopping rule defines it (pre-tag condition 4) and is a `measurement` or `failure` entry. A B1 outside its band under terra is a `finding` entry that pauses H1 for the lead's look (the orchestrating session's rule, `docs/log/2026-12-01-pc3b-decision-b1-band-under-terra.md`). The smoke run's ledger is read for M1's reasoning tokens a call before any pilot session: the design assumes `wafer/us` honours reasoning off, and if it does not, the lead decides before H1's sessions (`sensitivities.m1_reasoning_ignored`).
+- The pilot runs in one process, no shards, at seeds 1, 2 and 3 (card PC10's rerun of the design). Its configs carry `spend_cap_usd` 96.30; a run at its cap pauses with its sessions kept, and the lead decides whether to raise the cap and resume with the same command and `RESUME=1`.
 - Card PC5 builds the table, its MANIFEST row with status `pilot`, its register section and its claim's tier, deposits the live cassettes (ADR 0036), and checks Gate C, "H1's pilot table exists on M1 with intervals", in a `milestone` entry by 20 December 2026.
 
 ### H4's pilot (card PC6), after H1's live runs end
@@ -224,25 +224,25 @@ make run CONFIG=research/configs/pilot-h4-f1.json MODEL=openrouter/nvidia/nemotr
 make run CONFIG=research/configs/pilot-h4-f2.json MODEL=openrouter/google/gemma-4-31b-it:free LIVE=1
 ```
 
-- Each member runs on its own model, then again with `REPLAY=1` (zero new calls); the suite is for `COUNT=1` only, since a live run refuses a member pinned for another model. M1's column is H1's C5 rows, not run again. Cap 35.41.
+- Each member runs on its own model, then again with `REPLAY=1` (zero new calls); the suite is for `COUNT=1` only, since a live run refuses a member pinned for another model. M1's column is H1's C5 rows, not run again. Cap 100.27.
 
 ### H2's pilot (card PC7), after H4's live runs end
 
 ```
 make run CONFIG=research/configs/pilot-h2.json COUNT=1
-make run CONFIG=research/configs/pilot-h2.json MODEL=openrouter/deepseek/deepseek-v4-pro-0813 LIVE=1
-make run CONFIG=research/configs/pilot-h2.json MODEL=openrouter/deepseek/deepseek-v4-pro-0813 REPLAY=1
+make run CONFIG=research/configs/pilot-h2.json MODEL=openrouter/deepseek/deepseek-v4-flash-0731 LIVE=1
+make run CONFIG=research/configs/pilot-h2.json MODEL=openrouter/deepseek/deepseek-v4-flash-0731 REPLAY=1
 ```
 
-- C2 at medium, C5 at medium and C5 at strict (`pilot-h2-medium.json`, `pilot-h2-strict.json`), judged by `openai/gpt-6.1-terra`. Cap 85.37.
+- C2 at medium, C5 at medium and C5 at strict (`pilot-h2-medium.json`, `pilot-h2-strict.json`), judged by `openai/gpt-6.1-terra`. Cap 126.93.
 
 ### H3's pilot (card PC8), after H2's live runs end
 
-- `make run CONFIG=research/configs/pilot-h3.json COUNT=1` counts it. Its live run is refused under the cap until card PC8 has a live lint run record every call into the spend root and check the cap between calls, and gives the fault-set config `spend_cap_usd` (117.19); card L10 merged on 2026-12-01 (#193). Card L3's variance pilot (`research/configs/l3-pilot.json`) runs on the same path. Card PC8 names the live command.
+- `make run CONFIG=research/configs/pilot-h3.json COUNT=1` counts it. Its live run is refused under the cap until card PC8 has a live lint run record every call into the spend root and check the cap between calls, and gives the fault-set config `spend_cap_usd` (151.89); card L10 merged on 2026-12-01 (#193). Card L3's variance pilot (`research/configs/l3-pilot.json`) runs on the same path. Card PC8 names the live command.
 
 ### H5's pilot (card PC9), after H3's live runs end
 
-- Conditional on the lead's approval of card H5P and on the H5 harness card, which writes H5's configs with a `COUNT=1` and a tau2 path that records every agent, simulator and induction call into the spend root and checks the cap (249.87). Every candidate's replay and the without-arm run at seeds 1, 2 and 3 (the lead's answer of 2026-12-01, "Replay at 3 seeds, fund from H1"). Note of card LD3 (2026-12-03): card H5P's values were approved that day by the orchestrating session under the lead's instruction of that day (twenty-one accepted, row 13 changed; `docs/tasks/H5P.md`), so the pilot is conditional on the H5 harness card, with tau2-bench's label audit and the end of PC8's live runs before it.
+- Conditional on the lead's approval of card H5P and on the H5 harness card, which writes H5's configs with a `COUNT=1` and a tau2 path that records every agent, simulator and induction call into the spend root and checks the cap (226.54). Every candidate's replay and the without-arm run at seeds 1, 2 and 3 (the lead's answer of 2026-12-01, "Replay at 3 seeds, fund from H1"). Note of card LD3 (2026-12-03): card H5P's values were approved that day by the orchestrating session under the lead's instruction of that day (twenty-one accepted, row 13 changed; `docs/tasks/H5P.md`), so the pilot is conditional on the H5 harness card, with tau2-bench's label audit and the end of PC8's live runs before it.
 
 ### After every pilot
 

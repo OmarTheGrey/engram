@@ -27,6 +27,8 @@ describe("the pilot roster is priced under the cap (card PC2)", () => {
       "M1",
       "judge",
       "B1",
+      // Card PC10 (2026-12-07): M1's registered fallback, GLM-5.3, priced so a switch needs no new ratio.
+      "M1-fallback",
       "muse-spark",
       "F1",
       "F2",

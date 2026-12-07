@@ -750,7 +750,7 @@
         "docs/tasks/PC3.md"
       ],
       "wording": "Estimated with no live call: the drawn items are committed, and the cost is an estimate from scripted session shapes and the roster's prices, not a bill. The runner's cumulative caps bound the session pilots (H1, H4, H2), each paused at the running total of the planned estimates in run order; H3 and H5 run live only once their runners count every call against the cap.",
-      "limits": "The high estimate is not a bound: it assumes M1 honours reasoning off at wafer/us and H5's simulator is sent effort none, and the row gives the total without each (sensitivities). H3 needs card PC8's per-call cap check and H5 the harness card before either runs live; H5 is funded from H1's share (the lead's answer of 2026-12-01) and stays conditional on card H5P."
+      "limits": "The high estimate is not a bound: it assumes M1 (DeepSeek V4 Flash since card PC10) honours reasoning off at deepinfra/fp8 and H5's simulator is sent effort none, and the row gives the total without each (sensitivities). H3 needs card PC8's per-call cap check and H5 the harness card before either runs live; H5 is funded from H1's share (the lead's answer of 2026-12-01) and stays conditional on card H5P."
     },
     {
       "id": "power",

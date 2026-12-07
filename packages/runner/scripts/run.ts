@@ -49,6 +49,18 @@
 // cap. A model with no recorded ratio at its endpoint, a relative, missing or
 // unwritable root, or a live lint run under a cap refuses, exit 2.
 //
+// Before a live run (--live, and --live --resume) makes its first call, the
+// price of each model pinned to one OpenRouter endpoint is read from
+// OpenRouter's public endpoint listing (no key) and compared with the price
+// recorded in research/configs/spend-ratios.json (card PC10,
+// src/price-check.ts); an endpoint gone from the listing, a price that
+// differs (up or down), a missing record or a listing that cannot be read
+// refuses, exit 2, before any data is fetched or folder made. A replay, a count and --record
+// never check and make no network call. ENGRAM_PRICE_LISTINGS=<absolute
+// folder> reads each listing from <folder>/<author>_<slug>.json instead of
+// the network: the seam for tests, and for checking against a listing saved
+// by hand; the check is still made.
+//
 // With --shard i/n (`SHARD=i/n`, card RV6, src/shard.ts) a GateMem,
 // MEM-INV-Bench or LongMemEval config runs only the i-th of n contiguous
 // blocks of its items, into `<out>-shard-<i>-of-<n>`, against the same
@@ -150,6 +162,7 @@ import {
   runMemInvConfig,
 } from "../src/mem-inv-probe.ts";
 import { SESSION_RETRY } from "../src/model/retry.ts";
+import { priceCheck } from "../src/price-check.ts";
 import {
   countReplayConfig,
   isDriftConfig,
@@ -289,6 +302,17 @@ function spendCapFor(
       : `spend cap: ${cap.usd} billed US dollars (${cap.source}); the live runs recorded under ${root} have billed an estimated ${billed}; each session starts only if it cannot cross the cap at its estimate`,
   );
   return opened;
+}
+
+/**
+ * The pre-run price check of a live run (card PC10, src/price-check.ts):
+ * each model pinned to one OpenRouter endpoint has that endpoint's listed
+ * price compared with the one recorded in research/configs/spend-ratios.json;
+ * a difference, a gone endpoint, a missing record or an unreadable listing
+ * throws LiveRunRefused (exit 2), before any data is fetched or folder made.
+ */
+async function checkLivePrices(config: LiveRunConfig): Promise<void> {
+  await priceCheck(config, { ratios: join(REPO, RATIOS_FILE), log: (l) => console.log(l) });
 }
 
 /** The line a run paused at the spend cap prints (card X22). */
@@ -495,6 +519,7 @@ async function runLongMemEval(path: string, out: string, flags: Flags): Promise<
     try {
       // The guards first, so a refused run reads no data and creates no folder.
       config = flags.live ? liveConfig(config, request) : replayConfig(config, request);
+      if (flags.live) await checkLivePrices(config);
       if (config.kind === "experiment") await ensurePinnedData(config);
       options = flags.live ? liveOptions(config, builtinLiveModels()) : replayOptions(config);
     } catch (e) {
@@ -581,6 +606,7 @@ async function runLint(path: string, out: string, flags: Flags): Promise<Outcome
     };
     try {
       config = flags.live ? liveConfig(config, request) : replayConfig(config, request);
+      if (flags.live) await checkLivePrices(config);
       options = flags.live ? liveOptions(config, builtinLiveModels()) : replayOptions(config);
     } catch (e) {
       if (e instanceof LiveRunRefused) {
@@ -656,6 +682,7 @@ async function runFaultSet(path: string, out: string, flags: Flags): Promise<Out
     };
     try {
       config = flags.live ? liveConfig(config, request) : replayConfig(config, request);
+      if (flags.live) await checkLivePrices(config);
       options = flags.live ? liveOptions(config, builtinLiveModels()) : replayOptions(config);
     } catch (e) {
       if (e instanceof LiveRunRefused) {
@@ -910,6 +937,7 @@ async function runOne(path: string, out: string, flags: Flags): Promise<Outcome>
     try {
       // The guards first, so a refused run fetches nothing and creates no folder.
       config = flags.live ? liveConfig(config, request) : replayConfig(config, request);
+      if (flags.live) await checkLivePrices(config);
       // An experiment runs only on its pinned data (fetched at the pin when missing).
       if (fetchesPinnedData(config)) {
         await ensurePinnedData(config, { fetch: true, log: (l) => console.log(l) });

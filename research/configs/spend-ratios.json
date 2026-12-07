@@ -28,7 +28,30 @@
           "ratio": { "input": 0.168182, "output": 2.242425, "cache_read": 4.409091 },
           "note": "M1's registered pin (order [wafer/us], allow_fallbacks false). The 2026-12-01 listing gives output 4.3 (card PC2); the higher price of the two is kept until PC2 records its snapshot."
         }
-      }
+      },
+      "note": "M1 from 2026-11-20 to 2026-12-07; since card PC10 M1 is openrouter/deepseek/deepseek-v4-flash-0731. Kept as the record, and for the confirmatory design's ceilings (research/tests/test_run_limits.py), which were computed for it."
+    },
+    "openrouter/deepseek/deepseek-v4-flash-0731": {
+      "catalogue": { "input": 0.016, "output": 0.64, "cache_read": 0.016 },
+      "endpoints": {
+        "deepinfra/fp8": {
+          "price": { "input": 0.06, "output": 0.18, "cache_read": 0.015 },
+          "source": "research/configs/openrouter-endpoints/2026-12-07/deepseek_deepseek-v4-flash-0731.json (2026-12-07)",
+          "ratio": { "input": 3.75, "output": 0.28125, "cache_read": 0.9375 }
+        }
+      },
+      "note": "M1 since 2026-12-07 (card PC10, the lead's decision of that day): DeepSeek V4 Flash, the dated 0731 revision. DeepSeek lists no endpoint of its own, so it is pinned by the amended rule (research/configs/openrouter-endpoints.json, amendments): the cheapest standard-tier endpoint that honours seed and every sent parameter, Wafer's excluded."
+    },
+    "openrouter/z-ai/glm-5.3": {
+      "catalogue": { "input": 0.11, "output": 6, "cache_read": 0.109 },
+      "endpoints": {
+        "wafer/us": {
+          "price": { "input": 0.0697, "output": 1.4, "cache_read": 0.0689 },
+          "source": "research/configs/openrouter-endpoints/2026-12-07/z-ai_glm-5.3.json (2026-12-07)",
+          "ratio": { "input": 0.633637, "output": 0.233334, "cache_read": 0.632111 }
+        }
+      },
+      "note": "M1's registered fallback since 2026-12-07 (card PC10): a whole-model substitution decided before a pilot starts, never per call, pinned again from a fresh listing in its own pull request on the day of a switch. pi-ai cannot turn its reasoning off (thinkingLevelMap.off is null), so it runs at its provider's default effort."
     },
     "openrouter/z-ai/glm-5.3-flash": {
       "catalogue": { "input": 0.15, "output": 0.5, "cache_read": 0.03 },

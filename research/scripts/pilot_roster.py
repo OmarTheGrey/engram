@@ -142,11 +142,9 @@ def rule_catalogue(config: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return load_catalogue(REPO / spec["path"], None if custom is None else REPO / custom)
 
 
-def listing_block(fetched: str) -> dict[str, Any]:
-    """The listing block for the folder of `fetched`: every file named and hashed."""
+def endpoint_files(fetched: str) -> dict[str, Any]:
+    """Every endpoint list in the folder of `fetched`, by model id, named and hashed."""
     folder = REPO / LISTING_ROOT / fetched
-    models_file = folder / "models.json"
-    models = json.loads(models_file.read_text(encoding="utf-8"))["data"]
     endpoints: dict[str, Any] = {}
     for path in sorted(folder.iterdir()):
         if path.name == "models.json":
@@ -159,7 +157,17 @@ def listing_block(fetched: str) -> dict[str, Any]:
             "response": f"{LISTING_ROOT}/{fetched}/{path.name}",
             "response_sha256": sha256_file(path),
         }
-    return {
+    return dict(sorted(endpoints.items()))
+
+
+def listing_block(fetched: str, amended: list[str] | None = None) -> dict[str, Any]:
+    """The listing block for the folder of `fetched`: every file named and hashed; with
+    `amended`, each later folder a fixed slot reads its endpoint list from (card PC10), its
+    endpoint lists only, since a fixed slot needs no model list."""
+    folder = REPO / LISTING_ROOT / fetched
+    models_file = folder / "models.json"
+    models = json.loads(models_file.read_text(encoding="utf-8"))["data"]
+    block: dict[str, Any] = {
         "fetched": fetched,
         "dir": f"{LISTING_ROOT}/{fetched}",
         "models": {
@@ -168,8 +176,14 @@ def listing_block(fetched: str) -> dict[str, Any]:
             "response_sha256": sha256_file(models_file),
             "response_models": len(models),
         },
-        "endpoints": dict(sorted(endpoints.items())),
+        "endpoints": endpoint_files(fetched),
     }
+    if amended:
+        block["amendments"] = [
+            {"fetched": d, "dir": f"{LISTING_ROOT}/{d}", "endpoints": endpoint_files(d)}
+            for d in sorted(set(amended))
+        ]
+    return block
 
 
 def load_snapshot(config: dict[str, Any]) -> tuple[list[Any], dict[str, Any]]:
@@ -185,6 +199,13 @@ def load_snapshot(config: dict[str, Any]) -> tuple[list[Any], dict[str, Any]]:
 
     models = read(listing["models"])["data"]
     endpoints = {mid: read(spec) for mid, spec in listing["endpoints"].items()}
+    for amendment in listing.get("amendments", []):
+        for mid, spec in amendment["endpoints"].items():
+            if mid in endpoints:
+                raise ValueError(
+                    f"{mid}: listed in {listing['fetched']} and {amendment['fetched']}"
+                )
+            endpoints[mid] = read(spec)
     return models, endpoints
 
 
@@ -349,6 +370,8 @@ def fixed_slot(
     fetched: str,
 ) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:
     model_id = slot["model"].removeprefix("openrouter/")
+    # A slot read from a later listing (card PC10) carries that listing's date.
+    fetched = slot.get("listing", fetched)
     cat = catalogue.get(model_id)
     params = needed(slot["roles"], cat, r6, slot.get("omit"))
     listed = endpoints.get(model_id, {}).get("data", {}).get("endpoints", [])
@@ -356,14 +379,16 @@ def fixed_slot(
     chosen: dict[str, Any] | None = None
     by = ""
     if slot["endpoint"] == "pinned":
-        tag = r6["pins"][slot["model"]]["tag"]
+        pin = r6["pins"][slot["model"]]
+        tag = pin["tag"]
         found = [e for e in listed if e["tag"] == tag]
         if not found:
             reasons.append(f"the pinned endpoint {tag} is not listed")
         elif missing(found[0], params):
             reasons.append(f"{tag} lacks {', '.join(missing(found[0], params))}")
         else:
-            chosen, by = found[0], "R6 pin"
+            # Card PC10's amended rule (openrouter-endpoints.json, amendments) names its own pins.
+            chosen, by = found[0], "PC10 pin" if pin["by"] == "cheapest-standard" else "R6 pin"
     else:
         chosen, by, reasons = seed_first(listed, slot["maker"], params, r6)
     effort = slot.get("reasoning_effort")
@@ -397,7 +422,8 @@ def fixed_slot(
             cat=cat,
             free=False,
         )
-        | ({} if effort is None else {"reasoning_effort": effort}),
+        | ({} if effort is None else {"reasoning_effort": effort})
+        | ({"fallback_for": slot["fallback_for"]} if "fallback_for" in slot else {}),
         None,
     )
 
@@ -574,7 +600,10 @@ def select_free(
 def build(config: dict[str, Any], catalogue: dict[str, Any], r6: dict[str, Any]) -> dict[str, Any]:
     """The config's derived blocks, from its listing and rule."""
     fetched = config["listing"]["fetched"]
-    listing = listing_block(fetched)
+    amended = [
+        s["listing"] for s in config["rule"]["fixed_slots"] if s.get("listing", fetched) != fetched
+    ]
+    listing = listing_block(fetched, amended)
     models, endpoints = load_snapshot({**config, "listing": listing})
     rule = config["rule"]
     roster: list[dict[str, Any]] = []
