@@ -14,6 +14,10 @@ evidence:
   - research/results/h3-erasure-receipt.json
   - research/results/MANIFEST.md
   - research/configs/gate-mutation-audit.json
+  - research/configs/leakage.json
+  - research/configs/h3-erasure-residue.json
+  - research/configs/h3-erasure-residue-shred.json
+  - research/configs/erasure-receipt.json
   - "uv run python research/scripts/gate_mutation_audit.py --config research/configs/gate-mutation-audit.json --out research/results/h1-gate-mutation-audit.json"
 supersedes: none
 ---
