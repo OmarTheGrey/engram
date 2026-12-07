@@ -2201,7 +2201,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     name: "twin_withholds",
     title: "Twin withholds",
     description:
-      "What your person keeps back: each withhold and pause with its id, level, end and whose act it was. No one but your person reads what one holds. Lifting one is your person's act.",
+      "What your person keeps back: each withhold and pause, with its id, level and end. No one but your person reads what one holds; lifting one is their act.",
     parameters: Type.Object({
       release: Type.Optional(
         Type.String({ description: "a withhold id to lift: your person's act, refused to you" }),
@@ -2250,7 +2250,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     name: "twin_withhold",
     title: "Twin withhold",
     description:
-      "When your person asks, keep an item or a facet of their scope, or all of it (pause), from every reader but them, with an end (for_minutes or until, within 30 days). Only your person lifts it.",
+      "When your person asks, keep an item or a facet of their scope, or all of it (pause), from every reader but them, ending within 30 days. Only they lift it.",
     parameters: Type.Object({
       item_id: Type.Optional(Type.String()),
       facet: Type.Optional(Type.Union(FACETS.map((f) => Type.Literal(f)))),

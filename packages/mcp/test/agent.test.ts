@@ -86,8 +86,10 @@ const DESCRIPTION_BUDGET = 6_500;
 /**
  * The twin toolset's own budget (card TW6, ADR 0060's amendment of
  * 2026-12-05): every twin tool of the plan's cards, TW6's twin_profile first.
+ * Raised from 2,000 to 2,400 by card TW11, whose two tools did not fit beside
+ * those of cards TW8 and TW12 (ADR 0060's amendment of 2026-12-07).
  */
-const TWIN_DESCRIPTION_BUDGET = 2_000;
+const TWIN_DESCRIPTION_BUDGET = 2_400;
 
 const nextOf = (text: string) => text.split("\n").filter((l) => l.startsWith("next: "));
 
