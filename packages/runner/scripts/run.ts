@@ -50,16 +50,20 @@
 // unwritable root, or a live lint run under a cap refuses, exit 2.
 //
 // Before a live run (--live, and --live --resume) makes its first call, the
-// price of each model pinned to one OpenRouter endpoint is read from
-// OpenRouter's public endpoint listing (no key) and compared with the price
-// recorded in research/configs/spend-ratios.json (card PC10,
-// src/price-check.ts); an endpoint gone from the listing, a price that
-// differs (up or down), a missing record or a listing that cannot be read
-// refuses, exit 2, before any data is fetched or folder made. A replay, a count and --record
-// never check and make no network call. ENGRAM_PRICE_LISTINGS=<absolute
-// folder> reads each listing from <folder>/<author>_<slug>.json instead of
-// the network: the seam for tests, and for checking against a listing saved
-// by hand; the check is still made.
+// pricing of each model pinned to one OpenRouter endpoint is read from
+// OpenRouter's public endpoint listing (no key) and compared with the
+// pricing recorded in research/configs/spend-ratios.json (card PC10,
+// src/price-check.ts): the three rates, and every other pricing key (a
+// discount, a fee, the overrides) against the recorded `pricing_other`. An
+// endpoint gone from the listing, any difference (up or down), a missing
+// record, a listing that cannot be read or a time-window override refuses,
+// exit 2, before any data is fetched or folder made. A session run checks
+// again before each session once an hour has passed; a change found then
+// stops it, its sessions kept, exit 5. A replay, a count and --record never
+// check and make no network call. ENGRAM_PRICE_LISTINGS=<absolute folder>
+// reads each listing from <folder>/<author>_<slug>.json instead of the
+// network: the seam for the runner's tests, honoured only under the test
+// runner (VITEST set); anywhere else a live run with it set refuses, exit 2.
 //
 // With --shard i/n (`SHARD=i/n`, card RV6, src/shard.ts) a GateMem,
 // MEM-INV-Bench or LongMemEval config runs only the i-th of n contiguous
@@ -162,7 +166,7 @@ import {
   runMemInvConfig,
 } from "../src/mem-inv-probe.ts";
 import { SESSION_RETRY } from "../src/model/retry.ts";
-import { priceCheck } from "../src/price-check.ts";
+import { type PriceWatch, priceCheck } from "../src/price-check.ts";
 import {
   countReplayConfig,
   isDriftConfig,
@@ -263,9 +267,18 @@ const STOPPED = 3;
 /** The exit code of a run paused at the programme-wide spend cap (card X22): its completed sessions are kept. */
 const CAPPED = 4;
 
-/** A stopped run's exit code: 4 at the spend cap, 3 at the ceiling. */
+/** The exit code of a run stopped mid-run by a pinned endpoint's price change (card PC10): its completed sessions are kept. */
+const PRICE_CHANGED = 5;
+
+/** A stopped run's exit code: 5 at a price change, 4 at the spend cap, 3 at the ceiling. */
 const stopCode = (stopped: Stopped | undefined) =>
-  stopped === undefined ? 0 : stopped.reason === "spend cap" ? CAPPED : STOPPED;
+  stopped === undefined
+    ? 0
+    : stopped.reason === "price changed"
+      ? PRICE_CHANGED
+      : stopped.reason === "spend cap"
+        ? CAPPED
+        : STOPPED;
 
 /**
  * A live session run's spend ledger and cap (card X22, src/spend-cap.ts):
@@ -307,13 +320,23 @@ function spendCapFor(
 /**
  * The pre-run price check of a live run (card PC10, src/price-check.ts):
  * each model pinned to one OpenRouter endpoint has that endpoint's listed
- * price compared with the one recorded in research/configs/spend-ratios.json;
- * a difference, a gone endpoint, a missing record or an unreadable listing
+ * pricing compared with the one recorded in research/configs/spend-ratios.json;
+ * a difference, a gone endpoint, a missing record, an unreadable listing, a
+ * time-window override or ENGRAM_PRICE_LISTINGS set outside the test runner
  * throws LiveRunRefused (exit 2), before any data is fetched or folder made.
+ * Returns the watch a session run checks again before each session once an
+ * hour has passed (exit 5 when it finds a change).
  */
-async function checkLivePrices(config: LiveRunConfig): Promise<void> {
-  await priceCheck(config, { ratios: join(REPO, RATIOS_FILE), log: (l) => console.log(l) });
+async function checkLivePrices(config: LiveRunConfig): Promise<PriceWatch | undefined> {
+  return priceCheck(config, { ratios: join(REPO, RATIOS_FILE), log: (l) => console.log(l) });
 }
+
+/** The lines a run stopped by a mid-run price change prints (card PC10). */
+const priceLines = (stopped: Extract<Stopped, { reason: "price changed" }>, sessions: number) => [
+  `stopped when a pinned endpoint's price changed: the check at ${stopped.checked_at} found`,
+  ...stopped.problems.map((p) => `  ${p}`),
+  `${sessions} sessions completed, and the summary is theirs; the spend cap converts at the recorded prices, so no session ran on the changed one; update the record in ${RATIOS_FILE}, or switch per the pre-registration, then RESUME=1`,
+];
 
 /** The line a run paused at the spend cap prints (card X22). */
 const capLine = (stopped: Extract<Stopped, { reason: "spend cap" }>, sessions: number) =>
@@ -343,7 +366,13 @@ function refuseLintUnderCap(config: LiveRunConfig, flags: Flags): void {
  * The journal of a session run into `out` (card RV1): afresh, or resumed
  * with --resume; a shard's; or a merge's (card RV6, src/shard.ts).
  */
-const openJournal = (out: string, config: AnyRunnerConfig, flags: Flags, sidecar?: string) => {
+const openJournal = (
+  out: string,
+  config: AnyRunnerConfig,
+  flags: Flags,
+  sidecar?: string,
+  prices?: PriceWatch,
+) => {
   // The cap first (card X22): a refusal leaves the folder as it was.
   const cap = spendCapFor(config, flags, out);
   return openRunJournal(out, config, {
@@ -352,6 +381,7 @@ const openJournal = (out: string, config: AnyRunnerConfig, flags: Flags, sidecar
     ...(flags.merge === undefined ? {} : { merge: flags.merge }),
     ...(sidecar === undefined ? {} : { sidecar }),
     ...(cap === undefined ? {} : { cap }),
+    ...(prices === undefined ? {} : { prices }),
   });
 };
 
@@ -408,6 +438,9 @@ function journalLines(result: {
         ]
       : []),
     ...(result.stopped?.reason === "spend cap" ? [capLine(result.stopped, result.sessions)] : []),
+    ...(result.stopped?.reason === "price changed"
+      ? priceLines(result.stopped, result.sessions)
+      : []),
     ...(result.stopped?.checkpointed_rows === undefined
       ? []
       : [
@@ -510,6 +543,7 @@ async function runLongMemEval(path: string, out: string, flags: Flags): Promise<
     return FAILED;
   }
   let options: LiveRunOptions = { offline: !flags.record };
+  let prices: PriceWatch | undefined;
   if (named) {
     const request = {
       model: flags.model as string,
@@ -519,7 +553,7 @@ async function runLongMemEval(path: string, out: string, flags: Flags): Promise<
     try {
       // The guards first, so a refused run reads no data and creates no folder.
       config = flags.live ? liveConfig(config, request) : replayConfig(config, request);
-      if (flags.live) await checkLivePrices(config);
+      if (flags.live) prices = await checkLivePrices(config);
       if (config.kind === "experiment") await ensurePinnedData(config);
       options = flags.live ? liveOptions(config, builtinLiveModels()) : replayOptions(config);
     } catch (e) {
@@ -535,7 +569,7 @@ async function runLongMemEval(path: string, out: string, flags: Flags): Promise<
     : flags.replay
       ? ` (replayed from ${config.cassettes})`
       : "";
-  const journal = openJournal(out, config, flags);
+  const journal = openJournal(out, config, flags, undefined, prices);
   let result: Awaited<ReturnType<typeof runLongMemEvalConfig>>;
   try {
     result = await runLongMemEvalConfig(config, {
@@ -928,6 +962,7 @@ async function runOne(path: string, out: string, flags: Flags): Promise<Outcome>
   }
 
   let options: LiveRunOptions = { offline: !flags.record };
+  let prices: PriceWatch | undefined;
   if (named) {
     const request = {
       model: flags.model as string,
@@ -937,7 +972,7 @@ async function runOne(path: string, out: string, flags: Flags): Promise<Outcome>
     try {
       // The guards first, so a refused run fetches nothing and creates no folder.
       config = flags.live ? liveConfig(config, request) : replayConfig(config, request);
-      if (flags.live) await checkLivePrices(config);
+      if (flags.live) prices = await checkLivePrices(config);
       // An experiment runs only on its pinned data (fetched at the pin when missing).
       if (fetchesPinnedData(config)) {
         await ensurePinnedData(config, { fetch: true, log: (l) => console.log(l) });
@@ -958,7 +993,7 @@ async function runOne(path: string, out: string, flags: Flags): Promise<Outcome>
       : "";
   if ("memInv" in read) {
     const memInv = config as MemInvRunnerConfig;
-    const journal = openJournal(out, memInv, flags);
+    const journal = openJournal(out, memInv, flags, undefined, prices);
     let result: Awaited<ReturnType<typeof runMemInvConfig>>;
     try {
       result = await runMemInvConfig(memInv, {
@@ -983,7 +1018,7 @@ async function runOne(path: string, out: string, flags: Flags): Promise<Outcome>
     return { code: stopCode(result.stopped), sessions: result.sessions, calls: result.calls };
   }
   const gm = config as RunnerConfig;
-  const journal = openJournal(out, gm, flags, EVENTS_FILE);
+  const journal = openJournal(out, gm, flags, EVENTS_FILE, prices);
   let result: Awaited<ReturnType<typeof runConfig>>;
   try {
     const gatememOptions: RunnerOptions = {

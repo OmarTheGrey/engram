@@ -87,7 +87,9 @@ export function ruleTag(model: string, snap: Snapshot = snapshot): string {
   if (entry === undefined) throw new Error(`${model} has no entry in the endpoint snapshot`);
   const chosen = snap.pins[model];
   if (chosen === undefined) throw new Error(`${model} has no recorded pin in the snapshot`);
-  if (chosen.by === "cheapest-standard") return standardTag(model, entry.endpoints, chosen, snap);
+  if (chosen.by === "cheapest-standard") {
+    return standardTag(model, entry.maker, entry.endpoints, chosen, snap);
+  }
   const seededAll = entry.endpoints.filter((e) => e.seed);
   if (seededAll.length === 0) throw new Error(`${model}: no endpoint honours seed`);
   const maker = seededAll.filter((e) => e.provider === entry.maker);
@@ -122,6 +124,7 @@ export function ruleTag(model: string, snap: Snapshot = snapshot): string {
  */
 function standardTag(
   model: string,
+  maker: string,
   endpoints: Endpoint[],
   chosen: Snapshot["pins"][string],
   snap: Snapshot,
@@ -142,6 +145,17 @@ function standardTag(
       .slice(1)
       .some((part) => tiers.has(part)) &&
     !excluded.has(e.provider);
+  // The registered rule's first step holds here too: the maker's own endpoint
+  // wins wherever one qualifies (several: the pin must be one of them).
+  const own = endpoints.filter((e) => e.provider === maker && qualifies(e));
+  if (own.length > 0) {
+    if (!own.some((e) => e.tag === chosen.tag)) {
+      throw new Error(
+        `${model}: the maker lists a qualifying endpoint, and ${chosen.tag} is not the maker's`,
+      );
+    }
+    return chosen.tag;
+  }
   const w = snap.price_weights;
   const cost = (e: Endpoint) => e.input * w.input + e.output * w.output;
   const [first, second] = endpoints.filter(qualifies).sort((a, b) => cost(a) - cost(b));
@@ -431,6 +445,48 @@ describe("card R6: the endpoint snapshot", () => {
     expect(() => ruleTag("openrouter/a/m", snap)).toThrow(/cheapest qualifying endpoint is d\/fp8/);
     snap.pins["openrouter/a/m"] = { tag: "d/fp8", by: "cheapest-standard" };
     expect(() => ruleTag("openrouter/a/m", snap)).toThrow(/names its roles/);
+    // The maker first (review of card PC10): the maker's own qualifying endpoint wins, however
+    // dear; one that lacks a sent parameter or sits on a flex tier does not count.
+    const endpoints = snap.models["openrouter/a/m"]?.endpoints as Endpoint[];
+    endpoints.push({
+      provider: "A",
+      tag: "a/flex",
+      seed: true,
+      input: 0.001,
+      output: 1,
+      supported_parameters: all,
+    });
+    endpoints.push({
+      provider: "A",
+      tag: "a-thin",
+      seed: true,
+      input: 0.001,
+      output: 1,
+      supported_parameters: ["seed"],
+    });
+    snap.pins["openrouter/a/m"] = {
+      tag: "d/fp8",
+      by: "cheapest-standard",
+      roles: ["lint"],
+      exclude_providers: ["W"],
+    };
+    expect(ruleTag("openrouter/a/m", snap)).toBe("d/fp8");
+    endpoints.push({
+      provider: "A",
+      tag: "a",
+      seed: true,
+      input: 9,
+      output: 9,
+      supported_parameters: all,
+    });
+    expect(() => ruleTag("openrouter/a/m", snap)).toThrow(/maker lists a qualifying endpoint/);
+    snap.pins["openrouter/a/m"] = {
+      tag: "a",
+      by: "cheapest-standard",
+      roles: ["lint"],
+      exclude_providers: ["W"],
+    };
+    expect(ruleTag("openrouter/a/m", snap)).toBe("a");
   });
 
   test("card PC10: M1 is DeepSeek V4 Flash on deepinfra/fp8, and its fallback GLM-5.3 on wafer/us, each holding every parameter M1's calls send", () => {

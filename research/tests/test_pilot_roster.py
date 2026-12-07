@@ -336,13 +336,13 @@ def test_each_paid_ratio_is_the_endpoint_price_over_pi_ais_catalogue() -> None:
             assert e["ratio_reason"]
             continue
         assert cat is not None
-        assert e["ratio"]["input"] == pytest.approx(e["price"]["input"] / cat["input"], abs=5e-7)
-        assert e["ratio"]["output"] == pytest.approx(e["price"]["output"] / cat["output"], abs=5e-7)
+        assert e["ratio"]["input"] == pytest.approx(e["price"]["input"] / cat["input"], abs=1e-6)
+        assert e["ratio"]["output"] == pytest.approx(e["price"]["output"] / cat["output"], abs=1e-6)
         if e["ratio"]["cache_read"] is None:
             assert e["cache_read_reason"]
         else:
             assert e["ratio"]["cache_read"] == pytest.approx(
-                e["price"]["cache_read"] / cat["cache_read"], abs=5e-7
+                e["price"]["cache_read"] / cat["cache_read"], abs=1e-6
             )
 
 
@@ -602,6 +602,8 @@ def check_no_drift(roster: list[dict[str, Any]]) -> None:
             mine = e["ratio"][part]
             assert mine is not None, f"{e['model']}: {part}"
             assert mine <= spend["ratio"][part], f"{e['model']}: {part} {mine} above X22's"
+            # Card PC10's review: one figure in both files, each rounded up to six decimals.
+            assert mine == spend["ratio"][part], f"{e['model']}: {part} {mine} differs from X22's"
 
 
 def test_each_roster_ratio_is_at_most_spend_ratios_entry() -> None:
@@ -609,6 +611,15 @@ def test_each_roster_ratio_is_at_most_spend_ratios_entry() -> None:
     (m1,) = [e for e in CONFIG["roster"] if e["slot"] == "M1"]
     # Card PC10: M1's price at its pin is the listing's of 2026-12-07 in both files.
     assert spend_entry(m1)["price"] == m1["price"]
+
+
+def test_the_roster_rounds_a_ratio_up_as_spend_ratios_does() -> None:
+    # GLM-5.3 at wafer/us: 0.0697 / 0.11 = 0.6336363..., rounded up, never to nearest.
+    assert pr.ratio_up(0.0697, 0.11) == 0.633637
+    assert pr.ratio_up(1.4, 6.0) == 0.233334
+    assert pr.ratio_up(0.06, 0.016) == 3.75
+    (fb,) = [e for e in CONFIG["roster"] if e["slot"] == "M1-fallback"]
+    assert fb["ratio"] == spend_entry(fb)["ratio"]
 
 
 def test_a_roster_ratio_above_spend_ratios_is_caught() -> None:

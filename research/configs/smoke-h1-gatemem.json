@@ -21,6 +21,7 @@
   "read_limit": 20,
   "turn_limit": 8,
   "spend_ceiling_usd": 5,
+  "spend_ceiling_model": "openrouter/deepseek/deepseek-v4-pro-0813",
   "judge": {
     "model": "openrouter/openai/gpt-4o",
     "temperature": 0,

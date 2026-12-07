@@ -659,7 +659,7 @@ export async function runMemInvConfig(
         config.seeds.map((seed) => ({ item: `mem-inv-bench/${item}`, condition, store, seed })),
       ),
     );
-    if (keys.some((k) => !sink.done(k)) && !sink.proceed()) break;
+    if (keys.some((k) => !sink.done(k)) && !(await sink.proceed())) break;
     // The agent's own note is written once per case by the model under test,
     // before any session, and every condition, store and seed shares it. A
     // resumed run writes it again from its cassette (no new call), so the
@@ -677,7 +677,7 @@ export async function runMemInvConfig(
       for (const condition of config.conditions) {
         for (const seed of config.seeds) {
           if (sink.done({ item: `mem-inv-bench/${item}`, condition, store, seed })) continue;
-          if (!sink.proceed()) break sessions;
+          if (!(await sink.proceed())) break sessions;
           sink.commit(
             await retrySession(
               () =>

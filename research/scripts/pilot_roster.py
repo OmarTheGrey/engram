@@ -29,6 +29,7 @@ import json
 import math
 import re
 import sys
+from decimal import ROUND_CEILING, Decimal
 from pathlib import Path
 from typing import Any
 
@@ -273,13 +274,21 @@ def seed_first(
     return None, "", reasons or ["no endpoint listed"]
 
 
+def ratio_up(price: float, catalogue: float) -> float:
+    """Price over catalogue rounded up to six decimals, as research/configs/spend-ratios.json
+    rounds (card X22: never billed below the endpoint's price), so the roster and the cap read
+    the same figure (card PC10's review)."""
+    q = Decimal(repr(price)) / Decimal(repr(catalogue))
+    return float(q.quantize(Decimal("0.000001"), rounding=ROUND_CEILING))
+
+
 def cache_ratio(price: dict[str, Any], cat: dict[str, Any]) -> tuple[float | None, str | None]:
     """The cache-read ratio, or why there is none (card X22 reads it beside input and output)."""
     if price["cache_read"] is None:
         return None, "the endpoint lists no cache-read price"
     if not cat.get("cache_read"):
         return None, "pi-ai's catalogue lists no cache-read price, so the ledger meters none"
-    return round(price["cache_read"] / cat["cache_read"], 6), None
+    return ratio_up(price["cache_read"], cat["cache_read"]), None
 
 
 def ratio(
@@ -296,8 +305,8 @@ def ratio(
         return None, "pi-ai 1.3.0's catalogue lists a zero price, so the ledger meters nothing"
     cache, _ = cache_ratio(price, cat)
     return {
-        "input": round(price["input"] / cat["input"], 6),
-        "output": round(price["output"] / cat["output"], 6),
+        "input": ratio_up(price["input"], cat["input"]),
+        "output": ratio_up(price["output"], cat["output"]),
         "cache_read": cache,
     }, None
 

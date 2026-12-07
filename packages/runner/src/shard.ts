@@ -40,6 +40,7 @@ import {
   SUMMARY_FILE,
   shardFingerprint,
 } from "./journal.ts";
+import type { PriceWatch } from "./price-check.ts";
 import type { SpendCap } from "./spend-cap.ts";
 
 /** The i-th of n slices of a run, 1-based. */
@@ -148,7 +149,9 @@ export function checkShards(out: string, count: number, identity: RunIdentity): 
       throw new ShardRefused(
         stopped.reason === "spend cap"
           ? `shard ${index}/${count} paused at the programme's spend cap; raise the cap and resume it with SHARD=${index}/${count} RESUME=1`
-          : `shard ${index}/${count} stopped at the spend ceiling; raise spend_ceiling_usd and resume it with SHARD=${index}/${count} RESUME=1`,
+          : stopped.reason === "price changed"
+            ? `shard ${index}/${count} stopped when a pinned endpoint's price changed; update the record, or switch per the pre-registration, then resume it with SHARD=${index}/${count} RESUME=1`
+            : `shard ${index}/${count} stopped at the spend ceiling; raise spend_ceiling_usd and resume it with SHARD=${index}/${count} RESUME=1`,
       );
     }
     dirs.push(dir);
@@ -167,6 +170,8 @@ export interface RunJournalOptions {
   sidecar?: string;
   /** The programme-wide spend cap of a live run (card X22), checked before each session. */
   cap?: SpendCap;
+  /** A live run's mid-run price check (card PC10), checked before each session once an hour has passed. */
+  prices?: PriceWatch;
   /**
    * The config's items, in run order: with a shard, its slice is checked
    * before any folder is made, so a shard count above the item count leaves
@@ -189,6 +194,7 @@ export function openRunJournal(
   const extra = {
     ...(options.sidecar === undefined ? {} : { sidecar: options.sidecar }),
     ...(options.cap === undefined ? {} : { cap: options.cap }),
+    ...(options.prices === undefined ? {} : { prices: options.prices }),
   };
   if (options.merge !== undefined) {
     const merge = checkShards(out, options.merge, unsharded);

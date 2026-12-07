@@ -274,7 +274,7 @@ export async function runDurable(
       // A new session, or one whose task failed, was aborted or was left
       // unfinished: room in the window, the check, then a new task.
       await room();
-      if (!sink.proceed()) break;
+      if (!(await sink.proceed())) break;
       const task = await root.commit(async (tx) => {
         const created = await tx.createTask(
           Session,

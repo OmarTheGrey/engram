@@ -1290,6 +1290,7 @@ def runner_configs(
                 continue
             base = dict(load_config(REPO / r["base"]))
             base.pop("spend_ceiling_usd", None)
+            base.pop("spend_ceiling_model", None)
             c: dict[str, Any] = {}
             for key, value in base.items():
                 c[key] = value
@@ -1334,6 +1335,7 @@ def check_configs(
     for check in spec["checks"]:
         base = dict(load_config(REPO / check["base"]))
         base.pop("spend_ceiling_usd", None)
+        base.pop("spend_ceiling_model", None)
         stem = Path(check["config"]).stem
         c: dict[str, Any] = {**base, "name": stem}
         c["cassettes"] = f"../../.engram/runs/{stem}/cassettes"

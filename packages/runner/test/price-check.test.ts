@@ -19,11 +19,20 @@ import {
   type FetchListing,
   listedEndpoint,
   listingFile,
+  listingsFolder,
+  otherDifferences,
+  otherPricing,
   PRICE_LISTINGS_ENV,
   PriceCheckRefused,
+  type PriceProblem,
+  PriceWatch,
   priceCheck,
   pricePins,
+  problemLine,
   type RecordedPrices,
+  tierLine,
+  tierThresholds,
+  USER_AGENT,
 } from "../src/price-check.ts";
 import { RATIOS_FILE } from "../src/spend-cap.ts";
 import { B3 } from "./paths.ts";
@@ -70,6 +79,8 @@ const listing = (
 });
 
 const RECORDED = { input: 0.111, output: 4.44, cache_read: 0.097 };
+/** M1's record at wafer/us, with no other pricing key. */
+const REC = { price: RECORDED };
 const recorded: RecordedPrices = {
   models: { [M1]: { endpoints: { "wafer/us": { price: RECORDED } } } },
 };
@@ -132,9 +143,9 @@ describe("the pinned endpoints of a run's models", () => {
 
 describe("one pin against its recorded price", () => {
   test("a listing whose pinned endpoint has the recorded prices passes", async () => {
-    expect(comparePrice(PIN, RECORDED, ok(matching()), "u")).toBeUndefined();
+    expect(comparePrice(PIN, REC, ok(matching()), "u")).toBeUndefined();
     await expect(checkPrices([PIN], recorded, async () => matching())).resolves.toEqual({
-      matched: [{ ...PIN, price: RECORDED, source: endpointsUrl(M1), overrides: false }],
+      matched: [{ ...PIN, price: RECORDED, source: endpointsUrl(M1), tiers: [] }],
       problems: [],
     });
     // The committed 2026-12-01 snapshot's shape reads: wafer/us at 0.111, 4.3, 0.097.
@@ -163,7 +174,7 @@ describe("one pin against its recorded price", () => {
   ] as const)(
     "the %s price %s refuses, naming model, endpoint, recorded and live price",
     async (_f, _d, change, differs) => {
-      const problem = comparePrice(PIN, RECORDED, ok(matching(change)), "u");
+      const problem = comparePrice(PIN, REC, ok(matching(change)), "u");
       expect(problem).toMatchObject({ kind: "changed", recorded: RECORDED });
       const fetch: FetchListing = async () => matching(change);
       const refusal = priceCheck(pinnedConfig(), { ratios: RATIOS, fetchListing: fetch, env: {} });
@@ -183,8 +194,10 @@ describe("one pin against its recorded price", () => {
       found: true,
       price: { input: 0.111, output: 4.44, cache_read: 0 },
     });
-    expect(comparePrice(PIN, RECORDED, ok(body), "u")).toMatchObject({ kind: "changed" });
-    expect(comparePrice(PIN, { ...RECORDED, cache_read: 0 }, ok(body), "u")).toBeUndefined();
+    expect(comparePrice(PIN, REC, ok(body), "u")).toMatchObject({ kind: "changed" });
+    expect(
+      comparePrice(PIN, { price: { ...RECORDED, cache_read: 0 } }, ok(body), "u"),
+    ).toBeUndefined();
   });
 
   test("the pinned endpoint gone from the listing refuses, naming what it lists", async () => {
@@ -192,7 +205,7 @@ describe("one pin against its recorded price", () => {
       { tag: "relace/fp4", input: 0.0999, output: 5 },
       { tag: "wafer/mxfp4", input: 0.285, output: 4.3 },
     ]);
-    expect(comparePrice(PIN, RECORDED, ok(body), "u")).toMatchObject({ kind: "gone" });
+    expect(comparePrice(PIN, REC, ok(body), "u")).toMatchObject({ kind: "gone" });
     await expect(
       priceCheck(pinnedConfig(), { ratios: RATIOS, fetchListing: async () => body, env: {} }),
     ).rejects.toThrow(
@@ -367,11 +380,14 @@ describe("the ENGRAM_PRICE_LISTINGS seam", () => {
   test("the default fetcher reads the folder's file instead of the network", async () => {
     const folder = fresh();
     writeFileSync(listingFile(folder, M1), JSON.stringify(matching()));
-    const fetch = defaultFetchListing({ [PRICE_LISTINGS_ENV]: folder });
+    const fetch = defaultFetchListing({ [PRICE_LISTINGS_ENV]: folder, VITEST: "true" });
     await expect(fetch(endpointsUrl(M1), M1)).resolves.toEqual(matching());
     await expect(fetch(endpointsUrl(TERRA), TERRA)).rejects.toThrow(/openai_gpt-6.1-terra.json/);
     await expect(
-      defaultFetchListing({ [PRICE_LISTINGS_ENV]: "listings" })(endpointsUrl(M1), M1),
+      defaultFetchListing({ [PRICE_LISTINGS_ENV]: "listings", VITEST: "true" })(
+        endpointsUrl(M1),
+        M1,
+      ),
     ).rejects.toThrow(/ENGRAM_PRICE_LISTINGS=listings is not an absolute path/);
   });
 
@@ -379,13 +395,16 @@ describe("the ENGRAM_PRICE_LISTINGS seam", () => {
     const folder = fresh();
     writeFileSync(listingFile(folder, M1), JSON.stringify(matching({ input: 0.999 })));
     await expect(
-      priceCheck(pinnedConfig(), { ratios: RATIOS, env: { [PRICE_LISTINGS_ENV]: folder } }),
+      priceCheck(pinnedConfig(), {
+        ratios: RATIOS,
+        env: { [PRICE_LISTINGS_ENV]: folder, VITEST: "true" },
+      }),
     ).rejects.toThrow(/live run refused: price check: .*input differs/s);
     const lines: string[] = [];
     writeFileSync(listingFile(folder, M1), JSON.stringify(matching()));
     await priceCheck(pinnedConfig(), {
       ratios: RATIOS,
-      env: { [PRICE_LISTINGS_ENV]: folder },
+      env: { [PRICE_LISTINGS_ENV]: folder, VITEST: "true" },
       log: (l) => lines.push(l),
     });
     expect(lines[0]).toContain(`read from ${listingFile(folder, M1)}`);
@@ -484,6 +503,36 @@ describe("make run checks prices before a live run, and only a live run", () => 
     expect(existsSync(out)).toBe(false);
   }, 60_000);
 
+  test("the subprocesses inherit VITEST from the test runner, so the seam is honoured there", () => {
+    expect(process.env.VITEST ?? "").not.toBe("");
+    expect(keyless({}).VITEST).toBe(process.env.VITEST);
+  });
+
+  test("outside the test runner a live run with ENGRAM_PRICE_LISTINGS set refuses, exit 2, before the output folder exists", () => {
+    const folder = fresh();
+    writeFileSync(listingFile(folder, M1), JSON.stringify(matching()));
+    const out = join(fresh(), "out");
+    const run = runScript(
+      [
+        "--config",
+        pinnedB3(),
+        "--out",
+        out,
+        "--live",
+        "--model",
+        M1,
+        "--cassettes",
+        join(fresh(), "c"),
+      ],
+      { [PRICE_LISTINGS_ENV]: folder, VITEST: "", ENGRAM_SPEND_ROOT: fresh() },
+    );
+    expect(run.stderr).toMatch(
+      /ENGRAM_PRICE_LISTINGS is set .* a seam for the runner's tests only/,
+    );
+    expect(run.status).toBe(2);
+    expect(existsSync(out)).toBe(false);
+  }, 60_000);
+
   test("--count never consults the listing", () => {
     const out = join(fresh(), "out");
     const run = runScript(["--config", pinnedB3(), "--out", out, "--count"], {
@@ -519,4 +568,291 @@ describe("make run checks prices before a live run, and only a live run", () => 
     // It got past every pre-run step to its first call, which misses the cassettes.
     expect(run.stderr).toMatch(/no cassette for key/);
   }, 60_000);
+});
+
+describe("the seam outside the test runner", () => {
+  test("an environment without VITEST refuses ENGRAM_PRICE_LISTINGS; with VITEST it reads the folder", async () => {
+    const folder = fresh();
+    writeFileSync(listingFile(folder, M1), JSON.stringify(matching()));
+    for (const env of [
+      { [PRICE_LISTINGS_ENV]: folder },
+      { [PRICE_LISTINGS_ENV]: folder, VITEST: "" },
+    ]) {
+      expect(() => listingsFolder(env)).toThrow(PriceCheckRefused);
+      expect(() => defaultFetchListing(env)).toThrow(/a seam for the runner's tests only/);
+      // Refused whether or not the run has a pin.
+      await expect(
+        priceCheck(
+          { name: "s", model: "scripted/scripted-1", cassettes: "x" },
+          { ratios: RATIOS, env },
+        ),
+      ).rejects.toThrow(/live run refused: price check: ENGRAM_PRICE_LISTINGS is set/);
+    }
+    expect(listingsFolder({ [PRICE_LISTINGS_ENV]: folder, VITEST: "true" })).toBe(folder);
+    expect(listingsFolder({ VITEST: "true" })).toBeUndefined();
+    await expect(
+      priceCheck(pinnedConfig(), {
+        ratios: RATIOS,
+        env: { [PRICE_LISTINGS_ENV]: folder, VITEST: "true" },
+      }),
+    ).resolves.toBeInstanceOf(PriceWatch);
+  });
+
+  test("the network fetcher names a generic client, not the project", () => {
+    expect(USER_AGENT).toBe("generic-client/1.0");
+  });
+});
+
+describe("the other pricing keys", () => {
+  /** M1's listing with wafer/us's pricing changed by `f`. */
+  const mutated = (f: (pricing: Record<string, unknown>) => void) => {
+    const body = matching() as {
+      data: { endpoints: { tag: string; pricing: Record<string, unknown> }[] };
+    };
+    const wafer = body.data.endpoints.find((e) => e.tag === "wafer/us");
+    if (wafer) f(wafer.pricing);
+    return body;
+  };
+
+  test("the normaliser keeps every key but the three rates, as served, and leaves out zero values", () => {
+    expect(
+      otherPricing({
+        prompt: "0.000001",
+        completion: "0.000005",
+        input_cache_read: "0.00000005",
+        web_search: "0.01",
+        input_cache_write: "0.00000125",
+        discount: 0,
+        request: "0",
+        image: "",
+        internal_reasoning: "0.0",
+        audio: [],
+        overrides: [{ min_prompt_tokens: 272000, prompt: "0.000002" }],
+        unknown_key: { nested: [1, "2"] },
+      }),
+    ).toEqual({
+      web_search: "0.01",
+      input_cache_write: "0.00000125",
+      overrides: [{ min_prompt_tokens: 272000, prompt: "0.000002" }],
+      unknown_key: { nested: [1, "2"] },
+    });
+    expect(otherPricing(undefined)).toEqual({});
+    expect(otherPricing(["x"])).toEqual({});
+  });
+
+  test.each<[string, (p: Record<string, unknown>) => void, RegExp]>([
+    [
+      "a request fee",
+      (p) => {
+        p.request = "0.01";
+      },
+      /pricing key request: recorded absent, live "0.01"/,
+    ],
+    [
+      "a discount of 0.5",
+      (p) => {
+        p.discount = 0.5;
+      },
+      /pricing key discount: recorded absent, live 0.5/,
+    ],
+    [
+      "a cache-write price",
+      (p) => {
+        p.input_cache_write = "0.0000001";
+      },
+      /pricing key input_cache_write: recorded absent, live "0.0000001"/,
+    ],
+    [
+      "an unknown key",
+      (p) => {
+        p.video = "0.002";
+      },
+      /pricing key video: recorded absent, live "0.002"/,
+    ],
+  ])(
+    "%s appearing on a pinned endpoint refuses, naming the key",
+    async (_name, change, message) => {
+      const body = mutated(change);
+      const problem = comparePrice(PIN, REC, ok(body), "u");
+      expect(problem).toMatchObject({ kind: "changed" });
+      await expect(
+        priceCheck(pinnedConfig(), { ratios: RATIOS, fetchListing: async () => body, env: {} }),
+      ).rejects.toThrow(message);
+      // The rates themselves are as recorded, and the line says so.
+      expect(problemLine(problem as PriceProblem)).toMatch(
+        /the price is input 0.111, output 4.44, cache read 0.097 as recorded/,
+      );
+    },
+  );
+
+  test("discount 0, a zero request fee and an empty overrides array pass", () => {
+    const body = mutated((p) => {
+      p.discount = 0;
+      p.request = "0";
+      p.overrides = [];
+    });
+    expect(comparePrice(PIN, REC, ok(body), "u")).toBeUndefined();
+  });
+
+  test("a recorded key that changed, or vanished, refuses with both values; the recorded keys present as recorded pass", () => {
+    const rec = { price: RECORDED, pricing_other: { web_search: "0.01" } };
+    expect(
+      comparePrice(
+        PIN,
+        rec,
+        ok(
+          mutated((p) => {
+            p.web_search = "0.01";
+          }),
+        ),
+        "u",
+      ),
+    ).toBeUndefined();
+    const raised = comparePrice(
+      PIN,
+      rec,
+      ok(
+        mutated((p) => {
+          p.web_search = "0.02";
+        }),
+      ),
+      "u",
+    );
+    expect(problemLine(raised as PriceProblem)).toMatch(
+      /pricing key web_search: recorded "0.01", live "0.02"/,
+    );
+    const gone = comparePrice(PIN, rec, ok(matching()), "u");
+    expect(problemLine(gone as PriceProblem)).toMatch(
+      /pricing key web_search: recorded "0.01", live absent/,
+    );
+    expect(otherDifferences({ a: [1, { b: 2 }] }, { a: [1, { b: 2 }] })).toEqual([]);
+    expect(otherDifferences({ a: [1, { b: 2 }] }, { a: [1, { b: 3 }] })).toHaveLength(1);
+  });
+
+  test("a rate and a key changed together are both named", () => {
+    const body = mutated((p) => {
+      p.prompt = "0.000000999";
+      p.request = "0.01";
+    });
+    const problem = comparePrice(PIN, REC, ok(body), "u") as PriceProblem;
+    expect(problemLine(problem)).toMatch(
+      /input differs\); pricing key request: recorded absent, live "0.01"/,
+    );
+  });
+
+  test("the probes' rate edge cases: a negative price is unreadable, a price served as a number reads as its string, any difference within 12 significant digits refuses, a dropped cache-read price reads 0", () => {
+    const at = (f: (p: Record<string, unknown>) => void) =>
+      comparePrice(PIN, REC, ok(mutated(f)), "u");
+    expect(at((p) => Object.assign(p, { prompt: "-1" }))).toMatchObject({ kind: "unread" });
+    expect(at((p) => Object.assign(p, { prompt: 1.11e-7 }))).toBeUndefined();
+    expect(at((p) => Object.assign(p, { prompt: "0.000000111000000001" }))).toMatchObject({
+      kind: "changed",
+      live: { input: 0.111000000001 },
+    });
+    expect(at((p) => delete p.input_cache_read)).toMatchObject({
+      kind: "changed",
+      live: { cache_read: 0 },
+    });
+  });
+});
+
+describe("overrides", () => {
+  const TIER = { min_prompt_tokens: 272000, prompt: "0.000002", completion: "0.0000075" };
+  const WINDOW = { utc_start: 0, utc_end: 1400, prompt: "0.000001122", completion: "0.000003366" };
+  const DAYS = { utc_days: ["saturday", "sunday"], prompt: "0.00000066" };
+  const withOverrides = (overrides: unknown[]) => {
+    const body = matching() as {
+      data: { endpoints: { tag: string; pricing: Record<string, unknown> }[] };
+    };
+    const wafer = body.data.endpoints.find((e) => e.tag === "wafer/us");
+    if (wafer) wafer.pricing.overrides = overrides;
+    return body;
+  };
+
+  test("a recorded prompt-size tier passes, with a line naming its threshold and what the cap counts", async () => {
+    const recorded: RecordedPrices = {
+      models: {
+        [M1]: {
+          endpoints: { "wafer/us": { price: RECORDED, pricing_other: { overrides: [TIER] } } },
+        },
+      },
+    };
+    const result = await checkPrices([PIN], recorded, async () => withOverrides([TIER]));
+    expect(result.problems).toEqual([]);
+    expect(result.matched[0]?.tiers).toEqual([272000]);
+    const line = tierLine({ ...PIN, tiers: [272000] });
+    expect(line).toMatch(/prompt-size price tier from 272,000 prompt tokens/);
+    expect(line).toMatch(
+      /converts every call at the base price, so a call whose prompt reaches that threshold would be billed above what the cap counts/,
+    );
+    expect(line).toMatch(/about 5,700 input tokens .*h1-check-runs-cost.json/);
+    expect(line).not.toMatch(/time-of-day/);
+  });
+
+  test("the whole check prints the tier line after the pin's line", async () => {
+    const ratios = join(fresh(), "spend-ratios.json");
+    const file = JSON.parse(readFileSync(RATIOS, "utf8")) as RecordedPrices;
+    const wafer = file.models[M1]?.endpoints["wafer/us"];
+    if (wafer) wafer.pricing_other = { overrides: [TIER] };
+    writeFileSync(ratios, JSON.stringify(file));
+    const lines: string[] = [];
+    await priceCheck(pinnedConfig(), {
+      ratios,
+      fetchListing: async () => withOverrides([TIER]),
+      log: (l) => lines.push(l),
+      env: {},
+    });
+    expect(lines).toHaveLength(2);
+    expect(lines[1]).toMatch(/tier from 272,000 prompt tokens/);
+  });
+
+  test("an unrecorded tier refuses as a changed key", () => {
+    expect(
+      problemLine(comparePrice(PIN, REC, ok(withOverrides([TIER])), "u") as PriceProblem),
+    ).toMatch(/pricing key overrides: recorded absent, live \[\{"min_prompt_tokens":272000/);
+  });
+
+  test.each([
+    ["a time window", WINDOW],
+    ["a weekend window", DAYS],
+  ])(
+    "%s refuses even when recorded: the cap converts every call at one price",
+    async (_name, window) => {
+      const recorded = { price: RECORDED, pricing_other: { overrides: [TIER, window] } };
+      const problem = comparePrice(PIN, recorded, ok(withOverrides([TIER, window])), "u");
+      expect(problem).toMatchObject({ kind: "overrides", overrides: [window] });
+      expect(problemLine(problem as PriceProblem)).toMatch(
+        /prices this endpoint by time window \(overrides with utc_start, utc_end or utc_days\).*converts every call at one price/,
+      );
+    },
+  );
+
+  test("an override of an unknown kind refuses", () => {
+    const odd = { min_completion_tokens: 10, prompt: "0.000001" };
+    const problem = comparePrice(
+      PIN,
+      { price: RECORDED, pricing_other: { overrides: [odd] } },
+      ok(withOverrides([odd])),
+      "u",
+    );
+    expect(problemLine(problem as PriceProblem)).toMatch(
+      /price overrides of a kind the check does not know/,
+    );
+  });
+
+  test("the committed listings' overrides: OpenAI's are tiers, DeepSeek's own endpoint has time windows", () => {
+    const read = (f: string) =>
+      JSON.parse(
+        readFileSync(join(REPO, "research/configs/openrouter-endpoints", f), "utf8"),
+      ) as unknown;
+    const terra = listedEndpoint(read("2026-12-01/openai_gpt-6.1-terra.json"), "openai");
+    expect(terra.found && tierThresholds(terra.other)).toEqual([272000]);
+    const deepseek = read("2026-12-01/deepseek_deepseek-v4-pro-0813.json");
+    const own = listedEndpoint(deepseek, "deepseek");
+    expect(own.found && own.other.overrides).toBeDefined();
+    const record = own.found ? { price: own.price, pricing_other: own.other } : undefined;
+    expect(comparePrice({ model: M1, tag: "deepseek" }, record, ok(deepseek), "u")).toMatchObject({
+      kind: "overrides",
+    });
+  });
 });

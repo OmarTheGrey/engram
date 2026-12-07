@@ -148,6 +148,18 @@ export const RunnerConfig = z.strictObject({
    */
   spend_ceiling_usd: z.number().positive().optional(),
   /**
+   * The model `spend_ceiling_usd` was computed for (card PC10's review): the
+   * ceiling is in that model's ledger dollars, pi-ai's catalogue price, so on
+   * a model priced otherwise it would not bound the run's spend. A live run
+   * on any other model is refused until the ceiling is recomputed for it.
+   * The registered confirmatory configs name V4 Pro, M1 until 2026-12-07,
+   * whose ceilings they keep as the record. Not part of the fingerprint.
+   */
+  spend_ceiling_model: z
+    .string()
+    .regex(/^[^/\s]+\/\S+$/)
+    .optional(),
+  /**
    * The programme-wide spend cap in billed US dollars (card X22,
    * spend-cap.ts): before each session of a live run, every run's paid
    * calls under `.engram/runs` are converted to billed dollars by their

@@ -62,11 +62,11 @@
     },
     "roster": {
       "file": "research/configs/pilot-roster.json",
-      "sha256": "440079970c18e74b49eaf0c8c60f9b84b736e9b5b81b22586e360b00dd499fc8"
+      "sha256": "f932df7bba366c6a1fd05b7678ec65b7441329efc210aae92a592554b37e8274"
     },
     "spend_ratios": {
       "file": "research/configs/spend-ratios.json",
-      "sha256": "522dec7f0085eccf4ca61aad378785c9f4bfa15e31dc1cf70b9e16a437836fde"
+      "sha256": "eb6e36c23ad3708e372767e8bc91aad0b0f6c77a119b91e5879e033133cfd333"
     }
   },
   "minimum": {
