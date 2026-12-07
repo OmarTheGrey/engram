@@ -61,6 +61,7 @@ import {
   ProfileFactEntry,
   ProfileFactRecord,
   ProvenanceKind,
+  QUESTION_MAX,
   ReadCounts,
   ReaderEntry,
   SCHEMA_VERSION,
@@ -72,6 +73,8 @@ import {
   SupersessionChain,
   SupersessionProposal,
   Timestamp,
+  TwinEvidence,
+  TwinEvidenceItem,
   TwinProfile,
   UnfacetedEntry,
   WhoCanReadAnswer,
@@ -545,6 +548,43 @@ export const TwinProfileResponse = z
   .meta({
     description:
       "The profile, the read that made it, and, with a store, what the workspace did before the read as its owner (as for /read).",
+  });
+
+/**
+ * Ask the twin (card TW13, ADR 0063 decisions 6 to 8): core's evidence,
+ * under its own names, with the read event, sync and policy a read answers with.
+ */
+export { TwinEvidence, TwinEvidenceItem };
+export const TwinAskRequest = z.strictObject({
+  actor: Actor,
+  person: z.string().meta({
+    description:
+      "The person whose twin is asked, as their person scope: person:<id>. The read is always the actor's own; the person's rights are never used.",
+  }),
+  question: z
+    .string()
+    .min(1)
+    .max(QUESTION_MAX)
+    .meta({
+      description: `The question, at most ${QUESTION_MAX} characters, matched by its words as a read's text is; never recorded in the log.`,
+    }),
+  at: validAt,
+});
+export const TwinAskResponse = z
+  .strictObject({
+    evidence: TwinEvidence,
+    event: MemoryEvent.meta({
+      description:
+        "The read event, as its reader is shown it (card RD2): it names exactly the evidence and counts nothing else.",
+    }),
+    sync: StoreSync.nullable(),
+    policy: z
+      .string()
+      .meta({ description: "The policy the read was decided under: <id> v<version>." }),
+  })
+  .meta({
+    description:
+      "The twin's evidence or its one refusal, the read that made it, and, with a store, what the workspace did before the read as its owner (as for /read).",
   });
 
 /**
@@ -1437,6 +1477,10 @@ export const COMPONENTS = {
   TwinProfile,
   TwinProfileRequest,
   TwinProfileResponse,
+  TwinEvidenceItem,
+  TwinEvidence,
+  TwinAskRequest,
+  TwinAskResponse,
   InterviewTopic,
   InterviewQuestion,
   InterviewAnswer,

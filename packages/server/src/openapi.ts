@@ -6,7 +6,7 @@
 import { SCHEMA_VERSION } from "@engram/core";
 import { z } from "zod";
 import { COMPONENTS } from "./contract.ts";
-import { API_PREFIX, ROUTES, type Route } from "./routes.ts";
+import { API_PREFIX, ROUTES, type Route, UNVERIFIED } from "./routes.ts";
 
 const REF = (name: string) => ({ $ref: `#/components/schemas/${name}` });
 
@@ -48,13 +48,14 @@ const ERRORS: Record<number, string> = {
 
 /**
  * What a status means on one route: the shared text, and for a route that
- * lists 403 among its own errors (only POST /procedures/admit, card E9.6)
- * the refusal of a replay from a self-asserted actor beside it.
+ * lists 403 among its own errors (POST /procedures/admit, card E9.6, and
+ * POST /twin/ask, card TW13) the refusal of a self-asserted actor beside it,
+ * in the words of its UNVERIFIED entry.
  */
 function describeError(r: (typeof ROUTES)[number], status: number): string {
   const shared = ERRORS[status] ?? "";
-  return status === 403 && r.errors.includes(403)
-    ? `${shared}; or, on this route, a replay presented by a self-asserted actor under --insecure-loopback (unverified_actor, ADR 0046 decision 7)`
+  return status === 403 && r.errors.includes(403) && r.unverified !== undefined
+    ? `${shared}; or, on this route, ${UNVERIFIED[r.unverified].document}`
     : shared;
 }
 

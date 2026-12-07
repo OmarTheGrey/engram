@@ -17,9 +17,11 @@ import { migrate } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
 import { appendEvent, currentItems } from "../../../src/events.ts";
 import { accessTime } from "../../../src/plane/read.ts";
+import { readAskedOf, shownReadReason } from "../../../src/plane/read-reason.ts";
 import {
   TWIN_ASK_WITHIN,
   type TwinAsk,
+  twinAsksOf,
   twinDisclosure,
   twinEvidence,
   twinRefusal,
@@ -315,8 +317,57 @@ describe("ask the twin (card TW13)", () => {
     expect(blind(a)).toEqual(blind(b));
   });
 
+  test("the log names the person asked, evidence or refused, which the asker is never shown (review finding 1)", async () => {
+    const ws = await workspace();
+    const shared = await twinEvidence(ws.plane, SAM, DANA.id, "deploy", AT);
+    const refused = await twinEvidence(ws.plane, SAM, FRED.id, "deploy", AT);
+    const nobody = await twinEvidence(ws.plane, SAM, "person:nobody", "deploy", AT);
+    const logged = (id: string) => ws.plane.events().find((e) => e.id === id);
+    for (const [a, who] of [
+      [shared, DANA.id],
+      [refused, FRED.id],
+      [nobody, "person:nobody"],
+    ] as const) {
+      const raw = logged(a.event.id);
+      expect(raw?.reason).toMatch(new RegExp(`; narrowed by owner and admitted; asked of ${who}$`));
+      expect(readAskedOf(raw as never)).toBe(who);
+      // The asker's own answer and event never name it.
+      expect(a.event.reason).not.toContain("asked of");
+      expect(a.event.reason).toBe(shownReadReason(raw?.reason ?? ""));
+      expect(JSON.stringify(a.event)).not.toContain("deploy");
+    }
+    // The events the asker can see carry no clause either.
+    const items = new Map(currentItems(ws.db).map((i) => [i.id, i]));
+    const shown = visibleEvents(SAM, ws.plane.events(), {
+      policy: TWIN,
+      at: accessTime(ws.db, AT),
+      current: (id) => items.get(id),
+    });
+    expect(JSON.stringify(shown)).not.toContain("asked of");
+    // Card TW14's projection: every ask of Fred, the refused one too, with the reason trimmed.
+    expect(twinAsksOf(ws.plane.events(), FRED.id)).toEqual([
+      {
+        read_id: refused.event.id,
+        asker: SAM.id,
+        at: refused.event.ts,
+        item_ids: [],
+        reason: refused.event.reason,
+      },
+    ]);
+    expect(twinAsksOf(ws.plane.events(), DANA.id).map((r) => r.item_ids.length)).toEqual([2]);
+    expect(twinAsksOf(ws.plane.events(), KIM.id)).toEqual([]);
+    // A plain read names no one.
+    const plain = await ws.plane.read(SAM, { text: "deploy", at: AT });
+    expect(readAskedOf(logged(plain.event.id) as never)).toBeNull();
+  });
+
   test("the narrowing it reads with, and the calls it refuses before the log is touched", async () => {
-    expect(TWIN_ASK_WITHIN(DANA.id)).toEqual({ owner: DANA.id, origins: true, admitted: true });
+    expect(TWIN_ASK_WITHIN(DANA.id)).toEqual({
+      owner: DANA.id,
+      origins: true,
+      admitted: true,
+      logOwner: true,
+    });
     const ws = await workspace();
     const before = ws.plane.events().length;
     for (const [who, question] of [

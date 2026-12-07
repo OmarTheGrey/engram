@@ -731,6 +731,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/twin/ask": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask a person's twin a question as the actor (card TW13, ADR 0063 decisions 6 to 8): one read through the plane as the asker, never as the person, narrowed to the person's items and to what the read filter admits; the evidence is each returned item with its id, scope, class, kind, standing, validity, score and the membership or grant that admitted it, under a disclosure line, or one refusal, the same whether nothing was shared with the asker, nothing matches or there is no such person. No model is called, and the question is never recorded. Refused with 403 unverified_actor under --insecure-loopback, where the asker is self-asserted. With a store, the same sweep and adoption as /read run first. */
+        post: operations["twinAsk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/twin/interview": {
         parameters: {
             query?: never;
@@ -1897,6 +1914,78 @@ export interface components {
             policy: string;
             /** @description To the person reading their own profile alone, and only when there is one: how many opt-outs of every write their agent declared that they have not seen (card TW40's review, F6), as /consent counts them. */
             consent_notices?: number;
+        };
+        /** @description One item of a twin's evidence: what the asker's own read returned of the person's items, with the rule or grant that admitted it. */
+        TwinEvidenceItem: {
+            item_id: string;
+            version: number;
+            scope: string;
+            /** @enum {string} */
+            class: "episodic" | "semantic" | "procedural";
+            /** @enum {string} */
+            kind: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
+            /** @enum {string} */
+            standing: "confirmed" | "adopted" | "guessed" | "external";
+            fact: {
+                /** @enum {string} */
+                facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+                key: string;
+            } | null;
+            content: string | {
+                [key: string]: components["schemas"]["JsonValue"];
+            };
+            confidence: number;
+            /** Format: date-time */
+            valid_from: string;
+            valid_to: string | null;
+            rank: number;
+            score: {
+                total: number;
+                components: {
+                    [key: string]: number;
+                };
+            };
+            /** @enum {string} */
+            admitted_by: "membership" | "grant";
+            policy_id: string;
+            grants_used: string[];
+            grant: components["schemas"]["Grant"] | null;
+        };
+        /** @description A twin's answer to one question (card TW13, ADR 0063 decisions 6 to 8): the person's items the asker's own read returned, each with its admitting rule, under a disclosure line; or one refusal, the same whether nothing was shared, nothing matches or there is no such person. No model wrote it. */
+        TwinEvidence: {
+            /** @enum {string} */
+            outcome: "evidence" | "refused";
+            person: string;
+            asker: string;
+            read_id: string;
+            /** Format: date-time */
+            at: string;
+            /** Format: date-time */
+            valid_at: string;
+            disclosure: string;
+            refusal: string | null;
+            items: components["schemas"]["TwinEvidenceItem"][];
+        };
+        TwinAskRequest: {
+            actor: components["schemas"]["Actor"];
+            /** @description The person whose twin is asked, as their person scope: person:<id>. The read is always the actor's own; the person's rights are never used. */
+            person: string;
+            /** @description The question, at most 2000 characters, matched by its words as a read's text is; never recorded in the log. */
+            question: string;
+            /**
+             * Format: date-time
+             * @description The time validity windows are judged at, UTC ISO 8601, when the reader asks what was true at another time. The read itself happens at the server's clock: its event's ts, and the time status, ttl and grant expiry are judged at. It sweeps nothing, and the read event's reason records it.
+             */
+            at?: string;
+        };
+        /** @description The twin's evidence or its one refusal, the read that made it, and, with a store, what the workspace did before the read as its owner (as for /read). */
+        TwinAskResponse: {
+            evidence: components["schemas"]["TwinEvidence"];
+            /** @description The read event, as its reader is shown it (card RD2): it names exactly the evidence and counts nothing else. */
+            event: components["schemas"]["MemoryEvent"];
+            sync: components["schemas"]["StoreSync"] | null;
+            /** @description The policy the read was decided under: <id> v<version>. */
+            policy: string;
         };
         /** @description One topic of the work interview, in the order it is asked. */
         InterviewTopic: {
@@ -6947,6 +7036,93 @@ export interface operations {
                 };
             };
             /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor) */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id) */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is over the size limit */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the body is not application/json */
+            415: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description an unexpected error; the body carries no internals */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    twinAsk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["TwinAskRequest"];
+            };
+        };
+        responses: {
+            /** @description the result; a policy decision of any kind is 200 with its event */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TwinAskResponse"];
+                };
+            };
+            /** @description the request fails its schema, or the plane refused the call (InvalidCallError) */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+            /** @description the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor); or, on this route, an ask by a self-asserted actor under --insecure-loopback (unverified_actor, ADR 0063 decision 6) */
             403: {
                 headers: {
                     [name: string]: unknown;

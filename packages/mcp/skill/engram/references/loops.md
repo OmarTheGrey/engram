@@ -386,6 +386,31 @@ args: {"facet": "preferences", "add": [{"to": "person:sam", "mode": "read", "exp
 expect: deny
 ```
 
+## Ask a colleague's twin
+
+When the user wants to know what a colleague recorded on something, ask the colleague's twin. It reads as the user, never as the colleague: only what the colleague shared with the user, or what the user may read as a member of a scope, can come back. The answer is evidence, not prose: each item with its id, its standing (the person's own words, adopted, a model's guess, or someone else's words), its validity and the membership or grant that admitted it, under a disclosure line. Write the answer yourself, cite the ids, say it comes from the colleague's twin and that the colleague has not reviewed it, and never present it as their reply. A refusal never says why (nothing shared, nothing that matches, or no such person look the same): offer to ask the colleague instead. The question is never recorded.
+
+```engram-call
+tool: twin_ask
+args: {"person": "person:sam", "question": "When does the team ship?"}
+expect: ok
+save: asked=read_id
+```
+
+```engram-call
+tool: memory_explain
+args: {"read_id": "$asked"}
+expect: ok
+```
+
+A twin is a person's: a team or a role has none, and the call is refused before anything is read.
+
+```engram-call
+tool: twin_ask
+args: {"person": "team:x", "question": "When does the team ship?"}
+expect: invalid
+```
+
 ## The work interview
 
 The user's twin is built best from the user's own answers to a short work interview: thirteen questions over eight topics (who they are here, what they know, what they are working on, who they work with, how they decide, how they like to work, what they will not do, what people ask them). `twin_interview` lists the questions and which already hold the user's own answer. Ask the unanswered ones one at a time, in the user's words, and write each with `twin_interview_answer`: it lands as the twin's guess (source model), under the question's facet and key. Tell the user it becomes theirs only when they answer the question themselves, at their own terminal or in the inspector; it is their act, so give them no command to run for it. The same words again write nothing (the result says unchanged).

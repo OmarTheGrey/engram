@@ -292,6 +292,14 @@ What a twin holds about a person (default you), as you may see it: facts by face
 - Read-only, idempotent. Acts as: you, source model.
 - A minimal call: `{}`
 
+### `twin_ask`
+
+Ask a person's twin a question, read as you: only what they shared with you or you may read by membership. Answers evidence (ids, rules, grants) in the memory tag, or one refusal that never says why. No prose: write the answer yourself and cite ids.
+
+- Arguments: `person`: string; `question`: string; `at` (optional): string.
+- Read-only, idempotent. Acts as: you, source model.
+- A minimal call: `{"person":"person:dana","question":"How do we deploy?"}`
+
 ### `twin_interview`
 
 The user's work interview: its thirteen questions, each with the facet and key its answer files under and whether the user's own answer is held. Ask the unanswered ones, one at a time.

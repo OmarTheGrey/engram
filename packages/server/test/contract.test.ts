@@ -540,6 +540,37 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(shown.profile.budget.omitted).toBe(0);
   });
 
+  it("twinAsk: a grantee's evidence names the granted item and the grant; an outsider's is the refusal (card TW13)", async () => {
+    const { client } = testWorkspace();
+    const shared = itemFor(41, {
+      content: "the deploy runbook lives in the wiki",
+      grants: [{ to: eve.id, class: "semantic", mode: "read", expires: "2027-03-01T00:00:00Z" }],
+    });
+    const kept = itemFor(42, { content: "the deploy password rotates monthly" });
+    for (const item of [shared, kept])
+      await client.POST("/api/v1/items", { body: { actor: { ...dana, source: "user" }, item } });
+    const { data, response } = await client.POST("/api/v1/twin/ask", {
+      body: { actor: eve, person: "person:dana", question: "Where is the deploy runbook?" },
+    });
+    hit.add("twinAsk");
+    expect(response.status).toBe(200);
+    const body = C.TwinAskResponse.parse(data);
+    expect(body.evidence.outcome).toBe("evidence");
+    expect(body.evidence.items.map((e) => e.item_id)).toEqual([shared.id]);
+    expect(body.evidence.items[0]?.grant?.to).toBe(eve.id);
+    expect(JSON.stringify(body)).not.toContain(String(kept.id));
+    const outsider = await client.POST("/api/v1/twin/ask", {
+      body: {
+        actor: { ...eve, id: "person:zed", memberships: ["person:zed"] },
+        person: "person:dana",
+        question: "deploy",
+      },
+    });
+    const refused = C.TwinAskResponse.parse(outsider.data);
+    expect(refused.evidence.outcome).toBe("refused");
+    expect(refused.evidence.refusal).toContain("does not say whether");
+  });
+
   it("twinInterview and twinInterviewAnswer: the person's typed answer is a user-sourced fact, and the interview counts it (card TW9)", async () => {
     const { client } = testWorkspace();
     const user = { ...dana, source: "user" as const };

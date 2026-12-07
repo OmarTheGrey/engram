@@ -46,6 +46,7 @@ const TAB = "\t";
 const CTRL_S = "\x13";
 const RIGHT = "\x1b[C";
 const SPACE = " ";
+const BACKSPACE = "";
 
 /** The command the MCP and hook snippets name, fixed so no path of this machine is drawn. */
 const LAUNCH: Launch = { command: "engram", prefix: [], note: undefined };
@@ -442,6 +443,44 @@ async function readAll(d: Driver) {
   if (d.app.overlayOnTop()?.kind === "confirm") await d.press("y");
 }
 
+/**
+ * Card TW13: the profile screen's Ask button for `person`, then the question
+ * typed into the generated form of `engram twin ask` and run.
+ */
+async function askTwin(d: Driver, person: string, question: string) {
+  // A fact of dana's own, written as `engram write --facet --key` writes it.
+  const r = await d.app.runNow([
+    "write",
+    "--facet",
+    "expertise",
+    "--key",
+    "work_skills",
+    "--content",
+    "release engineering; Postgres",
+    "--db",
+    "engram.db",
+    "--root",
+    "mem",
+    "--owner",
+    "dana",
+    "--policy",
+    "policy.yaml",
+  ]);
+  if (r.code !== 0) throw new Error(`twin ask shot: the fact was not written: ${r.err}`);
+  await readAll(d);
+  await d.press("T");
+  // The read screen's T fills the person in; replace it with the one asked of.
+  await d.focus("person");
+  for (let i = 0; i < 40; i++) await d.press(BACKSPACE);
+  await d.type(person);
+  await d.focus("button:ask");
+  await d.press(ENTER);
+  await d.focus("pos:question");
+  await d.type(question);
+  await d.press(CTRL_S);
+  if (d.app.overlayOnTop()?.kind === "confirm") await d.press("y");
+}
+
 export interface ScreenSpec {
   name: string;
   /** The keys, as the index names them. */
@@ -537,6 +576,28 @@ export const SCREENS: ScreenSpec[] = [
       await readAll(d);
       await d.press("T", CTRL_S);
       if (d.app.overlayOnTop()?.kind === "confirm") await d.press("y");
+    },
+  },
+  {
+    name: "twin-ask",
+    keys: "r, ctrl+s, y, T, Person person:dana, the Ask button, enter, Question, ctrl+s",
+    shows:
+      "Ask a twin (card TW13): a question to a person's twin, read as the asker, never as the person; the evidence under its disclosure line, each item with its id, standing, kind, validity and the membership or grant that admitted it.",
+    variants: ["dark"],
+    expect: ["twin of person:dana asked as person:dana", "of evidence", "by membership"],
+    drive: async (d) => {
+      await askTwin(d, "person:dana", "release engineering");
+    },
+  },
+  {
+    name: "twin-ask-refused",
+    keys: "r, ctrl+s, y, T, Person person:nobody, the Ask button, enter, Question, ctrl+s",
+    shows:
+      "Ask a twin (card TW13), refused: one refusal, the same words, shape and read event whether nothing was shared with the asker, nothing matches, or there is no such person.",
+    variants: ["dark"],
+    expect: ["refused", "does not say whether"],
+    drive: async (d) => {
+      await askTwin(d, "person:nobody", "release engineering");
     },
   },
   {

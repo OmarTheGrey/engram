@@ -143,6 +143,8 @@ export interface AgentTool {
   ) => Promise<string | ConfirmPlan | undefined>;
   /** Presents a replay (ADR 0046): refused when the launch actor is self-asserted over HTTP. */
   replay?: true;
+  /** Asks a person's twin as the launch actor (card TW13, ADR 0063 decision 6): refused when it is self-asserted over HTTP. */
+  asks?: true;
   run(args: Record<string, unknown>, ctx: ToolContext): Promise<ToolResult>;
 }
 

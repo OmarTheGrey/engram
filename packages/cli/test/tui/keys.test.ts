@@ -187,6 +187,8 @@ describe("the frame's keys", () => {
     for (const s of offered().filter((x) => x.home !== false)) expect(text).toContain(s.title);
     for (const s of offered().filter((x) => x.home === false))
       expect([
+        // Card TW13: on the profile screen's Ask button.
+        "twin ask",
         "hook codex",
         "hook install",
         "audit export",

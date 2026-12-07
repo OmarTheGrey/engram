@@ -9,7 +9,9 @@
 // TW9), which builds the profile from the person's own answers; its Confirm
 // a guess button opens `engram twin confirm` (card TW8) on the first of the
 // twin's guesses the person's own profile lists, which the form lets them
-// change, so a guess becomes their statement by their own act. Card TW10's
+// change, so a guess becomes their statement by their own act; its Ask
+// button (card TW13) opens `engram twin ask` for the person in its field: a
+// question to that twin, read as you. Card TW10's
 // full profile screen, with its corrections, builds on it. Every word about the profile is the
 // plane's, grouped by @engram/view's profileView. Card TW40's review (F6): an
 // agent's unseen opt-out of every write is a notice at its top.
@@ -45,6 +47,8 @@ export class ProfileScreen extends RichScreen {
       { kind: "button", id: "button:interview", label: "Interview" },
       // Card TW8: a guess of the twin's becomes your statement by your own act.
       { kind: "button", id: "button:confirm", label: "Confirm a guess" },
+      // Card TW13: a question to this person's twin, read as you.
+      { kind: "button", id: "button:ask", label: "Ask" },
       ...this.advancedStops(),
       ...(this.result === undefined ? [] : [{ kind: "list", id: "result" } as Stop]),
     ];
@@ -91,6 +95,13 @@ export class ProfileScreen extends RichScreen {
             ctx.openCommand(spec, {}, guess === undefined ? [] : [guess.itemId]);
           return true;
         }
+        if (stop?.id === "button:ask") {
+          const spec = command("twin ask");
+          const person = this.form.get("person");
+          if (spec !== undefined)
+            ctx.openCommand(spec, {}, typeof person === "string" && person !== "" ? [person] : []);
+          return true;
+        }
         if (stop?.id === "advanced") {
           this.advancedOpen = !this.advancedOpen;
           return true;
@@ -103,7 +114,11 @@ export class ProfileScreen extends RichScreen {
         await this.ask(ctx);
         return true;
       case "toggle":
-        if (stop?.id === "button:interview" || stop?.id === "button:confirm")
+        if (
+          stop?.id === "button:interview" ||
+          stop?.id === "button:confirm" ||
+          stop?.id === "button:ask"
+        )
           return this.onKey("accept", ctx, stop);
         if (stop?.id === "advanced") this.advancedOpen = !this.advancedOpen;
         return stop?.id === "advanced";
@@ -155,8 +170,9 @@ export class ProfileScreen extends RichScreen {
       this.fieldRow(ctx, "person", width, 12, "empty for you"),
       this.fieldRow(ctx, "budget", width, 12, "characters; empty for 8000"),
       this.fieldRow(ctx, "at", width, 12, "validity at; empty for now"),
+      // One row for both buttons (card TW13's review): the result keeps every line it had.
       cut(
-        ` ${this.button(ctx, "button:interview", "Interview")}   thirteen questions about your work; your answers become your profile`,
+        ` ${this.button(ctx, "button:interview", "Interview")}  build it from your answers   ${this.button(ctx, "button:ask", "Ask")}  question this twin, as you`,
         width,
       ),
       cut(

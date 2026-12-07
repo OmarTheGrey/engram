@@ -50,7 +50,8 @@ export interface AgentProfileOptions {
   /**
    * The launch actor is self-asserted on a served transport (`--http
    * --insecure-loopback`): a replay is then refused, as the HTTP API
-   * refuses it (ADR 0046, decision 7).
+   * refuses it (ADR 0046, decision 7), and so is an ask of a twin (card
+   * TW13, ADR 0063 decision 6).
    */
   selfAsserted?: boolean;
   /** A fresh confirm token; a random UUID unless a test injects one. */
@@ -254,6 +255,11 @@ export function installAgentProfile(
       return errorResult(
         "deny",
         `${name}: a replay is taken only from a verified actor (ADR 0046, decision 7), and this server's actor is self-asserted (--insecure-loopback); serve with credentials or launch it over stdio`,
+      );
+    if (tool.asks === true && options.selfAsserted === true)
+      return errorResult(
+        "deny",
+        `${name}: a twin is asked only by a verified asker, since it reads as the asker (ADR 0063, decision 6), and this server's actor is self-asserted (--insecure-loopback); serve with credentials or launch it over stdio`,
       );
     const { confirm: token, ...plain } = args;
     const ctx = context(requestId);

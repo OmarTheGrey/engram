@@ -59,6 +59,7 @@ import {
   subjectAccessOf,
   subjectRefusal,
   Timestamp,
+  type TwinEvidence,
   type TwinProfile,
   type WhoCanReadAnswer,
   type WriteCheckResult,
@@ -1942,16 +1943,125 @@ export const TWIN_PROFILE = plane({
   },
 });
 
-/** `engram twin <subcommand>` (card TW6): profile, and interview (card TW9); later twin cards add theirs. */
+/** The answer of POST /twin/ask. */
+interface TwinAskAnswer {
+  evidence: TwinEvidence;
+  event: MemoryEvent;
+  sync: StoreSync | null;
+  policy: string;
+}
+
+const contentLine = (c: TwinEvidence["items"][number]["content"]) =>
+  typeof c === "string" ? c : JSON.stringify(c);
+
+/**
+ * How many items of evidence, and how each reached the asker (card TW13's
+ * review): "1 item of evidence, shared with you by grant until <date>", or
+ * per way when there are several ("3 items of evidence: 2 shared with you by
+ * grant, the first ending <date>; 1 readable by your membership of its scope").
+ */
+function evidenceCount(e: TwinEvidence): string {
+  const n = e.items.length;
+  const granted = e.items.filter((i) => i.admitted_by === "grant");
+  const ends = granted
+    .map((i) => i.grant?.expires)
+    .filter((x): x is string => x !== undefined)
+    .sort();
+  const byGrant =
+    granted.length === 0
+      ? []
+      : [
+          `${granted.length === n ? "" : `${granted.length} `}shared with you by grant${ends.length === 0 ? "" : granted.length === 1 ? ` until ${ends[0]}` : `, the first ending ${ends[0]}`}`,
+        ];
+  const members = n - granted.length;
+  const byMembership =
+    members === 0
+      ? []
+      : [`${members === n ? "" : `${members} `}readable by your membership of its scope`];
+  const ways = [...byGrant, ...byMembership];
+  return `${n} item${n === 1 ? "" : "s"} of evidence${ways.length === 1 ? `, ${ways[0]}` : `: ${ways.join("; ")}`}`;
+}
+
+/** A twin's answer as lines: the head, the disclosure or the refusal, the read's reason, then each item. */
+export function evidenceLines(e: TwinEvidence, reason: string, policy: string): string[] {
+  const head = `twin of ${e.person} asked as ${e.asker} under ${policy}: ${
+    e.outcome === "refused" ? "refused" : evidenceCount(e)
+  }`;
+  const validAt = e.valid_at === e.at ? [] : [`  validity judged at ${e.valid_at}`];
+  const items = e.items.flatMap((i) => [
+    `  ${i.rank}. ${i.item_id} v${i.version} ${i.scope} ${i.class}, ${i.standing} (${i.kind})${i.fact === null ? "" : `, ${i.fact.facet}.${i.fact.key}`}`,
+    `     ${i.admitted_by === "grant" ? `by ${i.grants_used.join(", ")}${i.grant?.expires === undefined ? "" : ` until ${i.grant.expires}`}` : "by membership"} (${i.policy_id}); valid from ${i.valid_from}${i.valid_to === null ? "" : ` to ${i.valid_to}`}; score ${i.score.total.toFixed(3)}`,
+    `     ${contentLine(i.content)}`,
+  ]);
+  return [head, `  ${e.refusal ?? e.disclosure}`, `  ${reason}`, ...validAt, ...items];
+}
+
+/**
+ * `engram twin ask <person> <question>` (card TW13): one call to POST
+ * /twin/ask as the actor, the store swept and adopted as its owner first as
+ * for a read; the evidence with each item's admitting rule, or the one
+ * refusal (exit 1). In process the caller is the operator's own process; a
+ * server under --insecure-loopback refuses it (403).
+ */
+export const TWIN_ASK = plane({
+  options: OPTIONS["twin ask"],
+  allowPositionals: true,
+  prepare(values, positionals, io) {
+    const [who, ...words] = positionals;
+    const question = words.join(" ");
+    if (who === undefined || question.trim() === "")
+      throw new UsageError("give a person and a question: engram twin ask <person> <question>");
+    // Card TW13's review: the twin reads as the asker, so a bare id would ask
+    // as an actor named `sam` with no grants; refuse it before the log opens.
+    if (typeof values.as === "string" && !values.as.includes(":"))
+      throw new UsageError(
+        `--as ${values.as} is not a principal id: the twin is read as the asker, so give person:${values.as}`,
+      );
+    const validAt = checkTime("--at", values.at);
+    return {
+      io,
+      flags: values,
+      session: { requireStore: false, readOnlyStore: true },
+      actor: () => buildActor(values, values.owner),
+      json: values.json === true,
+      validAt,
+      person: personOf(who) as string,
+      question,
+    };
+  },
+  request: (p, actor) => ({
+    actor: must(actor),
+    person: p.person,
+    question: p.question,
+    ...(p.validAt === undefined ? {} : { at: p.validAt }),
+  }),
+  call: async (conn, body) =>
+    result(await conn.client.POST("/api/v1/twin/ask", { body })) as unknown as TwinAskAnswer,
+  print(p, _actor, r, conn) {
+    const code = r.evidence.outcome === "evidence" ? 0 : 1;
+    if (p.json) return { code, out: json({ ...r, log: logLabel(conn) }) };
+    const lines = [
+      ...evidenceLines(r.evidence, r.event.reason, r.policy),
+      ...(r.sync ? syncLines(r.sync) : []),
+      "",
+      logHint(conn, r.evidence.read_id),
+    ];
+    return { code, out: text(lines) };
+  },
+});
+
+/** `engram twin <subcommand>` (card TW6): profile, ask (card TW13), and interview (card TW9); later twin cards add theirs. */
 export async function twinCommand(args: string[], io: Io): Promise<number> {
   const [sub, ...rest] = args;
   if (sub === "profile") return runPlane(TWIN_PROFILE, rest, io);
   // Card TW8: the person confirms a guess.
   if (sub === "confirm") return runPlane(TWIN_CONFIRM, rest, io);
+  // Card TW13: a question to a person's twin, read as the actor.
+  if (sub === "ask") return runPlane(TWIN_ASK, rest, io);
   // Card TW9: the interview, typed by the person.
   if (sub === "interview") return (await import("./twin.ts")).twinInterviewCommand(rest, io);
   throw new UsageError(
-    `engram twin takes profile, confirm or interview, not ${JSON.stringify(sub ?? "")}`,
+    `engram twin takes profile, confirm, ask or interview, not ${JSON.stringify(sub ?? "")}`,
   );
 }
 

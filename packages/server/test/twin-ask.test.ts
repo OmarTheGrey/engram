@@ -170,7 +170,11 @@ describe("POST /twin/ask (card TW13)", () => {
     let key = "";
     const { post } = await served((dir) => {
       const path = join(dir, "keys.json");
-      key = createKey(path, { actor: SAM, expires: "2026-12-29T12:00:00.000Z", now: NOW }).key;
+      key = createKey(path, {
+        actor: { ...SAM, source: "user" },
+        expires: "2026-12-29T12:00:00.000Z",
+        now: NOW,
+      }).key;
       const credentials = openCredentials({ keys: path }, (p) => p);
       if (credentials === undefined) throw new Error("no credentials");
       return { mode: "credentials", credentials, resource: `${BASE}/` };

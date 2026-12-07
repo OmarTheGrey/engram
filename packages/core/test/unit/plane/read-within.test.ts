@@ -199,6 +199,27 @@ describe("a narrowed read", () => {
     expect(other.held).toEqual([]);
   });
 
+  test("narrowed to what the filter admits, it counts nothing else, in a readable scope too (card TW13)", async () => {
+    const { plane } = planeOf();
+    await write(plane, item(1));
+    await write(plane, item(2, { status: "candidate" }));
+    await write(plane, item(3, { scope: "role:rm", valid_from: "2027-01-01T00:00:00Z" }));
+    // Without it, the reader's own candidate and a not yet valid role item are counted.
+    const counted = await plane.read(DANA, { at: AT, within: { owner: DANA.id } });
+    expect(counted.items.map((i) => i.id)).toEqual([ID(1)]);
+    expect(counted.filtered).toBe(2);
+    expect(counted.event.reason).toMatch(/^returned 1 of 3 candidates; 2 filtered/);
+    const admitted = await plane.read(DANA, {
+      at: AT,
+      within: { owner: DANA.id, admitted: true },
+    });
+    expect(admitted.items.map((i) => i.id)).toEqual([ID(1)]);
+    expect(admitted.filtered).toBe(0);
+    expect(admitted.event.reason).toMatch(/^returned 1 of 1 candidates; 0 filtered/);
+    expect(admitted.event.reason).toMatch(/; narrowed by owner and admitted$/);
+    expect(readNarrowedBy(admitted.event)).toBe("owner and admitted");
+  });
+
   test("refuses a narrowing that names nothing, or a value that is not a scope, owner or class", async () => {
     const { plane } = planeOf();
     for (const within of [
@@ -207,6 +228,12 @@ describe("a narrowed read", () => {
       { owner: "" },
       { scopes: ["org"], classes: ["fact"] },
       { scopes: ["org"], extra: 1 },
+      // Card TW13: admitted is a boolean, and a held candidate is never admitted.
+      { owner: DANA.id, admitted: "yes" },
+      { owner: DANA.id, admitted: true, held: true },
+      // Card TW13's review: the owner the log names needs an owner.
+      { scopes: ["org"], logOwner: true },
+      { owner: DANA.id, logOwner: 1 },
     ])
       await expect(plane.read(DANA, { at: AT, within: within as never })).rejects.toThrow(
         InvalidCallError,

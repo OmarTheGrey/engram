@@ -190,6 +190,7 @@ function admits(asker: Actor, item: MemoryItem): boolean {
     (g) =>
       (g.to === asker.id || (g.to.endsWith("*") && asker.id.startsWith(g.to.slice(0, -1)))) &&
       g.class === item.class &&
+      g.expires !== undefined &&
       compareTimestamps(g.expires, AT) > 0,
   );
 }
