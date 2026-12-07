@@ -12,7 +12,13 @@ import {
   AUTHOR_ROLES,
   authorship,
   checkSpan,
+  commitCounts,
+  commitPath,
+  commitPeriod,
+  commitStatement,
   dedupKey,
+  EXPERTISE_MIN_COMMITS,
+  ingestKind,
   ingestLogKey,
   ingestRef,
   ingestRoot,
@@ -286,5 +292,83 @@ describe("the receipt's account of the cache (finding 6)", () => {
       null,
     ).filter((l) => l.target === "ingest-cache");
     expect(failed[0]?.what).toContain("could not be deleted");
+  });
+});
+
+// Card TW23: the kind a record is staged as, decided in core (review finding 9).
+describe("ingestKind", () => {
+  const ids = { ids: ["dana"] };
+  it("stages the owner's words as import, another person's only when asked and as external", () => {
+    expect(ingestKind({ role: "person", id: "dana", typed: true }, ids)).toBe("import");
+    expect(ingestKind({ role: "person", id: "bob", typed: true }, ids)).toBeUndefined();
+    expect(ingestKind({ role: "person", id: "bob", typed: true }, ids, "external")).toBe(
+      "external",
+    );
+    expect(
+      ingestKind({ role: "person", id: "bob", typed: false }, ids, "external"),
+    ).toBeUndefined();
+    expect(ingestKind({ role: "agent", id: null, typed: true }, ids, "external")).toBeUndefined();
+  });
+});
+
+// Card TW23: the commit statistic, a `tool` row's words reproducible from the commits.
+describe("commit statistic", () => {
+  const touch = (hash: string, ts: string, ...files: string[]) => ({ hash, ts, files });
+
+  it("names a file's folder, cut to four segments, and the root as a dot", () => {
+    expect(commitPath("src/policy/check.ts")).toBe("src/policy");
+    expect(commitPath("a/b/c/d/e/f.ts")).toBe("a/b/c/d");
+    expect(commitPath("README.md")).toBe(".");
+    expect(commitPath("src\\net\\tcp.ts")).toBe("src/net");
+  });
+
+  it("takes the period as the author date's year in UTC, and refuses a non-time", () => {
+    expect(commitPeriod("2026-12-31T23:30:00-02:00")).toBe("2027");
+    expect(commitPeriod("2026-01-01T00:30:00+02:00")).toBe("2025");
+    expect(() => commitPeriod("yesterday")).toThrow(/not a time/);
+  });
+
+  it("counts each commit once per path, states only the minimum and up, ordered by period then path", () => {
+    const commits = [
+      touch("1", "2026-03-01T00:00:00Z", "src/policy/a.ts", "src/policy/b.ts"),
+      touch("2", "2026-03-02T00:00:00Z", "src/policy/a.ts", "docs/x.md"),
+      touch("3", "2026-03-03T00:00:00Z", "src/policy/c.ts", "docs/y.md"),
+      touch("4", "2025-03-03T00:00:00Z", "src/policy/c.ts"),
+      touch("5", "2026-04-03T00:00:00Z", "docs/z.md"),
+      touch("6", "2026-04-04T00:00:00Z", "README.md"),
+    ];
+    expect(commitCounts(commits)).toEqual([
+      { path: "docs", period: "2026", commits: 3 },
+      { path: "src/policy", period: "2026", commits: 3 },
+    ]);
+    expect(EXPERTISE_MIN_COMMITS).toBe(3);
+  });
+
+  it("gives the same counts whatever the order of the commits", () => {
+    const arb = fc.array(
+      fc.record({
+        hash: fc.constantFrom("a1", "b2", "c3", "d4", "e5", "f6", "a7", "b8"),
+        ts: fc.constantFrom("2025-06-01T00:00:00Z", "2026-06-01T00:00:00Z"),
+        files: fc.array(fc.constantFrom("a/x.ts", "a/y.ts", "b/z.ts", "top.md"), {
+          maxLength: 3,
+        }),
+      }),
+      { maxLength: 30 },
+    );
+    fc.assert(
+      fc.property(arb, (commits) => {
+        expect(commitCounts([...commits].reverse())).toEqual(commitCounts(commits));
+      }),
+      { seed: seed("commit counts order") },
+    );
+  });
+
+  it("states a count in one sentence of numbers and names only", () => {
+    expect(commitStatement({ path: "src/policy", period: "2026", commits: 41 }, "billing")).toBe(
+      "Authored 41 commits touching src/policy in 2026, in the git history of billing.",
+    );
+    expect(commitStatement({ path: ".", period: "2025", commits: 3 }, "r")).toBe(
+      "Authored 3 commits touching the repository's root in 2025, in the git history of r.",
+    );
   });
 });
