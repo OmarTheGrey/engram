@@ -91,6 +91,7 @@ import {
 } from "./policy/evaluate.ts";
 import { GRANT_CHANGE_ID, GRANT_CONFLICT_ID, GRANT_STATUS_ID } from "./policy/grants.ts";
 import { notCarriedClause } from "./policy/promotion.ts";
+import type { Withheld } from "./policy/withhold.ts";
 import type { Grant, MemoryEvent, MemoryItem, Policy } from "./schema.ts";
 
 /**
@@ -160,6 +161,13 @@ export interface EventView {
   current: (itemId: string) => MemoryItem | undefined;
   /** The time validity windows are judged at, for a read that names one (ReadQuery.valid_at); `at` when absent. */
   validAt?: string;
+  /**
+   * What a withhold in force at `at` keeps from a viewer (card TW11,
+   * policy/withhold.ts withheldFrom; plane/withhold.ts withholdLookup):
+   * such an item is judged as one the read filter does not admit. Absent:
+   * nothing is held back, and every rule below is what it was.
+   */
+  withheld?: Withheld;
 }
 
 /** Whether `viewer` is `item`'s owner as Plane.changeGrants knows it: its id, and a member who may read the scope. */
@@ -180,6 +188,9 @@ export function grantsShownTo(policy: Policy, viewer: Actor, item: MemoryItem): 
 export function idShownTo(viewer: Actor, itemId: string, view: EventView): boolean {
   const named = view.current(itemId);
   if (named === undefined) return false;
+  // A withheld item answers a by-id read as an unknown id (card TW11), so
+  // its id is not shown where a lineage names it either.
+  if (view.withheld?.(viewer, named) === true) return false;
   return (
     readableScope(view.policy, viewer, named.scope) ||
     evaluateRead(view.policy, viewer, named, view.at, view.validAt ?? view.at).admitted
@@ -417,8 +428,12 @@ export function movedOutEvent(event: MemoryEvent, left: string): MemoryEvent {
 /** Whether the read filter would return `item` to `viewer` at `view.at`, as carried and as it stands now. */
 export function itemVisibleTo(viewer: Actor, item: MemoryItem, view: EventView): boolean {
   if (!evaluateRead(view.policy, viewer, item, view.at).admitted) return false;
+  // Card TW11: a withhold in force keeps the item, as carried and as it stands now.
+  if (view.withheld?.(viewer, item) === true) return false;
   const now = view.current(item.id);
-  return now === undefined || evaluateRead(view.policy, viewer, now, view.at).admitted;
+  if (now === undefined) return true;
+  if (view.withheld?.(viewer, now) === true) return false;
+  return evaluateRead(view.policy, viewer, now, view.at).admitted;
 }
 
 /** A write's answer (WriteResult's shape) as `viewer` is shown it: its item and its events through the rules above. */

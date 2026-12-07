@@ -22,6 +22,7 @@
 // tables (the log's own, no person's).
 import type { Db } from "./db/db.ts";
 import { CONSENT_TABLE, sweepDeclared } from "./plane/consent.ts";
+import { sweepWithholds, WITHHOLD_TABLE } from "./plane/withhold-table.ts";
 
 /** One registered table and how its rows naming a person are deleted. */
 export interface PersonKeyedTable {
@@ -43,6 +44,13 @@ export const PERSON_TABLES: readonly PersonKeyedTable[] = [
     holds:
       "the consent opt-outs a person declared for their person scope: topics, carve-outs, a source, a window",
     sweep: sweepDeclared,
+  },
+  {
+    table: WITHHOLD_TABLE,
+    card: "TW11",
+    holds:
+      "what a person keeps back from every reader but themself: an item, a facet or the whole scope (a pause), its level and its end",
+    sweep: sweepWithholds,
   },
 ];
 

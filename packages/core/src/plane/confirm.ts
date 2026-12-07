@@ -86,6 +86,7 @@ import {
 } from "./confirm-link.ts";
 import { viewAt } from "./findings.ts";
 import { classOf, itemOrigins } from "./origins.ts";
+import { unlessHeld } from "./withheld.ts";
 import { checkWrite, type PlannedRefusal, plannedWrite } from "./write.ts";
 
 export {
@@ -156,7 +157,7 @@ export type Confirmed = z.infer<typeof Confirmed>;
 
 /** Whether the log holds an item under `id` that `actor` may read at `at`. */
 function heldReadable(deps: PlaneDeps, actor: Actor, id: string, at: string): boolean {
-  const held = itemById(deps.db, id);
+  const held = unlessHeld(deps.db, actor, itemById(deps.db, id), at);
   return (
     held !== undefined && readableAt(deps.policy, actor, held, viewAt(deps.db, deps.policy, at).at)
   );
@@ -182,8 +183,9 @@ function checkIds(itemId: unknown, options: ConfirmOptions): void {
 }
 
 /** The guess under `id` as the rules read it: the item and its content's portability class. */
-function subjectOf(db: Db, id: string): ConfirmSubject {
-  const item = itemById(db, id);
+function subjectOf(db: Db, id: string, actor: Actor, at: string): ConfirmSubject {
+  // A withheld guess answers as an unknown id to anyone but its owner (card TW11).
+  const item = unlessHeld(db, actor, itemById(db, id), at);
   const done = item === undefined ? undefined : confirmationOfGuess(db, id, item.owner);
   return {
     item,
@@ -299,7 +301,7 @@ export async function confirm(
   const first = itemById(db, itemId);
   const version = first?.version;
   const refuseNow = (): PlannedRefusal | null => {
-    const subject = subjectOf(db, itemId);
+    const subject = subjectOf(db, itemId, actor, at);
     const r = confirmRefusal(policy, actor, itemId, subject, delegated);
     if (r !== null) return { item_id: itemId, ...r };
     if (subject.item?.version !== version)
@@ -328,7 +330,7 @@ export async function confirm(
         };
   };
   const note = confirmNote(actor, itemId, options);
-  const pre = confirmRefusal(policy, actor, itemId, subjectOf(db, itemId), delegated);
+  const pre = confirmRefusal(policy, actor, itemId, subjectOf(db, itemId, actor, at), delegated);
   const fact = pre === null && first !== undefined ? factOf(first) : undefined;
 
   let written: {
@@ -444,7 +446,7 @@ export function checkConfirm(
 ): WriteCheckResult {
   checkCall(actor, at, "checkConfirm");
   checkIds(itemId, options);
-  const subject = subjectOf(deps.db, itemId);
+  const subject = subjectOf(deps.db, itemId, actor, at);
   const r = confirmRefusal(deps.policy, actor, itemId, subject, options.delegated === true);
   if (r !== null) return { decision: "deny", reason: r.reason, policy_id: r.policy_id };
   const guess = subject.item as MemoryItem;

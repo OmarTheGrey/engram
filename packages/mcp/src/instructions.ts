@@ -33,6 +33,8 @@ const GOVERNANCE = [
   "memory_consent_declare",
   // Card TW12: a facet grant is one grant change per fact.
   "twin_grant_facet",
+  // Card TW11: a withhold or a pause narrows who reads, for the person.
+  "twin_withhold",
 ];
 
 /** The tools whose irreversible calls take a confirm token. */
@@ -127,6 +129,11 @@ const LINES: readonly Line[] = [
     // Card TW9: the interview.
     needs: ["twin_interview_answer"],
     text: "twin_interview_answer writes guesses until the user answers.",
+  },
+  {
+    // Card TW11: what the person keeps back.
+    needs: ["twin_withhold"],
+    text: "Only the user lifts a twin_withhold.",
   },
   {
     needs: ["memory_events", "memory_get"],

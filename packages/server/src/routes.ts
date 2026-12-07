@@ -53,6 +53,7 @@ import {
   twinEvidence,
   verifyChain,
   visibleEvents,
+  withholdLookup,
   writeClosures,
   writeFact,
 } from "@engram/core";
@@ -559,6 +560,93 @@ export const ROUTES: readonly Route[] = [
     errors: [400],
     handler: ({ workspace, body, now }) => workspace.plane.seeConsent(body.actor, body.id, now()),
   }),
+  route<z.infer<typeof C.WithholdRequest>>({
+    id: "withhold",
+    // A governance act (ADR 0060, decision 4; ADR 0069): a withhold only
+    // narrows who reads, so an agent under delegated authority may set one
+    // for its person, as user, attested as delegated, with an end within 30 days.
+    acts: "authority",
+    method: "post",
+    path: "/withhold",
+    summary:
+      "Keep an item or a facet of the actor's own person scope from every reader but the actor (card TW11): until a date, for a length, or until released; WeClone's level (public holds nothing back; normal, private the default, sensitive). A reader is then answered as for an item out of its reach. 200 with the decision's gate event, which names no item and no scope.",
+    request: C.WithholdRequest,
+    response: C.WithholdChangeResponse,
+    errors: [400],
+    handler: ({ workspace, body, now, delegated }) =>
+      workspace.plane.withhold(
+        body.actor,
+        {
+          ...(body.item_id === undefined ? {} : { item_id: body.item_id }),
+          ...(body.facet === undefined ? {} : { facet: body.facet }),
+          ...(body.level === undefined ? {} : { level: body.level }),
+          ...(body.until === undefined ? {} : { until: body.until }),
+        },
+        now(),
+        {
+          ...(body.for_seconds === undefined ? {} : { forSeconds: body.for_seconds }),
+          delegated: delegated === true,
+        },
+      ),
+  }),
+  route<z.infer<typeof C.WithholdReleaseRequest>>({
+    id: "releaseWithhold",
+    // Not a governance act an agent may make: a release widens who reads
+    // again, and the restraint is not the agent's to lift (ADR 0069). On the
+    // content side, a delegate key's call is the model's, which the plane refuses.
+    acts: "content",
+    method: "post",
+    path: "/withhold/release",
+    summary:
+      "Release a withhold or a pause the actor set (card TW11): only the person acting as user lifts one, never an agent. An id naming no row of the actor's own is refused alike, naming no scope. 200 with the decision's gate event.",
+    request: C.WithholdReleaseRequest,
+    response: C.WithholdChangeResponse,
+    errors: [400],
+    handler: ({ workspace, body, now }) => workspace.plane.release(body.actor, body.id, now()),
+  }),
+  route<z.infer<typeof C.PauseRequest>>({
+    id: "pause",
+    // A governance act, as /withhold: a pause only narrows who reads.
+    acts: "authority",
+    method: "post",
+    path: "/pause",
+    summary:
+      "Pause the actor's twin (card TW11): every item of its person scope kept from every reader but the actor until it resumes, or until a date or a length; an agent pauses for its person only with an end within 30 days. A reader is answered as with no grant. 200 with the decision's gate event.",
+    request: C.PauseRequest,
+    response: C.WithholdChangeResponse,
+    errors: [400],
+    handler: ({ workspace, body, now, delegated }) =>
+      workspace.plane.pause(body.actor, now(), {
+        ...(body.until === undefined ? {} : { until: body.until }),
+        ...(body.for_seconds === undefined ? {} : { forSeconds: body.for_seconds }),
+        delegated: delegated === true,
+      }),
+  }),
+  route<z.infer<typeof C.ResumeRequest>>({
+    id: "resume",
+    // The person's own act, as a release: a delegate's call is the model's.
+    acts: "content",
+    method: "post",
+    path: "/resume",
+    summary:
+      "Resume the actor's paused twin (card TW11): the person's own act, never an agent's. 200 with the decision's gate event.",
+    request: C.ResumeRequest,
+    response: C.WithholdChangeResponse,
+    errors: [400],
+    handler: ({ workspace, body, now }) => workspace.plane.resume(body.actor, now()),
+  }),
+  route<z.infer<typeof C.WithholdListRequest>>({
+    id: "withholds",
+    acts: "content",
+    method: "post",
+    path: "/withholds",
+    summary:
+      "What the actor holds back in its own person scope now (card TW11): every withhold and pause, each with whether it is in force and whose act it was, and whether its twin is paused. Answered only from the actor's own person context. Appends no event.",
+    request: C.WithholdListRequest,
+    response: C.WithholdListResponse,
+    errors: [400],
+    handler: ({ workspace, body, now }) => workspace.plane.withholds(body.actor, now()),
+  }),
   route<z.infer<typeof C.WhoCanReadItemRequest>>({
     id: "whoCanReadItem",
     acts: "content",
@@ -612,11 +700,15 @@ export const ROUTES: readonly Route[] = [
       // earlier version (visible.ts, moveSources); the page is cut after.
       const events = workspace.plane.events();
       const items = new Map(currentItems(workspace.deps.db).map((i) => [i.id, i]));
+      // Never before the log's head (card RV5, RV-CORE-3), as a read is judged.
+      const at = accessTime(workspace.deps.db, now());
+      // An item a withhold keeps from the viewer is not shown on its events (card TW11).
+      const withheld = withholdLookup(workspace.deps.db, at);
       const view = {
         policy: workspace.policy,
-        // Never before the log's head (card RV5, RV-CORE-3), as a read is judged.
-        at: accessTime(workspace.deps.db, now()),
+        at,
         current: (id: string) => items.get(id),
+        ...(withheld === undefined ? {} : { withheld }),
       };
       return { events: visibleEvents(body.actor, events, view).filter((e) => e.seq > after) };
     },

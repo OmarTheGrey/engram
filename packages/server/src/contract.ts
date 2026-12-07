@@ -27,6 +27,7 @@ import {
   DiffSide,
   Explanation,
   FACET_GRANT_MAX,
+  Facet,
   FacetActEntry,
   FacetGrantDone,
   FacetGrantPlan,
@@ -78,6 +79,7 @@ import {
   TwinProfile,
   UnfacetedEntry,
   WhoCanReadAnswer,
+  WITHHOLD_LEVELS,
   Widening,
   Workload,
 } from "@engram/core";
@@ -910,6 +912,92 @@ export const ConsentListResponse = z
       "What is not being recorded in a person scope now (card TW40): the opt-outs its person declared, each with whose act it was, and the policy's own, each with whether its window holds. Answered only to a member who may read the scope; anyone else gets answered false and empty lists. Appends no event.",
   });
 
+// Withhold and pause (card TW11, ADR 0069): what a person keeps back from
+// every reader but themself, in the side table `withholds`.
+export const WithholdLevelName = z.enum(WITHHOLD_LEVELS).meta({
+  description:
+    "WeClone's sensitivity levels (ADR 0065): public holds nothing back, so a withhold is normal (for a while, always with an end), private (the default, with an end or none) or sensitive (no end, held in its source whatever grant exists, lifted only by the person).",
+});
+export const WithholdRowShape = z
+  .strictObject({
+    id: z.string().meta({ description: "The withhold's id, as a release names it." }),
+    person: z.string().meta({ description: "The person whose scope it is." }),
+    target: z.enum(["item", "facet", "pause"]).meta({
+      description:
+        "What it holds back: one item, every item of a facet, or the whole scope (a pause).",
+    }),
+    item_id: z.string().optional(),
+    facet: z.string().optional(),
+    level: WithholdLevelName,
+    until: Timestamp.optional().meta({
+      description: "Its end, exclusive; absent: until the person lifts it.",
+    }),
+    set_by: z.string(),
+    set_at: Timestamp,
+    set_seq: z.int().nonnegative().meta({ description: "The seq of the setting event." }),
+    agent: z.boolean().meta({
+      description:
+        "Set by an agent under its person's delegated authority, with an end within 30 days.",
+    }),
+  })
+  .meta({
+    description: "A withhold or a pause a person set for their own person scope (card TW11).",
+  });
+export const WithholdRequest = z.strictObject({
+  actor: Actor,
+  item_id: z.string().optional().meta({ description: "An item of the actor's own person scope." }),
+  facet: Facet.optional().meta({ description: "A facet: every item whose content names it." }),
+  level: WithholdLevelName.optional(),
+  until: Timestamp.optional().meta({ description: "The end, exclusive; none: until released." }),
+  for_seconds: z.int().positive().optional().meta({
+    description:
+      "Held back for this many seconds from the server's own clock; give it or until, not both.",
+  }),
+});
+export const PauseRequest = z.strictObject({
+  actor: Actor,
+  until: Timestamp.optional().meta({ description: "The end, exclusive; none: until resumed." }),
+  for_seconds: z.int().positive().optional().meta({
+    description:
+      "Paused for this many seconds from the server's own clock; give it or until, not both.",
+  }),
+});
+export const WithholdReleaseRequest = z.strictObject({
+  actor: Actor,
+  id: z.string().meta({ description: "The id of a withhold or pause the actor set." }),
+});
+export const ResumeRequest = z.strictObject({ actor: Actor });
+export const WithholdChangeResponse = z
+  .strictObject({
+    decision: z.enum(["allow", "deny"]),
+    withhold: WithholdRowShape.nullable(),
+    event: MemoryEvent,
+  })
+  .meta({
+    description:
+      "A withhold, release, pause or resume (card TW11): the decision, the row it set or lifted (null on a deny), and the change's one gate event, which names no item and no scope.",
+  });
+export const WithholdListRequest = z.strictObject({ actor: Actor });
+export const WithholdListResponse = z
+  .strictObject({
+    answered: z.boolean(),
+    reason: z.string(),
+    person: z.string(),
+    paused: z.boolean().meta({ description: "A pause is in force." }),
+    withholds: z.array(
+      WithholdRowShape.extend({
+        in_force: z.boolean().meta({ description: "Its end has not passed." }),
+        attestation: EventAttestation.nullable().meta({
+          description: "Whose act its setting was, as the viewer is shown it (card TW4).",
+        }),
+      }),
+    ),
+  })
+  .meta({
+    description:
+      "What a person holds back in their own person scope now (card TW11): every withhold and pause, each with whether it is in force and whose act it was. Answered only from the actor's own person context. Appends no event.",
+  });
+
 export const EventAttestationsResponse = z.strictObject({
   attestations: z.array(EventAttestation),
 });
@@ -1465,6 +1553,15 @@ export const COMPONENTS = {
   ConsentChangeResponse,
   ConsentListRequest,
   ConsentListResponse,
+  WithholdLevelName,
+  WithholdRowShape,
+  WithholdRequest,
+  PauseRequest,
+  WithholdReleaseRequest,
+  ResumeRequest,
+  WithholdChangeResponse,
+  WithholdListRequest,
+  WithholdListResponse,
   ReaderEntry,
   WhoCanReadAnswer,
   WhoCanReadItemRequest,

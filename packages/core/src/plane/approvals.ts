@@ -74,6 +74,7 @@ import { Id, type MemoryEvent, type MemoryItem, type Policy, Scope } from "../sc
 import { addSeconds, compareTimestamps } from "../time.ts";
 import { authorsOf, promotionDecision } from "./promote.ts";
 import { inWriteQueue } from "./queue.ts";
+import { unlessHeld } from "./withheld.ts";
 
 export { APPROVAL_EXPIRED_ID, APPROVAL_REFUSED_ID, APPROVAL_ROUTE_ID, APPROVAL_STALE_ID };
 /** A refusal asked for an item version with no pending request. */
@@ -347,7 +348,10 @@ export async function approvals(
   const out: QueuedRequest[] = [];
   for (const r of approvalQueue(deps.policy, allEvents(deps.db), at)) {
     if (!readableScope(deps.policy, actor, r.scope)) continue;
-    const now = itemById(deps.db, r.item_id);
+    // A withheld candidate is not listed to anyone but its owner (card TW11).
+    const stored = itemById(deps.db, r.item_id);
+    const now = unlessHeld(deps.db, actor, stored, at);
+    if (now === undefined && stored !== undefined) continue;
     const live = r.state === "pending" && !r.due && now?.version === r.version;
     const item = now && r.restore ? ({ ...now, status: "candidate" } as MemoryItem) : now;
     // The gate itself answers (verification note N1): a confirmer, or the
@@ -517,7 +521,7 @@ export function refuse(
             policy_id: APPROVAL_OFF_ID,
           }),
         );
-      const held = itemById(db, itemId);
+      const held = unlessHeld(db, actor, itemById(db, itemId), at);
       if (!held || !canReach(policy, actor, held, at))
         return one(
           appendEvent(db, {

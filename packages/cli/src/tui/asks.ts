@@ -87,6 +87,11 @@ const ACTION_WORD: Readonly<Record<string, string>> = {
   "consent declare": "Declare",
   "consent withdraw": "Withdraw",
   "consent seen": "Mark seen",
+  // Card TW11.
+  "withhold set": "Withhold",
+  "withhold release": "Release",
+  pause: "Pause",
+  resume: "Resume",
   // Card OKP's commands (#214), their words by card TUI-W.
   "operator-key create": "Create",
   "operator-key rotate": "Rotate",
@@ -393,6 +398,49 @@ function ownConfirmation(
         ],
       };
     }
+    // Card TW11: a withhold or a pause narrows who reads; a release or a resume widens it again.
+    case "withhold set": {
+      const what =
+        typeof flags.item === "string"
+          ? `item ${flags.item}`
+          : typeof flags.facet === "string"
+            ? `every item of facet ${flags.facet}`
+            : "what it names";
+      const end =
+        typeof flags.for === "string" ? `for the next ${flags.for}` : "until you release it";
+      return {
+        ...base,
+        lines: [
+          `Keeps ${what} from every reader but you, as ${actor}, ${end}: a reader is answered as for an item never shared with it. The plane decides and records it as one event.`,
+        ],
+      };
+    }
+    case "withhold release": {
+      const id = positionalsOf(spec, argv)[0] ?? "the withhold";
+      return {
+        ...base,
+        lines: [
+          `Releases withhold ${id} as ${actor}: its items are read again by everyone your grants and the policy admit. Only you, acting as user, lift one; the plane decides and records it as one event.`,
+        ],
+      };
+    }
+    case "pause": {
+      const end =
+        typeof flags.for === "string" ? `for the next ${flags.for}` : "until you resume it";
+      return {
+        ...base,
+        lines: [
+          `Pauses your twin as ${actor}, ${end}: no one but you reads your person scope, whatever grant they hold. The plane decides and records it as one event.`,
+        ],
+      };
+    }
+    case "resume":
+      return {
+        ...base,
+        lines: [
+          `Resumes your twin as ${actor}: everyone your grants and the policy admit reads your person scope again. Only you, acting as user, resume it; the plane decides and records it as one event.`,
+        ],
+      };
     case "key create": {
       // A local key file: no plane call and no event (card TUI-W's review, TUI-W-7).
       const file = typeof flags.keys === "string" ? flags.keys : "the key file";

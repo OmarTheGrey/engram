@@ -68,6 +68,7 @@ import { evaluateRead, readableAt, readableScope } from "../policy/evaluate.ts";
 import { type LintFinding, type MemoryEvent, type MemoryItem, Scope } from "../schema.ts";
 import { logHead } from "./commit.ts";
 import { inWriteQueue } from "./queue.ts";
+import { withholdLookup } from "./withheld.ts";
 
 /**
  * The policy id of a lint refused because the actor may not read the scope:
@@ -195,7 +196,11 @@ function lintContext(
   reach: LintReach,
 ): LintContext {
   const { db, policy } = deps;
-  const canAccess = (item: MemoryItem) => readableAt(policy, actor, item, at);
+  // An item a withhold in force keeps from the actor (card TW11) is out of
+  // its reach under either reach; with none in force, `held` is false.
+  const withheld = withholdLookup(db, at);
+  const held = (item: MemoryItem) => withheld?.(actor, item) === true;
+  const canAccess = (item: MemoryItem) => readableAt(policy, actor, item, at) && !held(item);
   return {
     policy,
     at,
@@ -204,9 +209,9 @@ function lintContext(
     canReach:
       reach === "scope-registered"
         ? canAccess
-        : (item: MemoryItem) => evaluateRead(policy, actor, item, at).admitted,
+        : (item: MemoryItem) => evaluateRead(policy, actor, item, at).admitted && !held(item),
     dated: (item: MemoryItem) => {
-      if (item.status !== "active") return false;
+      if (item.status !== "active" || held(item)) return false;
       const { check } = evaluateRead(policy, actor, item, at);
       // An expired item is refused before access is judged; outside-validity only after it passes.
       return check === "outside-validity" || (check === "expired" && canAccess(item));

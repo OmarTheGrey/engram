@@ -21,6 +21,9 @@ commands:
   explain --absent <id> [query]  why an item is not in the read a query would make now: the first stage that kept it out
   events            the events the actor may see, each with its decision, rule and reason
   consent           declare, list or withdraw an opt-out: what is not recorded in your scope
+  withhold          keep an item or a facet back from every reader but you, list what is held back, release it
+  pause             pause your twin: every item of your person scope kept from every reader but you
+  resume            resume your paused twin; only you, acting as user, resume it
   retain            sweep one scope's retention: expired items retired, budgets enforced
   lint              run the policy's deterministic lints over a scope, each finding with its reason
   simulate          replay a recorded workload under the policy and a candidate; compare them
@@ -213,6 +216,29 @@ consent options (card TW40; ADR 0052 and its amendment):
   a topic matches whole words only: plurals, other forms and paraphrase get through
   (salaries is not salary); an agent's declaration always ends, within 30 days
   with the store and actor options above; exit 1 on deny
+
+withhold options (card TW11; ADR 0069):
+  list                        what you keep back in your person scope: each withhold and
+                              pause, whether it is in force now, and whose act it was;
+                              nothing is appended
+  set (--item <id> | --facet <facet>) [--sensitivity <level>]
+      [--until <time> | --for <duration>]
+                              keep an item, or every item of a facet, from every reader but
+                              you until the end or until you release it: a reader is then
+                              answered as for an item never shared with it; --sensitivity
+                              is normal (with an end), private (the default) or sensitive
+                              (no end, whatever grant exists); one gate event
+  release <id>                lift a withhold or a pause you set; only you, acting as user,
+                              lift one, never an agent; one gate event
+  engram withhold --item <id> is set; an agent's withhold always ends, within 30 days
+  with the store and actor options above; exit 1 on deny
+
+pause options (card TW11):
+  [--until <time> | --for <duration>]
+                              keep every item of your person scope from every reader but you
+                              until you resume (engram resume) or until the end; a reader is
+                              answered as with no grant; an agent's pause always ends, within
+                              30 days; one gate event; exit 1 on deny
 
 retain options:
   --scope <scope>             the scope to sweep, as a user-sourced member of it; exit 1 if refused

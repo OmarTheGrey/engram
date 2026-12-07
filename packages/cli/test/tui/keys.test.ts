@@ -223,6 +223,12 @@ describe("the frame's keys", () => {
         "consent seen",
         // The facet grant, on the grants screen (card TW12).
         "grants --facet",
+        // What is held back, on the policy screen, and its four acts (card TW11).
+        "withhold list",
+        "withhold set",
+        "withhold release",
+        "pause",
+        "resume",
       ]).toContain(s.name);
     await wide.quit();
   });

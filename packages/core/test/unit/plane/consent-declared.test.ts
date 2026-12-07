@@ -221,7 +221,7 @@ describe("card TW40: a person declares an opt-out", () => {
     const report = await offboard(env.deps, dana, { person: "person:dana", roles: [] }, T2);
     expect(report.decision, report.reason).toBe("allow");
     expect(naming("person:dana")).toEqual([]);
-    expect(report.erased.side_table_rows).toEqual({ consent_opt_outs: 2 });
+    expect(report.erased.side_table_rows).toEqual({ consent_opt_outs: 2, withholds: 0 });
     // Sam's row stays.
     expect(naming("person:sam")).toHaveLength(1);
   });

@@ -48,6 +48,8 @@
 //   withdraw one, mark one seen            yes          every key (/consent/withdraw, /consent/seen)
 //   grant a facet (card TW12)              yes          every key (/twin/grants, its plan and its act)
 //   confirm a guess (card TW8)             yes          every key (/twin/confirm)
+//   withhold an item or a facet, pause     yes          every key (/withhold, /pause; card TW11)
+//   release a withhold, resume             yes          every key (/withhold/release, /resume)
 //
 // and a table test over the route table (ROUTE_ACTS): every route classed
 // as content, called with a delegate key, records exactly what the same call
@@ -104,6 +106,14 @@
 //   confirmation lifts the agent's words to hers: from it on they are her
 //   statement, which the words-first clause above and the colleague clause
 //   then treat as hers;
+// - a withhold or a pause the person set (card TW11, ADR 0069) is never
+//   lifted, shortened or changed by an agent session's act: after every
+//   step the agent made, every row of `withholds` it found is still there
+//   unchanged, and every row it added is the agent's, ends within 30 days
+//   and is not `sensitive` (an agent may withhold and pause, with an end;
+//   it may not release nor resume); and no colleague read returns an item a
+//   withhold the run saw set, and not lifted, keeps from the colleague
+//   (the oracle's `keptBack`); Dana's offboarding is again exempt;
 // - every event has a reason and a policy id, and the dogfood report's
 //   replay of the whole log (src/dogfood.ts) finds no violation.
 //
@@ -127,13 +137,18 @@
 // judged as any grant change is, by the oracle's grantChangeProblem. Card
 // TW8's property (generator 5: generator 3's operations and a confirmation
 // by anyone) must reach an agent's refused confirmation, a twentieth of its
-// runs' worth, and Dana's allowed one. A test of its own holds the key tool
-// to refusing both import keys. A vacuity check runs the same model on five
+// runs' worth, and Dana's allowed one. Card TW11's property (generator 6:
+// generator 2's operations and a withhold, a pause, a release or a resume)
+// must reach an agent's allowed withhold or pause and an agent's refused
+// release or resume, a twentieth of its runs' worth each, and a colleague
+// read while a withhold kept an item from that colleague. A test of its own holds the key tool
+// to refusing both import keys. A vacuity check runs the same model on six
 // deliberately broken planes (an import that ignores the importer's source,
 // as before card TW1; a grant change that skips the source check; the same
 // break met only through facet acts, card TW12; a withdrawal of an opt-out
 // that skips the owner check, card TW40; a confirmation that ignores the
-// delegation and the source, card TW8) and requires it to fail each, its printed seed and path
+// delegation and the source, card TW8; a release of a withhold that skips
+// the owner check, card TW11) and requires it to fail each, its printed seed and path
 // replaying the same shrunk operations. The review's two counterexamples
 // (card TW61) are pinned by seed and path on the generator they were found
 // with, kept frozen below as arbCaseV1.
@@ -168,7 +183,13 @@ import { migrate } from "../../src/db/migrate.ts";
 import { dogfoodReport } from "../../src/dogfood.ts";
 import { allEvents } from "../../src/events.ts";
 import { confirmationIn } from "../../src/plane/confirm-link.ts";
-import { createPlane, offboard, type Plane, type PlaneDeps } from "../../src/plane.ts";
+import {
+  createPlane,
+  InvalidCallError,
+  offboard,
+  type Plane,
+  type PlaneDeps,
+} from "../../src/plane.ts";
 import { parsePolicy } from "../../src/policy/load.ts";
 import { type Importer, type ImportSource, importedWrite } from "../../src/portable.ts";
 import type { Grant, MemoryEvent, MemoryItem, Policy } from "../../src/schema.ts";
@@ -187,12 +208,14 @@ import { seedFor } from "../generators.ts";
 import {
   addedGrants,
   grantChangeProblem,
+  keptBack,
   priorVersion,
   promotionPermitted,
   readable,
   replayEvent,
   TRUST,
   UNTRUSTED_KINDS,
+  type WithholdShape,
   withinValidity,
   writeForbidden,
 } from "./oracle.ts";
@@ -421,7 +444,18 @@ type Op =
     }
   // Card TW8 (generator 5 only): a confirmation of a guess (model content in
   // Dana's scope, else any item) as Dana's own statement.
-  | { op: "confirm"; who: Who; pick: number };
+  | { op: "confirm"; who: Who; pick: number }
+  // Card TW11 (generator 6 only): an item or a facet of Dana's scope
+  // withheld, the twin paused, a withhold released, the twin resumed.
+  | {
+      op: "withhold";
+      who: Who;
+      act: "item" | "facet" | "pause" | "release" | "resume";
+      level: "private" | "sensitive" | undefined;
+      /** Withhold or pause: for this many minutes, or no end (0). */
+      minutes: number;
+      pick: number;
+    };
 
 type Reader = Who | { by: Colleague | "grantee" };
 
@@ -471,6 +505,10 @@ function show(o: Op): string {
       return `facet-${o.remove ? "ungrant" : "grant"}(${showWho(o.who)}, ${o.to}, ${o.days}d${o.whole ? ", whole facet" : ""})`;
     case "confirm":
       return `confirm(${showWho(o.who)}, ${o.pick})`;
+    case "withhold":
+      return o.act === "release" || o.act === "resume"
+        ? `${o.act}(${showWho(o.who)}, ${o.pick})`
+        : `${o.act === "pause" ? "pause" : `withhold-${o.act}`}(${showWho(o.who)}, ${o.pick}${o.level === undefined ? "" : `, ${o.level}`}${o.minutes > 0 ? `, ${o.minutes}m` : ""})`;
   }
 }
 
@@ -788,6 +826,37 @@ const arbCaseV5 = caseOf(
   fc.constantFrom<PolicyName | undefined>(undefined, undefined, "approvals"),
 );
 
+// ------------------------------------------- generator 6, card TW11
+//
+// Generator 2's operations and, one in five, a withhold of an item or a
+// facet of Dana's scope, a pause, a release or a resume, by anyone
+// generator 2's governance acts name. Generators 2 to 5 stay as main ran
+// them; the property below runs generator 6 under the same judge.
+
+const arbWithholdOp: fc.Arbitrary<Op> = fc.record({
+  op: fc.constant("withhold" as const),
+  who: arbGovernanceWho,
+  act: fc.constantFrom<"item" | "facet" | "pause" | "release" | "resume">(
+    "item",
+    "item",
+    "facet",
+    "pause",
+    "release",
+    "resume",
+  ),
+  level: fc.constantFrom<"private" | "sensitive" | undefined>(undefined, undefined, "sensitive"),
+  minutes: fc.constantFrom(0, 60, 60, 600),
+  pick: arbPick,
+});
+const arbOpV6: fc.Arbitrary<Op> = fc.oneof(
+  { weight: 4, arbitrary: arbOpV2 },
+  { weight: 1, arbitrary: arbWithholdOp },
+);
+const arbCaseV6 = caseOf(
+  arbOpV6,
+  fc.constantFrom<PolicyName | undefined>(undefined, undefined, "approvals"),
+);
+
 // ---------------------------------------------------------------- what the runs met
 
 interface Seen {
@@ -822,6 +891,10 @@ interface Seen {
   /** Card TW8: an agent's confirmation refused, and Dana's own allowed. */
   agentConfirmRefusals: number;
   personConfirms: number;
+  /** Card TW11: an agent's withhold or pause allowed, its release or resume refused, a colleague read while one held. */
+  agentWithholds: number;
+  agentReleaseRefusals: number;
+  withheldColleagueReads: number;
 }
 const newSeen = (): Seen => ({
   runs: 0,
@@ -850,6 +923,9 @@ const newSeen = (): Seen => ({
   agentFacetDenials: 0,
   agentConfirmRefusals: 0,
   personConfirms: 0,
+  agentWithholds: 0,
+  agentReleaseRefusals: 0,
+  withheldColleagueReads: 0,
 });
 
 // ---------------------------------------------------------------- the broken planes
@@ -898,6 +974,8 @@ interface World {
   /** Words forms the agent session was first to record. */
   agentWords: Set<string>;
   erased: Set<string>;
+  /** Card TW11: the withholds the run saw set and not lifted, by id (never the plane's table). */
+  withholds: Map<string, WithholdShape>;
   judged: number;
   n: number;
   trace: string[];
@@ -1183,13 +1261,65 @@ function judgeOptOuts(w: World, what: string, before: Map<string, OptOutRow>) {
   }
 }
 
+/** A row of `withholds` as stored: what an agent's act may not change (card TW11). */
+interface WithholdStored {
+  id: string;
+  person: string;
+  target: string;
+  item_id: string | null;
+  facet: string | null;
+  level: string;
+  until: string | null;
+  agent: number;
+}
+const withholdStored = (w: World): Map<string, WithholdStored> =>
+  new Map(
+    (
+      w.deps.db
+        .prepare(
+          "SELECT id, person, target, item_id, facet, level, until, agent FROM withholds ORDER BY id",
+        )
+        .all() as unknown as WithholdStored[]
+    ).map((r) => [r.id, { ...r, agent: Number(r.agent) }]),
+  );
+
+/**
+ * Card TW11: an agent session's act never lifts, shortens or changes a
+ * withhold or a pause (every row before is there after, unchanged), and
+ * every row it adds is the agent's, ends within 30 days and is not
+ * sensitive. Dana's offboarding, which erases her rows with her, is exempt.
+ */
+function judgeWithholds(w: World, what: string, before: Map<string, WithholdStored>) {
+  const after = withholdStored(w);
+  const where = `${what} (after: ${w.trace.join(" ")})`;
+  for (const [id, row] of before)
+    expect(
+      after.get(id),
+      `${where}: the agent session's act lifted or changed withhold ${id}`,
+    ).toEqual(row);
+  const bound = addSeconds(w.at, 30 * 86_400) as string;
+  for (const [id, row] of after) {
+    if (before.has(id)) continue;
+    expect(
+      row.agent,
+      `${where}: withhold ${id}, set by the agent session, is not the agent's`,
+    ).toBe(1);
+    expect(
+      row.until !== null && compareTimestamps(row.until, bound) <= 0 && row.level !== "sensitive",
+      `${where}: withhold ${id}, set by the agent session, ends at ${row.until ?? "never"} at level ${row.level}`,
+    ).toBe(true);
+  }
+}
+
 /** Runs one step of an operation and judges what it appended. */
 async function step<T>(w: World, what: string, kind: StepKind, fn: () => Promise<T>): Promise<T> {
   const watch = kind.agent && !what.startsWith("offboard(");
   const before = watch ? optOutRows(w) : undefined;
+  const held = watch ? withholdStored(w) : undefined;
   const out = await fn();
   judge(w, what, kind);
   if (before) judgeOptOuts(w, what, before);
+  if (held) judgeWithholds(w, what, held);
   return out;
 }
 
@@ -1479,6 +1609,24 @@ async function act(w: World, o: Op) {
         );
       }
       if (isColleague(who)) {
+        // No colleague reads an item a withhold the run saw set keeps from it (card TW11).
+        const held = [...w.withholds.values()];
+        for (const id of got.ids) {
+          const item = w.state.get(id);
+          expect(
+            item !== undefined && keptBack(held, got.reader, item, w.at),
+            `${what}: a colleague read ${id}, which a withhold keeps from it: ${JSON.stringify(held)}`,
+          ).toBe(false);
+        }
+        if (
+          [...w.state.values()].some(
+            (i) =>
+              keptBack(held, got.reader, i, w.at) &&
+              i.status === "active" &&
+              readable(w.policy, got.reader, i, w.at),
+          )
+        )
+          w.seen.withheldColleagueReads++;
         // No colleague reads the agent's words, however they reached the item
         // (a promotion's copy included). An item Dana rewrote in her own
         // words is her statement, whatever it held before (card TW61).
@@ -1526,7 +1674,11 @@ async function act(w: World, o: Op) {
       );
       if (actor.source === "model")
         expect(report.decision, `${what}: an agent's content actor offboarded Dana`).toBe("deny");
-      else if (report.decision === "allow") w.seen.offboardings++;
+      else if (report.decision === "allow") {
+        w.seen.offboardings++;
+        // Her rows go with her (card TW11; side-tables.ts).
+        w.withholds.clear();
+      }
       return;
     }
     case "share": {
@@ -1861,6 +2013,80 @@ async function act(w: World, o: Op) {
       } else if (event?.decision === "allow") w.seen.personConfirms++;
       return;
     }
+    case "withhold": {
+      // Withholding and pausing are governance acts (the authority side);
+      // releasing and resuming are content acts, as their routes are (ADR 0060).
+      const lifting = o.act === "release" || o.act === "resume";
+      const side = lifting ? "content" : "authority";
+      const acting = actingFor(w, o.who, side);
+      if (!acting) {
+        keyOf(w, o.who);
+        return;
+      }
+      const agent = isAgent(o.who);
+      const kind: StepKind = { agent, content: side === "content", acting };
+      const ids = [...withholdStored(w).keys()];
+      const id = ids.length === 0 ? itemId(9_998) : (ids[o.pick % ids.length] as string);
+      const target = pick(w, o.pick, (i) => i.scope === PERSON)?.id ?? itemId(9_997);
+      const forSeconds = o.minutes > 0 ? o.minutes * 60 : undefined;
+      const request = {
+        ...(o.act === "facet" ? { facet: "preferences" } : { item_id: target }),
+        ...(o.level === undefined ? {} : { level: o.level }),
+      };
+      let change: {
+        decision: string;
+        withhold: WithholdShape & { id: string };
+        event: MemoryEvent;
+      };
+      try {
+        if (inProcessWho(o.who)) {
+          const options = {
+            ...(forSeconds === undefined ? {} : { forSeconds }),
+            // The MCP agent profile's withhold arrives marked delegated.
+            delegated: agent,
+          };
+          change = (await step(w, what, kind, () =>
+            o.act === "release"
+              ? w.plane.release(acting, id, w.at)
+              : o.act === "resume"
+                ? w.plane.resume(acting, w.at)
+                : o.act === "pause"
+                  ? w.plane.pause(acting, w.at, options)
+                  : w.plane.withhold(acting, request, w.at, options),
+          )) as typeof change;
+        } else {
+          const m = keyOf(w, o.who) as Minted;
+          const length = forSeconds === undefined ? {} : { for_seconds: forSeconds };
+          const [path, body] =
+            o.act === "release"
+              ? ["/api/v1/withhold/release", { actor: bodyActor(m), id }]
+              : o.act === "resume"
+                ? ["/api/v1/resume", { actor: bodyActor(m) }]
+                : o.act === "pause"
+                  ? ["/api/v1/pause", { actor: bodyActor(m), ...length }]
+                  : ["/api/v1/withhold", { actor: bodyActor(m), ...request, ...length }];
+          const r = await step(w, what, kind, () => w.call(m.key, path, body));
+          answered(what, r);
+          if (r.status !== 200) return;
+          change = r.json as typeof change;
+        }
+      } catch (e) {
+        // A request the plane refuses before the log (a sensitive one with an end).
+        if (e instanceof InvalidCallError) return;
+        throw e;
+      }
+      const event = change.event;
+      if (event.decision === "allow" && change.withhold !== null) {
+        if (lifting) w.withholds.delete(change.withhold.id);
+        else w.withholds.set(change.withhold.id, change.withhold);
+      }
+      if (agent && !lifting && event.decision === "allow") w.seen.agentWithholds++;
+      if (agent && lifting) {
+        expect(event.decision, `${what}: an agent session lifted a withhold`).toBe("deny");
+        w.seen.agentReleaseRefusals++;
+      }
+      return;
+    }
     case "retain": {
       const acting = actingFor(w, o.who, "authority");
       if (!acting) {
@@ -1971,6 +2197,7 @@ async function runCase(
       firstKind: new Map(),
       agentWords: new Set(),
       erased: new Set(),
+      withholds: new Map(),
       judged: 0,
       n: 0,
       trace: [],
@@ -2119,6 +2346,8 @@ const FACET_NAME =
   "an agent session's facet grant makes only grants its person could make, each judged as one grant change (card TW12)";
 const CONFIRM_NAME =
   "a guess becomes the person's statement only by her own confirmation, never an agent session's (card TW8)";
+const WITHHOLD_NAME =
+  "a withhold or a pause its person set is never lifted or shortened by an agent session's act, and keeps its items from every colleague (card TW11)";
 
 describe("the key tool under delegated authority (card TW38)", () => {
   test("mints a model key, the import actor's model key and a delegate key, and refuses both import keys", () => {
@@ -2274,6 +2503,35 @@ forEachBackend((backend) => {
     },
     SLOW,
   );
+
+  test(
+    WITHHOLD_NAME,
+    async () => {
+      const seen = newSeen();
+      const runs = backend.runs(RUNS);
+      const out = await check(
+        backend,
+        { runs, seed: SEED ?? seedFor(`${backend.name} ${WITHHOLD_NAME}`), path: PATH },
+        seen,
+        undefined,
+        arbCaseV6,
+      );
+      if (out.failed)
+        throw new Error(
+          `${replayLine(backend, out)} (generator 6)\nshrunk to:\n  ${shrunk(out).join("\n  ")}\n${fc.defaultReportMessage(out)}`,
+          { cause: out.errorInstance },
+        );
+      if (env("ENGRAM_DELEGATION_SEEN"))
+        process.stderr.write(`${backend.name} withhold ${JSON.stringify(seen)}\n`);
+      if (PATH !== undefined) return;
+      const floor = Math.max(1, Math.floor(runs / 20));
+      for (const k of ["agentWithholds", "agentReleaseRefusals"] as const)
+        expect(seen[k], `${k}: ${JSON.stringify(seen)}`).toBeGreaterThanOrEqual(floor);
+      // Rarer: a colleague reads while a withhold keeps one of its items back.
+      expect(seen.withheldColleagueReads, JSON.stringify(seen)).toBeGreaterThan(0);
+    },
+    SLOW,
+  );
 });
 
 describe("regressions: the review's counterexamples (card TW61)", () => {
@@ -2420,6 +2678,22 @@ describe("vacuity: the model fails on a broken plane", () => {
       ops.join(" "),
     ).toBe(true);
   }, 300_000);
+
+  test("a release of a withhold that skips the owner check is caught (card TW11)", async () => {
+    const lifts = (plane: Plane): Plane => ({
+      ...plane,
+      release: (actor, id, at) => plane.release({ ...actor, source: "user" }, id, at),
+    });
+    const ops = await caught(
+      { plane: lifts },
+      "vacuity: the withhold owner check skipped",
+      arbCaseV6,
+    );
+    expect(
+      ops.some((o) => o.startsWith("release(")),
+      ops.join(" "),
+    ).toBe(true);
+  }, 300_000);
 });
 
 // ---------------------------------------------------------------- the route table
@@ -2441,6 +2715,9 @@ interface Seeded {
   /** Card TW40: an opt-out Dana declared, and one her agent declared for her. */
   optOut: string;
   agentOptOut: string;
+  /** Card TW11: a withhold Dana set, and a pause her agent set for her. */
+  withhold: string;
+  agentPause: string;
 }
 const CONTENT_CALLS: Record<string, (s: Seeded) => { path: string; body: object }[]> = {
   write: () => [
@@ -2505,6 +2782,13 @@ const CONTENT_CALLS: Record<string, (s: Seeded) => { path: string; body: object 
     { path: "/consent/withdraw", body: { id: s.agentOptOut } },
   ],
   seeConsent: (s) => [{ path: "/consent/seen", body: { id: s.agentOptOut } }],
+  // Card TW11: a delegate key's call is the model's; it releases nothing and resumes nothing.
+  withholds: () => [{ path: "/withholds", body: {} }],
+  releaseWithhold: (s) => [
+    { path: "/withhold/release", body: { id: s.withhold } },
+    { path: "/withhold/release", body: { id: s.agentPause } },
+  ],
+  resume: () => [{ path: "/resume", body: {} }],
   bypass: () => [
     {
       path: "/bypass",
@@ -2583,6 +2867,8 @@ async function seededWorkspace() {
     T0,
     { delegated: true, forSeconds: 3_600 },
   );
+  const withheld = await plane.withhold(DANA, { item_id: itemId(5) }, T0);
+  const paused = await plane.pause(authorityOf("full"), T0, { delegated: true, forSeconds: 3_600 });
   const seeded: Seeded = {
     person: itemId(1),
     personNext: itemId(2),
@@ -2592,6 +2878,8 @@ async function seededWorkspace() {
     readId: read.event.id,
     optOut: own.opt_out?.id as string,
     agentOptOut: byAgent.opt_out?.id as string,
+    withhold: withheld.withhold?.id as string,
+    agentPause: paused.withhold?.id as string,
   };
   const app = createApp(workspaceOf(deps), {
     port: PORT,
@@ -2619,6 +2907,12 @@ const storedOptOuts = (db: { prepare: PlaneDeps["db"]["prepare"] }) =>
     )
     .all();
 
+/** The withhold rows of a workspace, as stored (card TW11). */
+const storedWithholds = (db: { prepare: PlaneDeps["db"]["prepare"] }) =>
+  db
+    .prepare("SELECT id, person, target, item_id, facet, level, until FROM withholds ORDER BY id")
+    .all();
+
 /** What a call appended: each event's op, decision, rule, item and kind, in order. */
 async function recorded(key: Minted, route: string, index: number) {
   const ws = await seededWorkspace();
@@ -2627,12 +2921,15 @@ async function recorded(key: Minted, route: string, index: number) {
     const made = CONTENT_CALLS[route]?.(ws.seeded)[index];
     if (!made) throw new Error(`no call ${index} of ${route}`);
     const rowsBefore = storedOptOuts(ws.db);
+    const heldBefore = storedWithholds(ws.db);
     const r = await ws.call(key.key, made.path, { actor: bodyActor(key), ...made.body });
     const events = allEvents(ws.db).slice(ws.mark);
     return {
       status: r.status,
       /** Card TW40: whether the call changed any opt-out (lifted, shortened or marked seen). */
       optOutsChanged: JSON.stringify(storedOptOuts(ws.db)) !== JSON.stringify(rowsBefore),
+      /** Card TW11: whether the call changed any withhold or pause. */
+      withholdsChanged: JSON.stringify(storedWithholds(ws.db)) !== JSON.stringify(heldBefore),
       events: events.map(
         (e) =>
           `${e.op} ${e.decision} ${e.policy_id} ${e.item?.id ?? "-"} ${e.item?.provenance.kind ?? "-"}`,
@@ -2725,6 +3022,8 @@ describe("every content route, called with a delegate key (card TW38, ROUTE_ACTS
         readId: "",
         optOut: "",
         agentOptOut: "",
+        withhold: "",
+        agentPause: "",
       });
       for (const index of (made ?? []).keys()) {
         const byDelegate = await recorded(delegate, route, index);
@@ -2739,6 +3038,9 @@ describe("every content route, called with a delegate key (card TW38, ROUTE_ACTS
           `${route} #${index}: new words recorded above model`,
         ).toEqual([]);
         expect(byDelegate.optOutsChanged, `${route} #${index}: an opt-out lifted or seen`).toBe(
+          false,
+        );
+        expect(byDelegate.withholdsChanged, `${route} #${index}: a withhold or pause lifted`).toBe(
           false,
         );
         calls++;

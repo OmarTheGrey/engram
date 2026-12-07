@@ -180,7 +180,11 @@ export function at(value: unknown, path: string): unknown {
  * the plane's decision the answer names (its own `decision`, its `event`'s,
  * or for a supersede's accepted closes the one decision of every applied
  * close). A read-only tool with no decision is ok; a tool that changes state
- * must name a decision, with no fallback (card E8.19's second review, N5).
+ * must name a decision, with no fallback (card E8.19's second review, N5),
+ * or answer a listing the plane says it answered (`answered: true`, no
+ * event): twin_withholds lists, or appends a release or a resume's event, so
+ * it is annotated as writing and its list is ok by that answer (TW11's
+ * review, F5).
  */
 export function classify(
   r: { isError: boolean; structured: Record<string, unknown> },
@@ -200,6 +204,7 @@ export function classify(
     const [one] = decisions;
     if (decisions.size === 1 && typeof one === "string") return one;
   }
+  if (s.answered === true && s.event === undefined) return "ok";
   return readOnly ? "ok" : "no decision";
 }
 

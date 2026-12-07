@@ -71,6 +71,7 @@ import { disclosedItem, type EventView, visibleEvents } from "../visible.ts";
 import { approvals, type QueuedRequest } from "./approvals.ts";
 import { promotionDecision } from "./promote.ts";
 import { accessTime } from "./read.ts";
+import { unlessHeld, withholdLookup } from "./withheld.ts";
 
 export type { ScanFinding };
 
@@ -149,7 +150,14 @@ function presentation(e: MemoryEvent): Presentation {
 /** The view visibleEvents and disclosedItem judge at, as the events route builds it. */
 function eventView(deps: PlaneDeps, at: string): EventView {
   const items = new Map(currentItems(deps.db).map((i) => [i.id, i]));
-  return { policy: deps.policy, at: accessTime(deps.db, at), current: (id) => items.get(id) };
+  const when = accessTime(deps.db, at);
+  const withheld = withholdLookup(deps.db, when);
+  return {
+    policy: deps.policy,
+    at: when,
+    current: (id) => items.get(id),
+    ...(withheld === undefined ? {} : { withheld }),
+  };
 }
 
 /** The skill's name, description and SKILL.md, or nulls when its content is not well formed. */
@@ -317,7 +325,9 @@ export async function admitProcedure(
   checkCall(actor, at, "admitProcedure");
   if (options.replay === undefined)
     throw new InvalidCallError("Plane.admitProcedure: an admission presents a replay");
-  const item = Id.safeParse(itemId).success ? itemById(deps.db, itemId) : undefined;
+  const item = Id.safeParse(itemId).success
+    ? unlessHeld(deps.db, actor, itemById(deps.db, itemId), at)
+    : undefined;
   if (item !== undefined && canReach(deps.policy, actor, item, at) && to !== item.scope)
     throw new InvalidCallError(
       `Plane.admitProcedure: a procedure is admitted in place, into its own scope ${item.scope}, not ${to}; a widening is not an admission`,

@@ -7,6 +7,10 @@
 // clock. What the Plane adds around them (the retired-content map, lineage,
 // budgets, approval routes) is `engram simulate`'s, over a recorded workload;
 // this stays at the decision level (docs/log/2026-12-01-e2-20-decision-level.md).
+// A person's withholds and pauses (card TW11, ADR 0069) are not applied
+// here: they are rows of a log's side table, the person's state and not the
+// policy's, and a case names no log; a read case answers what the policy
+// admits, as `engram simulate` replays a workload with none set.
 //
 // Taken as ideas (ADR 0037, mode idea; no code copied, so no row in
 // docs/absorbed.md): `opa test` (Apache-2.0, open-policy-agent/opa at

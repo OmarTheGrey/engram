@@ -33,6 +33,7 @@ import { type MemoryEvent, SCHEMA_VERSION } from "../schema.ts";
 import { disclosedEvent, disclosedItem } from "../visible.ts";
 import { PORTABILITY_CLASSES } from "./origins.ts";
 import { accessTime } from "./read.ts";
+import { withholdLookup } from "./withheld.ts";
 
 /**
  * What Plane.export returns: the bundle's rows, the event that recorded the
@@ -118,7 +119,14 @@ export async function exportBundle(
     // in a grant change's reason; every row only the lineage ids it may ask
     // for by id (ADR 0047).
     const projected = new Map(items.map((i) => [i.id, i]));
-    const view = { policy, at: accessTime(db, at), current: (i: string) => projected.get(i) };
+    const when = accessTime(db, at);
+    const withheld = withholdLookup(db, when);
+    const view = {
+      policy,
+      at: when,
+      current: (i: string) => projected.get(i),
+      ...(withheld === undefined ? {} : { withheld }),
+    };
     // Every row is classed from the log as it stands (portable.ts); a
     // portable export keeps the provided and observed ones.
     const portable = options.portable === true;

@@ -493,6 +493,43 @@ args: {"id": "$optout"}
 expect: deny
 ```
 
+## When the user asks to keep something back
+
+When the user asks you to keep a fact, a facet of their profile, or everything from their colleagues for a while ("don't share my preferences this week", "pause my twin while I'm away"), withhold it for them; it narrows who reads, so it is yours to do. From then on a colleague who asks is answered as if it were never shared, and no one is told it is held back. Yours always ends: give `for_minutes` or `until`, within 30 days; only the user keeps something back with no end, or at level sensitive.
+
+```engram-call
+tool: twin_withhold
+args: {"facet": "preferences", "for_minutes": 120}
+expect: allow
+save: held=withhold.id
+```
+
+```engram-call
+tool: twin_withhold
+args: {"pause": true, "for_minutes": 60}
+expect: allow
+```
+
+```engram-call
+tool: twin_withholds
+args: {}
+expect: ok
+```
+
+Only the user lifts a withhold or a pause, by their own act: your release or resume is refused; tell the user it holds and leave it to them.
+
+```engram-call
+tool: twin_withholds
+args: {"release": "$held"}
+expect: deny
+```
+
+```engram-call
+tool: twin_withholds
+args: {"resume": true}
+expect: deny
+```
+
 ## Arguments the schema refuses
 
 ```engram-call

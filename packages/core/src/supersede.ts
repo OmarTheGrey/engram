@@ -25,6 +25,7 @@ import { currentItems } from "./events.ts";
 import { itemById } from "./items.ts";
 import { proposeSupersession, SupersessionProposal } from "./lint/supersession.ts";
 import { accessTime } from "./plane/read.ts";
+import { withholdLookup } from "./plane/withheld.ts";
 import type { Plane, WriteResult } from "./plane.ts";
 import { evaluateRead } from "./policy/evaluate.ts";
 import type { MemoryEvent, MemoryItem, Policy } from "./schema.ts";
@@ -141,9 +142,16 @@ export function planSupersession(
   itemId: string,
   at: string,
 ): SupersessionPlan {
+  // An item a withhold in force keeps from the actor (card TW11) takes no
+  // part either: it answers as an id no item holds.
+  const withheld = withholdLookup(db, at);
   const readable = new Map(
     currentItems(db)
-      .filter((i) => evaluateRead(policy, actor, i, at).admitted)
+      .filter(
+        (i) =>
+          evaluateRead(policy, actor, i, at).admitted &&
+          (withheld === undefined || !withheld(actor, i)),
+      )
       .map((i) => [i.id, i]),
   );
   const start = readable.get(itemId);
@@ -260,7 +268,14 @@ export async function writeClosures(
     }
   }
   const projected = new Map(currentItems(db).map((i) => [i.id, i]));
-  const view = { policy, at: accessTime(db, at), current: (i: string) => projected.get(i) };
+  const when = accessTime(db, at);
+  const withheld = withholdLookup(db, when);
+  const view = {
+    policy,
+    at: when,
+    current: (i: string) => projected.get(i),
+    ...(withheld === undefined ? {} : { withheld }),
+  };
   return {
     submitted: submitted.map((i) => disclosedItem(actor, i, view)),
     applied: applied.map((w) => disclosedWrite(actor, w, view)),

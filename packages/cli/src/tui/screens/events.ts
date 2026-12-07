@@ -471,6 +471,8 @@ const POLICY_ACTIONS = [
   ["button:policy-diff", "policy diff", "Diff against a ceiling"],
   // Card TW40: what the policy and the person hold back from the record.
   ["button:consent", "consent list", "What is not recorded"],
+  // Card TW11: what the person holds back from every reader but themself.
+  ["button:withholds", "withhold list", "Held back"],
 ] as const;
 
 export class PolicyScreen extends RichScreen {

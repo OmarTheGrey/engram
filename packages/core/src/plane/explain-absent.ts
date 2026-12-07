@@ -65,6 +65,7 @@ import { Id, type MemoryItem, Timestamp } from "../schema.ts";
 import { idShownTo } from "../visible.ts";
 import { accessTime, matching } from "./read.ts";
 import { matchesQuery, queryTerms, retrieve } from "./retrieve.ts";
+import { withholdLookup } from "./withheld.ts";
 
 /** The rule of the match stage: the read's query text did not make the item a candidate. */
 export const ABSENT_MATCH_ID = "engram/read/match";
@@ -159,7 +160,12 @@ export async function readOutcomes(
   projected: readonly MemoryItem[] = currentItems(deps.db),
 ): Promise<Map<string, ReadOutcome>> {
   const { policy } = deps;
-  const live = projected.filter((i) => reachable(policy, actor, i));
+  // An item a withhold in force keeps from the actor (card TW11) is out of
+  // its reach, as Plane.read takes it.
+  const withheld = withholdLookup(deps.db, at);
+  const live = projected.filter(
+    (i) => reachable(policy, actor, i) && (withheld === undefined || !withheld(actor, i)),
+  );
   const core = deps.retrieval?.pipeline === "core";
   const terms = queryTerms(query.text);
   const scopes = [
@@ -254,7 +260,14 @@ export async function explainAbsent(
     projected: currentItems(deps.db),
   }));
   const byId = new Map(projected.map((i) => [i.id, i]));
-  const view = { policy: deps.policy, at, validAt, current: (id: string) => byId.get(id) };
+  const withheld = withholdLookup(deps.db, at);
+  const view = {
+    policy: deps.policy,
+    at,
+    validAt,
+    current: (id: string) => byId.get(id),
+    ...(withheld === undefined ? {} : { withheld }),
+  };
   const base = { item_id: itemId, at, valid_at: validAt };
   if (!idShownTo(actor, itemId, view))
     return {

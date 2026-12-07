@@ -177,7 +177,7 @@ describe("F4: a declared opt-out's words are erased with the person", () => {
     const covered = await plane.write(dana, mine(2, "The zebracornword plan."), AT);
     expect(covered.event.policy_id).toBe(CONSENT_ID);
     const report = await offboard(deps, dana, { person: "person:dana", roles: [] }, LATER);
-    expect(report.erased.side_table_rows).toEqual({ consent_opt_outs: 1 });
+    expect(report.erased.side_table_rows).toEqual({ consent_opt_outs: 1, withholds: 0 });
     db.close();
     const all = bytesOf(file);
     for (const word of ["zebracornword", "okapiword", "quaggaword"])

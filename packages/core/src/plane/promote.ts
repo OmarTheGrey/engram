@@ -94,6 +94,7 @@ import { type DeclaredReading, declaredLookup } from "./consent.ts";
 import { inWriteQueue } from "./queue.ts";
 import { accessTime } from "./read.ts";
 import { budgetRefusal, enforceBudget } from "./retention.ts";
+import { unlessHeld, withholdLookup } from "./withheld.ts";
 import { refProblem, retiredContent } from "./write.ts";
 
 export { PROMOTE_CONFLICT_ID };
@@ -328,7 +329,8 @@ async function decideAndCommit(
   const base = { ts: at, actor: actor.id, schema_version: 1 as const };
   // The head before the projection is read (commit.ts).
   const basis = basisNow(db, [itemId], []);
-  const held = itemById(db, itemId);
+  // An item a withhold keeps from the actor answers as an unknown id (card TW11).
+  const held = unlessHeld(db, actor, itemById(db, itemId), at);
   // A restore is judged as the candidate it was before its admission (card D4).
   const item =
     restore !== undefined && held !== undefined
@@ -545,7 +547,14 @@ async function decideAndCommit(
   // promoter is shown them (card RD1, visible.ts): a reviewer who is not the
   // owner sees no grant naming anyone else, and no lineage id it may not ask for.
   const projected = new Map(currentItems(db).map((i) => [i.id, i]));
-  const view = { policy, at: accessTime(db, at), current: (i: string) => projected.get(i) };
+  const when = accessTime(db, at);
+  const withheld = withholdLookup(db, when);
+  const view = {
+    policy,
+    at: when,
+    current: (i: string) => projected.get(i),
+    ...(withheld === undefined ? {} : { withheld }),
+  };
   const visibleItem = readableScope(policy, actor, stored.scope)
     ? disclosedItem(actor, stored, view)
     : null;

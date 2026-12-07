@@ -22,7 +22,7 @@ const TOOLSET_WHAT: Readonly<Record<(typeof TOOLSETS)[number], string>> = {
   quality: "lints, findings, sources and conflicts",
   procedures: "procedures mined from sessions",
   policy: "the policy, its tests, and retention",
-  twin: "a person's twin: its profile by facet, as you may see it (card TW6), and the work interview that builds it (card TW9), and what it does not record (card TW40); later twin cards add here",
+  twin: "a person's twin: its profile by facet, as you may see it (card TW6), and the work interview that builds it (card TW9), what it does not record (card TW40), and what it keeps back (card TW11); later twin cards add here",
 };
 
 const ACTS: Readonly<Record<string, string>> = {

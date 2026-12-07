@@ -81,6 +81,7 @@ import {
 } from "../visible.ts";
 import { LINT_RUN_ID, lintRunIds } from "./lint.ts";
 import { accessTime } from "./read.ts";
+import { withholdLookup } from "./withheld.ts";
 import { plannedWrite } from "./write.ts";
 
 /** The rule of a resolve refused in its slot: the finding closed, or its item changed, since it was listed. */
@@ -330,7 +331,14 @@ export function openFindings(
 /** The view a call at `at` judges by: the policy, the log's access time and the projection now. */
 export function viewAt(db: Db, policy: Policy, at: string): EventView {
   const items = new Map(currentItems(db).map((i) => [i.id, i]));
-  return { policy, at: accessTime(db, at), current: (id) => items.get(id) };
+  const when = accessTime(db, at);
+  const withheld = withholdLookup(db, when);
+  return {
+    policy,
+    at: when,
+    current: (id) => items.get(id),
+    ...(withheld === undefined ? {} : { withheld }),
+  };
 }
 
 /** The open findings `actor` may see at `at` (what POST /findings answers). Appends nothing. */
@@ -374,7 +382,9 @@ function nextVersion(
   const named = refItemId(action.ref);
   const source = named === null ? undefined : view.current(named);
   const readable =
-    source !== undefined && evaluateRead(view.policy, actor, source, view.at).admitted;
+    source !== undefined &&
+    evaluateRead(view.policy, actor, source, view.at).admitted &&
+    view.withheld?.(actor, source) !== true;
   const provenance = {
     ...item.provenance,
     ref: action.ref,
