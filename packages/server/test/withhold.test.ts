@@ -136,6 +136,39 @@ describe("withhold and pause over HTTP (card TW11)", () => {
     expect(((await call("/read", eveKey, { actor: asEve })).body as Read).items).toHaveLength(1);
   });
 
+  it("POST /twin/ask (card TW13): a withheld item is no evidence, and a paused twin refuses as for a person the log never held", async () => {
+    const { call, personKey, eveKey, granted } = await served();
+    const ask = async (person: string) =>
+      (await call("/twin/ask", eveKey, { actor: asEve, person, question: "travel plan" })).body as {
+        evidence: { outcome: string; items: { item_id: string }[] };
+        event: { reason: string };
+      };
+    expect((await ask("person:dana")).evidence.items.map((i) => i.item_id)).toEqual([granted]);
+    await call("/withhold", personKey, { actor: asDana, item_id: granted, for_seconds: 3600 });
+    const withheld = await ask("person:dana");
+    const none = await ask("person:nobody");
+    // The same answer, but the person named and the read event's own id and seq.
+    const neutral = (b: object, person: string) =>
+      JSON.parse(
+        JSON.stringify(b)
+          .replaceAll(person, "<person>")
+          .replace(/"(id|seq|read_id)":("[^"]*"|\d+)/g, '"$1":0'),
+      );
+    expect(withheld.evidence.outcome).toBe("refused");
+    expect(neutral(withheld, "person:dana")).toEqual(neutral(none, "person:nobody"));
+    await call("/withhold/release", personKey, {
+      actor: asDana,
+      id: (
+        (await call("/withholds", personKey, { actor: asDana })).body.withholds as { id: string }[]
+      )[0]?.id,
+    });
+    await call("/pause", personKey, { actor: asDana });
+    const paused = await ask("person:dana");
+    expect(neutral(paused, "person:dana")).toEqual(
+      neutral(await ask("person:nobody"), "person:nobody"),
+    );
+  });
+
   it("refuses a malformed withhold with 400 and appends nothing", async () => {
     const { call, personKey, workspace, granted } = await served();
     const before = workspace.plane.events().length;

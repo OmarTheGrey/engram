@@ -12,10 +12,10 @@
 │   │   Check a write               engram check                           │   │
 │   │   Ask a twin                  engram twin ask <person> <question>    │   │
 │   │   Write a memory              engram write                           │t, │
-│ 2 │   Grants on an item           engram grants <itemId>                 │   │
+│ 2 │   Resume your twin            engram resume                          │   │
+│   │   Grants on an item           engram grants <itemId>                 │   │
 │   │   Read one item               engram read --item <id>                │   │
 │   │   Who can read                engram who-can-read                    │   │
-│   │   Grant a facet               engram grants --facet <facet>          │   │
 │   │                                                                      │   │
 │   │ enter open   tab fill   esc close                                    │   │
 └───└──────────────────────────────────────────────────────────────────────┘───┘
