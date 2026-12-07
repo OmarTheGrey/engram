@@ -94,7 +94,7 @@ import { type DeclaredReading, declaredLookup } from "./consent.ts";
 import { inWriteQueue } from "./queue.ts";
 import { accessTime } from "./read.ts";
 import { budgetRefusal, enforceBudget } from "./retention.ts";
-import { withholdLookup } from "./withheld.ts";
+import { unlessHeld, withholdLookup } from "./withheld.ts";
 import { refProblem, retiredContent } from "./write.ts";
 
 export { PROMOTE_CONFLICT_ID };
@@ -329,7 +329,8 @@ async function decideAndCommit(
   const base = { ts: at, actor: actor.id, schema_version: 1 as const };
   // The head before the projection is read (commit.ts).
   const basis = basisNow(db, [itemId], []);
-  const held = itemById(db, itemId);
+  // An item a withhold keeps from the actor answers as an unknown id (card TW11).
+  const held = unlessHeld(db, actor, itemById(db, itemId), at);
   // A restore is judged as the candidate it was before its admission (card D4).
   const item =
     restore !== undefined && held !== undefined

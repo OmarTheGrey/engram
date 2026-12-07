@@ -20,6 +20,8 @@ import { BASE, itemFor, NOW, PORT } from "./helpers.ts";
 const EXPIRES = "2026-12-29T12:00:00.000Z";
 const asDana = { id: "person:dana", level: "person", memberships: ["person:dana"] };
 const asEve = { id: "person:eve", level: "person", memberships: ["person:eve"] };
+const KIM = { ...EVE, id: "person:kim", memberships: ["person:kim", "team:platform"] };
+const asKim = { id: KIM.id, level: "person", memberships: KIM.memberships };
 
 type Change = {
   decision: string;
@@ -39,6 +41,8 @@ async function served() {
     delegate: true,
   }).key;
   const eveKey = createKey(path, { actor: EVE, expires: EXPIRES, now: NOW }).key;
+  // Kim shares Dana's team, and reads its items by membership (TW11's review, F2).
+  const kimKey = createKey(path, { actor: KIM, expires: EXPIRES, now: NOW }).key;
   const creds = openCredentials({ keys: path }, (p) => p);
   if (creds === undefined) throw new Error("no credentials");
   const { raw, workspace } = attestedWorkspace();
@@ -65,7 +69,16 @@ async function served() {
     add: [{ to: "person:eve", class: "semantic", mode: "read", expires: EXPIRES }],
   });
   expect((grant.body as { decision: string }).decision).toBe("allow");
-  return { raw, workspace, call, personKey, delegateKey, eveKey, granted: granted.id as string };
+  return {
+    raw,
+    workspace,
+    call,
+    personKey,
+    delegateKey,
+    eveKey,
+    kimKey,
+    granted: granted.id as string,
+  };
 }
 
 describe("withhold and pause over HTTP (card TW11)", () => {
@@ -167,6 +180,38 @@ describe("withhold and pause over HTTP (card TW11)", () => {
     expect(neutral(paused, "person:dana")).toEqual(
       neutral(await ask("person:nobody"), "person:nobody"),
     );
+  });
+
+  it("POST /twin/ask (TW11's review, F2): a paused twin answers from no scope, an active team item of the person's included", async () => {
+    const { call, personKey, kimKey } = await served();
+    const team = itemFor(3, { scope: "team:platform", content: "Dana's team ships on Fridays" });
+    const wrote = await call("/items", personKey, {
+      actor: { ...asDana, memberships: ["person:dana", "team:platform"] },
+      item: team,
+    });
+    expect((wrote.body as { item: { status: string } }).item.status).toBe("active");
+    const ask = async (person: string) =>
+      (await call("/twin/ask", kimKey, { actor: asKim, person, question: "team ships Fridays" }))
+        .body as { evidence: { outcome: string; items: { item_id: string }[] } };
+    expect((await ask("person:dana")).evidence.items.map((i) => i.item_id)).toEqual([team.id]);
+    const paused = (await call("/pause", personKey, { actor: asDana })).body as Change;
+    expect(paused.decision, paused.event.reason).toBe("allow");
+    const neutral = (b: object, person: string) =>
+      JSON.parse(
+        JSON.stringify(b)
+          .replaceAll(person, "<person>")
+          .replace(/"(id|seq|read_id)":("[^"]*"|\d+)/g, '"$1":0'),
+      );
+    const asked = await ask("person:dana");
+    expect(asked.evidence.outcome).toBe("refused");
+    expect(neutral(asked, "person:dana")).toEqual(
+      neutral(await ask("person:nobody"), "person:nobody"),
+    );
+    // The team item itself stays Kim's to read: the pause is the twin's.
+    const read = (await call(`/read/${team.id}`, kimKey, { actor: asKim })).body as Read;
+    expect(read.items.map((i) => i.id)).toEqual([team.id]);
+    await call("/resume", personKey, { actor: asDana });
+    expect((await ask("person:dana")).evidence.items.map((i) => i.item_id)).toEqual([team.id]);
   });
 
   it("refuses a malformed withhold with 400 and appends nothing", async () => {

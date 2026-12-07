@@ -2196,7 +2196,9 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
   // Card TW11 (ADR XXXX): what the person keeps back. Withholding and
   // pausing narrow who reads, a governance act the agent may make for its
   // person, with an end; only the person lifts either, so a release or a
-  // resume is made as the content actor, which the plane refuses.
+  // resume is made as the content actor, which the plane refuses. The list
+  // alone reads, but a release or a resume appends its refusal to the log,
+  // so the tool is annotated as one that writes (TW11's review, F5).
   tool({
     name: "twin_withholds",
     title: "Twin withholds",
@@ -2210,7 +2212,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
         Type.Boolean({ description: "end a pause: your person's act, refused to you" }),
       ),
     }),
-    annotations: RO,
+    annotations: WRITES,
     toolset: "twin",
     acts: actsOf("withholds"),
     example: {},

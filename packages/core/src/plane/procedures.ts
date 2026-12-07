@@ -71,7 +71,7 @@ import { disclosedItem, type EventView, visibleEvents } from "../visible.ts";
 import { approvals, type QueuedRequest } from "./approvals.ts";
 import { promotionDecision } from "./promote.ts";
 import { accessTime } from "./read.ts";
-import { withholdLookup } from "./withheld.ts";
+import { unlessHeld, withholdLookup } from "./withheld.ts";
 
 export type { ScanFinding };
 
@@ -325,7 +325,9 @@ export async function admitProcedure(
   checkCall(actor, at, "admitProcedure");
   if (options.replay === undefined)
     throw new InvalidCallError("Plane.admitProcedure: an admission presents a replay");
-  const item = Id.safeParse(itemId).success ? itemById(deps.db, itemId) : undefined;
+  const item = Id.safeParse(itemId).success
+    ? unlessHeld(deps.db, actor, itemById(deps.db, itemId), at)
+    : undefined;
   if (item !== undefined && canReach(deps.policy, actor, item, at) && to !== item.scope)
     throw new InvalidCallError(
       `Plane.admitProcedure: a procedure is admitted in place, into its own scope ${item.scope}, not ${to}; a widening is not an admission`,

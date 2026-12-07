@@ -19,6 +19,9 @@ describe("the withhold tools (card TW11)", () => {
       ["twin_withholds", "twin", "content"],
       ["twin_withhold", "twin", "authority"],
     ]);
+    // A release or a resume appends an event, refused or not: neither tool
+    // is announced as read-only.
+    for (const t of tools) expect(t.annotations.readOnlyHint, t.name).toBe(false);
   });
 
   it("under delegation, withholds and pauses for the person with an end (attested as delegated), and refuses the agent's release and resume", async () => {

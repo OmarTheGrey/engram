@@ -369,7 +369,7 @@ Withdraw an opt-out by id. Only the person lifts one, by their own act: an agent
 What your person keeps back: each withhold and pause, with its id, level and end. No one but your person reads what one holds; lifting one is their act.
 
 - Arguments: `release` (optional): string; `resume` (optional): boolean.
-- Read-only, idempotent. Acts as: you, source model.
+- Changes state. Acts as: you, source model.
 - A minimal call: `{}`
 
 ### `twin_withhold`

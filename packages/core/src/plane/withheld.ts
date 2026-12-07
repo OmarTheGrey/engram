@@ -4,10 +4,12 @@
 // findings and every answer that shows an item through visible.ts's
 // EventView. A leaf beside read.ts, so those callers import it without a
 // cycle through the plane's withhold acts (plane/withhold.ts).
+
+import type { Actor } from "../actor.ts";
 import type { Db } from "../db/db.ts";
 import { holding, ownRead, type Withheld, type WithholdRow } from "../policy/withhold.ts";
 import type { MemoryItem } from "../schema.ts";
-import { logHead, withheldAt, withholdMarked } from "./read.ts";
+import { accessTime, logHead, withheldAt, withholdMarked } from "./read.ts";
 import { withholdRows } from "./withhold-table.ts";
 
 /**
@@ -39,4 +41,22 @@ export function withholdLookup(db: Db, at: string): Withheld {
 export function heldRows(db: Db, item: MemoryItem, at: string): WithholdRow[] {
   logHead(db);
   return withholdMarked(db) ? holding(withholdRows(db, item.owner), item, at) : [];
+}
+
+/**
+ * `item` as an act that names it by id takes it (card TW11's review, F1 and
+ * F3): undefined when a withhold in force at `at` (judged at the log's
+ * access time) keeps it from `actor`, so a promotion, an approval, a
+ * procedure's admission, a grant change, a confirmation or a write under its
+ * id answers as for an id the log never held, to a grantee and to a member
+ * of the owner's scope alike. Its owner is always given it.
+ */
+export function unlessHeld(
+  db: Db,
+  actor: Actor,
+  item: MemoryItem | undefined,
+  at: string,
+): MemoryItem | undefined {
+  if (item === undefined || ownRead(actor, item)) return item;
+  return withholdLookup(db, accessTime(db, at))(actor, item) ? undefined : item;
 }

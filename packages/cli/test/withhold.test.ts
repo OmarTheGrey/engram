@@ -102,6 +102,29 @@ describe("engram withhold, pause and resume (card TW11)", () => {
     const badFor = await cli(["pause", ...flags, "--for", "soon"]);
     expect(badFor.code).toBe(2);
     expect(badFor.err).toContain("is not a length such as 30m");
+    // A call the plane refuses as invalid is named in the terminal's words,
+    // not by the plane's internal method (TW11's review, F5).
+    const past = await cli([
+      "withhold",
+      ...flags,
+      "--facet",
+      "expertise",
+      "--until",
+      "2020-01-01T00:00:00Z",
+    ]);
+    expect(past.code).not.toBe(0);
+    expect(past.err).toContain("engram withhold: the end 2020-01-01T00:00:00Z is not after now");
+    expect(past.err).not.toContain("Plane.");
+    const open = await cli([
+      "withhold",
+      ...flags,
+      "--facet",
+      "expertise",
+      "--sensitivity",
+      "public",
+    ]);
+    expect(open.err).toMatch(/^engram withhold: level public names what nothing holds back/m);
+    expect(open.err).not.toContain("Plane.");
   });
 
   let server: Listening | undefined;

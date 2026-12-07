@@ -66,7 +66,7 @@ import {
 } from "@engram/core";
 import type { EventAttestation } from "@engram/sdk";
 import { consentNotice, contentText, profileLines } from "@engram/view";
-import { type Connection, connect, result, serverOf } from "./connect.ts";
+import { CallError, type Connection, connect, result, serverOf } from "./connect.ts";
 import {
   absenceLines,
   type ConsentChangeAnswer,
@@ -1449,14 +1449,16 @@ export const WITHHOLD = plane({
     if (request.route === "list")
       return {
         kind: "list" as const,
-        list: result(
+        list: withholdResult(
           await conn.client.POST("/api/v1/withholds", { body: request.body }),
         ) as unknown as WithholdListAnswer,
       };
     const answer =
       request.route === "release"
-        ? result(await conn.client.POST("/api/v1/withhold/release", { body: request.body }))
-        : result(await conn.client.POST("/api/v1/withhold", { body: request.body as never }));
+        ? withholdResult(await conn.client.POST("/api/v1/withhold/release", { body: request.body }))
+        : withholdResult(
+            await conn.client.POST("/api/v1/withhold", { body: request.body as never }),
+          );
     return { kind: "change" as const, change: answer as unknown as WithholdChangeAnswer };
   },
   print: (p, _actor, answer, conn) => {
@@ -1468,6 +1470,21 @@ export const WITHHOLD = plane({
     return withholdChangeOut(p.json, answer.change, conn);
   },
 });
+
+/**
+ * A withhold route's answer, its refusal of a call without the plane's
+ * internal method name (TW11's review, F5): `engram withhold: the end ... is
+ * not after now`, not `engram withhold: Plane.withhold: the end ...`.
+ */
+function withholdResult<T>(answer: Parameters<typeof result<T>>[0]): T {
+  try {
+    return result(answer);
+  } catch (e) {
+    if (e instanceof CallError)
+      throw new CallError(e.status, e.message.replace(/^Plane\.\w+: /, ""));
+    throw e;
+  }
+}
 
 /** A withhold, release, pause or resume's answer, as the terminal prints it. */
 function withholdChangeOut(asJson: boolean, c: WithholdChangeAnswer, conn: Connection) {
@@ -1510,7 +1527,9 @@ export const PAUSE = plane({
     ...(p.end.forSeconds === undefined ? {} : { for_seconds: p.end.forSeconds }),
   }),
   call: async (conn, body) =>
-    result(await conn.client.POST("/api/v1/pause", { body })) as unknown as WithholdChangeAnswer,
+    withholdResult(
+      await conn.client.POST("/api/v1/pause", { body }),
+    ) as unknown as WithholdChangeAnswer,
   print: (p, _actor, answer, conn) => withholdChangeOut(p.json, answer, conn),
 });
 
@@ -1531,7 +1550,9 @@ export const RESUME = plane({
   },
   request: (_p, actor) => ({ actor: must(actor) }),
   call: async (conn, body) =>
-    result(await conn.client.POST("/api/v1/resume", { body })) as unknown as WithholdChangeAnswer,
+    withholdResult(
+      await conn.client.POST("/api/v1/resume", { body }),
+    ) as unknown as WithholdChangeAnswer,
   print: (p, _actor, answer, conn) => withholdChangeOut(p.json, answer, conn),
 });
 

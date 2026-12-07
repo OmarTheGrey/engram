@@ -52,6 +52,7 @@ import {
   readRuleId,
 } from "../policy/evaluate.ts";
 import {
+  inForce,
   WITHHOLD_PAUSE_ID,
   WITHHOLD_SET_ID,
   type Withheld,
@@ -309,7 +310,18 @@ export async function filteredRead(
     // of its reach, as an item never granted to it: not a candidate, not
     // counted as filtered, its id answered as unknown. With no withhold in
     // force `withheld` is undefined and `live` is what it always was.
-    const withheld = withheldAt(db, at);
+    const rows = withholdMarked(db) ? withholdRows(db) : [];
+    const withheld = rows.length === 0 ? undefined : withheldFrom(rows, at);
+    // A narrowed read naming an owner (the twin's profile and its ask, cards
+    // TW6 and TW13) is that person's twin answering: while the person's pause
+    // is in force it gives any other reader nothing the person owns, in any
+    // scope, so the asker meets the answer about a person the log never
+    // held (card TW11's review, F2). Plain reads of shared scopes are not
+    // the twin's and keep what a pause does not cover.
+    const paused =
+      within?.owner !== undefined &&
+      within.owner !== actor.id &&
+      rows.some((r) => r.target === "pause" && r.person === within.owner && inForce(r, at));
     const live = projected.filter(
       (i) => reachable(policy, actor, i) && (withheld === undefined || !withheld(actor, i)),
     );
@@ -328,6 +340,7 @@ export async function filteredRead(
         : live.filter(
             (i) =>
               withinMatches(within, i) &&
+              !(paused && i.owner === within.owner) &&
               (within.admitted === true
                 ? evaluateRead(policy, actor, i, at, validAt).admitted
                 : byIdCandidate(policy, actor, i, at, validAt)),

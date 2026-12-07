@@ -59,6 +59,7 @@ import {
   staleness,
 } from "./commit.ts";
 import { inWriteQueue } from "./queue.ts";
+import { unlessHeld } from "./withheld.ts";
 import { heldUntrustedRefusal, refProblem } from "./write.ts";
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -178,7 +179,8 @@ async function decideAndCommit(
   const { db, adapter, newId, policy } = deps;
   // The head before the projection is read (commit.ts).
   const basis = basisNow(db, [itemId], []);
-  const item = itemById(db, itemId);
+  // A withheld item answers as an unknown id to anyone but its owner (card TW11).
+  const item = unlessHeld(db, actor, itemById(db, itemId), at);
   const d = judgeGrantChange(deps, actor, itemId, item, change, at, options);
   const scope = d.visible && item ? item.scope : null;
   const common = {

@@ -90,6 +90,7 @@ import {
 import { declaredLookup } from "./consent.ts";
 import { inWriteQueue } from "./queue.ts";
 import { budgetRefusal, enforceBudget } from "./retention.ts";
+import { unlessHeld } from "./withheld.ts";
 
 export { checkCall, WRITE_CONFLICT_ID };
 /** The rule of a write refused because its id belongs to an item an offboarding erased (card E2.6). */
@@ -875,8 +876,20 @@ function decideWrite(
   // opaquely by the gate, and its reason must tell nothing of the item's
   // history), and not when the kind the write would record is already the
   // least trusted, which no floor can lower.
+  // Card TW11's review (F3): an item a withhold keeps from the writer is out
+  // of its reach, so a write under its id is judged as one by a writer who
+  // is not a member of its scope: the opaque refusal of an id held by an
+  // item the writer may not read (card RD2), never a word of the item. A
+  // free id is not an answer here, since a write under it would land over
+  // the person's item.
+  const heldBack =
+    !adopting && existing !== undefined && unlessHeld(deps.db, actor, existing, at) === undefined;
+  const judgeAs: Actor =
+    heldBack && existing !== undefined
+      ? { ...actor, memberships: actor.memberships.filter((m) => m !== existing.scope) }
+      : actor;
   const lineage = [...parsed.data.lineage, ...(existing?.lineage ?? [])];
-  const canRead = (scope: string) => readableScope(deps.policy, actor, scope);
+  const canRead = (scope: string) => readableScope(deps.policy, judgeAs, scope);
   const provisional = (capped ?? withPlaneProvenance(actor, parsed.data, deps.policy, existing))[0]
     .provenance.kind;
   const floor =
@@ -889,7 +902,7 @@ function decideWrite(
   const consent = declaredLookup(deps.db, marksOf);
   const { item, provenanceNote, decision } = judgeWrite(
     deps.policy,
-    actor,
+    judgeAs,
     parsed.data,
     existing,
     retired,

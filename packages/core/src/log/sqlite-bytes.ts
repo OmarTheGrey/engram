@@ -34,9 +34,12 @@
 // leaf's unallocated space (with stale schema text), which `secure_delete`
 // does not zero and a second VACUUM leaves as it was. Such a page is
 // counted apart (`schema_unallocated_pages`) and reported as what it is,
-// not as slack where erased content can lie: the schema table holds the
-// database's DDL and never a row. Its freeblocks and fragments are still
-// counted as slack, and every other page is read as before.
+// not as slack where erased content can lie, but only when its unallocated
+// space holds nothing else (card TW11's review, F4): a run of stale cell
+// pointers right after the pointer array, then only byte runs that occur in
+// the live schema's own cells. Any other byte there (a page once a dropped
+// table's, say) makes it a dirty page as any other. Its freeblocks and
+// fragments are counted as slack, and every other page is read as before.
 import type { Db } from "../db/db.ts";
 
 /** What the scan found, by kind; `clean` only when every count is zero and the file is a SQLite database. */
@@ -89,6 +92,12 @@ export function sqliteSlack(file: Uint8Array, wal?: Uint8Array): SqliteSlack {
   out.pages = b.length / size;
   out.freelist_pages = b.readUInt32BE(36);
   const schema = schemaPages(b, size, out.pages);
+  // The live schema's own bytes, read once and only when a schema page needs them.
+  let text: string | undefined;
+  const schemaText = () => {
+    text ??= liveSchemaBytes(b, size, schema, reserved);
+    return text;
+  };
   for (let page = 1; page <= out.pages; page++) {
     const start = (page - 1) * size;
     const h = start + (page === 1 ? 100 : 0);
@@ -127,7 +136,8 @@ export function sqliteSlack(file: Uint8Array, wal?: Uint8Array): SqliteSlack {
     const to = Math.min(start + content, start + size - reserved);
     for (let i = from; i < to; i++)
       if (b[i] !== 0) {
-        if (schema.has(page)) out.schema_unallocated_pages++;
+        if (schema.has(page) && staleSchemaOnly(b, start, size, from, to, schemaText()))
+          out.schema_unallocated_pages++;
         else out.dirty_unallocated_pages++;
         break;
       }
@@ -139,6 +149,63 @@ export function sqliteSlack(file: Uint8Array, wal?: Uint8Array): SqliteSlack {
     out.dirty_unallocated_pages === 0 &&
     out.wal_bytes === 0;
   return out;
+}
+
+/**
+ * The bytes of the schema table's live cells (latin1), every schema page's
+ * cell content area: the DDL the database holds now, with its records'
+ * headers. Stale bytes of the schema that VACUUM leaves are runs of these.
+ */
+function liveSchemaBytes(
+  b: Buffer,
+  size: number,
+  schema: ReadonlySet<number>,
+  reserved: number,
+): string {
+  const parts: string[] = [];
+  for (const page of schema) {
+    const start = (page - 1) * size;
+    const h = start + (page === 1 ? 100 : 0);
+    if (b[h] !== 13) continue;
+    const content = b.readUInt16BE(h + 5) || 65536;
+    parts.push(b.subarray(start + content, start + size - reserved).toString("latin1"));
+  }
+  return parts.join("\u0000");
+}
+
+/**
+ * Whether the unallocated space [from, to) of a schema page holds only what
+ * VACUUM's rebuild of the schema leaves (card TW11's review, F4): first a
+ * run of stale cell pointers right after the pointer array (two-byte offsets
+ * into the page's own cell area), then only runs of non-zero bytes that each
+ * occur in the live schema's own bytes. Anything else (a dropped table's
+ * row in a reused page, say) is slack and counted as dirty.
+ */
+function staleSchemaOnly(
+  b: Buffer,
+  start: number,
+  size: number,
+  from: number,
+  to: number,
+  live: string,
+): boolean {
+  let i = from;
+  while (i + 1 < to) {
+    const v = b.readUInt16BE(i);
+    if (v === 0 || v < from - start || v >= size) break;
+    i += 2;
+  }
+  while (i < to) {
+    if (b[i] === 0) {
+      i++;
+      continue;
+    }
+    let j = i;
+    while (j < to && b[j] !== 0) j++;
+    if (!live.includes(b.subarray(i, j).toString("latin1"))) return false;
+    i = j;
+  }
+  return true;
 }
 
 /**
