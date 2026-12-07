@@ -14,9 +14,22 @@
 //   such content or is built on one (engram/grant/held-untrusted), a
 //   candidate in the owner's own person scope (engram/grant/candidate, card
 //   TW3), a held item accepted alone (engram/grant/held-review), a grant
-//   already there (engram/grant/unchanged). The plan appends no event: it is
-//   a dry run, as `engram check` is for a write. Its `digest` names it, so a
-//   surface can confirm exactly the plan its person read.
+//   already there (engram/grant/unchanged). The plan itself appends no
+//   event: it is a dry run, as `engram check` is for a write (a surface that
+//   names a store folder runs the store's sweep and adoption first, as every
+//   read does, and those may append their own events). Its `digest` names
+//   it, so a surface can confirm exactly the plan its person read.
+// - What the facet is (card TW12's review, finding 1): the facet as it
+//   stands now. A fact closed at or before the plan's time (a `valid_to` at
+//   or before `at`, such as the value a keyed write replaced, card TW7) is
+//   left out unless the request asks for closed facts too
+//   (`include_closed`), and then each is marked closed. A candidate is
+//   listed, with the rule that refuses its grant.
+// - Revoking a holder (finding 2): `revoke: <holder>` removes, from each fact
+//   of the facet, every grant naming that holder, whatever its expiry, class
+//   or mode, each fact one grant change through the same checks and its own
+//   event; a fact that carries none is listed as refused under
+//   engram/grant/unchanged, as a removal of a grant it lacks is.
 // - The act (grantFacet): one Plane.changeGrants per planned item, in the
 //   plan's order, each its own `update` event with its reason and policy id,
 //   and each naming the version it was planned on, so an item that changed
@@ -68,6 +81,10 @@ export const FacetGrantRequest = z
     facet: Facet,
     add: z.array(Grant).optional(),
     remove: z.array(Grant).optional(),
+    /** Remove every grant naming this holder from each fact, whatever its expiry, class or mode; alone, without add or remove. */
+    revoke: z.string().min(1).optional(),
+    /** Also take the facet's closed facts (valid_to at or before the time); absent or false, only the facet as it stands now. */
+    include_closed: z.boolean().optional(),
   })
   .meta({
     description:
@@ -95,6 +112,8 @@ export const FacetPlanEntry = z
     status: z.enum(["active", "candidate", "retired"]),
     valid_from: Timestamp,
     valid_to: Timestamp.nullable(),
+    /** Whether the fact was closed at the plan's time (its valid_to at or before it). */
+    closed: z.boolean(),
     /** The rule the change would be decided under: engram/grant/change when it will be made, the refusal's rule otherwise. */
     policy_id: z.string(),
     /** The gate's reason, as the change's own event would carry it. */
@@ -114,6 +133,10 @@ export const FacetGrantPlan = z
     at: Timestamp,
     add: z.array(Grant),
     remove: z.array(Grant),
+    /** The holder whose every grant is removed, or null. */
+    revoke: z.string().nullable(),
+    /** Whether closed facts are taken too. */
+    include_closed: z.boolean(),
     /** The items the act would change, in the order it changes them. */
     will: z.array(FacetPlanEntry),
     /** The items of the facet it would not change, each with the rule that refuses it. */
@@ -133,7 +156,7 @@ export const FacetGrantPlan = z
   })
   .meta({
     description:
-      "A facet grant's plan (card TW12): the actor's own facts of the facet it will change, those it cannot with each rule, the counts and a digest naming the plan. Appends no event.",
+      "A facet grant's plan (card TW12): the actor's own facts of the facet it will change, those it cannot with each rule, the counts and a digest naming the plan. The plan itself appends no event (a surface with a store folder runs its sweep and adoption first, which may).",
   });
 export type FacetGrantPlan = z.infer<typeof FacetGrantPlan>;
 
@@ -201,7 +224,7 @@ export const FacetGrantDone = z
   });
 export type FacetGrantDone = z.infer<typeof FacetGrantDone>;
 
-/** The request, checked: a facet, and a change that adds or removes something. */
+/** The request, checked: a facet, and a change that adds or removes something, or a holder to revoke alone. */
 function checkRequest(what: string, request: unknown): FacetGrantRequest {
   const parsed = FacetGrantRequest.safeParse(request);
   if (!parsed.success)
@@ -209,9 +232,34 @@ function checkRequest(what: string, request: unknown): FacetGrantRequest {
       `${what}: ${parsed.error.issues.map((x) => `${x.path.join(".") || "request"}: ${x.message}`).join("; ")}`,
     );
   const r = parsed.data;
-  if ((r.add?.length ?? 0) + (r.remove?.length ?? 0) === 0)
+  const listed = (r.add?.length ?? 0) + (r.remove?.length ?? 0);
+  if (r.revoke !== undefined && listed > 0)
+    throw new InvalidCallError(
+      `${what}: revoke removes every grant to its holder and is given alone, without add or remove`,
+    );
+  if (r.revoke === undefined && listed === 0)
     throw new InvalidCallError(`${what}: the change adds and removes nothing`);
   return r;
+}
+
+/** Whether `item` was closed at `at`: its validity ends at or before it. */
+export const closedAt = (item: Pick<MemoryItem, "valid_to">, at: string) =>
+  item.valid_to !== null && compareTimestamps(item.valid_to, at) <= 0;
+
+/** The change a request makes on one item: its add and remove, or every grant `item` carries to the holder it revokes. */
+function changeOn(
+  r: FacetGrantRequest,
+  item: MemoryItem | undefined,
+): { add?: Grant[]; remove?: Grant[] } {
+  if (r.revoke !== undefined) {
+    const held = (item?.grants ?? []).filter((g) => g.to === r.revoke);
+    // None held: a removal naming the holder, which the gate refuses as one the item lacks.
+    return { remove: held.length > 0 ? held : [{ to: r.revoke, mode: "read" }] };
+  }
+  return {
+    ...(r.add === undefined ? {} : { add: r.add }),
+    ...(r.remove === undefined ? {} : { remove: r.remove }),
+  };
 }
 
 const byKey = (a: FacetPlanEntry, b: FacetPlanEntry) =>
@@ -232,9 +280,16 @@ const byKey = (a: FacetPlanEntry, b: FacetPlanEntry) =>
  * not retired. Anything else is not the actor's to grant by this act, and
  * the plan says nothing of it.
  */
-function facetItems(deps: Pick<PlaneDeps, "db" | "policy">, actor: Actor, facet: string) {
+function facetItems(
+  deps: Pick<PlaneDeps, "db" | "policy">,
+  actor: Actor,
+  facet: string,
+  at: string,
+  includeClosed: boolean,
+) {
   return currentItems(deps.db).filter((i) => {
     if (i.owner !== actor.id || i.status === "retired") return false;
+    if (!includeClosed && closedAt(i, at)) return false;
     if (!readableScope(deps.policy, actor, i.scope)) return false;
     const f = factOf(i);
     return f.ok && f.fact.facet === facet;
@@ -245,12 +300,14 @@ function entryOf(
   deps: Pick<PlaneDeps, "db" | "policy">,
   actor: Actor,
   item: MemoryItem,
-  change: { add?: Grant[]; remove?: Grant[] },
+  r: FacetGrantRequest,
   at: string,
 ): FacetPlanEntry {
   const f = factOf(item);
   if (!f.ok) throw new Error(`facet grant: item ${item.id} is no fact`);
-  const d = judgeGrantChange(deps, actor, item.id, item, change, at, { version: item.version });
+  const d = judgeGrantChange(deps, actor, item.id, item, changeOn(r, item), at, {
+    version: item.version,
+  });
   return {
     item_id: item.id,
     version: item.version,
@@ -261,6 +318,7 @@ function entryOf(
     status: item.status,
     valid_from: item.valid_from,
     valid_to: item.valid_to,
+    closed: closedAt(item, at),
     policy_id: d.policy_id,
     reason: d.reason,
   };
@@ -274,6 +332,8 @@ const digestOf = (plan: Omit<FacetGrantPlan, "digest" | "counts" | "at">) =>
         facet: plan.facet,
         add: plan.add,
         remove: plan.remove,
+        revoke: plan.revoke,
+        include_closed: plan.include_closed,
         will: plan.will.map((e) => [e.item_id, e.version]),
         cannot: plan.cannot.map((e) => [e.item_id, e.version, e.policy_id]),
       }),
@@ -292,7 +352,8 @@ const countBy = (entries: readonly { policy_id: string | null }[]) => {
  * actor owns and may read as a member, each judged by the checks the grant
  * change runs, in order, without committing anything; `will` in the order
  * the act changes them (scope, key, start, id), `cannot` likewise, each with
- * its rule and reason. Appends no event. An invalid actor, time or request
+ * its rule and reason; closed facts only when the request asks for them.
+ * Appends no event itself. An invalid actor, time or request
  * is refused with InvalidCallError before the log is read.
  */
 export function planFacetGrant(
@@ -303,12 +364,8 @@ export function planFacetGrant(
 ): FacetGrantPlan {
   checkCall(actor, at, "planFacetGrant");
   const r = checkRequest("planFacetGrant", request);
-  const change = {
-    ...(r.add === undefined ? {} : { add: r.add }),
-    ...(r.remove === undefined ? {} : { remove: r.remove }),
-  };
-  const entries = facetItems(deps, actor, r.facet)
-    .map((i) => entryOf(deps, actor, i, change, at))
+  const entries = facetItems(deps, actor, r.facet, at, r.include_closed === true)
+    .map((i) => entryOf(deps, actor, i, r, at))
     .sort(byKey);
   const will = entries.filter((e) => e.policy_id === GRANT_CHANGE_ID);
   const cannot = entries.filter((e) => e.policy_id !== GRANT_CHANGE_ID);
@@ -317,6 +374,8 @@ export function planFacetGrant(
     facet: r.facet,
     add: r.add ?? [],
     remove: r.remove ?? [],
+    revoke: r.revoke ?? null,
+    include_closed: r.include_closed === true,
     will,
     cannot,
   };
@@ -381,10 +440,6 @@ export async function grantFacet(
         );
     }
   }
-  const change = {
-    ...(r.add === undefined ? {} : { add: r.add }),
-    ...(r.remove === undefined ? {} : { remove: r.remove }),
-  };
   // The plan at the act's time, before any change: what the act skips and why.
   const now = planFacetGrant(deps, actor, r, at);
   const skipped = now.cannot.filter((e) => !ids.has(e.item_id));
@@ -406,6 +461,9 @@ export async function grantFacet(
     }
     let result: Awaited<ReturnType<Plane["changeGrants"]>>;
     try {
+      // A revoke removes the grants to its holder the fact carries now; at
+      // another version the gate refuses it as stale before reading them.
+      const change = changeOn(r, itemById(deps.db, p.item_id));
       result = await plane.changeGrants(actor, p.item_id, change, at, { version: p.version });
     } catch (e) {
       stopped = `the grant change of item ${p.item_id} failed: ${errorText(e)}; the act stopped there, and planning again shows what was granted`;

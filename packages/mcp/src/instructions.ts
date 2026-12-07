@@ -111,17 +111,17 @@ const LINES: readonly Line[] = [
     // TW7's review fix pass); each tool's description says the rest.
     needs: [],
     needsAny: ["twin_profile", "twin_fact"],
-    text: "A twin profile fact you add is the twin's guess, never the person's statement, and never replaces the person's own fact.",
+    text: "A twin fact you add is the twin's guess, never the person's own.",
   },
   {
     // Card TW12: a facet grant lets other people read the person's facts.
     needs: ["twin_grant_facet"],
-    text: "twin_grant_facet shares a facet only when the user asks.",
+    text: "twin_grant_facet: only when the user asks.",
   },
   {
     // Card TW9: the interview.
     needs: ["twin_interview_answer"],
-    text: "twin_interview_answer writes an interview answer as the twin's guess, until the user answers it themselves.",
+    text: "twin_interview_answer writes guesses until the user answers.",
   },
   {
     needs: ["memory_events", "memory_get"],

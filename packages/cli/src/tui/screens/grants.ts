@@ -322,7 +322,8 @@ export class GrantsScreen extends RichScreen {
   }
 
   protected ownHints(): string {
-    return "ctrl+s apply  enter on a grant chooses it  u undo  tab next";
+    // Card TW12's review: the facet grant named where every screen says what it offers.
+    return "ctrl+s apply  u undo  enter chooses  tab to Grant a facet";
   }
 
   protected body(ctx: Ctx, width: number): string[] {

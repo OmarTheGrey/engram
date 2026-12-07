@@ -146,4 +146,88 @@ describe("engram grants --facet", () => {
       expect(r.err).toContain(message);
     }
   });
+
+  it("takes only the facet as it stands; --include-closed takes a replaced value too, marked closed", async () => {
+    const root = await tempDir();
+    const db = join(await tempDir(), "engram.db");
+    const ws = ["--root", root, "--owner", "dana", "--db", db];
+    // The first value from October, replaced by the second as of now (card TW7's close).
+    for (const [value, from] of [
+      ["engineer", ["--valid-from", "2026-10-01T00:00:00Z"]],
+      ["staff engineer", []],
+    ] as const) {
+      const w = await cli([
+        ...["write", ...ws, "--facet", "employment", "--key", "title", "--content", value],
+        ...from,
+      ]);
+      expect(w.code, w.err).toBe(0);
+    }
+    const now = await cli(["grants", "--facet", "employment", ...ws, "--add", SAM]);
+    expect(now.out).toContain("will change 1 fact,");
+    expect(now.out).not.toContain("(closed ");
+    expect(now.out).toContain("closed facts are left out (--include-closed takes them too)");
+    const both = await cli([
+      ...["grants", "--facet", "employment", ...ws, "--add", SAM, "--include-closed"],
+    ]);
+    expect(both.out).toContain("will change 2 facts,");
+    expect(both.out).toMatch(/ v2 title \(person:dana, user\) \(closed \S+\): engineer$/m);
+    expect(codeOf(both.out)).not.toBe(codeOf(now.out));
+    const before = logEvents(db).length;
+    const done = await cli([
+      ...["grants", "--facet", "employment", ...ws, "--add", SAM, "--include-closed"],
+      ...["--confirm", codeOf(both.out)],
+    ]);
+    expect(done.code, done.out).toBe(0);
+    expect(
+      logEvents(db)
+        .slice(before)
+        .filter((e) => e.decision === "allow"),
+    ).toHaveLength(2);
+  });
+
+  it("--revoke removes every grant to a holder from the facet, one event per fact", async () => {
+    const { db, ws } = await stated();
+    const plan = await cli(["grants", "--facet", "expertise", ...ws, "--add", SAM]);
+    await cli([
+      ...["grants", "--facet", "expertise", ...ws, "--add", SAM],
+      ...["--confirm", codeOf(plan.out)],
+    ]);
+    const revoke = await cli(["grants", "--facet", "expertise", ...ws, "--revoke", "person:sam"]);
+    expect(revoke.code).toBe(0);
+    expect(revoke.out).toContain("change on each fact: remove every grant to person:sam");
+    expect(revoke.out).toContain("will change 2 facts");
+    const before = logEvents(db).length;
+    const done = await cli([
+      ...["grants", "--facet", "expertise", ...ws, "--revoke", "person:sam"],
+      ...["--confirm", codeOf(revoke.out)],
+    ]);
+    expect(done.code, done.out).toBe(0);
+    expect(done.out).toMatch(/^facet expertise of person:dana: 2 granted, 0 refused$/m);
+    expect(
+      logEvents(db)
+        .slice(before)
+        .map((e) => [e.op, e.decision]),
+    ).toEqual([
+      ["update", "allow"],
+      ["update", "allow"],
+    ]);
+    const bad = await cli([
+      ...["grants", "--facet", "expertise", ...ws, "--revoke", "person:sam", "--add", SAM],
+    ]);
+    expect(bad.code).toBe(2);
+    expect(bad.err).toContain("given alone");
+  });
+
+  it("a plan code printed for dana does not confirm as sam: sam's plan is of sam's own facts, and nothing is granted", async () => {
+    const { db, ws } = await stated();
+    const plan = await cli(["grants", "--facet", "expertise", ...ws, "--add", SAM]);
+    const before = logEvents(db).length;
+    const asSam = await cli([
+      ...["grants", "--facet", "expertise", ...ws, "--add", SAM, "--as", "person:sam"],
+      ...["--confirm", codeOf(plan.out)],
+    ]);
+    expect(asSam.code).toBe(1);
+    expect(asSam.out).toContain("nothing was granted");
+    expect(logEvents(db)).toHaveLength(before);
+  });
 });

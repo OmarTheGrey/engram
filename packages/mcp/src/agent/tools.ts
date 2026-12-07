@@ -453,18 +453,21 @@ function facetRequest(args: Record<string, unknown>) {
     facet: String(args.facet),
     ...(add === undefined ? {} : { add }),
     ...(remove === undefined ? {} : { remove }),
+    ...(args.revoke === undefined ? {} : { revoke: String(args.revoke) }),
+    ...(args.include_closed === true ? { include_closed: true } : {}),
   };
 }
 
 /** One plan entry as a tool shows it: its id, version, key and scope, never its value (decision 7). */
 const entryWords = (e: FacetGrantPlan["will"][number]) =>
-  `${e.item_id} v${e.version} ${e.key} (${e.scope})`;
+  `${e.item_id} v${e.version} ${e.key} (${e.scope})${e.closed ? ` (closed ${e.valid_to})` : ""}`;
 
 /** A facet grant's plan in words: the change, each item it will change, each it cannot with its rule. */
 function facetPlanText(plan: FacetGrantPlan): string {
   const change = [
     ...plan.add.map((g) => `add ${grantWords(g)}`),
     ...plan.remove.map((g) => `remove ${grantWords(g)}`),
+    ...(plan.revoke === null ? [] : [`remove every grant to ${plan.revoke}`]),
   ].join("; ");
   const will =
     plan.will.length === 0
@@ -486,6 +489,8 @@ function facetPlanMeta(plan: FacetGrantPlan) {
     scope: e.scope,
     kind: e.kind,
     status: e.status,
+    closed: e.closed,
+    ...(e.closed ? { valid_to: e.valid_to } : {}),
     policy_id: e.policy_id,
   });
   return {
@@ -1887,6 +1892,12 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       facet: Type.Union(FACETS.map((f) => Type.Literal(f))),
       add: Type.Optional(Type.Array(Grant)),
       remove: Type.Optional(Type.Array(Grant)),
+      revoke: Type.Optional(
+        Type.String({ description: "instead of add and remove: every grant to this holder" }),
+      ),
+      include_closed: Type.Optional(
+        Type.Boolean({ description: "also facts a later value replaced, each marked closed" }),
+      ),
       confirm: Type.Optional(Type.String()),
     }),
     annotations: DESTRUCTIVE,

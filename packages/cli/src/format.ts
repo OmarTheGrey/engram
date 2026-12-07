@@ -246,9 +246,10 @@ export function facetPlanLines(plan: FacetGrantPlan): string[] {
   const change = [
     ...plan.add.map((g) => `add ${grantText(g)}`),
     ...plan.remove.map((g) => `remove ${grantText(g)}`),
+    ...(plan.revoke === null ? [] : [`remove every grant to ${plan.revoke}`]),
   ];
   const entry = (e: FacetPlanEntry) =>
-    `  ${e.item_id} v${e.version} ${e.key} (${e.scope}, ${e.kind}${e.status === "active" ? "" : `, ${e.status}`}): ${valueLine(e.value)}`;
+    `  ${e.item_id} v${e.version} ${e.key} (${e.scope}, ${e.kind}${e.status === "active" ? "" : `, ${e.status}`})${e.closed ? ` (closed ${e.valid_to})` : ""}: ${valueLine(e.value)}`;
   return [
     `facet ${plan.facet} of ${plan.person}: plan ${plan.digest}`,
     `change on each fact: ${change.join("; ")}`,
@@ -262,6 +263,9 @@ export function facetPlanLines(plan: FacetGrantPlan): string[] {
           `cannot change ${plural(plan.cannot.length, "fact")}:`,
           ...plan.cannot.flatMap((e) => [`${entry(e)}`, `    ${e.policy_id}: ${e.reason}`]),
         ]),
+    plan.include_closed
+      ? "closed facts are included, each marked closed"
+      : "the facet as it stands now: closed facts are left out (--include-closed takes them too)",
     "a fact filed after the act is not granted by it: nothing joins by itself",
   ];
 }

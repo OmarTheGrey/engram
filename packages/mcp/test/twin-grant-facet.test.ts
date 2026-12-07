@@ -143,4 +143,70 @@ describe("twin_grant_facet", () => {
     expect(r.structured).toMatchObject({ counts: { will: 0, cannot: 0 } });
     expect(ws.workspace.plane.events()).toHaveLength(log);
   });
+
+  it("a token from dana's session does not confirm in sam's: tokens are the session's, and nothing is granted", async () => {
+    const { ws } = await facets();
+    const dana = await agentClient(ws);
+    const plan = await dana.call("twin_grant_facet", { facet: "expertise", add: [GRANT] });
+    expect(plan.structured.outcome).toBe("plan");
+    // Sam holds a fact of his own, so his session plans and asks for a token too.
+    const SAM_X = { id: "person:sam", level: "person" as const, memberships: ["person:sam"] };
+    const base = userItem(300, "person:sam", "");
+    const own = {
+      ...base,
+      owner: SAM_X.id,
+      provenance: { ...base.provenance, actor: SAM_X.id },
+      content: { facet: "expertise", key: "languages", value: "Rust" },
+    } as MemoryItem;
+    const w = await ws.workspace.plane.write({ ...SAM_X, source: "user" }, own, NOW);
+    expect(w.event.decision, w.event.reason).toBe("allow");
+    const sam = await agentClient(ws, SAM_X);
+    const log = ws.workspace.plane.events().length;
+    const r = await sam.call("twin_grant_facet", {
+      facet: "expertise",
+      add: [GRANT],
+      confirm: plan.structured.confirm,
+    });
+    expect(r.isError).toBe(true);
+    expect(r.structured.outcome).toBe("confirm");
+    expect(ws.workspace.plane.events()).toHaveLength(log);
+  });
+
+  it("revoke removes every grant to one holder; include_closed marks closed facts in the plan", async () => {
+    const { ws, languages, databases } = await facets();
+    const { call } = await agentClient(ws);
+    const plan = await call("twin_grant_facet", { facet: "expertise", add: [GRANT] });
+    await call("twin_grant_facet", {
+      facet: "expertise",
+      add: [GRANT],
+      confirm: plan.structured.confirm,
+    });
+    const rp = await call("twin_grant_facet", { facet: "expertise", revoke: "person:sam" });
+    expect(rp.structured.outcome).toBe("plan");
+    expect(String(rp.structured.plan)).toContain("remove every grant to person:sam");
+    const done = await call("twin_grant_facet", {
+      facet: "expertise",
+      revoke: "person:sam",
+      confirm: rp.structured.confirm,
+    });
+    expect(done.structured).toMatchObject({ counts: { granted: 2 } });
+    for (const it of [languages, databases]) expect(itemById(ws.db, it.id)?.grants).toEqual([]);
+    // A replaced value: closed, left out by default, marked with include_closed.
+    const closed = await ws.workspace.plane.write(
+      DANA,
+      { ...languages, valid_to: NOW, version: 3, store_ref: null } as MemoryItem,
+      NOW,
+    );
+    expect(closed.event.decision, closed.event.reason).toBe("allow");
+    const now = await call("twin_grant_facet", { facet: "expertise", add: [GRANT] });
+    expect(String(now.structured.plan)).not.toContain(languages.id);
+    const all = await call("twin_grant_facet", {
+      facet: "expertise",
+      add: [GRANT],
+      include_closed: true,
+    });
+    expect(String(all.structured.plan)).toContain(
+      `${languages.id} v3 languages (person:dana) (closed ${NOW})`,
+    );
+  });
 });

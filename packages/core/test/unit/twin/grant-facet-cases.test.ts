@@ -410,11 +410,20 @@ describe("card TW7's keyed slots: a replacement carries no grant unchecked", () 
     // The old value is closed, the new one ungranted: Sam reads nothing of the slot now.
     expect(await samReads(plane, LATER)).toEqual([]);
 
-    // A new plan lists the new value as Dana's to grant, and the closed one as granted already.
+    // A new plan lists the new value as Dana's to grant; the closed one is
+    // no longer the facet as it stands (card TW12's review, finding 1)...
     const again = planFacetGrant(deps, DANA, { facet: "employment", add: [TO_SAM] }, LATER);
     expect(again.will.map((e) => e.item_id)).toEqual([next.id]);
-    expect(again.cannot.map((e) => [e.item_id, e.policy_id])).toEqual([
-      [title.id, "engram/grant/unchanged"],
+    expect(again.cannot).toEqual([]);
+    // ...and, asked for closed facts too, it is listed closed, as granted already.
+    const closed = planFacetGrant(
+      deps,
+      DANA,
+      { facet: "employment", add: [TO_SAM], include_closed: true },
+      LATER,
+    );
+    expect(closed.cannot.map((e) => [e.item_id, e.policy_id, e.closed])).toEqual([
+      [title.id, "engram/grant/unchanged", true],
     ]);
     const log = plane.events().length;
     await grantFacet(
@@ -462,5 +471,105 @@ describe("card TW7's keyed slots: a replacement carries no grant unchecked", () 
       [waiting.id]: "engram/write/grant",
     });
     expect(await samReads(plane, LATER)).toEqual([title.id]);
+  });
+});
+
+describe("card TW12's review: closed facts, revoking a holder, another actor's plan", () => {
+  test("the review's probe: a replaced title is closed; by default only the current value is granted, with include_closed both, the closed one marked", async () => {
+    const run = async (includeClosed: boolean) => {
+      const { deps, plane } = fresh(TWIN);
+      const old = landed(
+        await writeFact(deps, DANA, { fact: fact("employment", "title", "engineer") }, OCT),
+      );
+      const now = landed(
+        await writeFact(deps, DANA, { fact: fact("employment", "title", "staff engineer") }, NOV),
+      );
+      const request = {
+        facet: "employment" as const,
+        add: [TO_SAM],
+        ...(includeClosed ? { include_closed: true } : {}),
+      };
+      const plan = planFacetGrant(deps, DANA, request, DEC);
+      const log = plane.events().length;
+      await grantFacet(plane, deps, DANA, { ...request, planned: plannedOf(plan) }, DEC);
+      const granted = plane
+        .events()
+        .slice(log)
+        .filter((e) => e.decision === "allow")
+        .map((e) => e.item_id);
+      return { old, now, plan, granted };
+    };
+    const current = await run(false);
+    expect(current.plan.include_closed).toBe(false);
+    expect(current.plan.will.map((e) => [e.item_id, e.closed])).toEqual([[current.now.id, false]]);
+    expect(current.granted).toEqual([current.now.id]);
+    const both = await run(true);
+    expect(both.plan.include_closed).toBe(true);
+    expect(both.plan.will.map((e) => [e.item_id, e.closed])).toEqual([
+      [both.old.id, true],
+      [both.now.id, false],
+    ]);
+    expect(both.plan.will[0]?.valid_to).toBe(NOV);
+    expect(both.granted.sort()).toEqual([both.old.id, both.now.id].sort());
+    expect(both.plan.digest).not.toBe(current.plan.digest);
+  });
+
+  test("revoke removes every grant to a holder from each fact, whatever its expiry, class or mode, each its own event", async () => {
+    const { deps, plane, a, b } = await twoFacts();
+    const c = landed(await writeFact(deps, DANA, { fact: fact("expertise", "c", "gamma") }, OCT));
+    // Different grants to Sam on a and b; a grant to Kim on b stays.
+    const toKim: Grant = { ...TO_SAM, to: KIM.id };
+    for (const [it, gs] of [
+      [a, [TO_SAM]],
+      [b, [{ ...TO_SAM, expires: "2027-01-15T00:00:00Z", mode: "read_write" as const }, toKim]],
+    ] as const) {
+      const r = await plane.changeGrants(DANA, it.id, { add: [...gs] }, NOV);
+      expect(r.decision, r.event.reason).toBe("allow");
+    }
+    expect(await samReads(plane)).toEqual([a.id, b.id].sort());
+    const request = { facet: "expertise" as const, revoke: SAM.id };
+    const plan = planFacetGrant(deps, DANA, request, DEC);
+    expect(plan.revoke).toBe(SAM.id);
+    expect(plan.will.map((e) => e.item_id).sort()).toEqual([a.id, b.id].sort());
+    expect(plan.cannot.map((e) => [e.item_id, e.policy_id])).toEqual([
+      [c.id, "engram/grant/unchanged"],
+    ]);
+    const log = plane.events().length;
+    const done = await grantFacet(plane, deps, DANA, { ...request, planned: plannedOf(plan) }, DEC);
+    expect(done.counts).toMatchObject({ granted: 2, refused: 0 });
+    expect(
+      plane
+        .events()
+        .slice(log)
+        .map((e) => [e.op, e.decision, e.policy_id]),
+    ).toEqual([
+      ["update", "allow", "engram/grant/change"],
+      ["update", "allow", "engram/grant/change"],
+    ]);
+    expect(await samReads(plane)).toEqual([]);
+    expect(itemById(deps.db, b.id)?.grants).toEqual([toKim]);
+    // Revoke is given alone.
+    expect(() =>
+      planFacetGrant(deps, DANA, { facet: "expertise", revoke: SAM.id, add: [TO_SAM] }, DEC),
+    ).toThrow(/given alone/);
+  });
+
+  test("a plan made as Dana, acted on as Kim, grants nothing: each fact refused as for an unknown id", async () => {
+    const { deps, plane, a, b } = await twoFacts();
+    const plan = planFacetGrant(deps, DANA, { facet: "expertise", add: [TO_SAM] }, DEC);
+    const done = await grantFacet(
+      plane,
+      deps,
+      KIM,
+      { facet: "expertise", add: [TO_SAM], planned: plannedOf(plan) },
+      DEC,
+    );
+    expect(done.entries.map((e) => [e.item_id, e.outcome, e.policy_id])).toEqual(
+      [a.id, b.id]
+        .sort()
+        .map((id) => [id, "refused", "engram/grant/owner"])
+        .sort(),
+    );
+    expect(await samReads(plane)).toEqual([]);
   });
 });

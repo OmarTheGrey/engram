@@ -1044,6 +1044,16 @@ export const GRANTS = plane({
       throw new UsageError("--confirm confirms a facet plan: give it with --facet");
     if (facet !== undefined && !(FACETS as readonly string[]).includes(facet))
       throw new UsageError(`--facet ${facet}: not a facet (${FACETS.join(", ")})`);
+    if (facet === undefined && (values.revoke !== undefined || values["include-closed"] === true))
+      throw new UsageError(
+        "--revoke and --include-closed shape a facet grant: give them with --facet",
+      );
+    if (values.revoke !== undefined && (values.add !== undefined || values.remove !== undefined))
+      throw new UsageError(
+        "--revoke removes every grant to its holder and is given alone, without --add or --remove",
+      );
+    if (values.revoke !== undefined && values.revoke.trim() === "")
+      throw new UsageError("--revoke names the holder whose grants it removes, such as person:sam");
     if (values.confirm !== undefined && !PLAN_CODE.test(values.confirm))
       throw new UsageError(
         `--confirm ${values.confirm}: not a plan code (sixteen hex characters, as the plan printed it)`,
@@ -1060,7 +1070,7 @@ export const GRANTS = plane({
       facet === undefined || g.class !== undefined ? g : { ...g, class: "semantic" as const };
     const add = (values.add ?? []).map((g) => shaped(grantOf("--add", g)));
     const remove = (values.remove ?? []).map((g) => shaped(grantOf("--remove", g)));
-    if (add.length === 0 && remove.length === 0)
+    if (add.length === 0 && remove.length === 0 && values.revoke === undefined)
       throw new UsageError(
         "give a change: --add <to>[,class=<class>][,mode=<mode>][,expires=<iso>] or --remove <grant>",
       );
@@ -1075,6 +1085,8 @@ export const GRANTS = plane({
       itemId,
       facet,
       confirm: values.confirm,
+      revoke: values.revoke?.trim(),
+      includeClosed: values["include-closed"] === true,
       add,
       remove,
     };
@@ -1086,6 +1098,8 @@ export const GRANTS = plane({
       ...(p.facet === undefined ? {} : { facet: p.facet }),
       ...(p.add.length > 0 ? { add: p.add } : {}),
       ...(p.remove.length > 0 ? { remove: p.remove } : {}),
+      ...(p.revoke === undefined ? {} : { revoke: p.revoke }),
+      ...(p.includeClosed ? { include_closed: true } : {}),
     },
     confirm: p.confirm,
   }),

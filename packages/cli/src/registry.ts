@@ -627,6 +627,22 @@ export const OPTIONS = {
       advanced: true,
       card: "TW12",
     }),
+    revoke: flag({
+      type: "string",
+      label: "Revoke a holder",
+      help: "with --facet, instead of --add and --remove: every grant to this holder on each fact, whatever its expiry, class or mode",
+      control: "text",
+      advanced: true,
+      card: "TW12",
+    }),
+    "include-closed": flag({
+      type: "boolean",
+      label: "Closed facts too",
+      help: "with --facet: also the facet's closed facts (a value a later one replaced), each marked closed",
+      control: "toggle",
+      advanced: true,
+      card: "TW12",
+    }),
     confirm: flag({
       type: "string",
       label: "Confirm the facet plan",
@@ -1917,7 +1933,7 @@ export const REGISTRY: readonly CommandSpec[] = [
     group: "memory",
     positionals: [ITEM],
     // Card TW12: --facet and --confirm are the facet grant's, below.
-    options: omit(OPTIONS.grants, ["facet", "confirm"]),
+    options: omit(OPTIONS.grants, ["facet", "confirm", "revoke", "include-closed"]),
     parse: OPTIONS.grants,
     allowPositionals: true,
     helpSection: [
@@ -1963,6 +1979,10 @@ export const REGISTRY: readonly CommandSpec[] = [
       "                              identity, expertise, projects, people, decisions,",
       "                              preferences, tone, boundaries or employment",
       "  --add, --remove             as for grants; a grant's class is semantic unless given",
+      "  --revoke <holder>           instead: remove every grant to this holder on each fact,",
+      "                              whatever its expiry, class or mode",
+      "  --include-closed            also the facet's closed facts (a value a later one replaced),",
+      "                              each marked closed; without it, the facet as it stands now",
       "  --confirm <code>            act on the plan of this code: one grant change per planned",
       "                              fact, each its own event, each refused if the fact changed",
       "                              since the plan; refused whole when the plan's code moved",

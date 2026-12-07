@@ -141,6 +141,10 @@ grants --facet options (card TW12):
                               identity, expertise, projects, people, decisions,
                               preferences, tone, boundaries or employment
   --add, --remove             as for grants; a grant's class is semantic unless given
+  --revoke <holder>           instead: remove every grant to this holder on each fact,
+                              whatever its expiry, class or mode
+  --include-closed            also the facet's closed facts (a value a later one replaced),
+                              each marked closed; without it, the facet as it stands now
   --confirm <code>            act on the plan of this code: one grant change per planned
                               fact, each its own event, each refused if the fact changed
                               since the plan; refused whole when the plan's code moved

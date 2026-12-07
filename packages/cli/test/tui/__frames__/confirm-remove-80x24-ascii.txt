@@ -21,7 +21,7 @@
 
 
 $ engram grants 01930000-0000-7000-8000-...-db engram.db --owner dana --root mem
- ctrl+g help  ctrl+s apply  enter on a grant chooses it  u undo  tab next  al...
+ ctrl+g help  ctrl+s apply  u undo  enter chooses  tab to Grant a facet  alt+...
 --- styles
 r0 c0-79 inverse
 r1 c50-50 inverse

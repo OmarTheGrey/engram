@@ -37,7 +37,7 @@
 
 
 $ engram grants 01930000-0000-7000-8000-000000000001 --remov...rson:sam,mode=read --db engram.db --owner dana --root mem
- ctrl+g help  ctrl+s apply  enter on a grant chooses it  u undo  tab next  alt+c copy  alt+p commands  esc back
+ ctrl+g help  ctrl+s apply  u undo  enter chooses  tab to Grant a facet  alt+c copy  alt+p commands  esc back
 --- styles
 r0 c0-119 inverse
 r1 c50-50 inverse

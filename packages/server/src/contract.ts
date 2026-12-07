@@ -656,7 +656,7 @@ export const TwinGrantFacetRequest = FacetGrantRequest.extend({
   actor: Actor,
   planned: z.array(PlannedItem).min(1).max(FACET_GRANT_MAX).optional().meta({
     description:
-      "The act: the items of a plan to change, each with the version the plan read, as its will list named them. Absent, the call is the plan alone and appends no event.",
+      "The act: the items of a plan to change, each with the version the plan read, as its will list named them. Absent, the call is the plan alone, which itself appends no event; with a store folder named, the route first runs the store's sweep and adoption, which may append their own.",
   }),
 }).meta({
   description:

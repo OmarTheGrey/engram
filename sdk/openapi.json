@@ -4472,7 +4472,7 @@
     "/api/v1/twin/profile": {
       "post": {
         "operationId": "twinProfile",
-        "summary": "A person's twin profile as the actor may see it (card TW6, ADR 0063 decision 11): one read through the plane as the actor, its items of the person's scope arranged by facet, confirmed apart from guessed, each with its id, kind, validity and the rule that admitted it, the rest by class, within a budget in characters; a colleague gets only what was granted to it, and what was left out is told to the owner alone. With a store, the same sweep and adoption as /read run first.",
+        "summary": "A person's twin profile as the actor may see it (card TW6, ADR 0063 decision 11): one read through the plane as the actor, its items of the person's scope arranged by facet, confirmed apart from guessed, each with its id, kind, validity and the rule that admitted it, the rest by class, within a budget in characters; a colleague gets only what was granted to it, and what was left out is told to the owner alone. With a store folder named, the route first runs the store's sweep and adoption, as /read does, which may append their own events; the plan itself appends none.",
         "security": [
           {},
           {
@@ -4908,7 +4908,7 @@
     "/api/v1/twin/grants": {
       "post": {
         "operationId": "twinGrantFacet",
-        "summary": "Grant a facet (card TW12, ADR 0063 decision 11): without planned, the plan alone, appending no event: every fact of the facet the actor owns, each judged by exactly the checks a grant change runs, what it will change and what it cannot with each rule, the counts and a digest. With planned, the act: one grant change per planned item, in order, each naming the version the plan read (engram/grant/stale when the item moved on), each its own event; a refusal does not stop the rest, and nothing filed after the plan is granted. With a store, the same sweep and adoption as /read run first.",
+        "summary": "Grant a facet (card TW12, ADR 0063 decision 11): without planned, the plan alone, which itself appends no event: every fact of the facet the actor owns as it stands now (closed facts too with include_closed, each marked), each judged by exactly the checks a grant change runs, what it will change and what it cannot with each rule, the counts and a digest; revoke removes every grant to one holder instead. With planned, the act: one grant change per planned item, in order, each naming the version the plan read (engram/grant/stale when the item moved on), each its own event; a refusal does not stop the rest, and nothing filed after the plan is granted. With a store, the same sweep and adoption as /read run first.",
         "security": [
           {},
           {
@@ -11210,6 +11210,9 @@
               }
             ]
           },
+          "closed": {
+            "type": "boolean"
+          },
           "policy_id": {
             "type": "string"
           },
@@ -11227,6 +11230,7 @@
           "status",
           "valid_from",
           "valid_to",
+          "closed",
           "policy_id",
           "reason"
         ],
@@ -11269,6 +11273,15 @@
             "items": {
               "$ref": "#/components/schemas/Grant"
             }
+          },
+          "revoke": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "include_closed": {
+            "type": "boolean"
           },
           "will": {
             "type": "array",
@@ -11324,13 +11337,15 @@
           "at",
           "add",
           "remove",
+          "revoke",
+          "include_closed",
           "will",
           "cannot",
           "counts",
           "digest"
         ],
         "additionalProperties": false,
-        "description": "A facet grant's plan (card TW12): the actor's own facts of the facet it will change, those it cannot with each rule, the counts and a digest naming the plan. Appends no event."
+        "description": "A facet grant's plan (card TW12): the actor's own facts of the facet it will change, those it cannot with each rule, the counts and a digest naming the plan. The plan itself appends no event (a surface with a store folder runs its sweep and adoption first, which may)."
       },
       "FacetActEntry": {
         "type": "object",
@@ -11543,11 +11558,18 @@
               "$ref": "#/components/schemas/Grant"
             }
           },
+          "revoke": {
+            "type": "string",
+            "minLength": 1
+          },
+          "include_closed": {
+            "type": "boolean"
+          },
           "actor": {
             "$ref": "#/components/schemas/Actor"
           },
           "planned": {
-            "description": "The act: the items of a plan to change, each with the version the plan read, as its will list named them. Absent, the call is the plan alone and appends no event.",
+            "description": "The act: the items of a plan to change, each with the version the plan read, as its will list named them. Absent, the call is the plan alone, which itself appends no event; with a store folder named, the route first runs the store's sweep and adoption, which may append their own.",
             "minItems": 1,
             "maxItems": 500,
             "type": "array",

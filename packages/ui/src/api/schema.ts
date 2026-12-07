@@ -723,7 +723,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** A person's twin profile as the actor may see it (card TW6, ADR 0063 decision 11): one read through the plane as the actor, its items of the person's scope arranged by facet, confirmed apart from guessed, each with its id, kind, validity and the rule that admitted it, the rest by class, within a budget in characters; a colleague gets only what was granted to it, and what was left out is told to the owner alone. With a store, the same sweep and adoption as /read run first. */
+        /** A person's twin profile as the actor may see it (card TW6, ADR 0063 decision 11): one read through the plane as the actor, its items of the person's scope arranged by facet, confirmed apart from guessed, each with its id, kind, validity and the rule that admitted it, the rest by class, within a budget in characters; a colleague gets only what was granted to it, and what was left out is told to the owner alone. With a store folder named, the route first runs the store's sweep and adoption, as /read does, which may append their own events; the plan itself appends none. */
         post: operations["twinProfile"];
         delete?: never;
         options?: never;
@@ -791,7 +791,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Grant a facet (card TW12, ADR 0063 decision 11): without planned, the plan alone, appending no event: every fact of the facet the actor owns, each judged by exactly the checks a grant change runs, what it will change and what it cannot with each rule, the counts and a digest. With planned, the act: one grant change per planned item, in order, each naming the version the plan read (engram/grant/stale when the item moved on), each its own event; a refusal does not stop the rest, and nothing filed after the plan is granted. With a store, the same sweep and adoption as /read run first. */
+        /** Grant a facet (card TW12, ADR 0063 decision 11): without planned, the plan alone, which itself appends no event: every fact of the facet the actor owns as it stands now (closed facts too with include_closed, each marked), each judged by exactly the checks a grant change runs, what it will change and what it cannot with each rule, the counts and a digest; revoke removes every grant to one holder instead. With planned, the act: one grant change per planned item, in order, each naming the version the plan read (engram/grant/stale when the item moved on), each its own event; a refusal does not stop the rest, and nothing filed after the plan is granted. With a store, the same sweep and adoption as /read run first. */
         post: operations["twinGrantFacet"];
         delete?: never;
         options?: never;
@@ -2151,10 +2151,11 @@ export interface components {
             /** Format: date-time */
             valid_from: string;
             valid_to: string | null;
+            closed: boolean;
             policy_id: string;
             reason: string;
         };
-        /** @description A facet grant's plan (card TW12): the actor's own facts of the facet it will change, those it cannot with each rule, the counts and a digest naming the plan. Appends no event. */
+        /** @description A facet grant's plan (card TW12): the actor's own facts of the facet it will change, those it cannot with each rule, the counts and a digest naming the plan. The plan itself appends no event (a surface with a store folder runs its sweep and adoption first, which may). */
         FacetGrantPlan: {
             person: string;
             /** @enum {string} */
@@ -2163,6 +2164,8 @@ export interface components {
             at: string;
             add: components["schemas"]["Grant"][];
             remove: components["schemas"]["Grant"][];
+            revoke: string | null;
+            include_closed: boolean;
             will: components["schemas"]["FacetPlanEntry"][];
             cannot: components["schemas"]["FacetPlanEntry"][];
             counts: {
@@ -2214,8 +2217,10 @@ export interface components {
             facet: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
             add?: components["schemas"]["Grant"][];
             remove?: components["schemas"]["Grant"][];
+            revoke?: string;
+            include_closed?: boolean;
             actor: components["schemas"]["Actor"];
-            /** @description The act: the items of a plan to change, each with the version the plan read, as its will list named them. Absent, the call is the plan alone and appends no event. */
+            /** @description The act: the items of a plan to change, each with the version the plan read, as its will list named them. Absent, the call is the plan alone, which itself appends no event; with a store folder named, the route first runs the store's sweep and adoption, which may append their own. */
             planned?: components["schemas"]["PlannedItem"][];
         };
         /** @description A facet grant's plan and, with planned, its act (card TW12): one grant change per planned item, each its own event. */

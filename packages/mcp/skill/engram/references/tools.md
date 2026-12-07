@@ -320,7 +320,7 @@ State one profile fact (facet, key, value) for the person you act for. Into an e
 
 Grant (or remove) one read grant on every fact of one facet you own, such as expertise to a colleague. Plans first: each fact it will grant, each it cannot with the rule; confirm with its token. One event per grant; later facts never join.
 
-- Arguments: `facet`: "identity" or "expertise" or "projects" or "people" or "decisions" or "preferences" or "tone" or "boundaries" or "employment"; `add` (optional): list of object (to, class, mode, expires); `remove` (optional): list of object (to, class, mode, expires); `confirm` (optional): string.
+- Arguments: `facet`: "identity" or "expertise" or "projects" or "people" or "decisions" or "preferences" or "tone" or "boundaries" or "employment"; `add` (optional): list of object (to, class, mode, expires); `remove` (optional): list of object (to, class, mode, expires); `revoke` (optional): string; `include_closed` (optional): boolean; `confirm` (optional): string.
 - Changes state, destructive; confirm. Acts as: you, source user under delegated authority (model otherwise).
 - A minimal call: `{"facet":"expertise","add":[{"to":"person:<id>","mode":"read","expires":"2027-01-01T00:00:00Z"}]}`
 
