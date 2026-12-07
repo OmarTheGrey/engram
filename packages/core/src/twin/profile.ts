@@ -75,8 +75,9 @@ export type Standing = z.infer<typeof Standing>;
  * content external, whatever its origin; anything else is confirmed when the
  * person wrote it through the plane or accepted it, adopted when it came in
  * from a store and was not accepted, and external otherwise (another
- * principal wrote it). An unknown origin is never confirmed. Card TW8 adds
- * the person's confirmation of a guess here.
+ * principal wrote it). An unknown origin is never confirmed. The person's
+ * confirmation of a guess (card TW8) is a new item the person wrote, so it is
+ * confirmed by the same reading; its entry names the guess (`confirms`).
  *
  * Since card TW31's review fix pass it is the portability class of the same
  * content renamed (plane/origins.ts, classOf): confirmed is provided or
@@ -135,10 +136,17 @@ export const ProfileFactEntry = z
      * when it ended them; empty for anything else.
      */
     corrects: z.array(z.string()),
+    /**
+     * The twin's guess this fact states as the person's own (card TW8): the
+     * id its provenance ref names, which the person's confirmation recorded;
+     * absent for anything else, so a profile with no confirmation reads as
+     * before.
+     */
+    confirms: z.array(z.string()).optional(),
   })
   .meta({
     description:
-      "One profile fact: its record's facet, key and value, the guesses it corrected, and how the read admitted it.",
+      "One profile fact: its record's facet, key and value, the guesses it corrected or confirmed, and how the read admitted it.",
   });
 export type ProfileFactEntry = z.infer<typeof ProfileFactEntry>;
 
@@ -255,6 +263,14 @@ export interface TwinProfileOptions {
   /** The budget in characters of content; PROFILE_BUDGET when absent. */
   budget?: number;
 }
+
+/**
+ * The guess a confirmed fact states (card TW8), from the read's origins,
+ * which the log decides (plane/origins.ts): never from the ref alone, which
+ * any writer may set (its review's finding 2).
+ */
+const confirmed = (origin: ItemOrigin | undefined): { confirms?: string[] } =>
+  origin?.confirms === undefined ? {} : { confirms: [origin.confirms] };
 
 /** The characters an item's content takes against the budget. */
 export const contentChars = (content: MemoryItem["content"]) =>
@@ -376,6 +392,7 @@ export function arrangeProfile(
           key: fact.fact.key,
           value: fact.fact.value,
           corrects: correctsOf(item.provenance.ref),
+          ...confirmed(read.origins?.[item.id]),
         },
       });
     else

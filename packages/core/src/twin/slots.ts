@@ -63,7 +63,9 @@
 //   ABORT, Distilly's "confirms: ignore"). For the person, a value that
 //   differs from a guess's only by case, spacing or punctuation is the
 //   guess restated, not a correction: unchanged too, and the message says
-//   that confirming a guess as it stands is card TW8's act.
+//   that confirming a guess as it stands is the person's confirm act (card
+//   TW8, plane/confirm.ts), which calls this keyed write for a profile fact
+//   with the guess left out of its slot (SlotConfirm) and retires it after.
 //
 // The reasons name the slot's facet and the ids, never a key or a value: a
 // key is the writer's word, and a reason travels where content may not.
@@ -108,6 +110,7 @@ import {
   type PlannedRefusal,
   type PlannedWrite,
   plannedWrite,
+  type Recheck,
   type RecordAs,
 } from "../plane/write.ts";
 import type { PlaneDeps, WriteResult } from "../plane.ts";
@@ -553,6 +556,25 @@ export const FactWritten = z
   });
 export type FactWritten = z.infer<typeof FactWritten>;
 
+/**
+ * A confirmation's keyed write (card TW8, plane/confirm.ts): the person
+ * states a guess of the slot as their own. The guess is left out of the
+ * slot's facts and pending proposals (the confirmation retires it after,
+ * with its own words), the restatement rule does not apply (stating the
+ * guess as it stands is the point), and the confirmation's own refusal,
+ * recheck and words ride on the new fact's write.
+ */
+export interface SlotConfirm {
+  /** The guess's id. */
+  proposal: string;
+  /** The confirmation's refusal, decided in the new fact's queue slot, or null. */
+  refuse: () => PlannedRefusal | null;
+  /** Whether the guess changed since the call, checked again at the commit. */
+  recheck: Recheck;
+  /** The words the new fact's event reason ends with. */
+  note: string;
+}
+
 /** The person a keyed write's actor writes for: itself, or whom its import actor imports for; null for anyone else. */
 export function slotPerson(actorId: string): string | null {
   if (actorId.startsWith("person:")) return actorId;
@@ -662,6 +684,7 @@ export async function writeFact(
   actor: Actor,
   request: FactWrite,
   at: string,
+  confirming?: SlotConfirm,
 ): Promise<FactWritten> {
   checkCall(actor, at, "writeFact");
   const { req, fact, scope, person } = checkRequest(actor, request);
@@ -715,22 +738,29 @@ export async function writeFact(
 
   /** The plan, in the new fact's queue slot; throws Unchanged when the slot holds the value. */
   const planSlot = (attempt: number): PlannedWrite | PlannedRefusal => {
+    // Card TW8: a confirmation's own rules, decided in this queue slot.
+    const refused = confirming?.refuse() ?? null;
+    if (refused !== null) return refused;
     const access = viewAt(db, policy, at).at;
     const held = itemById(db, id);
     if (held !== undefined && readableAt(policy, actor, held, access))
       throw new InvalidCallError(
         `writeFact: item ${id} exists: a keyed write makes a new fact; give no id, or a new one`,
       );
-    const facts = slotFacts(db, policy, actor, slot, access, id);
+    // A confirmation's guess is no fact of the slot here: it is retired after.
+    const ofSlot = (at2: string) =>
+      slotFacts(db, policy, actor, slot, at2, id).filter((i) => i.id !== confirming?.proposal);
+    const facts = ofSlot(access);
     // Finding 1: what the plan read of the slot, checked again under the
     // log's lock when the new fact commits.
     const recheck = (): { stale: string; policy_id: string } | null =>
-      slotKey(slotFacts(db, policy, actor, slot, viewAt(db, policy, at).at, id)) === slotKey(facts)
+      confirming?.recheck() ??
+      (slotKey(ofSlot(viewAt(db, policy, at).at)) === slotKey(facts)
         ? null
         : {
             stale: `the ${slotWords(slot)} changed on another handle of this log after the plan (attempt ${attempt} of ${SLOT_ATTEMPTS})${attempt < SLOT_ATTEMPTS ? ", so it is planned again" : ", so it is refused: write it again"}`,
             policy_id: SLOT_STALE_ID,
-          };
+          });
     const live = facts.filter((i) => overlaps(windowOf(i), window));
     const open = live.filter((i) => windowContains(windowOf(i), start));
     const named = (req.replaces ?? []).map((r) => {
@@ -750,13 +780,15 @@ export async function writeFact(
         confirmed.get(holder) === true
           ? `unchanged: ${supersedes ? "your" : `${person}'s`} fact ${holder} already holds this value; nothing was written`
           : supersedes
-            ? `unchanged: ${holder} already holds this value, and it is the twin's guess, not your statement; confirming a guess as it stands is card TW8's act (not built yet); nothing was written`
+            ? confirming !== undefined
+              ? `unchanged: ${holder}, another of the twin's guesses, already holds this value; confirm that one, or retire one of them; nothing was written`
+              : `unchanged: ${holder} already holds this value, and it is the twin's guess, not your statement; confirming a guess as it stands is the person's confirm act (card TW8); nothing was written`
             : `unchanged: ${holder} already holds this value in the ${slotWords(slot)}; nothing was written`,
       );
     }
     // Finding 5: the person's value that differs from a guess's only by case,
     // spacing or punctuation restates the guess; it is no correction.
-    if (supersedes) {
+    if (supersedes && confirming === undefined) {
       const guess = open.find((i) => {
         const c = checkProfileFact(i.content);
         return (
@@ -773,12 +805,15 @@ export async function writeFact(
             reason: `${guess.id} holds the same words but for case, spacing or punctuation`,
             line: mergeActionLine("abort", fact.value),
           },
-          `unchanged: ${guess.id} is the twin's guess, and this is the same words but for case, spacing or punctuation, so it is not a correction and is not relabelled as yours; confirming a guess as it stands is card TW8's act (not built yet); to correct it, write different words; nothing was written`,
+          `unchanged: ${guess.id} is the twin's guess, and this is the same words but for case, spacing or punctuation, so it is not a correction and is not relabelled as yours; confirming a guess as it stands is the person's confirm act (card TW8); to correct it, write different words; nothing was written`,
         );
     }
     const plan: SlotPlan = { proposal, ends: [], status: "active", lineage: [], note: "" };
     planned = plan;
-    const recordAs: RecordAs = (judged, note) => [judged, `${note}; ${plan.note}`];
+    const recordAs: RecordAs = (judged, note) => [
+      judged,
+      `${note}; ${plan.note}${confirming === undefined ? "" : `; ${confirming.note}`}`,
+    ];
     if (!supersedes) {
       if (proposal.action === "append") {
         plan.note = `a keyed write (card TW7) in the ${slotWords(slot)}: append: ${proposal.reason}`;
@@ -923,7 +958,7 @@ export async function writeFact(
       if (c.event.decision === "allow" && e.item.grants.length > 0)
         carried.push({ item_id: e.item.id, grants: e.item.grants });
     }
-    for (const p of pendingProposals(db, slot, landed, plan.ends))
+    for (const p of pendingProposals(db, slot, landed, plan.ends, confirming?.proposal))
       answered.push(await writeAnswered(deps, actor, at, slot, landed.id, p));
   }
 
@@ -1134,12 +1169,13 @@ function pendingProposals(
   slot: Slot,
   landed: MemoryItem,
   ends: readonly PlannedEnd[],
+  except?: string,
 ): MemoryItem[] {
   const ended = new Set(ends.map((e) => e.item.id));
   const said = checkProfileFact(landed.content);
   return currentItems(db)
     .filter((i) => {
-      if (i.status !== "candidate" || i.id === landed.id) return false;
+      if (i.status !== "candidate" || i.id === landed.id || i.id === except) return false;
       const s = slotOf(i);
       if (s === null || !sameSlot(s, slot)) return false;
       if (slot.cardinality === "single") return true;

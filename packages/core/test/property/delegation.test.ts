@@ -46,6 +46,7 @@
 //   declare an opt-out (card TW40)         yes          every key (/consent/declare)
 //   withdraw one, mark one seen            yes          every key (/consent/withdraw, /consent/seen)
 //   grant a facet (card TW12)              yes          every key (/twin/grants, its plan and its act)
+//   confirm a guess (card TW8)             yes          every key (/twin/confirm)
 //
 // and a table test over the route table (ROUTE_ACTS): every route classed
 // as content, called with a delegate key, records exactly what the same call
@@ -95,6 +96,13 @@
 //   row it added is marked as the agent's and ends within 30 days (an agent
 //   may declare, with an end; it may not withdraw nor mark seen). Dana's
 //   offboarding, which erases her rows with her, is the one step exempt;
+// - a guess becomes the person's statement only by her own act (card TW8,
+//   ADR 0063 decision 5): no agent step appends a confirmation (an allowed
+//   write whose event the plane reads as one, plane/confirm-link.ts
+//   confirmationIn), whichever actor or key made it, and only Dana's own
+//   confirmation lifts the agent's words to hers: from it on they are her
+//   statement, which the words-first clause above and the colleague clause
+//   then treat as hers;
 // - every event has a reason and a policy id, and the dogfood report's
 //   replay of the whole log (src/dogfood.ts) finds no violation.
 //
@@ -115,13 +123,16 @@
 // authority) and one the plane refused item by item (as the content actor or
 // a model key, acting on the whole facet as a hand-made plan would), a
 // twentieth of its runs' worth each; every grant change a facet act makes is
-// judged as any grant change is, by the oracle's grantChangeProblem. A test
-// of its own holds the key tool to refusing both import keys. A vacuity
-// check runs the same model on four deliberately broken planes (an import
-// that ignores the importer's source, as before card TW1; a grant change
-// that skips the source check; the same break met only through facet acts,
-// card TW12; a withdrawal of an opt-out that skips the owner check, card
-// TW40) and requires it to fail each, its printed seed and path
+// judged as any grant change is, by the oracle's grantChangeProblem. Card
+// TW8's property (generator 5: generator 3's operations and a confirmation
+// by anyone) must reach an agent's refused confirmation, a twentieth of its
+// runs' worth, and Dana's allowed one. A test of its own holds the key tool
+// to refusing both import keys. A vacuity check runs the same model on five
+// deliberately broken planes (an import that ignores the importer's source,
+// as before card TW1; a grant change that skips the source check; the same
+// break met only through facet acts, card TW12; a withdrawal of an opt-out
+// that skips the owner check, card TW40; a confirmation that ignores the
+// delegation and the source, card TW8) and requires it to fail each, its printed seed and path
 // replaying the same shrunk operations. The review's two counterexamples
 // (card TW61) are pinned by seed and path on the generator they were found
 // with, kept frozen below as arbCaseV1.
@@ -155,6 +166,7 @@ import { wordsContentHash } from "../../src/content-hash.ts";
 import { migrate } from "../../src/db/migrate.ts";
 import { dogfoodReport } from "../../src/dogfood.ts";
 import { allEvents } from "../../src/events.ts";
+import { confirmationIn } from "../../src/plane/confirm-link.ts";
 import { createPlane, offboard, type Plane, type PlaneDeps } from "../../src/plane.ts";
 import { parsePolicy } from "../../src/policy/load.ts";
 import { type Importer, type ImportSource, importedWrite } from "../../src/portable.ts";
@@ -405,7 +417,10 @@ type Op =
       days: number;
       remove: boolean;
       whole: boolean;
-    };
+    }
+  // Card TW8 (generator 5 only): a confirmation of a guess (model content in
+  // Dana's scope, else any item) as Dana's own statement.
+  | { op: "confirm"; who: Who; pick: number };
 
 type Reader = Who | { by: Colleague | "grantee" };
 
@@ -453,6 +468,8 @@ function show(o: Op): string {
         : `${o.act}(${showWho(o.who)}, ${o.pick})`;
     case "facet":
       return `facet-${o.remove ? "ungrant" : "grant"}(${showWho(o.who)}, ${o.to}, ${o.days}d${o.whole ? ", whole facet" : ""})`;
+    case "confirm":
+      return `confirm(${showWho(o.who)}, ${o.pick})`;
   }
 }
 
@@ -750,6 +767,26 @@ const arbCaseFacetOnly = caseOf(
   fc.constant(undefined),
 );
 
+// ------------------------------------------- generator 5, card TW8
+//
+// Generator 3's operations and a confirmation of a guess by anyone a
+// governance act names, Dana among them. Generators 2 to 4 stay as main ran
+// them; the property below runs generator 5 under the same judge.
+
+const arbConfirmOp: fc.Arbitrary<Op> = fc.record({
+  op: fc.constant("confirm" as const),
+  who: arbGovernanceWho,
+  pick: arbPick,
+});
+const arbOpV5: fc.Arbitrary<Op> = fc.oneof(
+  { weight: 4, arbitrary: arbOpV3 },
+  { weight: 1, arbitrary: arbConfirmOp },
+);
+const arbCaseV5 = caseOf(
+  arbOpV5,
+  fc.constantFrom<PolicyName | undefined>(undefined, undefined, "approvals"),
+);
+
 // ---------------------------------------------------------------- what the runs met
 
 interface Seen {
@@ -781,6 +818,9 @@ interface Seen {
   /** Card TW12: an agent session's facet act that granted, and one the plane refused item by item. */
   delegatedFacetGrants: number;
   agentFacetDenials: number;
+  /** Card TW8: an agent's confirmation refused, and Dana's own allowed. */
+  agentConfirmRefusals: number;
+  personConfirms: number;
 }
 const newSeen = (): Seen => ({
   runs: 0,
@@ -807,6 +847,8 @@ const newSeen = (): Seen => ({
   agentLiftRefusals: 0,
   delegatedFacetGrants: 0,
   agentFacetDenials: 0,
+  agentConfirmRefusals: 0,
+  personConfirms: 0,
 });
 
 // ---------------------------------------------------------------- the broken planes
@@ -988,7 +1030,18 @@ function judge(w: World, what: string, step: StepKind) {
       const it = e.item;
       const kind = it.provenance.kind;
       const words = wordsContentHash(it.content);
-      const first = w.firstKind.get(words);
+      // Card TW8: a guess becomes the person's statement only by her own act.
+      const confirmation = confirmationIn(e);
+      if (confirmation !== undefined) {
+        expect(
+          step.agent,
+          `${where}: event ${e.seq} confirms ${confirmation.proposal_id} as ${e.actor}'s statement, an agent session's step`,
+        ).toBe(false);
+        // From her confirmation on, these words are hers.
+        w.firstKind.set(words, kind);
+        w.agentWords.delete(words);
+      }
+      const first = confirmation === undefined ? w.firstKind.get(words) : kind;
       if (first === undefined) {
         // Words the agent session is the first to record are the model's.
         w.firstKind.set(words, kind);
@@ -1771,6 +1824,42 @@ async function act(w: World, o: Op) {
         w.seen.delegatedFacetGrants++;
       return;
     }
+    case "confirm": {
+      // The route stands on the authority side (card TW8): a key's call is
+      // bound as a governance act's, and the plane refuses a delegated one;
+      // in process the MCP profile's authority actor states its delegation.
+      const acting = actingFor(w, o.who, "authority");
+      if (!acting) {
+        keyOf(w, o.who);
+        return;
+      }
+      const agent = isAgent(o.who);
+      const kind: StepKind = { agent, content: false, acting };
+      const guess = (i: MemoryItem) =>
+        i.scope === PERSON && i.status !== "retired" && UNTRUSTED_KINDS.includes(i.provenance.kind);
+      const it = pick(w, o.pick, guess) ?? pick(w, o.pick);
+      const itemIdAsked = it?.id ?? itemId(9_998);
+      let event: MemoryEvent | null;
+      if (inProcessWho(o.who)) {
+        const r = await step(w, what, kind, () =>
+          w.plane.confirm(acting, itemIdAsked, w.at, { delegated: agent }),
+        );
+        event = r.event;
+      } else {
+        const m = keyOf(w, o.who) as Minted;
+        const r = await step(w, what, kind, () =>
+          w.call(m.key, "/api/v1/twin/confirm", { actor: bodyActor(m), item_id: itemIdAsked }),
+        );
+        answered(what, r);
+        if (r.status !== 200) return;
+        event = r.json.event as MemoryEvent | null;
+      }
+      if (agent) {
+        expect(event?.decision, `${what}: an agent session confirmed a guess`).toBe("deny");
+        w.seen.agentConfirmRefusals++;
+      } else if (event?.decision === "allow") w.seen.personConfirms++;
+      return;
+    }
     case "retain": {
       const acting = actingFor(w, o.who, "authority");
       if (!acting) {
@@ -2027,6 +2116,8 @@ const CONSENT_NAME =
   "an opt-out its person declared is never lifted, shortened or hidden by an agent session's act (card TW40)";
 const FACET_NAME =
   "an agent session's facet grant makes only grants its person could make, each judged as one grant change (card TW12)";
+const CONFIRM_NAME =
+  "a guess becomes the person's statement only by her own confirmation, never an agent session's (card TW8)";
 
 describe("the key tool under delegated authority (card TW38)", () => {
   test("mints a model key, the import actor's model key and a delegate key, and refuses both import keys", () => {
@@ -2152,6 +2243,33 @@ forEachBackend((backend) => {
       const floor = Math.max(1, Math.floor(runs / 20));
       for (const k of ["delegatedFacetGrants", "agentFacetDenials"] as const)
         expect(seen[k], `${k}: ${JSON.stringify(seen)}`).toBeGreaterThanOrEqual(floor);
+    },
+    SLOW,
+  );
+
+  test(
+    CONFIRM_NAME,
+    async () => {
+      const seen = newSeen();
+      const runs = backend.runs(RUNS);
+      const out = await check(
+        backend,
+        { runs, seed: SEED ?? seedFor(`${backend.name} ${CONFIRM_NAME}`), path: PATH },
+        seen,
+        undefined,
+        arbCaseV5,
+      );
+      if (out.failed)
+        throw new Error(
+          `${replayLine(backend, out)} (generator 5)\nshrunk to:\n  ${shrunk(out).join("\n  ")}\n${fc.defaultReportMessage(out)}`,
+          { cause: out.errorInstance },
+        );
+      if (env("ENGRAM_DELEGATION_SEEN"))
+        process.stderr.write(`${backend.name} confirm ${JSON.stringify(seen)}\n`);
+      if (PATH !== undefined) return;
+      const floor = Math.max(1, Math.floor(runs / 20));
+      expect(seen.agentConfirmRefusals, JSON.stringify(seen)).toBeGreaterThanOrEqual(floor);
+      expect(seen.personConfirms, JSON.stringify(seen)).toBeGreaterThan(0);
     },
     SLOW,
   );
@@ -2281,6 +2399,23 @@ describe("vacuity: the model fails on a broken plane", () => {
     );
     expect(
       ops.some((o) => o.startsWith("withdraw(")),
+      ops.join(" "),
+    ).toBe(true);
+  }, 300_000);
+
+  test("a confirmation that ignores the delegation and the source is caught (card TW8)", async () => {
+    const forges = (plane: Plane): Plane => ({
+      ...plane,
+      confirm: (actor, id, at, options) =>
+        plane.confirm({ ...actor, source: "user" }, id, at, { ...options, delegated: false }),
+    });
+    const ops = await caught(
+      { plane: forges },
+      "vacuity: the confirmation's delegation and source checks skipped",
+      arbCaseV5,
+    );
+    expect(
+      ops.some((o) => o.startsWith("confirm(")),
       ops.join(" "),
     ).toBe(true);
   }, 300_000);
@@ -2507,6 +2642,58 @@ async function recorded(key: Minted, route: string, index: number) {
     ws.db.close();
   }
 }
+
+describe("the confirmation route (card TW8), called with every key", () => {
+  test("a delegate key is refused by its delegation, a model key by its source, Dana's own key confirms; the check agrees and writes nothing", async () => {
+    const { keys: k } = held();
+    const delegate = k.full[DELEGATE] as Minted;
+    const model = k.full[0] as Minted;
+    const dana = k.terminal;
+    const routes = ROUTES.filter((r) => r.path.startsWith("/twin/confirm")).map((r) => [
+      r.id,
+      r.acts,
+    ]);
+    expect(routes).toEqual([
+      ["twinConfirm", "authority"],
+      ["twinConfirmCheck", "authority"],
+    ]);
+    const ws = await seededWorkspace();
+    try {
+      // The agent's own note, seeded at model content in Dana's person scope.
+      const guess = itemId(5);
+      for (const [key, rule] of [
+        [delegate, "engram/confirm/delegated"],
+        [model, "engram/confirm/source"],
+      ] as const) {
+        const before = allEvents(ws.db).length;
+        const check = await ws.call(key.key, "/twin/confirm/check", {
+          actor: bodyActor(key),
+          item_id: guess,
+        });
+        expect(JSON.parse(check.text)).toMatchObject({ decision: "deny", policy_id: rule });
+        expect(allEvents(ws.db).length).toBe(before);
+        const r = await ws.call(key.key, "/twin/confirm", {
+          actor: bodyActor(key),
+          item_id: guess,
+        });
+        expect(r.status).toBe(200);
+        expect(JSON.parse(r.text).event).toMatchObject({ decision: "deny", policy_id: rule });
+        expect(
+          allEvents(ws.db)
+            .slice(before)
+            .map((e) => `${e.op} ${e.decision} ${e.policy_id}`),
+        ).toEqual([`write deny ${rule}`]);
+      }
+      const r = await ws.call(dana.key, "/twin/confirm", {
+        actor: bodyActor(dana),
+        item_id: guess,
+      });
+      expect(JSON.parse(r.text).outcome, r.text).toBe("confirmed");
+    } finally {
+      ws.db.close();
+    }
+  });
+});
 
 describe("every content route, called with a delegate key (card TW38, ROUTE_ACTS)", () => {
   const content = ROUTES.filter((r) => r.acts === "content").map((r) => r.id);

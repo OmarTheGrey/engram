@@ -15,7 +15,7 @@
 │ 2 │   Read one item               engram read --item <id>                │   │
 │   │   Who can read                engram who-can-read                    │   │
 │   │   Grant a facet               engram grants --facet <facet>          │   │
-│   │   Twin interview              engram twin interview                  │   │
+│   │   Confirm a guess             engram twin confirm <itemId>           │   │
 │   │                                                                      │   │
 │   │ enter open   tab fill   esc close                                    │   │
 └───└──────────────────────────────────────────────────────────────────────┘───┘

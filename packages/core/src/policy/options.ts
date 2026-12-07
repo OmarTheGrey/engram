@@ -7,7 +7,8 @@
 // exports an option the plane would silently ignore. Pure: no I/O.
 //
 // Built since: procedures.safety_scan (card D5, lint/procedural.ts), and
-// erasure.mode (card E9.13, crypto/sealed.ts), the last of card E2.14's rows.
+// erasure.mode (card E9.13, crypto/sealed.ts), the last of card E2.14's rows;
+// confirmation (card TW8, policy/confirm.ts), the first of card TW39's.
 //
 // Card TW39 of the Twin plan (ADR 0063) refilled the table with the four
 // options that plan's cards read. `confirmation`, `purposes` and
@@ -24,8 +25,6 @@ import type { Policy } from "../schema.ts";
  * deletes its own row when it lands, with a loader test.
  */
 export const NOT_BUILT_YET: readonly { path: readonly string[]; card: string }[] = [
-  // A delegated confirmation of a guess as the person's statement (ADR 0063, decision 5).
-  { path: ["confirmation"], card: "TW8" },
   // Purpose binding of reads (ADR 0063, decision 13).
   { path: ["purposes"], card: "TW20" },
   // The leaver's notice, redirect window and completing actors (ADR 0063, decision 13).

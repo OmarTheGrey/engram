@@ -16,6 +16,8 @@
 import { createHash } from "node:crypto";
 import {
   APPROVAL_REFUSED_ID,
+  CONFIRM_DELEGATED_ID,
+  CONFIRM_SOURCE_ID,
   CONSENT_OWNER_ID,
   checkProfileFact,
   type Explanation,
@@ -308,6 +310,12 @@ function gateResult(data: { event: MemoryEvent } & Record<string, unknown>): Too
   const structured = withheld(data) as Record<string, unknown>;
   return decided(data.event, () => ({ text: doneLine(data.event), structured }), structured);
 }
+
+/** The rules of a confirmation refused because the act is not the person's own (card TW8). */
+const CONFIRM_PERSON_RULES: ReadonlySet<string> = new Set([
+  CONFIRM_SOURCE_ID,
+  CONFIRM_DELEGATED_ID,
+]);
 
 /** The events naming `itemId` that the content actor may see, oldest first. */
 async function eventsOf(ctx: ToolContext, itemId: string): Promise<MemoryEvent[]> {
@@ -1945,6 +1953,79 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       return facetDone(done);
     },
   }),
+  // Card TW8 (ADR 0063 decision 5, ADR 0067): a guess becomes the person's
+  // own statement only by the person's own act. The tool acts on its route's
+  // side (authority), so its call reaches the plane as the person with the
+  // delegation stated (DELEGATION_HEADER, attested by asAuthority), and the
+  // plane refuses it unless the policy's confirmation.delegated is on; under
+  // --authority model it is the content actor's, refused by its source.
+  // Either refusal is answered with a line that names no command: the person
+  // confirms on a surface of theirs (card TW1's review). Under the option the
+  // tool asks the person through the client first, where the client can be
+  // asked, and records that it did; a confirm token is never the act.
+  tool({
+    name: "twin_confirm",
+    title: "Twin confirm",
+    description:
+      "Offer a guess about the person you act for (a guessed twin_profile fact) as theirs. Only they confirm it, on a surface of theirs; your call is refused unless their policy lets an agent confirm, and then their client asks them first.",
+    parameters: Type.Object({
+      item_id: Type.String({ description: "the guess's id, from twin_profile" }),
+    }),
+    annotations: WRITES,
+    toolset: "twin",
+    acts: actsOf("twinConfirm"),
+    example: { item_id: "<a guessed fact's id from twin_profile>" },
+    async run(args, ctx) {
+      const body = { actor: ctx.authority, item_id: String(args.item_id) };
+      const check = await ctx.asAuthority(() =>
+        post(ctx.authorityClient)("/api/v1/twin/confirm/check", { body }),
+      );
+      if (check.data === undefined) return failed(this as AgentTool, check);
+      const decision = check.data as { decision: string };
+      let asked: "elicitation" | undefined;
+      if (decision.decision === "allow") {
+        // Only under confirmation.delegated on: the person is asked first.
+        const answer =
+          (await ctx.ask?.(
+            `Your agent asks you to confirm the twin's guess ${body.item_id} as your own statement. Tick to confirm it; it can then be shared with a grant.`,
+            "I confirm this guess as my own statement",
+          )) ?? "unsupported";
+        if (answer === "decline" || answer === "cancel")
+          return answered({
+            outcome: "declined",
+            item_id: body.item_id,
+            message: `your person ${answer === "decline" ? "declined" : "dismissed the question"}; nothing was confirmed`,
+          });
+        if (answer === "accept") asked = "elicitation";
+      }
+      const confirmed = await ctx.asAuthority(() =>
+        post(ctx.authorityClient)("/api/v1/twin/confirm", {
+          body: { ...body, ...(asked === undefined ? {} : { asked }) },
+        }),
+      );
+      if (confirmed.data === undefined) return failed(this as AgentTool, confirmed);
+      // The plane's own outcome word (confirmed, held, unchanged, denied) is
+      // kept as `confirmed`; `outcome` is the tool's, as every tool's is.
+      const { outcome: plane, ...rest } = withheld(confirmed.data) as Record<string, unknown> & {
+        event: MemoryEvent | null;
+      };
+      const data = { ...rest, confirmed: plane } as Record<string, unknown> & {
+        event: MemoryEvent | null;
+      };
+      const event = data.event;
+      if (event !== null && event.decision === "deny" && CONFIRM_PERSON_RULES.has(event.policy_id))
+        return errorResult(
+          "deny",
+          refusal(event),
+          {
+            line: "only your person states a guess as their own, by their own act on a surface of theirs (the CLI, the terminal interface or the inspector); tell them the guess's id and leave it to them.",
+          },
+          data,
+        );
+      if (event === null) return answered(data);
+      return decided(event, () => answered(data), data);
+    },
+  }),
   // Card TW40 (ADR 0052's amendment of 2026-12-05): what is not recorded in
   // the person's scope. Declaring narrows it, a governance act the agent may
   // make for its person; only the person widens it again, so a withdrawal
@@ -2283,6 +2364,8 @@ export const ROUTE_TOOLS: Readonly<Record<string, string>> = {
   twinInterviewAnswer: "twin_interview_answer",
   twinFact: "twin_fact",
   twinGrantFacet: "twin_grant_facet",
+  twinConfirm: "twin_confirm",
+  twinConfirmCheck: "twin_confirm",
   viewer: "memory_context",
   health: "memory_context",
 };

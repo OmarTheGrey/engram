@@ -277,6 +277,14 @@ export const ENGRAM_RULES: readonly string[] = [
   "engram/bypass/foreign-result",
   "engram/bypass/store-command",
   "engram/bypass/store-path",
+  // Card TW8: a confirmation of a guess refused (policy/confirm.ts).
+  "engram/confirm/already",
+  "engram/confirm/delegated",
+  "engram/confirm/not-a-guess",
+  "engram/confirm/owner",
+  "engram/confirm/source",
+  "engram/confirm/stale",
+  "engram/confirm/unknown",
   // Card TW40: a person's declaration or withdrawal of a consent opt-out.
   "engram/consent/agent-bound",
   "engram/consent/declare",

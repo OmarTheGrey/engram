@@ -119,6 +119,11 @@ const LINES: readonly Line[] = [
     text: "twin_grant_facet: only when the user asks.",
   },
   {
+    // Card TW8: the person's confirmation, which the agent cannot finish alone.
+    needs: ["twin_confirm"],
+    text: "twin_confirm offers a guess; only the person confirms it.",
+  },
+  {
     // Card TW9: the interview.
     needs: ["twin_interview_answer"],
     text: "twin_interview_answer writes guesses until the user answers.",

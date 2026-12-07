@@ -12,7 +12,9 @@
 // plane/grants.ts) through policy/grants.ts, and the by-id read and the
 // scope list (card E8.14, plane/read.ts and plane/scopes.ts) through the read
 // filter, and why an item is not in a read (card E2.17,
-// plane/explain-absent.ts) from the read's own predicates. Methods whose cards have
+// plane/explain-absent.ts) from the read's own predicates, and the person's
+// confirmation of a guess (card TW8, plane/confirm.ts) through
+// policy/confirm.ts and the write gate. Methods whose cards have
 // not landed reject with NotImplementedYet, naming the card that implements them.
 import type { Actor } from "./actor.ts";
 import type { Adapter } from "./adapter.ts";
@@ -42,6 +44,7 @@ import {
   refuse,
 } from "./plane/approvals.ts";
 import { recordBypass } from "./plane/bypass.ts";
+import { type Confirmed, type ConfirmOptions, checkConfirm, confirm } from "./plane/confirm.ts";
 import {
   type ConsentChange,
   type ConsentList,
@@ -303,6 +306,12 @@ export interface ItemOrigin {
    * item's own kind.
    */
   kind?: MemoryItem["provenance"]["kind"];
+  /**
+   * The guess this content states as its owner's own (card TW8): set when
+   * the content's first write was the owner's confirmation, read from that
+   * event (its ref and the reason only Plane.confirm writes); absent otherwise.
+   */
+  confirms?: string;
   /** The events the origin rests on, for a reason in words (plane/origins.ts). */
   basis?: OriginBasis;
 }
@@ -556,6 +565,33 @@ export interface Plane {
     at: string,
     options?: DeclareOptions,
   ): Promise<ConsentChange>;
+  /**
+   * The person confirms a guess (card TW8, ADR 0063 decision 5, ADR 0067):
+   * the owner's user-sourced write of the guess's words as a new item with
+   * no lineage, the guess retired, the link kept in the statement's own
+   * event (its provenance ref and its reason; `confirmationOf` reads it,
+   * no side table). A profile fact goes through
+   * card TW7's keyed write, so its slot keeps one value. Refused, one deny
+   * event under policy/confirm.ts's rules, to an actor who may not read the
+   * guess's scope (as an unknown id), to anyone but its owner, to an act
+   * whose source is not user, to a delegated act (`options.delegated`, which
+   * the surface sets from what it knows) unless the policy's
+   * `confirmation.delegated` is on, and for an item that is no standing
+   * guess. Runs in the write queue. An invalid actor, time, id or option is
+   * refused with InvalidCallError before the log is touched.
+   */
+  confirm(actor: Actor, itemId: string, at: string, options?: ConfirmOptions): Promise<Confirmed>;
+  /**
+   * The decision `confirm` would give now (card TW8): the confirmation's
+   * rules, then the write gate's on the statement; no store write and no
+   * event.
+   */
+  checkConfirm(
+    actor: Actor,
+    itemId: string,
+    at: string,
+    options?: ConfirmOptions,
+  ): Promise<WriteCheckResult>;
   /**
    * Withdraws an opt-out the actor declared (card TW40): only the person
    * acting as user lifts one, never an agent. An id naming no opt-out of the
@@ -835,6 +871,9 @@ export function createPlane(deps: PlaneDeps): Plane {
     declareConsent: (actor, optOut, at, options) =>
       declareConsent(deps, actor, optOut, at, options),
     seeConsent: (actor, optOutId, at) => seeConsent(deps, actor, optOutId, at),
+    confirm: (actor, itemId, at, options) => confirm(deps, actor, itemId, at, options),
+    checkConfirm: async (actor, itemId, at, options) =>
+      checkConfirm(deps, actor, itemId, at, options),
     withdrawConsent: (actor, optOutId, at) => withdrawConsent(deps, actor, optOutId, at),
     consent: async (actor, scope, at) => listConsent(deps, actor, scope, at),
     approvals: (actor, at) => queuedRequests(deps, actor, at),

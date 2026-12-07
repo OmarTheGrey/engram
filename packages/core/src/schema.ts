@@ -366,15 +366,15 @@ export const GrantOptions = z.strictObject({
 
 // Card TW39 of the Twin plan (ADR 0063): the options four of that plan's
 // cards read, added under ADR 0002's decision D2 on card E2.14's model. Each
-// is optional with no default, and absent means today's behaviour; nothing
-// builds any of them yet, so the loader (policy/options.ts, NOT_BUILT_YET)
-// refuses every present value, naming the card that builds it: TW8
-// (`confirmation`), TW20 (`purposes`), TW28 (`offboarding`) and TW42
-// (`procedures.person_content`, above). Each card lifts its own refusal.
+// is optional with no default, and absent means today's behaviour; the
+// loader (policy/options.ts, NOT_BUILT_YET) refuses every present value of
+// an option not built yet, naming the card that builds it: TW20
+// (`purposes`), TW28 (`offboarding`) and TW42 (`procedures.person_content`,
+// above). Each card lifts its own refusal; card TW8 lifted `confirmation`'s.
 
 /**
  * Who may confirm a guess as the person's own statement (card TW8, ADR 0063
- * decision 5). Refused by the loader as a whole block until card TW8 builds it.
+ * decision 5, ADR 0067). Built by card TW8 (policy/confirm.ts); absent is off.
  */
 export const ConfirmationOptions = z.strictObject({
   /**

@@ -667,6 +667,13 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
   "consent declare": () => [["consent", "declare", "--topic", "tw40 probe topic"]],
   "consent withdraw": () => ids.map((id) => ["consent", "withdraw", id]),
   "consent seen": () => ids.map((id) => ["consent", "seen", id]),
+  // Card TW8: a confirmation, and its check, of every canary id and the
+  // never-held id: no probe owns a canary's guess, so each is refused.
+  "twin confirm": () =>
+    ids.flatMap((id) => [
+      ["twin", "confirm", id],
+      ["twin", "confirm", id, "--check"],
+    ]),
 };
 const seededReadId = () => seeded.danaReadId;
 
@@ -853,11 +860,14 @@ describe("E8.16: no command leaks a canary, through the CLI or the TUI", () => {
     }
   });
 
+  // Every probe of every command, one actor at a time: about 30 s through
+  // the TUI on a busy machine once card TW8 added its two probes per id,
+  // so the default 30 s timeout is raised for these alone.
   for (const probe of PROBE_ACTORS)
     for (const surface of ["cli", "tui"] as const)
       it(`${probe.name} (${probe.actor.id}) through the ${surface}`, async () => {
         expect((await probeAll(probe, surface)).leaks).toEqual([]);
-      });
+      }, 120_000);
 
   for (const surface of ["cli", "tui"] as const)
     it(`the positive control through the ${surface}: every command that shows items or events shows a member of team:x the team's canaries`, async () => {

@@ -6,12 +6,21 @@
 // out. Opened from the Who can read screen (Home at 120x40 is full) and the
 // palette; enter reads, as the actor (a read with a store folder asks first,
 // as every read does). Its Interview button opens the twin interview (card
-// TW9), which builds the profile from the person's own answers. Card TW10's
+// TW9), which builds the profile from the person's own answers; its Confirm
+// a guess button opens `engram twin confirm` (card TW8) on the first of the
+// twin's guesses the person's own profile lists, which the form lets them
+// change, so a guess becomes their statement by their own act. Card TW10's
 // full profile screen, with its corrections, builds on it. Every word about the profile is the
 // plane's, grouped by @engram/view's profileView. Card TW40's review (F6): an
 // agent's unseen opt-out of every write is a notice at its top.
 import type { TwinProfileResponse } from "@engram/sdk";
-import { consentNotice, profileCounts, profileView, type Standing } from "@engram/view";
+import {
+  consentNotice,
+  profileCounts,
+  profileGuesses,
+  profileView,
+  type Standing,
+} from "@engram/view";
 import { command } from "../../registry.ts";
 import { cut, para } from "../layout.ts";
 import type { Ctx } from "../screen.ts";
@@ -34,6 +43,8 @@ export class ProfileScreen extends RichScreen {
       { kind: "field", id: "at" },
       // Card TW9: the interview that builds the profile from your own answers.
       { kind: "button", id: "button:interview", label: "Interview" },
+      // Card TW8: a guess of the twin's becomes your statement by your own act.
+      { kind: "button", id: "button:confirm", label: "Confirm a guess" },
       ...this.advancedStops(),
       ...(this.result === undefined ? [] : [{ kind: "list", id: "result" } as Stop]),
     ];
@@ -42,6 +53,21 @@ export class ProfileScreen extends RichScreen {
   private async ask(ctx: Ctx, argv?: readonly string[]): Promise<void> {
     this.top = 0;
     if ((await this.run(ctx, argv)) !== undefined) this.focusOn("result");
+  }
+
+  /** Which of the guesses Confirm a guess opens on: g picks the next (card TW8's review, finding 9). */
+  private guessAt = 0;
+
+  /** The twin's guesses the reader's own profile lists, with their words (@engram/view's profileGuesses). */
+  private guesses(): ReturnType<typeof profileGuesses> {
+    const a = this.answer();
+    return a === undefined ? [] : profileGuesses(profileView(a.profile));
+  }
+
+  /** The guess Confirm a guess opens on, or undefined when the profile lists none. */
+  private chosenGuess(): ReturnType<typeof profileGuesses>[number] | undefined {
+    const all = this.guesses();
+    return all.length === 0 ? undefined : all[this.guessAt % all.length];
   }
 
   /** The route's answer, when the last run returned one. */
@@ -58,6 +84,13 @@ export class ProfileScreen extends RichScreen {
           if (spec !== undefined) ctx.openCommand(spec, {});
           return true;
         }
+        if (stop?.id === "button:confirm") {
+          const spec = command("twin confirm");
+          const guess = this.chosenGuess();
+          if (spec !== undefined)
+            ctx.openCommand(spec, {}, guess === undefined ? [] : [guess.itemId]);
+          return true;
+        }
         if (stop?.id === "advanced") {
           this.advancedOpen = !this.advancedOpen;
           return true;
@@ -70,9 +103,14 @@ export class ProfileScreen extends RichScreen {
         await this.ask(ctx);
         return true;
       case "toggle":
-        if (stop?.id === "button:interview") return this.onKey("accept", ctx, stop);
+        if (stop?.id === "button:interview" || stop?.id === "button:confirm")
+          return this.onKey("accept", ctx, stop);
         if (stop?.id === "advanced") this.advancedOpen = !this.advancedOpen;
         return stop?.id === "advanced";
+      case "next-guess":
+        if (this.guesses().length > 0) this.guessAt = (this.guessAt + 1) % this.guesses().length;
+        else ctx.say("no guess of the twin's on this profile: read your own profile first");
+        return true;
       case "rerun":
         if (this.result !== undefined) await this.ask(ctx, this.rerunLine(ctx));
         return true;
@@ -93,6 +131,19 @@ export class ProfileScreen extends RichScreen {
     return false;
   }
 
+  /** The guess Confirm a guess opens on, its words beside its id, and how to pick another. */
+  private guessLine(width: number): string[] {
+    const g = this.chosenGuess();
+    if (g === undefined) return [];
+    const n = this.guesses().length;
+    return [
+      cut(
+        `   guess ${(this.guessAt % n) + 1} of ${n}: ${oneLine(g.label)}: ${oneLine(g.words)} (${g.itemId})${n > 1 ? "; g picks the next" : ""}`,
+        width,
+      ),
+    ];
+  }
+
   protected ownHints(): string {
     return "J json  enter read  tab person, budget or time  up down scroll";
   }
@@ -108,6 +159,11 @@ export class ProfileScreen extends RichScreen {
         ` ${this.button(ctx, "button:interview", "Interview")}   thirteen questions about your work; your answers become your profile`,
         width,
       ),
+      cut(
+        ` ${this.button(ctx, "button:confirm", "Confirm a guess")}   state one of the twin's guesses as your own, which you can then share`,
+        width,
+      ),
+      ...this.guessLine(width),
       ...this.advancedLines(ctx, width),
     ];
     const r = this.result;
@@ -158,6 +214,8 @@ export class ProfileScreen extends RichScreen {
           ),
           // Card TW7's review fix pass: the twin's guesses a correction ended.
           ...(row.corrects === undefined ? [] : [cut(`     ${oneLine(row.corrects)}`, width)]),
+          // Card TW8: the guess a confirmation states as the person's own.
+          ...(row.confirms === undefined ? [] : [cut(`     ${oneLine(row.confirms)}`, width)]),
         );
     }
     if (v.empty.length > 0)

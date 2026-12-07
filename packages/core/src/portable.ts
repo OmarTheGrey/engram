@@ -50,6 +50,7 @@ import type { Actor } from "./actor.ts";
 import { contentHash } from "./content-hash.ts";
 import type { Db } from "./db/db.ts";
 import { allEvents, currentItems } from "./events.ts";
+import { confirmedClause } from "./plane/confirm-link.ts";
 import { declaredRows } from "./plane/consent.ts";
 import {
   classOf,
@@ -142,7 +143,7 @@ export function portabilityOf(
     const origin = contentOrigin(item, lookup, person);
     return {
       portability: classOf(item.provenance.kind, origin),
-      portability_reason: `${classReason(item.provenance.kind, origin, person)}${correctedClause(item.provenance.ref)}`,
+      portability_reason: `${classReason(item.provenance.kind, origin, person)}${correctedClause(item.provenance.ref)}${confirmedClause(origin.confirms)}`,
     };
   };
 }
@@ -163,7 +164,9 @@ export interface NotPortable {
  * its text through the plane as themselves, as a new memory (a store may hold
  * the found record read-only, as the files adapter holds a file with no
  * Engram metadata, so the step never rewrites it). Inferred and external
- * content cannot; card TW8's confirmation, a new statement, is another act.
+ * content cannot; card TW8's confirmation, a new statement, is another act,
+ * which the person makes on a surface of theirs: no command for it is named
+ * here, since an agent may read an export (ADR 0067).
  */
 export function notPortable(
   row: Pick<BundleRow, "item" | "portability" | "portability_reason">,

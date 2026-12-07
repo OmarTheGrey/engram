@@ -420,6 +420,23 @@ args: {"question": "hobbies", "answer": "climbing"}
 expect: invalid
 ```
 
+## When the user agrees with a guess
+
+What you write about the user is your guess (source model): never shareable, never theirs. When the user says a guess is right, offer it with `twin_confirm`; it becomes their own statement only by their own act, on a surface of theirs (their terminal, the terminal interface or the inspector), so your call is refused, and the refusal names no command to run. Tell them the guess's id and leave it to them. Their confirmation writes the guess's words as a new item of theirs that they can share with a grant, and retires your guess; the link between the two is kept in the log, never in lineage. Only where their policy lets an agent confirm (`confirmation.delegated: on`) does your call go through, and then their client asks them first where it can.
+
+```engram-call
+tool: twin_fact
+args: {"facet": "preferences", "key": "updates", "value": "written, weekly", "ref": "user:said"}
+expect: allow
+save: guess=item_id
+```
+
+```engram-call
+tool: twin_confirm
+args: {"item_id": "$guess"}
+expect: deny
+```
+
 ## When the user asks not to be recorded
 
 When the user asks you not to record a topic, or not to record anything for a while (Incognito), declare it for them; it narrows what is recorded, so it is yours to do. From then on a write it covers is refused, and the refusal names the opt-out, never the content. A topic matches whole words only: plurals and paraphrase get through, so still write nothing on the topic. Yours always ends: give `for_minutes` (Incognito for a while) or `until`, within 30 days; only the user declares one with no end.

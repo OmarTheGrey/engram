@@ -4,7 +4,14 @@
 // decide nothing: the sections, standings, counts and lists are the answer's.
 import type { TwinProfile } from "@engram/sdk";
 import { describe, expect, it } from "vitest";
-import { PROFILE_FACETS, profileCounts, profileLines, profileView } from "../src/profile.ts";
+import {
+  firstGuess,
+  PROFILE_FACETS,
+  profileCounts,
+  profileGuesses,
+  profileLines,
+  profileView,
+} from "../src/profile.ts";
 
 const empty = () => ({ confirmed: [], adopted: [], guessed: [], external: [] });
 const base = { version: 1, valid_to: null, grants_used: [], chars: 10, scope: "person:dana" };
@@ -205,5 +212,34 @@ describe("profileLines", () => {
     expect(lines).toContain("waiting for you: your own candidates, not yet accepted");
     expect(lines).toContain("left out by the budget (shown to you only)");
     expect(lines).toContain("in your person scope, owned by someone else (shown to you only)");
+  });
+});
+
+describe("the confirm action's first guess (card TW8)", () => {
+  it("offers the first guessed fact on the person's own profile, and nothing on a colleague's", () => {
+    expect(firstGuess(profileView(profile()))).toBe("id-2");
+    expect(firstGuess(profileView(colleague()))).toBeUndefined();
+  });
+
+  it("shows a confirmed fact's guess in its line", () => {
+    const p = profile();
+    const [row] = p.facets.expertise.confirmed;
+    if (row === undefined) throw new Error("the fixture holds a confirmed fact");
+    p.facets.expertise.confirmed = [{ ...row, confirms: ["id-7"] }];
+    const v = profileView(p);
+    expect(v.sections[0]?.rows[0]?.confirms).toBe("confirms the twin's guess id-7");
+    expect(profileLines(p).join("\n")).toContain("; confirms the twin's guess id-7)");
+  });
+
+  it("lists every guess with its words, a guessed note too, on the person's own profile only (the review's finding 9)", () => {
+    const p = profile();
+    const [note] = p.unfaceted.semantic;
+    if (note === undefined) throw new Error("the fixture holds a note");
+    p.unfaceted.semantic = [{ ...note, item_id: "id-8", kind: "model", standing: "guessed" }];
+    expect(profileGuesses(profileView(p))).toEqual([
+      { itemId: "id-2", label: "k2", words: "billing" },
+      { itemId: "id-8", label: "semantic", words: "Dana keeps a blue mug." },
+    ]);
+    expect(profileGuesses(profileView(colleague()))).toEqual([]);
   });
 });

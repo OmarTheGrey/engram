@@ -57,6 +57,7 @@ export {
   eventAttestations,
   type SourceBasis,
 } from "./plane/attestations.ts";
+export * from "./plane/confirm.ts";
 export { classText, type ExportResult, exportReason, isExportEvent } from "./plane/export.ts";
 export * from "./plane/findings.ts";
 export * from "./plane/knowledge.ts";

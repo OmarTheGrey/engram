@@ -314,6 +314,15 @@ function refuseUntranslatable(policy: Policy): void {
     throw new CedarExportError(
       `policy ${policy.id} sets grants.expiry_cap on; the Cedar export does not translate it: its cap of 365 days and its first-write rule judge a write's grants grant by grant against the event's time, which the export does not model, outside its stated scope (ADR 0041, decision 5: agreement modulo grants); it is refused rather than flattened, as content guards and trust options are`,
     );
+  // Card TW8: confirmation.delegated on lets an agent under the person's
+  // delegated authority mint the person's statement. The export models no
+  // confirmation and no delegation (the attestation sits below the actor it
+  // decides for), so it refuses rather than export a policy that silently
+  // drops the option, as it refuses consent.
+  if (policy.confirmation?.delegated === "on")
+    throw new CedarExportError(
+      `policy ${policy.id} sets confirmation.delegated on; the Cedar export does not translate confirmation, which turns on whether an act was delegated, a fact the surface attests below the actor the export decides for, and refuses rather than export a policy that drops the option`,
+    );
   // Card E2.14: an option nothing builds yet is refused as the loader refuses
   // it; the card that builds one decides whether the export translates it
   // (none is left since card E9.13; the check stays for the next).

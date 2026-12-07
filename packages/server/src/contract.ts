@@ -16,6 +16,10 @@ import {
   CaseResult,
   CaseSuite,
   CONTRACTS,
+  ConfirmAsked,
+  Confirmed,
+  ConfirmLink,
+  ConfirmOutcome,
   ConflictResolution,
   DiffCounts,
   DiffEntry,
@@ -678,6 +682,38 @@ export const TwinGrantFacetResponse = z
     description:
       "A facet grant's plan and, with planned, its act (card TW12): one grant change per planned item, each its own event.",
   });
+/**
+ * The person confirms a guess (card TW8, ADR 0067): the guess's id, and the
+ * statement's id when the caller names one. Whether the act is delegated is
+ * never the body's to say: the server reads it from the credential (a key
+ * marked for delegation) or the MCP authority client's header.
+ */
+export { ConfirmAsked, Confirmed, ConfirmLink, ConfirmOutcome };
+export const TwinConfirmRequest = z
+  .strictObject({
+    actor: Actor,
+    item_id: z.string().meta({ description: "The guess to state as the actor's own: its id." }),
+    id: z.string().optional().meta({
+      description:
+        "The statement's id, a UUIDv7 the log does not hold; a fresh one when omitted. A confirmation writes a new item and never rewrites one: an id held by an item the actor may read is refused (400), and one held by an item it may not read is answered as a write under a held id is (engram/write/membership).",
+    }),
+    asked: ConfirmAsked.optional().meta({
+      description:
+        "elicitation: the calling surface (the MCP agent profile) asked the person through the client and the client answered accept. Recorded in the reason as stated; it raises nothing, and a call that is not delegated may not state it (400).",
+    }),
+  })
+  .meta({
+    description:
+      "A confirmation (card TW8): the guess's id, and optionally the statement's id and how the person was asked.",
+  });
+export const TwinConfirmResponse = Confirmed.extend({
+  policy: z
+    .string()
+    .meta({ description: "The policy the writes were decided under: <id> v<version>." }),
+}).meta({
+  description:
+    "What a confirmation did (card TW8), with every event as the confirmer is shown it, and the policy.",
+});
 
 /** The diff between two snapshots of a scope (card E8.10): core's answer, under its own name. */
 export { DiffCounts, DiffEntry, DiffPoint, DiffSide, ScopeDiff };
@@ -1428,6 +1464,12 @@ export const COMPONENTS = {
   FacetGrantDone,
   TwinGrantFacetRequest,
   TwinGrantFacetResponse,
+  ConfirmAsked,
+  ConfirmOutcome,
+  ConfirmLink,
+  Confirmed,
+  TwinConfirmRequest,
+  TwinConfirmResponse,
   DiffPoint,
   DiffSide,
   DiffEntry,

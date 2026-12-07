@@ -413,6 +413,50 @@ describe.skipIf(skip !== undefined)("the twin screens on the twin fixture worksp
     await panel.getByTestId("profile-at").fill("");
   });
 
+  it("card TW8: confirms dana's twin's guess as her own from her profile; the statement stands confirmed, naming the guess", async () => {
+    const deps = fixture.workspace.deps;
+    const now = fixture.workload.now;
+    const dana = fixture.workload.actors.dana as Parameters<typeof writeFact>[1];
+    const guess = await writeFact(
+      deps,
+      { ...dana, source: "model" },
+      { fact: { facet: "tone", key: "register", value: "plain and brief" } },
+      now,
+    );
+    const guessId = guess.item?.id as string;
+    expect(guess.item?.provenance.kind).toBe("model");
+    const panel = page.locator('[data-testid="profile-panel"][data-person="person:dana"]');
+    await panel.getByTestId("profile-open").click();
+    const row = panel.locator(`[data-testid="profile-row"][data-id="${guessId}"]`);
+    await row.waitFor();
+    expect(await row.getAttribute("data-standing")).toBe("guessed");
+    // The words are shown before they become hers (card TW8's review, finding 9).
+    await row.getByTestId("profile-confirm-open").click();
+    expect(await panel.getByTestId("profile-confirm-words").textContent()).toBe(
+      "register: plain and brief",
+    );
+    await panel.getByTestId("profile-confirm").click();
+    await expect
+      .poll(() => panel.getByTestId("profile-confirm-result").textContent())
+      .toContain("confirmed:");
+    // The guess is gone from the profile; the statement stands confirmed, naming it.
+    await expect.poll(() => row.count()).toBe(0);
+    const statement = panel.locator('[data-testid="profile-row"][data-standing="confirmed"]', {
+      has: page.getByTestId("profile-confirms"),
+    });
+    await statement.first().waitFor();
+    expect(await statement.first().getByTestId("profile-confirms").textContent()).toBe(
+      `confirms the twin's guess ${guessId}`,
+    );
+    // One user-sourced write of the statement and the guess's retirement, both dana's.
+    const confirmations = fixture.workspace.plane
+      .events()
+      .filter((e) => e.decision === "allow" && e.reason.includes("a confirmation (card TW8"));
+    expect(confirmations.map((e) => [e.actor, e.item?.provenance.kind])).toEqual([
+      ["person:dana", "user"],
+    ]);
+  });
+
   it("shows the grantee, through a grant, only what is granted to it now", async () => {
     await page.getByTestId("viewer-id").fill("person:sam");
     await page.getByTestId("viewer-memberships").fill("person:sam");

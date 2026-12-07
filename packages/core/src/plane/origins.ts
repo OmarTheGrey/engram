@@ -51,6 +51,7 @@ import type { ItemOrigin } from "../plane.ts";
 import { leastTrusted } from "../policy/promotion.ts";
 import type { MemoryEvent, MemoryItem, Provenance } from "../schema.ts";
 import { ADOPTION_PREFIX } from "./commit.ts";
+import { confirmationIn } from "./confirm-link.ts";
 
 type Kind = Provenance["kind"];
 
@@ -177,11 +178,16 @@ export function contentOrigin(
     (promoted
       ? source !== undefined && (source.by_owner || source.accepted)
       : actsAs(person, first.actor));
+  // Card TW8: the guess this content's first write states as its person's
+  // own, when that write was a confirmation (the ref and the reason only
+  // Plane.confirm writes; a ref alone is none, its review's finding 2).
+  const link = first === undefined ? undefined : confirmationIn(first);
   return {
     adopted,
     by_owner: byOwner,
     accepted: acceptedSeq !== null,
     kind,
+    ...(link === undefined || link.person !== item.owner ? {} : { confirms: link.proposal_id }),
     basis: {
       first_seq: first?.seq ?? null,
       by:

@@ -15,23 +15,23 @@
 | 2 Policy          |   Read one item               engram read --item <id>                        |                   |
 |   [t] Retention sw|   Who can read                engram who-can-read                            |                   |
 |   [l] Lint a scope|   Grant a facet               engram grants --facet <facet>                  |                   |
-|   [s] Simulate a p|   Twin interview              engram twin interview                          |                   |
-|   [y] Policy in fo|   Retention sweep             engram retain                                  |d                  |
-| 3 Audit           |   Reject a request            engram review reject <itemId>                  |                   |
-|   [e] Events      |   What is not recorded        engram consent                                 |                   |
-|   [f] Verify the l|   Read and explain            engram read [query]                            |                   |
-| 4 Data            |   Export a bundle             engram export                                  |                   |
-|   [x] Export a bun|   Erase a person              engram erase                                   |                   |
-|   [i] Import a bun|   MCP server                  engram mcp                                     |                   |
-|   [I] Scan session|   Explain a read              engram explain <readId>                        |                   |
-|   [G] Stage your o|   Subject access export       engram export --subject <person>               |                   |
-| 5 Surfaces        |   Twin profile                engram twin profile                            |                   |
-|   [h] Serve the AP|   Lint a scope                engram lint                                    |                   |
-|   [m] MCP server  |   Supersede                   engram supersede <itemId>                      |                   |
-|   [b] Claude Code |   Install into a harness      engram mcp install <harness>                   |                   |
-|   [a] Keys        |   Install a hook              engram hook install <harness>                  |                   |
-| 6 Machine         |   Serve the API and inspector engram serve                                   |                   |
-|   [d] Doctor      |   Import a bundle             engram import <bundle>                         |                   |
+|   [s] Simulate a p|   Confirm a guess             engram twin confirm <itemId>                   |                   |
+|   [y] Policy in fo|   Twin interview              engram twin interview                          |d                  |
+| 3 Audit           |   Retention sweep             engram retain                                  |                   |
+|   [e] Events      |   Reject a request            engram review reject <itemId>                  |                   |
+|   [f] Verify the l|   What is not recorded        engram consent                                 |                   |
+| 4 Data            |   Read and explain            engram read [query]                            |                   |
+|   [x] Export a bun|   Export a bundle             engram export                                  |                   |
+|   [i] Import a bun|   Erase a person              engram erase                                   |                   |
+|   [I] Scan session|   MCP server                  engram mcp                                     |                   |
+|   [G] Stage your o|   Explain a read              engram explain <readId>                        |                   |
+| 5 Surfaces        |   Subject access export       engram export --subject <person>               |                   |
+|   [h] Serve the AP|   Twin profile                engram twin profile                            |                   |
+|   [m] MCP server  |   Lint a scope                engram lint                                    |                   |
+|   [b] Claude Code |   Supersede                   engram supersede <itemId>                      |                   |
+|   [a] Keys        |   Install into a harness      engram mcp install <harness>                   |                   |
+| 6 Machine         |   Install a hook              engram hook install <harness>                  |                   |
+|   [d] Doctor      |   Serve the API and inspector engram serve                                   |                   |
 |   [D] Harness memo|                                                                              |                   |
 +-------------------| enter open   tab fill   esc close                                            |-------------------+
  - doctor not run th+------------------------------------------------------------------------------+

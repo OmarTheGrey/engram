@@ -3291,7 +3291,9 @@ async function grantThenAccept(name: string): Promise<void> {
  * opt-out, `withdrawConsent` refuses it as for an unknown id naming no
  * scope, and `declareConsent` for another's scope names none (card TW40);
  * `seeConsent` refuses an outsider as for an unknown id naming no scope
- * (card TW40's review, F6).
+ * (card TW40's review, F6);
+ * `confirm` and `checkConfirm` refuse an outsider as for an unknown id,
+ * the event naming no scope and returning no item (card TW8).
  */
 async function planeSurfaceLeaksNothing() {
   const SECRET = "the vault code is 4711";
@@ -3306,7 +3308,9 @@ async function planeSurfaceLeaksNothing() {
   expect(Object.keys(plane).sort(), "a new Plane method must be classified here").toEqual([
     "approvals",
     "changeGrants",
+    "checkConfirm",
     "checkWrite",
+    "confirm",
     "consent",
     "declareConsent",
     "distill",
@@ -3466,6 +3470,19 @@ async function planeSurfaceLeaksNothing() {
     mode: "read" as const,
     expires: "2027-01-01T00:00:00Z",
   };
+  // Card TW8: a confirmation of the secret by the outsider, refused as for an
+  // id the log never held: no item, no scope, the same words but the id.
+  const confirmed = await plane.confirm(outsider, secret.id, at);
+  leaks("confirm", confirmed);
+  expect(confirmed.item).toBeNull();
+  expect(confirmed.event?.scope_to ?? null).toBeNull();
+  const confirmedNone = await plane.confirm(outsider, unknownId, at);
+  expect(confirmed.event?.reason).toBe(confirmedNone.event?.reason.replace(unknownId, secret.id));
+  const checked = await plane.checkConfirm(outsider, secret.id, at);
+  leaks("checkConfirm", checked);
+  expect(checked.reason).toBe(
+    (await plane.checkConfirm(outsider, unknownId, at)).reason.replace(unknownId, secret.id),
+  );
   const granted = await plane.changeGrants(outsider, secret.id, { add: [grant] }, at);
   leaks("changeGrants", granted);
   expect(granted.item).toBeNull();
