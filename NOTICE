@@ -217,6 +217,14 @@ packages/core/src/lint/supersession.ts:
   Licensed under the Apache License, Version 2.0. The repository carries no
   NOTICE file at the commit taken.
 
+Graphiti (https://github.com/getzep/graphiti, commit
+736cc2a1bf96a375242c94d2642b5ecb1b1fe1e2),
+graphiti_core/utils/maintenance/edge_operations.py, temporal_edge_utils.py and
+dedup_helpers.py, ported in packages/core/src/twin/temporal.ts:
+  Copyright 2024, Zep Software, Inc.
+  Licensed under the Apache License, Version 2.0. The repository carries no
+  NOTICE file at the commit taken.
+
 ------------------------------------------------------------------------
 Claude-Mem
 
