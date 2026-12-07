@@ -255,6 +255,10 @@ describe("a LongMemEval experiment, live and replayed", () => {
       judge: { model: "faux-judge/judge-1", temperature: 0, max_tokens: 10 },
       // The config's OpenRouter pin is M1's (card R6), and these are faux models.
       openrouter_provider: undefined,
+      // Its ceiling is V4 Pro's ledger dollars (card PC10), which the runner refuses on any other
+      // model; this test is about recording and replay, not the ceiling.
+      spend_ceiling_usd: undefined,
+      spend_ceiling_model: undefined,
     };
     const cassettes = join(fresh(), "cassettes");
     const config = liveConfig(base, { model: "faux-live/model-1", repo: REPO, cassettes, env: {} });

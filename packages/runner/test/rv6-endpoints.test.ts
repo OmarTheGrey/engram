@@ -48,7 +48,16 @@ interface Snapshot {
     string,
     { maker: string; response?: string; response_sha256: string; endpoints: Endpoint[] }
   >;
-  pins: Record<string, { tag: string; by: "maker" | "cheapest-seed" }>;
+  pins: Record<
+    string,
+    {
+      tag: string;
+      by: "maker" | "cheapest-seed" | "cheapest-standard";
+      roles?: string[];
+      exclude_providers?: string[];
+    }
+  >;
+  amendments?: { by: string; standard_tier_excludes: string[] }[];
 }
 
 const snapshot = JSON.parse(
@@ -78,6 +87,9 @@ export function ruleTag(model: string, snap: Snapshot = snapshot): string {
   if (entry === undefined) throw new Error(`${model} has no entry in the endpoint snapshot`);
   const chosen = snap.pins[model];
   if (chosen === undefined) throw new Error(`${model} has no recorded pin in the snapshot`);
+  if (chosen.by === "cheapest-standard") {
+    return standardTag(model, entry.maker, entry.endpoints, chosen, snap);
+  }
   const seededAll = entry.endpoints.filter((e) => e.seed);
   if (seededAll.length === 0) throw new Error(`${model}: no endpoint honours seed`);
   const maker = seededAll.filter((e) => e.provider === entry.maker);
@@ -98,6 +110,63 @@ export function ruleTag(model: string, snap: Snapshot = snapshot): string {
   }
   if (chosen.by !== "cheapest-seed" || chosen.tag !== first.tag) {
     throw new Error(`${model}: the cheapest seeded endpoint is ${first.tag}, not ${chosen.tag}`);
+  }
+  return first.tag;
+}
+
+/**
+ * Card PC10's amendment (the lead's decision of 2026-12-07; the snapshot's
+ * `amendments`): a pin `by: "cheapest-standard"` is the cheapest endpoint at
+ * `price_weights` that honours `seed` and lists every parameter its roles
+ * send, on a standard tier (no part of its tag after the provider is one of
+ * `standard_tier_excludes`), and not of a provider in `exclude_providers`
+ * (Wafer, for M1). A tie is refused.
+ */
+function standardTag(
+  model: string,
+  maker: string,
+  endpoints: Endpoint[],
+  chosen: Snapshot["pins"][string],
+  snap: Snapshot,
+): string {
+  const amendment = snap.amendments?.find((a) => a.by === "cheapest-standard");
+  if (amendment === undefined) throw new Error(`${model}: no amendment defines cheapest-standard`);
+  const tiers = new Set(amendment.standard_tier_excludes);
+  const excluded = new Set(chosen.exclude_providers ?? []);
+  const params = [
+    ...new Set((chosen.roles ?? []).flatMap((role) => snap.sent_parameters?.[role] ?? [])),
+  ];
+  if (params.length === 0) throw new Error(`${model}: a cheapest-standard pin names its roles`);
+  const qualifies = (e: Endpoint) =>
+    e.seed &&
+    params.every((p) => e.supported_parameters?.includes(p)) &&
+    !e.tag
+      .split("/")
+      .slice(1)
+      .some((part) => tiers.has(part)) &&
+    !excluded.has(e.provider);
+  // The registered rule's first step holds here too: the maker's own endpoint
+  // wins wherever one qualifies (several: the pin must be one of them).
+  const own = endpoints.filter((e) => e.provider === maker && qualifies(e));
+  if (own.length > 0) {
+    if (!own.some((e) => e.tag === chosen.tag)) {
+      throw new Error(
+        `${model}: the maker lists a qualifying endpoint, and ${chosen.tag} is not the maker's`,
+      );
+    }
+    return chosen.tag;
+  }
+  const w = snap.price_weights;
+  const cost = (e: Endpoint) => e.input * w.input + e.output * w.output;
+  const [first, second] = endpoints.filter(qualifies).sort((a, b) => cost(a) - cost(b));
+  if (first === undefined) throw new Error(`${model}: no endpoint qualifies`);
+  if (second !== undefined && cost(second) === cost(first)) {
+    throw new Error(`${model}: two qualifying endpoints tie on price; a decision names the pin`);
+  }
+  if (chosen.tag !== first.tag) {
+    throw new Error(
+      `${model}: the cheapest qualifying endpoint is ${first.tag}, not ${chosen.tag}`,
+    );
   }
   return first.tag;
 }
@@ -285,6 +354,152 @@ describe("card R6: the endpoint snapshot", () => {
       const endpoint = snapshot.models[model]?.endpoints.find((e) => e.tag === pin.tag);
       expect(endpoint?.seed, model).toBe(true);
     }
+  });
+
+  test("card PC10's amendment: the cheapest standard-tier endpoint holding every sent parameter, a provider excluded where the pin says so", () => {
+    const all = ["max_tokens", "seed", "structured_outputs"];
+    const snap: Snapshot = {
+      fetched: "2026-12-07",
+      price_weights: { input: 100, output: 1 },
+      sent_parameters: { lint: all },
+      amendments: [{ by: "cheapest-standard", standard_tier_excludes: ["flex", "batch"] }],
+      models: {
+        "openrouter/a/m": {
+          maker: "A",
+          response_sha256: "0".repeat(64),
+          endpoints: [
+            // Cheapest, but the excluded provider's.
+            {
+              provider: "W",
+              tag: "w/us",
+              seed: true,
+              input: 0.01,
+              output: 1,
+              supported_parameters: all,
+            },
+            // A flex tier.
+            {
+              provider: "D",
+              tag: "d/fp8/flex",
+              seed: true,
+              input: 0.02,
+              output: 1,
+              supported_parameters: all,
+            },
+            // Lacks a sent parameter.
+            {
+              provider: "R",
+              tag: "r/fp4",
+              seed: true,
+              input: 0.03,
+              output: 1,
+              supported_parameters: ["max_tokens", "seed"],
+            },
+            // Unseeded.
+            {
+              provider: "U",
+              tag: "u",
+              seed: false,
+              input: 0.035,
+              output: 1,
+              supported_parameters: all,
+            },
+            {
+              provider: "D",
+              tag: "d/fp8",
+              seed: true,
+              input: 0.04,
+              output: 1,
+              supported_parameters: all,
+            },
+            {
+              provider: "C",
+              tag: "c/fp8",
+              seed: true,
+              input: 0.05,
+              output: 1,
+              supported_parameters: all,
+            },
+          ],
+        },
+      },
+      pins: {
+        "openrouter/a/m": {
+          tag: "d/fp8",
+          by: "cheapest-standard",
+          roles: ["lint"],
+          exclude_providers: ["W"],
+        },
+      },
+    };
+    expect(ruleTag("openrouter/a/m", snap)).toBe("d/fp8");
+    // Without the exclusion the excluded provider's endpoint is the pin.
+    snap.pins["openrouter/a/m"] = { tag: "w/us", by: "cheapest-standard", roles: ["lint"] };
+    expect(ruleTag("openrouter/a/m", snap)).toBe("w/us");
+    snap.pins["openrouter/a/m"] = {
+      tag: "c/fp8",
+      by: "cheapest-standard",
+      roles: ["lint"],
+      exclude_providers: ["W"],
+    };
+    expect(() => ruleTag("openrouter/a/m", snap)).toThrow(/cheapest qualifying endpoint is d\/fp8/);
+    snap.pins["openrouter/a/m"] = { tag: "d/fp8", by: "cheapest-standard" };
+    expect(() => ruleTag("openrouter/a/m", snap)).toThrow(/names its roles/);
+    // The maker first (review of card PC10): the maker's own qualifying endpoint wins, however
+    // dear; one that lacks a sent parameter or sits on a flex tier does not count.
+    const endpoints = snap.models["openrouter/a/m"]?.endpoints as Endpoint[];
+    endpoints.push({
+      provider: "A",
+      tag: "a/flex",
+      seed: true,
+      input: 0.001,
+      output: 1,
+      supported_parameters: all,
+    });
+    endpoints.push({
+      provider: "A",
+      tag: "a-thin",
+      seed: true,
+      input: 0.001,
+      output: 1,
+      supported_parameters: ["seed"],
+    });
+    snap.pins["openrouter/a/m"] = {
+      tag: "d/fp8",
+      by: "cheapest-standard",
+      roles: ["lint"],
+      exclude_providers: ["W"],
+    };
+    expect(ruleTag("openrouter/a/m", snap)).toBe("d/fp8");
+    endpoints.push({
+      provider: "A",
+      tag: "a",
+      seed: true,
+      input: 9,
+      output: 9,
+      supported_parameters: all,
+    });
+    expect(() => ruleTag("openrouter/a/m", snap)).toThrow(/maker lists a qualifying endpoint/);
+    snap.pins["openrouter/a/m"] = {
+      tag: "a",
+      by: "cheapest-standard",
+      roles: ["lint"],
+      exclude_providers: ["W"],
+    };
+    expect(ruleTag("openrouter/a/m", snap)).toBe("a");
+  });
+
+  test("card PC10: M1 is DeepSeek V4 Flash on deepinfra/fp8, and its fallback GLM-5.3 on wafer/us, each holding every parameter M1's calls send", () => {
+    expect(M1).toBe("openrouter/deepseek/deepseek-v4-flash-0731");
+    expect(ruleTag(M1)).toBe("deepinfra/fp8");
+    expect(ruleTag("openrouter/z-ai/glm-5.3")).toBe("wafer/us");
+    expectSupports(M1, ["answer", "note", "lint"]);
+    expectSupports("openrouter/z-ai/glm-5.3", ["answer", "note", "lint"]);
+    // The record of M1 until 2026-12-07 stays as it was pinned.
+    expect(snapshot.pins["openrouter/deepseek/deepseek-v4-pro-0813"]).toEqual({
+      tag: "wafer/us",
+      by: "cheapest-seed",
+    });
   });
 });
 

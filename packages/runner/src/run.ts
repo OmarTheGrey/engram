@@ -311,7 +311,7 @@ export async function runConfig(
   const run = sessionRunner(config, options, sink.onUsage);
   for (const planned of planSessions(config, domains, options.shard)) {
     if (sink.done(planned.key)) continue;
-    if (!sink.proceed()) break;
+    if (!(await sink.proceed())) break;
     sink.commit(await run(planned));
   }
   return finishConfig(config, sink, options);

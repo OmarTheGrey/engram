@@ -748,6 +748,7 @@ def test_the_smoke_run_and_b1_run_from_pilot_copies_judged_by_terra() -> None:
             assert copy[key] == base[key], (check["config"], key)
         assert copy["spend_cap_usd"] == h1["cap_usd"], check["config"]
         assert "spend_cap_usd" not in base and "spend_ceiling_usd" not in copy
+        assert "spend_ceiling_model" not in copy, check["config"]
         if "judge" in base:
             assert base["judge"]["model"] == "openrouter/openai/gpt-4o"
             assert copy["judge"] == {

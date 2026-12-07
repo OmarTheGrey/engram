@@ -25,12 +25,24 @@ R6 = load_config(REPO / "research" / "configs" / "openrouter-endpoints.json")
 SPEND = load_config(REPO / "research" / "configs" / "spend-ratios.json")["models"]
 CATALOGUE = pr.rule_catalogue(CONFIG)
 
-# Card R6's pins, which this card must not move.
+# Card R6's pins, which this card must not move, and card PC10's two (2026-12-07): M1, DeepSeek
+# V4 Flash, and its fallback, GLM-5.3, each by the amended rule. V4 Pro's stays as the record.
 R6_PINS = {
     "openrouter/deepseek/deepseek-v4-pro-0813": {"tag": "wafer/us", "by": "cheapest-seed"},
     "openrouter/openai/gpt-5.4": {"tag": "openai", "by": "maker"},
     "openrouter/openai/gpt-4o": {"tag": "openai", "by": "maker"},
     "openrouter/openai/gpt-4o-2024-08-06": {"tag": "openai", "by": "maker"},
+    "openrouter/deepseek/deepseek-v4-flash-0731": {
+        "tag": "deepinfra/fp8",
+        "by": "cheapest-standard",
+        "roles": ["answer", "note", "lint"],
+        "exclude_providers": ["Wafer"],
+    },
+    "openrouter/z-ai/glm-5.3": {
+        "tag": "wafer/us",
+        "by": "cheapest-standard",
+        "roles": ["answer", "note", "lint"],
+    },
 }
 
 
@@ -179,18 +191,55 @@ def test_every_committed_entry_passes_the_checks() -> None:
 # -- what the committed roster holds ---------------------------------------
 
 
-def test_m1_is_r6s_pin_and_r6s_pins_are_unmoved() -> None:
+def test_m1_is_its_pin_and_the_pins_are_unmoved() -> None:
+    # Card PC10 (the lead's decision of 2026-12-07): M1 is DeepSeek V4 Flash on DeepInfra's
+    # standard fp8 endpoint, read from the listing of that day.
     assert R6["pins"] == R6_PINS
     m1 = [e for e in CONFIG["roster"] if e["slot"] == "M1"]
     assert len(m1) == 1
-    assert m1[0]["model"] == "openrouter/deepseek/deepseek-v4-pro-0813"
-    assert m1[0]["endpoint"]["tag"] == "wafer/us"
-    assert m1[0]["endpoint"]["quantization"] == "mxfp4"
+    assert m1[0]["model"] == "openrouter/deepseek/deepseek-v4-flash-0731"
+    assert m1[0]["listed"] == "2026-12-07"
+    assert m1[0]["endpoint"] == {
+        "provider": "DeepInfra",
+        "tag": "deepinfra/fp8",
+        "quantization": "fp8",
+    }
+    assert m1[0]["price"] == {"input": 0.06, "output": 0.18, "cache_read": 0.015}
     assert m1[0]["routing"] == {
-        "order": ["wafer/us"],
+        "order": ["deepinfra/fp8"],
         "allow_fallbacks": False,
         "require_parameters": True,
     }
+
+
+def test_m1s_fallback_is_glm_5_3_on_wafer_us_with_m1s_roles() -> None:
+    (fb,) = [e for e in CONFIG["roster"] if e["slot"] == "M1-fallback"]
+    (m1,) = [e for e in CONFIG["roster"] if e["slot"] == "M1"]
+    assert fb["fallback_for"] == "M1"
+    assert fb["roles"] == m1["roles"]
+    assert (fb["model"], fb["endpoint"]["tag"]) == ("openrouter/z-ai/glm-5.3", "wafer/us")
+    assert fb["listed"] == "2026-12-07"
+    assert fb["price"] == {"input": 0.0697, "output": 1.4, "cache_read": 0.0689}
+    # pi-ai cannot turn GLM-5.3's reasoning off, so no reasoning parameter is sent or required.
+    assert "reasoning" not in fb["parameters"]
+    assert CATALOGUE["z-ai/glm-5.3"]["off_null"] is True
+
+
+def test_a_slot_read_from_a_later_listing_is_hashed_and_never_listed_twice() -> None:
+    (amendment,) = CONFIG["listing"]["amendments"]
+    assert amendment["fetched"] == "2026-12-07"
+    on_disk = sorted(p.name for p in (REPO / amendment["dir"]).iterdir())
+    assert on_disk == sorted(
+        e["response"].rsplit("/", 1)[1] for e in amendment["endpoints"].values()
+    )
+    for model, e in amendment["endpoints"].items():
+        assert sha256_file(REPO / e["response"]) == e["response_sha256"], model
+    config = copy.deepcopy(CONFIG)
+    config["listing"]["amendments"][0]["endpoints"]["openai/gpt-5.4"] = config["listing"][
+        "endpoints"
+    ]["openai/gpt-5.4"]
+    with pytest.raises(ValueError, match="listed in 2026-12-01 and 2026-12-07"):
+        pr.load_snapshot(config)
 
 
 def test_b1_is_r6s_pin() -> None:
@@ -287,13 +336,13 @@ def test_each_paid_ratio_is_the_endpoint_price_over_pi_ais_catalogue() -> None:
             assert e["ratio_reason"]
             continue
         assert cat is not None
-        assert e["ratio"]["input"] == pytest.approx(e["price"]["input"] / cat["input"], abs=5e-7)
-        assert e["ratio"]["output"] == pytest.approx(e["price"]["output"] / cat["output"], abs=5e-7)
+        assert e["ratio"]["input"] == pytest.approx(e["price"]["input"] / cat["input"], abs=1e-6)
+        assert e["ratio"]["output"] == pytest.approx(e["price"]["output"] / cat["output"], abs=1e-6)
         if e["ratio"]["cache_read"] is None:
             assert e["cache_read_reason"]
         else:
             assert e["ratio"]["cache_read"] == pytest.approx(
-                e["price"]["cache_read"] / cat["cache_read"], abs=5e-7
+                e["price"]["cache_read"] / cat["cache_read"], abs=1e-6
             )
 
 
@@ -553,13 +602,24 @@ def check_no_drift(roster: list[dict[str, Any]]) -> None:
             mine = e["ratio"][part]
             assert mine is not None, f"{e['model']}: {part}"
             assert mine <= spend["ratio"][part], f"{e['model']}: {part} {mine} above X22's"
+            # Card PC10's review: one figure in both files, each rounded up to six decimals.
+            assert mine == spend["ratio"][part], f"{e['model']}: {part} {mine} differs from X22's"
 
 
 def test_each_roster_ratio_is_at_most_spend_ratios_entry() -> None:
     check_no_drift(CONFIG["roster"])
     (m1,) = [e for e in CONFIG["roster"] if e["slot"] == "M1"]
-    # X22 keeps wafer/us's higher output price of 2026-11-26 (4.44 over this listing's 4.3).
-    assert spend_entry(m1)["price"]["output"] == 4.44 and m1["price"]["output"] == 4.3
+    # Card PC10: M1's price at its pin is the listing's of 2026-12-07 in both files.
+    assert spend_entry(m1)["price"] == m1["price"]
+
+
+def test_the_roster_rounds_a_ratio_up_as_spend_ratios_does() -> None:
+    # GLM-5.3 at wafer/us: 0.0697 / 0.11 = 0.6336363..., rounded up, never to nearest.
+    assert pr.ratio_up(0.0697, 0.11) == 0.633637
+    assert pr.ratio_up(1.4, 6.0) == 0.233334
+    assert pr.ratio_up(0.06, 0.016) == 3.75
+    (fb,) = [e for e in CONFIG["roster"] if e["slot"] == "M1-fallback"]
+    assert fb["ratio"] == spend_entry(fb)["ratio"]
 
 
 def test_a_roster_ratio_above_spend_ratios_is_caught() -> None:

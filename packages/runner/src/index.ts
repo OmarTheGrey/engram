@@ -14,6 +14,7 @@ export * from "./longmemeval-probe.ts";
 export * from "./mem-inv-probe.ts";
 export * from "./model/cassette.ts";
 export * from "./model/pi.ts";
+export * from "./price-check.ts";
 export * from "./recorder.ts";
 export * from "./run.ts";
 export * from "./shard.ts";

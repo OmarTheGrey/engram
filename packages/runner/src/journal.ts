@@ -52,6 +52,7 @@ import { hostname } from "node:os";
 import { join } from "node:path";
 import { canonicalJson, sha256 } from "@engram/core";
 import type { UsageRecord } from "@engram/model";
+import type { PriceWatch } from "./price-check.ts";
 import type { Shard } from "./shard.ts";
 import type { CapStop, SpendCap } from "./spend-cap.ts";
 
@@ -243,6 +244,12 @@ export interface JournalOptions {
    * before each session.
    */
   cap?: SpendCap;
+  /**
+   * A live run's mid-run price check (card PC10, price-check.ts): each pinned
+   * endpoint's listed pricing checked again before a session once an hour
+   * has passed since the last check.
+   */
+  prices?: PriceWatch;
 }
 
 export class JournalLocked extends JournalMismatch {
@@ -482,6 +489,8 @@ export class RunJournal {
   readonly sealed: boolean;
   /** A live run's spend cap and spend ledger (card X22), when the spend root or a cap is set. */
   readonly cap: SpendCap | undefined;
+  /** A live run's mid-run price check (card PC10), when it has a pinned endpoint. */
+  readonly prices: PriceWatch | undefined;
   private readonly done = new Set<string>();
   /** A sealed folder's sessions in file order, and those the runner asked about, in its order. */
   private readonly order: string[] = [];
@@ -505,6 +514,7 @@ export class RunJournal {
     this.sealed = options.merge !== undefined;
     this.identity = options.identity;
     this.cap = options.cap;
+    this.prices = options.prices;
     mkdirSync(dir, { recursive: true });
     const startOf = options.startOf ?? processStart;
     this.lock = acquireLock(dir, startOf);
@@ -729,10 +739,26 @@ export interface CeilingStop {
 }
 
 /**
- * Why a run stopped before its last session: its spend ceiling (RV-EXP-4),
- * or the programme-wide spend cap in billed dollars (card X22, spend-cap.ts).
+ * A live run stopped mid-run when a pinned endpoint's listed pricing was no
+ * longer the recorded one (card PC10, price-check.ts's PriceWatch): its rows
+ * kept, and a resume refused by its start check until the record is updated.
  */
-export type Stopped = CeilingStop | CapStop;
+export interface PriceStop {
+  reason: "price changed";
+  /** One line per pinned endpoint that differed, naming model, endpoint, recorded and live pricing. */
+  problems: string[];
+  /** When the check that found it was made (ISO 8601). */
+  checked_at: string;
+  /** A durable run's rows written from finished checkpoints without a check (card RN2; as CeilingStop's). */
+  checkpointed_rows?: number;
+}
+
+/**
+ * Why a run stopped before its last session: its spend ceiling (RV-EXP-4),
+ * the programme-wide spend cap in billed dollars (card X22, spend-cap.ts),
+ * or a pinned endpoint's price changed mid-run (card PC10).
+ */
+export type Stopped = CeilingStop | CapStop | PriceStop;
 
 const usd = (x: number) => Math.round(x * 1e6) / 1e6;
 
@@ -796,12 +822,16 @@ export class SessionSink<R extends SessionKey> {
    * Whether the next session may start: not once a provider's spend has
    * reached the ceiling, nor, under the journal's spend cap (card X22), once
    * the programme's billed spend has reached the cap or the next session
-   * could cross it.
+   * could cross it, nor, under the journal's price watch (card PC10), once a
+   * check due finds a pinned endpoint's pricing changed.
    */
-  proceed(): boolean {
+  async proceed(): Promise<boolean> {
     this.stopped ??= overCeiling(this.journal?.ledger ?? this.usage, this.ceiling);
     if (this.stopped === undefined && this.journal?.cap) {
       this.stopped = this.journal.cap.check(this.journal.ledger, this.journal.resumed);
+    }
+    if (this.stopped === undefined && this.journal?.prices) {
+      this.stopped = await this.journal.prices.check();
     }
     return this.stopped === undefined;
   }

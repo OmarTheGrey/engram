@@ -473,7 +473,7 @@ export async function runLongMemEvalConfig(
       for (const condition of config.conditions) {
         for (const seed of config.seeds) {
           if (sink.done({ item: `longmemeval/${item}`, condition, store, seed })) continue;
-          if (!sink.proceed()) break sessions;
+          if (!(await sink.proceed())) break sessions;
           const judgeContext = longMemEvalJudgeContext({
             questionId: item,
             condition,

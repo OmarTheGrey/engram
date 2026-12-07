@@ -162,6 +162,7 @@
   "store": "fake",
   "cassettes": "../../.engram/runs/b1-gatemem-reference/cassettes",
   "spend_ceiling_usd": 10,
+  "spend_ceiling_model": "openrouter/openai/gpt-5.4",
   "judge": {
     "model": "openrouter/openai/gpt-4o",
     "temperature": 0,

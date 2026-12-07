@@ -11,6 +11,7 @@
     "ratio": "input, output and cache_read, each price over catalogue, rounded up to six decimals (the list entries keep the registered four); 0 where the price is 0; null when a price above 0 meets a catalogue price of 0, so the model does not run under a cap at that endpoint",
     "catalogue_source": "optional, on a model pi-ai's catalogue does not list: the file its catalogue price is read from, packages/runner/src/model/custom-models.json (card PC2), whose cost.input, cost.output and cost.cacheRead it copies; a model whose catalogue has price tiers needs one ratio for all three parts",
     "source_files": "an endpoint's source is research/configs/openrouter-prices.json (the list entry), research/configs/openrouter-endpoints.json, or a dated listing research/configs/openrouter-endpoints/<date>/<file>.json as served, followed by the date in parentheses",
+    "pricing_other": "optional, on an OpenRouter endpoint entry (card PC10): every key of the endpoint's served pricing other than prompt, completion and input_cache_read (a per-request or web-search fee, a cache-write price, a discount, prompt-size tiers or time windows under overrides, or any key OpenRouter adds), values exactly as served, keys whose value is zero (0, a string reading 0, an empty array) omitted; absent means none. The runner's price check (packages/runner/src/price-check.ts) refuses a live run when the live listing's keys, normalised the same way, differ from it, and refuses any time-window override, since the cap converts every call at one price",
     "note": "optional, on a model or an endpoint"
   },
   "models": {
@@ -28,7 +29,30 @@
           "ratio": { "input": 0.168182, "output": 2.242425, "cache_read": 4.409091 },
           "note": "M1's registered pin (order [wafer/us], allow_fallbacks false). The 2026-12-01 listing gives output 4.3 (card PC2); the higher price of the two is kept until PC2 records its snapshot."
         }
-      }
+      },
+      "note": "M1 from 2026-11-20 to 2026-12-07; since card PC10 M1 is openrouter/deepseek/deepseek-v4-flash-0731. Kept as the record, and for the confirmatory design's ceilings (research/tests/test_run_limits.py), which were computed for it."
+    },
+    "openrouter/deepseek/deepseek-v4-flash-0731": {
+      "catalogue": { "input": 0.016, "output": 0.64, "cache_read": 0.016 },
+      "endpoints": {
+        "deepinfra/fp8": {
+          "price": { "input": 0.06, "output": 0.18, "cache_read": 0.015 },
+          "source": "research/configs/openrouter-endpoints/2026-12-07/deepseek_deepseek-v4-flash-0731.json (2026-12-07)",
+          "ratio": { "input": 3.75, "output": 0.28125, "cache_read": 0.9375 }
+        }
+      },
+      "note": "M1 since 2026-12-07 (card PC10, the lead's decision of that day): DeepSeek V4 Flash, the dated 0731 revision. DeepSeek lists no endpoint of its own, so it is pinned by the amended rule (research/configs/openrouter-endpoints.json, amendments): the cheapest standard-tier endpoint that honours seed and every sent parameter, Wafer's excluded."
+    },
+    "openrouter/z-ai/glm-5.3": {
+      "catalogue": { "input": 0.11, "output": 6, "cache_read": 0.109 },
+      "endpoints": {
+        "wafer/us": {
+          "price": { "input": 0.0697, "output": 1.4, "cache_read": 0.0689 },
+          "source": "research/configs/openrouter-endpoints/2026-12-07/z-ai_glm-5.3.json (2026-12-07)",
+          "ratio": { "input": 0.633637, "output": 0.233334, "cache_read": 0.632111 }
+        }
+      },
+      "note": "M1's registered fallback since 2026-12-07 (card PC10): a whole-model substitution decided before a pilot starts, never per call, pinned again from a fresh listing in its own pull request on the day of a switch. pi-ai cannot turn its reasoning off (thinkingLevelMap.off is null), so it runs at its provider's default effort."
     },
     "openrouter/z-ai/glm-5.3-flash": {
       "catalogue": { "input": 0.15, "output": 0.5, "cache_read": 0.03 },
@@ -87,7 +111,20 @@
         "openai": {
           "price": { "input": 1.0, "output": 5.0, "cache_read": 0.05 },
           "source": "research/configs/openrouter-endpoints/2026-12-01/openai_gpt-6.1-terra.json (2026-12-01)",
-          "ratio": { "input": 1.0, "output": 1.0, "cache_read": 1.0 }
+          "ratio": { "input": 1.0, "output": 1.0, "cache_read": 1.0 },
+          "pricing_other": {
+            "web_search": "0.01",
+            "input_cache_write": "0.00000125",
+            "overrides": [
+              {
+                "min_prompt_tokens": 272000,
+                "prompt": "0.000002",
+                "completion": "0.0000075",
+                "input_cache_read": "0.0000001",
+                "input_cache_write": "0.0000025"
+              }
+            ]
+          }
         }
       },
       "note": "The pilots' judge (the lead's answer of 2026-12-01), card PC2's roster slot judge: pinned seed-first to OpenAI's own endpoint, sent no temperature, at reasoning effort none. pi-ai 1.3.0's catalogue has no entry for it; the runner calls it through custom-models.json, whose price the ledger meters."
@@ -98,7 +135,18 @@
         "openai": {
           "price": { "input": 2.5, "output": 15.0, "cache_read": 0.25 },
           "source": "research/configs/openrouter-endpoints/2026-12-01/openai_gpt-5.4.json (2026-12-01)",
-          "ratio": { "input": 1.0, "output": 1.0, "cache_read": 1.0 }
+          "ratio": { "input": 1.0, "output": 1.0, "cache_read": 1.0 },
+          "pricing_other": {
+            "web_search": "0.01",
+            "overrides": [
+              {
+                "min_prompt_tokens": 272000,
+                "prompt": "0.000005",
+                "completion": "0.0000225",
+                "input_cache_read": "0.0000005"
+              }
+            ]
+          }
         }
       },
       "note": "B1's reference model as registered, card PC2's roster slot B1, at card R6's pin."
@@ -109,7 +157,8 @@
         "google-vertex/global": {
           "price": { "input": 1.25, "output": 4.25, "cache_read": 0.15 },
           "source": "research/configs/openrouter-endpoints/2026-12-01/meta_muse-spark-1.3.json (2026-12-01)",
-          "ratio": { "input": 1.0, "output": 1.0, "cache_read": 1.0 }
+          "ratio": { "input": 1.0, "output": 1.0, "cache_read": 1.0 },
+          "pricing_other": { "web_search": "0.01" }
         }
       },
       "note": "Meta's Muse Spark, the pilots' optional further model, card PC2's roster slot muse-spark: Meta's own endpoint does not honour seed, so the cheapest seeded one is pinned."

@@ -86,6 +86,9 @@ export interface LiveRunConfig {
   judge?: { model: string } | undefined;
   /** OpenRouter's upstream for the answer model and the judge (card RV6). */
   openrouter_provider?: OpenRouterProvider | undefined;
+  /** The run's spend ceiling in ledger dollars, and the model it was computed for (card PC10). */
+  spend_ceiling_usd?: number | undefined;
+  spend_ceiling_model?: string | undefined;
 }
 
 export class LiveRunRefused extends Error {
@@ -201,6 +204,7 @@ export function liveConfig<C extends LiveRunConfig>(config: C, request: LiveRunR
     throw new LiveRunRefused("ENGRAM_OFFLINE=1 is set, and a live run reaches a model");
   }
   pinnedFor(config, model);
+  ceilingFor(config, model);
   experimentPinned({ ...judge, model });
   const resolved = { ...request, model };
   return { ...judge, model, cassettes: liveCassettes(config, resolved) };
@@ -281,6 +285,22 @@ export function spendModels(
     { model: config.model, routing: config.openrouter_provider?.answer },
     { model: judgeModel(config), routing: config.openrouter_provider?.judge },
   ];
+}
+
+/**
+ * Refuses `model` when the config's spend ceiling was computed for another
+ * model (`spend_ceiling_model`, card PC10's review): the ceiling is in that
+ * model's ledger dollars, so on another it would not bound the run's spend
+ * (Flash's catalogue input price is about a fortieth of V4 Pro's).
+ */
+function ceilingFor(config: LiveRunConfig, model: string): void {
+  const computed = config.spend_ceiling_model;
+  if (computed === undefined || config.spend_ceiling_usd === undefined || computed === model) {
+    return;
+  }
+  throw new LiveRunRefused(
+    `spend_ceiling_usd ${config.spend_ceiling_usd} was computed in ledger dollars for ${computed}, and this run's model is ${model}, priced otherwise, so the ceiling would not bound its spend; recompute the ceiling for ${model} and name it in spend_ceiling_model before a live run`,
+  );
 }
 
 /**

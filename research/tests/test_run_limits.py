@@ -328,6 +328,50 @@ def test_each_endpoint_price_is_its_sources_and_its_ratio_the_price_over_the_cat
             assert want <= got < want + 1e-6 + 1e-12, f"{model} at {endpoint}: {part}"
 
 
+BASE_PRICING = ("prompt", "completion", "input_cache_read")
+
+
+def is_zero(value: Any) -> bool:
+    """A pricing value that bills nothing: 0, a string reading 0, or an empty list."""
+    if isinstance(value, bool):
+        return False
+    if isinstance(value, int | float):
+        return value == 0
+    if isinstance(value, str):
+        try:
+            return float(value) == 0
+        except ValueError:
+            return False
+    return isinstance(value, list) and not value
+
+
+def served_other(source: str, model: str, endpoint: str) -> dict[str, Any]:
+    """The endpoint's served pricing keys other than the three the ratios convert, zeros dropped."""
+    if source.startswith("research/configs/openrouter-endpoints.json"):
+        path = REPO / ENDPOINTS["models"][model]["response"]
+    else:
+        path = REPO / source.split(" ")[0]
+    data = json.loads(path.read_text(encoding="utf-8"))["data"]
+    (found,) = [e for e in data["endpoints"] if e["tag"] == endpoint]
+    return {k: v for k, v in found["pricing"].items() if k not in BASE_PRICING and not is_zero(v)}
+
+
+@pytest.mark.parametrize(("model", "endpoint"), [e for e in ENTRIES if e[1] != LIST])
+def test_each_endpoint_records_every_other_pricing_key_it_is_served_with(
+    model: str, endpoint: str
+) -> None:
+    # Card PC10's review: the price check compares these with the live listing.
+    entry = SPEND_RATIOS[model]["endpoints"][endpoint]
+    assert entry.get("pricing_other", {}) == served_other(entry["source"], model, endpoint)
+    windows = [o for o in entry.get("pricing_other", {}).get("overrides", []) if "utc_start" in o]
+    assert not windows, f"{model} at {endpoint}: a time-window price the cap cannot convert"
+
+
+def test_the_zero_rule_of_pricing_other() -> None:
+    assert is_zero(0) and is_zero("0") and is_zero("0.0") and is_zero([])
+    assert not is_zero(0.5) and not is_zero("0.01") and not is_zero([{}]) and not is_zero(False)
+
+
 def test_each_registered_pin_has_an_entry_at_its_endpoint() -> None:
     # The runner bills a pinned OpenRouter model at its endpoint's entry.
     for model, pin in ENDPOINTS["pins"].items():
@@ -396,6 +440,17 @@ def test_the_ceiling_is_125_percent_of_the_high_estimate_in_ledger_dollars(name:
     assert config["model"] == "prereg/M1"
     assert TABLE["ceiling_factor"] == 1.25
     assert config["spend_ceiling_usd"] == round(1.25 * high(RUNS[name], PI_AI_PRICES), 2)
+
+
+@pytest.mark.parametrize("name", sorted(RUNS) + list(SMOKE) + ["b1-gatemem-reference.json"])
+def test_each_ceiling_names_the_model_it_was_computed_for(name: str) -> None:
+    # Card PC10's review: the ceilings are V4 Pro's ledger dollars (the cost table's decided M1),
+    # kept as the record; the runner refuses a live run on any other model until recomputed.
+    config = load_config(CONFIGS / name)
+    want = lead_models()["M1"] if config["model"] == "prereg/M1" else config["model"]
+    assert config["spend_ceiling_model"] == want, name
+    if config["model"] == "prereg/M1":
+        assert config["openrouter_provider"]["answer_model"] != want, name
 
 
 @pytest.mark.parametrize("name", sorted(RUNS))

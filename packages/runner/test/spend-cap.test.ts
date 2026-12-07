@@ -23,6 +23,7 @@ import { afterAll, describe, expect, test } from "vitest";
 import { type Condition, readRunnerConfig } from "../src/config.ts";
 import { RunJournal, runFingerprint } from "../src/journal.ts";
 import { liveConfig, liveOptions, spendModels } from "../src/live.ts";
+import { listingFile, PRICE_LISTINGS_ENV } from "../src/price-check.ts";
 import { EVENTS_FILE, runConfig } from "../src/run.ts";
 import {
   ANY,
@@ -689,7 +690,45 @@ describe("make run under a cap", () => {
     const out: NodeJS.ProcessEnv = {};
     for (const [k, v] of Object.entries(process.env)) if (!names.has(k)) out[k] = v;
     const home = fresh();
-    return { ...out, HOME: home, USERPROFILE: home, ENGRAM_OFFLINE: "0", ...extra };
+    return {
+      ...out,
+      HOME: home,
+      USERPROFILE: home,
+      ENGRAM_OFFLINE: "0",
+      [PRICE_LISTINGS_ENV]: priceListings(),
+      ...extra,
+    };
+  };
+  /**
+   * A listings folder (card PC10's seam) whose M1 listing has wafer/us at the
+   * recorded price, so a pinned live run passes its pre-run price check
+   * without reaching the network.
+   */
+  const priceListings = () => {
+    const folder = fresh();
+    const perToken = (r: number) => String(Number((r / 1e6).toPrecision(12)));
+    const recorded = RatiosFile.parse(JSON.parse(readFileSync(join(REPO, RATIOS_FILE), "utf8")));
+    const price = recorded.models[M1]?.endpoints["wafer/us"]?.price;
+    if (price === undefined) throw new Error(`${RATIOS_FILE} records no price for M1 at wafer/us`);
+    writeFileSync(
+      listingFile(folder, M1),
+      JSON.stringify({
+        data: {
+          id: "deepseek/deepseek-v4-pro-0813",
+          endpoints: [
+            {
+              tag: "wafer/us",
+              pricing: {
+                prompt: perToken(price.input),
+                completion: perToken(price.output),
+                input_cache_read: perToken(price.cache_read),
+              },
+            },
+          ],
+        },
+      }),
+    );
+    return folder;
   };
   const runScript = (args: string[], extra: Record<string, string>) =>
     spawnSync(process.execPath, [join(REPO, "packages/runner/scripts/run.ts"), ...args], {

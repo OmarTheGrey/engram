@@ -45,7 +45,7 @@
   ],
   "conditions": ["C2", "C3", "C4", "C5"],
   "model": "prereg/M1",
-  "seeds": [1],
+  "seeds": [1, 2, 3],
   "preset": "medium",
   "store": "mem0",
   "cassettes": "../../.engram/runs/pilot-h1-mem-inv/cassettes",
@@ -53,11 +53,11 @@
   "turn_limit": 8,
   "openrouter_provider": {
     "answer": {
-      "order": ["wafer/us"],
+      "order": ["deepinfra/fp8"],
       "allow_fallbacks": false,
       "require_parameters": true
     },
-    "answer_model": "openrouter/deepseek/deepseek-v4-pro-0813"
+    "answer_model": "openrouter/deepseek/deepseek-v4-flash-0731"
   },
-  "spend_cap_usd": 31.44
+  "spend_cap_usd": 96.3
 }

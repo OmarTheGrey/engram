@@ -112,6 +112,13 @@ export const RatiosFile = z.object({
           source: z.string().min(1),
           ratio: Rate.nullable(),
           note: z.string().optional(),
+          /**
+           * Every key of the endpoint's served `pricing` other than prompt,
+           * completion and input_cache_read, values exactly as served, each
+           * zero-valued key left out (card PC10, price-check.ts's
+           * `otherPricing`); absent means none.
+           */
+          pricing_other: z.record(z.string(), z.unknown()).optional(),
         }),
       ),
       /** Where the catalogue price was read when pi-ai's catalogue does not list the model (custom-models.json, card PC2). */
