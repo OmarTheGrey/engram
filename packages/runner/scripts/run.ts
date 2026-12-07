@@ -114,6 +114,13 @@ import {
   fetchesPinnedData,
   UnpinnedData,
 } from "../src/count.ts";
+import {
+  countExtractConfig,
+  isExtractConfig,
+  readExtractConfig,
+  runExtractConfig,
+  writeExtractResult,
+} from "../src/extract.ts";
 import type { ProbeResult } from "../src/gatemem-probe.ts";
 import {
   countInduceConfig,
@@ -460,8 +467,8 @@ const durableLine = (d: DurableReport, out: string) =>
 function durableRefusal(path: string, flags: Flags): string | undefined {
   if (runnerMode() !== "durable" || flags.count) return undefined;
   const what =
-    isInduceConfig(path) || isReplayConfig(path) || isDriftConfig(path)
-      ? "a pipeline config of card D2, D3 or D4"
+    isInduceConfig(path) || isReplayConfig(path) || isDriftConfig(path) || isExtractConfig(path)
+      ? "a pipeline config of card D2, D3, D4 or TW25"
       : isLongMemEvalConfig(path)
         ? "a LongMemEval config"
         : isLintConfig(path) || isFaultSetConfig(path)
@@ -808,6 +815,53 @@ async function runInduce(path: string, out: string, flags: Flags): Promise<Outco
   return { code: 0, sessions: result.rows.length, calls: result.calls };
 }
 
+/**
+ * Card TW25's extraction config: replays its cassettes, records them (make
+ * fixtures, --record), or is counted; a live extraction needs a
+ * pre-registration entry first.
+ */
+async function runExtract(path: string, out: string, flags: Flags): Promise<Outcome> {
+  if (flags.live || flags.replay || flags.shard || flags.merge !== undefined || flags.resume) {
+    console.error(
+      "run.ts: an extraction config replays its cassettes, records them (make fixtures) or is counted; a live extraction needs a pre-registration entry first (card TW25), and it is not sharded or resumed",
+    );
+    return FAILED;
+  }
+  const config = readExtractConfig(path);
+  if (flags.count) {
+    const count = await countExtractConfig(config);
+    mkdirSync(out, { recursive: true });
+    writeFileSync(join(out, "count.json"), `${JSON.stringify(count, null, 2)}\n`);
+    console.log(
+      [
+        `${count.config}: benchmark ${count.benchmark}, model ${count.model}, prompt ${count.prompt}`,
+        `${count.records} staged records`,
+        `calls: ${count.calls} (one per seed: ${count.seeds.join(", ")}), ${count.prompt_chars} prompt characters each`,
+        "no model was called; no cassette was read or written",
+        `written to ${join(out, "count.json")}`,
+      ].join("\n"),
+    );
+    return { code: 0, sessions: count.seeds.length, calls: { new: 0, cached: 0 } };
+  }
+  const result = await runExtractConfig(config, { offline: !flags.record });
+  writeExtractResult(result, out);
+  const lines = [
+    `${config.name}: ${config.records.length} staged records x seeds ${config.seeds.join(", ")}, model ${config.model}, prompt ${config.prompt}`,
+    `model calls: ${result.calls.new} new, ${result.calls.cached} from cassettes`,
+    ...result.rows.flatMap((r) => [
+      `  seed ${r.seed}: ${r.candidates.length} candidates`,
+      ...r.candidates.map(
+        (c) =>
+          `    ${c.id} ${c.type} ${c.land}${c.item_id === undefined ? "" : ` ${c.item_id}`}${c.write === undefined ? "" : `: write ${c.write.decision} ${c.write.policy_id}`}${c.proposal === undefined ? "" : `; proposal ${c.proposal.action}, not applied`}${c.reason === undefined ? "" : `: ${c.reason}`}`,
+      ),
+    ]),
+    runFooter("pipeline", false, "no scorer; an engineering check, not a measured arm"),
+    `written to ${out}`,
+  ];
+  console.log(lines.join("\n"));
+  return { code: 0, sessions: result.rows.length, calls: result.calls };
+}
+
 /** COUNT=1: the config's sessions (a shard's, with SHARD=) into count.json in `out`; no model, no cassette. */
 async function countOne(config: AnyRunnerConfig, out: string, shard?: Shard): Promise<Outcome> {
   const counted = await countConfig(config, {
@@ -932,6 +986,7 @@ async function runOne(path: string, out: string, flags: Flags): Promise<Outcome>
     return FAILED;
   }
   if (isInduceConfig(path)) return runInduce(path, out, flags);
+  if (isExtractConfig(path)) return runExtract(path, out, flags);
   if (isReplayConfig(path)) return runReplay(path, out, flags);
   if (isDriftConfig(path)) return runDrift(path, out, flags);
   if (isLongMemEvalConfig(path)) return runLongMemEval(path, out, flags);
