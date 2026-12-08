@@ -11,7 +11,15 @@ import { SignJWT, UnsecuredJWT } from "jose";
 import { describe, expect, it } from "vitest";
 import { type AppAuth, createApp } from "../src/app.ts";
 import { attestations } from "../src/attest.ts";
-import { ACT_MAX_BYTES, actClaim, bindActor, metadataPath, wwwAuthenticate } from "../src/auth.ts";
+import {
+  ACT_MAX_BYTES,
+  actClaim,
+  bindActor,
+  metadataPath,
+  openCredentials,
+  wwwAuthenticate,
+} from "../src/auth.ts";
+import { createKey } from "../src/keys.ts";
 import { bindRefusal } from "../src/listen.ts";
 import {
   AGENT,
@@ -20,6 +28,8 @@ import {
   DANA,
   EVE,
   ISSUER,
+  issuer,
+  keyFile,
   KID,
   NOW_S,
   tempDir,
@@ -343,6 +353,62 @@ describe("card TW34: a token's act claim is recorded and never decides", () => {
     const { id: _id, seq: _seq, item_id: _item, item, ...rest } = e ?? ({} as MemoryEvent);
     return { ...rest, item: item === null ? null : { ...item, id: "-" } };
   };
+
+  // Review of card TW34, S2: the route's own choice of who is shown `act`.
+  it("over the route, a verified colleague sees the act, and a delegate key and a model key do not", async () => {
+    const dir = await tempDir();
+    const iss = await issuer(dir);
+    const keys = keyFile(dir);
+    const KAI = {
+      id: "person:kai",
+      level: "person" as const,
+      memberships: ["person:kai", "team:platform"],
+      source: "user" as const,
+    };
+    const expires = "2026-12-29T12:00:00.000Z";
+    const kai = createKey(keys.path, { actor: KAI, expires, now: NOW }).key;
+    const kaiDelegate = createKey(keys.path, { actor: KAI, expires, now: NOW, delegate: true }).key;
+    const creds = openCredentials(
+      { keys: keys.path, issuer: ISSUER, jwks: iss.jwks, subjects: iss.subjects },
+      (p) => p,
+    );
+    if (creds === undefined) throw new Error("no credentials");
+    const { workspace } = attestedWorkspace();
+    const auth: AppAuth = { mode: "credentials", credentials: creds, resource: BASE };
+    const app = createApp(workspace, { port: PORT, now: () => NOW, auth });
+    const post = (path: string, token: string, body: unknown) =>
+      app.fetch(
+        new Request(`${BASE}${path}`, {
+          method: "POST",
+          headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
+          body: JSON.stringify(body),
+        }),
+      );
+    const asDanaTeam = { id: DANA.id, level: DANA.level, memberships: DANA.memberships };
+    const token = await iss.token("sub-dana", BASE, { claims: { act: SAM_AGENT } });
+    const w = await post("/api/v1/items", token, {
+      actor: asDanaTeam,
+      item: itemFor(1, { scope: "team:platform" }),
+    });
+    expect(w.status).toBe(200);
+    const actsSeen = async (key: string, actor: { id: string; level: string; memberships: string[] }) => {
+      const r = await post("/api/v1/events/attestations", key, { actor });
+      expect(r.status).toBe(200);
+      const { attestations: rows } = (await r.json()) as {
+        attestations: { method: string; act: string | null }[];
+      };
+      const jwt = rows.filter((a) => a.method === "jwt");
+      expect(jwt.length).toBeGreaterThan(0);
+      return jwt.map((a) => a.act);
+    };
+    const asKai = { id: KAI.id, level: KAI.level, memberships: KAI.memberships };
+    const act = '{"sub":"agent:claude-code/sam"}';
+    expect(new Set(await actsSeen(kai, asKai))).toEqual(new Set([act]));
+    expect(new Set(await actsSeen(token, asDanaTeam))).toEqual(new Set([act]));
+    expect(new Set(await actsSeen(kaiDelegate, asKai))).toEqual(new Set([null]));
+    const asAgent = { id: AGENT.id, level: AGENT.level, memberships: AGENT.memberships };
+    expect(new Set(await actsSeen(keys.agent, asAgent))).toEqual(new Set([null]));
+  });
 
   it("the same request with and without an act acts alike, and only the row differs", async () => {
     const plain = await server();
