@@ -27,9 +27,9 @@ Journals (IEEE TDSC, ACM Computing Surveys and others) take submissions at any t
 
 - Authors, affiliations and the order of names are not in the draft.
 - The Threats to Validity section says that the authors are building a system that enforces memory policy outside the model. Check that the wording is what you want to disclose, and declare the same to the chairs where a venue asks for conflicts of interest.
-- The sections Ethics Considerations and Open Science follow the conclusion. USENIX Security requires both and does not count them in the page limit; check the page rule of any other venue before relying on that.
+- The draft has no Ethics Considerations or Open Science section: the lead removed both on 2026-12-08. USENIX Security requires both (outside the page limit) and may reject a submission without them, so they go back in for that venue; the removed text is in the branch's history (`papers/sok/sec/statements.tex` at commit 6b14c323).
 - The body is 13 pages to the end of the conclusion.
-- The paragraph "Use of language models" in the Method section states how the draft was produced. It asks you to say which records and numbers you re-checked by hand; a reviewer will expect at least every number in Tables 3 to 5. Every venue above has a policy on generative tools; read it and adapt the paragraph. IEEE requires disclosure of generated text in the acknowledgements.
+- The paragraph "Use of language models" in the Method section states how the draft was produced. The lead checked the numbers on 2026-12-08 and the note asking for that was removed; the paragraph does not yet say that a hand check was made, and a reviewer will look for that sentence. Every venue above has a policy on generative tools; read it and adapt the paragraph. IEEE requires disclosure of generated text in the acknowledgements.
 - The repository is public. A double-blind venue will want the artefact link anonymised, and a preprint on arXiv is compatible with double-blind review only where the call says so.
 - USENIX needs the paper moved to the USENIX template. The text, tables and figures carry over; the two full-width tables need their widths rechecked.
 
