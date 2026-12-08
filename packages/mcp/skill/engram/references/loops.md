@@ -190,6 +190,37 @@ args: {"item_id": "$held", "to": "person:dana", "confirm": "$token"}
 expect: allow
 ```
 
+## Reviewing a staged batch
+
+An ingest stages its candidates as one batch, named in each row's provenance ref. The approval tools' batch filters and batch act (a plan, then its confirm) decide the person's own candidates of one batch, reader or profile facet at once. Read the plan before you confirm: it counts the candidates by kind, lists the guard's and screen's holds first, and says what becomes grantable once accepted. Accept a batch only when the user asked you to; each acceptance is still one event, and a candidate staged after the plan is not decided.
+
+<!-- engram-call policy: {"write": [{"scope": "person", "allowed_sources": ["user", "document", "tool", "import", "model", "compaction"], "confidence_floor": 0.3, "forbidden_classes": [], "requires_review": true}, {"scope": "role", "allowed_sources": ["user", "document", "tool", "import"], "confidence_floor": 0.5, "forbidden_classes": ["episodic"], "requires_review": false}, {"scope": "team", "allowed_sources": ["user", "document", "tool", "import"], "confidence_floor": 0.6, "forbidden_classes": ["episodic"], "requires_review": false}, {"scope": "org", "allowed_sources": ["user", "document", "tool", "import"], "confidence_floor": 0.8, "forbidden_classes": ["episodic"], "requires_review": true}]} -->
+
+```engram-call
+tool: memory_write
+args: {"scope": "person:dana", "content": "Dana reviews pull requests before lunch.", "class": "semantic", "confidence": 0.8, "ref": "ingest:b7/codex/sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc#file:s.jsonl/line:1"}
+expect: hold
+```
+
+```engram-call
+tool: memory_write
+args: {"scope": "person:dana", "content": "Dana keeps the release notes in the wiki.", "class": "semantic", "confidence": 0.8, "ref": "ingest:b7/codex/sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc#file:s.jsonl/line:2"}
+expect: hold
+```
+
+```engram-call
+tool: memory_approve_batch
+args: {"act": "accept", "batch": "b7"}
+expect: plan
+save: token=confirm
+```
+
+```engram-call
+tool: memory_approve_batch
+args: {"act": "accept", "batch": "b7", "confirm": "$token"}
+expect: allow
+```
+
 ## Grant a reader
 
 Only an item's owner changes its grants, and a grant is that owner's consent: grant a reader only when the user asked for it.

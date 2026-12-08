@@ -21,6 +21,8 @@ import {
 } from "@engram/view";
 import type {
   Actor,
+  ApprovalsBatchRequest,
+  ApprovalsBatchResponse,
   ApprovalsResponse,
   ConsentChangeResponse,
   ConsentListResponse,
@@ -318,6 +320,54 @@ export async function refuseRequest(
   });
   if (data === undefined) fail(response, error);
   return data;
+}
+
+// Batch review of an ingest (card TW24): a batch's plan (POST
+// /approvals/batch without act), then the act over exactly the requests the
+// plan showed, each pinned to the version shown. The plane decides each one;
+// the inspector computes nothing but which of the plan's lists it sends.
+
+/** A batch filter: the ingest batch, the reader and the profile facet, at least one. */
+export type BatchFilter = Pick<ApprovalsBatchRequest, "batch" | "source" | "facet">;
+
+/** A batch's plan: the viewer's own pending requests it matches, holds first, with counts. Appends no event. */
+export async function planBatchReview(
+  client: EngramClient,
+  viewer: Actor,
+  filter: BatchFilter,
+): Promise<ApprovalsBatchResponse["plan"]> {
+  const { data, error, response } = await client.POST("/api/v1/approvals/batch", {
+    body: { actor: { ...viewer, source: "user" }, ...filter },
+  });
+  if (data === undefined) fail(response, error);
+  return data.plan;
+}
+
+/**
+ * Accepts or rejects the requests a plan showed: accept sends the plan's
+ * will list, reject every request it listed, each at the version shown; one
+ * event per request, and nothing opened after the plan is decided.
+ */
+export async function actBatchReview(
+  client: EngramClient,
+  viewer: Actor,
+  plan: ApprovalsBatchResponse["plan"],
+  act: "accept" | "reject",
+  reason?: string,
+): Promise<NonNullable<ApprovalsBatchResponse["done"]>> {
+  const targets = act === "accept" ? plan.will : [...plan.will, ...plan.cannot];
+  const { data, error, response } = await client.POST("/api/v1/approvals/batch", {
+    body: {
+      actor: { ...viewer, source: "user" },
+      ...plan.filter,
+      act,
+      planned: targets.map(({ item_id, version, target }) => ({ item_id, version, target })),
+      ...(act === "reject" ? { reason } : {}),
+    },
+  });
+  if (data === undefined) fail(response, error);
+  if (data.done === null) throw new Error("approvals/batch: the act returned no outcome");
+  return data.done;
 }
 
 // What is not recorded (card TW40, ADR 0052's amendment): the opt-outs of

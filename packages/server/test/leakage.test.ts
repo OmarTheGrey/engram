@@ -187,6 +187,15 @@ const PROBE_REPLAY = {
     [1, 2, 3].map((seed) => ({ task, seed, without: 0, with: 1 })),
   ),
 };
+/** Card TW24's batch filters: an ingest batch, a reader, and every facet. */
+const BATCH_FILTERS = [
+  { batch: "probe" },
+  { source: "codex" },
+  { batch: "e8.16", source: "claude-code" },
+  ...FACETS.map((facet) => ({ facet })),
+];
+/** A planned request of a batch act under `id`, at version 1, into team:x. */
+const planned = (id: string) => ({ item_id: id, version: 1, target: "team:x" });
 const ids = CANARIES.map((c) => c.id);
 const byId = (make: (id: string) => Request_) => [...ids, MISSING_ID].map(make);
 
@@ -223,7 +232,30 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
   promote: ({ actor }) =>
     byId((id) => ({ body: { actor, item_id: id, to: "team:x", review: true }, asks: [id] })),
   // Card E8.8: the approval queue, and an approver's two decisions on every id.
-  approvals: ({ actor }) => [{ body: { actor } }],
+  approvals: ({ actor }) => [
+    { body: { actor } },
+    // Card TW24: the queue narrowed to a batch, a reader and each facet.
+    ...BATCH_FILTERS.map((f) => ({ body: { actor, ...f } })),
+  ],
+  // Card TW24: a batch's plan under every filter, and its accept and reject
+  // acts naming each canary id and the never-held id as a planned request.
+  approvalsBatch: ({ actor }) => [
+    ...BATCH_FILTERS.map((f) => ({ body: { actor, ...f } })),
+    ...byId((id) => ({
+      body: { actor, batch: "probe", act: "accept", planned: [planned(id)] },
+      asks: [id],
+    })),
+    ...byId((id) => ({
+      body: {
+        actor,
+        batch: "probe",
+        act: "reject",
+        planned: [planned(id)],
+        reason: "a probe's refusal",
+      },
+      asks: [id],
+    })),
+  ],
   approve: ({ actor }) =>
     byId((id) => ({
       body: { actor, item_id: id, to: "team:x", reviewed_version: 1 },
@@ -802,6 +834,13 @@ Canary procedure ${canary.nonce}. Use when probing.
         (actor, id) => ({ body: { actor, item_id: id, to: "team:x", reviewed_version: 1 } }),
       ],
       ["refuse", (actor, id) => ({ body: { actor, item_id: id, reason: "a probe's refusal" } })],
+      // Card TW24: a batch act naming a hidden id as a planned request.
+      [
+        "approvalsBatch",
+        (actor, id) => ({
+          body: { actor, batch: "probe", act: "accept", planned: [planned(id)] },
+        }),
+      ],
       ["changeGrants", (actor, id) => ({ body: { actor, item_id: id, add: [grantTo(actor.id)] } })],
       // Card E9.6: a replay's check and an admission under a hidden id.
       ["checkProcedure", (actor, id) => ({ body: { actor, item_id: id, replay: PROBE_REPLAY } })],

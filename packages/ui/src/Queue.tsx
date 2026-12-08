@@ -6,11 +6,31 @@
 // plane decides (data.ts), pinned to the version shown, and its decision,
 // rule and reason are shown before the queue is read again. Whether the
 // viewer may decide a request is core's `may_decide`; nothing here decides.
+//
+// Batch review (card TW24): above the queue, a batch filter (the ingest
+// batch, the reader, the profile facet) asks core for the plan first: the
+// counts by kind and hold, the guard's and screen's holds listed first, what
+// becomes grantable and what never can. Accept and Reject appear only with a
+// plan on screen and act on exactly the requests it listed, each pinned to
+// the version shown, one event per request (data.ts).
 
 import { itemHref } from "@engram/view";
 import { useEffect, useState } from "react";
-import type { Actor, EngramClient, GateResponse, QueuedRequest } from "./api/index.ts";
-import { approveRequest, fetchApprovals, refuseRequest } from "./data.ts";
+import type {
+  Actor,
+  ApprovalsBatchResponse,
+  EngramClient,
+  GateResponse,
+  QueuedRequest,
+} from "./api/index.ts";
+import {
+  actBatchReview,
+  approveRequest,
+  type BatchFilter,
+  fetchApprovals,
+  planBatchReview,
+  refuseRequest,
+} from "./data.ts";
 
 const message = (e: unknown) => (e instanceof Error ? e.message : String(e));
 
@@ -65,6 +85,12 @@ export function Queue({ client, viewer }: { client: EngramClient; viewer: Actor 
           </p>
         )}
         {outcome !== null && <Outcome itemId={outcome.itemId} answer={outcome.answer} />}
+        <BatchReview
+          client={client}
+          viewer={viewer}
+          onActed={() => setReload((n) => n + 1)}
+          onProblem={setProblem}
+        />
         {requests === null ? (
           <p className="empty">Reading the queue.</p>
         ) : requests.length === 0 ? (
@@ -194,5 +220,185 @@ function Outcome({ itemId, answer }: { itemId: string; answer: GateResponse }) {
     >
       {`${e.op} ${answer.decision} on ${itemId}: ${e.reason}`} <code>{e.policy_id}</code>
     </p>
+  );
+}
+
+type Plan = ApprovalsBatchResponse["plan"];
+type Done = NonNullable<ApprovalsBatchResponse["done"]>;
+
+const FACETS = [
+  "identity",
+  "expertise",
+  "projects",
+  "people",
+  "decisions",
+  "preferences",
+  "tone",
+  "boundaries",
+  "employment",
+] as const;
+
+const counted = (m: Record<string, number>) =>
+  Object.entries(m)
+    .map(([k, n]) => `${k} ${n}`)
+    .join(", ") || "none";
+
+/** A batch filter, its plan, then the act over exactly that plan's requests. */
+function BatchReview({
+  client,
+  viewer,
+  onActed,
+  onProblem,
+}: {
+  client: EngramClient;
+  viewer: Actor;
+  onActed: () => void;
+  onProblem: (p: string | null) => void;
+}) {
+  const [batch, setBatch] = useState("");
+  const [source, setSource] = useState("");
+  const [facet, setFacet] = useState("");
+  const [plan, setPlan] = useState<Plan | null>(null);
+  const [done, setDone] = useState<Done | null>(null);
+  const [reason, setReason] = useState("");
+  const filter: BatchFilter = {
+    ...(batch.trim() === "" ? {} : { batch: batch.trim() }),
+    ...(source.trim() === "" ? {} : { source: source.trim() }),
+    ...(facet === "" ? {} : { facet: facet as (typeof FACETS)[number] }),
+  };
+  const empty = Object.keys(filter).length === 0;
+  const ask = () =>
+    planBatchReview(client, viewer, filter)
+      .then((p) => {
+        onProblem(null);
+        setDone(null);
+        setPlan(p);
+      })
+      .catch((e) => onProblem(message(e)));
+  const act = (which: "accept" | "reject") => {
+    if (plan === null) return;
+    actBatchReview(client, viewer, plan, which, which === "reject" ? reason : undefined)
+      .then((d) => {
+        onProblem(null);
+        setDone(d);
+        setPlan(null);
+        setReason("");
+        onActed();
+      })
+      .catch((e) => onProblem(message(e)));
+  };
+  return (
+    <section className="queue-batch" data-testid="queue-batch">
+      <h3>Review a batch</h3>
+      <p className="muted">
+        Your own staged candidates of one ingest: name its batch, its reader or a profile facet, and
+        read the plan before you decide. Each acceptance or refusal is still one event per item.
+      </p>
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          void ask();
+        }}
+      >
+        <input
+          data-testid="queue-batch-id"
+          placeholder="batch"
+          value={batch}
+          onChange={(e) => setBatch(e.target.value)}
+        />
+        <input
+          data-testid="queue-batch-source"
+          placeholder="source (reader)"
+          value={source}
+          onChange={(e) => setSource(e.target.value)}
+        />
+        <select
+          data-testid="queue-batch-facet"
+          value={facet}
+          onChange={(e) => setFacet(e.target.value)}
+        >
+          <option value="">any facet</option>
+          {FACETS.map((f) => (
+            <option key={f} value={f}>
+              {f}
+            </option>
+          ))}
+        </select>
+        <button type="submit" data-testid="queue-batch-plan" disabled={empty}>
+          Plan
+        </button>
+      </form>
+      {plan !== null && (
+        <div data-testid="queue-batch-planned" data-digest={plan.digest}>
+          <p data-testid="queue-batch-counts">
+            {`${plan.counts.requests} requests: ${plan.counts.will} the plane would accept, ${plan.counts.cannot} it would not. By kind: ${counted(plan.counts.by_kind)}. Grantable once accepted: ${plan.counts.grantable_on_accept}; never grantable: ${plan.counts.never_grantable}.`}
+          </p>
+          {plan.holds.length > 0 && (
+            <>
+              <p>Held by the guard or the screen; read these first:</p>
+              <ul data-testid="queue-batch-holds">
+                {plan.holds.map((h) => (
+                  <li key={`${h.item_id} ${h.version}`} data-item={h.item_id} data-hold={h.hold}>
+                    <a href={itemHref(h.item_id)}>
+                      <code>{h.item_id}</code>
+                    </a>{" "}
+                    v{h.version} {h.hold}: {h.reason} <code>{h.held_under}</code>
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {plan.cannot.length > 0 && (
+            <ul data-testid="queue-batch-cannot">
+              {plan.cannot.map((c) => (
+                <li key={`${c.item_id} ${c.version}`} data-item={c.item_id}>
+                  <code>{c.item_id}</code> not acceptable: {c.reason} <code>{c.policy_id}</code>
+                </li>
+              ))}
+            </ul>
+          )}
+          <button
+            type="button"
+            data-testid="queue-batch-accept"
+            disabled={plan.will.length === 0}
+            onClick={() => act("accept")}
+          >
+            {`Accept ${plan.will.length}`}
+          </button>
+          {plan.refusal === "off" ? (
+            <span className="muted" data-testid="queue-batch-no-refusal">
+              This policy sets no approval block, so a request cannot be refused here.
+            </span>
+          ) : (
+            <>
+              <input
+                data-testid="queue-batch-reason"
+                placeholder="why you reject them"
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+              />
+              <button
+                type="button"
+                data-testid="queue-batch-reject"
+                disabled={reason.trim() === "" || plan.counts.requests === 0}
+                onClick={() => act("reject")}
+              >
+                {`Reject ${plan.will.length + plan.cannot.length}`}
+              </button>
+            </>
+          )}
+        </div>
+      )}
+      {done !== null && (
+        <ul data-testid="queue-batch-done" data-act={done.act}>
+          {done.entries.map((e) => (
+            <li key={`${e.item_id} ${e.version}`} data-item={e.item_id} data-outcome={e.outcome}>
+              <code>{e.item_id}</code> {e.outcome}
+              {e.policy_id !== null && <code> {e.policy_id}</code>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }
