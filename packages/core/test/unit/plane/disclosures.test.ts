@@ -381,7 +381,9 @@ describe("the owner's record (card TW14)", () => {
     const { db, plane } = await workspace();
     const read = await plane.read(SAM, { text: "deploy", at: READ });
     const event = allEvents(db).find((e) => e.id === read.event.id) as MemoryEvent;
-    const shown = readShownToOwner(DANA.id, event, read.explanations, () => DANA.id);
+    // Each item's owner when read: Kim's note is Kim's.
+    const ownerOf = (id: string) => (id === ID(10) ? KIM.id : DANA.id);
+    const shown = readShownToOwner(DANA.id, event, read.explanations, ownerOf);
     expect(shown).toEqual({
       read_id: read.event.id,
       reader: SAM.id,

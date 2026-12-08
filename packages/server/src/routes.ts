@@ -24,6 +24,7 @@ import {
   checkProcedure,
   currentItems,
   type ExportResult,
+  disclosures,
   eventAttestations,
   eventById,
   grantFacet,
@@ -1133,6 +1134,21 @@ export const ROUTES: readonly Route[] = [
       );
       return { ...asked, sync, policy: policyLabel(workspace) };
     },
+  }),
+  route<z.infer<typeof C.TwinDisclosuresRequest>>({
+    id: "twinDisclosures",
+    acts: "content",
+    method: "post",
+    path: "/twin/disclosures",
+    summary:
+      "The owner's record of what was told to whom (card TW14, ADR 0063 decision 10): each read by another actor that returned the actor's items through a grant, and each ask of the actor's twin, evidence or refused: who, how they were verified (never by which credential), when, which of the actor's items as they stood when read, the rule and grant that admitted each, and whether that grant holds now. Never the read's reason, counts, other items, scores or ranks, nor its question, which the log does not hold. Answered only from the actor's own person context; one item's record (item_id) answers alike for an item the actor does not own and one never held. Appends no event.",
+    request: C.TwinDisclosuresRequest,
+    response: C.DisclosureRecord,
+    errors: [400],
+    handler: ({ workspace, body, now }) =>
+      disclosures(workspace.deps, body.actor, now(), {
+        ...(body.item_id === undefined ? {} : { item_id: body.item_id }),
+      }),
   }),
   route<z.infer<typeof C.TwinInterviewRequest>>({
     id: "twinInterview",
