@@ -25,7 +25,7 @@ Journals (IEEE TDSC, ACM Computing Surveys and others) take submissions at any t
 
 ## Before submitting anywhere
 
-- Authors in order: Omar M. Shafiy, Shady A. Adham, Mohamad T. Saafan, Amany Eissa (the lead's word, 2026-12-08). The affiliation, Egypt University of Informatics for all four, was filled in from the project's description and is to be confirmed; contact emails are not in the draft. `main.tex` is set to show names; set `\anonymoustrue` before a double-blind submission.
+- Authors in order: Omar M. Shafiy, Shady A. Adham, Mohamad T. Saafan, Amany Eissa, Hoda Mokhtar (the lead's word, 2026-12-08; the fifth added last, where the lead gave no place). The affiliation, Egypt University of Informatics for all five, was filled in from the project's description and is to be confirmed; contact emails are not in the draft. `main.tex` is set to show names; set `\anonymoustrue` before a double-blind submission.
 - The title has no "SoK:" prefix: the lead removed it on 2026-12-08. Every SoK track in the table above requires the prefix (and IEEE S&P a checkbox as well), so it goes back in for a submission there; an arXiv preprint does not need it.
 - The Threats to Validity section says that the authors are building a system that enforces memory policy outside the model. Check that the wording is what you want to disclose, and declare the same to the chairs where a venue asks for conflicts of interest.
 - The draft has no Ethics Considerations or Open Science section: the lead removed both on 2026-12-08. USENIX Security requires both (outside the page limit) and may reject a submission without them, so they go back in for that venue; the removed text is in the branch's history (`papers/sok/sec/statements.tex` at commit 6b14c323).
