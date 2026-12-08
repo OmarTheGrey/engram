@@ -11,7 +11,7 @@
 // from the same state give the same exit codes. A grantee's screen shows only
 // what was granted to it, with no act offered.
 
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { Actor, Grant, MemoryItem } from "@engram/core";
