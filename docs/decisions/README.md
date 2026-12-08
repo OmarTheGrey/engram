@@ -39,7 +39,7 @@ Every ADR, 0001 to 0033, is accepted by the lead, and the lead is its decider. A
 | 0031 | What C1 and C4 are on GateMem and on MEM-INV-Bench | accepted |
 | 0032 | The simulator replays recorded calls through the plane on scratch logs | accepted |
 | 0033 | The model-call layer is its own package, @engram/model | accepted |
-| 0034 | A grant change is the owner's governed write: one update event, a new version in place | accepted by the lead, 2026-11-25; amended by card TW12 (a change may name the version it was planned on) |
+| 0034 | A grant change is the owner's governed write: one update event, a new version in place | accepted by the lead, 2026-11-25; amended by card TW12 (a change may name the version it was planned on), and by card TW14 (the owner is shown each read through a grant, and each ask of the owner's twin) |
 | 0035 | Store independence is a design property, proven by request identity; H4 tests policy equivalence on GateMem only | accepted under the lead's delegation, 2026-11-20 |
 | 0036 | Cassettes beyond the repository: live cassettes are deposited on Zenodo and fetched by sha256, and external harnesses replay through a local cassette proxy | accepted under the lead's delegation, 2026-11-20 |
 | 0037 | How Engram absorbs open-source work: a licence allowlist, four modes, and a register | accepted on the lead's instruction, 2026-11-21 |
@@ -52,7 +52,7 @@ Every ADR, 0001 to 0033, is accepted by the lead, and the lead is its decider. A
 | 0044 | The CLI's terminal interface is built on pi-tui, inside packages/cli/src/tui only | accepted by the lead, 2026-11-25 |
 | 0045 | Agent Workflow Memory's induction prompt is adapted to tool-use sessions, not vendored verbatim | accepted by the lead, 2026-11-25 |
 | 0046 | The replay validation record's source: the plane derives it from the held-out outcomes a user-sourced actor presents | accepted by the lead, 2026-11-25 |
-| 0047 | A by-id read and a scope list reveal no more than a read: an id out of reach or reached only through a grant that does not admit it answers as an unknown id; framework writes carry source model | accepted by the lead, 2026-11-25 |
+| 0047 | A by-id read and a scope list reveal no more than a read: an id out of reach or reached only through a grant that does not admit it answers as an unknown id; framework writes carry source model | accepted by the lead, 2026-11-25; amended by card TW14 (the owner's record: a second, narrower view of a read, the timeline unchanged) |
 | 0048 | The contradiction lint's local NLI tier is an injected scorer behind its own lint id, its scores cached as cassettes | accepted by the lead, 2026-11-25 |
 | 0049 | In a person scope only, its owner, acting as user, accepts a candidate of that scope; acceptance never raises trust | accepted, 2026-11-25, under the lead's instruction (card E9.9) |
 | 0050 | A changed environment hash re-validates an admitted procedure; drift retires on the success floor after min-trials (partly supersedes 0011) | accepted under the lead's delegation, 2026-11-28 (card D4) |
