@@ -3072,7 +3072,7 @@ export const REGISTRY: readonly CommandSpec[] = [
     title: "Who was told what",
     usage: "twin disclosures",
     summary:
-      "your record of what was told to whom: each read of your items through your grants and each ask of your twin",
+      "your record of every read of your items through your grants, and every ask put to your memory",
     listed: true,
     // Home at 120x40 is full (card TW21's rows): the palette and a typed command reach it.
     home: false,

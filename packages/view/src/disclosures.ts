@@ -52,9 +52,10 @@ export function grantNowText(item: DisclosedItem): string {
 
 /** What admitted an item: the grant (to whom, until when) or the reader's membership of its scope. */
 export function admittedText(item: DisclosedItem): string {
-  if (item.admitted_by === "membership") return `by membership of ${item.scope}`;
+  // Membership admits with no grant; the field is drawn, never branched on
+  // (the TUI's no-policy rule, packages/cli/test/tui/no-policy.test.ts).
   const g = item.grant;
-  if (g === null) return `by a grant (${item.policy_id})`;
+  if (g === null) return `by ${item.admitted_by} of ${item.scope}`;
   return `by your grant to ${g.to}${g.expires === undefined ? "" : ` until ${g.expires}`}`;
 }
 

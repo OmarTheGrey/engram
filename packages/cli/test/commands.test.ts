@@ -39,7 +39,7 @@ commands:
   twin profile      what a person's twin holds, by facet, as the actor may see it
   twin confirm <itemId>  state your twin's guess as your own, which you can then share; the guess is retired
   twin ask <person> <question>  put a question to a person's memory, read as the actor: the items it may give, or one refusal
-  twin disclosures  your record of what was told to whom: each read of your items through your grants and each ask of your twin
+  twin disclosures  your record of every read of your items through your grants, and every ask put to your memory
   twin interview    the work interview: your typed answers become your twin's profile
   serve             serve the HTTP API to authenticated callers, or on loopback with --insecure-loopback
   mcp               the MCP server for any agent harness, as one fixed principal

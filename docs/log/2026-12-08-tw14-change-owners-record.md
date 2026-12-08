@@ -16,7 +16,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** ADR 0063 decision 10 built: `disclosures` in core, a pure projection of reads through the owner's grants and asks of the owner's twin; `readShownToOwner` in `visible.ts`; `verificationOf` beside TW4's projection; `POST /twin/disclosures`; `engram twin disclosures`; the MCP tool `twin_disclosures`; the skill's loop; the inspector's page "Who was told" and an item page's panel; leak probes on every surface; the delegation route table.
+**What.** ADR 0063 decision 10 built: `disclosures` in core, a pure projection of reads through the owner's grants and asks of the owner's twin; `readShownToOwner` in `visible.ts`; `verificationOf` beside TW4's projection; `POST /twin/disclosures`; `engram twin disclosures`; the MCP tool `twin_disclosures`; the skill's loop; the inspector's page "Who was told" and an item page's panel; a TUI profile button; leak probes on every surface; the delegation route table.
 
 **Why.** An owner could not see that a colleague read a granted item (gap G2).
 
