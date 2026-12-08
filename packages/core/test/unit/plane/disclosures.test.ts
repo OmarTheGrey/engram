@@ -301,6 +301,35 @@ describe("the owner's record (card TW14)", () => {
     expect(later.find((i) => i.item_id === ID(2))?.grant_now).toBe("ended");
   });
 
+  test("the grant that admitted the reader is the reader's own, where the item carries another before it (review F1)", async () => {
+    const { deps, plane } = await workspace();
+    const ALEX = person("alex");
+    // Dana's note shared first with Alex, then with Sam: Sam's grant is the item's second.
+    const w = await plane.write(
+      DANA,
+      item(20, DANA, { grants: [grantTo(ALEX.id), grantTo(SAM.id)], content: "two readers note" }),
+      WRITTEN,
+    );
+    expect(w.event.decision, w.event.reason).toBe("allow");
+    const read = await plane.read(SAM, { text: "two readers", at: READ });
+    expect(read.event.item_ids).toContain(ID(20));
+    const told = () =>
+      recordOf(deps, DANA)
+        .entries.flatMap((e) => e.items)
+        .find((i) => i.item_id === ID(20));
+    expect(told()?.grant).toEqual(grantTo(SAM.id));
+    expect(told()?.grant_now).toBe("held");
+    // Removing Alex's grant leaves Sam's held.
+    const alex = await plane.changeGrants(DANA, ID(20), { remove: [grantTo(ALEX.id)] }, READ);
+    expect(alex.event.decision, alex.event.reason).toBe("allow");
+    expect(told()?.grant).toEqual(grantTo(SAM.id));
+    expect(told()?.grant_now).toBe("held");
+    // Removing Sam's grant says so.
+    const sam = await plane.changeGrants(DANA, ID(20), { remove: [grantTo(SAM.id)] }, READ);
+    expect(sam.event.decision, sam.event.reason).toBe("allow");
+    expect(told()?.grant_now).toBe("removed");
+  });
+
   test("an item erased at offboarding leaves no row, not even its id; a handed-over item is its successor's from then on", async () => {
     const { deps, plane } = await workspace();
     const before = await plane.read(SAM, { text: "deploy", at: READ });
