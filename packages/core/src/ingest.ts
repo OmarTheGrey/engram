@@ -91,6 +91,23 @@ export function authorship(author: RecordAuthor, identity: OwnerIdentity): Autho
 export const isOwnRecord = (author: RecordAuthor, identity: OwnerIdentity): boolean =>
   authorship(author, identity) === "own";
 
+/**
+ * The kind a record is staged as (card TW23), or undefined when it is not
+ * staged: the owner's own typed words are `import`; another named person's
+ * typed words are `external`, and only when the stage asks for others'
+ * (`others`); nothing else is ever staged.
+ */
+export function ingestKind(
+  author: RecordAuthor,
+  identity: OwnerIdentity,
+  others?: "external",
+): "import" | "external" | undefined {
+  const whose = authorship(author, identity);
+  if (whose === "own") return "import";
+  if (whose === "other-person" && author.typed && others === "external") return "external";
+  return undefined;
+}
+
 /** A half-open range of UTF-16 code units in a record's text. */
 export interface Span {
   start: number;
@@ -282,6 +299,121 @@ export function screenStaged(text: string): Screened {
       kinds: [e instanceof GuardFailure ? `screen/${e.kind} failed` : "screen/failed"],
     };
   }
+}
+
+// The commit statistic (card TW23, ADR 0063 decision 4, the `tool` row): a
+// deterministic count over the person's own commits, stated as one sentence,
+// so the `tool` row's content is reproducible from the records and decided
+// here. A commit counts once for each folder it touches: a changed file's
+// folder, cut to its first EXPERTISE_PATH_DEPTH segments (the repository's
+// root for a file at the top); its period is the calendar year of its author
+// date, in UTC. A count under EXPERTISE_MIN_COMMITS states nothing: one or
+// two commits in a folder are not evidence of expertise. The wording and the
+// periods are the decision entry of 2026-12-07 (card TW23).
+
+/** How many leading segments of a changed file's folder name the counted path. */
+export const EXPERTISE_PATH_DEPTH = 4;
+/** The fewest commits in one path and period that are stated. */
+export const EXPERTISE_MIN_COMMITS = 3;
+
+/** One of the person's commits, as the statistic reads it: no message, no content. */
+export interface CommitTouch {
+  /** The commit's id. */
+  hash: string;
+  /** Its author date, ISO 8601. */
+  ts: string;
+  /** The paths it changed, relative to the repository's root, with `/` between segments. */
+  files: readonly string[];
+}
+
+/** The person's commits touching one path in one period. */
+export interface PathPeriodCount {
+  /** A folder relative to the repository's root, or `.` for the root. */
+  path: string;
+  /** A calendar year, UTC. */
+  period: string;
+  commits: number;
+}
+
+/** The counted path of a changed file: its folder, cut to EXPERTISE_PATH_DEPTH segments. */
+export function commitPath(file: string): string {
+  const parts = file
+    .replaceAll("\\", "/")
+    .split("/")
+    .filter((s) => s !== "" && s !== ".");
+  const folder = parts.slice(0, -1).slice(0, EXPERTISE_PATH_DEPTH);
+  return folder.length === 0 ? "." : folder.join("/");
+}
+
+/** The period of an author date: its calendar year in UTC; refused when it is not a time. */
+export function commitPeriod(ts: string): string {
+  const d = new Date(ts);
+  if (Number.isNaN(d.getTime())) throw new Error(`a commit's date ${ts} is not a time`);
+  return String(d.getUTCFullYear());
+}
+
+/**
+ * The counts of `commits` per path and period, each commit once per path,
+ * at least EXPERTISE_MIN_COMMITS each, ordered by period, then path. The
+ * same commits give the same counts, whatever their order.
+ */
+export function commitCounts(commits: readonly CommitTouch[]): PathPeriodCount[] {
+  const seen = new Map<string, Set<string>>();
+  for (const c of commits) {
+    const period = commitPeriod(c.ts);
+    for (const path of new Set(c.files.map(commitPath))) {
+      const key = `${period}\u0000${path}`;
+      const hashes = seen.get(key) ?? new Set<string>();
+      hashes.add(c.hash);
+      seen.set(key, hashes);
+    }
+  }
+  return [...seen.entries()]
+    .map(([key, hashes]) => {
+      const [period, path] = key.split("\u0000") as [string, string];
+      return { path, period, commits: hashes.size };
+    })
+    .filter((c) => c.commits >= EXPERTISE_MIN_COMMITS)
+    .sort((a, b) =>
+      a.period !== b.period ? (a.period < b.period ? -1 : 1) : a.path < b.path ? -1 : 1,
+    );
+}
+
+/**
+ * A trailer line as git reads one (`git interpret-trailers`): a token of
+ * letters, digits and hyphens, optional spaces or tabs, then the `:` separator.
+ */
+const TRAILER = /^[A-Za-z0-9-]+[ \t]*:/;
+
+/**
+ * A commit message without its trailers (the review fix pass of card TW23,
+ * finding 1): when the last paragraph, not the subject, is made only of
+ * trailer lines (each `Token: value`, a value folded onto lines that start
+ * with a space or tab), it is dropped, since its lines name third parties
+ * (Co-authored-by, Reviewed-by, Signed-off-by) with their addresses, which
+ * core's secret screen lets through on purpose (E2.9-8). A last paragraph
+ * holding any other line is the person's prose and kept, as git keeps it.
+ * The result is trimmed; a message with no trailer block is returned trimmed
+ * and otherwise as given.
+ */
+export function commitMessageBody(message: string): string {
+  const text = message.trim();
+  const lines = text.split(/\r?\n/);
+  let start = lines.length;
+  while (start > 0 && (lines[start - 1] as string).trim() !== "") start--;
+  // A single paragraph is the subject: never a trailer block.
+  if (start === 0) return text;
+  const block = lines.slice(start);
+  const trailers =
+    TRAILER.test(block[0] as string) && block.every((l) => TRAILER.test(l) || /^[ \t]/.test(l));
+  return trailers ? lines.slice(0, start).join("\n").trim() : text;
+}
+
+/** The sentence a count is staged as: its numbers and nothing else, the repository by its folder's name. */
+export function commitStatement(count: PathPeriodCount, repository: string): string {
+  const where = count.path === "." ? "the repository's root" : count.path;
+  const commits = count.commits === 1 ? "1 commit" : `${count.commits} commits`;
+  return `Authored ${commits} touching ${where} in ${count.period}, in the git history of ${repository}.`;
 }
 
 /**

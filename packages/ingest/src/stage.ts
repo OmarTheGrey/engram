@@ -18,6 +18,7 @@ import {
   authorship,
   dedupKey,
   type ImportSource,
+  ingestKind,
   ingestRef,
   type OwnerIdentity,
   screenStaged,
@@ -25,9 +26,9 @@ import {
 import {
   type IngestRecord,
   RECORD_KINDS,
-  type ReaderName,
   type RecordKind,
   type SourceMeta,
+  type SourceName,
 } from "./reader.ts";
 import type { Read, Refusal } from "./sources.ts";
 
@@ -35,7 +36,7 @@ import type { Read, Refusal } from "./sources.ts";
 export const MIN_CHARS = 12;
 
 export interface SourceCounts {
-  source: ReaderName;
+  source: SourceName;
   files: number;
   /** The format versions the files state (a Claude Code or Codex version, a schema version). */
   versions: string[];
@@ -49,7 +50,7 @@ export interface SourceCounts {
 
 /** A source read, as scan and stage print it. */
 export interface SourceLine extends SourceMeta {
-  reader: ReaderName;
+  reader: SourceName;
   /** A session file outside its harness's own folders. */
   outside: boolean;
 }
@@ -85,7 +86,7 @@ export const sourceLines = (read: Read): SourceLine[] =>
 
 /** The counts of a read, per reader and kind; no record's text. */
 export function scanCounts(read: Read, identity: OwnerIdentity, at: string): ScanReport {
-  const by = new Map<ReaderName, SourceCounts>();
+  const by = new Map<SourceName, SourceCounts>();
   for (const result of read.results) {
     const c = by.get(result.reader) ?? {
       source: result.reader,
@@ -152,6 +153,12 @@ export interface StageOptions {
   already: ReadonlySet<string>;
   /** Stage from session files outside their harness's own folders too. */
   allowOutside: boolean;
+  /**
+   * Card TW23: also stage what another named person typed (a colleague's
+   * review comment), claiming kind `external`, never `import`: the person's
+   * own words only are `import`. Absent, others' records are never staged.
+   */
+  others?: "external";
 }
 
 export interface PlannedRecord {
@@ -160,6 +167,8 @@ export interface PlannedRecord {
   file: SourceMeta;
   /** The row the import writes. */
   source: ImportSource;
+  /** Card TW23: what the stage's report says beside the row (a count that replaces an earlier one). */
+  note?: string;
 }
 
 export interface StagePlan {
@@ -202,7 +211,8 @@ export function stagePlan(read: Read, options: StageOptions): StagePlan {
       sha256: "",
     };
     for (const raw of result.records) {
-      if (!ownWithText(raw, options.identity)) continue;
+      const kind = ingestKind(raw.author, options.identity, options.others);
+      if (kind === undefined || raw.text.trim() === "") continue;
       const record = { ...raw, text: raw.text.trim() };
       if ([...record.text].length < options.minChars) {
         skipped.short++;
@@ -242,7 +252,7 @@ export function stagePlan(read: Read, options: StageOptions): StagePlan {
           valid_to: null,
           ttl: null,
           status: "candidate",
-          provenance: { kind: "import" },
+          provenance: { kind },
           ref: ingestRef({
             batch: options.batch,
             source: record.source,

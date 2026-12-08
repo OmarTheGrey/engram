@@ -24,9 +24,13 @@ import {
   type DatedFact,
   MINHASH,
   minhashSignature,
+  nameEntropy,
   nameShingles,
+  normalExactName,
+  normalFuzzyName,
   proposeFactContradictions,
   proposeNearDuplicates,
+  specificName,
   statedTimeBounds,
 } from "../../../src/twin/temporal.ts";
 
@@ -56,6 +60,22 @@ describe("contradiction between dated facts", () => {
     const newer = fact(2, DAY(10), null);
     const proposals = proposeFactContradictions(newer, [older]);
     expect(proposals).toEqual([
+      expect.objectContaining({ item_id: older.id, action: "close", valid_to: DAY(10) }),
+    ]);
+  });
+
+  test("a restatement of the same value proposes nothing (TW7 writes nothing for it)", () => {
+    const older = fact(1, DAY(0), null, {
+      content: { facet: "employment", key: "employer", value: "Acme" },
+    });
+    const again = fact(2, DAY(10), null, {
+      content: { facet: "employment", key: "employer", value: "  Acme " },
+    });
+    const changed = fact(3, DAY(10), null, {
+      content: { facet: "employment", key: "employer", value: "Globex" },
+    });
+    expect(proposeFactContradictions(again, [older])).toEqual([]);
+    expect(proposeFactContradictions(changed, [older])).toEqual([
       expect.objectContaining({ item_id: older.id, action: "close", valid_to: DAY(10) }),
     ]);
   });
@@ -228,6 +248,23 @@ describe("stated time", () => {
     const out = statedTimeBounds(input);
     expect(out).toMatchObject({ valid_from: null, valid_to: "2019-06-01T00:00:00Z" });
     expect(out.reason).toContain("ending at or before it starts");
+    expect(out.reason).toContain("moving the start");
+  });
+
+  test("a window that already ends before it starts says so, and not that the start was moved", () => {
+    const out = statedTimeBounds({
+      text: "Dana will stay on the team until January 2019",
+      stated_at: "2020-01-01T00:00:00Z",
+      valid_from: "2019-06-01T00:00:00Z",
+      valid_to: "2019-01-01T00:00:00Z",
+    });
+    expect(out).toMatchObject({
+      valid_from: "2019-06-01T00:00:00Z",
+      valid_to: "2019-01-01T00:00:00Z",
+    });
+    expect(out.reason).toContain("ending at or before it starts");
+    expect(out.reason).not.toContain("moving the start");
+    expect(out.reason).toContain("the start is kept");
   });
 
   test("a timestamp that is not UTC with a Z leaves the window unchanged instead of throwing", () => {
@@ -252,10 +289,11 @@ describe("near-duplicate names", () => {
     const a = minhashSignature(s);
     expect(a).toHaveLength(32);
     expect(minhashSignature(new Set([...s].reverse()))).toEqual(a);
-    // Pinned: a change of seed or hash changes every band key callers keep.
-    expect(a[0]).toBe(393766969438220970n);
+    // Pinned (seed tw46-minhash-v2, one SHAKE256 digest per shingle): a change
+    // of seed or hash changes every band key callers keep.
+    expect(a[0]).toBe(1108040217432243993n);
     expect(createHash("sha256").update(a.join(",")).digest("hex")).toBe(
-      "bb8ec6f4370a6e8e2c9d2802c3ab15d999c0d3a28a0b37908dcd3d2248456d44",
+      "3801457195229867b9b270e129655faf6fd1dbb680ab4ba92e75da55356fd36e",
     );
   });
 
@@ -332,5 +370,146 @@ describe("near-duplicate names", () => {
     const index = buildNameIndex(list);
     for (const name of ["Acme Corporation Internationals", "Dana Smith", "Initech", "Bobb"])
       expect(proposeNearDuplicates(name, index)).toEqual(proposeNearDuplicates(name, list));
+  });
+  test("an index of 5,000 names is built in under five seconds", () => {
+    const names = Array.from({ length: 5_000 }, (_, i) => ({
+      id: ID(i),
+      name: `Organisation number ${i} of the twin fixture`,
+    }));
+    const start = performance.now();
+    const index = buildNameIndex(names);
+    const ms = performance.now() - start;
+    expect(index.shingles.size).toBe(5_000);
+    // One digest per shingle: the SHA-256 per shingle per permutation took
+    // 19 s for this under load; the bound is loose so a loaded machine passes.
+    expect(ms).toBeLessThan(5_000);
+  });
+
+  test("a query never matches its own id when self_id names it", () => {
+    const list = [
+      { id: ID(1), name: "Acme Corporation International" },
+      { id: ID(2), name: "Acme Corporation Internationals" },
+    ];
+    expect(
+      proposeNearDuplicates("Acme Corporation International", list, { self_id: ID(1) }),
+    ).toMatchObject({ outcome: "fuzzy", proposals: [{ item_id: ID(2) }] });
+    expect(
+      proposeNearDuplicates("Dana Smith", [{ id: ID(3), name: "Dana Smith" }], { self_id: ID(3) }),
+    ).toEqual({ outcome: "none", proposals: [] });
+    const index = buildNameIndex(list);
+    expect(
+      proposeNearDuplicates("Acme Corporation Internationals", index, { self_id: ID(2) }),
+    ).toMatchObject({ outcome: "fuzzy", proposals: [{ item_id: ID(1) }] });
+  });
+
+  test("an id given twice is indexed once, its first name kept", () => {
+    const index = buildNameIndex([
+      { id: ID(1), name: "Dana Smith" },
+      { id: ID(1), name: "Dana Smith" },
+      { id: ID(1), name: "Someone Else Entirely" },
+    ]);
+    expect(index.exact.get("dana smith")).toEqual([ID(1)]);
+    expect(index.exact.get("someone else entirely")).toBeUndefined();
+    for (const ids of index.buckets.values()) expect(new Set(ids).size).toBe(ids.length);
+    expect(proposeNearDuplicates("dana smith", index)).toMatchObject({
+      outcome: "exact",
+      proposals: [{ item_id: ID(1) }],
+    });
+  });
+
+  test("a typographic apostrophe matches a straight one", () => {
+    expect(normalExactName("Sean O’Brien Consulting")).toBe("sean o'brien consulting");
+    expect(
+      proposeNearDuplicates("Sean O’Brien Consulting", [
+        { id: ID(1), name: "Sean O'Brien Consulting" },
+      ]),
+    ).toMatchObject({ outcome: "exact", proposals: [{ item_id: ID(1) }] });
+    expect(normalExactName("O‘Neil ʼAkala")).toBe("o'neil 'akala");
+  });
+
+  test("a decomposed (NFD) name matches its composed (NFC) form", () => {
+    const nfc = "José García Martínez".normalize("NFC");
+    const nfd = nfc.normalize("NFD");
+    expect(nfd).not.toBe(nfc);
+    expect(proposeNearDuplicates(nfd, [{ id: ID(1), name: nfc }])).toMatchObject({
+      outcome: "exact",
+      proposals: [{ item_id: ID(1) }],
+    });
+    expect(nameShingles(nfd)).toEqual(nameShingles(nfc));
+  });
+
+  test("Arabic vowel marks and the tatweel are left out of the fuzzy form only", () => {
+    const marked = "مُحَمَّد عَبْد الرَّحْمٰن السـيد";
+    const plain = "محمد عبد الرحمن السيد";
+    expect(normalExactName(marked)).not.toBe(normalExactName(plain));
+    expect(normalFuzzyName(marked)).toBe(plain);
+    const out = proposeNearDuplicates(marked, [{ id: ID(1), name: plain }]);
+    expect(out).toMatchObject({ outcome: "fuzzy", proposals: [{ item_id: ID(1), jaccard: 1 }] });
+  });
+});
+
+// Graphiti's own unit tests of its dedup helpers,
+// tests/utils/maintenance/test_node_operations.py at 736cc2a1, ported.
+describe("Graphiti's dedup helper tests", () => {
+  test("test_normalize_helpers", () => {
+    expect(normalExactName("  Alice   Smith ")).toBe("alice smith");
+    expect(normalFuzzyName("Alice-Smith!")).toBe("alice smith");
+  });
+
+  test("test_name_entropy_variants", () => {
+    expect(nameEntropy("alice")).toBeGreaterThan(nameEntropy("aaaaa"));
+    expect(nameEntropy("")).toBe(0);
+  });
+
+  test("test_has_high_entropy_rules", () => {
+    expect(specificName("meaningful name")).toBe(true);
+    expect(specificName("aa")).toBe(false);
+  });
+
+  test("test_shingles_and_cache", () => {
+    const shingles = nameShingles("alice");
+    expect(shingles).toEqual(new Set(["ali", "lic", "ice"]));
+    expect(nameShingles("alice")).toEqual(shingles);
+  });
+
+  test("test_hash_minhash_and_lsh", () => {
+    const signature = minhashSignature(new Set(["abc", "bcd", "cde"]));
+    expect(signature).toHaveLength(32);
+    // Eight bands of four: a lone candidate lands in eight buckets.
+    expect(buildNameIndex([{ id: ID(1), name: "abcde" }]).buckets.size).toBe(8);
+  });
+
+  test("test_jaccard_similarity_edges", () => {
+    expect(jaccard(new Set(["a", "b"]), new Set(["a", "c"]))).toBeCloseTo(1 / 3);
+    expect(jaccard(new Set(), new Set())).toBe(1);
+    expect(jaccard(new Set(["a", "b"]), new Set())).toBe(0);
+  });
+
+  test("test_resolve_nodes_fuzzy_match: Joe-Michaels and Joe Michaels", () => {
+    const out = proposeNearDuplicates("Joe Michaels", [{ id: ID(1), name: "Joe-Michaels" }]);
+    expect(out).toMatchObject({
+      outcome: "fuzzy",
+      proposals: [{ item_id: ID(1), match: "fuzzy", jaccard: 1 }],
+    });
+  });
+
+  test("test_resolve_with_similarity_short_name_exact_match_resolves_deterministically", () => {
+    expect(proposeNearDuplicates("Nate", [{ id: ID(1), name: "Nate" }])).toMatchObject({
+      outcome: "exact",
+      proposals: [{ item_id: ID(1) }],
+    });
+  });
+
+  test("test_resolve_with_similarity_short_name_multiple_candidates_defers_to_llm", () => {
+    const out = proposeNearDuplicates("Java", [
+      { id: ID(1), name: "Java" },
+      { id: ID(2), name: "Java" },
+    ]);
+    expect(out.outcome).toBe("ambiguous");
+    expect(out.proposals).toHaveLength(2);
+  });
+
+  test("test_resolve_with_similarity_low_entropy_defers_resolution", () => {
+    expect(proposeNearDuplicates("Bob", [])).toEqual({ outcome: "low_entropy", proposals: [] });
   });
 });

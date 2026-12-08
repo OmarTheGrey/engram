@@ -4,8 +4,8 @@
 // write path calls them; cards TW7, TW25 and TW26 do.
 //
 // - proposeFactContradictions: between dated profile facts of one slot
-//   (TW7's person, scope, facet and key), a close of the older at the newer's
-//   start only when their windows overlap, by card L6's proposals
+//   (TW7's person, scope, facet and key) with different values, a close of
+//   the older at the newer's start only when their windows overlap, by card L6's proposals
 //   (lint/supersession.ts proposeSupersession), so a fact that starts later
 //   goes to review and nothing is expired silently. A list-valued slot keeps
 //   several facts open side by side, so dates alone propose nothing there.
@@ -38,22 +38,29 @@
 //   words, entropy at least 1.5 bits), 3-gram shingles, the signature of 32
 //   minima, bands of 4 and the 0.9 Jaccard threshold, exact matching before
 //   the gate, and the candidate index built once (_build_candidate_indexes).
-//   Changed: the fuzzy form keeps every Unicode letter and digit where
-//   Graphiti keeps a to z and 0 to 9 only, so an Arabic or accented name is
-//   matched rather than emptied; a blank name matches nothing; each
-//   permutation's hash is the first 8 bytes of SHA-256 over a fixed seed, the
-//   permutation and the shingle (Graphiti uses 8-byte BLAKE2b, which
+//   Changed: both forms are NFKC first, with the typographic apostrophes
+//   (U+2018, U+2019, U+02BC) read as "'"; the fuzzy form keeps every Unicode
+//   letter, mark and digit where Graphiti keeps a to z and 0 to 9 only, so an
+//   Arabic or accented name is matched rather than emptied, and leaves out
+//   Arabic's optional vowel marks and the tatweel; a blank name matches
+//   nothing; each shingle is hashed once, by SHAKE256 over a fixed seed and
+//   the shingle, its 256 bytes read as the 32 permutations' 64-bit values
+//   (Graphiti hashes each permutation apart with 8-byte BLAKE2b, which
 //   node:crypto does not offer at that size); a tie in Jaccard goes to the
-//   lowest id; several exact matches propose each for review where Graphiti
-//   asks a model; a match is proposed, never merged. The Jaccard is card
-//   L5's (lint/near-duplicate.ts), the same function.
+//   lowest id; an id given twice is indexed once, and a query may name its
+//   own id to leave it out; several exact matches propose each for review
+//   where Graphiti asks a model; a match is proposed, never merged. The
+//   Jaccard is card L5's (lint/near-duplicate.ts), the same function; L5's
+//   own MinHash (32-bit, its own parameters) is a different index and is not
+//   shared. Graphiti's unit tests of these helpers are ported as tests.
 import { createHash } from "node:crypto";
 import { z } from "zod";
 import { jaccard } from "../lint/near-duplicate.ts";
 import { proposeSupersession, type SupersessionProposal } from "../lint/supersession.ts";
 import type { MemoryItem } from "../schema.ts";
 import { compareTimestamps, normalTimestamp } from "../time.ts";
-import { slotOf } from "./slots.ts";
+import { checkProfileFact } from "./facets.ts";
+import { sameSlot, sameValue, slotOf } from "./slots.ts";
 
 /** A UTC ISO 8601 timestamp with a Z, as the contract writes one (schema.ts). */
 type Timestamp = string;
@@ -66,16 +73,22 @@ export type DatedFact = Pick<
   "id" | "status" | "valid_from" | "valid_to" | "class" | "content" | "owner" | "scope"
 >;
 
+const factValue = (item: DatedFact) => {
+  const checked = checkProfileFact(item.content);
+  return checked.ok ? checked.fact.value : undefined;
+};
+
 /**
  * Card L6's proposals for `next` against the facts of its own slot among
  * `existing`: a close at `next.valid_from` for an older fact whose window
  * overlaps it, a review for the cases a person should judge (a fact that
  * starts later or at the same instant, one that outlasts a bounded `next`, a
  * `next` not active), nothing for a fact whose window is disjoint. Facts of
- * other slots, items that are not profile facts, and every fact of a
- * list-valued slot get no proposal. The proposals are a SupersessionPlan's
- * (supersede.ts); a close is applied only by a governed write
- * (`closedVersion`), never here.
+ * other slots, items that are not profile facts, every fact of a list-valued
+ * slot, and a fact stating the same value as `next` (a restatement, which
+ * card TW7 writes nothing for) get no proposal. The proposals are a
+ * SupersessionPlan's (supersede.ts); a close is applied only by a governed
+ * write (`closedVersion`), never here.
  */
 export function proposeFactContradictions(
   next: DatedFact,
@@ -83,15 +96,12 @@ export function proposeFactContradictions(
 ): SupersessionProposal[] {
   const slot = slotOf(next);
   if (slot === null || slot.cardinality === "list") return [];
+  const value = factValue(next);
   const same = existing.filter((c) => {
     const s = slotOf(c);
-    return (
-      s !== null &&
-      s.person === slot.person &&
-      s.scope === slot.scope &&
-      s.facet === slot.facet &&
-      s.key === slot.key
-    );
+    if (s === null || !sameSlot(s, slot)) return false;
+    const v = factValue(c);
+    return value === undefined || v === undefined || !sameValue(v, value);
   });
   return proposeSupersession(next, same);
 }
@@ -173,7 +183,9 @@ export function statedTimeBounds(input: {
   const valid_to = deadline_dropped ? null : input.valid_to;
   if (valid_to !== null && compareTimestamps(valid_to, valid_from as Timestamp) <= 0)
     return unchanged(
-      `moving the start to when it was stated, ${stated_at}, would leave it ending at or before it starts (${valid_to}), so the window is unchanged for a person to judge`,
+      moved
+        ? `moving the start to when it was stated, ${stated_at}, would leave it ending at or before it starts (${valid_to}), so the window is unchanged for a person to judge`
+        : `the start is kept (${valid_from}), and the window is ending at or before it starts (${valid_to}), so it is unchanged for a person to judge`,
     );
   const parts = [
     moved
@@ -194,18 +206,43 @@ export const MINHASH = {
   minLength: 6,
   minTokens: 2,
   minEntropy: 1.5,
-  seed: "tw46-minhash-v1",
+  seed: "tw46-minhash-v2",
 } as const;
 
-const normalExact = (name: string) => name.toLowerCase().replace(/\s+/g, " ").trim();
-const normalFuzzy = (name: string) =>
-  normalExact(name)
+/**
+ * A name's exact normal form (Graphiti's _normalize_string_exact): NFKC, the
+ * typographic apostrophes as "'", lower case, whitespace collapsed.
+ */
+export const normalExactName = (name: string) =>
+  name
+    .normalize("NFKC")
+    .replace(/[\u2018\u2019\u02BC]/g, "'")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+
+/**
+ * Arabic's optional marks: the harakat, tanwin, shadda and sukun
+ * (U+064B to U+065F), the superscript alef (U+0670) and the tatweel (U+0640).
+ * A name is written with them or without them alike, so the fuzzy form
+ * leaves them out; the exact form keeps them.
+ */
+const ARABIC_OPTIONAL = /[\u064B-\u065F\u0670\u0640]/g;
+
+/**
+ * A name's fuzzy normal form (Graphiti's _normalize_name_for_fuzzy): the
+ * exact form without Arabic's optional marks, anything but a letter, a mark,
+ * a digit or "'" made a space, whitespace collapsed.
+ */
+export const normalFuzzyName = (name: string) =>
+  normalExactName(name)
+    .replace(ARABIC_OPTIONAL, "")
     .replace(/[^\p{L}\p{M}\p{N}' ]/gu, " ")
     .trim()
     .replace(/\s+/g, " ");
 
 /** Shannon entropy in bits over the characters (code points) of a name, spaces left out. */
-function entropy(normal: string): number {
+export function nameEntropy(normal: string): number {
   const chars = Array.from(normal.replace(/ /g, ""));
   if (chars.length === 0) return 0;
   const counts = new Map<string, number>();
@@ -218,40 +255,41 @@ function entropy(normal: string): number {
   return h;
 }
 
-function specific(normal: string): boolean {
+/** Whether a fuzzy normal form is specific enough to match fuzzily (Graphiti's _has_high_entropy). */
+export function specificName(normal: string): boolean {
   const tokens = normal.split(" ").filter((t) => t !== "").length;
   if (Array.from(normal).length < MINHASH.minLength && tokens < MINHASH.minTokens) return false;
-  return entropy(normal) >= MINHASH.minEntropy;
+  return nameEntropy(normal) >= MINHASH.minEntropy;
 }
 
 /** The 3-gram shingles of a name's fuzzy normal form, spaces removed. */
 export function nameShingles(name: string): Set<string> {
-  const cleaned = Array.from(normalFuzzy(name).replace(/ /g, ""));
+  const cleaned = Array.from(normalFuzzyName(name).replace(/ /g, ""));
   if (cleaned.length < 2) return new Set(cleaned.length === 0 ? [] : [cleaned.join("")]);
   const out = new Set<string>();
   for (let i = 0; i + 3 <= cleaned.length; i++) out.add(cleaned.slice(i, i + 3).join(""));
   return out;
 }
 
-const hash64 = (permutation: number, shingle: string): bigint =>
-  createHash("sha256")
-    .update(`${MINHASH.seed}:${permutation}:${shingle}`)
-    .digest()
-    .readBigUInt64BE(0);
+/** A shingle's 32 permutation values: one SHAKE256 digest of 256 bytes, read as 64-bit words. */
+const permutationHashes = (shingle: string): Buffer =>
+  createHash("shake256", { outputLength: MINHASH.permutations * 8 })
+    .update(`${MINHASH.seed}:${shingle}`)
+    .digest();
 
 /** The signature: per permutation, the least hash over the shingles; empty for no shingles. */
 export function minhashSignature(shingles: ReadonlySet<string>): bigint[] {
   if (shingles.size === 0) return [];
-  const out: bigint[] = [];
-  for (let p = 0; p < MINHASH.permutations; p++) {
-    let least: bigint | undefined;
-    for (const s of shingles) {
-      const h = hash64(p, s);
-      if (least === undefined || h < least) least = h;
+  const least: bigint[] = [];
+  for (const s of shingles) {
+    const digest = permutationHashes(s);
+    for (let p = 0; p < MINHASH.permutations; p++) {
+      const h = digest.readBigUInt64BE(p * 8);
+      const cur = least[p];
+      if (cur === undefined || h < cur) least[p] = h;
     }
-    out.push(least as bigint);
   }
-  return out;
+  return least;
 }
 
 const bandKeys = (signature: readonly bigint[]): string[] => {
@@ -294,19 +332,32 @@ export interface NameIndex {
 
 const byId = (a: { id: string }, b: { id: string }) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
-/** Build the index of `candidates` once, to check many names against it. */
+const append = (map: Map<string, string[]>, key: string, id: string) => {
+  const list = map.get(key);
+  if (list === undefined) map.set(key, [id]);
+  else list.push(id);
+};
+
+/**
+ * Build the index of `candidates` once, to check many names against it. An
+ * id given more than once is indexed once, under its first name in the
+ * order given.
+ */
 export function buildNameIndex(candidates: readonly { id: string; name: string }[]): NameIndex {
   const exact = new Map<string, string[]>();
   const shingles = new Map<string, ReadonlySet<string>>();
   const buckets = new Map<string, string[]>();
+  const seen = new Set<string>();
+  // A stable sort, so the first of an id's names in the order given is kept.
   for (const c of [...candidates].sort(byId)) {
-    const normal = normalExact(c.name);
+    if (seen.has(c.id)) continue;
+    seen.add(c.id);
+    const normal = normalExactName(c.name);
     if (normal === "") continue;
-    exact.set(normal, [...(exact.get(normal) ?? []), c.id]);
+    append(exact, normal, c.id);
     const own = nameShingles(c.name);
     shingles.set(c.id, own);
-    for (const key of bandKeys(minhashSignature(own)))
-      buckets.set(key, [...(buckets.get(key) ?? []), c.id]);
+    for (const key of bandKeys(minhashSignature(own))) append(buckets, key, c.id);
   }
   return { exact, shingles, buckets };
 }
@@ -318,15 +369,20 @@ export function buildNameIndex(candidates: readonly { id: string; name: string }
  * one with the highest Jaccard (the lowest id on a tie) proposed when at or
  * above 0.9. A blank name matches nothing. Every proposal is a review.
  * `candidates` may be a list or an index buildNameIndex built from one.
+ * `options.self_id`, the id of the item whose name is checked, is never
+ * proposed, so an item checked against an index holding it does not match
+ * itself.
  */
 export function proposeNearDuplicates(
   name: string,
   candidates: readonly { id: string; name: string }[] | NameIndex,
+  options: { self_id?: string } = {},
 ): NearDuplicates {
   const index = Array.isArray(candidates) ? buildNameIndex(candidates) : (candidates as NameIndex);
-  const exact = normalExact(name);
+  const other = (id: string) => id !== options.self_id;
+  const exact = normalExactName(name);
   if (exact === "") return { outcome: "none", proposals: [] };
-  const same = index.exact.get(exact) ?? [];
+  const same = (index.exact.get(exact) ?? []).filter(other);
   if (same.length > 0)
     return {
       outcome: same.length === 1 ? "exact" : "ambiguous",
@@ -341,12 +397,12 @@ export function proposeNearDuplicates(
             : `${same.length} items have the same name after case and spacing; a person picks one`,
       })),
     };
-  if (!specific(normalFuzzy(name))) return { outcome: "low_entropy", proposals: [] };
+  if (!specificName(normalFuzzyName(name))) return { outcome: "low_entropy", proposals: [] };
 
   const shingles = nameShingles(name);
   const near = new Set<string>();
   for (const key of bandKeys(minhashSignature(shingles)))
-    for (const id of index.buckets.get(key) ?? []) near.add(id);
+    for (const id of index.buckets.get(key) ?? []) if (other(id)) near.add(id);
   let best: { id: string; score: number } | undefined;
   for (const id of [...near].sort()) {
     const score = jaccard(shingles, index.shingles.get(id) ?? new Set());

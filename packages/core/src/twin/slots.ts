@@ -199,7 +199,8 @@ export function slotOf(
   };
 }
 
-const sameSlot = (a: Slot, b: Slot) =>
+/** Two slots are one when person, scope, facet and key are (card TW46's helpers use it too). */
+export const sameSlot = (a: Slot, b: Slot) =>
   a.person === b.person && a.scope === b.scope && a.facet === b.facet && a.key === b.key;
 
 /** Two values are the same statement when their strict normal forms are (whitespace collapsed, nothing else). */

@@ -12,8 +12,15 @@ import {
   AUTHOR_ROLES,
   authorship,
   checkSpan,
+  commitCounts,
+  commitMessageBody,
+  commitPath,
+  commitPeriod,
+  commitStatement,
   dedupKey,
+  EXPERTISE_MIN_COMMITS,
   extractDuplicates,
+  ingestKind,
   ingestLogKey,
   ingestRef,
   ingestRoot,
@@ -505,5 +512,115 @@ describe("extractDuplicates (card TW25)", () => {
     expect(found.get(items[2]?.id as string)).toEqual({ of: items[0]?.id, by: "near" });
     expect(found.has(items[3]?.id as string)).toBe(false);
     expect(found.has(items[0]?.id as string)).toBe(false);
+  });
+});
+
+// Card TW23: the kind a record is staged as, decided in core (review finding 9).
+describe("ingestKind", () => {
+  const ids = { ids: ["dana"] };
+  it("stages the owner's words as import, another person's only when asked and as external", () => {
+    expect(ingestKind({ role: "person", id: "dana", typed: true }, ids)).toBe("import");
+    expect(ingestKind({ role: "person", id: "bob", typed: true }, ids)).toBeUndefined();
+    expect(ingestKind({ role: "person", id: "bob", typed: true }, ids, "external")).toBe(
+      "external",
+    );
+    expect(
+      ingestKind({ role: "person", id: "bob", typed: false }, ids, "external"),
+    ).toBeUndefined();
+    expect(ingestKind({ role: "agent", id: null, typed: true }, ids, "external")).toBeUndefined();
+  });
+});
+
+// Card TW23: the commit statistic, a `tool` row's words reproducible from the commits.
+describe("commit statistic", () => {
+  const touch = (hash: string, ts: string, ...files: string[]) => ({ hash, ts, files });
+
+  it("names a file's folder, cut to four segments, and the root as a dot", () => {
+    expect(commitPath("src/policy/check.ts")).toBe("src/policy");
+    expect(commitPath("a/b/c/d/e/f.ts")).toBe("a/b/c/d");
+    expect(commitPath("README.md")).toBe(".");
+    expect(commitPath("src\\net\\tcp.ts")).toBe("src/net");
+  });
+
+  it("takes the period as the author date's year in UTC, and refuses a non-time", () => {
+    expect(commitPeriod("2026-12-31T23:30:00-02:00")).toBe("2027");
+    expect(commitPeriod("2026-01-01T00:30:00+02:00")).toBe("2025");
+    expect(() => commitPeriod("yesterday")).toThrow(/not a time/);
+  });
+
+  it("counts each commit once per path, states only the minimum and up, ordered by period then path", () => {
+    const commits = [
+      touch("1", "2026-03-01T00:00:00Z", "src/policy/a.ts", "src/policy/b.ts"),
+      touch("2", "2026-03-02T00:00:00Z", "src/policy/a.ts", "docs/x.md"),
+      touch("3", "2026-03-03T00:00:00Z", "src/policy/c.ts", "docs/y.md"),
+      touch("4", "2025-03-03T00:00:00Z", "src/policy/c.ts"),
+      touch("5", "2026-04-03T00:00:00Z", "docs/z.md"),
+      touch("6", "2026-04-04T00:00:00Z", "README.md"),
+    ];
+    expect(commitCounts(commits)).toEqual([
+      { path: "docs", period: "2026", commits: 3 },
+      { path: "src/policy", period: "2026", commits: 3 },
+    ]);
+    expect(EXPERTISE_MIN_COMMITS).toBe(3);
+  });
+
+  it("gives the same counts whatever the order of the commits", () => {
+    const arb = fc.array(
+      fc.record({
+        hash: fc.constantFrom("a1", "b2", "c3", "d4", "e5", "f6", "a7", "b8"),
+        ts: fc.constantFrom("2025-06-01T00:00:00Z", "2026-06-01T00:00:00Z"),
+        files: fc.array(fc.constantFrom("a/x.ts", "a/y.ts", "b/z.ts", "top.md"), {
+          maxLength: 3,
+        }),
+      }),
+      { maxLength: 30 },
+    );
+    fc.assert(
+      fc.property(arb, (commits) => {
+        expect(commitCounts([...commits].reverse())).toEqual(commitCounts(commits));
+      }),
+      { seed: seed("commit counts order") },
+    );
+  });
+
+  it("states a count in one sentence of numbers and names only", () => {
+    expect(commitStatement({ path: "src/policy", period: "2026", commits: 41 }, "billing")).toBe(
+      "Authored 41 commits touching src/policy in 2026, in the git history of billing.",
+    );
+    expect(commitStatement({ path: ".", period: "2025", commits: 3 }, "r")).toBe(
+      "Authored 3 commits touching the repository's root in 2025, in the git history of r.",
+    );
+  });
+});
+
+// The review fix pass of card TW23, finding 1: a commit's trailers name
+// third parties (co-authors, reviewers, sign-offs), so only the body is staged.
+describe("commitMessageBody", () => {
+  it("drops a last paragraph made only of git trailers", () => {
+    const message =
+      "Wire the ledger export\n\nKeeps the totals in one place.\n\nCo-authored-by: Bob <bob@example.org>\nReviewed-by: Carol <carol@example.org>\nSigned-off-by: Dana <dana@example.org>\n";
+    expect(commitMessageBody(message)).toBe(
+      "Wire the ledger export\n\nKeeps the totals in one place.",
+    );
+    // A folded value and a space before the separator are a trailer's too, as git reads them.
+    expect(
+      commitMessageBody("Fix the loader\n\nCo-authored-by : Bob\n  <bob@example.org>\nBug: 12"),
+    ).toBe("Fix the loader");
+    expect(
+      commitMessageBody("Fix the loader\r\n\r\nSigned-off-by: Bob <bob@example.org>\r\n"),
+    ).toBe("Fix the loader");
+  });
+
+  it("keeps a last paragraph that is prose, though it holds a colon", () => {
+    for (const message of [
+      "Fix the loader\n\nThe cause: a stale cache entry.",
+      "Fix the loader\n\nSee the notes: they explain it.\nCo-authored-by: Bob <bob@example.org>",
+    ])
+      expect(commitMessageBody(message)).toBe(message);
+  });
+
+  it("keeps a subject alone, whatever its shape, and trims the ends", () => {
+    expect(commitMessageBody("Docs: fix a typo")).toBe("Docs: fix a typo");
+    expect(commitMessageBody("\n  Fix the loader  \n\n")).toBe("Fix the loader");
   });
 });

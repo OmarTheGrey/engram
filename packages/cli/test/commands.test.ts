@@ -636,6 +636,14 @@ ingest options (card TW21; Claude Code and Codex sessions, pi sessions, ChatGPT 
   --since <iso>               stage: only records written at or after this time
   --min-chars <n>             stage: only prompts of at least n characters (default 12)
   --confidence <0..1>         stage: each row's confidence (default 0.7)
+  --git <repo>                stage (card TW23): the person's own commit messages as import (the commit
+                              id as locator), and how many of their commits touch each folder per year
+                              (three or more) as tool, read through git; never a diff or file content
+  --email <address>           stage --git: an author address that is the person's; repeatable (default
+                              the repository's user.email); git lets anyone write any address
+  --reviews <file>            stage: review comments saved from gh api; the person's own as import
+  --login <login>             stage --reviews: a login that is the person's; repeatable; required
+  --include-others            stage --reviews: also colleagues' comments, as external
   a path is a file, a folder (walked for .jsonl, .json and .zip) or an export ZIP; each source is
   printed with its path, size and modified time; a version or shape no reader knows is refused by
   name, never guessed; stage exits 1 if a row was denied, a source refused or one left outside
