@@ -323,6 +323,7 @@ twin disclosures options (card TW14, ADR 0063 decision 10):
   and whether that grant holds now. Never the read's reason, counts, other items or
   scores, nor a question, which the log does not hold. Reads by members of a scope you
   share are not shown. Nothing is appended; exit 1 when not answered
+
 twin ask-person options (card TW16):
   <person>                    whom to ask: person:<id>, or a bare id read as one
   <question>                  the rest of the line, at most 2,000 characters
