@@ -357,6 +357,34 @@ describe("the act: one event per item, each pinned to the version the plan showe
     for (const n of [1, 2, 3, 4]) expect(itemById(deps.db, id(n))?.status).toBe("candidate");
   });
 
+  // Review of card TW24: the act decides only requests a plan of its filter
+  // can have named, so the route never bulk-decides arbitrary items.
+  test("an unknown id, a wrong target or another reader's item is refused before anything is written", async () => {
+    const { plane, deps } = await ingest();
+    const n = plane.events().length;
+    for (const planned of [
+      [{ item_id: id(999), version: 1, target: "person:dana" }],
+      [{ item_id: id(1), version: 1, target: "team:x" }],
+    ]) {
+      await expect(acceptBatch(plane, deps, dana, { batch: "b1", planned }, AT)).rejects.toThrow(
+        /not in batch/,
+      );
+      await expect(
+        rejectBatch(plane, deps, dana, { batch: "b1", planned, reason: "no" }, AT),
+      ).rejects.toThrow(/not in batch/);
+    }
+    await expect(
+      acceptBatch(
+        plane,
+        deps,
+        sam,
+        { batch: "b1", planned: [{ item_id: id(1), version: 1, target: "person:dana" }] },
+        AT,
+      ),
+    ).rejects.toThrow(/not in batch/);
+    expect(plane.events()).toHaveLength(n);
+  });
+
   test("the act refuses a malformed call before anything is written", async () => {
     const { plane, deps } = await ingest();
     const n = plane.events().length;

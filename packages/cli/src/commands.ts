@@ -1138,11 +1138,17 @@ function batchPrint(
       out: text([...lines, ...reviewLines(answer.requests, must(actor)), logHint(conn)]),
     };
   const act = p.sub === "approve" ? "accepted" : "rejected";
+  const actionable =
+    p.sub === "approve"
+      ? answer.plan.will.length
+      : answer.plan.will.length + answer.plan.cannot.length;
   if (answer.changed)
     return {
       code,
       out: text([
-        `nothing was ${act}: the plan changed since code ${p.confirm} was printed (a request was opened, rewritten or decided meanwhile), or it has nothing to act on; this is the plan now:`,
+        actionable === 0
+          ? `nothing was ${act}: the plan has nothing to ${p.sub === "approve" ? "accept" : "reject"}; this is the plan now:`
+          : `nothing was ${act}: the plan changed since code ${p.confirm} was printed (a request was opened, rewritten or decided meanwhile); this is the plan now:`,
         ...lines,
       ]),
     };

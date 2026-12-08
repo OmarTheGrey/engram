@@ -997,6 +997,7 @@ function checkAct(
   deps: Pick<PlaneDeps, "db" | "policy">,
   actor: Actor,
   request: unknown,
+  at: string,
 ): { filter: BatchFilter; planned: PlannedRequest[] } {
   const parsed = BatchAct.safeParse(request);
   if (!parsed.success)
@@ -1010,6 +1011,17 @@ function checkAct(
     ...(facet === undefined ? {} : { facet }),
   });
   const planned = raw.map(({ item_id, version, target }) => ({ item_id, version, target }));
+  // What a plan of this filter can have named: a pending request on an item
+  // the actor owns that the filter matches as it stands now, by item and
+  // target. Its version is not compared here, so an item rewritten after the
+  // plan reaches the plane and is refused there as stale, its own event.
+  const open = new Set<string>();
+  for (const r of approvalQueue(deps.policy, allEvents(deps.db), at)) {
+    if (r.state !== "pending" || r.restore) continue;
+    const item = itemById(deps.db, r.item_id);
+    if (item === undefined || !ownsItem(deps.policy, actor, item)) continue;
+    if (matches(filter, batchOf(item))) open.add(`${r.item_id} ${r.target}`);
+  }
   const seen = new Set<string>();
   for (const p of planned) {
     if (!Id.safeParse(p.item_id).success)
@@ -1019,15 +1031,10 @@ function checkAct(
     if (seen.has(p.item_id))
       throw new InvalidCallError(`${what}: item ${p.item_id} is planned twice`);
     seen.add(p.item_id);
-    // An item the actor owns at its planned version is the item the plan
-    // read; if the filter does not match it, no plan of this batch named it.
-    // Anything else (unknown, someone else's, moved on) is the plane's to answer.
-    const now = itemById(deps.db, p.item_id);
-    if (now !== undefined && now.version === p.version && ownsItem(deps.policy, actor, now))
-      if (!matches(filter, batchOf(now)))
-        throw new InvalidCallError(
-          `${what}: item ${p.item_id} at version ${p.version} is not in batch ${canonicalJson(filter)}: plan the batch and act on its plan`,
-        );
+    if (!open.has(`${p.item_id} ${p.target}`))
+      throw new InvalidCallError(
+        `${what}: item ${p.item_id} into ${p.target} is not in batch ${canonicalJson(filter)} as a pending request of yours: plan the batch and act on its plan`,
+      );
   }
   return { filter, planned };
 }
@@ -1117,7 +1124,7 @@ export async function acceptBatch(
   at: string,
 ): Promise<BatchDone> {
   checkCall(actor, at, "acceptBatch");
-  const { filter, planned } = checkAct("acceptBatch", deps, actor, request);
+  const { filter, planned } = checkAct("acceptBatch", deps, actor, request, at);
   return actOn(deps, actor, at, "accept", filter, planned, (p) =>
     plane.promote(actor, p.item_id, p.target, at, { review: true, reviewedVersion: p.version }),
   );
@@ -1142,7 +1149,7 @@ export async function rejectBatch(
   if (typeof reason !== "string" || reason.trim() === "")
     throw new InvalidCallError("rejectBatch: a refusal needs a reason");
   const { reason: _, ...rest } = request;
-  const { filter, planned } = checkAct("rejectBatch", deps, actor, rest);
+  const { filter, planned } = checkAct("rejectBatch", deps, actor, rest, at);
   return actOn(deps, actor, at, "reject", filter, planned, (p) =>
     plane.refuse(actor, p.item_id, reason, at, { reviewedVersion: p.version, target: p.target }),
   );
