@@ -2,7 +2,7 @@
 // profile` read as the person shows their twin by facet, confirmed apart
 // from guessed, each line with its source and who can read it (asked of the
 // plane with `engram who-can-read`, which appends nothing); on a line of
-// their own the person corrects (e: `engram write --facet --key`, card TW7's
+// their own the person corrects (e: `engram write --content --facet --key`, card TW7's
 // keyed write), retires (x: `engram read --item`, then `engram write
 // --file` with its next version retired), confirms a guess (m: `engram twin
 // confirm`, card TW8) and withholds (w: `engram withhold set --item`, card
@@ -11,17 +11,10 @@
 // from the same state give the same exit codes. A grantee's screen shows only
 // what was granted to it, with no act offered.
 
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
-import { createFakeAdapter } from "@engram/adapters";
-import {
-  createPlane,
-  type Grant,
-  type MemoryItem,
-  migrate,
-  openSqlite,
-  parsePolicy,
-} from "@engram/core";
+import type { Actor, Grant, MemoryItem } from "@engram/core";
+import { openWorkspace } from "@engram/server";
 import { describe, expect, it } from "vitest";
 import { command } from "../../src/registry.ts";
 import { type Io, run } from "../../src/run.ts";
@@ -30,7 +23,13 @@ import { type Harness, startHarness } from "./harness.ts";
 
 const TWIN = join(REPO, "packages/pi-package/profiles/twin.yaml");
 const id = (n: number) => `01990000-0000-7000-8000-${String(n).padStart(12, "0")}`;
-const [DOMAINS, CURRENT, WORKS_WITH, MEETINGS, REGISTER] = [1, 2, 3, 4, 5].map(id) as string[];
+const [DOMAINS, CURRENT, WORKS_WITH, MEETINGS, REGISTER] = [1, 2, 3, 4, 5].map(id) as [
+  string,
+  string,
+  string,
+  string,
+  string,
+];
 const toSam: Grant = {
   to: "person:sam",
   class: "semantic",
@@ -71,37 +70,49 @@ const fact = (
     schema_version: 1,
   }) as MemoryItem;
 
-/** Dana's facts, two granted to sam, and one guess her agent wrote, through the plane. */
+/**
+ * Dana's workspace, as the TUI opens it (her memory folder and the log):
+ * her facts, two granted to sam, and one guess her agent wrote, each written
+ * through the plane.
+ */
 async function seed(dir: string) {
-  const db = openSqlite(join(dir, "engram.db"));
-  migrate(db);
+  mkdirSync(join(dir, "mem"), { recursive: true });
   let n = 0;
-  const plane = createPlane({
-    db,
-    adapter: createFakeAdapter(),
-    policy: parsePolicy(readFileSync(TWIN, "utf8"), "twin.yaml"),
+  const workspace = openWorkspace({
+    root: "mem",
+    owner: "dana",
+    db: "engram.db",
+    policy: TWIN,
+    cwd: dir,
+    home: dir,
+    env: {},
     newId: () => id(900 + ++n),
   });
-  const dana = {
+  workspace.open();
+  const dana: Actor = {
     id: "person:dana",
-    level: "person" as const,
+    level: "person",
     memberships: ["person:dana"],
-    source: "user" as const,
+    source: "user",
   };
   const at = "2026-10-20T00:00:00Z";
-  const writes: [MemoryItem, typeof dana | (Omit<typeof dana, "source"> & { source: "model" })][] =
-    [
-      [fact(1, "expertise", "domains", "release engineering", "user", [toSam]), dana],
-      [fact(2, "projects", "current", "the Q4 change freeze", "user"), dana],
-      [fact(3, "people", "works_with", "Lee, on the release train", "user", [toSam]), dana],
-      [fact(4, "preferences", "meetings", "mornings", "user"), dana],
-      [fact(5, "tone", "register", "plain and brief", "model"), { ...dana, source: "model" }],
-    ];
+  const writes: [MemoryItem, Actor][] = [
+    [fact(1, "expertise", "domains", "release engineering", "user", [toSam]), dana],
+    [fact(2, "projects", "current", "the Q4 change freeze", "user"), dana],
+    [fact(3, "people", "works_with", "Lee, on the release train", "user", [toSam]), dana],
+    [fact(4, "preferences", "meetings", "mornings", "user"), dana],
+    [fact(5, "tone", "register", "plain and brief", "model"), { ...dana, source: "model" }],
+  ];
   for (const [item, actor] of writes) {
-    const r = await plane.write(actor, item, at);
+    const r = await workspace.plane.write(actor, item, at);
     if (r.event.decision !== "allow") throw new Error(`seed ${item.id}: ${r.event.reason}`);
   }
-  db.close();
+  workspace.close();
+}
+
+/** Answers a confirmation the router asks, if it asked one (a read with a store folder asks once). */
+async function yesIfAsked(h: Harness) {
+  if (h.overlay() === "confirm") await h.press("y");
 }
 
 function io(cwd: string, ids: { n: number }): Io {
@@ -121,6 +132,7 @@ function io(cwd: string, ids: { n: number }): Io {
 /** Moves the profile screen's selection to the line of `itemId`. */
 async function select(h: Harness, itemId: string) {
   await h.focusField("lines");
+  for (let i = 0; i < 10; i++) await h.press("k");
   for (let i = 0; i < 20 && !(await h.text()).includes(`selected ${itemId}`); i++)
     await h.press("j");
   expect(await h.text()).toContain(`selected ${itemId}`);
@@ -136,14 +148,14 @@ describe("the twin profile screen (card TW10)", () => {
       home: dir,
       columns: 120,
       rows: 48,
-      given: { owner: "dana", db: "engram.db", policy: TWIN },
+      given: { owner: "dana", root: "mem", db: "engram.db", policy: TWIN },
       newId: () => testId(++ids.n),
     });
     h.app.openCommand(command("twin profile") as never, {}, []);
     await h.app.settled();
     expect(h.screen()).toBe("profile");
     await h.press("\r");
-    if (h.overlay() === "confirm") await h.press("y");
+    await yesIfAsked(h);
     let text = await h.text();
     expect(text).toContain("Your twin");
     expect(text).toContain("5 lines: 4 confirmed, 1 guessed, 0 notes");
@@ -164,7 +176,7 @@ describe("the twin profile screen (card TW10)", () => {
     await h.type("afternoons");
     await h.press("\r");
     expect(h.overlay()).toBe("confirm");
-    expect(await h.text()).toContain("engram write --facet preferences --key meetings");
+    expect(await h.text()).toContain("engram write --content afternoons --facet preferences --key");
     await h.press("y");
     text = await h.text();
     expect(text).toContain("meetings: afternoons");
@@ -205,7 +217,7 @@ describe("the twin profile screen (card TW10)", () => {
     await h.quit();
     expect(ran.map((a) => a.slice(0, 2).join(" "))).toEqual([
       "twin profile",
-      "write --facet",
+      "write --content",
       "twin profile",
       "read --item",
       "write --file",
@@ -217,12 +229,12 @@ describe("the twin profile screen (card TW10)", () => {
     ]);
     expect(ran[1]?.slice(0, 7)).toEqual([
       "write",
+      "--content",
+      "afternoons",
       "--facet",
       "preferences",
       "--key",
       "meetings",
-      "--content",
-      "afternoons",
     ]);
     expect(ran[3]?.slice(0, 3)).toEqual(["read", "--item", CURRENT]);
     const file = ran[4]?.[2] as string;
@@ -237,6 +249,7 @@ describe("the twin profile screen (card TW10)", () => {
 
     // The same command lines, plain, from the same state: the same exit codes in order.
     rmSync(join(dir, "engram.db"), { force: true });
+    rmSync(join(dir, "mem"), { recursive: true, force: true });
     await seed(dir);
     const plainIds = { n: 100 };
     const codes: number[] = [];
@@ -254,10 +267,11 @@ describe("the twin profile screen (card TW10)", () => {
     s.app.openCommand(command("twin profile") as never, { person: "person:dana" }, []);
     await s.app.settled();
     await s.press("\r");
-    if (s.overlay() === "confirm") await s.press("y");
+    await yesIfAsked(s);
     text = await s.text();
     expect(text).toContain("person:dana's twin, as you may see it");
     expect(text).toContain("domains: release engineering");
+    expect(text).toContain(`selected ${DOMAINS}`);
     expect(text).not.toContain("works_with");
     expect(text).not.toContain("meetings");
     expect(text).toContain("1 line: 1 confirmed");

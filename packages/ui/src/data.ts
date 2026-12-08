@@ -8,7 +8,12 @@
 // Plane.whoCanReadItem as the viewer (POST /who-can-read/item, card E2.13);
 // whose act each event was is core's eventAttestations as the viewer (POST
 // /events/attestations, card TW4); a confirmation of a guess is Plane.confirm
-// as the viewer (POST /twin/confirm, card TW8).
+// as the viewer (POST /twin/confirm, card TW8). The twin profile screen's acts
+// (card TW10): a correction is a keyed write (POST /twin/facts, card TW7), a
+// retire is the item's next version written retired (POST /items, after one
+// read of the item by its id, POST /read/{itemId}), and a withhold or its
+// release is card TW11's (POST /withhold, /withhold/release; the list is POST
+// /withholds). Each is one call the plane decides.
 
 import {
   attestationsBySeq,
@@ -35,6 +40,7 @@ import type {
   Grant,
   GrantResponse,
   MemoryEvent,
+  MemoryItem,
   ProcedureCheck,
   ProcedureEntry,
   ProceduresResponse,
@@ -44,10 +50,15 @@ import type {
   ResolveFindingResponse,
   ScopeDiff,
   TwinConfirmResponse,
+  TwinFactResponse,
   TwinInterviewAnswerResponse,
   TwinInterviewResponse,
   TwinProfileResponse,
   WhoCanReadAnswer,
+  WithholdChangeResponse,
+  WithholdListResponse,
+  WriteRequest,
+  WriteResponse,
 } from "./api/index.ts";
 
 /** A call the server answered with an error, carrying its status and message. */
@@ -198,6 +209,92 @@ export async function confirmGuess(
 ): Promise<TwinConfirmResponse> {
   const { data, error, response } = await client.POST("/api/v1/twin/confirm", {
     body: { actor: { ...viewer, source: "user" }, item_id: itemId },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+// The twin profile screen (card TW10). The inspector is a person at a screen,
+// so each act is the viewer's own with source `user`, as the grants editor's;
+// on a server with credentials the credential decides (ADR 0042). A deny is a
+// response, not an error.
+
+/**
+ * A correction of a profile fact (card TW7): the keyed write of the right
+ * value in the fact's slot as the viewer, which ends the slot's fact.
+ */
+export async function correctFact(
+  client: EngramClient,
+  viewer: Actor,
+  fact: { facet: string; key: string; value: string | string[] },
+): Promise<TwinFactResponse> {
+  const { data, error, response } = await client.POST("/api/v1/twin/facts", {
+    body: { actor: { ...viewer, source: "user" }, fact },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/** One item by its id as the viewer may read it (POST /read/{itemId}, one read event), or null. */
+export async function fetchItem(
+  client: EngramClient,
+  viewer: Actor,
+  itemId: string,
+): Promise<MemoryItem | null> {
+  const { data, error, response } = await client.POST("/api/v1/read/{itemId}", {
+    params: { path: { itemId } },
+    body: { actor: viewer },
+  });
+  if (data === undefined) fail(response, error);
+  return data.items.find((i) => i.id === itemId) ?? null;
+}
+
+/** One write through the write gate as the viewer (POST /items), as `engram write --file` sends it. */
+export async function writeItem(
+  client: EngramClient,
+  viewer: Actor,
+  item: MemoryItem,
+): Promise<WriteResponse> {
+  const { data, error, response } = await client.POST("/api/v1/items", {
+    body: { actor: { ...viewer, source: "user" }, item: item as unknown as WriteRequest["item"] },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/** What the viewer holds back in their own person scope (card TW11); appends no event. */
+export async function fetchWithholds(
+  client: EngramClient,
+  viewer: Actor,
+): Promise<WithholdListResponse> {
+  const { data, error, response } = await client.POST("/api/v1/withholds", {
+    body: { actor: viewer },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/** Withholds one item of the viewer's own person scope until released (card TW11). */
+export async function withholdItem(
+  client: EngramClient,
+  viewer: Actor,
+  itemId: string,
+): Promise<WithholdChangeResponse> {
+  const { data, error, response } = await client.POST("/api/v1/withhold", {
+    body: { actor: { ...viewer, source: "user" }, item_id: itemId },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/** Releases a withhold the viewer set (card TW11): only the person, acting as user. */
+export async function releaseWithhold(
+  client: EngramClient,
+  viewer: Actor,
+  id: string,
+): Promise<WithholdChangeResponse> {
+  const { data, error, response } = await client.POST("/api/v1/withhold/release", {
+    body: { actor: { ...viewer, source: "user" }, id },
   });
   if (data === undefined) fail(response, error);
   return data;

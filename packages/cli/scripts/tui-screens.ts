@@ -542,9 +542,9 @@ export const SCREENS: ScreenSpec[] = [
     name: "profile",
     keys: "r, ctrl+s, y, T (on the read screen), ctrl+s",
     shows:
-      "The twin profile (card TW6): what the person's twin holds, read as them, the facts by facet with each one's standing apart and counted, the notes with no facet, and what waits for the person.",
+      "The twin profile (cards TW6 and TW10): what the person's twin holds, read as them, the facts by facet with each one's standing apart and counted and each line's source and readers, the notes with no facet, and what waits for the person.",
     variants: ["dark"],
-    expect: ["twin profile of", "expertise", "notes, no facet"],
+    expect: ["Your twin", "expertise", "notes, no facet"],
     drive: async (d) => {
       // Two facts of dana's own, written as `engram write --facet --key` writes them.
       const ws = [
@@ -575,6 +575,77 @@ export const SCREENS: ScreenSpec[] = [
       }
       await readAll(d);
       await d.press("T", CTRL_S);
+      if (d.app.overlayOnTop()?.kind === "confirm") await d.press("y");
+    },
+  },
+  {
+    name: "twin",
+    keys: "r, ctrl+s, y, T, ctrl+s, tab to the lines, j j, e, type, enter, y, k, w, y",
+    shows:
+      "The twin profile screen (card TW10): the person's twin by facet, each line with its source and who can read it; on the selected line e corrects (a keyed write), x retires, m confirms a guess and w withholds, each its plain command, asked first and decided by the plane, the profile read again after. Here dana corrected a preference and withheld the fact she had granted to sam.",
+    variants: ["dark"],
+    expect: ["Your twin", "meetings: afternoons", "withheld", "withhold: allow"],
+    drive: async (d) => {
+      const ws = [
+        "--db",
+        "engram.db",
+        "--root",
+        "mem",
+        "--owner",
+        "dana",
+        "--policy",
+        "policy.yaml",
+      ];
+      // Three facts of dana's own, written as `engram write --facet --key` writes them, since
+      // the first of the month: a correction now ends each at its own start (card TW7).
+      const facts = [
+        ["01960000-0000-7000-8000-000000000901", "expertise", "domains", "release engineering"],
+        [
+          "01960000-0000-7000-8000-000000000902",
+          "people",
+          "works_with",
+          "Lee, on the release train",
+        ],
+        ["01960000-0000-7000-8000-000000000903", "preferences", "meetings", "mornings"],
+      ] as const;
+      for (const [id, facet, key, value] of facts) {
+        const r = await d.app.runNow([
+          "write",
+          "--id",
+          id,
+          "--facet",
+          facet,
+          "--key",
+          key,
+          "--content",
+          value,
+          "--valid-from",
+          "2026-10-01T00:00:00Z",
+          ...ws,
+        ]);
+        if (r.code !== 0) throw new Error(`twin shot: the fact was not written: ${r.err}`);
+      }
+      // One shared with sam, as `engram grants` shares it.
+      const g = await d.app.runNow([
+        "grants",
+        facts[1][0],
+        "--add",
+        "person:sam,class=semantic,expires=2026-12-31",
+        ...ws,
+      ]);
+      if (g.code !== 0) throw new Error(`twin shot: the grant was not made: ${g.out}${g.err}`);
+      await readAll(d);
+      await d.press("T", CTRL_S);
+      if (d.app.overlayOnTop()?.kind === "confirm") await d.press("y");
+      await d.focus("lines");
+      // The preference, third: corrected to afternoons.
+      await d.press("j", "j", "e");
+      await d.type("afternoons");
+      await d.press(ENTER);
+      if (d.app.overlayOnTop()?.kind === "confirm") await d.press("y");
+      // The fact shared with sam, second: withheld from every reader but dana.
+      await d.focus("lines");
+      await d.press("k", "w");
       if (d.app.overlayOnTop()?.kind === "confirm") await d.press("y");
     },
   },

@@ -1,0 +1,36 @@
+[7m engram  Twin profile                                                   in process  log engram.db  person:dana (person) [0m
+   Person       [ person:dana                              ]  empty for you
+   Budget       [                                          ]  characters; empty for 8000
+   Judge validi [                                          ]  validity at; empty for now
+ [ Interview ]  build it from your answers   [ Ask ]  question this twin, as you
+ [ Confirm a guess ]   state one of the twin's guesses as your own, which you can then share
+   ▸ Advanced: id, the test clock and this command's workspace flags
+
+ [1mYour twin[0m  11 lines: 3 confirmed, 0 guessed, 8 notes; 0 waiting for you
+   read by members of team:core: 2 lines; 1 held back
+   read 01960000-0000-7000-8000-000000005013; 505 of 8000 characters, nothing omitted
+
+ [1mexpertise[0m
+   [38;2;0;166;122m✓[0m confirmed  domains: release engineering
+       your own words · only you
+ [1mpeople[0m
+[7m > [0m[7;38;2;0;166;122m✓[0m[7m confirmed  works_with: Lee, on the release train  [0m[7;38;2;230;159;0m▲[0m[7m withheld                                                       [0m
+       your own words · only you: held back (engram/withhold/set)
+ [1mpreferences[0m
+   [38;2;0;166;122m✓[0m confirmed  meetings: afternoons
+       your own words · only you
+ [1mnotes, no facet[0m
+   · note       semantic: Dana's onboarding notes for Eve: start with the deploy checklist.
+       your own words · only you
+   · note       semantic: Dana might take Friday off.
+       your own words · only you
+   · note       semantic: Dana met the auditors this morning.
+       your own words · only you
+   ▾ 11 more rows: down
+
+ selected 01960000-0000-7000-8000-000000000902: user, since 2026-10-01, fixture.inspector/read/person
+   e correct   x retire   u release   (each asks first; the plane decides)
+ [38;2;0;166;122m✓[0m withhold: allow  01960000-0000-7000-8000-000000000902  engram/withhold/set  exit 0
+   withheld item 01960000-0000-7000-8000-000000000902, level private, until lifted of person:dana as
+$ engram withhold set --item 0196000...ana --member team:core --root mem   exit 0  (the profile was read again after it)
+ ? help  e correct  x retire  u release  enter read  tab fields, lines  up down select  J json  ; commands  esc back
