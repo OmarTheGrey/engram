@@ -13,10 +13,10 @@ evidence:
 supersedes: none
 ---
 
-**What.** In the terminal interface, `x` retires with two plain commands asked about once: `engram read --item <id>`, then `engram write --file <file>`, where the screen writes the item's next version, retired, to a JSON file in a folder of its own under the OS temp folder (`engram-tui-retire-*`).
+**What.** In the terminal, `x` retires with two plain commands asked once: `engram read --item <id>`, then `engram write --file <file>`, the file holding the next version, retired, in a folder of its own under the OS temp folder (`engram-tui-retire-*`). Since the review fix pass the folder is made only after the person says yes and is removed once the write ran.
 
-**Why.** ADR 0044 says every act runs its plain command, shown and copied. `engram write` retires only from `--file`; it has no status flag, and the card adds no CLI flag or command. A temp file keeps the person's home and the store folder untouched.
+**Why.** ADR 0044: every act runs its plain command. `engram write` retires only from `--file`, and the card adds no flag. A temp file leaves the home and the store folder alone.
 
-**Result.** The confirmation names both commands and the file; both are in the session's summary, and the test reruns them plain from the same state with the same exit codes.
+**Result.** The confirmation names both commands; both are in the session's summary. The file holds the item's whole content, beyond offboarding's erasure, so it never outlives the write. The test checks both.
 
-**Consequence.** The file lasts as long as the OS keeps its temp folder; the summary's line works while it is there.
+**Consequence.** The summary's write line names a file that is gone: rerunning it needs the file again.

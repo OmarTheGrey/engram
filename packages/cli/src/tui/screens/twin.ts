@@ -20,10 +20,14 @@
 //
 // A retire writes the item's next version as `engram write --file` writes
 // it: the screen reads the item by its id, writes its next version, retired,
-// to a JSON file in a folder of its own under the OS temp folder, and runs
-// the write naming that file, so the command line shown, copied and printed
-// on quit is a real one (docs/log/2026-12-08-tw10-decision-tui-retire-file.md).
-import { mkdtempSync, writeFileSync } from "node:fs";
+// to a JSON file in a folder of its own under the OS temp folder, made only
+// after the person said yes and removed once the write ran (card TW10's fix
+// pass), and runs the write naming that file
+// (docs/log/2026-12-08-tw10-decision-tui-retire-file.md). A version the plane
+// returns that is not the one the screen showed refuses the retire before any
+// write. Every word the plane gave is drawn through oneLine, which removes
+// terminal sequences: a grantee's name is any string core accepts.
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type {
@@ -37,7 +41,7 @@ import {
   actQuestion,
   askedLines,
   correctionOf,
-  retiredVersion,
+  retireOf,
   TWIN_ACT_WORDS,
   type TwinAct,
   type TwinLine,
@@ -298,36 +302,39 @@ export class TwinScreen extends ProfileScreen {
     line: TwinLine,
     question: string,
   ): Promise<Done | string | undefined> {
-    const file = join(
-      mkdtempSync(join(tmpdir(), "engram-tui-retire-")),
-      `${line.itemId}.retired.json`,
-    );
     const read = this.plan(ctx, "read --item", [line.itemId]);
-    // The file is written after the read, so its form is not checked yet; the CLI checks it when it runs.
-    const write = this.plan(ctx, "write", ["--file", file], false);
     if (typeof read === "string") return read;
-    if (typeof write === "string") return write;
     const yes = await ctx.confirm({
       title: "Retire this line?",
       lines: [
         question,
-        `Two commands run as ${viewerOf(ctx)?.id ?? "you"}: the item is read by its id (with a store folder, its sweep and adoption run first, as every read's do), then its next version, retired, is written from a file this screen makes, ${file}, through the write gate, which decides it (${TWIN_ACT_WORDS.retire.route}).`,
+        `Two commands run as ${oneLine(viewerOf(ctx)?.id ?? "you")}: the item is read by its id (with a store folder, its sweep and adoption run first, as every read's do), then, if it is still the version shown (${line.version}), its next version, retired, is written through the write gate, which decides it (${TWIN_ACT_WORDS.retire.route}), with engram write --file from a file this screen makes in the OS temp folder and removes once the write ran.`,
         `$ ${ctx.shown(read.argv)}`,
         "The profile is then read again, as you, with the same command.",
       ],
-      argv: write.argv,
       action: "Retire",
     });
     if (!yes) return undefined;
     const got = await ctx.runNow(read.argv);
-    const item = answerOf<ReadResponse>(got, ONE_ROUTE)?.items.find(
-      (i: MemoryItem) => i.id === line.itemId,
+    const next = retireOf(
+      line,
+      answerOf<ReadResponse>(got, ONE_ROUTE)?.items.find((i: MemoryItem) => i.id === line.itemId) ??
+        null,
     );
-    if (item === undefined)
-      return `not retired: the plane returned no item ${line.itemId} to you now (exit ${got.code}); r reads the profile again`;
-    writeFileSync(file, `${JSON.stringify(retiredVersion(item), null, 2)}\n`);
-    const result = await ctx.runNow(write.argv);
-    return { act: "retire", itemId: line.itemId, spec: write.spec, result };
+    if (typeof next === "string") return next;
+    // The folder exists only while the write runs: the item's whole content is in it.
+    const folder = mkdtempSync(join(tmpdir(), "engram-tui-retire-"));
+    try {
+      const file = join(folder, `${line.itemId}.retired.json`);
+      // The file is written now, so the form is checked by the CLI when it runs.
+      const write = this.plan(ctx, "write", ["--file", file], false);
+      if (typeof write === "string") return write;
+      writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`);
+      const result = await ctx.runNow(write.argv);
+      return { act: "retire", itemId: line.itemId, spec: write.spec, result };
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   }
 
   protected override async onKey(name: string, ctx: Ctx, stop: Stop | undefined): Promise<boolean> {
@@ -338,6 +345,12 @@ export class TwinScreen extends ProfileScreen {
       const line = this.chosen();
       if (line === undefined || stop?.id !== "lines") {
         ctx.say("tab to the lines first: an act is on the selected line");
+        return true;
+      }
+      if (this.view()?.asOf != null) {
+        ctx.say(
+          "no act on a profile read as of another time: an act is made now; clear the time and read again",
+        );
         return true;
       }
       if (!line.acts.includes(act)) {
@@ -444,18 +457,18 @@ export class TwinScreen extends ProfileScreen {
     }
     const audience =
       v.audience.length === 0
-        ? `read by nobody but ${v.own ? "you" : v.person}`
+        ? `read by nobody but ${v.own ? "you" : oneLine(v.person)}`
         : v.audience
-            .map((a) => `read by ${a.who}: ${a.lines} line${a.lines === 1 ? "" : "s"}`)
+            .map((a) => `read by ${oneLine(a.who)}: ${a.lines} line${a.lines === 1 ? "" : "s"}`)
             .join("; ");
     const head = [
-      cut(` ${t.bold(v.heading)}  ${v.counts}`, width),
+      cut(` ${t.bold(oneLine(v.heading))}  ${oneLine(v.counts)}`, width),
       cut(
         `   ${audience}${v.withheldCount > 0 ? `; ${v.withheldCount} held back` : ""}${v.paused ? "; paused" : ""}`,
         width,
       ),
       cut(
-        `   read ${oneLine(v.readId)}${v.asOf === null ? "" : `, as of ${v.asOf}`}; ${v.budget}`,
+        `   read ${oneLine(v.readId)}${v.asOf === null ? "" : `, as of ${oneLine(v.asOf)}`}; ${oneLine(v.budget)}`,
         width,
       ),
     ];
@@ -502,7 +515,7 @@ export class TwinScreen extends ProfileScreen {
         }
     });
     if (v.empty.length > 0) {
-      rowsOf.push(cut(`   nothing under ${v.empty.join(", ")}`, width));
+      rowsOf.push(cut(`   nothing under ${oneLine(v.empty.join(", "))}`, width));
       rowLine.push(null);
     }
     // Below the list: the selected line's detail, its acts, the correction field, the last act.
@@ -510,16 +523,18 @@ export class TwinScreen extends ProfileScreen {
     if (chosen !== undefined) {
       foot.push(
         cut(
-          ` selected ${chosen.itemId}: ${chosen.kind}${chosen.scope === null ? "" : `, in ${chosen.scope}`}, ${chosen.validity}${chosen.policyId === null ? "" : `, ${chosen.policyId}`}`,
+          ` selected ${oneLine(chosen.itemId)}: ${chosen.kind}${chosen.scope === null ? "" : `, in ${oneLine(chosen.scope)}`}, ${oneLine(chosen.validity)}${chosen.policyId === null ? "" : `, ${oneLine(chosen.policyId)}`}`,
           width,
         ),
       );
       foot.push(
         cut(
           chosen.acts.length === 0
-            ? v.own
-              ? "   no act on this line"
-              : "   nothing to act on: only its owner changes it"
+            ? v.own && v.asOf !== null
+              ? "   no act on a profile read as of another time: an act is made now"
+              : v.own
+                ? "   no act on this line"
+                : "   nothing to act on: only its owner changes it"
             : `   ${chosen.acts.map((a) => `${TWIN_KEYS[a]} ${a}`).join("   ")}   (each asks first; the plane decides)`,
           width,
         ),
@@ -538,11 +553,14 @@ export class TwinScreen extends ProfileScreen {
     if (this.problem !== undefined) foot.push(...para(t.status("fail", this.problem), width));
     const d = this.done;
     if (d !== undefined) foot.push(...this.doneLines(ctx, d, width));
-    const room = Math.max(3, height - out.length - head.length - foot.length - 3);
+    // Two blank rows around the head, one before the foot, and one for the "more rows" line.
+    const room = Math.max(3, height - out.length - head.length - foot.length - 4);
     const first = rowLine.indexOf(this.selected);
     const last = rowLine.lastIndexOf(this.selected);
     this.start = windowOf(Math.max(0, last), rowsOf.length, room, this.start);
-    if (first >= 0 && first < this.start) this.start = first;
+    // Scrolled up to a line, the window shows its facet's heading too.
+    if (first >= 0 && first < this.start)
+      this.start = first > 0 && rowLine[first - 1] === null ? first - 1 : first;
     out.push("", ...head, "", ...rowsOf.slice(this.start, this.start + room));
     if (rowsOf.length > this.start + room)
       out.push(
@@ -568,20 +586,18 @@ export class TwinScreen extends ProfileScreen {
       last?.event?.decision ?? last?.decision ?? (d.result.code === 0 ? "allow" : "deny");
     const policy = last?.event?.policy_id ?? "";
     const kind = decision === "allow" ? "allow" : decision === "ask" ? "ask" : "deny";
-    // The plane's own words: a keyed write's or a confirmation's message, else its event's reason.
+    // The plane's own words, whole and wrapped: a keyed write's or a confirmation's message,
+    // then its event's reason (fix pass: a reason is never cut).
     const message = last?.message;
-    const words =
-      message !== undefined
-        ? para(oneLine(message), width, "   ")
-        : last?.event != null
-          ? para(oneLine(last.event.reason), width, "   ")
-          : [];
+    const said = message === undefined ? [] : para(oneLine(message), width, "   ");
+    const why = last?.event == null ? [] : para(oneLine(last.event.reason), width, "   ");
     return [
       cut(
-        ` ${t.status(kind, `${d.act}: ${decision}`)}  ${d.itemId}${policy === "" ? "" : `  ${oneLine(policy)}`}  exit ${d.result.code}`,
+        ` ${t.status(kind, `${d.act}: ${oneLine(decision)}`)}  ${oneLine(d.itemId)}${policy === "" ? "" : `  ${oneLine(policy)}`}  exit ${d.result.code}`,
         width,
       ),
-      ...words.slice(0, 3),
+      ...said,
+      ...why,
       ...errorLines(d.result, width).slice(0, 3),
     ];
   }

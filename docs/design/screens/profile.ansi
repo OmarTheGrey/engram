@@ -28,9 +28,9 @@
    · note       semantic: Dana may move to the platform team.
        your own words · only you
    · note       semantic: Dana prefers tea in the morning.
-       your own words · only you
-   ▾ 5 more rows: down
+   ▾ 6 more rows: down
 
  selected 01960000-0000-7000-8000-000000005001: user, since 2026-10-29, fixture.inspector/read/person
+   e correct   x retire   w withhold   (each asks first; the plane decides)
 $ engram twin profile --person person:dana --db engram....na --member person:dana --member team:core --root mem   exit 0
  ? help  e correct  x retire  w withhold  enter read  tab fields, lines  up down select  J json  ; commands  esc back

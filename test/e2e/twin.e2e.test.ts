@@ -797,9 +797,9 @@ describe.skipIf(skip !== undefined)(
             facet: "identity",
             key: "role",
             value: "Release manager for payments and billing",
-          } as typeof now.content,
+          },
           store_ref: null,
-        },
+        } as typeof now,
         fixture.workload.now,
       );
       expect(moved.event.decision).toBe("allow");

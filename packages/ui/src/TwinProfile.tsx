@@ -5,7 +5,7 @@
 // person's own lines the four acts the card names, each one call the plane
 // decides: Correct (a keyed write, POST /twin/facts, card TW7), Retire (the
 // item's next version retired, POST /items, after one read of the item by
-// its id), Confirm as mine (POST /twin/confirm, card TW8), and Withhold or
+// its id, refused when that item is not the version the page showed), Confirm as mine (POST /twin/confirm, card TW8), and Withhold or
 // Release (POST /withhold and /withhold/release, card TW11).
 //
 // The page asks the plane, as the viewer: the profile (POST /twin/profile,
@@ -21,7 +21,7 @@ import {
   confirmOutcome,
   correctionOf,
   correctOutcome,
-  retiredVersion,
+  retireOf,
   retireOutcome,
   TWIN_ACT_WORDS,
   type TwinAct,
@@ -94,10 +94,10 @@ async function perform(
       return correctOutcome(line.itemId, await correctFact(client, viewer, request.fact));
     }
     case "retire": {
-      const item = await fetchItem(client, viewer, line.itemId);
-      if (item === null)
-        return `the plane returned no item ${line.itemId} to you now: read the profile again`;
-      return retireOutcome(line.itemId, await writeItem(client, viewer, retiredVersion(item)));
+      // The item now, by its id; refused when it is not the version this page showed (fix pass).
+      const next = retireOf(line, await fetchItem(client, viewer, line.itemId));
+      if (typeof next === "string") return next;
+      return retireOutcome(line.itemId, await writeItem(client, viewer, next));
     }
     case "confirm":
       return confirmOutcome(line.itemId, await confirmGuess(client, viewer, line.itemId));

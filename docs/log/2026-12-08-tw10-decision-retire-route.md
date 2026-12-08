@@ -13,10 +13,10 @@ evidence:
 supersedes: none
 ---
 
-**What.** A retire from the screen is two calls: the item read by its id as the viewer (`POST /read/{itemId}`, one read event), then its next version written with status retired through `POST /items`, which the write gate decides. `retiredVersion` assembles it: the item as returned, the version one higher, no store reference.
+**What.** A retire is two calls: the item read by its id as the viewer (`POST /read/{itemId}`), then its next version, retired, written through `POST /items`, which the write gate decides.
 
-**Why.** The card says a retire is `POST /items` with the item retired, as `engram write` does, and adds no route. The profile entry carries the id, version and value, not the item's provenance, grants or confidence, so writing from it alone would change fields the person never asked to change.
+**Why.** The card says a retire is `POST /items` with the item retired, as `engram write` does, and adds no route. The profile entry lacks the item's provenance, grants and confidence.
 
-**Result.** A retire appends one write event; the read before it is a read. A version that moved between the two is the write gate's to refuse.
+**Result.** One write event, after one read. The write gate does not refuse a version that moved since the screen read it (it refuses only a version below the stored one), so since the review fix pass both screens refuse a retire when the read's version is not the one shown (`retireOf`), before any write.
 
 **Consequence.** A route that retires by id would make this one call; no card asks for it.

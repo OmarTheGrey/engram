@@ -289,9 +289,13 @@ function heldBack(rows: readonly Held[], itemId: string, facet: string | null): 
     }));
 }
 
-/** The acts a line offers: on the person's own profile only; the plane decides each. */
-function actsOf(line: Omit<TwinLine, "acts">, own: boolean): TwinAct[] {
-  if (!own || line.group === "waiting") return [];
+/**
+ * The acts a line offers: on the person's own profile only, read as it holds
+ * now (an act is made now, so a profile read as of another time offers none,
+ * card TW10's fix pass); the plane decides each.
+ */
+function actsOf(line: Omit<TwinLine, "acts">, own: boolean, now: boolean): TwinAct[] {
+  if (!own || !now || line.group === "waiting") return [];
   const acts: TwinAct[] = [];
   if (line.facet !== null) acts.push("correct");
   acts.push("retire");
@@ -335,6 +339,7 @@ export function twinScreen(
   const p = answer.profile;
   const v = profileView(p);
   const own = v.own;
+  const now = p.valid_at === p.at;
   const entries = entriesOf(p);
   const held = own && extras.withholds?.answered === true ? extras.withholds.withholds : [];
   const lineOf = (r: ProfileRow, group: TwinLine["group"], facet: string | null): TwinLine => {
@@ -364,7 +369,7 @@ export function twinScreen(
       withheld: heldBack(held, r.itemId, facet),
       group,
     };
-    return { ...base, acts: actsOf(base, own) };
+    return { ...base, acts: actsOf(base, own, now) };
   };
   const sections = v.sections.map((s) => ({
     facet: s.facet,
@@ -459,6 +464,25 @@ export function correctionOf(
 export function retiredVersion(item: MemoryItem): MemoryItem {
   const { explanation: _drop, ...rest } = item as MemoryItem & { explanation?: unknown };
   return { ...rest, status: "retired", version: item.version + 1, store_ref: null } as MemoryItem;
+}
+
+/**
+ * A retire's next version from the item the plane returned now, or why not:
+ * refused when the plane returned none, or when it is not the version the
+ * screen showed (card TW10's fix pass). The write gate refuses only a version
+ * below the stored one, so a retire written from a stale read would put the
+ * older content back under the next version; this check is the screen's
+ * guard on what it read, not a rule of the plane's.
+ */
+export function retireOf(
+  line: Pick<TwinLine, "itemId" | "version">,
+  item: MemoryItem | null,
+): MemoryItem | string {
+  if (item === null)
+    return `not retired: the plane returned no item ${line.itemId} to you now; read the profile again`;
+  if (item.version !== line.version)
+    return `not retired: ${line.itemId} changed since you read it (version ${item.version} now, ${line.version} shown); read the profile again`;
+  return retiredVersion(item);
 }
 
 /** What an act did, as the screen shows it: the plane's decision, rule and reason, and the event. */

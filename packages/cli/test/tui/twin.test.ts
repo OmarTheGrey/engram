@@ -134,8 +134,8 @@ async function moveOn(dir: string, n: number, value: string) {
     {
       ...was,
       version: 2,
-      content: { facet: "projects", key: "current", value } as MemoryItem["content"],
-    },
+      content: { facet: "projects", key: "current", value },
+    } as MemoryItem,
     "2026-10-21T00:00:00Z",
   );
   workspace.close();

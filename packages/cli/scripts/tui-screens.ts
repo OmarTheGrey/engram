@@ -580,11 +580,20 @@ export const SCREENS: ScreenSpec[] = [
   },
   {
     name: "twin",
-    keys: "r, ctrl+s, y, T, ctrl+s, tab to the lines, j j, e, type, enter, y, k, w, y",
+    keys: "r, ctrl+s, y, T, ctrl+s, tab to the lines, j j j, m, y, k, e, type, enter, y, k, w, y, j j j",
     shows:
-      "The twin profile screen (card TW10): the person's twin by facet, each line with its source and who can read it; on the selected line e corrects (a keyed write), x retires, m confirms a guess and w withholds, each its plain command, asked first and decided by the plane, the profile read again after. Here dana corrected a preference and withheld the fact she had granted to sam.",
+      "The twin profile screen (card TW10): the person's twin by facet, each line with its source and who can read it; on the selected line e corrects (a keyed write), x retires, m confirms a guess and w withholds, each its plain command, asked first and decided by the plane, the profile read again after. Here dana confirmed one of her twin's two guesses as her own, corrected a preference and withheld a fact; the other guess stays guessed, and sam still reads the fact she granted him.",
     variants: ["dark"],
-    expect: ["Your twin", "meetings: afternoons", "withheld", "withhold: allow"],
+    expect: [
+      "Your twin",
+      "meetings: afternoons",
+      "withheld",
+      "guessed",
+      "read by person:sam: 1 line",
+      "after_hours: no calls after 18:00",
+      "m confirm",
+      "withhold: allow",
+    ],
     drive: async (d) => {
       const ws = [
         "--db",
@@ -628,25 +637,84 @@ export const SCREENS: ScreenSpec[] = [
       // One shared with sam, as `engram grants` shares it.
       const g = await d.app.runNow([
         "grants",
-        facts[1][0],
+        facts[0][0],
         "--add",
         "person:sam,class=semantic,expires=2026-12-31",
         ...ws,
       ]);
       if (g.code !== 0) throw new Error(`twin shot: the grant was not made: ${g.out}${g.err}`);
+      // Two guesses dana's agent wrote (source model), through the plane as an agent's write is.
+      let n = 0;
+      const agent = openWorkspace({
+        root: "mem",
+        owner: "dana",
+        db: "engram.db",
+        policy: "policy.yaml",
+        cwd: d.work,
+        home: join(d.work, "home"),
+        env: {},
+        newId: () => `01960000-0000-7000-8000-${String(9_100 + ++n).padStart(12, "0")}`,
+      });
+      agent.open();
+      for (const [id, facet, key, value] of [
+        ["01960000-0000-7000-8000-000000000904", "tone", "register", "plain and brief"],
+        [
+          "01960000-0000-7000-8000-000000000905",
+          "boundaries",
+          "after_hours",
+          "no calls after 18:00",
+        ],
+      ] as const) {
+        const w = await agent.plane.write(
+          { id: "person:dana", level: "person", memberships: ["person:dana"], source: "model" },
+          {
+            id,
+            class: "semantic",
+            scope: "person:dana",
+            owner: "person:dana",
+            content: { facet, key, value },
+            provenance: {
+              kind: "model",
+              ref: "session/1",
+              hash: `sha256:${"0".repeat(64)}`,
+              actor: "person:dana",
+            },
+            confidence: 0.7,
+            valid_from: "2026-10-01T00:00:00Z",
+            valid_to: null,
+            ttl: null,
+            grants: [],
+            version: 1,
+            lineage: [],
+            status: "active",
+            store_ref: null,
+            schema_version: 1,
+          },
+          NOW,
+        );
+        if (w.event.decision !== "allow")
+          throw new Error(`twin shot: the guess was not written: ${w.event.reason}`);
+      }
+      agent.close();
       await readAll(d);
       await d.press("T", CTRL_S);
       if (d.app.overlayOnTop()?.kind === "confirm") await d.press("y");
+      // The first guess, fourth: confirmed as her own.
       await d.focus("lines");
+      await d.press("j", "j", "j", "m");
+      if (d.app.overlayOnTop()?.kind === "confirm") await d.press("y");
       // The preference, third: corrected to afternoons.
-      await d.press("j", "j", "e");
+      await d.focus("lines");
+      await d.press("k", "e");
       await d.type("afternoons");
       await d.press(ENTER);
       if (d.app.overlayOnTop()?.kind === "confirm") await d.press("y");
-      // The fact shared with sam, second: withheld from every reader but dana.
+      // The fact she works with, second: withheld from every reader but dana.
       await d.focus("lines");
       await d.press("k", "w");
       if (d.app.overlayOnTop()?.kind === "confirm") await d.press("y");
+      // Down to the guess that stays a guess, selected: m would confirm it.
+      await d.press("j", "j", "j");
     },
   },
   {
