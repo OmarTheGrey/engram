@@ -267,6 +267,9 @@ export function stagePlan(read: Read, options: StageOptions): StagePlan {
         continue;
       }
       const key = dedupKey(record.text);
+      // The cache holds only rows staged as the person's own, never another
+      // party's words, so a received row is not checked against it: a second
+      // stage with --include-received stages its external rows again.
       if (!received && options.already.has(key)) {
         skipped.already_staged++;
         continue;

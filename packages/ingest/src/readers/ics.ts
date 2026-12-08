@@ -2,7 +2,9 @@
 // ical.js 2.2.1 (MPL-2.0, depended on unmodified; docs/deps.md). Each event
 // is one record. Its author is its ORGANIZER's address, lower-cased (an
 // event with no organiser is the calendar owner's own, as in a personal
-// calendar's export, so the record names no id); core's authorship decides
+// calendar's export, so the record names no id: point this reader at the
+// person's own calendar export, since a single invite saved without an
+// ORGANIZER line would read as hers, its text still redacted); core's authorship decides
 // whether that is the person. An event the person organised is her
 // commitment, its words hers: the SUMMARY and the DESCRIPTION, with the
 // event's start as `ts` and its end as `valid_to`, so a staged row holds the
