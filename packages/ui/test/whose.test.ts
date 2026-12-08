@@ -4,6 +4,7 @@
 // the inspector's calls, which fetch exactly one attestation per event its
 // timeline shows.
 import {
+  actChain,
   attestationBadge,
   attestationChips,
   attestationFields,
@@ -28,8 +29,34 @@ const base: EventAttestation = {
   subject: "1a2b3c4d5e6f",
   source: "user",
   source_basis: "provenance",
+  act: null,
 };
 const at = (over: Partial<EventAttestation>): EventAttestation => ({ ...base, ...over });
+
+describe("card TW34: a token's act claim", () => {
+  const act = '{"act":{"sub":"agent:orchestrator"},"sub":"agent:claude-code/sam"}';
+  it("names the acting agent first, then each it acted through, as the issuer's claim", () => {
+    expect(actChain(act)).toEqual(["agent:claude-code/sam", "agent:orchestrator"]);
+    expect(actChain(null)).toBeNull();
+    expect(actChain('{"client_id":"x"}')).toBeNull();
+    const token = at({ method: "jwt", own: false, requester: "person:sam", subject: null, act });
+    const badge = attestationBadge(token);
+    expect(badge).toMatchObject({ kind: "verified", label: "token" });
+    expect(badge?.title).toContain(
+      "the token names agent:claude-code/sam as the acting agent, through agent:orchestrator",
+    );
+    expect(badge?.title).toContain("Engram checked the token, not the agent");
+    expect(attestationFields(token)).toContainEqual([
+      "acting agent",
+      expect.stringContaining("agent:claude-code/sam"),
+    ]);
+    // A claim with no sub is shown as it is stored, and none adds nothing.
+    expect(attestationLine(at({ method: "jwt", act: '{"client_id":"x"}' }))).toContain(
+      'an act claim {"client_id":"x"}',
+    );
+    expect(attestationFields(at({ method: "jwt" })).map(([k]) => k)).not.toContain("acting agent");
+  });
+});
 
 describe("attestationBadge", () => {
   it("reads the viewer's own key as theirs, and another's as an API key or a token", () => {

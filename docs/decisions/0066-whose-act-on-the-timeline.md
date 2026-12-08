@@ -35,3 +35,9 @@ The row holds identifiers of a credential and no source. Its requester is the ev
 - The projection reads the columns by name (`log/chain.ts` `attestationRecord`), so card TW34's delegation chain, a new column, does not move this answer; that card decides whether and to whom it is shown.
 - The leak suites probe the new route and `memory_events` with `attested`; `research/results/h1-leakage.json` is rerun with a `measurement` entry.
 - No migration, no `schema_version` bump, no policy option, no registered preset, condition, config or result moves.
+
+## Amendment (2026-12-06, card TW34): a token's `act` claim beside the requester
+
+Proposed by card TW34 for the lead's acceptance (`docs/log/2026-12-06-tw34-decision-act-recorded-and-chained.md`).
+
+Each entry gains `act`: the identity claims of the token's `act` claim, as `event_attestations` holds them (ADR 0042's amendment of 2026-12-06), naming the agent the issuer says acted for the requester. Decision 3 is widened by one field and narrowed as it narrows the issuer and subject: `act` is shown to a verified viewer shown the row attested, whoever the requester, so the owner of what a colleague's agent touched sees whose agent it was; and never to a self-asserted viewer, a model-sourced one or one whose credential is marked for delegation (`credentials: false`), since an issuer may put a client id or a person's address in it (the review of card TW34, S1). A withheld or unattested entry, and a row without one, give null. `@engram/view` says it is the issuer's claim, which Engram did not check; no badge or legend chip changes.

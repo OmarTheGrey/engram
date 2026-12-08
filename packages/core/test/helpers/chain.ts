@@ -100,6 +100,8 @@ export interface TestAttestation {
   actor: string;
   issuer: string | null;
   subject: string | null;
+  /** A token's `act` claim as stored (card TW34); written only when set, so a log before migration 10 takes the row. */
+  act?: string | null;
 }
 
 /**
@@ -122,7 +124,7 @@ export function attestingHandle(db: Db): Db & { next: TestAttestation | undefine
         run(...params: Parameters<typeof statement.run>) {
           const result = statement.run(...params);
           const a = handle.next;
-          if (a !== undefined)
+          if (a !== undefined && a.act === undefined)
             db.prepare(
               "INSERT INTO event_attestations (seq, event_id, surface, method, actor, issuer, subject) VALUES (?, ?, ?, ?, ?, ?, ?)",
             ).run(
@@ -133,6 +135,19 @@ export function attestingHandle(db: Db): Db & { next: TestAttestation | undefine
               a.actor,
               a.issuer,
               a.subject,
+            );
+          else if (a !== undefined)
+            db.prepare(
+              "INSERT INTO event_attestations (seq, event_id, surface, method, actor, issuer, subject, act) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+            ).run(
+              params[0] ?? null,
+              params[1] ?? null,
+              a.surface,
+              a.method,
+              a.actor,
+              a.issuer,
+              a.subject,
+              a.act ?? null,
             );
           return result;
         },

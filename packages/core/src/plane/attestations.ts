@@ -59,8 +59,16 @@
 // Anything else (a retirement over HTTP, which a sweep and a write's budget
 // both make) states no source: null, never guessed.
 //
+// - The token's `act` claim (card TW34, ADR 0066's amendment of
+//   2026-12-06), as stored, to a verified viewer shown the row attested,
+//   whoever the requester: the owner of what a colleague's agent touched
+//   sees whose agent it was. Never to a self-asserted viewer, a
+//   model-sourced one or a delegate key (`credentials: false`), as with the
+//   issuer and subject: an issuer may put a client id or an address in it.
+//   It is the issuer's statement; Engram checked the token, not the agent.
+//
 // Columns are read by name (log/chain.ts attestationRecord), so a column a
-// later card adds (TW34's delegation chain) does not move this answer.
+// later card adds does not move this answer.
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import type { Db } from "../db/db.ts";
 import { allEvents, currentItems } from "../events.ts";
@@ -98,6 +106,8 @@ export interface EventAttestation {
   issuer: string | null;
   /** The token's subject or the API key's id, for the viewer's own credential only. */
   subject: string | null;
+  /** The token's `act` claim as canonical JSON, the issuer's statement of the acting agent (card TW34); null without one. */
+  act: string | null;
   /** The actor's source where the shown event states it or a decision fixes it; else null. */
   source: Kind | null;
   source_basis: SourceBasis | null;
@@ -175,6 +185,7 @@ const none = (shown: MemoryEvent, status: AttestationStatus): EventAttestation =
   own: false,
   issuer: null,
   subject: null,
+  act: null,
   source: null,
   source_basis: null,
 });
@@ -224,6 +235,7 @@ export function attestationsShownTo(
         own,
         issuer: own && verified ? row.issuer : null,
         subject: own && verified ? row.subject : null,
+        act: verified ? (row.act ?? null) : null,
         ...attestedSource(shown, row),
       };
     });

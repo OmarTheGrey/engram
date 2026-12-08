@@ -375,6 +375,7 @@ function attestationOf(
       actor: principal.actor.id,
       issuer: principal.issuer,
       subject: principal.subject,
+      act: principal.act ?? null,
     };
   if (auth.mode !== "insecure-loopback") return undefined;
   return {

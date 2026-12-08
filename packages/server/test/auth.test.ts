@@ -11,7 +11,7 @@ import { SignJWT, UnsecuredJWT } from "jose";
 import { describe, expect, it } from "vitest";
 import { type AppAuth, createApp } from "../src/app.ts";
 import { attestations } from "../src/attest.ts";
-import { bindActor, metadataPath, wwwAuthenticate } from "../src/auth.ts";
+import { ACT_MAX_BYTES, actClaim, bindActor, metadataPath, wwwAuthenticate } from "../src/auth.ts";
 import { bindRefusal } from "../src/listen.ts";
 import {
   AGENT,
@@ -330,6 +330,165 @@ describe("a JWT of the configured issuer acts as its mapped subject's actor", ()
       },
     );
     expect(ok.status).toBe(200);
+  });
+});
+
+// Card TW34 (ADR 0042's amendment of 2026-12-06): a token's act claim (RFC
+// 8693 section 4.1) is recorded beside each event as canonical JSON, and
+// decides nothing: the actor, its level, memberships and source are the
+// subject's mapped actor's, with or without it.
+describe("card TW34: a token's act claim is recorded and never decides", () => {
+  const SAM_AGENT = { sub: "agent:claude-code/sam" };
+  const bodyOf = (e: MemoryEvent | undefined) => {
+    const { id: _id, seq: _seq, item_id: _item, item, ...rest } = e ?? ({} as MemoryEvent);
+    return { ...rest, item: item === null ? null : { ...item, id: "-" } };
+  };
+
+  it("the same request with and without an act acts alike, and only the row differs", async () => {
+    const plain = await server();
+    const acting = await server();
+    const r1 = await plain.write(await plain.iss.token("sub-dana", BASE), asDana);
+    const r2 = await acting.write(
+      await acting.iss.token("sub-dana", BASE, { claims: { act: SAM_AGENT } }),
+      asDana,
+    );
+    expect([r1.status, r2.status]).toEqual([200, 200]);
+    const [e1] = allEvents(plain.db);
+    const [e2] = allEvents(acting.db);
+    expect(bodyOf(e2)).toEqual(bodyOf(e1));
+    expect(e2?.actor).toBe(DANA.id);
+    expect(e2?.reason).toContain("source user");
+    expect(attestations(plain.db)[0]?.act).toBeNull();
+    expect(attestations(acting.db)[0]).toMatchObject({
+      method: "jwt",
+      actor: DANA.id,
+      issuer: ISSUER,
+      subject: "sub-dana",
+      act: '{"sub":"agent:claude-code/sam"}',
+    });
+  });
+
+  it("stores a chain's identity claims only, as canonical JSON, keys sorted at every level", async () => {
+    const s = await server();
+    const act = {
+      sub: "agent:claude-code/sam",
+      act: { sub: "agent:orchestrator", z: 1, a: [true] },
+    };
+    expect(
+      (await s.write(await s.iss.token("sub-dana", BASE, { claims: { act } }), asDana)).status,
+    ).toBe(200);
+    expect(attestations(s.db)[0]?.act).toBe(
+      '{"act":{"sub":"agent:orchestrator"},"sub":"agent:claude-code/sam"}',
+    );
+  });
+
+  it("an act claiming another's memberships, level or source widens nothing", async () => {
+    const s = await server();
+    const token = await s.iss.token("sub-eve", BASE, {
+      claims: {
+        act: {
+          sub: "person:dana",
+          memberships: ["team:platform"],
+          level: "org",
+          source: "user",
+          groups: ["team:platform"],
+        },
+      },
+    });
+    const wide = await s.write(token, { ...EVE, memberships: ["person:eve", "team:platform"] });
+    expect(wide.status).toBe(403);
+    const org = await s.write(token, { id: EVE.id, level: "org", memberships: EVE.memberships });
+    expect(org.status).toBe(403);
+    expect(allEvents(s.db)).toHaveLength(0);
+    const ok = await s.write(
+      token,
+      { id: EVE.id, level: EVE.level, memberships: EVE.memberships },
+      3,
+      {
+        scope: "person:eve",
+        owner: "person:eve",
+      },
+    );
+    expect(ok.status).toBe(200);
+    expect(allEvents(s.db)[0]?.actor).toBe(EVE.id);
+    expect(attestations(s.db)[0]?.actor).toBe(EVE.id);
+  });
+
+  it("a malformed or oversized act is recorded as absent, and the token still authenticates", async () => {
+    let deep: Record<string, unknown> = { sub: "agent:last" };
+    for (let i = 0; i < 9; i++) deep = { sub: `agent:${i}`, act: deep };
+    for (const act of [
+      "agent:claude-code/sam",
+      ["agent:a"],
+      {},
+      42,
+      null,
+      deep,
+      { sub: "x".repeat(ACT_MAX_BYTES) },
+    ]) {
+      const s = await server();
+      const r = await s.write(await s.iss.token("sub-dana", BASE, { claims: { act } }), asDana);
+      expect(r.status, JSON.stringify(act).slice(0, 40)).toBe(200);
+      expect(attestations(s.db)[0]?.act).toBeNull();
+    }
+  });
+
+  it("an API key's rows hold no act", async () => {
+    const s = await server();
+    const r = await s.write(s.keys.dana, asDana);
+    expect(r.status).toBe(200);
+    expect(attestations(s.db)[0]).toMatchObject({ method: "api_key", act: null });
+  });
+
+  it("actClaim bounds depth and size, and keeps a claim at the bounds", () => {
+    let atDepth: Record<string, unknown> = { sub: "agent:7" };
+    for (let i = 6; i >= 0; i--) atDepth = { sub: `agent:${i}`, act: atDepth };
+    expect(actClaim(atDepth)).toMatch(/^\{"act":/);
+    expect(actClaim({ act: atDepth, sub: "agent:top" })).toBeUndefined();
+    const fill = ACT_MAX_BYTES - '{"sub":""}'.length;
+    expect(actClaim({ sub: "x".repeat(fill) })).toHaveLength(ACT_MAX_BYTES);
+    expect(actClaim({ sub: "x".repeat(fill + 1) })).toBeUndefined();
+    expect(actClaim({ sub: "é".repeat(fill / 2 + 1) })).toBeUndefined();
+  });
+
+  it("actClaim keeps iss and sub and drops every other claim; a level without either, or a control character, is no claim", () => {
+    expect(actClaim({ sub: "agent:a", email: "sam@example.org", groups: ["team:x"] })).toBe(
+      '{"sub":"agent:a"}',
+    );
+    expect(actClaim({ sub: "agent:a", iss: "https://issuer.example" })).toBe(
+      '{"iss":"https://issuer.example","sub":"agent:a"}',
+    );
+    for (const bad of [
+      { client_id: "abc" },
+      { sub: "agent:a\u001b[31m" },
+      { sub: "agent:a\u0085" },
+      { sub: 5 },
+      { sub: "" },
+      { sub: "agent:a", act: {} },
+      { sub: "agent:a", act: "agent:b" },
+      { sub: "agent:a", iss: ["x"] },
+    ])
+      expect(actClaim(bad), JSON.stringify(bad)).toBeUndefined();
+  });
+
+  it("a read and GET /viewer answer alike with and without an act", async () => {
+    const s = await server();
+    expect((await s.write(s.keys.dana, asDana)).status).toBe(200);
+    const plain = await s.iss.token("sub-dana", BASE);
+    const acting = await s.iss.token("sub-dana", BASE, { claims: { act: SAM_AGENT } });
+    const read = async (token: string) => {
+      const r = await s.call("/api/v1/read", { token, body: { actor: asDana, text: "" } });
+      expect(r.status).toBe(200);
+      const { event, ...rest } = (await r.json()) as { event: MemoryEvent; items: unknown[] };
+      return { ...rest, event: { ...event, id: "-", seq: 0 } };
+    };
+    const a = await read(plain);
+    const b = await read(acting);
+    expect(a.items.length).toBe(1);
+    expect(b).toEqual(a);
+    const viewer = async (token: string) => (await s.call("/api/v1/viewer", { token })).json();
+    expect(await viewer(acting)).toEqual(await viewer(plain));
+    expect(await viewer(acting)).toEqual({ viewer: DANA, credential: true, delegate: false });
   });
 });
 

@@ -13817,6 +13817,13 @@
                 "type": "null"
               }
             ]
+          },
+          "act": {
+            "description": "The token's act claim (RFC 8693) as canonical JSON: the agent its issuer says acted for the requester, unchecked by Engram (card TW34); null without one.",
+            "type": [
+              "string",
+              "null"
+            ]
           }
         },
         "required": [
@@ -13831,7 +13838,8 @@
           "issuer",
           "subject",
           "source",
-          "source_basis"
+          "source_basis",
+          "act"
         ],
         "additionalProperties": false,
         "description": "How one event's actor was verified (event_attestations, ADR 0042 decision 8), as its viewer is shown it (ADR 0066)."

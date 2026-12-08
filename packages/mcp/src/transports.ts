@@ -169,6 +169,7 @@ function mcpAttestation(auth: McpHttpAuth, principal: Principal | undefined): At
         actor: principal.actor.id,
         issuer: principal.issuer,
         subject: principal.subject,
+        act: principal.act ?? null,
       };
 }
 

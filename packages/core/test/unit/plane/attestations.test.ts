@@ -72,10 +72,17 @@ function setup(policy: Policy = importPolicy()) {
 function attest(
   db: Db,
   event: Pick<MemoryEvent, "seq" | "id">,
-  row: { surface: string; method: string; actor: string; issuer?: string; subject?: string },
+  row: {
+    surface: string;
+    method: string;
+    actor: string;
+    issuer?: string;
+    subject?: string;
+    act?: string;
+  },
 ) {
   db.prepare(
-    "INSERT INTO event_attestations (seq, event_id, surface, method, actor, issuer, subject) VALUES (?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO event_attestations (seq, event_id, surface, method, actor, issuer, subject, act) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
   ).run(
     event.seq,
     event.id,
@@ -84,6 +91,7 @@ function attest(
     row.actor,
     row.issuer ?? null,
     row.subject ?? null,
+    row.act ?? null,
   );
 }
 
@@ -128,6 +136,7 @@ describe("attestationsShownTo", () => {
         own: false,
         issuer: null,
         subject: null,
+        act: null,
         // The write's own note still states the source the plane recorded.
         source: "user",
         source_basis: "provenance",
@@ -168,6 +177,42 @@ describe("attestationsShownTo", () => {
     // A self-asserted viewer (the loopback waiver) is shown no identifier, its own or not.
     const [waived] = shownTo(db, deps.policy, omar, { credentials: false });
     expect(waived).toMatchObject({ own: true, issuer: null, subject: null, method: "jwt" });
+  });
+
+  test("card TW34: shows a token's act, the issuer's claim, to every verified viewer shown the row, and null without one", async () => {
+    const { db, deps, plane } = setup();
+    const written = (await plane.write(omar, item(1), AT)).event;
+    const act = '{"act":{"sub":"agent:orchestrator"},"sub":"agent:claude-code/omar"}';
+    attest(db, written, {
+      surface: "http",
+      method: "jwt",
+      actor: omar.id,
+      issuer: "https://issuer.example",
+      subject: "sub-omar",
+      act,
+    });
+    const plain = (await plane.write(omar, item(2), AT)).event;
+    attest(db, plain, { surface: "http", method: "api_key", actor: omar.id, subject: "k1" });
+    const unattested = (await plane.write(omar, item(3), AT)).event;
+    for (const viewer of [omar, lee]) {
+      const shown = shownTo(db, deps.policy, viewer);
+      expect(shown.find((a) => a.seq === written.seq)?.act, viewer.id).toBe(act);
+      expect(shown.find((a) => a.seq === plain.seq)?.act).toBeNull();
+      expect(shown.find((a) => a.seq === unattested.seq)?.act).toBeNull();
+    }
+    // Review of card TW34, S1: never to a self-asserted viewer (the waiver) or
+    // a model-sourced one (an agent under the person's id), as with the
+    // credential's issuer and subject: an issuer may put a client id in it.
+    const waived = shownTo(db, deps.policy, omar, { credentials: false });
+    expect(waived.find((a) => a.seq === written.seq)).toMatchObject({
+      status: "attested",
+      act: null,
+    });
+    const asModel = shownTo(db, deps.policy, { ...omar, source: "model" as const });
+    expect(asModel.find((a) => a.seq === written.seq)).toMatchObject({
+      status: "attested",
+      act: null,
+    });
   });
 
   test("tells a delegated act from a person's, with the source the decision fixes", async () => {

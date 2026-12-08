@@ -2721,6 +2721,8 @@ export interface components {
             /** @description The actor's source where the event states it or a decision fixes it; else null. */
             source: ("user" | "document" | "tool" | "model" | "import" | "compaction" | "external") | null;
             source_basis: ("provenance" | "delegated_governance" | "delegated_content") | null;
+            /** @description The token's act claim (RFC 8693) as canonical JSON: the agent its issuer says acted for the requester, unchecked by Engram (card TW34); null without one. */
+            act: string | null;
         };
         EventAttestationsResponse: {
             attestations: components["schemas"]["EventAttestation"][];

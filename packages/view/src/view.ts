@@ -392,7 +392,9 @@ export function eventFields(e: MemoryEvent): [string, string][] {
 // verified act; one whose write states the model's source reads as an
 // agent's, one stating a person's as a person's, each "unverified" (review
 // of card TW4, finding 4). A badge, its legend chip and the terminal's line
-// use the same word for the same thing.
+// use the same word for the same thing. A token's `act` claim (card TW34)
+// is told in the sentence and the detail as the issuer's claim, which Engram
+// did not check; it changes no badge, so the legend counts as before.
 
 /** What a badge is drawn as: one style per way an act was verified. */
 export type AttestationKind =
@@ -444,6 +446,39 @@ function sourceText(a: EventAttestation): string | null {
 }
 
 /**
+ * The agents a token's `act` claim names, the acting one first and then each
+ * one it acted through (RFC 8693 section 4.1: a nested `act` is an earlier
+ * actor), by their `sub`; null when the claim is absent or names none.
+ */
+export function actChain(act: string | null): string[] | null {
+  if (act === null) return null;
+  let claim: unknown;
+  try {
+    claim = JSON.parse(act);
+  } catch {
+    return null;
+  }
+  const chain: string[] = [];
+  while (typeof claim === "object" && claim !== null && !Array.isArray(claim)) {
+    const level = claim as Record<string, unknown>;
+    if (typeof level.sub === "string" && level.sub !== "") chain.push(level.sub);
+    claim = level.act;
+  }
+  return chain.length === 0 ? null : chain;
+}
+
+/** A token's `act` claim in words, as its issuer's claim; null without one. */
+export function actText(a: Pick<EventAttestation, "act">): string | null {
+  if (a.act === null || a.act === undefined) return null;
+  const chain = actChain(a.act);
+  const named =
+    chain === null
+      ? `an act claim ${a.act}`
+      : `${chain[0]} as the acting agent${chain.length > 1 ? `, through ${chain.slice(1).join(", then ")}` : ""}`;
+  return `the token names ${named} (its issuer's claim; Engram checked the token, not the agent)`;
+}
+
+/**
  * The badge of one event's attestation, or null when none was loaded. `mine`
  * says the event's actor is the viewer, so a person's unverified act reads
  * `you, unverified`. The viewer's own credential reads `your ...`; a
@@ -487,7 +522,8 @@ export function attestationBadge(
     };
   }
   const who = a.requester ?? "an unknown actor";
-  const over = surfaceText(a.surface);
+  const acting = actText(a);
+  const over = `${surfaceText(a.surface)}${acting === null ? "" : `; ${acting}`}`;
   if (a.delegated)
     return {
       kind: "delegated",
@@ -536,6 +572,8 @@ export function attestationFields(
   );
   if (a.issuer !== null) rows.push(["issuer", a.issuer]);
   if (a.subject !== null) rows.push(["credential", a.subject]);
+  const acting = actText(a);
+  if (acting !== null) rows.push(["acting agent", acting]);
   return [...rows, ...sourceRow(a)];
 }
 
