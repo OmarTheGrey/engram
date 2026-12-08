@@ -20,6 +20,6 @@ supersedes: none
 
 **Why.** A detector that checks the digit holds a real number and lets a random digit string pass (ADR 0039's amendment of 2026-12-06).
 
-**Result.** 31 tests pass; `schema.test.ts`'s pin of the guard options names the new field. With the option absent `guardRulesFor` returns `GUARD_RULES` itself. Pilot-run code edited: `schema.ts`, `policy/secrets.ts`, `policy/diff.ts`, `policy/cedar.ts` (a comment), `index.ts`. The one registered row whose config sets `content_guards`, `h1-redteam.json`, was rerun with `make redteam` and keeps its MANIFEST sha256.
+**Result.** 30 tests pass in `identifiers.test.ts`; `schema.test.ts`'s pin of the guard options names the new field. With the option absent `guardRulesFor` returns `GUARD_RULES` itself. Pilot-run code edited: `schema.ts`, `policy/secrets.ts`, `policy/diff.ts`, `policy/cedar.ts` (a comment), `index.ts`. The one registered row whose config sets `content_guards`, `h1-redteam.json`, was rerun with `make redteam` and keeps its MANIFEST sha256.
 
 **Consequence.** TW22 names packs through `guardRulesFor`; ingest's screen (`ingest.ts`) still scans `GUARD_RULES`. TW30 decides on the twin profile.
