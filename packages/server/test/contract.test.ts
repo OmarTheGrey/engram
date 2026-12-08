@@ -623,6 +623,32 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(refused.evidence.refusal).toContain("does not say whether");
   });
 
+  it("twinDisclosures: the owner is shown a grantee's read, the item and the grant; the grantee's own record holds none of hers (card TW14)", async () => {
+    const { client } = testWorkspace();
+    const shared = itemFor(43, {
+      content: "the release train leaves on Thursdays",
+      grants: [{ to: eve.id, class: "semantic", mode: "read", expires: "2027-03-01T00:00:00Z" }],
+    });
+    const kept = itemFor(44, { content: "the release password rotates monthly" });
+    for (const item of [shared, kept])
+      await client.POST("/api/v1/items", { body: { actor: { ...dana, source: "user" }, item } });
+    await client.POST("/api/v1/read", { body: { actor: eve, text: "release" } });
+    const { data, response } = await client.POST("/api/v1/twin/disclosures", {
+      body: { actor: dana },
+    });
+    hit.add("twinDisclosures");
+    expect(response.status).toBe(200);
+    const record = C.DisclosureRecord.parse(data);
+    expect(record.answered).toBe(true);
+    expect(record.entries.map((e) => [e.kind, e.reader])).toEqual([["read", eve.id]]);
+    expect(record.entries[0]?.items.map((i) => [i.item_id, i.grant?.to])).toEqual([
+      [shared.id, eve.id],
+    ]);
+    expect(JSON.stringify(record)).not.toContain(String(kept.id));
+    const eves = await client.POST("/api/v1/twin/disclosures", { body: { actor: eve } });
+    expect(C.DisclosureRecord.parse(eves.data).entries).toEqual([]);
+  });
+
   it("twinInterview and twinInterviewAnswer: the person's typed answer is a user-sourced fact, and the interview counts it (card TW9)", async () => {
     const { client } = testWorkspace();
     const user = { ...dana, source: "user" as const };
