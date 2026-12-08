@@ -11,6 +11,13 @@ import { type AttestationBadge, attestationBadge } from "./view.ts";
 export const DISCLOSURE_NOTE =
   "Each read by someone else that returned your items through a grant you gave, and each ask of your twin, with who, how they were verified, when, what they were told and under which grant. Reads by members of a scope you share are not shown, and no reader's question is ever recorded.";
 
+/**
+ * What an empty record says: what it does not hold, never that nobody read
+ * anything, since a member's read of a shared scope is not listed (review F2).
+ */
+export const DISCLOSURE_EMPTY =
+  "No one read your items through a grant or asked your twin. Reads by members of a shared scope are not listed.";
+
 /** The inspector's page for the record. */
 export const DISCLOSURES_HASH = "#/told";
 
@@ -87,6 +94,8 @@ export interface DisclosureLane {
   verified: string[];
   /** Whether a grant the reader was told under still holds. */
   stillShared: boolean;
+  /** Whom each grant the reader was told under names, once each (`person:sam`, or a pattern such as `person:*`). */
+  grants: string[];
 }
 
 /** The record as lanes, one per reader, the most recent reader first (ties by id). */
@@ -113,6 +122,11 @@ export function disclosureLanes(record: Pick<DisclosureRecord, "entries">): Disc
       last: latest[0]?.at ?? "",
       verified: [...new Set(entries.map((e) => disclosureBadge(e).label))],
       stillShared: [...told.values()].some((t) => t.item.grant_now === "held"),
+      grants: [
+        ...new Set(
+          [...told.values()].flatMap((t) => (t.item.grant === null ? [] : [t.item.grant.to])),
+        ),
+      ],
     };
   });
   return lanes.sort((a, b) =>
@@ -133,6 +147,6 @@ export function disclosureLines(record: DisclosureRecord): string[] {
   return [
     record.reason,
     `  ${DISCLOSURE_NOTE}`,
-    ...(record.entries.length === 0 ? ["  nobody else was told anything of yours"] : entries),
+    ...(record.entries.length === 0 ? [`  ${DISCLOSURE_EMPTY}`] : entries),
   ];
 }

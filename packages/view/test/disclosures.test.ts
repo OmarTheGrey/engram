@@ -5,6 +5,7 @@ import type { DisclosedItem, DisclosureEntry, DisclosureRecord } from "@engram/s
 import { describe, expect, it } from "vitest";
 import {
   admittedText,
+  DISCLOSURE_EMPTY,
   DISCLOSURE_NOTE,
   disclosureBadge,
   disclosureLanes,
@@ -142,10 +143,12 @@ describe("the owner's record, in words", () => {
       [ID(2), 1, "2026-11-20T09:00:00Z"],
     ]);
     expect(sam?.stillShared).toBe(true);
+    expect(sam?.grants).toEqual(["person:sam"]);
     expect(sam?.verified).toEqual(["unattested"]);
     expect(lee?.asks).toBe(1);
     expect(lee?.refused).toBe(1);
     expect(lee?.told).toEqual([]);
+    expect(lee?.grants).toEqual([]);
     expect(lee?.stillShared).toBe(false);
   });
 
@@ -162,6 +165,17 @@ describe("the owner's record, in words", () => {
     expect(lines[2]).toContain("person:sam read 1 of your items (unattested; read");
     expect(lines[3]).toContain(`${ID(1)} v1 person:dana semantic, by your grant to person:sam`);
     expect(lines[3]).toContain("still shared: note 1");
+    // An empty record says what it does not hold, never that nobody read anything (review F2).
+    expect(
+      disclosureLines({
+        answered: true,
+        reason: "r",
+        owner: "person:dana",
+        at: "2026-12-08T10:00:00Z",
+        entries: [],
+      })[2],
+    ).toBe(`  ${DISCLOSURE_EMPTY}`);
+    expect(DISCLOSURE_EMPTY).toContain("Reads by members of a shared scope are not listed.");
     expect(
       disclosureLines({
         answered: false,

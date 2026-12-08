@@ -204,6 +204,7 @@ describe.skipIf(skip !== undefined)("the inspector shows the owner who was told 
     );
     const samLane = page.locator(`[data-testid="told-lane"][data-reader="${SAM.id}"]`);
     expect(await samLane.getByTestId("told-verified").textContent()).toBe("API key");
+    expect(await samLane.getByTestId("told-lane-grants").textContent()).toBe(`grant to ${SAM.id}`);
     expect(await page.getByTestId("told-reason").textContent()).toContain(
       "1 read through your grants and 2 asks of your twin (1 refused), by 3 readers",
     );

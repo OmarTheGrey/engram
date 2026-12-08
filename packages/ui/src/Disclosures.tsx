@@ -13,6 +13,7 @@
 
 import {
   admittedText,
+  DISCLOSURE_EMPTY,
   DISCLOSURE_NOTE,
   type DisclosureLane,
   disclosureBadge,
@@ -89,6 +90,11 @@ function ReaderLane({ lane }: { lane: DisclosureLane }) {
       <h3>
         {lane.reader} {latest !== undefined && <Verified entry={latest} />}
       </h3>
+      {lane.grants.length > 0 && (
+        <p className="muted told-grants" data-testid="told-lane-grants">
+          {lane.grants.map((to) => `grant to ${to}`).join(", ")}
+        </p>
+      )}
       <p className="muted" data-testid="told-lane-counts">
         {[
           lane.reads > 0 ? plural(lane.reads, "read") : null,
@@ -206,7 +212,7 @@ export function Disclosures({ client, viewer }: { client: EngramClient; viewer: 
       </section>
       {record?.answered === true && record.entries.length === 0 && (
         <p className="empty" data-testid="told-empty">
-          Nobody else has been told anything of yours.
+          {DISCLOSURE_EMPTY}
         </p>
       )}
       {lanes.length > 0 && (
@@ -262,7 +268,7 @@ export function ToldPanel({
           {!record.answered || record.entries.length === 0 ? (
             <p className="muted" data-testid="told-panel-nothing">
               {record.answered
-                ? "Nobody else was told this, as far as your record shows."
+                ? "No one read this item through a grant or was given it by your twin. Reads by members of a shared scope are not listed."
                 : record.reason}
             </p>
           ) : (

@@ -39,6 +39,7 @@ import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
 import type { Db } from "../db/db.ts";
 import { allEvents, applyEvent, currentItems, erases } from "../events.ts";
 import { type AttestationRecord, readAttestations } from "../log/chain.ts";
+import { grantMatches } from "../policy/evaluate.ts";
 import {
   type Explanation,
   Grant,
@@ -180,10 +181,23 @@ export function twinAnswerEntries(
 const ownPersonContext = (viewer: Actor) =>
   viewer.level === "person" && viewer.memberships.includes(viewer.id);
 
-/** The grant a read's `grants_used` names first (`grants[<index>]:<to>`), on the item as it stood then. */
-function grantOf(then: MemoryItem, used: readonly string[]): Grant | null {
-  const first = used.map((label) => /^grants\[(\d+)\]:/.exec(label)).find((m) => m !== null);
-  return first ? (then.grants[Number(first[1])] ?? null) : null;
+/**
+ * The grant a read's `grants_used` names first, on the item as it stood then.
+ * The read stored its labels as its reader was shown them (read.ts, through
+ * visible.ts disclosedGrantsUsed): `grants[<i>]:<to>` where `<i>` is the
+ * place among the grants naming the reader, not on the item (review F1). So
+ * the index is taken among `reader`'s grants, and kept only when its `to`
+ * agrees with the label's; otherwise the first grant naming the reader whose
+ * `to` is the label's, else none.
+ */
+function grantOf(then: MemoryItem, used: readonly string[], reader: string): Grant | null {
+  const label = used.map((l) => /^grants\[(\d+)\]:(.*)$/s.exec(l)).find((m) => m !== null);
+  if (label === undefined || label === null) return null;
+  const to = label[2] as string;
+  const readers = then.grants.filter((g) => grantMatches(g.to, reader));
+  const at = readers[Number(label[1])];
+  if (at !== undefined && at.to === to) return at;
+  return readers.find((g) => g.to === to) ?? null;
 }
 
 const sameGrant = (a: Grant, b: Grant) =>
@@ -212,7 +226,7 @@ function entryOf(
   const items = shown.items
     .map((x): DisclosedItem => {
       const was = then.get(x.item_id) as MemoryItem;
-      const grant = x.grants_used.length > 0 ? grantOf(was, x.grants_used) : null;
+      const grant = x.grants_used.length > 0 ? grantOf(was, x.grants_used, shown.reader) : null;
       const now = view.current(x.item_id) as MemoryItem;
       return {
         item_id: x.item_id,
