@@ -2094,44 +2094,32 @@
       "tests": [
         {
           "file": "packages/tag/test/twin-answer.test.ts",
-          "describe": [
-            "the twin answer contract (card TW15)"
-          ],
+          "describe": ["the twin answer contract (card TW15)"],
           "it": "every answer path the definition offers yields the label and a stamp"
         },
         {
           "file": "packages/tag/test/twin-answer.test.ts",
-          "describe": [
-            "the twin answer contract (card TW15)"
-          ],
+          "describe": ["the twin answer contract (card TW15)"],
           "it": "the label names the person and says the person has not reviewed it"
         },
         {
           "file": "packages/tag/test/twin-answer.test.ts",
-          "describe": [
-            "the twin answer contract (card TW15)"
-          ],
+          "describe": ["the twin answer contract (card TW15)"],
           "it": "the label cannot be turned off for anything addressed to someone other than the owner"
         },
         {
           "file": "packages/tag/test/twin-answer.test.ts",
-          "describe": [
-            "the twin answer contract (card TW15)"
-          ],
+          "describe": ["the twin answer contract (card TW15)"],
           "it": "an answer block with no cited id renders as the refusal"
         },
         {
           "file": "packages/tag/test/twin-answer.test.ts",
-          "describe": [
-            "the twin answer contract (card TW15)"
-          ],
+          "describe": ["the twin answer contract (card TW15)"],
           "it": "the refusal and its offer to ask the person read the same whatever the reason"
         },
         {
           "file": "packages/tag/test/twin-answer.test.ts",
-          "describe": [
-            "the twin answer contract (card TW15)"
-          ],
+          "describe": ["the twin answer contract (card TW15)"],
           "it": "the stamp is machine-readable, one line of JSON, and refuses a generated text without its model"
         }
       ],
