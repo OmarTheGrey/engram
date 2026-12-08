@@ -1,11 +1,11 @@
-% SoK: Who Decides What an Agent Remembers?
+% Who Decides What an Agent Remembers?
 % IEEE compsoc conference format (IEEE S&P SoK shape: US letter, 13 pages of body, references and appendices outside the count).
 % Build: python build.py && latexmk -pdf main.tex   (or: pdflatex, bibtex, pdflatex, pdflatex)
 \documentclass[conference,compsoc]{IEEEtran}
 
 % Set \anonymoustrue for double-blind submission, \anonymousfalse for the preprint.
 \newif\ifanonymous
-\anonymoustrue
+\anonymousfalse
 
 \usepackage[T1]{fontenc}
 \usepackage[utf8]{inputenc}
@@ -62,14 +62,14 @@
 
 \begin{document}
 
-\title{SoK: Who Decides What an Agent Remembers?\\Governing Long-Term Memory in LLM Agents}
+\title{Who Decides What an Agent Remembers?\\Governing Long-Term Memory in LLM Agents}
 
 \ifanonymous
 \author{\IEEEauthorblockN{Anonymous submission}}
 \else
-% TODO(authors): fill in names, affiliations and contact before the preprint is posted.
-\author{\IEEEauthorblockN{Author names to be supplied}
-\IEEEauthorblockA{Affiliation to be supplied}}
+% TODO(authors): confirm the affiliation of each author and add contact emails.
+\author{\IEEEauthorblockN{Omar M. Shafiy, Shady A. Adham, Mohamad T. Saafan, Amany Eissa}
+\IEEEauthorblockA{Egypt University of Informatics}}
 \fi
 
 \maketitle

@@ -1,4 +1,4 @@
-# SoK: Who Decides What an Agent Remembers?
+# Who Decides What an Agent Remembers?
 
 A systematisation of knowledge on governing the long-term memory of LLM agents, in IEEE compsoc format (the IEEE S&P SoK shape: US letter, 13 pages of body, then references and appendices). It is the first of the two papers the project plans; the second is the product paper. The plane this repository builds is not a subject of this paper and is not named in it.
 
@@ -11,7 +11,7 @@ make sok CHECK=1    validate only (no LaTeX needed)
 
 `build.py` needs only the Python standard library. The PDF needs a LaTeX distribution with IEEEtran, TikZ, pgfplots, tcolorbox and booktabs (MiKTeX or TeX Live).
 
-`main.tex` has one switch near the top: `\anonymoustrue` for a double-blind submission, `\anonymousfalse` for a preprint with names.
+`main.tex` has one switch near the top: `\anonymoustrue` for a double-blind submission, `\anonymousfalse` for a preprint with names (the current setting).
 
 ## What is where
 
