@@ -42,7 +42,6 @@
 //   principal owns, are the person's alone.
 import { z } from "zod";
 import { type Actor, checkCall, InvalidCallError } from "../actor.ts";
-import { mayBeAsk } from "../plane/ask-mark.ts";
 import { classOf, type PortabilityClass } from "../plane/origins.ts";
 import { parseReadReason, readValidAt } from "../plane/read-reason.ts";
 import type { ItemOrigin, Plane, ReadResult } from "../plane.ts";
@@ -438,11 +437,8 @@ export function arrangeProfile(
     facets,
     unfaceted,
     waiting: owner
-      ? (read.held ?? [])
-          // Card TW16: a question asked of the person waits in their approval queue, to be
-          // answered or declined, never accepted, so it is no held candidate of theirs here.
-          .filter((i) => i.owner === person && !mayBeAsk(i))
-          .map((i) => waitingOf(i, read.items))
+      ? // A question asked of the person (card TW16) is no held candidate: the read leaves it out by the log's mark.
+        (read.held ?? []).filter((i) => i.owner === person).map((i) => waitingOf(i, read.items))
       : null,
     not_owned: owner ? notOwned : null,
     budget: {

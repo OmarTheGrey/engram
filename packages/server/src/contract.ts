@@ -335,7 +335,7 @@ export const AskPersonResponse = z
   })
   .meta({
     description:
-      "What an ask did (card TW16): one event either way. Its answer is the same for a person the log never held as for one who exists.",
+      "What an ask did (card TW16): one event either way. Its answer is the same for a person the log never held as for a live one; not for an offboarded person, whose questions the asker's list shows closed and, under erasure.mode shred, whose scope refuses a new one (card TW28's).",
   });
 export const AsksRequest = z.strictObject({ actor: Actor });
 export const AskStatus = z
@@ -373,7 +373,8 @@ export const AnswerAskRequest = z
       description: "Answer with a time-boxed grant of an item you hold, instead of a note.",
     }),
     expires: Timestamp.optional().meta({
-      description: "When the asker's grant ends; 30 days from now when absent, at most a year.",
+      description:
+        "When the asker's grant ends; 30 days from now when absent; at most a year under the policy's grant cap (grants.expiry_cap).",
     }),
   })
   .meta({

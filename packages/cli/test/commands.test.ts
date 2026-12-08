@@ -179,7 +179,7 @@ review answer options (card TW16; a question asked of you, ADR 0053 as amended):
   answer <itemId> --note <text> [--class semantic|episodic] [--expires <iso>]
                               answer with a note: written as yours, as user, to your person
                               scope through the write gate, and granted to the asker until
-                              --expires (30 days from now when absent, at most a year)
+                              --expires (30 days from now when absent; at most a year under the grant cap)
   answer <itemId> --grant <item-id> [--expires <iso>]
                               answer with a time-boxed grant of an item you hold (as grants)
   either closes the question as answered; review reject <itemId> --note <reply> declines it,
@@ -331,7 +331,7 @@ twin ask-person options (card TW16):
   to the person alone and never read, promoted or granted; the person answers it with a
   note or a grant to you, or declines it, and unanswered it expires by the person's route;
   one open question per person at a time; needs a policy whose approval block routes
-  person scopes to their owner; the same answer whether or not the person exists;
+  person scopes to their owner; the same answer for a live person and an unknown one;
   refused (403) by a server under --insecure-loopback; exit 1 when refused
 
 twin asks options (card TW16):

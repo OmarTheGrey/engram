@@ -876,7 +876,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Ask a person directly (card TW16; ADR 0063 decision 8; ADR 0053 as amended): the question waits in the person's approval queue as a candidate of kind external in their scope, kept in the log alone, shown to the person alone and never read, promoted or granted; the person answers it with a note or a grant to the actor, or declines it, and unanswered it expires by the person's route. Refused, one event, without an approval route for the person's scope naming owner (engram/approval/off, engram/approval/route), over one open question per asker and person (engram/ask/limit), or by a content guard; the injection screen's hold is shown to the person. Nothing about the person's items is read, so the answer is the same for a person who exists and one who does not. Refused with 403 unverified_actor under --insecure-loopback, where the asker is self-asserted. */
+        /** Ask a person directly (card TW16; ADR 0063 decision 8; ADR 0053 as amended): the question waits in the person's approval queue as a candidate of kind external in their scope, kept in the log alone, shown to the person alone and never read, promoted or granted; the person answers it with a note or a grant to the actor, or declines it, and unanswered it expires by the person's route. Refused, one event, without an approval route for the person's scope naming owner (engram/approval/off, engram/approval/route), over one open question per asker and person (engram/ask/limit), or by a content guard; the injection screen's hold is shown to the person. Nothing about the person's items is read, so the answer is the same for a live person and one the log never held (not for an offboarded person: the asker's list then shows the question closed, and under erasure.mode shred a new ask is refused; card TW28's). Refused with 403 unverified_actor under --insecure-loopback, where the asker is self-asserted. */
         post: operations["twinAskPerson"];
         delete?: never;
         options?: never;
@@ -1545,7 +1545,7 @@ export interface components {
             /** @description The question, at most 2000 characters: kept as a candidate of kind external in the person's scope, shown to the person alone, never read, promoted or granted; at most 1 open per asker and person. */
             question: string;
         };
-        /** @description What an ask did (card TW16): one event either way. Its answer is the same for a person the log never held as for one who exists. */
+        /** @description What an ask did (card TW16): one event either way. Its answer is the same for a person the log never held as for a live one; not for an offboarded person, whose questions the asker's list shows closed and, under erasure.mode shred, whose scope refuses a new one (card TW28's). */
         AskPersonResponse: {
             /** @enum {string} */
             decision: "allow" | "deny";
@@ -1597,7 +1597,7 @@ export interface components {
             item_id?: string;
             /**
              * Format: date-time
-             * @description When the asker's grant ends; 30 days from now when absent, at most a year.
+             * @description When the asker's grant ends; 30 days from now when absent; at most a year under the policy's grant cap (grants.expiry_cap).
              */
             expires?: string;
         };

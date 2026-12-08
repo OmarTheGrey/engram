@@ -25,8 +25,10 @@
 //      shown to the owner (the question is a candidate already).
 //
 // Nothing in the gate reads the person's items, grants, opt-outs or retired
-// content, so the answer an asker gets is the same for a person who exists
-// and one the log never held: no oracle. A question over ASK_QUESTION_MAX
+// content, so the answer an asker gets is the same for a live person and one
+// the log never held. Not for an offboarded person: the asker's list then
+// shows the question closed, and under erasure.mode shred a new ask is
+// refused (card TW28 decides how a leaver is asked). A question over ASK_QUESTION_MAX
 // characters, one with no words, one to oneself or to a scope that is no
 // person scope is refused with InvalidCallError before the log is touched.
 // A person scope an offboarding is erasing, or whose key was shredded, is
@@ -356,7 +358,14 @@ export function askPerson(
       }
       const after = routeFor(policy, person)?.expires_after;
       const expires = after === undefined ? null : addSeconds(at, after);
-      const holds = gate.holds.map((h) => `${HELD_MARK}${h.policy_id}: ${h.reason}`).join("");
+      // A question is answered or declined by its owner, never promoted (the review's finding 5).
+      const holdText = (reason: string) =>
+        reason
+          .replace(/; (held|stored) as a candidate until a reviewer promotes it$/, "")
+          .concat("; the question waits for its owner's answer");
+      const holds = gate.holds
+        .map((h) => `${HELD_MARK}${h.policy_id}: ${holdText(h.reason)}`)
+        .join("");
       const event = appendEvent(db, {
         ...base,
         id: newId(),

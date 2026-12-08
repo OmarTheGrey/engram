@@ -358,6 +358,36 @@ describe("ask the person (card TW16)", () => {
     expect(profile.waiting?.map((w) => w.item_id) ?? []).not.toContain(askId);
   });
 
+  test("the profile's filter reads the log's mark, not the provenance ref a writer may copy", async () => {
+    // A policy that takes external content into a person scope, so a writer
+    // acting with source external can copy the ask's ref and kind.
+    const open: Policy = {
+      ...ROUTED,
+      write: ROUTED.write.map((r) =>
+        r.scope === "person" ? { ...r, allowed_sources: [...r.allowed_sources, "external"] } : r,
+      ),
+    };
+    const { plane } = await seeded(open);
+    // Dana's own candidate whose ref and kind copy an ask's: still hers, still waiting.
+    const forged = await plane.write(
+      { ...DANA, source: "external" },
+      note(7, DANA, {
+        status: "candidate",
+        content: "a held note of dana's",
+        provenance: {
+          kind: "external",
+          ref: "engram-ask",
+          hash: `sha256:${"0".repeat(64)}`,
+          actor: DANA.id,
+        },
+      }),
+      T0,
+    );
+    expect(forged.event.decision).toBe("allow");
+    const { profile } = await readTwinProfile(plane, DANA, DANA.id, { at: T1 });
+    expect(profile.waiting?.map((w) => w.item_id) ?? []).toContain(ID(7));
+  });
+
   test(`a second open ask by the same asker to the same person is refused (limit ${ASK_OPEN_LIMIT}); another asker, or after a decline, is not`, async () => {
     const { plane } = await seeded();
     const first = await asked(plane);
@@ -419,6 +449,9 @@ describe("ask the person (card TW16)", () => {
     expect([attack.decision, attack.event.policy_id]).toEqual(["allow", ASK_OPEN_ID]);
     const queued = (await plane.approvals(DANA, T1)).find((r) => r.item_id === attack.ask_id);
     expect(queued?.ask?.held).toBe("engram/write/injection-screen");
+    // A question is answered or declined, never promoted: its hold says so (the review's finding 5).
+    expect(attack.event.reason).not.toContain("until a reviewer promotes it");
+    expect(attack.event.reason).toContain("waits for its owner's answer");
   });
 
   test("answering, granting and declining are the person's own acts: an agent session is refused, and nothing closes", async () => {
