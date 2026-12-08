@@ -22,6 +22,7 @@ engram read --item <id> --as person:bob; and at the end: engram erase --person p
 - **Fail closed.** Each reader recognises its format by the shape of the bytes, never by a file's name, and refuses a version or a shape it was not written against, naming what it saw. Nothing of a refused source is read. A Claude Code transcript must be named for its session.
 - **A forged file is catchable.** Scan and stage print each source's path, size and modified time; a session file outside Claude Code's, Codex's or pi's own folders is staged only with `--allow-outside`; `--dry-run` shows every prompt before anything is written. An agent with file tools can still write a well-formed file inside a harness's folder, so the person's review before accepting is the last check.
 - **Large folders stream.** Files are read as they are found, a line at a time, and only the person's own turns keep their text; what a walk passes over (dot folders, links, set-aside transcripts, a ZIP three levels deep) is listed with its reason.
+- **Mail, calendars and chats name other people (card TW22).** `--me` names the person by each id such a source uses (an address, a Slack member id, a display name). A mail keeps only what she wrote above the quote: the quoted reply, the "On ... wrote:" attribution, an Outlook block and the signature are cut. A calendar event she organised keeps its summary, description and window, its attendees as a count only. Inside her text, every third party's address, phone number or other match of the guards' personal-data table, and every Slack mention, becomes a pseudonym (`[email-1]`, `[phone-2]`, `[member-1]`), the same within a batch; her own become `[me]`. Names are not redacted. What others wrote is staged only with `--include-received`, as `external`, which no grant may name. The plan counts the third parties' identifiers it saw and those left in a grantable row, which is zero.
 - **No policy, no model, no pi.** Biome's restricted imports refuse pi here as in core, and a test walks the dependency closure.
 - **The cache is the person's and the log's.** The rows a stage wrote as the person's own are kept under `<.engram>/ingest/<log key>/<person>/`, the log key a hash of the log's own id, so two logs never share a cache: one file per source, never a tool's output, an agent's `model` row or a prompt the screen left out. `engram erase` and `POST /erase` delete the person's folder of that log and say so in the report and the signed receipt. For a Postgres log, the cache lies on the machine that ran the stage, and the erasure must run there.
 
@@ -34,6 +35,12 @@ engram read --item <id> --as person:bob; and at the end: engram erase --person p
 | `pi` | pi session files, version 3 | a `message` with role `user`, on every branch | a version other than 3, an unknown entry type |
 | `chatgpt-export` | `conversations.json`, `conversations-NNN.json` | a `user` message of type `text` or `multimodal_text`, not hidden | no `mapping`, an unknown role or user content type |
 | `claude-export` | `conversations.json` | a `human` message's `text` blocks | an unknown sender or human block |
+| `mbox` | a mailbox (RFC 4155), streamed a message at a time | a message whose From address is one of `--me`, not `Auto-Submitted`, above its quote | never: a mailbox states no version |
+| `eml` | one message (RFC 5322) | as `mbox` | never |
+| `ics` | an iCalendar file | an event she organised (or one with no organiser), not cancelled | a VERSION other than 2.0, a file that does not parse |
+| `slack` | a workspace export's day files and lists | a message whose `user` is one of `--me`, quotes dropped | a message subtype it does not know |
+| `telegram` | Telegram Desktop's `result.json` or a chat's export (ported from Doppelganger) | the account holder's typed message, not a forward | neither shape |
+| `whatsapp` | a chat's `.txt` export, named directly (ported from Doppelganger) | a message whose sender's name is one of `--me` | not recognised without its prefix |
 
 A path may be a file, a folder (walked for `.jsonl`, `.json` and `.zip`, following no link, skipping dot folders and set-aside transcripts) or an export ZIP, whose conversations files are read in memory, one ZIP level inside it too.
 
@@ -42,7 +49,9 @@ A path may be a file, a folder (walked for `.jsonl`, `.json` and `.zip`, followi
 | module | what it holds |
 |---|---|
 | `src/reader.ts` | the `Reader` interface, `IngestRecord` (`{source, record_id, author, kind, ts, text, sha256, locator}`), `UnknownFormatError` |
-| `src/readers/` | the five readers |
+| `src/readers/` | the eleven readers |
+| `src/mail.ts` | one mail message as a record, postal-mime's parse and the quote-stripping rules |
+| `src/redact.ts` | third parties' identifiers made pseudonyms, and their count |
 | `src/jsonl.ts`, `src/zip.ts` | JSON Lines with a torn last line, CRLF and a byte order mark; a small ZIP reader (stored and deflated, CRC-32 checked) |
 | `src/sources.ts` | the walk, the harnesses' own folders, and the match of each source to its reader |
 | `src/stage.ts` | the scan counts and the stage plan |

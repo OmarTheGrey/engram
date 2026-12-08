@@ -617,7 +617,8 @@ discover options (card E9.10; no plane call, no log opened):
   no memory file is opened, no link followed, nothing written; existence only, not whether
   a harness read it; honours CODEX_HOME and autoMemoryDirectory in ~/.claude/settings.json
 
-ingest options (card TW21; Claude Code and Codex sessions, pi sessions, ChatGPT and Claude exports):
+ingest options (cards TW21 and TW22; Claude Code and Codex sessions, pi sessions, ChatGPT and Claude
+exports, mbox and EML mail, ICS calendars, Slack, Telegram and WhatsApp exports):
   scan <path>...              count each source's records by kind and the person's own typed prompts;
                               no plane call, no log opened, nothing written
   stage <path>...             write the person's own typed prompts, and nothing else, as import
@@ -631,12 +632,18 @@ ingest options (card TW21; Claude Code and Codex sessions, pi sessions, ChatGPT 
                               file and place; nothing staged
   --allow-outside             stage: also stage session files outside Claude Code's, Codex's and pi's
                               own folders (scan and stage flag them), after checking them
+  --me <id>                   an address, Slack member id or display name a mail, calendar or chat
+                              source names you by; repeatable; a third party's address or number in
+                              your text becomes a pseudonym such as [email-1] (names are not redacted)
+  --include-received          stage: also stage what others wrote in those sources, as external,
+                              which no grant may name; you confirm you may record them
   --format <reader>           read only that format (default each file's shape decides)
   --scope <person:id>         stage: the person scope the rows go to (default the actor's own)
   --since <iso>               stage: only records written at or after this time
   --min-chars <n>             stage: only prompts of at least n characters (default 12)
   --confidence <0..1>         stage: each row's confidence (default 0.7)
-  a path is a file, a folder (walked for .jsonl, .json and .zip) or an export ZIP; each source is
+  a path is a file, a folder (walked for .jsonl, .json, .zip, .mbox, .eml and .ics; name a WhatsApp
+  .txt export itself) or an export ZIP; each source is
   printed with its path, size and modified time; a version or shape no reader knows is refused by
   name, never guessed; stage exits 1 if a row was denied, a source refused or one left outside
 

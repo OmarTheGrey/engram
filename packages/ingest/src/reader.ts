@@ -16,6 +16,13 @@ export const READER_NAMES = [
   "pi",
   "chatgpt-export",
   "claude-export",
+  // Card TW22: mail, calendars and chat exports, each naming its parties.
+  "mbox",
+  "eml",
+  "ics",
+  "slack",
+  "telegram",
+  "whatsapp",
 ] as const;
 export type ReaderName = (typeof READER_NAMES)[number];
 
@@ -32,7 +39,9 @@ export type ReaderName = (typeof READER_NAMES)[number];
  * human turn of a session no person drove (`automated`: an SDK or `exec`
  * run, a session another agent started; card TW21's review, finding 3); a
  * human turn the source names another author for (`named`); anything else
- * the format holds (`other`: snapshots, settings, events).
+ * the format holds (`other`: snapshots, settings, events). Card TW22 adds
+ * a mail's or a chat's message as its sender wrote it, quotes taken out
+ * (`message`), and a calendar's event (`event`).
  */
 export const RECORD_KINDS = [
   "prompt",
@@ -51,6 +60,8 @@ export const RECORD_KINDS = [
   "automated",
   "named",
   "other",
+  "message",
+  "event",
 ] as const;
 export type RecordKind = (typeof RECORD_KINDS)[number];
 
@@ -69,6 +80,10 @@ export interface IngestRecord {
   sha256: string;
   /** Where the record is in the source, unique within it: a line, an entry, a message. */
   locator: string;
+  /** A calendar event's end, ISO 8601 UTC (card TW22): a staged row's valid_to. */
+  valid_to?: string;
+  /** A calendar event's attendees, as a count: no attendee's name or address is kept (card TW22). */
+  attendees?: number;
 }
 
 /**
@@ -110,9 +125,33 @@ export interface Reader {
   formats: string;
   /** Whether the source has this reader's shape. Cheap; never throws. */
   recognises(input: SourceInput): boolean;
-  /** Every record of the source; an UnknownFormatError for a version or shape it does not know. */
+  /**
+   * Every record of the source; an UnknownFormatError for a version or shape
+   * it does not know. A mail reader answers a promise (card TW22: postal-mime
+   * parses a message asynchronously); the others answer at once.
+   */
+  read(input: SourceInput): ReadResult | Promise<ReadResult>;
+}
+
+/** A reader that answers at once: every reader of card TW21's. */
+export interface SyncReader extends Reader {
   read(input: SourceInput): ReadResult;
 }
+
+/**
+ * The readers whose sources name more than one human party (card TW22): a
+ * mail, a calendar, a chat. A record of theirs is the person's only when it
+ * names one of the person's ids, and before a stage writes one, third
+ * parties' identifiers inside its text become pseudonyms (redact.ts).
+ */
+export const MULTI_PARTY: ReadonlySet<ReaderName> = new Set([
+  "mbox",
+  "eml",
+  "ics",
+  "slack",
+  "telegram",
+  "whatsapp",
+]);
 
 /** A source as scan and stage print it and the cache keeps it. */
 export interface SourceMeta {

@@ -12,11 +12,20 @@
 // answer says so, as memory_import's does. Each path is checked as an
 // import's is (`pathsArg`, use content): inside the project, the workspace's
 // .engram folder or a folder --allow-path names, never one of Engram's own
-// files, the source cache included.
+// files, the source cache included. Card TW22 adds `me` (the person's ids
+// in mail, calendar and chat sources) to both, and `include_received` to
+// memory_ingest, whose external rows an agent stages as its own too.
 import { importKind, PersonScope, type Policy } from "@engram/core";
 import { READER_NAMES, type ReaderName } from "@engram/ingest";
 import { result } from "../connect.ts";
-import { CONFIDENCE, MIN_CHARS, scanLines, scanSources, stageSources } from "../ingest.ts";
+import {
+  CONFIDENCE,
+  identityOf,
+  MIN_CHARS,
+  scanLines,
+  scanSources,
+  stageSources,
+} from "../ingest.ts";
 import {
   type CliTool,
   pathsArg,
@@ -40,7 +49,8 @@ const notes = (title: string, readOnly: boolean): ToolAnnotations => ({
 });
 const PATHS = {
   type: "array" as const,
-  description: "session files, folders or export ZIPs (Claude Code, Codex, pi, ChatGPT, Claude)",
+  description:
+    "session files, folders or export ZIPs (Claude Code, Codex, pi, ChatGPT, Claude), mailboxes, messages, calendars, Slack, Telegram or WhatsApp exports",
   items: { type: "string" as const },
 };
 const FORMAT = {
@@ -48,6 +58,16 @@ const FORMAT = {
   description: "read only this format (default each file's shape decides)",
   enum: [...READER_NAMES],
 };
+const ME = {
+  type: "array" as const,
+  description:
+    "the ids a mail, calendar or chat source names the person by: an address, a Slack member id, a display name",
+  items: { type: "string" as const },
+};
+const meArg = (args: Record<string, unknown>) =>
+  identityOf(
+    Array.isArray(args.me) ? args.me.filter((m): m is string => typeof m === "string") : [],
+  );
 
 export const INGEST_SCAN: CliTool = {
   name: "engram_ingest_scan",
@@ -56,18 +76,19 @@ export const INGEST_SCAN: CliTool = {
   command: "ingest scan",
   description:
     "Count records in agent sessions and chat exports by source and kind, and the person's typed prompts. Writes nothing; an unknown version is refused.",
-  inputSchema: schema({ paths: PATHS, format: FORMAT }, ["paths"]),
+  inputSchema: schema({ paths: PATHS, format: FORMAT, me: ME }, ["paths"]),
   annotations: notes("Scan sessions and exports", true),
   authority: false,
   async run(args, ctx) {
     const paths = pathsArg(ctx, args, "paths", "content");
     if (paths.length === 0) throw new ToolRefusal("give paths: at least one file or folder");
-    const report = scanSources(
+    const report = await scanSources(
       paths,
       ctx.io.cwd,
       { home: ctx.io.home, env: ctx.io.env },
       ctx.io.now(),
       args.format as ReaderName | undefined,
+      meArg(args),
     );
     return { ok: true, text: scanLines(report).join("\n"), structured: { ...report } };
   },
@@ -97,6 +118,12 @@ export const INGEST_STAGE: CliTool = {
       allow_outside: {
         type: "boolean",
         description: "also stage session files outside the harnesses' own folders",
+      },
+      me: ME,
+      include_received: {
+        type: "boolean",
+        description:
+          "also stage what other people wrote in mail, calendar and chat sources, as external (never grantable)",
       },
     },
     ["paths"],
@@ -130,6 +157,8 @@ export const INGEST_STAGE: CliTool = {
       confidence: CONFIDENCE,
       allowOutside: args.allow_outside === true,
       dryRun: args.dry_run === true,
+      identity: meArg(args),
+      includeReceived: args.include_received === true,
       // An agent's rows are its own: never cached as the person's.
       cache: undefined,
       policy,

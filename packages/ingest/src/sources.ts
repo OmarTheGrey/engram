@@ -20,6 +20,14 @@
 // folders, pi's sessions folder) is marked `outside`, which a stage refuses
 // without `--allow-outside`: a file an agent wrote into a project is not a
 // harness's record of the person's typing.
+//
+// Card TW22 adds mail (mbox, EML), calendars (ICS) and chat exports (Slack,
+// Telegram, WhatsApp): a walk also takes `.mbox`, `.eml` and `.ics` files,
+// and a ZIP's Slack day files, Telegram `result.json` and mail and calendar
+// members. A mail reader parses asynchronously (postal-mime), so reading is
+// async; each source is still read as it is found, one at a time. A
+// WhatsApp export is a `.txt` file, which a walk does not take (a folder of
+// notes would be refused file by file): name it.
 import { createHash } from "node:crypto";
 import {
   closeSync,
@@ -42,11 +50,29 @@ import { chatgptExport } from "./readers/chatgpt-export.ts";
 import { claudeCode } from "./readers/claude-code.ts";
 import { claudeExport } from "./readers/claude-export.ts";
 import { codex } from "./readers/codex.ts";
+import { eml } from "./readers/eml.ts";
+import { ics } from "./readers/ics.ts";
+import { mbox } from "./readers/mbox.ts";
 import { pi } from "./readers/pi.ts";
+import { slack } from "./readers/slack.ts";
+import { telegram } from "./readers/telegram.ts";
+import { whatsapp } from "./readers/whatsapp.ts";
 import { isZip, readZip, ZipError } from "./zip.ts";
 
 /** Every reader, in the order recognition tries them. */
-export const READERS: readonly Reader[] = [pi, codex, claudeCode, chatgptExport, claudeExport];
+export const READERS: readonly Reader[] = [
+  pi,
+  codex,
+  claudeCode,
+  chatgptExport,
+  claudeExport,
+  ics,
+  mbox,
+  eml,
+  slack,
+  telegram,
+  whatsapp,
+];
 
 /** How deep a folder walk goes and how many entries it lists, per path named. */
 export const WALK_BOUNDS = { depth: 8, entries: 100_000 } as const;
@@ -55,13 +81,20 @@ export const MAX_SOURCE_BYTES = 1024 * 1024 * 1024;
 /** The largest ZIP read: its members are held in memory. */
 export const MAX_ZIP_BYTES = 512 * 1024 * 1024;
 
-/** A file a walk takes: a transcript, an export's JSON, or a ZIP. */
-const candidate = (name: string) => /\.(jsonl|json|zip)$/i.test(name);
+/** A file a walk takes: a transcript, an export's JSON, a mailbox, a message, a calendar, or a ZIP. */
+const candidate = (name: string) => /\.(jsonl|json|zip|mbox|eml|ics)$/i.test(name);
 /** A Claude Code transcript set aside by the harness itself. */
 const setAside = (name: string) => /\.orphaned-|\.superseded-/.test(name);
 /** A ZIP member worth reading: an export's conversations file, or a ZIP of them. */
 const exportMember = (name: string) =>
-  /(^|\/)conversations(-\d+)?\.json$/i.test(name) || /(^|\/)conversations(-\d+)?\.zip$/i.test(name);
+  /(^|\/)conversations(-\d+)?\.json$/i.test(name) ||
+  /(^|\/)conversations(-\d+)?\.zip$/i.test(name) ||
+  // Card TW22: a Slack export's day files and lists, Telegram's result.json,
+  // and mailboxes, messages and calendars (a mail provider's takeout).
+  /(^|\/)\d{4}-\d{2}-\d{2}\.json$/.test(name) ||
+  /(^|\/)(users|channels|groups|mpims|dms)\.json$/i.test(name) ||
+  /(^|\/)result\.json$/i.test(name) ||
+  /\.(mbox|eml|ics)$/i.test(name);
 
 /** The readers whose sources a harness keeps in folders of its own. */
 export const SESSION_READERS: readonly ReaderName[] = ["claude-code", "codex", "pi"];
@@ -185,7 +218,7 @@ function kept(result: ReadResult, input: SourceInput): ReadResult & { path: stri
  * once. With `harness`, a session source outside its harness's folders is
  * marked `outside`.
  */
-export function readSources(
+export async function readSources(
   paths: readonly string[],
   cwd: string,
   options: {
@@ -193,7 +226,7 @@ export function readSources(
     bounds?: { depth: number; entries: number };
     harness?: HarnessPlaces;
   } = {},
-): Read {
+): Promise<Read> {
   const bounds = options.bounds ?? WALK_BOUNDS;
   const results: Read["results"] = [];
   const refused: Refusal[] = [];
@@ -202,7 +235,7 @@ export function readSources(
   const seen = new Set<string>();
   const folders = options.harness === undefined ? undefined : harnessFolders(options.harness);
 
-  const readOne = (input: SourceInput, onDisk: string | undefined) => {
+  const readOne = async (input: SourceInput, onDisk: string | undefined) => {
     if (seen.has(input.sha256)) return;
     seen.add(input.sha256);
     const reader = readerFor(input, options.format);
@@ -217,13 +250,8 @@ export function readSources(
       return;
     }
     try {
-      const result = kept(reader.read(input), input);
-      if (
-        folders !== undefined &&
-        onDisk !== undefined &&
-        reader.name !== "chatgpt-export" &&
-        reader.name !== "claude-export"
-      )
+      const result = kept(await reader.read(input), input);
+      if (folders !== undefined && onDisk !== undefined && SESSION_READERS.includes(reader.name))
         result.outside = !folders[reader.name as "claude-code" | "codex" | "pi"].some((f) =>
           within(f, onDisk),
         );
@@ -234,7 +262,7 @@ export function readSources(
     }
   };
 
-  const readFile = (file: string, shown: string) => {
+  const readFile = async (file: string, shown: string) => {
     let stat: ReturnType<typeof lstatSync>;
     try {
       stat = lstatSync(file);
@@ -264,7 +292,10 @@ export function readSources(
       return;
     }
     if (!isZip(head)) {
-      readOne({ path: shown, file, size: stat.size, mtime, sha256: sha256OfFile(file) }, file);
+      await readOne(
+        { path: shown, file, size: stat.size, mtime, sha256: sha256OfFile(file) },
+        file,
+      );
       return;
     }
     if (stat.size > MAX_ZIP_BYTES) {
@@ -278,7 +309,7 @@ export function readSources(
       const bytes = readWhole(file);
       for (const m of readZip(bytes, exportMember)) {
         if (!/\.zip$/i.test(m.name)) {
-          readOne(
+          await readOne(
             {
               path: `${shown}!${m.name}`,
               bytes: m.bytes,
@@ -299,7 +330,7 @@ export function readSources(
                 "a ZIP three levels deep, which is not opened; unpack it and name its conversations files",
             });
           else
-            readOne(
+            await readOne(
               {
                 path: at,
                 bytes: inner.bytes,
@@ -327,7 +358,7 @@ export function readSources(
       continue;
     }
     if (stat.isFile()) {
-      readFile(root, given);
+      await readFile(root, given);
       continue;
     }
     if (!stat.isDirectory()) {
@@ -335,7 +366,7 @@ export function readSources(
       continue;
     }
     let listed = 0;
-    const walk = (dir: string, shown: string, depth: number) => {
+    const walk = async (dir: string, shown: string, depth: number): Promise<void> => {
       let entries: Dirent[];
       try {
         entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) =>
@@ -365,18 +396,18 @@ export function readSources(
             if (!bounded.includes(given)) bounded.push(given);
             continue;
           }
-          walk(full, show, depth + 1);
+          await walk(full, show, depth + 1);
         } else if (e.isFile() && candidate(e.name)) {
           if (setAside(e.name))
             skipped.push({
               path: show,
               reason: "a transcript Claude Code set aside (orphaned or superseded)",
             });
-          else readFile(full, show);
+          else await readFile(full, show);
         }
       }
     };
-    walk(root, given.replace(/[\\/]+$/, "") || basename(root), 0);
+    await walk(root, given.replace(/[\\/]+$/, "") || basename(root), 0);
   }
   return { results, refused, skipped, bounded };
 }

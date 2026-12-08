@@ -112,6 +112,15 @@ export * from "./policy/grants.ts";
 export * from "./policy/load.ts";
 export * from "./policy/promotion.ts";
 export * from "./policy/retention.ts";
+// Card TW22: the content guards' scan and its types, unchanged, so
+// @engram/ingest's redactor reuses the guard table rather than copy it.
+export {
+  type Finding,
+  type GuardName,
+  type GuardRule,
+  scan,
+  type Tier,
+} from "./policy/secrets.ts";
 export * from "./policy/withhold.ts";
 export * from "./portable.ts";
 export * from "./receipt.ts";

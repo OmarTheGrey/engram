@@ -14,6 +14,16 @@
 // reader, the source's sha256 and the record's locator, which starts with
 // the file's name (core's `ingestRef`). The gate still decides each row when
 // the CLI writes it through `importRows`, as any import.
+//
+// Card TW22: a record of a source that names more than one party (a mail, a
+// calendar, a chat; reader.ts's MULTI_PARTY) has every third party's
+// identifier in its text made a pseudonym first (redact.ts), one table per
+// batch, so the screen then judges the row with the pseudonyms in place and
+// the cache keeps the text as staged. A message another person wrote is
+// staged only with `includeReceived`, and then as `external`, which no grant
+// may ever name; an event's end is its row's valid_to. The plan counts the
+// third parties' identifiers it saw and those left in a row that can be
+// granted (an `import` row), which must be zero.
 import {
   authorship,
   dedupKey,
@@ -24,11 +34,13 @@ import {
 } from "@engram/core";
 import {
   type IngestRecord,
+  MULTI_PARTY,
   RECORD_KINDS,
   type ReaderName,
   type RecordKind,
   type SourceMeta,
 } from "./reader.ts";
+import { newPseudonyms, redact, thirdPartyIdentifiers } from "./redact.ts";
 import type { Read, Refusal } from "./sources.ts";
 
 /** The shortest prompt staged by default, in characters: "yes" and "go on" say nothing to keep. */
@@ -152,6 +164,12 @@ export interface StageOptions {
   already: ReadonlySet<string>;
   /** Stage from session files outside their harness's own folders too. */
   allowOutside: boolean;
+  /**
+   * Also stage what other people wrote in a mail, calendar or chat source,
+   * as `external` (card TW22); the person confirms they may (Engram cannot
+   * check another person's consent).
+   */
+  includeReceived?: boolean;
 }
 
 export interface PlannedRecord {
@@ -176,7 +194,16 @@ export interface StagePlan {
     before_since: number;
     outside: number;
     screened: Record<string, number>;
+    /** Other people's messages, not staged without `includeReceived` (card TW22). */
+    received: number;
   };
+  /**
+   * Third parties' identifiers (card TW22): `seen` in the text of the
+   * records read from mail, calendar and chat sources; `pseudonymised`, those
+   * the redactor replaced; `in_grantable`, those left in an `import` row,
+   * which can be granted once its owner accepts it: zero.
+   */
+  third_party: { seen: number; pseudonymised: number; in_grantable: number };
 }
 
 /** The import rows a stage writes from a read (see the module comment). */
@@ -189,7 +216,10 @@ export function stagePlan(read: Read, options: StageOptions): StagePlan {
     before_since: 0,
     outside: 0,
     screened: {},
+    received: 0,
   };
+  const thirdParty = { seen: 0, pseudonymised: 0, in_grantable: 0 };
+  const table = newPseudonyms();
   const since = options.since === undefined ? undefined : Date.parse(options.since);
   if (since !== undefined && Number.isNaN(since))
     throw new Error(`since ${options.since} is not a time`);
@@ -202,8 +232,23 @@ export function stagePlan(read: Read, options: StageOptions): StagePlan {
       sha256: "",
     };
     for (const raw of result.records) {
-      if (!ownWithText(raw, options.identity)) continue;
+      const received =
+        MULTI_PARTY.has(raw.source) &&
+        raw.author.typed &&
+        raw.text.trim() !== "" &&
+        authorship(raw.author, options.identity) === "other-person";
+      if (!received && !ownWithText(raw, options.identity)) continue;
       const record = { ...raw, text: raw.text.trim() };
+      if (MULTI_PARTY.has(raw.source)) {
+        thirdParty.seen += thirdPartyIdentifiers(record.text, options.identity);
+        if (received && options.includeReceived !== true) {
+          skipped.received++;
+          continue;
+        }
+        const r = redact(record.text, options.identity, table);
+        record.text = r.text;
+        thirdParty.pseudonymised += r.replaced;
+      }
       if ([...record.text].length < options.minChars) {
         skipped.short++;
         continue;
@@ -222,7 +267,7 @@ export function stagePlan(read: Read, options: StageOptions): StagePlan {
         continue;
       }
       const key = dedupKey(record.text);
-      if (options.already.has(key)) {
+      if (!received && options.already.has(key)) {
         skipped.already_staged++;
         continue;
       }
@@ -239,10 +284,10 @@ export function stagePlan(read: Read, options: StageOptions): StagePlan {
           content: record.text,
           confidence: options.confidence,
           valid_from: record.ts ?? options.at,
-          valid_to: null,
+          valid_to: record.valid_to ?? null,
           ttl: null,
           status: "candidate",
-          provenance: { kind: "import" },
+          provenance: { kind: received ? "external" : "import" },
           ref: ingestRef({
             batch: options.batch,
             source: record.source,
@@ -253,5 +298,11 @@ export function stagePlan(read: Read, options: StageOptions): StagePlan {
       });
     }
   }
-  return { rows, skipped };
+  for (const r of rows)
+    if (r.source.provenance.kind === "import")
+      thirdParty.in_grantable += thirdPartyIdentifiers(
+        r.source.content as string,
+        options.identity,
+      );
+  return { rows, skipped, third_party: thirdParty };
 }
