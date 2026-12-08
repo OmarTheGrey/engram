@@ -760,6 +760,66 @@ describe.skipIf(skip !== undefined)(
         .toEqual([["person:sam", "1"]]);
     });
 
+    it("releases the withhold: one POST /withhold/release, sam a reader again; then withholds it once more", async () => {
+      const released = await act(WORKS_WITH, "release");
+      expect(released.acts).toEqual(["POST /withhold/release"]);
+      expect(await released.outcome.getAttribute("data-decision")).toBe("allow");
+      expect(released.events.map((e) => [e.op, e.decision])).toEqual([["gate", "allow"]]);
+      expect(await line(WORKS_WITH).getAttribute("data-withheld")).toBe("false");
+      await expect
+        .poll(() =>
+          page
+            .getByTestId("twin-audience-who")
+            .evaluateAll((a) =>
+              a.map((x) => [x.getAttribute("data-who"), x.getAttribute("data-lines")]),
+            ),
+        )
+        .toEqual([["person:sam", "2"]]);
+      const again = await act(WORKS_WITH, "withhold");
+      expect(again.acts).toEqual(["POST /withhold"]);
+      expect(await line(WORKS_WITH).getAttribute("data-withheld")).toBe("true");
+    });
+
+    it("refuses a stale retire before any write: the item changed since the screen read it (fix pass, 3)", async () => {
+      // Another surface writes a new version of the role after the screen read it.
+      const now = fixture.workspace.plane
+        .events()
+        .filter((e) => e.item_id === ROLE && e.item !== undefined && e.item !== null)
+        .at(-1)?.item;
+      if (now === undefined || now === null) throw new Error("no role item");
+      const dana = fixture.workload.actors.dana as Parameters<typeof writeFact>[1];
+      const moved = await fixture.workspace.plane.write(
+        dana,
+        {
+          ...now,
+          version: now.version + 1,
+          content: {
+            facet: "identity",
+            key: "role",
+            value: "Release manager for payments and billing",
+          } as typeof now.content,
+          store_ref: null,
+        },
+        fixture.workload.now,
+      );
+      expect(moved.event.decision).toBe("allow");
+      const from = calls.length;
+      const since = lastSeq();
+      await line(ROLE).locator('[data-testid="twin-act"][data-act="retire"]').click();
+      await page.getByTestId("twin-dialog-go").click();
+      await expect
+        .poll(() => page.getByTestId("twin-dialog-problem").textContent())
+        .toContain("changed since you read it (version 2 now, 1 shown)");
+      // The by-id read only: no write was sent, and the plane appended nothing but that read.
+      expect(actsSince(from)).toEqual([]);
+      expect(eventsAfter(since)).toEqual([]);
+      await page.getByTestId("twin-dialog-cancel").click();
+      await page.getByTestId("twin-read").click();
+      await expect
+        .poll(() => line(ROLE).getByTestId("twin-value").textContent())
+        .toBe("Release manager for payments and billing");
+    });
+
     it("shows a refusal with its rule and reason: a guess confirmed elsewhere since the screen was read", async () => {
       // Another surface confirms the guess first, so the screen's line is stale.
       const dana = { ...(fixture.workload.actors.dana as Parameters<typeof writeFact>[1]) };

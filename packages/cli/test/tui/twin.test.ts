@@ -11,8 +11,9 @@
 // from the same state give the same exit codes. A grantee's screen shows only
 // what was granted to it, with no act offered.
 
-import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
-import { join } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import type { Actor, Grant, MemoryItem } from "@engram/core";
 import { openWorkspace } from "@engram/server";
 import { describe, expect, it } from "vitest";
@@ -75,7 +76,7 @@ const fact = (
  * her facts, two granted to sam, and one guess her agent wrote, each written
  * through the plane.
  */
-async function seed(dir: string) {
+async function seed(dir: string, extra: MemoryItem[] = []) {
   mkdirSync(join(dir, "mem"), { recursive: true });
   let n = 0;
   const workspace = openWorkspace({
@@ -103,11 +104,42 @@ async function seed(dir: string) {
     [fact(4, "preferences", "meetings", "mornings", "user"), dana],
     [fact(5, "tone", "register", "plain and brief", "model"), { ...dana, source: "model" }],
   ];
-  for (const [item, actor] of writes) {
+  for (const [item, actor] of [...writes, ...extra.map((i): [MemoryItem, Actor] => [i, dana])]) {
     const r = await workspace.plane.write(actor, item, at);
     if (r.event.decision !== "allow") throw new Error(`seed ${item.id}: ${r.event.reason}`);
   }
   workspace.close();
+}
+
+/** The retire folders in the OS temp folder now: the screen leaves none behind (fix pass, 2). */
+const retireFolders = () => readdirSync(tmpdir()).filter((f) => f.startsWith("engram-tui-retire-"));
+
+/** A write of a new version of a seeded item by dana, through the plane, as another surface would. */
+async function moveOn(dir: string, n: number, value: string) {
+  let k = 0;
+  const workspace = openWorkspace({
+    root: "mem",
+    owner: "dana",
+    db: "engram.db",
+    policy: TWIN,
+    cwd: dir,
+    home: dir,
+    env: {},
+    newId: () => id(950 + ++k),
+  });
+  workspace.open();
+  const was = fact(n, "projects", "current", "the Q4 change freeze", "user");
+  const r = await workspace.plane.write(
+    { id: "person:dana", level: "person", memberships: ["person:dana"], source: "user" },
+    {
+      ...was,
+      version: 2,
+      content: { facet: "projects", key: "current", value } as MemoryItem["content"],
+    },
+    "2026-10-21T00:00:00Z",
+  );
+  workspace.close();
+  if (r.event.decision !== "allow") throw new Error(`move on: ${r.event.reason}`);
 }
 
 /** Answers a confirmation the router asks, if it asked one (a read with a store folder asks once). */
@@ -140,6 +172,7 @@ async function select(h: Harness, itemId: string) {
 
 describe("the twin profile screen (card TW10)", () => {
   it("reads dana's twin with each line's source and readers; she corrects, retires, confirms and withholds, each its plain command", async () => {
+    const folders = retireFolders();
     const dir = await tempDir();
     await seed(dir);
     const ids = { n: 100 };
@@ -183,8 +216,12 @@ describe("the twin profile screen (card TW10)", () => {
     expect(text).not.toContain("meetings: mornings");
     expect(text).toContain("correct: allow");
 
-    // x: retire, its next version written through engram write --file.
+    // x: retire, its next version written through engram write --file. Cancelled first: no folder made.
     await select(h, CURRENT);
+    await h.press("x");
+    expect(h.overlay()).toBe("confirm");
+    await h.press("n");
+    expect(retireFolders()).toEqual(folders);
     await h.press("x");
     expect(h.overlay()).toBe("confirm");
     expect(await h.text()).toContain("cannot be undone");
@@ -237,13 +274,16 @@ describe("the twin profile screen (card TW10)", () => {
       "meetings",
     ]);
     expect(ran[3]?.slice(0, 3)).toEqual(["read", "--item", CURRENT]);
+    // The file the write named is gone with its folder once the write ran (fix pass, 2).
     const file = ran[4]?.[2] as string;
-    expect(existsSync(file)).toBe(true);
-    expect(JSON.parse(readFileSync(file, "utf8"))).toMatchObject({
-      id: CURRENT,
-      status: "retired",
-      version: 2,
-    });
+    expect(existsSync(file)).toBe(false);
+    expect(existsSync(dirname(file))).toBe(false);
+    expect(retireFolders()).toEqual(folders);
+    // What it held is what the write sent: the item's next version, retired.
+    const sent = h.app.results
+      .find((r) => r.argv[1] === "--file")
+      ?.calls.find((c) => c.path.endsWith("/items"))?.request as { item: MemoryItem } | undefined;
+    expect(sent?.item).toMatchObject({ id: CURRENT, status: "retired", version: 2 });
     expect(ran[6]?.slice(0, 3)).toEqual(["twin", "confirm", REGISTER]);
     expect(ran[8]?.slice(0, 4)).toEqual(["withhold", "set", "--item", WORKS_WITH]);
 
@@ -253,7 +293,11 @@ describe("the twin profile screen (card TW10)", () => {
     await seed(dir);
     const plainIds = { n: 100 };
     const codes: number[] = [];
+    // The retire's file, made again for the plain run, and removed after it.
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(sent?.item));
     for (const argv of ran) codes.push(await run([...argv], io(dir, plainIds)));
+    rmSync(dirname(file), { recursive: true, force: true });
     expect(codes).toEqual([0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
 
     // Sam, a grantee: only the fact granted to him and not held back, and no act.
@@ -279,5 +323,90 @@ describe("the twin profile screen (card TW10)", () => {
     await s.press("x");
     expect(s.overlay()).toBeUndefined();
     await s.quit();
+  });
+
+  it("draws a grantee's name and the plane's other words with no terminal sequence in them (fix pass, 1)", async () => {
+    const dir = await tempDir();
+    const evil = "person:\x1b]0;PWNED-GRANT\x1b\\lee\x1b[31m";
+    await seed(dir, [
+      fact(6, "identity", "role", "release manager", "user", [{ ...toSam, to: evil }]),
+    ]);
+    const h = await startHarness({
+      cwd: dir,
+      home: dir,
+      columns: 120,
+      rows: 48,
+      given: { owner: "dana", root: "mem", db: "engram.db", policy: TWIN },
+    });
+    const titles: string[] = [];
+    h.xt.onTitleChange((t) => titles.push(t));
+    const written: string[] = [];
+    const write = h.term.write.bind(h.term);
+    h.term.write = (d: string) => {
+      written.push(d);
+      write(d);
+    };
+    h.app.openCommand(command("twin profile") as never, {}, []);
+    await h.app.settled();
+    await h.press("\r");
+    await yesIfAsked(h);
+    const text = await h.text();
+    // The sequence is removed whole (layout.ts's clean), its visible letters kept.
+    expect(text).toContain("read by person:lee: 1 line");
+    expect(titles.filter((t) => t.includes("PWNED"))).toEqual([]);
+    expect(written.join("").includes("\x1b]0;PWNED")).toBe(false);
+    await h.quit();
+  });
+
+  it("refuses a stale retire: the item changed since the screen read it, and nothing is written (fix pass, 3)", async () => {
+    const folders = retireFolders();
+    const dir = await tempDir();
+    await seed(dir);
+    const h = await startHarness({
+      cwd: dir,
+      home: dir,
+      columns: 120,
+      rows: 48,
+      given: { owner: "dana", root: "mem", db: "engram.db", policy: TWIN },
+    });
+    h.app.openCommand(command("twin profile") as never, {}, []);
+    await h.app.settled();
+    await h.press("\r");
+    await yesIfAsked(h);
+    // Another surface writes a new version after the screen read it.
+    await moveOn(dir, 2, "the Q1 release plan");
+    await select(h, CURRENT);
+    await h.press("x");
+    await h.press("y");
+    const text = await h.text();
+    expect(text).toContain("changed since you read it (version 2 now, 1 shown)");
+    expect(h.ran().map((a) => a.slice(0, 2).join(" "))).toEqual(["twin profile", "read --item"]);
+    expect(retireFolders()).toEqual(folders);
+    await h.quit();
+  });
+
+  it("offers no act on a profile read as of another time (fix pass, 4)", async () => {
+    const dir = await tempDir();
+    await seed(dir);
+    const h = await startHarness({
+      cwd: dir,
+      home: dir,
+      columns: 120,
+      rows: 48,
+      given: { owner: "dana", root: "mem", db: "engram.db", policy: TWIN },
+    });
+    h.app.openCommand(command("twin profile") as never, { at: "2026-10-21T00:00:00Z" }, []);
+    await h.app.settled();
+    await h.press("\r");
+    await yesIfAsked(h);
+    expect(await h.text()).toContain("as of 2026-10-21T00:00:00");
+    await select(h, CURRENT);
+    for (const key of ["x", "m", "w", "e"]) {
+      await h.press(key);
+      expect(h.overlay(), key).toBeUndefined();
+    }
+    expect(await h.text()).toContain("no act on a profile read as of another time");
+    expect(h.ran().map((a) => a.slice(0, 2).join(" "))).toEqual(["twin profile"]);
+    await h.quit();
   });
 });

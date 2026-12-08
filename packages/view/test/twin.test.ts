@@ -24,6 +24,7 @@ import {
   correctOutcome,
   parseTwinRoute,
   retiredVersion,
+  retireOf,
   retireOutcome,
   sourceWords,
   TWIN_ACTS,
@@ -265,6 +266,12 @@ describe("twinScreen", () => {
     expect(twinLines(sams).every((l) => l.acts.length === 0)).toBe(true);
   });
 
+  it("offers no act on a profile read as of another time: an act is made now, on what holds now (fix pass, 4)", () => {
+    const past = twinScreen(answer("person:dana", { valid_at: "2026-11-15T00:00:00Z" }));
+    expect(past.asOf).toBe("2026-11-15T00:00:00Z");
+    expect(twinLines(past).every((l) => l.acts.length === 0)).toBe(true);
+  });
+
   it("marks what is held back from the withholds listed: an item's, a facet's and a pause, never an ended one", () => {
     const v = twinScreen(answer(), {
       withholds: held([
@@ -412,6 +419,26 @@ describe("the acts' requests and outcomes", () => {
     expect(next).toMatchObject({ id: "f-2", version: 4, status: "retired", store_ref: null });
     expect("explanation" in next).toBe(false);
     expect(item.version).toBe(3);
+  });
+
+  it("refuses a retire when the item the plane returns now is not the version the screen showed (fix pass, 3)", () => {
+    const item = (version: number) =>
+      ({
+        id: "f-2",
+        version,
+        status: "active",
+        store_ref: null,
+        content: { facet: "people", key: "works_with", value: "Lee" },
+      }) as unknown as MemoryItem;
+    const line = { itemId: "f-2", version: 1 };
+    expect(retireOf(line, item(1))).toMatchObject({ version: 2, status: "retired" });
+    const moved = retireOf(line, item(2));
+    expect(moved).toBe(
+      "not retired: f-2 changed since you read it (version 2 now, 1 shown); read the profile again",
+    );
+    expect(retireOf(line, null)).toBe(
+      "not retired: the plane returned no item f-2 to you now; read the profile again",
+    );
   });
 
   it("carries each outcome as the plane gave it: decision, rule, reason and event", () => {
