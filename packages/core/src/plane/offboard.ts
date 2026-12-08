@@ -453,14 +453,17 @@ async function run(
     handover.push({ scope, successor, items: moved });
   }
 
-  // Erasure: every version in the person scope, from the store first, and
-  // every question the leaver asked another person (card TW16): the asker's
-  // words, in the asked person's scope, go with the asker (the plan's rule
-  // 10). A question is kept in the log alone, so it has no store record.
-  // Read from the projection read at the mark: the log is asked only for an
-  // item that carries the ask's ref and names the leaver as its writer.
-  const doomed = projected.filter(
-    (i) => i.scope === person || (mayBeAsk(i) && i.provenance.actor === person && isAsk(db, i)),
+  // Erasure: every version in the person scope, from the store first.
+  const doomed = projected.filter((i) => i.scope === person);
+  // And every question the leaver asked another person (card TW16): the
+  // asker's words, in the asked person's scope, go with the asker (the
+  // plan's rule 10). A question is kept in the log alone, so it has no store
+  // record. Read from the projection read at the mark: the log is asked only
+  // for an item that carries the ask's ref and names the leaver as its writer.
+  doomed.push(
+    ...projected.filter(
+      (i) => i.scope !== person && mayBeAsk(i) && i.provenance.actor === person && isAsk(db, i),
+    ),
   );
   const doomedIds = new Set(doomed.map((i) => i.id));
   // A ref an item outside the person scope also holds (a version of the same
