@@ -20,6 +20,7 @@ import {
   CONFIRM_SOURCE_ID,
   CONSENT_OWNER_ID,
   checkProfileFact,
+  type DisclosureRecord,
   type Explanation,
   FACETS,
   type FacetGrantDone,
@@ -1791,6 +1792,34 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       return { text: askText(a), structured: askMeta(a) };
     },
   }),
+  // Card TW14 (ADR 0063 decision 10): the person's own record of what was
+  // told to whom, read as the content actor under the person's id, which the
+  // record answers as it answers the person (her agent may read it).
+  tool({
+    name: "twin_disclosures",
+    title: "Twin disclosures",
+    description:
+      "Who read your person's items through their grants or asked their twin: who, when, how verified.",
+    parameters: Type.Object({
+      item_id: Type.Optional(Type.String({ description: "only this item's rows" })),
+    }),
+    annotations: RO,
+    toolset: "twin",
+    acts: actsOf("twinDisclosures"),
+    example: {},
+    async run(args, ctx) {
+      const answer = await post(ctx.client)("/api/v1/twin/disclosures", {
+        body: {
+          actor: ctx.content,
+          ...(args.item_id === undefined ? {} : { item_id: String(args.item_id) }),
+        },
+      });
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      const r = answer.data as DisclosureRecord;
+      if (!r.answered) return errorResult("unknown", `twin_disclosures: ${r.reason}`, {}, r);
+      return { text: disclosuresText(r), structured: disclosuresMeta(r) };
+    },
+  }),
   tool({
     name: "twin_interview",
     title: "Twin interview",
@@ -2393,6 +2422,60 @@ function askMeta({ evidence: e, event }: AskAnswer): Record<string, unknown> {
   };
 }
 
+/**
+ * The person's record as the model is shown it (card TW14): its line, then
+ * one line per entry naming the reader, the time, how the reader was
+ * verified and the outcome, each entry's items inside the memory tag as data
+ * (ADR 0060, decision 6), each naming the grant that admitted it.
+ */
+function disclosuresText(r: DisclosureRecord): string {
+  const lines = r.entries.map((e) => {
+    const how =
+      e.verified.status === "attested"
+        ? `${e.verified.method} over ${e.verified.surface}`
+        : e.verified.status;
+    const head = `${e.at} ${e.reader} ${e.kind === "ask" ? `asked your person's twin (${e.outcome})` : e.kind === "answer" ? "was answered by the twin" : "read"}, ${how}`;
+    if (e.items.length === 0) return head;
+    const items: RecalledItem[] = e.items.map((i, n) => ({
+      item_id: i.item_id,
+      scope: i.scope,
+      content: `(told v${i.version}, by ${i.admitted_by === "grant" ? `a grant to ${i.grant?.to ?? "the reader"}, ${i.grant_now} now` : "membership"}): ${contentWords(i.content)}`,
+      rank: n + 1,
+      score: 0,
+      policy_id: i.policy_id,
+    }));
+    return `${head}\n${tagRecall({ read_id: e.read_id, policy_id: e.items[0]?.policy_id ?? "", filtered: 0, items, explanations: [] })}`;
+  });
+  return [r.reason, ...lines].join("\n");
+}
+
+/** The record's metadata (decision 6): readers, times, verification, ids, rules and grants; never content. */
+function disclosuresMeta(r: DisclosureRecord): Record<string, unknown> {
+  return {
+    owner: r.owner,
+    at: r.at,
+    reason: r.reason,
+    entries: r.entries.map((e) => ({
+      kind: e.kind,
+      read_id: e.read_id,
+      reader: e.reader,
+      at: e.at,
+      outcome: e.outcome,
+      verified: e.verified,
+      items: e.items.map((i) => ({
+        item_id: i.item_id,
+        version: i.version,
+        scope: i.scope,
+        class: i.class,
+        admitted_by: i.admitted_by,
+        policy_id: i.policy_id,
+        grant: i.grant,
+        grant_now: i.grant_now,
+      })),
+    })),
+  };
+}
+
 /** What POST /twin/profile answers that the tool reads: the profile and its read. */
 interface ProfileAnswer {
   profile: TwinProfile;
@@ -2554,6 +2637,7 @@ export const ROUTE_TOOLS: Readonly<Record<string, string>> = {
   supersede: "memory_supersede",
   twinProfile: "twin_profile",
   twinAsk: "twin_ask",
+  twinDisclosures: "twin_disclosures",
   twinInterview: "twin_interview",
   twinInterviewAnswer: "twin_interview_answer",
   twinFact: "twin_fact",

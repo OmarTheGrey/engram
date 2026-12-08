@@ -392,6 +392,17 @@ const PATHS: Readonly<
       await pressOn(h, "button:confirm");
     },
   },
+  // Card TW14: the profile screen's Who was told button.
+  "twin disclosures": {
+    from: "the profile screen's Who was told button (reached by T on the read screen)",
+    drive: async (h) => {
+      await h.press("r", SAVE);
+      if (h.overlay() === "confirm") await h.press("y");
+      await h.text();
+      await h.press("T");
+      await pressOn(h, "button:told");
+    },
+  },
   // Card TW13: the profile screen's Ask button.
   "twin ask": {
     from: "the profile screen's Ask button (reached by T on the read screen)",

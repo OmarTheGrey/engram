@@ -56,8 +56,12 @@ export {
   type EventAttestation,
   eventAttestations,
   type SourceBasis,
+  type Verification,
+  verificationOf,
 } from "./plane/attestations.ts";
 export * from "./plane/confirm.ts";
+// Card TW14: the owner's record of what was told to whom.
+export * from "./plane/disclosures.ts";
 export { classText, type ExportResult, exportReason, isExportEvent } from "./plane/export.ts";
 export * from "./plane/findings.ts";
 export * from "./plane/knowledge.ts";

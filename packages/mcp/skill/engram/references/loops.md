@@ -411,6 +411,16 @@ args: {"person": "team:x", "question": "When does the team ship?"}
 expect: invalid
 ```
 
+## Who was told what: the user's record
+
+When the user asks who has seen their memories, or whether a colleague read what they shared, read the user's record with `twin_disclosures`. It lists each read by someone else that returned the user's items through a grant the user gave, and each ask of the user's twin, evidence or refused: who, how they were verified, when, each item as it stood when read and the grant that admitted it, and whether that grant holds now. Reads by members of a scope the user shares are not in it, and no one's question is ever recorded, so never guess what a colleague asked. Only the user, and you under the user's id, may read it. To stop a reader, the user removes the grant (`memory_grants`); the record keeps what was already told.
+
+```engram-call
+tool: twin_disclosures
+args: {}
+expect: ok
+```
+
 ## The work interview
 
 The user's twin is built best from the user's own answers to a short work interview: thirteen questions over eight topics (who they are here, what they know, what they are working on, who they work with, how they decide, how they like to work, what they will not do, what people ask them). `twin_interview` lists the questions and which already hold the user's own answer. Ask the unanswered ones one at a time, in the user's words, and write each with `twin_interview_answer`: it lands as the twin's guess (source model), under the question's facet and key. Tell the user it becomes theirs only when they answer the question themselves, at their own terminal or in the inspector; it is their act, so give them no command to run for it. The same words again write nothing (the result says unchanged).

@@ -39,6 +39,7 @@ commands:
   twin profile      what a person's twin holds, by facet, as the actor may see it
   twin confirm <itemId>  state your twin's guess as your own, which you can then share; the guess is retired
   twin ask <person> <question>  put a question to a person's memory, read as the actor: the items it may give, or one refusal
+  twin disclosures  your record of every read of your items through your grants, and every ask put to your memory
   twin interview    the work interview: your typed answers become your twin's profile
   serve             serve the HTTP API to authenticated callers, or on loopback with --insecure-loopback
   mcp               the MCP server for any agent harness, as one fixed principal
@@ -297,6 +298,18 @@ twin ask options (card TW13):
   admitted it, under a disclosure line, or one refusal, the same whether nothing was
   shared with you, nothing matches or there is no such person; no model is called;
   refused (403) by a server under --insecure-loopback; exit 1 on the refusal
+
+twin disclosures options (card TW14, ADR 0063 decision 10):
+  --item <id>                 only this item's rows; an item that is not yours, one nobody
+                              read and one never held answer alike
+  with the store and actor options above: your own record, read from your own person
+  context (your agent under your id may read it too; anyone else is answered nothing):
+  each read by someone else that returned your items through a grant you gave, and each
+  ask of your twin, evidence or refused; for each, who, how they were verified (never by
+  which key), when, each item as it stood when read, the rule and grant that admitted it
+  and whether that grant holds now. Never the read's reason, counts, other items or
+  scores, nor a question, which the log does not hold. Reads by members of a scope you
+  share are not shown. Nothing is appended; exit 1 when not answered
 
 twin interview options (card TW9):
   with the store and actor options above: thirteen questions over eight topics (who you

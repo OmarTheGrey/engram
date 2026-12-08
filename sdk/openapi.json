@@ -5197,6 +5197,110 @@
         }
       }
     },
+    "/api/v1/twin/disclosures": {
+      "post": {
+        "operationId": "twinDisclosures",
+        "summary": "The owner's record of what was told to whom (card TW14, ADR 0063 decision 10): each read by another actor that returned the actor's items through a grant, and each ask of the actor's twin, evidence or refused: who, how they were verified (never by which credential), when, which of the actor's items as they stood when read, the rule and grant that admitted each, and whether that grant holds now. Never the read's reason, counts, other items, scores or ranks, nor its question, which the log does not hold. Answered only from the actor's own person context; one item's record (item_id) answers alike for an item the actor does not own and one never held. Appends no event.",
+        "security": [
+          {},
+          {
+            "bearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/TwinDisclosuresRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "the result; a policy decision of any kind is 200 with its event",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisclosureRecord"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "the request fails its schema, or the plane refused the call (InvalidCallError)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "on a server with credentials (ADR 0042): no bearer credential, or one it does not accept; WWW-Authenticate names the protected-resource metadata",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "the Host or Origin is not this server's, or the credential's actor is not the request's (forbidden_actor)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "no such route, or the read id names no read event the actor made (another actor's read answers as an unknown id)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "the body is over the size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "415": {
+            "description": "the body is not application/json",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "an unexpected error; the body carries no internals",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/twin/interview": {
       "post": {
         "operationId": "twinInterview",
@@ -11302,6 +11406,276 @@
         ],
         "additionalProperties": false,
         "description": "The twin's evidence or its one refusal, the read that made it, and, with a store, what the workspace did before the read as its owner (as for /read)."
+      },
+      "DisclosureVerification": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "attested",
+              "unattested",
+              "withheld"
+            ],
+            "description": "attested: a served surface recorded how the reader was verified; unattested: none did (a read made in process, or over MCP stdio); withheld: the row names another requester."
+          },
+          "surface": {
+            "description": "http, mcp_http or mcp_stdio; null unless attested.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "method": {
+            "description": "jwt, api_key, insecure_loopback (self-asserted) or delegated (an agent's act under its person's authority); null unless attested.",
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "delegated": {
+            "type": "boolean"
+          },
+          "source": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "user",
+                  "document",
+                  "tool",
+                  "model",
+                  "import",
+                  "compaction",
+                  "external"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "The reader's source where the read's row fixes it (a delegated read is the model's); else null."
+          },
+          "source_basis": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "provenance",
+                  "delegated_governance",
+                  "delegated_content"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "status",
+          "surface",
+          "method",
+          "delegated",
+          "source",
+          "source_basis"
+        ],
+        "additionalProperties": false,
+        "description": "How a reader was verified (card TW4's projection), never by which credential: no requester, issuer, subject or key id."
+      },
+      "DisclosedItem": {
+        "type": "object",
+        "properties": {
+          "item_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+          },
+          "version": {
+            "type": "integer",
+            "exclusiveMinimum": 0,
+            "maximum": 9007199254740991
+          },
+          "scope": {
+            "type": "string"
+          },
+          "class": {
+            "type": "string",
+            "enum": [
+              "episodic",
+              "semantic",
+              "procedural"
+            ]
+          },
+          "content": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "object",
+                "propertyNames": {
+                  "type": "string"
+                },
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/JsonValue"
+                }
+              }
+            ]
+          },
+          "admitted_by": {
+            "type": "string",
+            "enum": [
+              "grant",
+              "membership"
+            ]
+          },
+          "policy_id": {
+            "type": "string"
+          },
+          "grant": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Grant"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "grant_now": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "held",
+                  "ended",
+                  "removed"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "item_id",
+          "version",
+          "scope",
+          "class",
+          "content",
+          "admitted_by",
+          "policy_id",
+          "grant",
+          "grant_now"
+        ],
+        "additionalProperties": false,
+        "description": "One of the owner's items a read returned, as it stood when read, with the rule or grant that admitted it; nothing of the read's other items, scores or ranks."
+      },
+      "DisclosureEntry": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "type": "string",
+            "enum": [
+              "read",
+              "ask",
+              "answer"
+            ]
+          },
+          "read_id": {
+            "type": "string",
+            "format": "uuid",
+            "pattern": "^([0-9a-fA-F]{8}-[0-9a-fA-F]{4}-7[0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12})$"
+          },
+          "reader": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "outcome": {
+            "type": "string",
+            "enum": [
+              "returned",
+              "evidence",
+              "refused"
+            ]
+          },
+          "verified": {
+            "$ref": "#/components/schemas/DisclosureVerification"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DisclosedItem"
+            }
+          }
+        },
+        "required": [
+          "kind",
+          "read_id",
+          "reader",
+          "at",
+          "outcome",
+          "verified",
+          "items"
+        ],
+        "additionalProperties": false,
+        "description": "One read by another actor that returned the owner's items, or one ask of the owner's twin: who, how verified, when, which items and which grant. Never the read's reason, counts, other items, scores or ranks, nor its question."
+      },
+      "DisclosureRecord": {
+        "type": "object",
+        "properties": {
+          "answered": {
+            "type": "boolean"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "owner": {
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "pattern": "^(?:(?:\\d\\d[2468][048]|\\d\\d[13579][26]|\\d\\d0[48]|[02468][048]00|[13579][26]00)-02-29|\\d{4}-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12]\\d|3[01])|(?:0[469]|11)-(?:0[1-9]|[12]\\d|30)|(?:02)-(?:0[1-9]|1\\d|2[0-8])))T(?:(?:[01]\\d|2[0-3]):[0-5]\\d:[0-5]\\d(?:\\.\\d+)?(?:Z))$"
+          },
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DisclosureEntry"
+            }
+          }
+        },
+        "required": [
+          "answered",
+          "reason",
+          "owner",
+          "at",
+          "entries"
+        ],
+        "additionalProperties": false,
+        "description": "The owner's record of what was told to whom (card TW14, ADR 0063 decision 10): each read by another actor that returned the owner's items through a grant, and each ask of the owner's twin. Shown to the owner alone. Appends no event."
+      },
+      "TwinDisclosuresRequest": {
+        "type": "object",
+        "properties": {
+          "actor": {
+            "$ref": "#/components/schemas/Actor"
+          },
+          "item_id": {
+            "description": "Only this item's rows. An item the actor does not own, one no one read and one the log never held answer alike.",
+            "type": "string"
+          }
+        },
+        "required": [
+          "actor"
+        ],
+        "additionalProperties": false
       },
       "InterviewTopic": {
         "type": "object",

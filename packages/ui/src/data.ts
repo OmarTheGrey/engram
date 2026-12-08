@@ -31,6 +31,7 @@ import type {
   ConsentListResponse,
   ConsentOptOut,
   DiffPoint,
+  DisclosureRecord,
   EngramClient,
   EventAttestation,
   ExplainResponse,
@@ -422,6 +423,26 @@ export async function refuseRequest(
 // /consent/declare) and a withdrawal (POST /consent/withdraw). The inspector
 // is a person at a screen, so the viewer acts with source `user`; the plane
 // decides each one, and a deny is a response, not an error.
+
+/**
+ * The viewer's own record of what was told to whom (card TW14), or one
+ * item's: core's projection through POST /twin/disclosures. Nothing is
+ * appended; the plane answers anyone but the owner nothing.
+ */
+export async function fetchDisclosures(
+  client: EngramClient,
+  viewer: Actor,
+  itemId?: string,
+): Promise<DisclosureRecord> {
+  const { data, error, response } = await client.POST("/api/v1/twin/disclosures", {
+    body: {
+      actor: { ...viewer, source: "user" },
+      ...(itemId === undefined ? {} : { item_id: itemId }),
+    },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
 
 /** What is not recorded in the viewer's own person scope now. */
 export async function fetchConsent(

@@ -3,7 +3,7 @@
    Budget       [                                          ]  characters; empty for 8000
    Judge validi [                                          ]  validity at; empty for now
  [ Interview ]  build it from your answers   [ Ask ]  question this twin, as you
- [ Confirm a guess ]   state one of the twin's guesses as your own, which you can then share
+ [ Confirm a guess ]  state a guess as your own   [ Who was told ]  your record of who was told what
    guess 1 of 1: after_hours: no calls after 18:00 (01960000-0000-7000-8000-000000000905)
    ▸ Advanced: id, the test clock and this command's workspace flags
 

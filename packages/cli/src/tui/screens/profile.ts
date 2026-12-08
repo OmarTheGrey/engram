@@ -11,9 +11,10 @@
 // twin's guesses the person's own profile lists, which the form lets them
 // change, so a guess becomes their statement by their own act; its Ask
 // button (card TW13) opens `engram twin ask` for the person in its field: a
-// question to that twin, read as you. Card TW10's
-// full profile screen (./twin.ts, TwinScreen), with its acts, extends it:
-// the router opens that one for `twin profile`. Every word about the profile is the
+// question to that twin, read as you; its Who was told button (card TW14)
+// opens `engram twin disclosures`, your own record of what was told to whom.
+// Card TW10's full profile screen (./twin.ts, TwinScreen), with its acts,
+// extends it: the router opens that one for `twin profile`. Every word about the profile is the
 // plane's, grouped by @engram/view's profileView. Card TW40's review (F6): an
 // agent's unseen opt-out of every write is a notice at its top.
 import type { TwinProfileResponse } from "@engram/sdk";
@@ -50,6 +51,8 @@ export class ProfileScreen extends RichScreen {
       { kind: "button", id: "button:confirm", label: "Confirm a guess" },
       // Card TW13: a question to this person's twin, read as you.
       { kind: "button", id: "button:ask", label: "Ask" },
+      // Card TW14: your own record of who read your items through a grant or asked your twin.
+      { kind: "button", id: "button:told", label: "Who was told" },
       ...this.advancedStops(),
       ...(this.result === undefined ? [] : [{ kind: "list", id: "result" } as Stop]),
     ];
@@ -103,6 +106,11 @@ export class ProfileScreen extends RichScreen {
             ctx.openCommand(spec, {}, typeof person === "string" && person !== "" ? [person] : []);
           return true;
         }
+        if (stop?.id === "button:told") {
+          const spec = command("twin disclosures");
+          if (spec !== undefined) ctx.openCommand(spec, {});
+          return true;
+        }
         if (stop?.id === "advanced") {
           this.advancedOpen = !this.advancedOpen;
           return true;
@@ -118,7 +126,8 @@ export class ProfileScreen extends RichScreen {
         if (
           stop?.id === "button:interview" ||
           stop?.id === "button:confirm" ||
-          stop?.id === "button:ask"
+          stop?.id === "button:ask" ||
+          stop?.id === "button:told"
         )
           return this.onKey("accept", ctx, stop);
         if (stop?.id === "advanced") this.advancedOpen = !this.advancedOpen;
@@ -177,7 +186,7 @@ export class ProfileScreen extends RichScreen {
         width,
       ),
       cut(
-        ` ${this.button(ctx, "button:confirm", "Confirm a guess")}   state one of the twin's guesses as your own, which you can then share`,
+        ` ${this.button(ctx, "button:confirm", "Confirm a guess")}  state a guess as your own   ${this.button(ctx, "button:told", "Who was told")}  your record of who was told what`,
         width,
       ),
       ...this.guessLine(width),

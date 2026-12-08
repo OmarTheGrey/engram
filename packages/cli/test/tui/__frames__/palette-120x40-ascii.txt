@@ -23,15 +23,15 @@
 | 4 Data            |   Reject a request            engram review reject <itemId>                  |                   |
 |   [x] Export a bun|   What is held back           engram withhold                                |                   |
 |   [i] Import a bun|   What is not recorded        engram consent                                 |                   |
-|   [I] Scan session|   Read and explain            engram read [query]                            |                   |
-|   [G] Stage your o|   Withhold an item or a facet engram withhold set                            |                   |
-| 5 Surfaces        |   Release what is held back   engram withhold release <id>                   |                   |
-|   [h] Serve the AP|   Export a bundle             engram export                                  |                   |
-|   [m] MCP server  |   Erase a person              engram erase                                   |                   |
-|   [b] Claude Code |   MCP server                  engram mcp                                     |                   |
-|   [a] Keys        |   Explain a read              engram explain <readId>                        |                   |
-| 6 Machine         |   Subject access export       engram export --subject <person>               |                   |
-|   [d] Doctor      |   Twin profile                engram twin profile                            |                   |
+|   [I] Scan session|   Who was told what           engram twin disclosures                        |                   |
+|   [G] Stage your o|   Read and explain            engram read [query]                            |                   |
+| 5 Surfaces        |   Withhold an item or a facet engram withhold set                            |                   |
+|   [h] Serve the AP|   Release what is held back   engram withhold release <id>                   |                   |
+|   [m] MCP server  |   Export a bundle             engram export                                  |                   |
+|   [b] Claude Code |   Erase a person              engram erase                                   |                   |
+|   [a] Keys        |   MCP server                  engram mcp                                     |                   |
+| 6 Machine         |   Explain a read              engram explain <readId>                        |                   |
+|   [d] Doctor      |   Subject access export       engram export --subject <person>               |                   |
 |   [D] Harness memo|                                                                              |                   |
 +-------------------| enter open   tab fill   esc close                                            |-------------------+
  - doctor not run th+------------------------------------------------------------------------------+

@@ -103,6 +103,16 @@ ADR 0063 decisions 6 to 8 as code, in `src/plane/twin.ts` (ADR 0068). No model i
 - `twinAsksOf(events, person)` and `readAskedOf(event)` (card TW13's review): every ask of a person's twin, evidence or refused, from the log's own record, whose reason ends `; asked of <person>` (`ReadWithin.logOwner`), a clause the asker is never shown (`shownReadReason` drops it); each with its asker, time, items and the trimmed reason, for card TW14's owner's record.
 - `questionTerms(question)`, `QUESTION_STOP_WORDS`, `QUESTION_MAX`: the words a question is matched on (punctuation and stop words dropped, unless nothing else remains); the question is never recorded.
 
+## The owner's record (card TW14)
+
+ADR 0063 decision 10 as code, in `src/plane/disclosures.ts` (ADR 0034's and ADR 0047's amendments of 2026-12-08). A pure projection: no table, no event field, nothing appended.
+
+- `disclosures(deps, actor, at, { item_id? })`: the actor's own record of what was told to whom, over the log, its explanation rows and the attestation rows; answered only from the actor's own person context (its agent under its id too); one item's record answers alike for an item not the actor's and one never held. `disclosuresShownTo(viewer, events, view, explanations, rows, query)` is its pure core.
+- `DisclosureRecord`, `DisclosureEntry`, `DisclosedItem`, `DisclosureVerification`: the shapes (Zod). Each entry is a read through the owner's grants or an ask of the owner's twin (and, from card TW17, an answer): the reader, the time, how the reader was verified, the outcome, and each of the owner's items as it stood when read, with its rule, the grant that admitted it and whether that grant holds now.
+- `readShownToOwner(owner, event, explanations, ownerOf)` (`src/visible.ts`): the rule naming what of a read its items' owner may see, apart from the timeline's `eventVisibleTo`, which is unchanged: a plain read's grant-admitted items, an ask's every item, never the reason, counts, other items, scores, ranks or question.
+- `verificationOf(event, rows)` (`src/plane/attestations.ts`): how another actor's act was verified, never by which credential.
+- `twinAnswerEntries(events, owner)`: where card TW17's recorded answers join the record; it gives none until TW17 records one.
+
 ## The twin interview (card TW9)
 
 The fixed work interview that builds a person's profile from their own answers (ADR 0021's promise, ADR 0063 decisions 4 and 12). Pure but for the two entries, and no model anywhere.

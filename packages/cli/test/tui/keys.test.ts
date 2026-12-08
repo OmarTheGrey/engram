@@ -189,6 +189,8 @@ describe("the frame's keys", () => {
       expect([
         // Card TW13: on the profile screen's Ask button.
         "twin ask",
+        // Card TW14: on the profile screen's Who was told button.
+        "twin disclosures",
         "hook codex",
         "hook install",
         "audit export",

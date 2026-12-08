@@ -25,6 +25,10 @@ import {
   DiffEntry,
   DiffPoint,
   DiffSide,
+  DisclosedItem,
+  DisclosureEntry,
+  DisclosureRecord,
+  DisclosureVerification,
   Explanation,
   FACET_GRANT_MAX,
   Facet,
@@ -588,6 +592,20 @@ export const TwinAskResponse = z
     description:
       "The twin's evidence or its one refusal, the read that made it, and, with a store, what the workspace did before the read as its owner (as for /read).",
   });
+
+/**
+ * The owner's record of what was told to whom (card TW14, ADR 0063 decision
+ * 10): core's record under its own names. The request names the viewer, whose
+ * record it is, and optionally one item.
+ */
+export { DisclosedItem, DisclosureEntry, DisclosureRecord, DisclosureVerification };
+export const TwinDisclosuresRequest = z.strictObject({
+  actor: Actor,
+  item_id: z.string().optional().meta({
+    description:
+      "Only this item's rows. An item the actor does not own, one no one read and one the log never held answer alike.",
+  }),
+});
 
 /**
  * The twin interview (card TW9, ADR 0021's promise): the script with the
@@ -1578,6 +1596,11 @@ export const COMPONENTS = {
   TwinEvidence,
   TwinAskRequest,
   TwinAskResponse,
+  DisclosureVerification,
+  DisclosedItem,
+  DisclosureEntry,
+  DisclosureRecord,
+  TwinDisclosuresRequest,
   InterviewTopic,
   InterviewQuestion,
   InterviewAnswer,

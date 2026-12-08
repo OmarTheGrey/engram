@@ -33,7 +33,8 @@ import { type Actor, createEngramClient, type ReadResponse } from "../src/api/in
 // root does not depend on.
 export { createFakeAdapter } from "@engram/adapters";
 // Card TW4: a log that attests, for the whose-act test (test/e2e/whose-act.e2e.test.ts).
-export { loadPreset, migrate, openSqlite, readCounts } from "@engram/core";
+// Card TW14: the twin profile, for the record's test (test/e2e/disclosures.e2e.test.ts).
+export { loadPreset, migrate, openSqlite, parsePolicy, readCounts } from "@engram/core";
 export {
   attestingDb,
   builtUi,

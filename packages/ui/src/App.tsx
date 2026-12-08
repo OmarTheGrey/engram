@@ -60,9 +60,14 @@
 // from guessed, each line with its source and who can read it; the person
 // corrects, retires, confirms and withholds from it, each act one route call
 // the plane decides. It reads no lanes: arriving there records no lanes' read.
+//
+// Who was told what (card TW14): at `#/told` (Disclosures.tsx), the viewer's
+// own record of each read through its grants and each ask of its twin, one
+// lane per reader; an item's page asks who was told that item.
 
 import {
   DIFF_HASH,
+  DISCLOSURES_HASH,
   EMPTY_DRAFT,
   type ExplainView,
   FINDINGS_HASH,
@@ -97,9 +102,11 @@ import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "re
 import type { Actor, EngramClient, Grant, MemoryEvent } from "./api/index.ts";
 import { Consent } from "./Consent.tsx";
 import { type KeyHolder, takeKey } from "./credential.ts";
+import { Disclosures } from "./Disclosures.tsx";
 import {
   ApiError,
   changeGrants,
+  fetchDisclosures,
   fetchExplain,
   fetchViewer,
   fetchWhoCanRead,
@@ -196,7 +203,9 @@ export function App({ client, credential }: { client: EngramClient; credential?:
   // The diff screen shows no lanes, so arriving there reads none and records
   // no read (card E8.10, review finding E8.10-6); leaving it reads them again.
   // Card TW10: the twin profile screen reads the profile, not the lanes.
-  const onDiff = hash === DIFF_HASH || route.page === "twin";
+  // Card TW14: the record of who was told what reads only the record, so
+  // viewing it appends nothing.
+  const onDiff = hash === DIFF_HASH || route.page === "twin" || hash === DISCLOSURES_HASH;
 
   useEffect(() => {
     if (viewer === null || onDiff) return;
@@ -257,6 +266,9 @@ export function App({ client, credential }: { client: EngramClient; credential?:
           </a>{" "}
           <a href={TWIN_HASH} data-testid="nav-twin">
             Twin profile
+          </a>{" "}
+          <a href={DISCLOSURES_HASH} data-testid="nav-told">
+            Who was told
           </a>
         </nav>
         {ready && <ViewerPicker viewer={viewer} onChange={chooseViewer} />}
@@ -284,6 +296,7 @@ export function App({ client, credential }: { client: EngramClient; credential?:
             itemId={route.itemId}
             inspection={inspection}
             onAsk={(itemId) => fetchWhoCanRead(client, inspection.viewer, itemId)}
+            onTold={(itemId) => fetchDisclosures(client, inspection.viewer, itemId)}
           />
         </Suspense>
       )}
@@ -298,6 +311,9 @@ export function App({ client, credential }: { client: EngramClient; credential?:
       {viewer !== null && hash === QUEUE_HASH && <Queue client={client} viewer={viewer} />}
       {viewer !== null && hash === CONSENT_HASH && (
         <Consent key={viewer.id} client={client} viewer={viewer} />
+      )}
+      {viewer !== null && hash === DISCLOSURES_HASH && (
+        <Disclosures key={viewer.id} client={client} viewer={viewer} />
       )}
       {viewer !== null && procedures !== null && (
         <Procedures client={client} viewer={viewer} route={procedures} />
@@ -315,6 +331,7 @@ export function App({ client, credential }: { client: EngramClient; credential?:
         route.page === "workspace" &&
         hash !== QUEUE_HASH &&
         hash !== CONSENT_HASH &&
+        hash !== DISCLOSURES_HASH &&
         hash !== DIFF_HASH &&
         hash !== FINDINGS_HASH &&
         hash !== KNOWLEDGE_HASH &&

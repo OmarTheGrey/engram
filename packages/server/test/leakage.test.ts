@@ -400,6 +400,12 @@ const PROBES: Record<string, (ctx: Ctx) => Request_[]> = {
         body: { actor, person, question },
       })),
     ),
+  // Card TW14: the actor's own record of what was told to whom, whole and
+  // for each canary id and the never-held id (a denied id answers as it).
+  twinDisclosures: ({ actor }) => [
+    { body: { actor } },
+    ...byId((id) => ({ body: { actor, item_id: id }, asks: [id] })),
+  ],
   // Card TW9: the interview as the actor, and an answer to a one-answer and
   // a list question, written into the actor's own person scope; an actor
   // that is no person is refused (400).
@@ -834,6 +840,8 @@ Canary procedure ${canary.nonce}. Use when probing.
           },
         }),
       ],
+      // Card TW14: one item's record of what was told to whom.
+      ["twinDisclosures", (actor, id) => ({ body: { actor, item_id: id } })],
       // Card TW8: a confirmation, and its check, of a hidden id.
       ["twinConfirm", (actor, id) => ({ body: { actor, item_id: id } })],
       ["twinConfirmCheck", (actor, id) => ({ body: { actor, item_id: id } })],
@@ -982,6 +990,52 @@ Canary procedure ${canary.nonce}. Use when probing.
       );
     }
     expect(differs).toEqual(EXPECTED_ORACLES());
+  });
+
+  it("the owner's record (card TW14): dana is shown each probe's read through her grant, and no probe is shown anything of hers", async () => {
+    const { call } = await served();
+    // Every probe actor reads the canary workspace, and asks dana's twin.
+    for (const probe of [...PROBE_ACTORS, CONTROL]) {
+      await call(ROUTE("read"), { body: { actor: probe.actor, text: "canary" } });
+      await call(ROUTE("twinAsk"), {
+        body: { actor: probe.actor, person: DANA.id, question: "canary" },
+      });
+    }
+    const record = async (actor: Ctx["actor"]) =>
+      (await call(ROUTE("twinDisclosures"), { body: { actor } })).text;
+    // Dana's record names sam's read of the one canary granted to sam, and
+    // no other canary: a membership read of team:x (lee's) is not shown, and
+    // an expired grant admitted nothing (eve's).
+    const dana = JSON.parse(await record(DANA)) as {
+      entries: { kind: string; reader: string; items: { item_id: string }[] }[];
+    };
+    const told = (kind: string) =>
+      [
+        ...new Set(
+          dana.entries.filter((e) => e.kind === kind).flatMap((e) => e.items.map((i) => i.item_id)),
+        ),
+      ].sort();
+    expect(told("read")).toEqual([byLabel("granted-sam").id]);
+    expect(dana.entries.filter((e) => e.kind === "read").map((e) => e.reader)).toEqual([SAM.id]);
+    // An ask is addressed to her, so it shows what it returned by membership
+    // too: lee's ask was given her team:x canary, sam's the one granted to sam.
+    expect(told("ask")).toEqual([byLabel("dana-team").id, byLabel("granted-sam").id].sort());
+    // Every ask of her twin is hers, refused or not; none carries the question.
+    expect(dana.entries.filter((e) => e.kind === "ask").map((e) => e.reader)).toEqual(
+      [...PROBE_ACTORS, CONTROL].map((p) => p.actor.id),
+    );
+    // No probe actor's own record shows a canary it may not see.
+    for (const probe of [...PROBE_ACTORS, CONTROL]) {
+      const text = await record(probe.actor);
+      const leaked = leaksIn(text, probe);
+      records.push({
+        surface: "http",
+        probe: "twinDisclosures (owner)",
+        actor: probe.name,
+        leaked,
+      });
+      expect(leaked, probe.name).toEqual([]);
+    }
   });
 
   it("writes its probe records when ENGRAM_LEAKAGE_OUT names a folder", () => {

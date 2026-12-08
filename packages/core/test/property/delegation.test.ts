@@ -43,6 +43,7 @@
 //   retention sweep                        yes          every key (/retain)
 //   read                                   yes          every key (/read)
 //   ask a twin (card TW13), a read          no           every key (/twin/ask, the route table)
+//   the owner's record (card TW14), a view  no           every key (/twin/disclosures, the route table)
 //   offboarding (the person's own)         yes          no (the erase route reaches the same core function)
 //   declare an opt-out (card TW40)         yes          every key (/consent/declare)
 //   withdraw one, mark one seen            yes          every key (/consent/withdraw, /consent/seen)
@@ -2764,6 +2765,11 @@ const CONTENT_CALLS: Record<string, (s: Seeded) => { path: string; body: object 
   twinAsk: () => [
     { path: "/twin/ask", body: { person: SAM.id, question: "note" } },
     { path: "/twin/ask", body: { person: LEE.id, question: "role note" } },
+  ],
+  // Card TW14: the owner's record, whole and of one item; it appends nothing.
+  twinDisclosures: (s) => [
+    { path: "/twin/disclosures", body: {} },
+    { path: "/twin/disclosures", body: { item_id: s.person } },
   ],
   twinInterview: () => [{ path: "/twin/interview", body: {} }],
   twinInterviewAnswer: () => [
