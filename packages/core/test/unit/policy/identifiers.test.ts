@@ -112,6 +112,13 @@ describe("the check-digit validators", () => {
     expect(nricValid("S0000001A")).toBe(false);
     expect(nricValid("M1234567L")).toBe(false);
     expect(nricValid("X1234567A")).toBe(false);
+    // Review of card TW47: the T, F and G series, one valid and one wrong letter each.
+    expect(nricValid("T1234567J")).toBe(true);
+    expect(nricValid("F1234567N")).toBe(true);
+    expect(nricValid("G1234567X")).toBe(true);
+    expect(nricValid("T1234567K")).toBe(false);
+    expect(nricValid("F1234567M")).toBe(false);
+    expect(nricValid("G1234567W")).toBe(false);
   });
 });
 
@@ -256,6 +263,9 @@ describe("ordinary numbers", () => {
     expect(kinds(scan("aadhaar 234567890124", PII, rules))).toEqual(["pii/in-aadhaar"]);
     for (const text of [
       "01920000-2345-7678-a716-234567890124",
+      "01920000-2345-7678-a71f-234567890124",
+      "abcd-2345-6789-0124",
+      "build_234567890124",
       "blob abc234567890124def",
       `sha256:${"234567890124".padStart(64, "f")}`,
       "hex ab11010519491231002Xcd",

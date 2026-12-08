@@ -198,14 +198,14 @@ export const IDENTIFIER_PACK_RULES: Readonly<Record<IdentifierPack, readonly Gua
       residentIdValid,
     ),
   ],
-  // Twelve digits, first 2 to 9, often 4-4-4, not inside a word or a hex run
-  // and not three groups of a longer grouped number (4-4-4-4); one Verhoeff
+  // Twelve digits, first 2 to 9, often 4-4-4, not inside a word, a hex run
+  // or a hyphenated or underscored name (a UUID's last group), and not three groups of a longer grouped number (4-4-4-4); one Verhoeff
   // digit is a review.
   in: [
     row(
       "in-aadhaar",
       "review",
-      /(?<![\dA-Za-z]|\d[ -])[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}(?![\dA-Za-z]|[ -]\d)/,
+      /(?<![\dA-Za-z_-]|\d[ -])[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}(?![\dA-Za-z_]|[ -]\d)/,
       verhoeff,
     ),
   ],
