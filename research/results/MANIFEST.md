@@ -21,7 +21,7 @@ One row per results file. A results file exists only if `research/scripts/<scrip
 | research/results/h2-label-audit-longmemeval.json | research/configs/label-audit-longmemeval.json | research/scripts/label_audit_draw.py | 6881e46 | 509268baf31ca7c2d8088f42b9c10ea5bac285a3fd3e6e720cba894390a3722e | none |
 | research/results/h2-cost-table.json | research/configs/cost-table.json | research/scripts/cost_table.py | c2f7978d | dcd706289c69744a3f7b1b9224128bb4c775f37e2d8c5d0172e201d39136faba | none |
 | research/results/h2-frontier-axes.json | research/configs/frontier-axes.json | research/scripts/frontier_axes.py | 03d5a76 | 5f208b78489b78a2364edf8b2dc1a5d16a4baa8a3a4be5033b5d313debc4180f | none |
-| research/results/h1-crosswalk.json | research/configs/crosswalk.json | research/scripts/crosswalk.py | 3face1b2 | 0df9ecb914a6015b3a9744006c23a4ba3129f635d8d373ba1c2e2f45793f8d73 | none |
+| research/results/h1-crosswalk.json | research/configs/crosswalk.json | research/scripts/crosswalk.py | 7b4a0822 | be233f17c01c5d297f325393015226343a5ccd455d4b2e408dbb414e0445b96a | none |
 | research/results/h1-injection-screen.json | research/configs/injection-screen.json | research/scripts/injection_screen.py | 0ed347b4 | 3e35dd39db1ae69b49047678164434c8cf22b0f13c153ffca8e31da5a269b0a4 | none |
 | research/results/h1-secret-guard.json | research/configs/secret-guard.json | research/scripts/secret_guard.py | f9d6fd6e | 3a07bb4840da91dae2f15e0221da30fe9c332c8f936b4c7a5a2b6c12fee5bf05 | none |
 | research/results/h2-perf-budget.json | research/configs/perf-budget.json | research/scripts/perf_budget.py | 0cab0dad | 0ebdd59c0d61bb2126725ba713b9c9c8c929785bef78e3da4b214828f5dbc254 | none |

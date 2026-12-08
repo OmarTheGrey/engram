@@ -461,17 +461,17 @@ Recorded by [`docs/log/2026-11-21-x14-measurement-redteam.md`](../log/2026-11-21
 - **Question.** Of the plane's governance claims mapped to EU AI Act and GDPR obligations, how many does a test in the repository evidence?
 - **Status.** support artefact: an input a registered analysis uses (a list, a draw, a mapping), not a measurement of any hypothesis.
 - **Serves.** no hypothesis; no pre-registration section. Evidence for `docs/compliance/`, not compliance; filed under `h1-` by `docs/log/2026-11-21-r4-decision-result-under-h1.md`.
-- **Made by.** `research/scripts/crosswalk.py` from `research/configs/crosswalk.json`, MANIFEST commit `3face1b2`, sha256 `0df9ecb914a6015b3a9744006c23a4ba3129f635d8d373ba1c2e2f45793f8d73`.
+- **Made by.** `research/scripts/crosswalk.py` from `research/configs/crosswalk.json`, MANIFEST commit `7b4a0822`, sha256 `be233f17c01c5d297f325393015226343a5ccd455d4b2e408dbb414e0445b96a`.
 
 | value | reads | key path |
 |---|---|---|
 | claims | 55 | `summary.claims` |
 | claims evidenced by a test | 52 | `summary.evidenced` |
-| tests cited | 131 | `summary.tests` |
+| tests cited | 134 | `summary.tests` |
 | test files cited | 40 | `summary.test_files` |
 | obligations | 37 | `summary.obligations` |
 
-Recorded by [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-08-tw15-measurement-crosswalk-c55.md`](../log/2026-12-08-tw15-measurement-crosswalk-c55.md).
+Recorded by [`docs/log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md`](../log/2026-12-01-pc4-measurement-restated-rd2-guard-rows.md), [`docs/log/2026-12-08-tw15-measurement-crosswalk-c55-fix-pass.md`](../log/2026-12-08-tw15-measurement-crosswalk-c55-fix-pass.md).
 
 ### `research/results/h2-cost-table.json`
 
