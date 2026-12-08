@@ -8,14 +8,14 @@
 //
 // Built since: procedures.safety_scan (card D5, lint/procedural.ts), and
 // erasure.mode (card E9.13, crypto/sealed.ts), the last of card E2.14's rows;
-// confirmation (card TW8, policy/confirm.ts), the first of card TW39's.
+// confirmation (card TW8, policy/confirm.ts), the first of card TW39's;
+// procedures.person_content (card TW42, distill/person-content.ts).
 //
 // Card TW39 of the Twin plan (ADR 0063) refilled the table with the four
 // options that plan's cards read. `confirmation`, `purposes` and
 // `offboarding` are refused as whole blocks, an empty one too: an empty
 // `offboarding: {}` would already mean a thirty-day redirect window (card
-// TW28), and each block's content is the option. `procedures.person_content`
-// is refused by its path, since `procedures` holds options already built.
+// TW28), and each block's content is the option.
 import type { Policy } from "../schema.ts";
 
 /**
@@ -29,8 +29,6 @@ export const NOT_BUILT_YET: readonly { path: readonly string[]; card: string }[]
   { path: ["purposes"], card: "TW20" },
   // The leaver's notice, redirect window and completing actors (ADR 0063, decision 13).
   { path: ["offboarding"], card: "TW28" },
-  // Person content held out of distilled procedures (ADR 0063, decision 12).
-  { path: ["procedures", "person_content"], card: "TW42" },
 ];
 
 /** One option a policy sets that nothing builds yet. */

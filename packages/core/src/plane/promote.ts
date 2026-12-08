@@ -290,6 +290,11 @@ export function promotionDecision(
           : { reviewedVersion: options.reviewedVersion }),
         // The opt-outs the person declared for the target (card TW40).
         declared: consent.lookup,
+        // The person scope's items, only under procedures.person_content
+        // (card TW42), for a procedural candidate's admission.
+        ...(policy.procedures?.person_content === undefined || item.class !== "procedural"
+          ? {}
+          : { personItems: currentItems(db) }),
       },
       // A restore is judged without its own retirement (card D4).
       restore === undefined
