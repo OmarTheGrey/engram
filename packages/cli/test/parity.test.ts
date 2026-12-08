@@ -369,6 +369,12 @@ const USER_OPS = (readId: string): UserOp[] => [
     verified: { actor: SAM },
   },
   {
+    // Card TW14.
+    name: "twin disclosures, the owner's record",
+    argv: ["twin", "disclosures", ...as(DANA)],
+    http: { path: "/twin/disclosures", body: { actor: DANA } },
+  },
+  {
     // Card TW9.
     name: "twin interview, listed",
     argv: ["twin", "interview", "--list", ...as(SAM)],
@@ -686,6 +692,11 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
     ["person:dana", "person:fred", a.id, "person:nobody"].map((p) => [
       ...["twin", "ask", p, "What", "of", "the", "canary?"],
     ]),
+  // Card TW14: the actor's own record of what was told to whom, whole and of each id.
+  "twin disclosures": () => [
+    ["twin", "disclosures"],
+    ...ids.map((id) => ["twin", "disclosures", "--item", id]),
+  ],
   // Card TW9: the interview listed as the actor, and one answer of each shape
   // written into the actor's own person scope, through the one-call modes.
   "twin interview": () => [

@@ -64,8 +64,8 @@ import {
   type WhoCanReadAnswer,
   type WriteCheckResult,
 } from "@engram/core";
-import type { EventAttestation } from "@engram/sdk";
-import { consentNotice, contentText, profileLines } from "@engram/view";
+import type { DisclosureRecord, EventAttestation } from "@engram/sdk";
+import { consentNotice, contentText, disclosureLines, profileLines } from "@engram/view";
 import { CallError, type Connection, connect, result, serverOf } from "./connect.ts";
 import {
   absenceLines,
@@ -2241,7 +2241,46 @@ export const TWIN_ASK = plane({
   },
 });
 
-/** `engram twin <subcommand>` (card TW6): profile, ask (card TW13), and interview (card TW9); later twin cards add theirs. */
+/**
+ * `engram twin disclosures [--item <id>]` (card TW14, ADR 0063 decision 10):
+ * one call to POST /twin/disclosures as the actor, the actor's own record of
+ * what was told to whom, in @engram/view's words. Nothing is appended; the
+ * store is not read. Exit 1 when not answered (not the actor's own person
+ * context).
+ */
+export const TWIN_DISCLOSURES = plane({
+  options: OPTIONS["twin disclosures"],
+  allowPositionals: false,
+  prepare(values, _positionals, io) {
+    if (typeof values.as === "string" && !values.as.includes(":"))
+      throw new UsageError(
+        `--as ${values.as} is not a principal id: the record is the actor's own, so give person:${values.as}`,
+      );
+    return {
+      io,
+      flags: values,
+      session: { requireStore: false, readOnlyStore: true },
+      actor: () => buildActor(values, values.owner),
+      json: values.json === true,
+      item: typeof values.item === "string" ? values.item : undefined,
+    };
+  },
+  request: (p, actor) => ({
+    actor: must(actor),
+    ...(p.item === undefined ? {} : { item_id: p.item }),
+  }),
+  call: async (conn, body) =>
+    result(
+      await conn.client.POST("/api/v1/twin/disclosures", { body }),
+    ) as unknown as DisclosureRecord,
+  print(p, _actor, r, conn) {
+    const code = r.answered ? 0 : 1;
+    if (p.json) return { code, out: json({ ...r, log: logLabel(conn) }) };
+    return { code, out: text(disclosureLines(r)) };
+  },
+});
+
+/** `engram twin <subcommand>` (card TW6): profile, ask (card TW13), disclosures (card TW14), and interview (card TW9); later twin cards add theirs. */
 export async function twinCommand(args: string[], io: Io): Promise<number> {
   const [sub, ...rest] = args;
   if (sub === "profile") return runPlane(TWIN_PROFILE, rest, io);
@@ -2249,10 +2288,12 @@ export async function twinCommand(args: string[], io: Io): Promise<number> {
   if (sub === "confirm") return runPlane(TWIN_CONFIRM, rest, io);
   // Card TW13: a question to a person's twin, read as the actor.
   if (sub === "ask") return runPlane(TWIN_ASK, rest, io);
+  // Card TW14: the actor's own record of what was told to whom.
+  if (sub === "disclosures") return runPlane(TWIN_DISCLOSURES, rest, io);
   // Card TW9: the interview, typed by the person.
   if (sub === "interview") return (await import("./twin.ts")).twinInterviewCommand(rest, io);
   throw new UsageError(
-    `engram twin takes profile, confirm, ask or interview, not ${JSON.stringify(sub ?? "")}`,
+    `engram twin takes profile, confirm, ask, disclosures or interview, not ${JSON.stringify(sub ?? "")}`,
   );
 }
 

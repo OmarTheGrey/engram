@@ -23,8 +23,8 @@ import {
   BUNDLE_VERSION_CONSENT,
   checkProcedure,
   currentItems,
-  type ExportResult,
   disclosures,
+  type ExportResult,
   eventAttestations,
   eventById,
   grantFacet,
@@ -1145,7 +1145,7 @@ export const ROUTES: readonly Route[] = [
     request: C.TwinDisclosuresRequest,
     response: C.DisclosureRecord,
     errors: [400],
-    handler: ({ workspace, body, now }) =>
+    handler: async ({ workspace, body, now }) =>
       disclosures(workspace.deps, body.actor, now(), {
         ...(body.item_id === undefined ? {} : { item_id: body.item_id }),
       }),

@@ -1,0 +1,175 @@
+// Card TW14: @engram/view's words for the owner's record of what was told to
+// whom, which `engram twin disclosures` prints and the inspector's lanes
+// draw. They arrange and word what the plane answered and decide nothing.
+import type { DisclosedItem, DisclosureEntry, DisclosureRecord } from "@engram/sdk";
+import { describe, expect, it } from "vitest";
+import {
+  admittedText,
+  DISCLOSURE_NOTE,
+  disclosureBadge,
+  disclosureLanes,
+  disclosureLines,
+  entryHeadline,
+  grantNowText,
+  toldText,
+} from "../src/disclosures.ts";
+
+const ID = (n: number) => `01990000-0000-7000-8000-${String(n).padStart(12, "0")}`;
+const toSam = {
+  to: "person:sam",
+  class: "semantic",
+  mode: "read",
+  expires: "2027-03-01T00:00:00Z",
+};
+
+const told = (n: number, over: Partial<DisclosedItem> = {}): DisclosedItem =>
+  ({
+    item_id: ID(n),
+    version: 1,
+    scope: "person:dana",
+    class: "semantic",
+    content: `note ${n}`,
+    admitted_by: "grant",
+    policy_id: "profile.twin/read/grants",
+    grant: toSam,
+    grant_now: "held",
+    ...over,
+  }) as DisclosedItem;
+
+const entry = (over: Partial<DisclosureEntry>): DisclosureEntry =>
+  ({
+    kind: "read",
+    read_id: ID(900),
+    reader: "person:sam",
+    at: "2026-11-20T09:00:00Z",
+    outcome: "returned",
+    verified: {
+      status: "unattested",
+      surface: null,
+      method: null,
+      delegated: false,
+      source: null,
+      source_basis: null,
+    },
+    items: [told(1)],
+    ...over,
+  }) as DisclosureEntry;
+
+describe("the owner's record, in words", () => {
+  it("words how a reader was verified as the timeline does, and never names a credential", () => {
+    expect(disclosureBadge(entry({})).label).toBe("unattested");
+    const keyed = entry({
+      verified: {
+        status: "attested",
+        surface: "http",
+        method: "api_key",
+        delegated: false,
+        source: null,
+        source_basis: null,
+      },
+    });
+    expect(disclosureBadge(keyed).label).toBe("API key");
+    expect(disclosureBadge(keyed).title).toContain("person:sam by API key");
+    const agent = entry({
+      verified: {
+        status: "attested",
+        surface: "http",
+        method: "delegated",
+        delegated: true,
+        source: "model",
+        source_basis: "delegated_content",
+      },
+    });
+    expect(disclosureBadge(agent).label).toBe("delegated");
+    const self = entry({
+      verified: {
+        status: "attested",
+        surface: "http",
+        method: "insecure_loopback",
+        delegated: false,
+        source: null,
+        source_basis: null,
+      },
+    });
+    expect(disclosureBadge(self).label).toBe("self-asserted");
+  });
+
+  it("says what admitted each item, whether the grant holds now, and what was told", () => {
+    expect(admittedText(told(1))).toBe("by your grant to person:sam until 2027-03-01T00:00:00Z");
+    expect(admittedText(told(1, { admitted_by: "membership", grant: null, grant_now: null }))).toBe(
+      "by membership of person:dana",
+    );
+    expect(grantNowText(told(1))).toBe("still shared");
+    expect(grantNowText(told(1, { grant_now: "removed" }))).toBe("grant removed since");
+    expect(grantNowText(told(1, { grant_now: "ended" }))).toBe("grant ended since");
+    expect(toldText("a\n  b")).toBe("a b");
+    expect(toldText("x".repeat(200), 10)).toHaveLength(10);
+    expect(toldText({ facet: "tone", key: "k", value: "v" })).toContain('"facet":"tone"');
+  });
+
+  it("heads each entry with who did what", () => {
+    expect(entryHeadline(entry({}))).toBe("person:sam read 1 of your items");
+    expect(
+      entryHeadline(entry({ kind: "ask", outcome: "evidence", items: [told(1), told(2)] })),
+    ).toBe("person:sam asked your twin and was given 2 of your items");
+    expect(entryHeadline(entry({ kind: "ask", outcome: "refused", items: [] }))).toBe(
+      "person:sam asked your twin and was refused",
+    );
+  });
+
+  it("arranges the record as one lane per reader, the most recent first, each item told once", () => {
+    const record: Pick<DisclosureRecord, "entries"> = {
+      entries: [
+        entry({ at: "2026-11-20T09:00:00Z", items: [told(1), told(2)] }),
+        entry({
+          reader: "person:lee",
+          kind: "ask",
+          outcome: "refused",
+          items: [],
+          at: "2026-11-21T09:00:00Z",
+        }),
+        entry({ at: "2026-11-22T09:00:00Z", items: [told(1, { grant_now: "removed" })] }),
+      ],
+    };
+    const lanes = disclosureLanes(record);
+    expect(lanes.map((l) => l.reader)).toEqual(["person:sam", "person:lee"]);
+    const [sam, lee] = lanes;
+    expect(sam?.reads).toBe(2);
+    expect(sam?.first).toBe("2026-11-20T09:00:00Z");
+    expect(sam?.last).toBe("2026-11-22T09:00:00Z");
+    expect(sam?.told.map((t) => [t.item.item_id, t.times, t.at])).toEqual([
+      [ID(1), 2, "2026-11-22T09:00:00Z"],
+      [ID(2), 1, "2026-11-20T09:00:00Z"],
+    ]);
+    expect(sam?.stillShared).toBe(true);
+    expect(sam?.verified).toEqual(["unattested"]);
+    expect(lee?.asks).toBe(1);
+    expect(lee?.refused).toBe(1);
+    expect(lee?.told).toEqual([]);
+    expect(lee?.stillShared).toBe(false);
+  });
+
+  it("prints the record's lines, and the refusal alone when it is not answered", () => {
+    const lines = disclosureLines({
+      answered: true,
+      reason: "person:dana's record",
+      owner: "person:dana",
+      at: "2026-12-08T10:00:00Z",
+      entries: [entry({})],
+    });
+    expect(lines[0]).toBe("person:dana's record");
+    expect(lines[1]).toBe(`  ${DISCLOSURE_NOTE}`);
+    expect(lines[2]).toContain("person:sam read 1 of your items (unattested; read");
+    expect(lines[3]).toContain(`${ID(1)} v1 person:dana semantic, by your grant to person:sam`);
+    expect(lines[3]).toContain("still shared: note 1");
+    expect(
+      disclosureLines({
+        answered: false,
+        reason: "nothing",
+        owner: "person:x",
+        at: "2026-12-08T10:00:00Z",
+        entries: [],
+      }),
+    ).toEqual(["nothing"]);
+  });
+});

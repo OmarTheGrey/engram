@@ -970,6 +970,21 @@ export const OPTIONS = {
     at: { ...AT, label: "Judge validity windows at" },
     ...CLIENT_OPTIONS,
   },
+  // Card TW14: the owner's record of what was told to whom.
+  "twin disclosures": {
+    ...STORE_OPTIONS,
+    as: AS,
+    level: LEVEL,
+    member: MEMBER,
+    item: flag({
+      type: "string",
+      label: "Item id",
+      help: "only this item's rows: who was told it, when and under which grant",
+      control: "text",
+      card: "TW14",
+    }),
+    ...CLIENT_OPTIONS,
+  },
   // Card TW9: the twin interview, typed by the person.
   "twin interview": {
     ...STORE_OPTIONS,
@@ -3053,6 +3068,43 @@ export const REGISTRY: readonly CommandSpec[] = [
     handler: H.twin,
   },
   {
+    name: "twin disclosures",
+    title: "Who was told what",
+    usage: "twin disclosures",
+    summary:
+      "your record of what was told to whom: each read of your items through your grants and each ask of your twin",
+    listed: true,
+    // Home at 120x40 is full (card TW21's rows): the palette and a typed command reach it.
+    home: false,
+    group: "memory",
+    positionals: [],
+    options: OPTIONS["twin disclosures"],
+    allowPositionals: false,
+    helpSection: [
+      "twin disclosures options (card TW14, ADR 0063 decision 10):",
+      "  --item <id>                 only this item's rows; an item that is not yours, one nobody",
+      "                              read and one never held answer alike",
+      "  with the store and actor options above: your own record, read from your own person",
+      "  context (your agent under your id may read it too; anyone else is answered nothing):",
+      "  each read by someone else that returned your items through a grant you gave, and each",
+      "  ask of your twin, evidence or refused; for each, who, how they were verified (never by",
+      "  which key), when, each item as it stood when read, the rule and grant that admitted it",
+      "  and whether that grant holds now. Never the read's reason, counts, other items or",
+      "  scores, nor a question, which the log does not hold. Reads by members of a scope you",
+      "  share are not shown. Nothing is appended; exit 1 when not answered",
+    ],
+    helpAfter: "twin ask",
+    listedIn: [],
+    exitCodes: [
+      { code: 0, when: "answered" },
+      { code: 1, when: "not answered (not your own person context), or an error" },
+      PLANE_EXITS.usage,
+    ],
+    writes: () => "none",
+    env: PLANE_ENV,
+    handler: H.twin,
+  },
+  {
     name: "twin interview",
     title: "Twin interview",
     usage: "twin interview",
@@ -3083,7 +3135,7 @@ export const REGISTRY: readonly CommandSpec[] = [
       "                              it replaces (exit 1 and nothing written otherwise)",
       "  --dry-run                   show the questions only: no log opened, nothing written",
     ],
-    helpAfter: "twin ask",
+    helpAfter: "twin disclosures",
     listedIn: [],
     exitCodes: [
       { code: 0, when: "asked, listed or answered" },
