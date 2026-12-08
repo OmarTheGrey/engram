@@ -143,8 +143,15 @@ const neutral = (a: TwinAnswer, person = DANA, name = "Dana") =>
     JSON.stringify(a)
       .replace(/01990000-0000-7000-8000-0000009\d{5}/g, "<read>")
       .replaceAll(person, "<person>")
+      .replaceAll(person.replace(/^person:/, ""), "<name>")
       .replaceAll(name, "<name>"),
   );
+
+/** Characters a model's text may hide a citation behind (review of card TW15, finding 3). */
+const ZW = String.fromCharCode(0x200b);
+const RLO = String.fromCharCode(0x202e);
+const FW_OPEN = String.fromCharCode(0xff3b);
+const FW_CLOSE = String.fromCharCode(0xff3d);
 
 describe("the twin answer contract (card TW15)", () => {
   test("every answer path the definition offers yields the label and a stamp", () => {
@@ -152,7 +159,8 @@ describe("the twin answer contract (card TW15)", () => {
     expect(Object.keys(paths).sort()).toEqual([...TWIN_ANSWER_PATHS].sort());
     for (const [path, a] of Object.entries(paths)) {
       expect(a.path, path).toBe(path);
-      expect(a.label, path).toBe(twinLabel(a.path, "Dana"));
+      // A refusal names the person by id, never by a display name (review finding 5).
+      expect(a.label, path).toBe(twinLabel(a.path, path === "refusal" ? "dana" : "Dana"));
       // The label comes first, before anything else the reader is shown (Article 50(5)).
       expect(a.text.startsWith(`${a.label}\n`), path).toBe(true);
       expect(a.stamp.path, path).toBe(path);
@@ -195,9 +203,11 @@ describe("the twin answer contract (card TW15)", () => {
     );
     for (const path of TWIN_ANSWER_PATHS) {
       const label = twinLabel(path, "Dana");
-      expect(label, path).toContain("An AI twin of Dana");
+      // The refusal's label asserts no twin exists: it is the same for no such person.
+      expect(label, path).toContain(path === "refusal" ? "about Dana" : "An AI twin of Dana");
       expect(label.endsWith("Dana has not reviewed it."), path).toBe(true);
     }
+    expect(twinLabel("refusal", "Dana")).not.toContain("twin");
     // Without a name given, the person's id names them.
     expect(twinEvidenceAnswer(EVIDENCE).label).toContain("An AI twin of dana ");
   });
@@ -249,6 +259,10 @@ describe("the twin answer contract (card TW15)", () => {
       cited("Dana deploys on Fridays [not-an-evidence-id-0000]."),
       cited("Dana deploys on Fridays.", [ID(99)]),
       cited(""),
+      // Review finding 1: an id in the citations array alone cites nothing...
+      cited("Dana deploys on Fridays. She likes mornings.", [ID(1)]),
+      // ...and neither does an id inside a sentence marked as inference (finding 2).
+      cited(`[inference] Dana probably hates Mondays [${ID(1)}].`, [ID(1)]),
     ]) {
       const a = twinProseAnswer(EVIDENCE, reply, { model: MODEL, name: "Dana" });
       expect(a.path, reply.answer).toBe("refusal");
@@ -284,6 +298,109 @@ describe("the twin answer contract (card TW15)", () => {
       name: "Nobody",
     });
     expect(neutral(ghost, "person:nobody", "Nobody")).toEqual(first);
+  });
+
+  test("a refusal names the person by id whatever display name is given, and asserts no twin exists", () => {
+    // A display name is known only for a person who exists; using it would tell them apart.
+    const named = twinRefusalAnswer(REFUSED, { name: "Dana Example" });
+    const bare = twinRefusalAnswer(REFUSED);
+    expect(named).toEqual(bare);
+    expect(named.label).toBe("An AI system sent this reply about dana. dana has not reviewed it.");
+    const ghost = twinRefusalAnswer(packet(readOf([], READ(2)), "person:nobody"), {
+      name: "Nobody At All",
+    });
+    expect(ghost.label).toBe(
+      "An AI system sent this reply about nobody. nobody has not reviewed it.",
+    );
+  });
+
+  test("its sources and its stamp are its inline citations alone, never the citations array", () => {
+    const a = twinProseAnswer(
+      EVIDENCE,
+      cited(`Dana deploys on Fridays [${ID(2)}]. [inference] Perhaps mornings [${ID(1)}].`, [
+        ID(1),
+        ID(2),
+      ]),
+      { model: MODEL, name: "Dana" },
+    );
+    expect(a.path).toBe("answer");
+    // ID(1) is cited inline (inside an inference sentence), so it is a source; an
+    // array id never cited inline would not be.
+    expect(a.stamp.cited_item_ids).toEqual([ID(1), ID(2)]);
+    const arrayOnly = twinProseAnswer(
+      EVIDENCE,
+      cited(`Dana deploys on Fridays [${ID(2)}].`, [ID(1), ID(2)]),
+      { model: MODEL, name: "Dana" },
+    );
+    expect(arrayOnly.stamp.cited_item_ids).toEqual([ID(2)]);
+    expect(arrayOnly.citations.map((c) => c.item_id)).toEqual([ID(2)]);
+    expect(arrayOnly.text).not.toContain(`[${ID(1)}]`);
+  });
+
+  test("grouped citations are split into one citation per id", () => {
+    for (const sep of [", ", "; ", ","]) {
+      const a = twinProseAnswer(
+        EVIDENCE,
+        cited(`Dana deploys on Fridays [${ID(1)}${sep}${ID(2)}].`),
+        { model: MODEL, name: "Dana" },
+      );
+      expect(a.path, sep).toBe("answer");
+      expect(a.stamp.cited_item_ids, sep).toEqual([ID(1), ID(2)]);
+      expect(a.body, sep).toContain(`Dana deploys on Fridays [${ID(1)}] [${ID(2)}].`);
+    }
+    // A group with an id outside the evidence keeps only the evidence's.
+    const mixed = twinProseAnswer(EVIDENCE, cited(`Fridays [${ID(2)}, ${ID(61)}].`), {
+      model: MODEL,
+    });
+    expect(mixed.stamp.cited_item_ids).toEqual([ID(2)]);
+    expect(mixed.text).not.toContain(ID(61));
+    // Bracketed words that are not ids are left as written.
+    const words = twinProseAnswer(EVIDENCE, cited(`Fridays [sic, see note] [${ID(2)}].`), {
+      model: MODEL,
+    });
+    expect(words.body).toContain("[sic, see note]");
+  });
+
+  test("zero-width characters, fullwidth brackets and bidi controls cannot make a citation lookalike", () => {
+    const hidden = `${ID(61).slice(0, 30)}${ZW}${ID(61).slice(30)}`;
+    for (const fake of [`[${hidden}]`, `${FW_OPEN}${ID(61)}${FW_CLOSE}`]) {
+      // An id outside the evidence, disguised: no citation, so the refusal.
+      expect(
+        twinProseAnswer(EVIDENCE, cited(`Fridays ${fake}.`), { model: MODEL }).path,
+        fake,
+      ).toBe("refusal");
+      const a = twinProseAnswer(
+        EVIDENCE,
+        cited(`Fridays [${ID(2)}] ${fake}.`, [], {
+          gaps: [`the merger ${fake}`],
+          conflicts: [{ item_ids: [ID(1), ID(2)], note: `differ ${fake}` }],
+        }),
+        { model: MODEL },
+      );
+      expect(a.text, fake).not.toContain(ID(61));
+      expect(a.text, fake).not.toContain(hidden);
+      expect(a.text, fake).not.toContain(FW_OPEN);
+      expect(a.gaps, fake).toEqual(["the merger"]);
+    }
+    // The same disguises around an evidence id are read as the citation they spell.
+    const zw = `${ID(2).slice(0, 30)}${ZW}${ID(2).slice(30)}`;
+    for (const real of [`[${zw}]`, `${FW_OPEN}${ID(2)}${FW_CLOSE}`]) {
+      const a = twinProseAnswer(EVIDENCE, cited(`Fridays ${real}.`), { model: MODEL });
+      expect(a.path, real).toBe("answer");
+      expect(a.body, real).toContain(`Fridays [${ID(2)}].`);
+    }
+    // A bidi override is dropped from prose, gaps and conflict notes.
+    const b = twinProseAnswer(
+      EVIDENCE,
+      cited(`Fridays${RLO} [${ID(2)}] or not [${ID(1)}].`, [], {
+        gaps: [`time${RLO} of day`],
+        conflicts: [{ item_ids: [ID(1), ID(2)], note: `days${RLO} differ` }],
+      }),
+      { model: MODEL },
+    );
+    expect(b.text).not.toContain(RLO);
+    expect(b.gaps).toEqual(["time of day"]);
+    expect(b.conflicts[0]?.note).toBe("days differ");
   });
 
   test("content in the evidence block is escaped and tag openers defused as tagRead does", () => {
