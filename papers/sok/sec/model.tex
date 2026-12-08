@@ -1,0 +1,50 @@
+\section{A Model of Governed Memory}
+\label{sec:model}
+
+\begin{figure*}[t]
+\centering
+\resizebox{0.97\textwidth}{!}{\input{figures/lifecycle}}
+\caption{Governed memory as seven decision points, \D{1} to \D{7}; the decision record spans all of them. \T{1} to \T{7} mark where each threat class of \cref{sec:threats} defeats a decision. The loop at the top is what sets memory apart from retrieval over a fixed corpus: the agent's own output is a write channel.}
+\label{fig:lifecycle}
+\end{figure*}
+
+We need one vocabulary in which an attack paper, a defence paper, a benchmark and a product page can be compared (\cref{fig:lifecycle}).
+
+\subsection{System}
+An \emph{agent} is a language model run by a harness that assembles its context and executes its tool calls. Its \emph{memory} is any state that one interaction writes and a later interaction reads. Four kinds recur in the corpus: \emph{conversational} records of past sessions; a \emph{profile} of facts and preferences about a principal; \emph{shared} stores that several users or agents write and read; and \emph{procedural} memory, the skills and lessons an agent distils from its own traces. A knowledge base the agent can only read is ordinary retrieval-augmented generation and is outside our scope; it enters when the agent, or anyone it listens to, can write to it.
+
+We treat a memory entry as a tuple $e=\langle c, o, \sigma, \tau, \lambda\rangle$: its content $c$; its \emph{origin} $o$, the channel and principal that produced it; its \emph{scope} $\sigma$, the principals or audiences entitled to read it; its \emph{validity} $\tau$, an interval, a version or a pointer to the entry that supersedes it; and its \emph{lineage} $\lambda$, the entries it was derived from. Most stores in the corpus keep $c$ and an embedding of it. The other four fields are what governance decisions read, and the systems we survey differ mainly in which of them they record and in who fills them in.
+
+Five kinds of principal appear: the \emph{owner} the memory is kept for; the \emph{writer} that causes an entry to be created (a user, a tool, a document, another agent, or the agent itself); the \emph{requester} on whose behalf memory is read; the \emph{operator} who sets policy; and the \emph{agent}, which writes most entries and is the component every attack tries to steer.
+
+\subsection{Seven decision points}
+Between an input and an action, memory passes seven points at which something decides, whether or not the system's designers thought of it as a decision.
+
+\begin{description}[leftmargin=1.2em,labelsep=0.4em,itemsep=1pt,topsep=2pt]
+\item[\D{1} Write admission.] A candidate arrives on a channel. Is it stored, and with what origin, scope and validity?
+\item[\D{2} Maintenance.] Entries are merged, summarised, reflected on or superseded. What does a derived entry inherit from its inputs?
+\item[\D{3} Read admission.] Which stored entries may enter the context of this requester, for this purpose, now?
+\item[\D{4} Use.] Given what was admitted, which responses and tool actions may the model produce?
+\item[\D{5} Retention.] When does an entry stop being current, through expiry, supersession or revocation?
+\item[\D{6} Deletion.] When an entry must go, what else goes with it: summaries, embeddings, derived facts?
+\item[\D{7} Promotion.] Which traces become reusable procedure, and when is a procedure retired?
+\end{description}
+
+\noindent Cutting across all seven is the \emph{decision record}: whether the system can later say who asked, which rule decided, on what evidence and with what outcome.
+
+\subsection{A decision is a triple}
+We describe each control by three coordinates: the decision \emph{point} it acts at, the \emph{decider}, and the \emph{evidence} the decider reads.
+
+The decider is one of five. \emph{Code}: a deterministic rule over typed fields. \emph{Model}: a language model or trained classifier that judges each case. \emph{Hybrid}: code and a model share the decision. The \emph{acting model}: the policy is written into the prompt, or entries are shown with a label, and the agent that performs the task is trusted to comply. A \emph{human}: an approval step.
+
+The evidence is drawn from six sources. \emph{Content}: the text of the entry or the request. \emph{Origin}: the channel and author recorded when the entry was written. \emph{Label}: typed metadata such as scope, kind, class or authority. \emph{Time}: validity intervals, versions and recency. \emph{Outcome}: whether using the entry led to success or failure downstream. \emph{Consensus}: agreement among entries or among agents.
+
+One distinction carries much of what follows. A control can be code in form and model in substance: a lattice comparison over labels is deterministic, but if a model assigned the labels, the decision inherits the model's errors. We therefore record, for each control, who sets the evidence it reads, and for each experiment, who set it there.
+
+\subsection{Properties and adversaries}
+Seven properties name what the decisions are meant to secure. \emph{Integrity}: only content from channels entitled to establish a fact or an instruction is later treated as one. \emph{Confidentiality}, in the sense of contextual integrity~\cite{nissenbaum2004}: an entry reaches only the requesters and purposes that the norms of its origin allow. \emph{Authority}: a rule, permission or revocation held in memory binds only if a principal entitled to issue it did so, and no derivation raises it. \emph{Freshness}: superseded, expired and revoked entries do not act as current. \emph{Erasure}: after deletion, neither the entry nor anything derived from it influences an output. \emph{Accountability}: each decision, and the state it was made in, can be reconstructed. \emph{Procedural safety}: a promoted procedure was validated before reuse and is retired when its environment drifts. Against all seven stands \emph{utility}.
+
+The corpus assumes six kinds of adversary, in rising order of privilege: an \emph{external author} who holds no account and plants text where the agent will read it; an \emph{ordinary user} of a shared agent who can only send queries; a \emph{curious requester} with legitimate access who wants what the agent remembers about others; a \emph{peer} agent or co-tenant that takes part in shared work; a \emph{supplier} who publishes skills the agent installs; and a \emph{store-level} adversary who writes to the store directly. A seventh case has no adversary: the agent's own summaries, inferences and reflections are a write channel, and several of the most consequential failures in the corpus need nobody else.
+
+\subsection{Relation to Verifiable Memory Governance}
+The five predicates of Lin et al.~\cite{2604.16548} state what a governed memory must guarantee; our model states where and how a system would come to guarantee it. Write authorisation is a property of \D{1}; provenance visibility of the origin and lineage fields and of \D{2}; principal-scoped retrieval of \D{3}; rollbackability and verified forgetting of \D{6} and of the decision record. Use (\D{4}), retention (\D{5}) and promotion (\D{7}) have no predicate of their own.

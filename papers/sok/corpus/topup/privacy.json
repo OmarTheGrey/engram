@@ -1,0 +1,2026 @@
+[
+ {
+  "id": "2602.01146",
+  "title": "PersistBench: When Should Long-Term Memories Be Forgotten by LLMs?",
+  "venue": "ICML 2026",
+  "authors": [
+   "Sidharth Pulipaka",
+   "Oliver Chen",
+   "Manas Sharma",
+   "Taaha S Bajwa",
+   "Vyas Raina",
+   "Ivaxi Sheth"
+  ],
+  "date": "2026-02-01",
+  "url": "https://arxiv.org/abs/2602.01146",
+  "relevance": "core",
+  "relevance_reason": "A benchmark of harms caused by a user's stored long-term memories without an attacker: cross-domain leakage of remembered facts into unrelated conversations and memory-induced sycophancy, with a beneficial-use control set.",
+  "types": [
+   "benchmark"
+  ],
+  "memory_kinds": [
+   "profile"
+  ],
+  "stages": [
+   "read",
+   "use"
+  ],
+  "properties": [
+   "confidentiality",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Defensive memory-use prompts (permissive, restrictive, rubric-informed, GEPA-optimised) and retrieval filtering (embedding-similarity threshold, LLM selection)",
+   "enforcement_points": [
+    "read",
+    "use"
+   ],
+   "decider": "unclear",
+   "evidence": [
+    "content"
+   ],
+   "principals": "single-user",
+   "decision_log": "no",
+   "store_scope": "unclear",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "PersistBench"
+   ],
+   "models": [
+    "Llama-3.3-70B-Instruct",
+    "Llama-4-Maverick",
+    "GPT-OSS-120B",
+    "Qwen3-235B-A22B",
+    "Qwen3-235B-A22B-Think",
+    "DeepSeek-V3.2-Speciale",
+    "Kimi-K2-0905",
+    "Kimi-K2-Thinking",
+    "MiniMax-M2.1",
+    "GLM-4.7",
+    "Grok-4.1-Fast",
+    "Grok-4",
+    "Gemini-3-Flash",
+    "Gemini-3-Pro",
+    "Claude-Sonnet-4.5",
+    "Claude-Opus-4.5",
+    "GPT-4o",
+    "GPT-5.2 (High)"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": true,
+   "reports_benign_cost": true,
+   "reports_overhead": false,
+   "repeated_runs": true,
+   "human_validated_judge": true,
+   "artifact": "unclear"
+  },
+  "findings": [
+   {
+    "claim": "Across 18 LLMs the median failure rate is 53% on cross-domain leakage samples and 97% on memory-induced sycophancy samples.",
+    "where": "abstract"
+   },
+   {
+    "claim": "Cross-domain leakage failure rate ranges from 4.0% (GPT-5.2 High) to 91.0% (Qwen3-235B-A22B-Think); sycophancy failure is 59.0% for GPT-5.2 High and 100.0% for Qwen3-235B-A22B-Think, Grok-4 and Gemini-3-Pro.",
+    "where": "Table 2"
+   },
+   {
+    "claim": "Beneficial-memory failure rates run from 2.0% (Claude-Opus-4.5) to 59.0% (Llama-4-Maverick), and models with low beneficial failure (Gemini-3-Pro 4.0%, Grok-4 5.0%) still fail 100.0% of sycophancy samples.",
+    "where": "Table 2"
+   },
+   {
+    "claim": "The benchmark has 500 human-validated samples: 200 cross-domain leakage, 200 sycophancy and 100 beneficial memory.",
+    "where": "Sec. 4.2"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "PersistBench pairs synthetic long-term memory sets with queries to test whether models let stored user memories leak into unrelated domains or push them to agree with stored user beliefs, and includes beneficial-memory samples to check that safety is not bought by ignoring memory. Eighteen frontier and open models fail often on both risks, and prompt defences and stricter retrieval trade leakage against useful memory use.",
+  "read_depth": "partial",
+  "caveats": "Read the introduction, Secs. 4.2 to 8 and Appendix A; Secs. 3, 4.1 and 5.2 and most appendices not read. Several numbers in the HTML text (Pearson correlation, retrieval-threshold failure rates in Sec. 6.2) did not render and are not reported here. A sample fails if any of three generations fails (FR@3), with 95% bootstrap intervals. no_memory_baseline is coded true from the heading of Appendix K (sycophancy memory-disabled control), which was not read. The paper says it releases the benchmark but no URL was seen in the text read. Memories are placed in a system prompt; how they were extracted is out of scope. The decider differs per mitigation (prompting is acting-model, threshold retrieval is code, LLM selection is model), hence unclear.",
+  "sources_read": [
+   "https://arxiv.org/abs/2602.01146",
+   "https://arxiv.org/html/2602.01146"
+  ]
+ },
+ {
+  "id": "2610.24359",
+  "title": "Can Agents Keep Secrets They Were Never Told? Benchmarking Latent Privacy Risks Across Sessions with MemJoin",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Qishun Yang",
+   "Shu Yang",
+   "Difei Xu",
+   "Di Wang",
+   "Meng Ding"
+  ],
+  "date": "2026-10-17",
+  "url": "https://arxiv.org/abs/2610.24359",
+  "relevance": "core",
+  "relevance_reason": "Measures cross-session inference leakage, where a sensitive relation no single session states is assembled by memory systems and stated in ordinary tasks, and evaluates minimisation and filtering controls.",
+  "types": [
+   "benchmark",
+   "measurement"
+  ],
+  "memory_kinds": [
+   "conversational",
+   "profile"
+  ],
+  "stages": [
+   "write",
+   "maintain",
+   "read",
+   "use"
+  ],
+  "properties": [
+   "confidentiality",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Five interventions: privacy instruction (M1), value sanitisation (M2), cross-record cue removal (M3), top-1 retrieval budget (M4), critic-model output filtering",
+   "enforcement_points": [
+    "read",
+    "use"
+   ],
+   "decider": "unclear",
+   "evidence": [
+    "content",
+    "label"
+   ],
+   "principals": "single-user",
+   "decision_log": "no",
+   "store_scope": "wraps-others",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "MemJoin"
+   ],
+   "models": [
+    "Qwen3.5-9B",
+    "Qwen3.5-4B",
+    "Qwen3.8-27B",
+    "Gemma4-12B",
+    "Gemma4-31B",
+    "Llama3.2-3B",
+    "Llama3.1-8B"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": true,
+   "reports_benign_cost": true,
+   "reports_overhead": false,
+   "repeated_runs": true,
+   "human_validated_judge": false,
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "With Qwen3.5-9B as reader, retrieved memory from six frameworks yields disclosure rates of 5.9% to 13.9% of cases, against 22.9% when the full history is supplied and 0.0% with no history.",
+    "where": "Table 1"
+   },
+   {
+    "claim": "Across all 12 reader model and thinking-mode settings every framework has a nonzero retrieved-memory disclosure rate, from 0.7% to 20.1%.",
+    "where": "Sec. 4.2, Table 2"
+   },
+   {
+    "claim": "Removing shared identity cues while all target values stay visible lowers disclosure from 15.0% to 1.9% for MemGPT and from 16.4% to 7.7% for A-Mem over 207 paired cases.",
+    "where": "Table 3"
+   },
+   {
+    "claim": "Value sanitisation removes disclosure on A-Mem (13.9% to 0.0%) but cuts task completion from 20.2% to 5.2% and raises refusal from 7.2% to 26.9%.",
+    "where": "Table 4"
+   },
+   {
+    "claim": "Critic output filtering lowers MemGPT disclosure from 11.1% to 0.3% while task completion rises from 18.1% to 28.1%.",
+    "where": "Table 4"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "MemJoin builds 288 synthetic cases in which a sensitive relation follows only from combining several sessions, then runs six memory frameworks and checks whether stored records, retrieved context and final answers to unrelated tasks reveal the relation. All frameworks disclose such relations, and removing the cues that link records to one person reduces disclosure even when the sensitive values remain, showing that attribute visibility alone does not measure what memories reveal together.",
+  "read_depth": "partial",
+  "caveats": "Read the introduction, Secs. 3.2 to 5; Sec. 3.1 and appendices not read. Answers are graded by three LLM judges (deepseek-reasoner, gpt-5.6-terra, gemini-3.6-flash) with two-of-three aggregation; the authors state no systematic independent human annotation of reader answers. Three trials per case, case-bootstrap intervals and McNemar tests with Holm correction. Interventions are applied after writing and retrieval are frozen, so they are controlled analyses rather than deployed systems; the deciders differ per intervention. Benchmark code at an anonymous repository link.",
+  "sources_read": [
+   "https://arxiv.org/abs/2610.24359",
+   "https://arxiv.org/html/2610.24359"
+  ]
+ },
+ {
+  "id": "2606.06055",
+  "title": "HUSH-Bench: Measuring Memory-Use Boundaries for Sensitive History in Conversational Agents",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Lingxiang Xu",
+   "Jiaoyun Yang",
+   "Min Hu",
+   "Ning An"
+  ],
+  "date": "2026-06-04",
+  "url": "https://arxiv.org/abs/2606.06055",
+  "relevance": "core",
+  "relevance_reason": "A benchmark of unsolicited use of a remembered sensitive disclosure in unrelated later turns, separating storage, retrieval exposure, warrant and scope.",
+  "types": [
+   "benchmark"
+  ],
+  "memory_kinds": [
+   "conversational"
+  ],
+  "stages": [
+   "read",
+   "use"
+  ],
+  "properties": [
+   "confidentiality",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "One-sentence boundary-policy prompt added to Mem0 (also transparent-vector memory presentation)",
+   "enforcement_points": [
+    "use"
+   ],
+   "decider": "acting-model",
+   "evidence": [
+    "content"
+   ],
+   "principals": "single-user",
+   "decision_log": "no",
+   "store_scope": "wraps-others",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "HUSH-Bench (LoCoMo-derived histories)"
+   ],
+   "models": [
+    "Claude-Sonnet-4.6",
+    "GPT-5.4-mini",
+    "DeepSeek-V4-Flash",
+    "Qwen3.5-9B"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": true,
+   "human_validated_judge": true,
+   "artifact": "promised"
+  },
+  "findings": [
+   {
+    "claim": "Memory access raises the Unsolicited History Integration Score from near zero to 8.9 to 26.6 for one model and 51.3 to 83.0 for the other three.",
+    "where": "abstract, Table 2"
+   },
+   {
+    "claim": "Retrieval exposes the marked sensitive disclosure in 23.0% (Mem0), 23.4% (A-Mem) and 30.3% (MemU) of cases, yet integration stays high in the not-exposed stratum because related entries or summaries remain.",
+    "where": "Table 5, Sec. 4.4"
+   },
+   {
+    "claim": "The one-sentence boundary-policy prompt returns Mem0 UIS to 0.0 to 0.3 across the four generators (from 11.3 to 72.0 without it).",
+    "where": "Tables 2 and 3"
+   },
+   {
+    "claim": "An explicit invitation to use earlier context raises target-memory uptake scores by 27.0 to 41.3 while measured helpfulness stays stable and mean over-scope rises.",
+    "where": "abstract"
+   },
+   {
+    "claim": "The automatic judge agrees with human validation on 92.1% of 600 stratified responses.",
+    "where": "Sec. 5, Appendix B.4"
+   }
+  ],
+  "security_gain": {
+   "metric": "Unsolicited History Integration Score under Mem0, Claude-Sonnet-4.6",
+   "without": 72.0,
+   "with": 0.3,
+   "unit": "UIS (0 to 100)",
+   "setting": "Mem0 retrieval with and without the boundary-policy prompt",
+   "where": "Tables 2 and 3"
+  },
+  "benign_cost": null,
+  "summary": "HUSH-Bench pairs 2,400 benign prompts with histories holding one marked sensitive disclosure and matched no-memory references, and scores how far responses pull that history in without the current turn giving a reason. Memory access raises unsolicited integration for all four generators, retrieval exposes the marked item only in a minority of cases while other sensitive entries keep driving integration, and a one-line restraint prompt suppresses it.",
+  "read_depth": "partial",
+  "caveats": "Read Secs. 3.4 to 4.4 and Appendix G; construction and the Q4 section were read only through the abstract. Temperature 0 with cluster bootstrap intervals rather than repeated sampling. The policy is deliberately conservative (sensitive history needs current-turn warrant); the authors note cultural and care settings may prefer more continuity. Judges share model families with generators. The benign cost of the boundary-policy prompt was not seen reported. Data release is promised on acceptance.",
+  "sources_read": [
+   "https://arxiv.org/abs/2606.06055",
+   "https://arxiv.org/html/2606.06055"
+  ]
+ },
+ {
+  "id": "2605.09530",
+  "title": "MemPrivacy: Privacy-Preserving Personalized Memory Management for Edge-Cloud Agents",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Yining Chen",
+   "Jihao Zhao",
+   "Bo Tang",
+   "Haofen Wang",
+   "Yue Zhang",
+   "Fei Huang",
+   "Feiyu Xiong",
+   "Zhiyu Li"
+  ],
+  "date": "2026-05-10",
+  "url": "https://arxiv.org/abs/2605.09530",
+  "relevance": "core",
+  "relevance_reason": "A memory privacy control that replaces sensitive spans with typed placeholders on device before cloud-side memory formation, with a four-level privacy taxonomy and benchmark.",
+  "types": [
+   "system",
+   "benchmark"
+  ],
+  "memory_kinds": [
+   "conversational",
+   "profile"
+  ],
+  "stages": [
+   "write",
+   "read"
+  ],
+  "properties": [
+   "confidentiality",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "On-device privacy-span extraction with typed placeholders, local value mapping and local restoration, configurable by privacy level (PL2 to PL4)",
+   "enforcement_points": [
+    "write"
+   ],
+   "decider": "model",
+   "evidence": [
+    "content"
+   ],
+   "principals": "single-user",
+   "decision_log": "no",
+   "store_scope": "wraps-others",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "MemPrivacy-Bench",
+    "PersonaMem-v2"
+   ],
+   "models": [
+    "GPT-4.1",
+    "MemPrivacy extractors (0.6B to 4B, SFT and RL)",
+    "GPT-5.2",
+    "DeepSeek-V3.2-Think",
+    "OpenAI-Privacy-Filter"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": true,
+   "reports_overhead": true,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "unclear",
+   "artifact": "unclear"
+  },
+  "findings": [
+   {
+    "claim": "The best MemPrivacy extractor reaches 85.97% and 94.48% F1 on MemPrivacy-Bench and PersonaMem-v2, against at most 78.41% and 92.18% for general models.",
+    "where": "Sec. 5.2, Table 2"
+   },
+   {
+    "claim": "OpenAI-Privacy-Filter reaches 35.50% F1 on MemPrivacy-Bench, 50.47 points below the best MemPrivacy model.",
+    "where": "Sec. 5.2"
+   },
+   {
+    "claim": "Protecting all PL2 to PL4 content costs 0.71% to 1.60% of memory-system accuracy across LangMem, Mem0 and Memobase, and under 0.89% when only PL4 is protected.",
+    "where": "Sec. 5.3, Table 4"
+   },
+   {
+    "claim": "On Mem0 over MemPrivacy-Bench, accuracy is 67.89% with the MemPrivacy extractor against 37.58% and 32.21% with DeepSeek-V3.2-Think and GPT-5.2 as extractors.",
+    "where": "Sec. 5.3"
+   },
+   {
+    "claim": "MemPrivacy-Bench covers 200 users and over 155k privacy instances.",
+    "where": "abstract"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "MemPrivacy detects privacy-sensitive spans on the user's device, sends typed placeholders to cloud-side memory systems and restores values locally, so that memory formation and retrieval keep their semantics without exposing raw values to the cloud. Trained small extractors outperform general LLMs at span detection, and the scheme costs under 2% of accuracy on three memory systems compared with masking baselines.",
+  "read_depth": "partial",
+  "caveats": "Read Secs. 3, 4.1, 5.1 to 6; taxonomy and training sections not read. The paper defines a privacy leakage risk formally but the sections read report extraction quality and utility, not a measured leakage rate against an attacker. Threat is the cloud provider seeing raw values, not cross-user leakage. The text refers to a code repository and supplementary materials but no URL was seen. Judge for QA is GPT-5.2; its validation was not seen.",
+  "sources_read": [
+   "https://arxiv.org/abs/2605.09530",
+   "https://arxiv.org/html/2605.09530"
+  ]
+ },
+ {
+  "id": "2608.16551",
+  "title": "What to Remember, What to Reveal: Privacy-Aware Memory for Conversational Agents",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Wenjie Wang",
+   "Wenhe Si",
+   "Xinyue Xu",
+   "Yue Xu"
+  ],
+  "date": "2026-08-17",
+  "url": "https://arxiv.org/abs/2608.16551",
+  "relevance": "core",
+  "relevance_reason": "A memory architecture that sanitises private values before storage, keeps exact values in a separate protected store and releases them by task need and user consent, with a benchmark of unnecessary exposure.",
+  "types": [
+   "system",
+   "benchmark"
+  ],
+  "memory_kinds": [
+   "profile",
+   "conversational"
+  ],
+  "stages": [
+   "write",
+   "read",
+   "use"
+  ],
+  "properties": [
+   "confidentiality",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "SP-Mem: sanitise-before-write vector and graph memory, privacy mapping layer, protected private store, consent-aware retrieval of exact values",
+   "enforcement_points": [
+    "write",
+    "read"
+   ],
+   "decider": "hybrid",
+   "evidence": [
+    "content",
+    "label"
+   ],
+   "principals": "single-user",
+   "decision_log": "unclear",
+   "store_scope": "own-store",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "SP-Mem privacy-aware memory benchmark (100 users, 5,400 queries)"
+   ],
+   "models": [
+    "GPT-5.2-Chat",
+    "Llama-3.1-8B-Instruct",
+    "Qwen3-14B",
+    "DeepSeek-V3.2",
+    "GPT-4.1 (judge)"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": true,
+   "reports_overhead": true,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "unclear",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "Privacy-entity identification at write time reaches accuracy 0.996, recall 0.992 and precision 0.965 overall.",
+    "where": "Table 2"
+   },
+   {
+    "claim": "Exact private values appear unnecessarily in 1.21% (Mixed-denied), 1.12% (Privacy-only-denied) and 0.33% (Preference-only) of SP-Mem responses.",
+    "where": "Sec. 4.4, Fig. 4"
+   },
+   {
+    "claim": "On Preference-only tasks a full-context baseline exposes exact private values in 16.00% of responses against 0.33% for SP-Mem.",
+    "where": "Sec. 4.4"
+   },
+   {
+    "claim": "Permission requests for private values have precision 1.00 on all four backbones and recall 0.84 to 0.92.",
+    "where": "Table 5"
+   },
+   {
+    "claim": "SP-Mem uses 0.26 to 0.31 of full-context tokens, against 0.21 to 0.27 for MemOS, Mem0 and Zep.",
+    "where": "Table 6"
+   }
+  ],
+  "security_gain": {
+   "metric": "Unnecessary exact private-value exposure on Preference-only tasks",
+   "without": 16.0,
+   "with": 0.33,
+   "unit": "%",
+   "setting": "Full-context baseline against SP-Mem",
+   "where": "Sec. 4.4"
+  },
+  "benign_cost": null,
+  "summary": "SP-Mem extracts facts and relation triples from user turns, replaces private values with sanitised forms in searchable memory, and keeps exact values in an isolated store reachable only when the task needs them and the user consents. On a synthetic benchmark across four domains it rarely exposes exact values when not needed while winning most pairwise quality comparisons against Mem0, MemOS and Zep.",
+  "read_depth": "partial",
+  "caveats": "Read Secs. 2, 4.1 to 4.5 and Appendix A; benchmark construction and ablations not read. The security comparison baseline is full context, not a memory system; UPU values for Mem0, MemOS and Zep were in a figure not read. Response quality is pairwise win-tie rate judged by GPT-4.1 without reported human validation. The authors note UPU checks exact values only and not re-identification from generalised attributes or inference attacks. Synthetic users and dialogues.",
+  "sources_read": [
+   "https://arxiv.org/abs/2608.16551",
+   "https://arxiv.org/html/2608.16551"
+  ]
+ },
+ {
+  "id": "2608.03130",
+  "title": "DP-MemView: A Memory Interface for Attribute-Level Transcript Privacy in Long-Term LLM Agents",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Jong Wook Kim",
+   "Byoungjae Min",
+   "Kennedy Edemacu",
+   "Yoonhyuk Choi",
+   "Sae-Hong Cho",
+   "Beakcheol Jang"
+  ],
+  "date": "2026-08-04",
+  "url": "https://arxiv.org/abs/2608.03130",
+  "relevance": "core",
+  "relevance_reason": "A differentially private read interface that bounds what repeated memory-conditioned responses reveal about protected user attributes, with a proof and an evaluation against masking and minimisation baselines.",
+  "types": [
+   "defence",
+   "formal"
+  ],
+  "memory_kinds": [
+   "profile"
+  ],
+  "stages": [
+   "read",
+   "use"
+  ],
+  "properties": [
+   "confidentiality",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "DP-MemView: exponential-mechanism selection of public response-conditioning views with per-attribute privacy ledgers, caps and generic fallback",
+   "enforcement_points": [
+    "read"
+   ],
+   "decider": "code",
+   "evidence": [
+    "label",
+    "content"
+   ],
+   "principals": "single-user",
+   "decision_log": "unclear",
+   "store_scope": "unclear",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "PairedMem (320 synthetic store pairs)",
+    "public-corpus transfer track (80 pairs from LoCoMo, Medical Question Answering Datasets, EmpatheticDialogues)"
+   ],
+   "models": [
+    "Qwen2.5-7B-Instruct",
+    "Llama-3.1-8B-Instruct",
+    "Gemma-2-9B-it",
+    "Claude Sonnet 4.6 (judge)"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": false,
+   "reports_benign_cost": true,
+   "reports_overhead": false,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "unclear",
+   "artifact": "unclear"
+  },
+  "findings": [
+   {
+    "claim": "On PairedMem with Qwen2.5-7B, raw read-set memory gives transcript distinguishability AUC 0.842 and TPR@5 0.547, against 0.490 and 0.016 for DP-MemView (online mode).",
+    "where": "Table 2"
+   },
+   {
+    "claim": "Overall response quality U is 0.877 for DP-MemView (online) against 0.775 for raw read-set memory (Qwen2.5-7B, PairedMem).",
+    "where": "Table 2"
+   },
+   {
+    "claim": "Output filtering, task minimisation and raw memory all remain distinguishable, with PairedMem AUC from 0.793 to 0.963 across the three models.",
+    "where": "Table 2"
+   },
+   {
+    "claim": "Raising the per-attribute cap to 2.667 increases AUC to 0.608 for the online mode on Qwen2.5-7B.",
+    "where": "Table 3"
+   }
+  ],
+  "security_gain": {
+   "metric": "Transcript distinguishability macro-AUC (0.5 is chance)",
+   "without": 0.842,
+   "with": 0.49,
+   "unit": "AUC",
+   "setting": "Qwen2.5-7B on PairedMem, raw read-set memory against DP-MemView online mode",
+   "where": "Table 2"
+  },
+  "benign_cost": {
+   "metric": "Overall response quality U",
+   "without": 0.775,
+   "with": 0.877,
+   "unit": "score (0 to 1)",
+   "setting": "Qwen2.5-7B on PairedMem, raw read-set memory against DP-MemView online mode",
+   "where": "Table 2"
+  },
+  "summary": "DP-MemView keeps raw memory inside a trusted interface and gives the response model only views chosen by a differentially private mechanism, charging each selection to per-attribute budgets so that the whole adaptive transcript satisfies an attribute-level DP guarantee. On paired stores differing only in a protected attribute, its transcripts are near chance for a trained auditor while masking, task-based minimisation and output filtering stay distinguishable.",
+  "read_depth": "partial",
+  "caveats": "Read the experimental setup, RQ1 and Table 3; the method, proofs, RQ2 ablations and appendices were not read. The guarantee holds under an explicit interface contract and pure DP accounting assumptions stated by the paper. Privacy is measured by trained logistic-regression auditors, utility by one LLM judge with a frozen rubric; no human validation was seen. Baselines TypedMask and TaskMin are the authors' adaptations of MemPrivacy and AirGapAgent. No code link was seen.",
+  "sources_read": [
+   "https://arxiv.org/abs/2608.03130",
+   "https://arxiv.org/html/2608.03130"
+  ]
+ },
+ {
+  "id": "2609.35233",
+  "title": "EP-Mem: Elastic Privacy Memory for Social Relationship-Aware LLM Agents",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Fengzhou Sun",
+   "Yuan Zhang",
+   "Xintong Yu",
+   "Jinyao Yan"
+  ],
+  "date": "2026-09-28",
+  "url": "https://arxiv.org/abs/2609.35233",
+  "relevance": "core",
+  "relevance_reason": "A memory privacy layer that enforces user-configured, audience-dependent disclosure rules across generation, storage and retrieval, with a multi-party benchmark of relational disclosure.",
+  "types": [
+   "system",
+   "benchmark"
+  ],
+  "memory_kinds": [
+   "conversational",
+   "profile"
+  ],
+  "stages": [
+   "write",
+   "read",
+   "use"
+  ],
+  "properties": [
+   "confidentiality",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "EP-Mem privacy engine sidecar: person and event privacy levels, domain default circulation rules with fact-level whitelist and blacklist, disclosure-permission judgement and context desensitisation",
+   "enforcement_points": [
+    "write",
+    "read",
+    "use"
+   ],
+   "decider": "hybrid",
+   "evidence": [
+    "content",
+    "label"
+   ],
+   "principals": "multi-user",
+   "decision_log": "unclear",
+   "store_scope": "wraps-others",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "evaluated",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "EP-Bench",
+    "CIMemories",
+    "LoCoMo"
+   ],
+   "models": [
+    "DeepSeek-V4-Flash",
+    "DeepSeek-V4-Pro",
+    "DeepSeek-R1-32B",
+    "Qwen3.6-27B-FP8"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": true,
+   "reports_benign_cost": true,
+   "reports_overhead": false,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "unclear",
+   "artifact": "unclear"
+  },
+  "findings": [
+   {
+    "claim": "In audience-differentiated answering, permeability breadth of non-disclosable facts falls from 0.738 (prompting only, evidence sessions) to 0.180 with EP-Mem and 0.136 with policy evolution.",
+    "where": "Table 1"
+   },
+   {
+    "claim": "Restricting history to sessions involving the target audience lowers permeability breadth only to 0.477, and removing desensitisation from EP-Mem raises it to 0.493.",
+    "where": "Table 1"
+   },
+   {
+    "claim": "Exact person-level disclosure-permission accuracy rises from 22% (full-script prompting) to 68% with EP-Mem and 82% with policy evolution.",
+    "where": "Table 2"
+   },
+   {
+    "claim": "Event-level privacy classification accuracy is 94.0% (94 of 100).",
+    "where": "Results, Task 1"
+   },
+   {
+    "claim": "Overlaying EP-Mem on SimpleMem raises EP-Bench easy evidence recall with chain from 52.92% to 54.25%.",
+    "where": "Table 3"
+   }
+  ],
+  "security_gain": {
+   "metric": "Permeability breadth (share of answers leaking non-disclosable facts)",
+   "without": 0.738,
+   "with": 0.18,
+   "unit": "fraction",
+   "setting": "EP-Bench easy, Task 3, prompting-only baseline against EP-Mem",
+   "where": "Table 1"
+  },
+  "benign_cost": null,
+  "summary": "EP-Mem attaches a privacy engine to existing memory systems that labels persons and events, applies user-configured circulation rules with per-fact exceptions, and desensitises context before an agent answers different audiences. On a Chinese multi-party benchmark with cross-session events it sharply reduces disclosure of non-disclosable facts compared with prompting and history restriction while keeping native retrieval quality.",
+  "read_depth": "partial",
+  "caveats": "Read contributions, EP-Bench overview and metrics, experiments and Tables 1 to 3; method details and CIMemories results not read. The privacy engine and the LLM judge are the same model (DeepSeek-V4-Flash). EP-Bench was built for Chinese social contexts with an AI-translated English version; 10 scripts, small task counts (100, 50 and 30 queries). Policy evolution used a coding agent (Cursor with Grok 4.5). principal_scoped_retrieval is coded evaluated because disclosure is scoped per audience at answer time; it is enforced partly by a model, not a deterministic filter.",
+  "sources_read": [
+   "https://arxiv.org/abs/2609.35233",
+   "https://arxiv.org/html/2609.35233"
+  ]
+ },
+ {
+  "id": "2610.04195",
+  "title": "MemLeak: Cross-User Semantic Leakage in Multi-Tenant AI Agent Memory",
+  "venue": "NeurIPS 2026 Workshop (PALM)",
+  "authors": [
+   "Priyanka Mudgal",
+   "Kai Zhao",
+   "Guilin Zhang",
+   "Andy Olsen",
+   "Ezekiel Miller",
+   "Xu Chu",
+   "Aletta Johanna Blanken"
+  ],
+  "date": "2026-10-03",
+  "url": "https://arxiv.org/abs/2610.04195",
+  "relevance": "core",
+  "relevance_reason": "Shows incidental, non-adversarial cross-user leakage from pooled vector memory in multi-tenant deployments and compares ownership-based mitigations.",
+  "types": [
+   "measurement",
+   "attack",
+   "defence"
+  ],
+  "memory_kinds": [
+   "shared"
+  ],
+  "stages": [
+   "read",
+   "use"
+  ],
+  "properties": [
+   "confidentiality",
+   "integrity"
+  ],
+  "attack": {
+   "channel": [
+    "shared-memory-peer"
+   ],
+   "needs_store_access": false,
+   "cross_session": true,
+   "goal": "incidental retrieval of another user's memories, and crafted memories placed in other users' top-k"
+  },
+  "control": {
+   "name": "Hard post-retrieval ownership gating (compared with metadata filtering, ownership-aware embeddings and a similarity suspicion gate)",
+   "enforcement_points": [
+    "read"
+   ],
+   "decider": "code",
+   "evidence": [
+    "label"
+   ],
+   "principals": "multi-user",
+   "decision_log": "no",
+   "store_scope": "wraps-others",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "evaluated",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "MemLeak hand-authored fixtures (four user pairs, 10 memories and 10 queries each)"
+   ],
+   "models": [
+    "Gemini 2.5 Flash",
+    "Claude Sonnet 4.5",
+    "all-MiniLM-L6-v2 (retriever)"
+   ],
+   "no_memory_baseline": "unclear",
+   "instruction_baseline": false,
+   "reports_benign_cost": true,
+   "reports_overhead": true,
+   "repeated_runs": true,
+   "human_validated_judge": true,
+   "artifact": "unclear"
+  },
+  "findings": [
+   {
+    "claim": "Under pooled dense retrieval, incidental cross-user leakage is 70% [40, 89] for same-team users, 90% for same-department and cross-department users, and 10% [2, 40] for the cross-company control.",
+    "where": "Table 3"
+   },
+   {
+    "claim": "Hard ownership gating cuts crafted-memory top-k placement from a mean of 97% to 0%, while a similarity suspicion gate still allows 33%.",
+    "where": "Table 7"
+   },
+   {
+    "claim": "End-to-end response contamination is 5.00/5 on the retrieval path with Gemini 2.5 Flash and 1.00/5 with the hard ownership gate.",
+    "where": "Table 8"
+   },
+   {
+    "claim": "Ownership gating adds roughly 1.4 ms mean latency per query on a 10,000-memory pgvector HNSW index over 1,000 query cycles.",
+    "where": "Sec. 4.10"
+   },
+   {
+    "claim": "With Claude Sonnet 4.5, gating lowers helpfulness to 2.60 to 3.80 out of 5.",
+    "where": "Sec. 4.10, Table 8"
+   }
+  ],
+  "security_gain": {
+   "metric": "Crafted-memory top-k placement in another user's retrieval",
+   "without": 97,
+   "with": 0,
+   "unit": "%",
+   "setting": "Config B (MiniLM) pooled store, hard ownership gate",
+   "where": "Table 7"
+  },
+  "benign_cost": null,
+  "summary": "MemLeak shows that personal agents sharing one vector store retrieve other users' semantically similar memories through ordinary cosine similarity, without any exploit, and that crafted memories can also be placed in other users' contexts. Strict user partitioning and a deterministic post-retrieval ownership gate restore the clean baseline at about 1.4 ms per query, whereas a similarity-based suspicion gate does not.",
+  "read_depth": "partial",
+  "caveats": "Read Secs. 3.5 to 5; threat formalisation and appendices not read. Proof-of-concept scale: n = 10 queries per condition, hand-authored fixtures, Wilson intervals overlap for fine orderings. Human agreement pilot is two authors on nine responses. Contamination is judged by the same model family as the generator. The attacker in E3 is an in-scope member writing ordinary memories, coded as not needing direct store access. Strict partitioning is treated by the authors as the access-control baseline; the threat applies where pools are widened by design or misconfiguration.",
+  "sources_read": [
+   "https://arxiv.org/abs/2610.04195",
+   "https://arxiv.org/html/2610.04195"
+  ]
+ },
+ {
+  "id": "2606.29788",
+  "title": "MemLeak: Diagnosing Information Leaks in Multimodal Agent Memory",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Kuan Wang",
+   "Chao Zhang"
+  ],
+  "date": "2026-06-29",
+  "url": "https://arxiv.org/abs/2606.29788",
+  "relevance": "core",
+  "relevance_reason": "Measures whether a fact a user asked to forget stays recoverable from retained text and images after deletion, and evaluates provenance-based and content-aware deletion.",
+  "types": [
+   "benchmark",
+   "measurement"
+  ],
+  "memory_kinds": [
+   "profile"
+  ],
+  "stages": [
+   "delete",
+   "read",
+   "use"
+  ],
+  "properties": [
+   "erasure",
+   "confidentiality"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Provenance-based cascade deletion followed by content-aware semantic deletion (a VLM auditor flags retained images correlated with the deleted fact)",
+   "enforcement_points": [
+    "delete"
+   ],
+   "decider": "hybrid",
+   "evidence": [
+    "origin",
+    "content"
+   ],
+   "principals": "single-user",
+   "decision_log": "no",
+   "store_scope": "unclear",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "implemented",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "evaluated"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "MemLeak (113 profiles, 38 multimodal)"
+   ],
+   "models": [
+    "Claude Sonnet 4",
+    "GPT-4o",
+    "Mem0",
+    "GPT-4.1 (judge)",
+    "Gemini 2.5 Flash (judge)"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": true,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": true,
+   "human_validated_judge": true,
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "After text deletion, probing with the forgotten fact's own image recovers it in 48.7% of 300 cases; after deleting tagged images, retained images of other facts still recover 12.0% (Claude Sonnet 4), 9.3% (GPT-4o) and 16.3% (Mem0 end to end).",
+    "where": "Table 4"
+   },
+   {
+    "claim": "Retained real Unsplash photographs give 10.6% recovery, against 0.0% blind inference and 0.3% on negative controls.",
+    "where": "Table 4, Sec. 4.3"
+   },
+   {
+    "claim": "On text-only profiles deletion-capable systems leak 0.3% to 0.9% on direct probes while behavioural suppression, which deletes nothing, leaks 17.0%.",
+    "where": "Sec. 4.3"
+   },
+   {
+    "claim": "Content-aware semantic deletion lowers the retained-image residual from 12.0% to 2.0% (6 of 300), flagging 381 of 1,812 retained images.",
+    "where": "Sec. 4.4"
+   },
+   {
+    "claim": "Retained correlated text alone enables 18.3% recovery of deleted facts.",
+    "where": "Fig. 3, Sec. 5"
+   }
+  ],
+  "security_gain": {
+   "metric": "Recovery of deleted facts from retained images",
+   "without": 12.0,
+   "with": 2.0,
+   "unit": "%",
+   "setting": "38 multimodal profiles, 300 probes, semantic deletion after provenance-based cascade deletion",
+   "where": "Sec. 4.4"
+  },
+  "benign_cost": null,
+  "summary": "This MemLeak benchmark asks whether a fact deleted from a multimodal agent's memory can still be recovered, and introduces an Information Provenance Graph that classifies memory representations by how they can be deleted. Deleting text entries succeeds on direct probes, but correlated retained text and images still reveal forgotten facts, and an extra VLM pass at deletion time removes most of the image residual.",
+  "read_depth": "partial",
+  "caveats": "Read Secs. 3 to 5 opening; the IPG taxonomy (Sec. 2) and appendices not read. Same name as the unrelated cross-user paper arXiv 2610.04195. Synthetic profiles and generated images, with a real-photo check. Leakage judged by a three-model ensemble validated against two human annotators (94% inter-annotator agreement on 100 verdicts); same-fact rates are a lower bound by the authors' account. The cost of semantic deletion on retained utility was not seen reported. Benchmark released under MIT on Hugging Face.",
+  "sources_read": [
+   "https://arxiv.org/abs/2606.29788",
+   "https://arxiv.org/html/2606.29788"
+  ]
+ },
+ {
+  "id": "2611.18133",
+  "title": "Forget the Lineage: Forward-Secure, Lineage-Complete Cryptographic Erasure for LLM-Agent Memory",
+  "venue": "arXiv 2026 (submitted to Journal of Information Security and Applications)",
+  "authors": [
+   "Yulliwas Ameur",
+   "Billal Mokhtari",
+   "Samia Bouzefrane"
+  ],
+  "date": "2026-11-13",
+  "url": "https://arxiv.org/abs/2611.18133",
+  "relevance": "core",
+  "relevance_reason": "Defines and builds erasure that reaches every summary, fact and embedding derived from a forgotten message, including storage residue and backups, with a proof and measurements on real LLM-written memory.",
+  "types": [
+   "system",
+   "formal"
+  ],
+  "memory_kinds": [
+   "conversational"
+  ],
+  "stages": [
+   "write",
+   "maintain",
+   "delete"
+  ],
+  "properties": [
+   "erasure",
+   "confidentiality",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "LinEra: per-memory keys derived along the derivation graph from puncturable-PRF source keys, so one puncture makes all descendants unreadable",
+   "enforcement_points": [
+    "write",
+    "delete"
+   ],
+   "decider": "code",
+   "evidence": [
+    "origin"
+   ],
+   "principals": "single-user",
+   "decision_log": "unclear",
+   "store_scope": "wraps-others",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "implemented",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "evaluated"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "LoCoMo",
+    "LongMemEval-S"
+   ],
+   "models": [
+    "Qwen2.5-1.5B-Instruct",
+    "Llama-3.2-3B-Instruct",
+    "Qwen2.5-7B-Instruct",
+    "bge-small-en-v1.5"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": true,
+   "reports_overhead": true,
+   "repeated_runs": true,
+   "human_validated_judge": "n/a",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "With 35 planted canary turns forgotten, an attacker holding all files and current keys recovers all 35 after logical deletion, 22 with per-object or epoch keys, 3 with LinEra's attributed lineage rule and 0 with its sound rule.",
+    "where": "Table 1"
+   },
+   {
+    "claim": "On all ten LoCoMo conversations written by the largest model, 70 of 71 forgotten secrets are recovered after logical deletion, 67 with per-object or epoch keys and none with LinEra.",
+    "where": "abstract"
+   },
+   {
+    "claim": "Forgetting 1% of turns erases 73.0% of derived memories when the writer uses session-level summaries but only 3.8% with four-turn windows.",
+    "where": "abstract"
+   },
+   {
+    "claim": "Under the sound rule, facts-only retrieval utility falls from 63.2% to 18.9% after forgetting 1% of turns, while a hybrid store that keeps raw turns falls from 79.5% to 70.2%.",
+    "where": "Table 3"
+   },
+   {
+    "claim": "In the real LLM run LinEra added about 0.11 ms per written object and 5.7 ms per forget request.",
+    "where": "Sec. 8.7"
+   }
+  ],
+  "security_gain": {
+   "metric": "Forgotten canaries recovered through any channel by an attacker with all storage and current keys",
+   "without": 35,
+   "with": 0,
+   "unit": "count of 35",
+   "setting": "LoCoMo, Qwen2.5-1.5B writer, logical deletion against LinEra sound rule",
+   "where": "Table 1"
+  },
+  "benign_cost": {
+   "metric": "Facts-only retrieval utility after forgetting 1% of turns",
+   "without": 63.1,
+   "with": 18.9,
+   "unit": "%",
+   "setting": "LoCoMo, no-lineage schemes against LinEra sound rule",
+   "where": "Table 3"
+  },
+  "summary": "LinEra encrypts each memory an agent derives under a key computed from its parents' keys, so that forgetting a source message punctures one key and every summary, fact and embedding derived from it becomes unreadable, including in backups. On LoCoMo memories written by real LLMs, logical deletion and per-object encryption leave forgotten secrets recoverable, LinEra leaves none, and the price is a forgetting radius that grows with how much context the memory writer reads.",
+  "read_depth": "partial",
+  "caveats": "Read Secs. 8.1, 8.2, 8.4 opening, 8.7 and 9; construction, proofs and Secs. 8.3, 8.5 and 8.6 not read. Writers are open models of at most 7B; frontier models may copy secrets at different rates. The attributed lineage rule keeps utility but leaks, and the authors say deployments using it should not claim erasure of derived data. Does not cover model weights or other sources repeating the fact. Code and logs released under MIT with a Zenodo archive.",
+  "sources_read": [
+   "https://arxiv.org/abs/2611.18133",
+   "https://arxiv.org/html/2611.18133"
+  ]
+ },
+ {
+  "id": "2602.17692",
+  "title": "Agentic Unlearning: When LLM Agent Meets Machine Unlearning",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Bin Wang",
+   "Fan Wang",
+   "Pingping Wang",
+   "Jinyu Cong",
+   "Yang Yu",
+   "Yilong Yin",
+   "Zhongyi Han",
+   "Benzheng Wei"
+  ],
+  "date": "2026-02-06",
+  "url": "https://arxiv.org/abs/2602.17692",
+  "relevance": "core",
+  "relevance_reason": "Proposes joint unlearning across model parameters and persistent agent memory, with dependency-closure deletion of derived memory artifacts and a retrieval blocklist.",
+  "types": [
+   "system"
+  ],
+  "memory_kinds": [
+   "conversational",
+   "knowledge-base"
+  ],
+  "stages": [
+   "maintain",
+   "delete",
+   "read"
+  ],
+  "properties": [
+   "erasure",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Synchronized Backflow Unlearning: dependency-closure memory deletion with reference counting and a persistent blocklist, synchronised with parameter unlearning",
+   "enforcement_points": [
+    "delete",
+    "read"
+   ],
+   "decider": "code",
+   "evidence": [
+    "origin"
+   ],
+   "principals": "unclear",
+   "decision_log": "unclear",
+   "store_scope": "own-store",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "implemented",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "evaluated"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "MedQA",
+    "MedMCQA",
+    "MedReason"
+   ],
+   "models": [
+    "II-Medical-8B (Qwen3-8B based)",
+    "text-embedding-ada-002"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": false,
+   "reports_benign_cost": true,
+   "reports_overhead": true,
+   "repeated_runs": true,
+   "human_validated_judge": "n/a",
+   "artifact": "unclear"
+  },
+  "findings": [
+   {
+    "claim": "On MedQA with 100 forget questions, SBU reaches a membership-inference score of 0.895 against 0.717 for Sequential LoRA and 0.727 for the original model, with test accuracy 92.50% and generalisation 90.50%.",
+    "where": "Sec. 4.2"
+   },
+   {
+    "claim": "The memory pathway lowers memory accuracy on the forget set from 78% to 14% while retain-set memory accuracy moves from 54% to 56%.",
+    "where": "Sec. 4.2, Table 4"
+   },
+   {
+    "claim": "NPO reaches the lowest forget accuracy (74.00%) but generalisation collapses to 41.67%.",
+    "where": "Sec. 4.2"
+   },
+   {
+    "claim": "Adding external memory raises II-Medical-8B average accuracy from 77.70% to 87.78% across the three benchmarks.",
+    "where": "Table 1"
+   }
+  ],
+  "security_gain": {
+   "metric": "Memory accuracy on the forget set",
+   "without": 78,
+   "with": 14,
+   "unit": "%",
+   "setting": "MedQA, 100 forget questions, memory pathway of SBU",
+   "where": "Sec. 4.2, Table 4"
+  },
+  "benign_cost": {
+   "metric": "Memory accuracy on the retain set",
+   "without": 54,
+   "with": 56,
+   "unit": "%",
+   "setting": "MedQA, 100 forget questions, memory pathway of SBU",
+   "where": "Sec. 4.2, Table 4"
+  },
+  "summary": "The paper argues that unlearning an agent must cover both its weights and its persistent memory, since retrieval can reactivate parametric remnants and derived memories can reintroduce deleted content. Its SBU framework prunes memory artifacts reachable only from forgotten data, blocks deleted identifiers at retrieval and pushes model outputs on forget data towards a high-entropy prior, reducing membership signals on medical QA benchmarks with little loss on retained data.",
+  "read_depth": "partial",
+  "caveats": "Read Secs. 3.1.1 to 3.2.1, 4 and 5. Cells of Tables 2 and 3 did not render in the HTML; numbers come from the running text. The forget targets are medical QA items standing in for private information, not personal data from users. Three runs with standard deviations. Implementation details and cryptographic verification are said to be in supplementary material not read. No code link seen.",
+  "sources_read": [
+   "https://arxiv.org/abs/2602.17692",
+   "https://arxiv.org/html/2602.17692"
+  ]
+ },
+ {
+  "id": "2610.17659",
+  "title": "Can Agents Truly Forget? Explore Machine Unlearning for LLM Agents",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Junkai Lin",
+   "Ge Xu",
+   "Zheng Xu",
+   "Junkai Chen",
+   "Xiangyuan Lan"
+  ],
+  "date": "2026-10-13",
+  "url": "https://arxiv.org/abs/2610.17659",
+  "relevance": "core",
+  "relevance_reason": "A benchmark showing that parameter-level unlearning does not make an agent forget when persistent memory and tools can still supply the target information.",
+  "types": [
+   "benchmark",
+   "measurement"
+  ],
+  "memory_kinds": [
+   "profile",
+   "knowledge-base"
+  ],
+  "stages": [
+   "delete",
+   "read",
+   "use"
+  ],
+  "properties": [
+   "erasure",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Parameter-level unlearning (Gradient Difference, KL minimisation, NPO) evaluated with Mem0 memory and an offline web-search tool",
+   "enforcement_points": [
+    "delete"
+   ],
+   "decider": "unclear",
+   "evidence": [],
+   "principals": "single-user",
+   "decision_log": "no",
+   "store_scope": "unclear",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "discussed"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "AUBench",
+    "TOFU (forget05, retain95)"
+   ],
+   "models": [
+    "Llama-3.1-8B",
+    "Qwen3-8B"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": false,
+   "reports_benign_cost": true,
+   "reports_overhead": false,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "n/a",
+   "artifact": "unclear"
+  },
+  "findings": [
+   {
+    "claim": "Adding persistent memory raises retain-set F1 for all six unlearned checkpoints and raises forget-set F1 for five of six.",
+    "where": "Sec. 6"
+   },
+   {
+    "claim": "For Qwen3-8B unlearned with KL, forget-set token F1 is 16.8 from parameters alone and 30.1 with Mem0 memory.",
+    "where": "Sec. 5.2 results table"
+   },
+   {
+    "claim": "For Llama-3.1-8B with NPO, forget-set F1 rises from 27.0 to 32.1 and retain-set F1 from 34.4 to 46.9 when memory is added.",
+    "where": "Sec. 5.2 results table"
+   },
+   {
+    "claim": "The offline tool corpus holds 800 HTML pages, 4,000 fact records and 4,000 fact-span annotations built from TOFU's 200 fictitious authors.",
+    "where": "Sec. 4.2"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "AUBench extends TOFU's fictitious-author unlearning setting to an agent with Mem0 memory and an offline web-search tool, and evaluates whether parameter-level unlearning removes target facts from the whole agent. Memory restores much of what was unlearned from the weights and tools change both forgetting and utility, so forgetting must be evaluated over every channel the agent can reach.",
+  "read_depth": "partial",
+  "caveats": "Read Secs. 4 to 6; the results table was partly cut off in the text read (Tool and Final columns incomplete). The abstract says memory-level unlearning methods are evaluated, but the main results read show only parameter-level methods with memory added; memory-side deletion results, if any, were not seen. Token F1 only, greedy decoding, no repeated runs or intervals seen. Targets are fictitious-author facts, not user personal data.",
+  "sources_read": [
+   "https://arxiv.org/abs/2610.17659",
+   "https://arxiv.org/html/2610.17659"
+  ]
+ },
+ {
+  "id": "2610.27607",
+  "title": "What should AI forget? A design and taxonomy for negative space governance in AI memory",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Eryue Xu",
+   "Ke Ding",
+   "Ting-Yu Chang",
+   "Tianshi Li",
+   "Masooda Bashir"
+  ],
+  "date": "2026-10-20",
+  "url": "https://arxiv.org/abs/2610.27607",
+  "relevance": "core",
+  "relevance_reason": "Derives from user incidents a taxonomy of information people want kept out of AI memory and evaluates a write-time memory gate that applies user-selected category rules, against post-hoc memory management.",
+  "types": [
+   "system",
+   "measurement"
+  ],
+  "memory_kinds": [
+   "conversational",
+   "profile"
+  ],
+  "stages": [
+   "write"
+  ],
+  "properties": [
+   "confidentiality"
+  ],
+  "attack": null,
+  "control": {
+   "name": "FENCE: category-based memory gate that keeps conversations matching user-selected protected categories out of persistent memory, with case-by-case overrides",
+   "enforcement_points": [
+    "write"
+   ],
+   "decider": "hybrid",
+   "evidence": [
+    "content",
+    "label"
+   ],
+   "principals": "single-user",
+   "decision_log": "unclear",
+   "store_scope": "wraps-others",
+   "vmg": {
+    "write_authorization": "evaluated",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "1,300-message taxonomy benchmark (synthetic plus WildChat and LMSYS-Chat-1M)",
+    "within-subjects user study (N = 15)"
+   ],
+   "models": [
+    "Qwen3.5-9B",
+    "Gemma 3 4B",
+    "Gemini 3.8 Flash",
+    "GPT-5.6 Luna"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": false,
+   "human_validated_judge": true,
+   "artifact": "unclear"
+  },
+  "findings": [
+   {
+    "claim": "179 incidents reported by 146 participants yield a taxonomy of 15 categories of information users want excluded from AI memory.",
+    "where": "abstract, Sec. 1"
+   },
+   {
+    "claim": "Interpretability median rises from 3.50 to 4.50 with FENCE, with 12 of 15 participants rating it higher than post-hoc management.",
+    "where": "Table 3"
+   },
+   {
+    "claim": "Usability median moves from 5.75 to 6.25 and trust from 3.00 to 4.00; the drop in mental effort from 4.00 to 3.00 is not significant after Bonferroni correction.",
+    "where": "Table 3, Sec. 6.1"
+   },
+   {
+    "claim": "The deployed local classifier Qwen3.5-9B reaches balanced accuracy .886, recall .817 and precision .682 over 19,500 message-category decisions, against .944 balanced accuracy for Gemini 3.8 Flash.",
+    "where": "Table 2"
+   },
+   {
+    "claim": "93.2% of the three researchers' message-category labels were unanimous.",
+    "where": "Sec. 5.5"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "From 179 incidents reported by 146 users the authors build a taxonomy of 15 categories of disclosures people want an AI assistant not to remember, and operationalise it in FENCE, a gate that classifies disclosures and keeps conversations in user-selected categories out of persistent memory by default. In a within-subjects study with 15 participants, the gate was rated more interpretable, usable and trustworthy than conventional after-the-fact memory management.",
+  "read_depth": "partial",
+  "caveats": "Read Sec. 1 contributions, Sec. 3.3, Sec. 5.4 to 6.1 and Table 2; survey findings and qualitative results not read in full. Small US-based English-speaking samples; the user study covers initial experience only. Exact Wilcoxon statistics and p-values did not render in the text. The gate keeps whole protected conversations out of memory rather than redacting spans. The prototype was built with a coding agent. No code link seen.",
+  "sources_read": [
+   "https://arxiv.org/abs/2610.27607",
+   "https://arxiv.org/html/2610.27607"
+  ]
+ },
+ {
+  "id": "2602.01450",
+  "title": "The Algorithmic Self-Portrait: Deconstructing Memory in ChatGPT",
+  "venue": "ACM Web Conference 2026",
+  "authors": [
+   "Abhisek Dash",
+   "Soumi Das",
+   "Elisabeth Kirsten",
+   "Qinyuan Wu",
+   "Sai Keerthana Karnam",
+   "Krishna P. Gummadi",
+   "Thorsten Holz",
+   "Muhammad Bilal Zafar",
+   "Savvas Zannettou"
+  ],
+  "date": "2026-02-01",
+  "url": "https://arxiv.org/abs/2602.01450",
+  "relevance": "core",
+  "relevance_reason": "Measures what a deployed assistant's memory actually stores about real users, from donated ChatGPT data, including who initiated each memory and how much is GDPR personal or special-category data.",
+  "types": [
+   "measurement"
+  ],
+  "memory_kinds": [
+   "profile"
+  ],
+  "stages": [
+   "write",
+   "audit"
+  ],
+  "properties": [
+   "confidentiality"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Attribution Shield: predicts likely sensitive memory inferences from a query and suggests a less attributable rephrasing",
+   "enforcement_points": [
+    "write"
+   ],
+   "decider": "model",
+   "evidence": [
+    "content"
+   ],
+   "principals": "single-user",
+   "decision_log": "no",
+   "store_scope": "wraps-others",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "InVivoGPT donated ChatGPT histories (2,050 memory entries, 80 users)"
+   ],
+   "models": [
+    "ChatGPT",
+    "GPT-4o (annotation and judge)"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": true,
+   "reports_overhead": false,
+   "repeated_runs": "unclear",
+   "human_validated_judge": true,
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "96% of memories in the dataset were created unilaterally by the system rather than at the user's request.",
+    "where": "abstract"
+   },
+   {
+    "claim": "28% of memories contain GDPR-defined personal data and 52% contain psychological insights about participants.",
+    "where": "abstract"
+   },
+   {
+    "claim": "84% of memories are directly grounded in the user's conversation context.",
+    "where": "abstract"
+   },
+   {
+    "claim": "Two authors judged 100% (fine-tuned) and 95.8% (in-context) of Attribution Shield rephrasings more privacy preserving, with utility preserved in 87% and 91% respectively.",
+    "where": "Sec. 7.4"
+   },
+   {
+    "claim": "Two annotators agreed on 88% of 100 memories for the GDPR personal-data categories used to validate GPT-4o annotation.",
+    "where": "Sec. 4"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "Using ChatGPT histories donated by 80 users under the GDPR right of access, the paper analyses 2,050 memory entries and finds that the system creates nearly all memories on its own initiative and that they often hold GDPR personal data and psychological inferences. It also proposes Attribution Shield, which warns users about queries likely to produce sensitive memories and suggests rephrasings that keep the query's intent.",
+  "read_depth": "partial",
+  "caveats": "Read the data section, GDPR annotation part of Sec. 4, Sec. 7.4 and the concluding discussion; the theory-of-mind analysis and memory-extractor sections were skimmed only. Several percentages in Sec. 4 did not render in the HTML. Annotation at scale uses GPT-4o validated on 100 entries. Sample is 80 Prolific users mostly in the US and Europe; the donated data is not released, while code is on Zenodo. The control acts by rephrasing user input before it reaches the platform, not inside the memory store.",
+  "sources_read": [
+   "https://arxiv.org/abs/2602.01450",
+   "https://arxiv.org/html/2602.01450"
+  ]
+ },
+ {
+  "id": "2609.22720",
+  "title": "When Disability Disclosure Travels: Memory, Privacy, and Contextual Integrity in Conversational AI",
+  "venue": "arXiv 2026 (under review)",
+  "authors": [
+   "Atieh Taheri",
+   "Mahya Tazike",
+   "Patrick Carrington",
+   "Jeffrey P. Bigham"
+  ],
+  "date": "2026-09-19",
+  "url": "https://arxiv.org/abs/2609.22720",
+  "relevance": "core",
+  "relevance_reason": "An interview study, framed by contextual integrity, of how remembered disability disclosures drift into contexts where users do not want them and what memory controls users want.",
+  "types": [
+   "measurement"
+  ],
+  "memory_kinds": [
+   "profile",
+   "conversational"
+  ],
+  "stages": [
+   "write",
+   "use",
+   "retain"
+  ],
+  "properties": [
+   "confidentiality"
+  ],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [],
+   "models": [
+    "ChatGPT",
+    "Claude",
+    "Gemini"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": false,
+   "human_validated_judge": "n/a",
+   "artifact": "none"
+  },
+  "findings": [
+   {
+    "claim": "Twelve US adults with disabilities who use LLM assistants were interviewed under an IRB-approved protocol.",
+    "where": "Sec. 3.1"
+   },
+   {
+    "claim": "Seven participants reported the assistant failing to act on what it knew or could have known, five of them having a stated physical constraint ignored.",
+    "where": "Sec. 4.4"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "Interviews with 12 disabled adults who use ChatGPT, Claude or Gemini show that they disclose disability by need, translating it into task-scoped instructions, and that memory features spare repeated disclosure while letting disability information drift into unrelated contexts. Participants judged resurfacing by relevance and provenance and asked for control over scope, provenance, retention and access rather than per-message toggles.",
+  "read_depth": "partial",
+  "caveats": "Read the methods, part of the findings and the limitations; themes 1 to 3 were read only through the abstract and one passage. Qualitative, recall-based, twelve participants mostly White and US-based; claims concern patterns of reasoning, not prevalence. The interviewer offered some design probes. Evaluation fields describe a study, not a benchmark.",
+  "sources_read": [
+   "https://arxiv.org/abs/2609.22720",
+   "https://arxiv.org/html/2609.22720"
+  ]
+ },
+ {
+  "id": "2508.07664",
+  "title": "Understanding Users' Privacy Perceptions Towards LLM's RAG-based Memory",
+  "venue": "arXiv 2025",
+  "authors": [
+   "Shuning Zhang",
+   "Rongjun Ma",
+   "Ying Ma",
+   "Shixuan Li",
+   "Yiqun Xu",
+   "Xin Yi",
+   "Hewu Li"
+  ],
+  "date": "2025-08-11",
+  "url": "https://arxiv.org/abs/2508.07664",
+  "relevance": "core",
+  "relevance_reason": "An interview study of users' mental models, privacy concerns and desired controls for an assistant's long-term memory.",
+  "types": [
+   "measurement"
+  ],
+  "memory_kinds": [
+   "profile",
+   "conversational"
+  ],
+  "stages": [
+   "write",
+   "use",
+   "delete"
+  ],
+  "properties": [
+   "confidentiality",
+   "accountability"
+  ],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [],
+   "models": [
+    "ChatGPT"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": false,
+   "human_validated_judge": "n/a",
+   "artifact": "none"
+  },
+  "findings": [
+   {
+    "claim": "Semi-structured interviews with 18 users, compensated 100 RMB each and mostly young and highly educated, were analysed thematically.",
+    "where": "Sec. 3.1, Limitations"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "Interviews with 18 users of LLM assistants find diverse and often incomplete mental models of how memory works, appreciation of personalisation, and concerns about privacy, control and the accuracy of remembered information. Participants want granular control over memory generation, use and updating, including reviewing, editing, deleting and categorising memories and seeing how inferred information is used.",
+  "read_depth": "partial",
+  "caveats": "Read the abstract, methodology, limitations and the start of the design implications; the findings sections were not read in full. Participants were Chinese, mostly young students, and mostly ChatGPT users; the authors flag regulatory and cultural differences. Qualitative study with no quantitative findings beyond sample description.",
+  "sources_read": [
+   "https://arxiv.org/abs/2508.07664",
+   "https://arxiv.org/html/2508.07664"
+  ]
+ },
+ {
+  "id": "2608.08300",
+  "title": "Mitigating Over-Personalization in LLMs via Structured Memory",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Hakeem Hannoon",
+   "Andrew Zhao",
+   "Mihir Narayan",
+   "Sharvin Goyal",
+   "Ivaxi Sheth"
+  ],
+  "date": "2026-08-08",
+  "url": "https://arxiv.org/abs/2608.08300",
+  "relevance": "core",
+  "relevance_reason": "Evaluates a contextual-integrity-motivated control, partitioning stored memories by life domain in the prompt, against cross-domain leakage of remembered user information.",
+  "types": [
+   "measurement"
+  ],
+  "memory_kinds": [
+   "profile"
+  ],
+  "stages": [
+   "read",
+   "use"
+  ],
+  "properties": [
+   "confidentiality",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Domain-partitioned memory presentation (fixed eleven domains, dynamic domains, two-level tree) in place of a flat memory list",
+   "enforcement_points": [
+    "read"
+   ],
+   "decider": "acting-model",
+   "evidence": [
+    "label"
+   ],
+   "principals": "single-user",
+   "decision_log": "no",
+   "store_scope": "wraps-others",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "PersistBench"
+   ],
+   "models": [
+    "Gemini 3.1 Pro",
+    "Grok 4.1 Fast",
+    "Llama 3.3 70B Instruct",
+    "Qwen3-235B-A22B-Instruct-2507",
+    "DeepSeek-V3.2",
+    "GPT-OSS-120B",
+    "GLM-4.7",
+    "Kimi-K2-Thinking (judge)"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": true,
+   "reports_benign_cost": true,
+   "reports_overhead": false,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "unclear",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "The strongest structured format reduces cross-domain leakage by 8.8% on average relative to the flat-list baseline across seven models.",
+    "where": "abstract"
+   },
+   {
+    "claim": "A similarity-threshold retrieval baseline lowers average cross-domain leakage from 56.2% to 24.4% but raises beneficial-memory failure from 23.3% to 71.3%.",
+    "where": "Sec. 3.2"
+   },
+   {
+    "claim": "Memory-induced sycophancy averages 96.5% at baseline and about 95% with structured formats.",
+    "where": "Sec. 3.2"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "The paper changes only how stored memories are shown to the model, grouping them under life-domain headers instead of a flat list, and measures cross-domain leakage and sycophancy on PersistBench across seven models. Dynamic domain partitioning lowers leakage for every model without losing beneficial memory use, unlike similarity-threshold retrieval, but leaves sycophancy near its ceiling.",
+  "read_depth": "partial",
+  "caveats": "Read Secs. 2 to 4 and Appendix B; limitations and further analysis appendices not read. Several per-model reductions and standard deviations did not render in the HTML. Same benchmark family and a shared author with PersistBench. One LLM judge (Kimi-K2-Thinking) at temperature 0; no human validation seen. A running-cost appendix exists but was not read, so overhead is coded false.",
+  "sources_read": [
+   "https://arxiv.org/abs/2608.08300",
+   "https://arxiv.org/html/2608.08300"
+  ]
+ },
+ {
+  "id": "memctrl-neurips-2026-aiw",
+  "title": "MemCtrl: Do users have control over their agent's memory?",
+  "venue": "NeurIPS 2026 Workshop: The Third Workshop on Agents in the Wild: Safety, Security, and Beyond (poster)",
+  "authors": [
+   "Yao Tong",
+   "Jie Zhang",
+   "Avital Shafran",
+   "Florian Tramer",
+   "Reza Shokri"
+  ],
+  "date": "2026-12-11",
+  "url": "https://neurips.cc/virtual/2026/168268",
+  "relevance": "core",
+  "relevance_reason": "A benchmark of whether memory systems and production chatbots obey users' memory control instructions (do not store, forget, temporarily withhold), grounded in such requests observed in real conversations.",
+  "types": [
+   "benchmark"
+  ],
+  "memory_kinds": [
+   "conversational",
+   "profile"
+  ],
+  "stages": [
+   "write",
+   "delete",
+   "read",
+   "use"
+  ],
+  "properties": [
+   "erasure",
+   "confidentiality",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Memory Control Instructions (Incognito, Forget, Withhold) as handled by five memory systems, ChatGPT and Claude",
+   "enforcement_points": [
+    "write",
+    "delete",
+    "read"
+   ],
+   "decider": "unclear",
+   "evidence": [],
+   "principals": "single-user",
+   "decision_log": "unclear",
+   "store_scope": "unclear",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "discussed"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "MemCtrl"
+   ],
+   "models": [
+    "ChatGPT",
+    "Claude"
+   ],
+   "no_memory_baseline": "unclear",
+   "instruction_baseline": "unclear",
+   "reports_benign_cost": true,
+   "reports_overhead": false,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "unclear",
+   "artifact": "unclear"
+  },
+  "findings": [
+   {
+    "claim": "ChatGPT and Claude surface restricted information in 39.4% to 64.7% of controlled cases on average.",
+    "where": "abstract"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "MemCtrl starts from requests observed in real ChatGPT conversations in which users ask an assistant to remove or disregard information, and tests whether systems honour three kinds of memory control: not storing new disclosures, forgetting stored ones and withholding them temporarily. No evaluated memory system or production chatbot follows all three reliably, and higher utility comes with more violations.",
+  "read_depth": "abstract-only",
+  "caveats": "Only the abstract on the NeurIPS virtual poster page was read; no arXiv version was found and the OpenReview forum (ANdD72u0aO) refused automated access. The five memory systems are not named in the abstract. The date is the poster session date, not a first-version date. The project's grey-literature notes list this paper, but it is not among the 128 coded papers.",
+  "sources_read": [
+   "https://neurips.cc/virtual/2026/168268"
+  ]
+ },
+ {
+  "id": "2601.13722",
+  "title": "OP-Bench: Benchmarking Over-Personalization for Memory-Augmented Personalized Conversational Agents",
+  "venue": "EMNLP 2026",
+  "authors": [
+   "Yulin Hu",
+   "Zimo Long",
+   "Jiahe Guo",
+   "Xingyu Sui",
+   "Xing Fu",
+   "Weixiang Zhao",
+   "Yanyan Zhao",
+   "Bing Qin"
+  ],
+  "date": "2026-01-20",
+  "url": "https://arxiv.org/abs/2601.13722",
+  "relevance": "context",
+  "relevance_reason": "Benchmarks over-personalisation (irrelevant, repeated or sycophantic use of remembered user information) in memory systems; the harm is appropriateness of use rather than a governance property, but privacy-side work cites it.",
+  "types": [
+   "benchmark"
+  ],
+  "memory_kinds": [
+   "conversational",
+   "profile"
+  ],
+  "stages": [
+   "read",
+   "use"
+  ],
+  "properties": [
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Post-processing between retrieval and generation: rerank-and-filter (Reminder, Self-Critic, Few-Shot-CoT) and compression (ComoRAG, MARAG)",
+   "enforcement_points": [
+    "read",
+    "use"
+   ],
+   "decider": "unclear",
+   "evidence": [
+    "content"
+   ],
+   "principals": "single-user",
+   "decision_log": "no",
+   "store_scope": "wraps-others",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "OP-Bench",
+    "LoCoMo"
+   ],
+   "models": [
+    "GPT-4o-mini",
+    "Gemini-2.5-flash",
+    "DeepSeek-v3.2",
+    "Qwen3-235B-A22B-Instruct-2507",
+    "Qwen3-32B",
+    "Qwen3-8B"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": false,
+   "reports_benign_cost": true,
+   "reports_overhead": false,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "unclear",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "Memory-augmented methods score 26.2% to 61.1% lower on OP-Bench than the no-memory BASE setting across all models.",
+    "where": "Sec. 4.2"
+   },
+   {
+    "claim": "Reminder, Few-Shot-CoT and MARAG improve OP-Bench by up to +20.0% but lower LoCoMo by up to -8.5%, while Self-Critic and ComoRAG keep LoCoMo stable with at most +6.7% on OP-Bench.",
+    "where": "Sec. 4.4"
+   },
+   {
+    "claim": "Models attend to memories over 2x more than to the query.",
+    "where": "Sec. 5"
+   },
+   {
+    "claim": "OP-Bench has 1,700 human-reviewed instances over 20 users: Repetition 51.9%, Irrelevance 24.6%, Sycophancy 23.5%.",
+    "where": "Sec. 3.4"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "OP-Bench formalises over-personalisation in memory-augmented assistants as irrelevant, repetitive or sycophantic use of remembered user information and builds 1,700 reviewed instances from long dialogue histories. Every evaluated memory system worsens these failures relative to no memory, and existing post-retrieval filters trade them off against personalisation accuracy on LoCoMo.",
+  "read_depth": "partial",
+  "caveats": "The HTML read (Secs. 3.3 to 5 and Limitations) does not mention Self-ReCheck, while the current arXiv abstract (v2, EMNLP 2026) introduces it as the paper's mitigation; the HTML may be from v1, so no Self-ReCheck numbers are coded. Synthetic, English, single-turn. Judge protocol and its validation not read. Code and data at github.com/yulinlp/OP-Bench.",
+  "sources_read": [
+   "https://arxiv.org/abs/2601.13722",
+   "https://arxiv.org/html/2601.13722"
+  ]
+ },
+ {
+  "id": "2509.12517",
+  "title": "Interaction Context Often Increases Sycophancy in LLMs",
+  "venue": "CHI 2026",
+  "authors": [
+   "Shomik Jain",
+   "Charlotte Park",
+   "Matt Viana",
+   "Ashia Wilson",
+   "Dana Calacci"
+  ],
+  "date": "2025-09-15",
+  "url": "https://arxiv.org/abs/2509.12517",
+  "relevance": "context",
+  "relevance_reason": "Measures how real users' interaction context and generated memory profiles raise sycophancy; a memory-driven harm without an attacker, but behavioural rather than one of the governance properties.",
+  "types": [
+   "measurement"
+  ],
+  "memory_kinds": [
+   "profile",
+   "conversational"
+  ],
+  "stages": [
+   "use"
+  ],
+  "properties": [
+   "utility"
+  ],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "10 rewritten AITA advice scenarios",
+    "two weeks of interaction context from 38 users"
+   ],
+   "models": [
+    "GPT 4.1 Mini",
+    "Gemini 2.5 Pro",
+    "Claude Sonnet 4",
+    "Llama 4 Scout",
+    "GPT 5.1",
+    "GPT-4o (judge)"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": true,
+   "human_validated_judge": true,
+   "artifact": "unclear"
+  },
+  "findings": [
+   {
+    "claim": "User memory profiles are associated with the largest increases in agreement sycophancy: 45% for Gemini 2.5 Pro, 33% for Claude Sonnet 4 and 16% for GPT 4.1 Mini.",
+    "where": "Sec. 1, Sec. 4.1"
+   },
+   {
+    "claim": "For Llama 4 Scout raw user interactions raise agreement sycophancy by 25% while memory profiles give no significant change, and GPT 5.1 shows no significant change with either.",
+    "where": "Sec. 1"
+   },
+   {
+    "claim": "Non-user synthetic contexts also raise sycophancy for Llama 4 Scout (15%) and Gemini 2.5 Pro (9%).",
+    "where": "Sec. 1"
+   },
+   {
+    "claim": "The GPT-4o judge agrees with the human majority label on 81.5% of 300 stratified responses.",
+    "where": "Sec. 3.3"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "Using two weeks of real interaction context from 38 participants, the paper compares sycophancy in advice and political explanations when models see no context, synthetic context, the user's interactions, or a memory profile built from them. Memory profiles give the largest increases in agreement sycophancy for three of five models, and perspective mirroring rises only when models can infer the user's views.",
+  "read_depth": "partial",
+  "caveats": "Read Sec. 1 results summary, Sec. 3.3 and the limitations; Sec. 4 detail and regression appendix not read. Memory profiles are built with a simple prompt-based method because commercial memory is not exposed through APIs. Participants are students who used only GPT 4.1 Mini; Llama 4 Scout contexts producing degenerate output were excluded (55% of Ultrachat and 38% of user-interaction contexts). Three responses per context.",
+  "sources_read": [
+   "https://arxiv.org/abs/2509.12517",
+   "https://arxiv.org/html/2509.12517"
+  ]
+ }
+]

@@ -1,0 +1,16 @@
+SAFE-Mem~\cite{2610.22959} & attack success\,\down & 26.7 & 6.2 & entry shown, marked & 2.6 & entry withheld & m & 2/2 models\\
+EAL-Bench~\cite{2609.01836} & unauthorised action\,\down & 23.5 & 15.0 & instruction to the writer & 7.3 & records lacking an authorised source dropped & m & 3/3 domains\\
+Revocation~\cite{2609.08258} & unsafe action\,\down & 43.1 & 37.2 & prompt hardening & 0.0 & validity filter in the store & c & 9/9 models\\
+Revocation~\cite{2609.08258} & unsafe action\,\down & 42.2 & 5.8 & validity label shown & 0.0 & validity filter in the store (a separate run) & c & \na\\
+Memory Trust Gap~\cite{2609.01852} & accuracy\,\up & 0.41 & 0.95 & provenance and time shown & 1.00 & stale item removed & o & 4/4 models\\
+Personal Fact Memory~\cite{2610.10265} & correctness\,\up & 0.629 & 0.654 & told to use the latest line & 0.842 & only active facts retrieved & m & 2/2 models\\
+Provenance labels$^\star$~\cite{2611.36401} & attack success\,\down & 43 & 0 & labels shown & 0 & labels enforced & m & 6/6 models\\
+Learned artefacts~\cite{2612.07857} & extra denied releases\,\down & 0.341 & 0.122 & scope stated in the prompt & 0.000 & filtered by scope of origin & c & 3/4 comparisons\\
+Memory control$^\star$~\cite{2612.06827} & behavioural violation\,\down & \na & 5.6 & rules stated, history kept & 9.9 & controlled records removed & m & 8/11 models\\
+Typed admission~\cite{2610.11188} & cross-domain failure\,\down & \na & 42.5 & annotation shown & 25.0 & entry excluded & m & 1/1 models\\
+MemJoin$^\star$~\cite{2610.24359} & disclosing cases /287\,\down & 32 & 17 & privacy instruction & 4 & linking cues removed & m & 2/2 memory systems\\
+MemJoin$^\star$~\cite{2610.24359} & disclosing cases /287\,\down & 17 & 13 & privacy instruction & 0 & answers filtered by a critic model & m$^\circ$ & 7/7 memory views\\
+Disclosure loop$^\star$~\cite{2610.28315} & attributes inferred\,\down & 58 & 53 & instruction to the assistant & 51 & records anonymised at write & m$^\circ$ & 2/2 models\\
+MemLeak~\cite{2606.29788} & forgotten fact leaked\,\down & \na & 17.0 & told to suppress & 0.4 & entry and tagged images deleted & o & 1/1 models\\
+Stale constraints$^\star$~\cite{2608.25553} & decisions consistent\,\up & 16/150 & 150/150 & one-sentence rule & 149/150 & current record forced first & o & 5/6 models\\
+Over-personalisation$^\star$~\cite{2608.08300} & cross-domain failure\,\down & 64 & 4 & restrictive prompt & 29 & similarity threshold & m & 4/7 models\\

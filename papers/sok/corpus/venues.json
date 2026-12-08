@@ -1,0 +1,134 @@
+{
+ "2309.02427": {
+  "type": "article",
+  "venue": "Transactions on Machine Learning Research",
+  "year": 2024,
+  "source": "arXiv comment: v3 is the TMLR camera-ready version"
+ },
+ "2304.03442": {
+  "type": "inproceedings",
+  "venue": "Proc. ACM Symposium on User Interface Software and Technology (UIST)",
+  "year": 2023,
+  "source": "publisher record"
+ },
+ "2502.12110": {
+  "type": "inproceedings",
+  "venue": "Advances in Neural Information Processing Systems (NeurIPS)",
+  "year": 2025,
+  "source": "arXiv comment"
+ },
+ "2502.13172": {
+  "type": "inproceedings",
+  "venue": "Proc. Annual Meeting of the Association for Computational Linguistics (ACL)",
+  "year": 2025,
+  "source": "arXiv comment"
+ },
+ "2602.15654": {
+  "type": "inproceedings",
+  "venue": "Lifelong Agent Workshop at ICLR",
+  "year": 2026,
+  "source": "arXiv comment"
+ },
+ "2608.23471": {
+  "type": "inproceedings",
+  "venue": "Proc. Conference on Language Modeling (COLM)",
+  "year": 2026,
+  "source": "arXiv comment"
+ },
+ "2605.29960": {
+  "type": "inproceedings",
+  "venue": "Proc. ACM SIGSAC Conference on Computer and Communications Security (CCS)",
+  "year": 2026,
+  "source": "arXiv comment"
+ },
+ "2610.04195": {
+  "type": "inproceedings",
+  "venue": "NeurIPS Workshop on Personalized, Aligned, Long-Term Memory for AI Systems (PALM)",
+  "year": 2026,
+  "source": "arXiv comment"
+ },
+ "2609.01836": {
+  "type": "inproceedings",
+  "venue": "NeurIPS Workshop on Personalized, Aligned, Long-Term Memory for AI Systems (PALM)",
+  "year": 2026,
+  "source": "arXiv comment"
+ },
+ "2609.08258": {
+  "type": "inproceedings",
+  "venue": "NeurIPS Workshop on Personalized, Aligned, Long-Term Memory for AI Systems (PALM)",
+  "year": 2026,
+  "source": "arXiv comment"
+ },
+ "2609.01852": {
+  "type": "inproceedings",
+  "venue": "NeurIPS Workshop on Personalized, Aligned, Long-Term Memory for AI Systems (PALM)",
+  "year": 2026,
+  "source": "arXiv comment"
+ },
+ "2610.07309": {
+  "type": "inproceedings",
+  "venue": "NeurIPS Workshop: Who Verifies the Agents? Toward Reliable Agent Development",
+  "year": 2026,
+  "source": "arXiv comment"
+ },
+ "2611.19752": {
+  "type": "inproceedings",
+  "venue": "Findings of the Association for Computational Linguistics: EACL",
+  "year": 2027,
+  "source": "arXiv comment"
+ },
+ "2602.01146": {
+  "type": "inproceedings",
+  "venue": "Proc. International Conference on Machine Learning (ICML)",
+  "year": 2026,
+  "source": "arXiv comment"
+ },
+ "2602.01450": {
+  "type": "inproceedings",
+  "venue": "Proc. ACM Web Conference (WWW)",
+  "year": 2026,
+  "source": "arXiv comment"
+ },
+ "2410.10813": {
+  "type": "inproceedings",
+  "venue": "Proc. International Conference on Learning Representations (ICLR)",
+  "year": 2025,
+  "source": "arXiv comment"
+ },
+ "2402.17753": {
+  "type": "inproceedings",
+  "venue": "Proc. Annual Meeting of the Association for Computational Linguistics (ACL)",
+  "year": 2024,
+  "source": "publisher record"
+ },
+ "2305.16291": {
+  "type": "article",
+  "venue": "Transactions on Machine Learning Research",
+  "year": 2024,
+  "source": "publisher record"
+ },
+ "2605.19576": {
+  "type": "inproceedings",
+  "venue": "ICML Workshop on Failure Modes in Agentic AI",
+  "year": 2026,
+  "source": "arXiv comment"
+ },
+ "2602.06547": {
+  "type": "inproceedings",
+  "venue": "Proc. USENIX Security Symposium",
+  "year": 2026,
+  "source": "arXiv comment"
+ },
+ "2509.26354": {
+  "type": "inproceedings",
+  "venue": "Proc. International Conference on Learning Representations (ICLR)",
+  "year": 2026,
+  "source": "arXiv comment"
+ },
+ "2611.10843": {
+  "type": "inproceedings",
+  "venue": "Workshop on Agentic AI in Offensive and Defensive Cyber Operations (AIDC), co-located with ACSAC",
+  "year": 2026,
+  "source": "arXiv comment"
+ }
+}

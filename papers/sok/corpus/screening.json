@@ -1,0 +1,48 @@
+{
+ "_comment": "Counts of the screening flow. Stage 1 is the annotated reading corpus (docs/readings/litreview, 237 notes in three sweeps of 17 Oct, 21 Nov and 5 Dec 2026). Stage 2 is the top-up search of 8 Dec 2026; its counts come from corpus/topup/*-log.md. Counts that build.py can compute from the coded files are computed there, not here. nSwappedIn and nSwappedOut count the sources exchanged after the internal review of 8 Dec 2026 (review/pc-review.md).",
+ "numbers": {
+  "nSweepSources": 237,
+  "nSweepPapers": 128,
+  "nSweepGrey": 109,
+  "nTopupTopics": 6,
+  "nTopupSearches": 116,
+  "nTopupOpened": 252,
+  "nTopupApiQueries": 6,
+  "nTopupCoded": 161,
+  "nSwappedIn": 18,
+  "nSwappedOut": 16
+ },
+ "topup": {
+  "attacks": {
+   "searches": 20,
+   "opened": 31,
+   "included": 27
+  },
+  "defences": {
+   "searches": 22,
+   "opened": 33,
+   "included": 21
+  },
+  "freshness-eval": {
+   "searches": 18,
+   "opened": 31,
+   "included": 21
+  },
+  "privacy": {
+   "searches": 21,
+   "opened": 34,
+   "included": 20
+  },
+  "procedural": {
+   "searches": 17,
+   "opened": 30,
+   "included": 18
+  },
+  "surveys": {
+   "searches": 18,
+   "api_queries": 6,
+   "opened": 93,
+   "included": 54
+  }
+ }
+}

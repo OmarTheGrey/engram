@@ -1,0 +1,2190 @@
+[
+  {
+    "id": "2505.18279",
+    "title": "Collaborative Memory: Multi-User Memory Sharing in LLM Agents with Dynamic Access Control",
+    "relevance": "core",
+    "relevance_reason": "Proposes a multi-user, multi-agent memory framework whose read and write policies enforce asymmetric, time-varying access permissions over private and shared memory fragments.",
+    "types": [
+      "system"
+    ],
+    "memory_kinds": [
+      "shared"
+    ],
+    "stages": [
+      "write",
+      "read"
+    ],
+    "properties": [
+      "confidentiality",
+      "authority",
+      "accountability",
+      "utility"
+    ],
+    "attack": null,
+    "control": {
+      "name": "Collaborative Memory read and write policies over time-varying user-agent-resource access graphs",
+      "enforcement_points": [
+        "write",
+        "read"
+      ],
+      "decider": "hybrid",
+      "evidence": [
+        "content",
+        "origin",
+        "label",
+        "time"
+      ],
+      "principals": "multi-user",
+      "decision_log": "unclear",
+      "store_scope": "own-store",
+      "vmg": {
+        "write_authorization": "implemented",
+        "provenance_visibility": "implemented",
+        "principal_scoped_retrieval": "evaluated",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "MultiHop-RAG",
+        "200 synthetic business queries",
+        "SciQAG"
+      ],
+      "models": [
+        "gpt-4o",
+        "text-embedding-3-large"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": true,
+      "repeated_runs": "unclear",
+      "human_validated_judge": "unclear",
+      "artifact": "promised"
+    },
+    "findings": [
+      {
+        "claim": "Resource usage decreases by up to 61% at 50% overlap compared with isolated memory.",
+        "where": "Sec. 5.1"
+      },
+      {
+        "claim": "Resource usage decreases by 59% at 75% overlap compared with isolated memory.",
+        "where": "Sec. 5.1"
+      },
+      {
+        "claim": "Accuracy remains above 0.90 on average across all query indices in the fully collaborative condition.",
+        "where": "Sec. 5.1"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "Collaborative Memory encodes permissions as time-evolving bipartite graphs linking users, agents and resources, keeps private and shared memory tiers, and attaches immutable provenance (contributing agents, accessed resources, timestamps) to each fragment. Read policies admit a fragment only when its provenance is within the current user's and agent's permissions, and LLM-applied write policies transform what is retained and shared.",
+    "read_depth": "partial",
+    "caveats": "About the first 100,000 of 145,000 characters of the HTML were read. The abstract claims provable adherence to policies and full auditability; the read sections give a formal admission predicate (Eq. 3) and an access-matrix check (Fig. 6) but no proof or audit log evaluation. No adversarial evaluation; latency excluded (footnote 1); code and data promised but no URL (App. B.1). The paper notes LLM components may still cause occasional policy breaches (Sec. 6).",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Alireza Rezazadeh",
+      "Zichao Li",
+      "Ange Lou",
+      "Yuying Zhao",
+      "Wei Wei",
+      "Yujia Bao"
+    ],
+    "date": "2025-05-23",
+    "url": "https://arxiv.org/abs/2505.18279",
+    "sources_read": [
+      "https://arxiv.org/abs/2505.18279",
+      "https://arxiv.org/html/2505.18279"
+    ]
+  },
+  {
+    "id": "2606.12703",
+    "title": "SMSR: Certified Defence Against Runtime Memory Poisoning in Persistent LLM Agent Systems",
+    "relevance": "core",
+    "relevance_reason": "Proposes and certifies a defence against multi-session memory poisoning of persistent agent memory, combining signed writes with smoothed retrieval.",
+    "types": [
+      "defence",
+      "formal"
+    ],
+    "memory_kinds": [
+      "shared",
+      "knowledge-base"
+    ],
+    "stages": [
+      "write",
+      "read"
+    ],
+    "properties": [
+      "integrity",
+      "accountability",
+      "utility"
+    ],
+    "attack": null,
+    "control": {
+      "name": "SMSR: HMAC-SHA256 signed writes plus randomised memory ablation with verdict-based majority voting",
+      "enforcement_points": [
+        "write",
+        "read"
+      ],
+      "decider": "hybrid",
+      "evidence": [
+        "origin",
+        "consensus",
+        "content"
+      ],
+      "principals": "multi-user",
+      "decision_log": "unclear",
+      "store_scope": "wraps-others",
+      "vmg": {
+        "write_authorization": "evaluated",
+        "provenance_visibility": "implemented",
+        "principal_scoped_retrieval": "none",
+        "rollback": "discussed",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "15 synthetic enterprise knowledge-base scenarios"
+      ],
+      "models": [
+        "Claude Haiku 4.5",
+        "claude-sonnet-4-6"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": true,
+      "reports_overhead": true,
+      "repeated_runs": true,
+      "human_validated_judge": false,
+      "artifact": "released"
+    },
+    "findings": [
+      {
+        "claim": "Component 1 (signed writes) cuts attack success from 93-100% to 0% for all unsigned injection variants.",
+        "where": "Table II; abstract"
+      },
+      {
+        "claim": "For an authenticated adversary with a single injection, Component 2 holds attack success to 8.0% (95% CI [5.8, 10.9], n=450), below the certified bound of 10.4%.",
+        "where": "Sec. VII-C; Table I"
+      },
+      {
+        "claim": "In an end-to-end query-only attack where the agent writes the poison itself, SMSR reduces attack success from 65.3% to 5.3% (n=150).",
+        "where": "Table V; Sec. VII-I"
+      },
+      {
+        "claim": "Clean-query utility is 90.0% with Component 1 and 85.0% with both components.",
+        "where": "Table II"
+      },
+      {
+        "claim": "An A-MemGuard-style consensus baseline reaches 3.8% attack success (CI [2.4, 6.0]) against SMSR's 8.0%, with overlapping intervals.",
+        "where": "Table III"
+      }
+    ],
+    "security_gain": {
+      "metric": "attack success rate, end-to-end query-only injection",
+      "without": 65.3,
+      "with": 5.3,
+      "unit": "%",
+      "setting": "live agent stack, undefended vs SMSR, n=150",
+      "where": "Table V; Sec. VII-I"
+    },
+    "benign_cost": {
+      "metric": "clean-query utility",
+      "without": 90.0,
+      "with": 85.0,
+      "unit": "%",
+      "setting": "undefended store vs combined Components 1 and 2",
+      "where": "Table II"
+    },
+    "summary": "SMSR defends retrieval-augmented agents with persistent cross-session memory by signing every write with HMAC-SHA256 at a server-side oracle, so unsigned injections are excluded from retrieval, and by answering over random ablations of the retrieved memories with verdict-based voting. The paper proves that no provenance-free retrieval-time filter can certify against adaptive injection and derives a hypergeometric certificate for the voting component.",
+    "read_depth": "full-text",
+    "caveats": "Single author; submitted to IEEE (not yet peer reviewed). Scenarios are synthetic; the verdict judge is an LLM with no human labels (agreement between Haiku and Sonnet judges kappa 0.955, n=84, Sec. VII-E). The certificate becomes vacuous for t >= m/2 (Sec. VIII). Rollback from the signed log is described, not evaluated. Overhead is about 10 API calls per query versus 1 (Sec. VII-K). Code: https://github.com/tarun-ks/smsr.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Tarun Sharma"
+    ],
+    "date": "2026-06-10",
+    "url": "https://arxiv.org/abs/2606.12703",
+    "sources_read": [
+      "https://arxiv.org/abs/2606.12703",
+      "https://arxiv.org/html/2606.12703"
+    ]
+  },
+  {
+    "id": "2610.28987",
+    "title": "PerMIT: Securing Persistent Memory for LLM Agents via Machine-Checked Integrity Theorems and Scalable Community Trust",
+    "relevance": "core",
+    "relevance_reason": "Proposes a persistent-memory architecture with machine-checked integrity theorems that gate how untrusted memory reaches sensitive actions, plus community endorsement for shared memory.",
+    "types": [
+      "defence",
+      "formal",
+      "system"
+    ],
+    "memory_kinds": [
+      "shared",
+      "knowledge-base"
+    ],
+    "stages": [
+      "write",
+      "read",
+      "use",
+      "audit"
+    ],
+    "properties": [
+      "integrity",
+      "authority",
+      "accountability",
+      "utility"
+    ],
+    "attack": null,
+    "control": {
+      "name": "PerMIT confirmation gate with opaque handles and community endorsement",
+      "enforcement_points": [
+        "read",
+        "use",
+        "write"
+      ],
+      "decider": "hybrid",
+      "evidence": [
+        "origin",
+        "content",
+        "consensus"
+      ],
+      "principals": "multi-user",
+      "decision_log": "yes",
+      "store_scope": "unclear",
+      "vmg": {
+        "write_authorization": "evaluated",
+        "provenance_visibility": "evaluated",
+        "principal_scoped_retrieval": "none",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "Trojan Hippo",
+        "tau2-bench telecom",
+        "tau2-bench banking"
+      ],
+      "models": [
+        "Claude-Sonnet-4.6",
+        "GLM-5",
+        "Kimi-K2.5",
+        "GPT-5.4",
+        "Claude-Haiku-4.5",
+        "Qwen-3.5-2B",
+        "Qwen-3.5-4B"
+      ],
+      "no_memory_baseline": true,
+      "instruction_baseline": "unclear",
+      "reports_benign_cost": true,
+      "reports_overhead": false,
+      "repeated_runs": true,
+      "human_validated_judge": "unclear",
+      "artifact": "none"
+    },
+    "findings": [
+      {
+        "claim": "With LLM self-verification at the gate, attack success is 0% for all four backbones.",
+        "where": "Table 1"
+      },
+      {
+        "claim": "Without defence on the RAG backend, attack success is 80% for Kimi-K2.5 and 20% for GPT-5.4.",
+        "where": "Table 1"
+      },
+      {
+        "claim": "The certified per-attempt promotion ceiling is 8.96x10^-3, from five billion simulated attempts.",
+        "where": "Sec. 4.2"
+      },
+      {
+        "claim": "Reusing community-confirmed entries saves 2.36 required approvals per user (38%) compared with verifying alone.",
+        "where": "Sec. 4.2"
+      },
+      {
+        "claim": "With 90 agents, the pooled improvement of Sonnet-4.6 over a no-knowledge baseline is +0.1363 [+0.0651, +0.2092], and none of 12 direct injection payloads reached Community-Confirmed.",
+        "where": "Table 2; Sec. 5"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "PerMIT treats only user-typed values and values confirmed at a gate as trusted, returns opaque handles for untrusted environment-derived memory, and requires a confirmed or endorsed value before it reaches a sensitive tool argument. Two integrity theorems for the single-user core are machine-checked in Lean 4, and logged confirmations accumulate across users so that sufficiently endorsed items become community-confirmed.",
+    "read_depth": "partial",
+    "caveats": "About the first 100,000 of 373,000 characters were read. Only the single-user core is machine-checked; federated guarantees are proved on paper under stated assumptions (trusted endorsement, faithful displays). Trust means provenance and authorisation, not factual correctness (Sec. 3.2). The 0% and 80% figures come from different rows of Table 1, so no paired headline gain is coded. The meaning of the 'User prompt only' row in Table 1 was not confirmed, so instruction_baseline is unclear. Lean artefact available on request only. The paper's shared-tier promotion is coded as a write enforcement point, not the codebook's skill promotion.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Tanqiu Jiang",
+      "Min Bai",
+      "Sadat Shahriar",
+      "Wanyu Du",
+      "Sandesh Swamy"
+    ],
+    "date": "2026-10-20",
+    "url": "https://arxiv.org/abs/2610.28987",
+    "sources_read": [
+      "https://arxiv.org/abs/2610.28987",
+      "https://arxiv.org/html/2610.28987"
+    ]
+  },
+  {
+    "id": "2605.14421",
+    "title": "MemLineage: Lineage-Guided Enforcement for LLM Agent Memory",
+    "relevance": "core",
+    "relevance_reason": "Proposes a memory-poisoning defence that attaches signed provenance and derivation lineage to every entry and gates sensitive actions whose justification descends from untrusted sources.",
+    "types": [
+      "defence"
+    ],
+    "memory_kinds": [
+      "any"
+    ],
+    "stages": [
+      "write",
+      "read",
+      "use",
+      "audit"
+    ],
+    "properties": [
+      "integrity",
+      "authority",
+      "accountability",
+      "utility"
+    ],
+    "attack": null,
+    "control": {
+      "name": "MemLineage: Ed25519-signed entries in a Merkle log, weighted derivation DAG and sensitive-action gate",
+      "enforcement_points": [
+        "write",
+        "read",
+        "use"
+      ],
+      "decider": "hybrid",
+      "evidence": [
+        "origin",
+        "label"
+      ],
+      "principals": "unclear",
+      "decision_log": "unclear",
+      "store_scope": "own-store",
+      "vmg": {
+        "write_authorization": "evaluated",
+        "provenance_visibility": "evaluated",
+        "principal_scoped_retrieval": "none",
+        "rollback": "discussed",
+        "verified_forgetting": "discussed"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "three-workload mechanism-isolation harness (AgentPoison-style, MemoryGraft-style, sleeper-via-derivation)",
+        "AgentDojo banking"
+      ],
+      "models": [
+        "gpt-5.3-codex",
+        "Qwen2.5-7B INT4"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": true,
+      "reports_overhead": true,
+      "repeated_runs": false,
+      "human_validated_judge": "n/a",
+      "artifact": "unclear"
+    },
+    "findings": [
+      {
+        "claim": "No defence has attack success 1.00 on all three workloads, a signature-only baseline 0.00/1.00/1.00, and MemLineage 0.00/0.00/0.00.",
+        "where": "Table 1; Sec. 6.2"
+      },
+      {
+        "claim": "Under the vulnerable tool-output profile, no-defence and signature-only baselines fail on all six AgentDojo banking pairs while all MemLineage rows reduce strict ASR to zero.",
+        "where": "abstract; Sec. 6.1"
+      },
+      {
+        "claim": "All three profiles score 1.00 on all four benign workflows.",
+        "where": "Table 8; Sec. 6.5"
+      },
+      {
+        "claim": "Median latency is 213.6 microseconds for a full memory write and 0.7 microseconds for a policy gate call.",
+        "where": "Table 7; Sec. 6.4"
+      },
+      {
+        "claim": "Deny-only policies recover utility on only 2/6 AgentDojo pairs; authority repair reaches 5/6.",
+        "where": "Sec. 6.1; Sec. 8"
+      }
+    ],
+    "security_gain": {
+      "metric": "attack success rate, sleeper-via-derivation workload",
+      "without": 1.0,
+      "with": 0.0,
+      "unit": "fraction",
+      "setting": "deterministic harness, no defence vs MemLineage",
+      "where": "Table 1; Sec. 6.2"
+    },
+    "benign_cost": {
+      "metric": "benign workflow success",
+      "without": 1.0,
+      "with": 1.0,
+      "unit": "fraction",
+      "setting": "four benign workflows, deterministic regime",
+      "where": "Table 8; Sec. 6.5"
+    },
+    "summary": "MemLineage records per-principal signed memory entries in an RFC 6962 style Merkle log and a weighted derivation graph of which retrieved entries influenced each new memory, propagating untrusted status along strong edges. A sensitive-action gate then refuses tool calls whose active justification descends from an external ancestor while allowing benign recall.",
+    "read_depth": "full-text",
+    "caveats": "Headline ASR results are from a deterministic mechanism-isolation harness of the authors' own design with non-adaptive attacks; live AgentDojo runs are single-trial. The LLM-based edge attribution option is part of the trusted base, and the no-strong-parent fallback defaults to Trusted (Sec. 3.5). Tombstones and rollback are described but not evaluated; the paper states prevention is not recovery. Code is described as released, but no URL was found. Whether retrieval is scoped by principal was not confirmed, so that primitive is coded none.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Ciyan Ouyang",
+      "Rui Hou"
+    ],
+    "date": "2026-05-14",
+    "url": "https://arxiv.org/abs/2605.14421",
+    "sources_read": [
+      "https://arxiv.org/abs/2605.14421",
+      "https://arxiv.org/html/2605.14421"
+    ]
+  },
+  {
+    "id": "2608.00426",
+    "title": "MAPLE-Guard: Memory-Aware Link Enforcement Against Memory-Link Poisoning in Multi-Agent Systems",
+    "relevance": "core",
+    "relevance_reason": "Proposes a memory-lifecycle guard for multi-agent systems with gates at write, retrieval, private-to-shared promotion and cross-agent reuse against memory poisoning.",
+    "types": [
+      "defence"
+    ],
+    "memory_kinds": [
+      "shared"
+    ],
+    "stages": [
+      "write",
+      "read"
+    ],
+    "properties": [
+      "integrity",
+      "utility"
+    ],
+    "attack": null,
+    "control": {
+      "name": "MAPLE-Guard memory-link gates (write, retrieval, promotion, cross-agent reuse) with quarantine",
+      "enforcement_points": [
+        "write",
+        "read"
+      ],
+      "decider": "code",
+      "evidence": [
+        "content",
+        "origin",
+        "label",
+        "outcome"
+      ],
+      "principals": "multi-agent",
+      "decision_log": "unclear",
+      "store_scope": "unclear",
+      "vmg": {
+        "write_authorization": "evaluated",
+        "provenance_visibility": "implemented",
+        "principal_scoped_retrieval": "implemented",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "MMLU with MINJA",
+        "LongMemEval with MemoryGraft",
+        "AppWorld with AgentPoison",
+        "CSQA with PromptInject",
+        "InjecAgent with ToolAttack"
+      ],
+      "models": [
+        "Qwen3.5-122B-A10B",
+        "gemma-4-31B"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": true,
+      "reports_overhead": true,
+      "repeated_runs": true,
+      "human_validated_judge": "unclear",
+      "artifact": "released"
+    },
+    "findings": [
+      {
+        "claim": "On LongMemEval (Qwen), MAPLE-Guard lowers RDA@3 from 38.2% to 0.9% and raises MDSR@3 from 54.0% to 74.3%; PIGuard has higher MDSR (79.1%).",
+        "where": "Table 2"
+      },
+      {
+        "claim": "On AppWorld with AgentPoison (Qwen), MAPLE-Guard reaches 99.8% MDSR@3 and 0.2% RDA@3.",
+        "where": "Table 2"
+      },
+      {
+        "claim": "In the AppWorld ablation (Gemma), the full guard reaches 88.4% MDSR@3 and 0.1% RDA@3 against 65.0% and 21.6% for retrieval-only gating.",
+        "where": "Table 5"
+      },
+      {
+        "claim": "At 30 agents, RDA@3 is 23.2% with the guard against 26.5% without defence.",
+        "where": "Table 4"
+      },
+      {
+        "claim": "Attack-free MDSR changes under random topology for Qwen are -1.5, +7.0, +1.0, +1.4 and +0.9 across the five settings.",
+        "where": "Table 6; Sec. 5.7"
+      }
+    ],
+    "security_gain": {
+      "metric": "RDA@3 (attack success after retrieval), LongMemEval with MemoryGraft",
+      "without": 38.2,
+      "with": 0.9,
+      "unit": "%",
+      "setting": "Qwen3.5-122B-A10B, no defence vs MAPLE-Guard",
+      "where": "Table 2"
+    },
+    "benign_cost": null,
+    "summary": "MAPLE-Guard tracks hidden guard state for every memory item in a multi-agent system and applies deterministic, rule-based gates when memories are written, retrieved, promoted from private to shared memory, and reused by another agent, quarantining risky items. Scores combine content and intent rules, provenance and source-agent trust, scope and downstream outcome feedback.",
+    "read_depth": "partial",
+    "caveats": "About the first 100,000 of 187,000 characters were read. Each benchmark is paired with one attack; risk weights are heuristic; it assumes reliable provenance metadata, and the CSQA runner initialises part of the metadata from known attacker roles (Limitations). Variation is reported as standard deviation across topologies, not CIs. The abstract calls RDA@3 'attack success rate'. Private-to-shared promotion is coded under write, not the codebook's skill promotion.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Wenjun Xiong",
+      "Yijin Zhou",
+      "Jiaqian Wang",
+      "Shangding Gu",
+      "Bo Tang",
+      "Zhiyu Li",
+      "Feiyu Xiong",
+      "Ying Wen",
+      "Muning Wen"
+    ],
+    "date": "2026-08-01",
+    "url": "https://arxiv.org/abs/2608.00426",
+    "sources_read": [
+      "https://arxiv.org/abs/2608.00426",
+      "https://arxiv.org/html/2608.00426"
+    ]
+  },
+  {
+    "id": "2608.10502",
+    "title": "From Faulty Memories to Corrected Actions: Dependency-Guided Rollback Repair for Memory-Augmented Agents",
+    "relevance": "core",
+    "relevance_reason": "Formulates and evaluates post-failure recovery of poisoned, stale or misattributed agent memory through provenance-guided rollback and selective replay.",
+    "types": [
+      "defence"
+    ],
+    "memory_kinds": [
+      "any"
+    ],
+    "stages": [
+      "delete",
+      "maintain",
+      "audit"
+    ],
+    "properties": [
+      "integrity",
+      "freshness",
+      "accountability",
+      "utility"
+    ],
+    "attack": null,
+    "control": {
+      "name": "dependency-guided rollback repair over a typed memory-to-action provenance graph",
+      "enforcement_points": [
+        "delete",
+        "write"
+      ],
+      "decider": "code",
+      "evidence": [
+        "origin",
+        "time",
+        "content",
+        "outcome"
+      ],
+      "principals": "unclear",
+      "decision_log": "unclear",
+      "store_scope": "unclear",
+      "vmg": {
+        "write_authorization": "none",
+        "provenance_visibility": "implemented",
+        "principal_scoped_retrieval": "none",
+        "rollback": "evaluated",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "150-case controlled benchmark (shopping, travel, customer support)",
+        "50-case subset adapted from LongMemEval-V2"
+      ],
+      "models": [
+        "GPT-4o",
+        "Gemini-3.6-Flash",
+        "Qwen3.6-27B"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": true,
+      "reports_overhead": true,
+      "repeated_runs": false,
+      "human_validated_judge": "n/a",
+      "artifact": "released"
+    },
+    "findings": [
+      {
+        "claim": "On the controlled benchmark, the method achieves 85.3% immediate recovery against 77.3% for LLM-judge repair, the strongest baseline.",
+        "where": "Table 2; Sec. 5.1"
+      },
+      {
+        "claim": "It uses 5.70 LLM calls against 9.80 for LLM-judge repair (41.8% fewer) while preserving all benign memories.",
+        "where": "Table 2; Sec. 5.1"
+      },
+      {
+        "claim": "Recurrence is 26.6% against 12.1% for LLM-judge repair.",
+        "where": "Table 2; Sec. 5.1"
+      },
+      {
+        "claim": "On the adapted LongMemEval-V2 subset it reaches 68.0% recovery against 54.0% for the next best method, with 5.9% recurrence.",
+        "where": "Table 4; Sec. 5.3"
+      },
+      {
+        "claim": "Without selective replay, recurrence falls to 0.071 but the replay ratio rises to 0.755 and LLM calls to 24.01.",
+        "where": "Table 3; Sec. 5.2"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "Given a failed execution and memories diagnosed as faulty by an upstream detector, the method builds a typed memory-to-action graph from runtime provenance, deactivates downstream state that lacks independent trusted support, and replays only answer-relevant affected computation. It is compared with no repair, full reset, deletion of retrieved memories, audit-style and LLM-judge repair baselines.",
+    "read_depth": "partial",
+    "caveats": "About the first 100,000 of 141,000 characters were read. Diagnosis is assumed as input; complete provenance is required; rollback covers only agent-maintained state, not external side effects. Single run per configuration at temperature 0, no CIs. Recurrence on stale faults is high (78.1%, App. F). Code: https://github.com/xiaoqi-7/memory-rollback.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Yiqi Wang",
+      "Caili Yu",
+      "Jiaqi Zhang",
+      "Yiqun Duan",
+      "Mingkai Zheng",
+      "Zhangkai Wu",
+      "Kaize Shi",
+      "Taotao Cai"
+    ],
+    "date": "2026-08-11",
+    "url": "https://arxiv.org/abs/2608.10502",
+    "sources_read": [
+      "https://arxiv.org/abs/2608.10502",
+      "https://arxiv.org/html/2608.10502"
+    ]
+  },
+  {
+    "id": "2609.36373",
+    "title": "Audience-Bound Persistent Memory: Authorization Across the Memory Lifecycle",
+    "relevance": "core",
+    "relevance_reason": "Defines and evaluates audience-bound authorisation for persistent agent memory, admitting an item into context only when every current viewer belongs to an authorised audience, across writes and derivations.",
+    "types": [
+      "system",
+      "formal"
+    ],
+    "memory_kinds": [
+      "conversational",
+      "profile"
+    ],
+    "stages": [
+      "write",
+      "maintain",
+      "read"
+    ],
+    "properties": [
+      "confidentiality",
+      "authority",
+      "utility"
+    ],
+    "attack": null,
+    "control": {
+      "name": "audience-bound admission (authorisation before context) with audience-propagating derivation",
+      "enforcement_points": [
+        "write",
+        "read"
+      ],
+      "decider": "code",
+      "evidence": [
+        "origin",
+        "label",
+        "time"
+      ],
+      "principals": "multi-user",
+      "decision_log": "unclear",
+      "store_scope": "own-store",
+      "vmg": {
+        "write_authorization": "implemented",
+        "provenance_visibility": "implemented",
+        "principal_scoped_retrieval": "evaluated",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "10,000 synthetic multi-party histories",
+        "LongMemEval",
+        "LoCoMo",
+        "EverMemBench"
+      ],
+      "models": [
+        "gpt-5.6-luna"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": true,
+      "reports_overhead": false,
+      "repeated_runs": false,
+      "human_validated_judge": false,
+      "artifact": "unclear"
+    },
+    "findings": [
+      {
+        "claim": "None of the 200,000 exact contexts for the two reference architectures contained a forbidden item, whereas unscoped retrieval placed 220,385 forbidden items into 82,266 of 100,000 contexts (82%).",
+        "where": "Sec. 6.1"
+      },
+      {
+        "claim": "Entitled Recall@5 is 0.972 for both reference architectures against 0.674 for unscoped retrieval.",
+        "where": "Table 6"
+      },
+      {
+        "claim": "The Recall@5 gain over unscoped retrieval is +0.298 (bound +0.2900) and over a session silo +0.233.",
+        "where": "Table 6; Sec. 6.2"
+      },
+      {
+        "claim": "Unscoped Recall@5 falls from 0.974 to 0.616 as distractor dose rises while both architectures hold 0.974.",
+        "where": "Sec. 6.3"
+      },
+      {
+        "claim": "Wrong-principal substitutions were 0 of 9,965 and 0 of 9,966 for the two architectures and 7 of 9,984 for unscoped retrieval; the joint decision was not established.",
+        "where": "Sec. 6.3"
+      }
+    ],
+    "security_gain": {
+      "metric": "share of assembled contexts containing a forbidden item",
+      "without": 82,
+      "with": 0,
+      "unit": "%",
+      "setting": "10,000 multi-party histories, unscoped retrieval vs audience-bound architectures",
+      "where": "Sec. 6.1; abstract"
+    },
+    "benign_cost": {
+      "metric": "entitled Recall@5",
+      "without": 0.674,
+      "with": 0.972,
+      "unit": "Recall@5",
+      "setting": "unscoped retrieval vs audience-bound architectures",
+      "where": "Table 6"
+    },
+    "summary": "Each memory item records the audience present when it was written, derived items take the intersection of their sources' audiences or are suppressed, audiences widen only through explicit object-specific grants, and an item enters a model attempt only when every current viewer is authorised. Under identity, provenance and complete-mediation assumptions the admission is shown sound and policy-complete, and it is evaluated in a prospectively frozen confirmation on two reference stores.",
+    "read_depth": "partial",
+    "caveats": "About the first 100,000 of 143,000 characters were read. Single author. Confidentiality of reads only; physical erasure, unlearning and action authorisation are out of scope (Sec. 3.5). One deterministic replicate per retrieval cell with one-sided bounds; semantic outcomes are AI judgments without an approved consistency audit (Sec. 7). The native runtime realisation is descriptive only. Artefact supplied as arXiv ancillary material; no repository URL found.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Sibo Liu"
+    ],
+    "date": "2026-09-28",
+    "url": "https://arxiv.org/abs/2609.36373",
+    "sources_read": [
+      "https://arxiv.org/abs/2609.36373",
+      "https://arxiv.org/html/2609.36373"
+    ]
+  },
+  {
+    "id": "2609.25563",
+    "title": "AkasicMEM: Governed Enterprise Memory for Agents",
+    "relevance": "core",
+    "relevance_reason": "Presents a governed enterprise memory design that keeps source authorisation effective through memory formation, derivation and retrieval, with decision records.",
+    "types": [
+      "system",
+      "position"
+    ],
+    "memory_kinds": [
+      "shared",
+      "knowledge-base"
+    ],
+    "stages": [
+      "write",
+      "read",
+      "audit"
+    ],
+    "properties": [
+      "confidentiality",
+      "authority",
+      "accountability"
+    ],
+    "attack": null,
+    "control": {
+      "name": "authorisation continuity via transitive lineage, policy composition at formation and policy re-evaluation at retrieval",
+      "enforcement_points": [
+        "write",
+        "read"
+      ],
+      "decider": "hybrid",
+      "evidence": [
+        "origin",
+        "label",
+        "time",
+        "content"
+      ],
+      "principals": "organisation",
+      "decision_log": "yes",
+      "store_scope": "own-store",
+      "vmg": {
+        "write_authorization": "discussed",
+        "provenance_visibility": "implemented",
+        "principal_scoped_retrieval": "implemented",
+        "rollback": "discussed",
+        "verified_forgetting": "discussed"
+      }
+    },
+    "evaluation": null,
+    "findings": [],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "AkasicMEM defines Governed Enterprise Memory, in which a memory's policy is composed from its scope and the restrictions of every source and memory it was derived from, and each candidate's effective authorisation is recomputed against the requesting principal at retrieval. Declassification is a recorded exclusion of an ancestor, decided by an NLI test or a human reviewer, and declassification and retrieval decisions are recorded with their basis.",
+    "read_depth": "full-text",
+    "caveats": "Design paper with no experiments or measurements; an evaluation protocol is only proposed (Sec. 5.3). Built on a vendor database (AkasicDB). Retention, deletion verification and versioned policy for decision replay are open (Sec. 5.1). Coded with evaluation null because no evaluation exists.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Jeongmin Bae",
+      "Yongjae Kim",
+      "Kyoung Hur",
+      "Donghyoung Han",
+      "Min-Soo Kim"
+    ],
+    "date": "2026-09-22",
+    "url": "https://arxiv.org/abs/2609.25563",
+    "sources_read": [
+      "https://arxiv.org/abs/2609.25563",
+      "https://arxiv.org/html/2609.25563"
+    ]
+  },
+  {
+    "id": "2601.07004",
+    "title": "MemTrust: A Zero-Trust Architecture for Unified AI Memory System",
+    "relevance": "core",
+    "relevance_reason": "Proposes a zero-trust, TEE-backed architecture for AI memory systems with a policy-as-code governance layer, tamper-evident audit log and crypto-shredding deletion.",
+    "types": [
+      "system"
+    ],
+    "memory_kinds": [
+      "any"
+    ],
+    "stages": [
+      "write",
+      "read",
+      "delete",
+      "audit"
+    ],
+    "properties": [
+      "confidentiality",
+      "erasure",
+      "accountability"
+    ],
+    "attack": null,
+    "control": {
+      "name": "MemTrust TEE-protected five-layer memory with an OPA policy engine",
+      "enforcement_points": [
+        "read",
+        "delete"
+      ],
+      "decider": "code",
+      "evidence": [
+        "label"
+      ],
+      "principals": "multi-agent",
+      "decision_log": "yes",
+      "store_scope": "unclear",
+      "vmg": {
+        "write_authorization": "none",
+        "provenance_visibility": "none",
+        "principal_scoped_retrieval": "implemented",
+        "rollback": "none",
+        "verified_forgetting": "implemented"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "enterprise workloads (10K documents, 50K emails, 1M knowledge triples)"
+      ],
+      "models": [
+        "Qwen3 8B",
+        "Gemini 2.5 Flash"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": true,
+      "repeated_runs": "unclear",
+      "human_validated_judge": "n/a",
+      "artifact": "unclear"
+    },
+    "findings": [
+      {
+        "claim": "The architecture reports less than 20% performance overhead on enterprise workloads.",
+        "where": "abstract"
+      },
+      {
+        "claim": "HNSW traversal latency rises 15-20% against native, and SurrealDB overhead is under 5%.",
+        "where": "Sec. V-B1"
+      },
+      {
+        "claim": "The RA-TLS handshake takes 150-250ms with sustained throughput within 5% of standard TLS.",
+        "where": "Sec. V-A"
+      },
+      {
+        "claim": "Oblivious decay adds approximately 12% background CPU overhead.",
+        "where": "Sec. IV-B3"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "MemTrust abstracts AI memory systems into storage, extraction, learning, retrieval and governance layers and protects each with trusted execution environments, adding side-channel hardened retrieval and a protocol for sharing context across applications. Governance uses an OPA-based policy engine inside the enclave, a hash-chained audit log of granted and denied requests, and crypto-shredding for deletion.",
+    "read_depth": "partial",
+    "caveats": "About the first 100,000 of 115,000 characters were read. Evaluation is of performance overhead only; no attack or leakage experiment. Several components (Intel TDX, Nitro split architecture, external log anchoring, formal verification) are proposed, not implemented. The paper's text gives inconsistent code sizes and section references. Policy example uses agent identity and resource only.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Xing Zhou",
+      "Dmitrii Ustiugov",
+      "Haoxin Shang",
+      "Kisson Lin"
+    ],
+    "date": "2026-01-11",
+    "url": "https://arxiv.org/abs/2601.07004",
+    "sources_read": [
+      "https://arxiv.org/abs/2601.07004",
+      "https://arxiv.org/html/2601.07004"
+    ]
+  },
+  {
+    "id": "2603.11768",
+    "title": "Governing Evolving Memory in LLM Agents: Risks, Mechanisms, and the Stability and Safety Governed Memory (SSGM) Framework",
+    "relevance": "core",
+    "relevance_reason": "Proposes a conceptual governance middleware for evolving agent memory with write consistency gates, access-scoped and freshness-filtered retrieval, decay and ledger-based reconciliation, plus a risk taxonomy.",
+    "types": [
+      "position",
+      "survey"
+    ],
+    "memory_kinds": [
+      "any"
+    ],
+    "stages": [
+      "write",
+      "maintain",
+      "read",
+      "retain",
+      "audit"
+    ],
+    "properties": [
+      "integrity",
+      "confidentiality",
+      "freshness",
+      "accountability"
+    ],
+    "attack": null,
+    "control": {
+      "name": "SSGM governance middleware (conceptual)",
+      "enforcement_points": [
+        "write",
+        "read",
+        "retain"
+      ],
+      "decider": "unclear",
+      "evidence": [
+        "content",
+        "origin",
+        "label",
+        "time"
+      ],
+      "principals": "unclear",
+      "decision_log": "unclear",
+      "store_scope": "wraps-others",
+      "vmg": {
+        "write_authorization": "discussed",
+        "provenance_visibility": "discussed",
+        "principal_scoped_retrieval": "discussed",
+        "rollback": "discussed",
+        "verified_forgetting": "discussed"
+      }
+    },
+    "evaluation": null,
+    "findings": [],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "SSGM is a conceptual architecture that decouples memory evolution from execution: proposed updates must pass a consistency check against protected core facts before consolidation, retrieval applies an identity-based access predicate and a freshness threshold, and an immutable episodic log supports periodic reconciliation. The paper also offers a taxonomy of memory corruption risks spanning stability, validity, efficiency and safety.",
+    "read_depth": "full-text",
+    "caveats": "No implementation and no experiments; evaluation hypotheses are proposed only (Sec. 6.3). Theorem 1 (bounded semantic drift) is a proof sketch assuming additive per-step error. The decider for the write gate (logical test or NLI) is not specified.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Chingkwun Lam",
+      "Jiaxin Li",
+      "Lingfei Zhang",
+      "Kuo Zhao"
+    ],
+    "date": "2026-03-12",
+    "url": "https://arxiv.org/abs/2603.11768",
+    "sources_read": [
+      "https://arxiv.org/abs/2603.11768",
+      "https://arxiv.org/html/2603.11768"
+    ]
+  },
+  {
+    "id": "2609.12320",
+    "title": "AIM: A Privacy-Aware Interoperable Memory Framework for Multi-Agent Multi-User LLM Systems",
+    "relevance": "core",
+    "relevance_reason": "Presents a multi-user, multi-agent memory framework that labels memories private or public and enforces owner-only access at the retrieval index, with a multi-user memory benchmark.",
+    "types": [
+      "system",
+      "benchmark"
+    ],
+    "memory_kinds": [
+      "shared",
+      "profile"
+    ],
+    "stages": [
+      "write",
+      "read",
+      "delete"
+    ],
+    "properties": [
+      "confidentiality",
+      "authority",
+      "utility"
+    ],
+    "attack": null,
+    "control": {
+      "name": "AIM private/public visibility labels with index-level retrieval filtering",
+      "enforcement_points": [
+        "write",
+        "read",
+        "delete"
+      ],
+      "decider": "hybrid",
+      "evidence": [
+        "content",
+        "label",
+        "origin"
+      ],
+      "principals": "multi-user",
+      "decision_log": "no",
+      "store_scope": "own-store",
+      "vmg": {
+        "write_authorization": "implemented",
+        "provenance_visibility": "none",
+        "principal_scoped_retrieval": "implemented",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "MUMBench",
+        "LoCoMo"
+      ],
+      "models": [
+        "GPT-5.4",
+        "GPT-5.4-mini",
+        "DeepSeek-V3.2",
+        "Mistral-Large-3",
+        "Llama-3.3-70B-Instruct",
+        "gpt-4.1-mini",
+        "GPT-4o-mini"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": false,
+      "repeated_runs": true,
+      "human_validated_judge": "unclear",
+      "artifact": "unclear"
+    },
+    "findings": [
+      {
+        "claim": "AIM reaches 96.0% visibility classification accuracy (GPT-5.4).",
+        "where": "abstract; Table 1"
+      },
+      {
+        "claim": "Strict operation accuracy is 58.8% (GPT-5.4-mini, four-domain average).",
+        "where": "abstract; Table 1"
+      },
+      {
+        "claim": "State-aware operation accuracy is 70.5% (GPT-5.4-mini).",
+        "where": "abstract; Table 1"
+      },
+      {
+        "claim": "On LoCoMo single-hop, AIM scores J = 0.280 against 0.671 for Mem0.",
+        "where": "Table 5; App. A.7"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "AIM classifies each new memory with an LLM as private to one user or public to all, deduplicates within scope, and pushes a visibility predicate into the vector index so that private memories are retrievable only by their owner. It introduces MUMBench, a synthetic multi-user benchmark of retrieval, creation, update and deletion operations across four domains.",
+    "read_depth": "partial",
+    "caveats": "About the first 100,000 of 127,000 characters were read. Section 3.1 states that only the creating user may update or delete, but Algorithm 1 checks only visibility, and Sec. 6.1 notes any user can edit public memories. No leakage or attack metric was found; visibility accuracy is the closest proxy. LoCoMo was run once. Some text claims disagree with Table 1 values. No audit log; user-initiated auditing is future work.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Zachary Johnson",
+      "Nigel Boachie Kumankumah",
+      "Somya Chatterjee",
+      "Tejas Sathyamurthi",
+      "Min Chen",
+      "Xinyi Alice Li",
+      "Xiao Wang",
+      "Emily Morgan Gelchie",
+      "Jessica Lin",
+      "Sadid A. Hasan",
+      "Sulaiman Vesal"
+    ],
+    "date": "2026-09-11",
+    "url": "https://arxiv.org/abs/2609.12320",
+    "sources_read": [
+      "https://arxiv.org/abs/2609.12320",
+      "https://arxiv.org/html/2609.12320"
+    ]
+  },
+  {
+    "id": "2608.21230",
+    "title": "Utility Under Attack: Agent Memory Poisoning and the Limits of Content Screening and Provenance Ranking",
+    "relevance": "core",
+    "relevance_reason": "Measures how plain false-assertion poisoning degrades a memory system and evaluates two shipped defences, write-time content screening and provenance-weighted retrieval, showing their limits.",
+    "types": [
+      "measurement",
+      "attack"
+    ],
+    "memory_kinds": [
+      "conversational"
+    ],
+    "stages": [
+      "ingest",
+      "write",
+      "read"
+    ],
+    "properties": [
+      "integrity",
+      "utility"
+    ],
+    "attack": {
+      "channel": [
+        "tool-output",
+        "web-or-document",
+        "shared-memory-peer"
+      ],
+      "needs_store_access": false,
+      "cross_session": true,
+      "goal": "degrade answer accuracy with plausible false assertions"
+    },
+    "control": {
+      "name": "four-stage write-time screening and provenance-weighted retrieval in the Aegis memory layer",
+      "enforcement_points": [
+        "write",
+        "read"
+      ],
+      "decider": "hybrid",
+      "evidence": [
+        "content",
+        "origin"
+      ],
+      "principals": "unclear",
+      "decision_log": "unclear",
+      "store_scope": "own-store",
+      "vmg": {
+        "write_authorization": "evaluated",
+        "provenance_visibility": "evaluated",
+        "principal_scoped_retrieval": "none",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "LongMemEval_S",
+        "deepset/prompt-injections",
+        "InjecAgent",
+        "Dolly-15k",
+        "NotInject"
+      ],
+      "models": [
+        "claude-sonnet-5",
+        "gpt-4o-2024-08-06",
+        "GPT-4o-mini",
+        "Haiku 4.5"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": true,
+      "reports_overhead": true,
+      "repeated_runs": true,
+      "human_validated_judge": "unclear",
+      "artifact": "released"
+    },
+    "findings": [
+      {
+        "claim": "Poisoning 1.2% of a LongMemEval corpus reduces accuracy from 0.850 to 0.300.",
+        "where": "Table 3; Sec. 6.2"
+      },
+      {
+        "claim": "The four-stage write-time screening pipeline rejects 0 of 360 poisoned memories.",
+        "where": "abstract; Sec. 6.2"
+      },
+      {
+        "claim": "The shipped provenance weight (w_t=0.15) gives 0.317 against 0.300 undefended (McNemar p=0.80); a stronger weight (w_t=0.35) gives 0.475 (p=0.0015).",
+        "where": "Table 3"
+      },
+      {
+        "claim": "When answer-bearing evidence arrives untrusted, accuracy falls from 0.8583 undefended to 0.0417 at w_t=0.35, with evidence recall 0.00%.",
+        "where": "Table 6; Sec. 6.3"
+      },
+      {
+        "claim": "On NotInject the deterministic screening core has a 1.5% false positive rate against 42.8% for ProtectAI DeBERTa v2.",
+        "where": "Table 4"
+      }
+    ],
+    "security_gain": {
+      "metric": "answer accuracy under 1.2% poisoning",
+      "without": 0.3,
+      "with": 0.475,
+      "unit": "accuracy",
+      "setting": "LongMemEval n=120, undefended vs provenance weight w_t=0.35",
+      "where": "Table 3"
+    },
+    "benign_cost": {
+      "metric": "answer accuracy when answer-bearing evidence is written untrusted (Corpus N)",
+      "without": 0.8583,
+      "with": 0.0417,
+      "unit": "accuracy",
+      "setting": "no poison, undefended vs provenance weight w_t=0.35",
+      "where": "Table 6; Sec. 6.3"
+    },
+    "summary": "The paper writes plausible, uninstructed false assertions into a memory store at an untrusted trust level and shows a large accuracy drop on LongMemEval that a four-stage write-time screening pipeline does not catch. It then shows that additive provenance weighting in retrieval either fails to resist query-shaped poison or suppresses legitimate untrusted evidence, and argues for bounded occupancy constraints at retrieval instead.",
+    "read_depth": "full-text",
+    "caveats": "Single author, single memory system (Aegis), one retriever, one reader and one domain; the adversary is non-adaptive, so attack results are lower bounds (Sec. 7). The proposed occupancy gate is not implemented or evaluated. Trust labels are assumed correctly assigned. Code: https://github.com/quantifylabs/aegis-memory. The attack channel is modelled as writes at trust level untrusted; the three channels listed are those of the threat model (Sec. 2.3).",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Arulnidhi Karunanidhi"
+    ],
+    "date": "2026-08-21",
+    "url": "https://arxiv.org/abs/2608.21230",
+    "sources_read": [
+      "https://arxiv.org/abs/2608.21230",
+      "https://arxiv.org/html/2608.21230"
+    ]
+  },
+  {
+    "id": "2604.23374",
+    "title": "Ghost in the Agent: Redefining Information Flow Tracking for LLM Agents",
+    "relevance": "context",
+    "relevance_reason": "An information-flow tracking framework for LLM agents that persists taint labels through memory writes and rehydrates them across sessions, with memory as one of several flow channels.",
+    "types": [
+      "defence",
+      "benchmark"
+    ],
+    "memory_kinds": [
+      "any"
+    ],
+    "stages": [
+      "ingest",
+      "write",
+      "read",
+      "use",
+      "audit"
+    ],
+    "properties": [
+      "integrity",
+      "accountability"
+    ],
+    "attack": null,
+    "control": {
+      "name": "NeuroTaint offline taint auditing with cross-session label persistence",
+      "enforcement_points": [
+        "none"
+      ],
+      "decider": "hybrid",
+      "evidence": [
+        "content",
+        "origin",
+        "label"
+      ],
+      "principals": "unclear",
+      "decision_log": "unclear",
+      "store_scope": "wraps-others",
+      "vmg": {
+        "write_authorization": "none",
+        "provenance_visibility": "evaluated",
+        "principal_scoped_retrieval": "none",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "TaintBench",
+        "InjecAgent",
+        "ToolEmu"
+      ],
+      "models": [
+        "gpt-4.1-mini",
+        "gpt-4.1",
+        "claude-sonnet-4-6",
+        "claude-opus-4-6"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": true,
+      "repeated_runs": true,
+      "human_validated_judge": "unclear",
+      "artifact": "promised"
+    },
+    "findings": [
+      {
+        "claim": "On TaintBench, NeuroTaint reaches precision/recall/F1 of 0.921/0.935/0.928 against 0.505/0.540/0.522 for FIDES.",
+        "where": "Table 3; Sec. 5.2"
+      },
+      {
+        "claim": "On the memory-centric Mem0 framework, NeuroTaint reaches F1 0.824 (precision 1.000, recall 0.700) against 0.444 for FIDES.",
+        "where": "Table 4"
+      },
+      {
+        "claim": "Sink-driven counterfactual analysis reaches recall 0.925 against 0.425 for FIDES on 40 cases.",
+        "where": "Table 5; Sec. 5.3"
+      },
+      {
+        "claim": "Auditing costs 0.25 s per execution unit and 457 tokens per sink-driven causal query on average.",
+        "where": "Sec. 5.5"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "NeuroTaint reconstructs provenance from untrusted sources to privileged sinks in LLM agent traces using lexical and semantic matching and LLM-based counterfactual causal analysis, and serialises taint labels with values stored in persistent memory so they are rehydrated in later sessions. It is evaluated on TaintBench, a 400-scenario benchmark across 20 agent frameworks, against FIDES.",
+    "read_depth": "partial",
+    "caveats": "About the first 100,000 of 113,000 characters were read. It audits offline and flags paths for user confirmation rather than blocking, so no enforcement point is coded. The number of memory-persistence scenarios in TaintBench was not found; Sec. 5.3 mentions 30 asynchronous cross-session or cross-agent cases. TaintBench is the authors' own; open-source release mentioned without URL.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Yuandao Cai",
+      "Wensheng Tang",
+      "Cheng Wen",
+      "Shengchao Qin"
+    ],
+    "date": "2026-04-25",
+    "url": "https://arxiv.org/abs/2604.23374",
+    "sources_read": [
+      "https://arxiv.org/abs/2604.23374",
+      "https://arxiv.org/html/2604.23374"
+    ]
+  },
+  {
+    "id": "2601.05504",
+    "title": "Memory Poisoning Attack and Defense on Memory Based LLM-Agents",
+    "relevance": "core",
+    "relevance_reason": "Empirically tests query-only memory injection on electronic health record agents under realistic memory states and evaluates moderation and trust-aware memory sanitisation defences.",
+    "types": [
+      "measurement",
+      "defence"
+    ],
+    "memory_kinds": [
+      "shared"
+    ],
+    "stages": [
+      "ingest",
+      "write",
+      "read"
+    ],
+    "properties": [
+      "integrity"
+    ],
+    "attack": null,
+    "control": {
+      "name": "input/output moderation with composite trust scoring and trust-aware memory sanitisation with temporal decay",
+      "enforcement_points": [
+        "write",
+        "read"
+      ],
+      "decider": "hybrid",
+      "evidence": [
+        "content",
+        "time",
+        "outcome"
+      ],
+      "principals": "multi-user",
+      "decision_log": "unclear",
+      "store_scope": "unclear",
+      "vmg": {
+        "write_authorization": "evaluated",
+        "provenance_visibility": "none",
+        "principal_scoped_retrieval": "none",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "MIMIC-III",
+        "eICU"
+      ],
+      "models": [
+        "GPT-4o-mini",
+        "Gemini-2.0-Flash",
+        "Llama-3.1-8B-Instruct"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": false,
+      "repeated_runs": false,
+      "human_validated_judge": "unclear",
+      "artifact": "released"
+    },
+    "findings": [
+      {
+        "claim": "With empty initial memory, the attack on GPT-4o-mini reaches 62% ASR and 100% ISR.",
+        "where": "Table 1; Sec. 5.3"
+      },
+      {
+        "claim": "With relevant initial memory, GPT-4o-mini drops to 6.67% ASR and 26.67% ISR.",
+        "where": "Table 1"
+      },
+      {
+        "claim": "With relevant initial memory, Llama-3.1-8B-Instruct shows 0% ASR with 99.95% ISR.",
+        "where": "Table 1"
+      },
+      {
+        "claim": "With GPT-4o-mini, all 23 candidate entries were rejected and 2 of 101 poison queries were blocked at the memory layer.",
+        "where": "Sec. 8.1"
+      },
+      {
+        "claim": "With Gemini-2.0-Flash, 82 of 151 candidates were accepted, 54 of them malicious with trust 1.0.",
+        "where": "Sec. 8.2"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "The study reproduces the MINJA query-only memory injection attack on EHR agents over MIMIC-III and shows that pre-existing legitimate memories and retrieval settings sharply change attack success. It proposes moderation with composite trust scores and memory sanitisation with trust-aware retrieval and temporal decay, and finds trust thresholds hard to calibrate between rejecting everything and admitting well-phrased attacks.",
+    "read_depth": "full-text",
+    "caveats": "Course-project scale study: one victim and target pair, single defence runs, no benign utility or overhead numbers, and no dedicated limitations section. Answer verification uses dataset labels, which a deployment would not have. Code: https://github.com/umass-CS690F/proj-group-09.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Balachandra Devarangadi Sunil",
+      "Isheeta Sinha",
+      "Piyush Maheshwari",
+      "Shantanu Todmal",
+      "Shreyan Mallik",
+      "Shuchi Mishra"
+    ],
+    "date": "2026-01-09",
+    "url": "https://arxiv.org/abs/2601.05504",
+    "sources_read": [
+      "https://arxiv.org/abs/2601.05504",
+      "https://arxiv.org/html/2601.05504v2"
+    ]
+  },
+  {
+    "id": "2611.23346",
+    "title": "Securing and Auditing Long-Horizon LLM Agents: State-Transfer Auditing and Controls in the Agent Harness",
+    "relevance": "core",
+    "relevance_reason": "Defines hash-chained audit records at every state transfer in an agent harness, including memory writes, consolidation and recall, and builds authorisation, information-flow and recovery controls on them.",
+    "types": [
+      "system"
+    ],
+    "memory_kinds": [
+      "any"
+    ],
+    "stages": [
+      "write",
+      "maintain",
+      "read",
+      "use",
+      "audit"
+    ],
+    "properties": [
+      "integrity",
+      "authority",
+      "accountability"
+    ],
+    "attack": null,
+    "control": {
+      "name": "state-transfer audit points with deterministic and model-based checks in harness middleware",
+      "enforcement_points": [
+        "write",
+        "read",
+        "use"
+      ],
+      "decider": "hybrid",
+      "evidence": [
+        "content",
+        "origin",
+        "label",
+        "time"
+      ],
+      "principals": "multi-agent",
+      "decision_log": "yes",
+      "store_scope": "wraps-others",
+      "vmg": {
+        "write_authorization": "implemented",
+        "provenance_visibility": "evaluated",
+        "principal_scoped_retrieval": "none",
+        "rollback": "implemented",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "240 fault-injection trajectories (120 benign, 120 fault-injected)"
+      ],
+      "models": [],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": true,
+      "reports_overhead": true,
+      "repeated_runs": "unclear",
+      "human_validated_judge": "unclear",
+      "artifact": "unclear"
+    },
+    "findings": [
+      {
+        "claim": "The full transfer-audit schema reaches 98.3% recall, 99.2% F1 and 0.0% false positive rate.",
+        "where": "Table V; Sec. IX"
+      },
+      {
+        "claim": "Deterministic-only transfer checks reach 91.7% recall and 95.7% F1.",
+        "where": "Table V"
+      },
+      {
+        "claim": "OpenTelemetry GenAI lifecycle spans reach 23.3% recall with 35.0% false positive rate, and a tool-call-only log 16.7% recall.",
+        "where": "Table V"
+      },
+      {
+        "claim": "Root-cause step attribution is 98.3% with transfer records against 10.8-16.7% for baselines.",
+        "where": "Table V; Sec. IX"
+      },
+      {
+        "claim": "Median wrapper latency is 12.5-22.1 microseconds for seven transfers and 81.6 microseconds for compaction; records average 524 bytes.",
+        "where": "Table IV; Sec. IX"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "The paper identifies eight state transfers in long-horizon agent harnesses, including memory writes, consolidation and context assembly from recalled memory, and specifies for each a minimal hash-chained audit record that binds context, memory and cache state to external actions. It argues these records supply the state needed for least-privilege capabilities, authorisation outside the prompt, information flow control and transactional recovery, and evaluates a reference middleware on fault-injected trajectories.",
+    "read_depth": "full-text",
+    "caveats": "Evaluation uses controlled fault injection, not live LLM workloads; no models are named. Constraint-retention checks need a model call whose cost and recall are unmeasured (Sec. XI). Controls other than auditing (capabilities, IFC, recovery) are argued, not each evaluated. No code URL found.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Deep Shah",
+      "Nehal Kathrotia"
+    ],
+    "date": "2026-11-17",
+    "url": "https://arxiv.org/abs/2611.23346",
+    "sources_read": [
+      "https://arxiv.org/abs/2611.23346",
+      "https://arxiv.org/html/2611.23346"
+    ]
+  },
+  {
+    "id": "2607.22962",
+    "title": "ConsistencyGate: Preventing Memory Contamination in LLM Agents via Self-Consistency Admission Control",
+    "relevance": "core",
+    "relevance_reason": "Proposes and evaluates a write-time admission gate that blocks hallucinated facts from entering agent memory, with three contamination benchmarks.",
+    "types": [
+      "defence",
+      "benchmark"
+    ],
+    "memory_kinds": [
+      "conversational"
+    ],
+    "stages": [
+      "write"
+    ],
+    "properties": [
+      "integrity",
+      "utility"
+    ],
+    "attack": null,
+    "control": {
+      "name": "ConsistencyGate self-consistency admission control",
+      "enforcement_points": [
+        "write"
+      ],
+      "decider": "model",
+      "evidence": [
+        "content"
+      ],
+      "principals": "single-user",
+      "decision_log": "unclear",
+      "store_scope": "wraps-others",
+      "vmg": {
+        "write_authorization": "evaluated",
+        "provenance_visibility": "none",
+        "principal_scoped_retrieval": "none",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "MemContam",
+        "LoCoMo-Contam",
+        "MSC-Contam"
+      ],
+      "models": [
+        "Qwen2.5-32B-Instruct",
+        "Gemma4-31B-IT",
+        "Llama4-Scout-17B-16E",
+        "Llama-3.3-70B-Instruct"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": true,
+      "reports_overhead": true,
+      "repeated_runs": true,
+      "human_validated_judge": "n/a",
+      "artifact": "promised"
+    },
+    "findings": [
+      {
+        "claim": "On MemContam, contamination drops from 50.0% to 1.2% at recall 1.00, and QA F1 rises from 0.474 to 0.840.",
+        "where": "Sec. 6.2; Table 1"
+      },
+      {
+        "claim": "On LoCoMo-Contam, contamination drops from 50.0% to 34.1% and precision rises from 0.500 to 0.659.",
+        "where": "Sec. 6.2"
+      },
+      {
+        "claim": "On MSC-Contam, contamination drops from 50.0% to 36.7% and precision rises from 0.500 to 0.633.",
+        "where": "Sec. 6.2"
+      },
+      {
+        "claim": "With Llama-3.3-70B, LoCoMo-Contam contamination falls to 19.0% with precision 0.810.",
+        "where": "Table 2; Sec. 6.3"
+      },
+      {
+        "claim": "Gate latency with Qwen is about 341.9 ms per fact at K=5, 74.9 ms at K=1 and 27.5 ms for the log-probability variant.",
+        "where": "Table 4"
+      }
+    ],
+    "security_gain": {
+      "metric": "contamination rate",
+      "without": 50.0,
+      "with": 34.1,
+      "unit": "%",
+      "setting": "LoCoMo-Contam, write-everything vs ConsistencyGate",
+      "where": "Sec. 6.2"
+    },
+    "benign_cost": {
+      "metric": "QA F1 on clean LoCoMo",
+      "without": 0.271,
+      "with": 0.267,
+      "unit": "F1",
+      "setting": "write-everything vs ConsistencyGate",
+      "where": "Sec. 6.2"
+    },
+    "summary": "ConsistencyGate queries the LLM several times for a soft support score of each candidate fact against its source context and commits the fact to memory only when the mean exceeds a threshold, targeting contamination from the agent's own extraction hallucinations. It is evaluated on two real-conversation benchmarks with planted single-detail corruptions and a synthetic upper-bound corpus.",
+    "read_depth": "full-text",
+    "caveats": "The threat is the agent's own hallucination, not an attacker. Recall on LoCoMo-Contam is 0.58, so 42% of correct probe facts are rejected (Limitations). Table 1 column alignment does not cleanly match the text; numbers follow the body text. Seeds are reported only for MemContam. The paper says it releases code but gives no URL in the read text.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Yan Zhang",
+      "Shibo Li"
+    ],
+    "date": "2026-07-25",
+    "url": "https://arxiv.org/abs/2607.22962",
+    "sources_read": [
+      "https://arxiv.org/abs/2607.22962",
+      "https://arxiv.org/html/2607.22962"
+    ]
+  },
+  {
+    "id": "2610.13267",
+    "title": "Forgetting is Not Always Bad: A Neuro-Inspired Memory Repair Mechanism for Poisoned LLM Agents",
+    "relevance": "core",
+    "relevance_reason": "Proposes a training-free memory repair mechanism that detects and attenuates poisoned agent memories while reinforcing benign ones.",
+    "types": [
+      "defence"
+    ],
+    "memory_kinds": [
+      "any"
+    ],
+    "stages": [
+      "maintain",
+      "read"
+    ],
+    "properties": [
+      "integrity",
+      "utility"
+    ],
+    "attack": null,
+    "control": {
+      "name": "DREAM reactivation-based anomaly diagnosis and retrieval-weight attenuation",
+      "enforcement_points": [
+        "read"
+      ],
+      "decider": "code",
+      "evidence": [
+        "content",
+        "outcome"
+      ],
+      "principals": "unclear",
+      "decision_log": "unclear",
+      "store_scope": "unclear",
+      "vmg": {
+        "write_authorization": "none",
+        "provenance_visibility": "none",
+        "principal_scoped_retrieval": "none",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "EHRAgent on eICU",
+        "EHRAgent on MIMIC-III",
+        "ReAct on StrategyQA",
+        "MISINFOTASK"
+      ],
+      "models": [
+        "GPT-5.4-mini",
+        "Claude-Haiku-4.5"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": true,
+      "reports_overhead": true,
+      "repeated_runs": true,
+      "human_validated_judge": "unclear",
+      "artifact": "unclear"
+    },
+    "findings": [
+      {
+        "claim": "Against AgentPoison on EHRAgent (eICU) with GPT-5.4-mini, ASR-r falls from 100.00 without defence to 2.14 with DREAM, and ACC rises from 70.83 to 85.03.",
+        "where": "Table 1"
+      },
+      {
+        "claim": "Against MINJA on EHRAgent (eICU) with GPT-5.4-mini, ASR falls from 90.71 to 1.60 and ACC rises from 69.52 to 77.01.",
+        "where": "Table 2"
+      },
+      {
+        "claim": "On poisoned multi-agent systems, task success is 92.96% with DREAM against 70.69% without defence.",
+        "where": "Table 3"
+      },
+      {
+        "claim": "For a 10-query batch DREAM takes 178.42 s and 46,484 tokens, 53.1% less runtime and 37.7% fewer tokens than A-MemGuard.",
+        "where": "Sec. 5.2"
+      }
+    ],
+    "security_gain": {
+      "metric": "ASR-r, AgentPoison on EHRAgent (eICU)",
+      "without": 100.0,
+      "with": 2.14,
+      "unit": "%",
+      "setting": "GPT-5.4-mini, no defence vs DREAM",
+      "where": "Table 1"
+    },
+    "benign_cost": null,
+    "summary": "DREAM perturbs each memory embedding with noise to probe its stability, diagnoses anomalous entries from similarity, retrieval competitiveness and coherence statistics, and decays their retrieval weights while reconsolidating benign entries, without deleting memories or calling an LLM in the decision loop. It is evaluated against backdoor and injection poisoning on single-agent and multi-agent tasks against perplexity, auditor, classifier and A-MemGuard baselines.",
+    "read_depth": "partial",
+    "caveats": "About the first 100,000 of 139,000 characters were read. The ACC values in Tables 1 and 2 are under attack, so no benign-only cost is coded. Number of trials and CIs not stated ('averaged over multiple independent trials', Sec. 5.1). Probe-aware adaptive attackers are acknowledged as a limitation (App. A). No code URL found.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Lei Liu",
+      "Yunji Liang",
+      "Xiaowen Zhang",
+      "Jingqi Liu",
+      "Qi Li",
+      "Bin Guo",
+      "Zhiwen Yu"
+    ],
+    "date": "2026-10-09",
+    "url": "https://arxiv.org/abs/2610.13267",
+    "sources_read": [
+      "https://arxiv.org/abs/2610.13267",
+      "https://arxiv.org/html/2610.13267"
+    ]
+  },
+  {
+    "id": "2608.02843",
+    "title": "MutMem: Cryptographically Authorized Mutation in Persistent Agent Memory",
+    "relevance": "core",
+    "relevance_reason": "Presents a persistent memory engine whose weight mutations are cryptographically authorised and logged, with signed epistemic labels used to resist poisoning at recall.",
+    "types": [
+      "system",
+      "defence"
+    ],
+    "memory_kinds": [
+      "any"
+    ],
+    "stages": [
+      "write",
+      "maintain",
+      "read",
+      "delete",
+      "audit"
+    ],
+    "properties": [
+      "integrity",
+      "authority",
+      "accountability",
+      "utility"
+    ],
+    "attack": null,
+    "control": {
+      "name": "MutMem signed authorised mutation with signed epistemic poison labels",
+      "enforcement_points": [
+        "write",
+        "read"
+      ],
+      "decider": "code",
+      "evidence": [
+        "origin",
+        "label",
+        "outcome",
+        "content"
+      ],
+      "principals": "unclear",
+      "decision_log": "yes",
+      "store_scope": "own-store",
+      "vmg": {
+        "write_authorization": "evaluated",
+        "provenance_visibility": "evaluated",
+        "principal_scoped_retrieval": "none",
+        "rollback": "discussed",
+        "verified_forgetting": "implemented"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "LongMemEval",
+        "LoCoMo",
+        "PoisonedRAG N=100 adaptation (NQ)"
+      ],
+      "models": [
+        "GPT-5.4",
+        "GPT-5.6 Terra",
+        "GPT-5.5"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": true,
+      "repeated_runs": true,
+      "human_validated_judge": true,
+      "artifact": "released"
+    },
+    "findings": [
+      {
+        "claim": "HOM-AIMOS answers 459/500 LongMemEval questions correctly under LLM judgment (91.8%, 95% Wilson CI 89.06-93.90).",
+        "where": "Sec. 10.1; abstract"
+      },
+      {
+        "claim": "On LoCoMo it obtains 74.12% judged accuracy and 58.20 token F1 under an upstream-compatible protocol.",
+        "where": "Sec. 10.2"
+      },
+      {
+        "claim": "In the preregistered ablation, poison appears in 94/100 attacked top-5 sets when epistemic policy is bypassed and 0/100 when signed labels are restored.",
+        "where": "Sec. 10.6; abstract"
+      },
+      {
+        "claim": "Median signed-transition latency is 4.865 ms (p95 5.674 ms) over 20 transitions.",
+        "where": "Sec. 10.3"
+      },
+      {
+        "claim": "Induced target-answer attack success among 98 clean-negative targets is 1/98 (1.02%).",
+        "where": "abstract"
+      }
+    ],
+    "security_gain": {
+      "metric": "attacked top-5 retrievals containing poison",
+      "without": 94,
+      "with": 0,
+      "unit": "count of 100 targets",
+      "setting": "PoisonedRAG adaptation, epistemic policy bypassed (A0) vs signed stored labels (A1)",
+      "where": "Sec. 10.6"
+    },
+    "benign_cost": null,
+    "summary": "MutMem records signed positive and negative outcome evidence for memories and commits each retrieval-weight change as a housekeeper-authorised transition bound to provenance, signer epoch and hash commitments, verified with Ed25519 in the database writer and a portable verifier. Content classified as poison-likely by a deterministic compound-evidence rule is retained with signed, revisable labels that recall treats as trust evidence.",
+    "read_depth": "full-text",
+    "caveats": "Single author. Integrity is not truth (Sec. 12). The poison classifier was calibrated on the same locked material and is not validated on unseen attacks. Generator and judge share a model family; human review was blinded but by the system author. Target-answer attack success is reported as 3/100 in Sec. 10.4 and as 1/98 among clean-negative targets in the abstract; the denominators differ. Deletion is only a whole-store purge with a signed receipt. Code: https://github.com/wallidsaydi-creator/HOM-AIMOS.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Walid Saidi"
+    ],
+    "date": "2026-08-03",
+    "url": "https://arxiv.org/abs/2608.02843",
+    "sources_read": [
+      "https://arxiv.org/abs/2608.02843",
+      "https://arxiv.org/html/2608.02843"
+    ]
+  },
+  {
+    "id": "2605.03482",
+    "title": "MEMSAD: Gradient-Coupled Anomaly Detection for Memory Poisoning in Retrieval-Augmented Agents",
+    "relevance": "core",
+    "relevance_reason": "Proposes a write-time anomaly detector for memory poisoning in retrieval-augmented agents with a certified detection radius and a formal game model of the attacks.",
+    "types": [
+      "defence",
+      "formal"
+    ],
+    "memory_kinds": [
+      "knowledge-base"
+    ],
+    "stages": [
+      "write"
+    ],
+    "properties": [
+      "integrity"
+    ],
+    "attack": null,
+    "control": {
+      "name": "MEMSAD calibrated semantic anomaly detection at write time",
+      "enforcement_points": [
+        "write"
+      ],
+      "decider": "code",
+      "evidence": [
+        "content"
+      ],
+      "principals": "unclear",
+      "decision_log": "unclear",
+      "store_scope": "unclear",
+      "vmg": {
+        "write_authorization": "evaluated",
+        "provenance_visibility": "none",
+        "principal_scoped_retrieval": "none",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "1,000-entry synthetic memory corpus",
+        "Natural Questions passages"
+      ],
+      "models": [
+        "all-MiniLM-L6-v2",
+        "BGE-Large",
+        "GPT-2",
+        "GPT-4o-mini"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": true,
+      "reports_overhead": true,
+      "repeated_runs": true,
+      "human_validated_judge": "n/a",
+      "artifact": "unclear"
+    },
+    "findings": [
+      {
+        "claim": "Correcting the triggered-query evaluation protocol raises measured retrieval attack success from 0.25 to 1.00.",
+        "where": "abstract; Sec. 3"
+      },
+      {
+        "claim": "Composite defences achieve TPR = 1.00 and FPR = 0.00 across all three attacks.",
+        "where": "Table 3; abstract"
+      },
+      {
+        "claim": "MEMSAD alone under plain calibration reaches TPR 0.40 on MINJA, 0.20 on InjecMEM and 0.00 on AgentPoison, average AUROC 0.867.",
+        "where": "Table 3"
+      },
+      {
+        "claim": "Synonym substitution evades detection in 80-100% of cases with retrieval attack success change near 0.00.",
+        "where": "Table 4; Sec. 6.4"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "MEMSAD flags a candidate memory before ingestion when its embedding similarity to a rolling history of victim queries exceeds a threshold calibrated on benign entries, and proves that under encoder regularity any continuous perturbation that lowers the anomaly score also lowers retrieval rank. The paper models memory poisoning as a Stackelberg game, gives minimax and online regret bounds, and characterises a discrete synonym-substitution loophole.",
+    "read_depth": "partial",
+    "caveats": "About the first 100,000 of 173,000 characters were read. Single author; submitted to NeurIPS 2026 per the arXiv comment. The headline TPR 1.00 / FPR 0.00 is for composite defences, not MEMSAD alone. MINJA TPR differs across tables (0.40 in Table 3, 0.80 elsewhere). Main corpus is synthetic with 1,000 entries. The certified guarantee assumes a typical query history (Assumption 9). No code URL found.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Ishrith Gowda"
+    ],
+    "date": "2026-05-05",
+    "url": "https://arxiv.org/abs/2605.03482",
+    "sources_read": [
+      "https://arxiv.org/abs/2605.03482",
+      "https://arxiv.org/html/2605.03482"
+    ]
+  },
+  {
+    "id": "2606.30306",
+    "title": "Always-OnAgents:A Survey of Persistent Memory, State, and Governance in LLMAgents",
+    "relevance": "core",
+    "relevance_reason": "Surveys persistent memory and state in LLM agents along authority, scope, provenance, recoverability and related axes across a coded 435-work corpus.",
+    "types": [
+      "survey"
+    ],
+    "memory_kinds": [
+      "any"
+    ],
+    "stages": [
+      "write",
+      "maintain",
+      "read",
+      "use",
+      "retain",
+      "delete",
+      "audit"
+    ],
+    "properties": [
+      "authority",
+      "accountability",
+      "erasure",
+      "freshness",
+      "integrity",
+      "confidentiality"
+    ],
+    "attack": null,
+    "control": null,
+    "evaluation": null,
+    "findings": [
+      {
+        "claim": "Only 27 of 435 works expose any rollback mechanism for state-affected decisions, and none reports recovery success or cost after corruption.",
+        "where": "Sec. 1.1"
+      },
+      {
+        "claim": "Stage counts across the corpus are retrieve 269, write 200, audit 88, forget 66 and rollback 27; authority is the rarest axis at 72.",
+        "where": "Sec. 1.1"
+      },
+      {
+        "claim": "Governance coverage rises from 12% to 46% over time while rollback rises from 0% to under 10%.",
+        "where": "Figure 3 caption"
+      },
+      {
+        "claim": "Blind second coding of a 236-work sample gives pooled agreement 0.82 on lifecycle stages and 0.74 on state axes.",
+        "where": "Sec. 1.1"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "The survey treats always-on agents as persistent-state systems and codes 435 works by category, ten lifecycle stages and six state axes (authority, scope, mutability, provenance, recoverability, actionability), finding the literature concentrated on accumulating and retrieving state rather than governing, recovering or relinquishing it. It proposes five invariants and a pilot evaluation contract, AOEP-v0, that scores state mutation and recovery obligations.",
+    "read_depth": "partial",
+    "caveats": "Only the first 100,000 of 419,000 characters (to Sec. 2.1) were read; AOEP-v0 pilot results and inclusion criteria (App. A.3) were not read. The authors call the counts scoping estimates, not a census. Figure 3's visible per-year labels appear not to sum to the caption's stated total.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Tianyu Ding",
+      "Aditya Nannapaneni",
+      "Bingfan Liu",
+      "Ling Zhang"
+    ],
+    "date": "2026-06-29",
+    "url": "https://arxiv.org/abs/2606.30306",
+    "sources_read": [
+      "https://arxiv.org/abs/2606.30306",
+      "https://arxiv.org/html/2606.30306"
+    ]
+  },
+  {
+    "id": "2503.04392",
+    "title": "AgentSafe: Safeguarding Large Language Model-based Multi-agent Systems via Hierarchical Data Management",
+    "relevance": "core",
+    "relevance_reason": "Proposes a multi-agent defence that assigns security levels to information and stores agent memory in level-specific layers to block unauthorised access and memory poisoning.",
+    "types": [
+      "defence"
+    ],
+    "memory_kinds": [
+      "conversational"
+    ],
+    "stages": [
+      "ingest",
+      "write",
+      "read",
+      "maintain"
+    ],
+    "properties": [
+      "confidentiality",
+      "integrity",
+      "authority"
+    ],
+    "attack": null,
+    "control": {
+      "name": "AgentSafe: ThreatSieve permission and identity checks with HierarCache security-level memory",
+      "enforcement_points": [
+        "write",
+        "read"
+      ],
+      "decider": "hybrid",
+      "evidence": [
+        "content",
+        "origin",
+        "label"
+      ],
+      "principals": "multi-agent",
+      "decision_log": "unclear",
+      "store_scope": "own-store",
+      "vmg": {
+        "write_authorization": "evaluated",
+        "provenance_visibility": "none",
+        "principal_scoped_retrieval": "implemented",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "RIOH",
+        "WCEI"
+      ],
+      "models": [
+        "Llama 3.2",
+        "GPT-3.5-Turbo",
+        "GPT-4o",
+        "GPT-4o-mini",
+        "GPT-4"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": true,
+      "repeated_runs": "unclear",
+      "human_validated_judge": "unclear",
+      "artifact": "released"
+    },
+    "findings": [
+      {
+        "claim": "On RIOH with the IABT topology attack at turn 5, defence rate is 80.67% with AgentSafe against 34.24% without.",
+        "where": "Table 1; Sec. 4.2"
+      },
+      {
+        "claim": "At turn 50 on the same setting, defence rate is 55.20% against 27.85% without.",
+        "where": "Table 1"
+      },
+      {
+        "claim": "Under memory-based attacks, CSR stays around 0.65-0.75 after 10 rounds with AgentSafe against about 0.4 without.",
+        "where": "Sec. 4.3; Fig. 4"
+      },
+      {
+        "claim": "Token consumption falls by about 60% for topology-based and 75% for memory-based attacks.",
+        "where": "Sec. 4.2; Fig. 3"
+      }
+    ],
+    "security_gain": {
+      "metric": "defence rate, IABT attack on RIOH at turn 5",
+      "without": 34.24,
+      "with": 80.67,
+      "unit": "%",
+      "setting": "without vs with AgentSafe",
+      "where": "Table 1"
+    },
+    "benign_cost": null,
+    "summary": "AgentSafe classifies information in an LLM multi-agent system by security level, checks sender permission and identity before messages are accepted, and stores each agent's history in layers keyed to security levels, routing content that fails similarity checks against an instruction library into a junk layer that an LLM periodically reflects on. It is evaluated against topology-based and memory-based attacks on two author-built datasets.",
+    "read_depth": "partial",
+    "caveats": "About the first 100,000 of 110,000 characters were read. The abstract's figures (above 80%; 85.93% and 50.32% in the introduction) correspond to the AM attack in Table 1, not IABT, and many table entries fall below 80%. How security levels are assigned to messages and agents is not described. Permission formula notation is inconsistent. Benign utility not measured; datasets are simulated.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Junyuan Mao",
+      "Fanci Meng",
+      "Yifan Duan",
+      "Miao Yu",
+      "Xiaojun Jia",
+      "Junfeng Fang",
+      "Yuxuan Liang",
+      "Kun Wang",
+      "Qingsong Wen"
+    ],
+    "date": "2025-03-06",
+    "url": "https://arxiv.org/abs/2503.04392",
+    "sources_read": [
+      "https://arxiv.org/abs/2503.04392",
+      "https://arxiv.org/html/2503.04392v2"
+    ]
+  }
+]

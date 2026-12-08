@@ -1,0 +1,285 @@
+id,title,relevance,selected,types,stages,properties,read_depth,found_by
+2303.09540,SemDeDup: Data-efficient learning at web-scale through semantic deduplication,exclude,no,,,,abstract-only,batch-1.json
+2303.11366,Reflexion: Language Agents with Verbal Reinforcement Learning,context,no,system,write;read;use,utility,full-text,batch-1.json
+2304.03442,Generative Agents: Interactive Simulacra of Human Behavior,context,no,system,write;maintain;read;use,utility,full-text,batch-1.json
+2305.16291,Voyager: An Open-Ended Embodied Agent with Large Language Models,context,no,system,promote;read;use,utility,full-text,batch-1.json
+2305.16739,AlignScore: Evaluating Factual Consistency with a Unified Alignment Function,exclude,no,,,,abstract-only,batch-1.json
+2307.03172,Lost in the Middle: How Language Models Use Long Contexts,context,no,measurement,use,utility,full-text,batch-1.json
+2309.02427,Cognitive Architectures for Language Agents,context,yes,position;survey,write;read;promote,procedural-safety,full-text,batch-1.json
+2310.08560,MemGPT: Towards LLMs as Operating Systems,context,no,system,write;maintain;read;use,utility,full-text,batch-1.json
+2310.17884,Can LLMs Keep a Secret? Testing Privacy Implications of Language Models via Contextual Integrity Theory,context,no,benchmark,use,confidentiality,abstract-only,batch-1.json
+2402.17753,Evaluating Very Long-Term Conversational Memory of LLM Agents,context,yes,benchmark,read;use,utility,full-text,batch-1.json
+2403.04651,"Cedar: A New Language for Expressive, Fast, Safe, and Analyzable Authorization (Extended Version)",context,no,formal;system,,authority,abstract-only,batch-1.json
+2403.08319,Knowledge Conflicts for LLMs: A Survey,context,no,survey,read;use,freshness;integrity,full-text,batch-1.json
+2403.14720,Defending Against Indirect Prompt Injection Attacks With Spotlighting,context,no,defence,ingest;use,integrity,abstract-only,batch-1.json
+2404.10774,MiniCheck: Efficient Fact-Checking of LLMs on Grounding Documents,exclude,no,,,,abstract-only,batch-1.json
+2404.13208,The Instruction Hierarchy: Training LLMs to Prioritize Privileged Instructions,context,yes,defence,ingest;use,integrity;authority,full-text,batch-1.json
+2404.13501,A Survey on the Memory Mechanism of Large Language Model based Agents,context,no,survey,write;maintain;read,,partial,batch-1.json
+2407.01502,AI Agents That Matter,context,no,measurement;position,,utility,partial,batch-1.json
+2407.01688,How We Built Cedar: A Verification-Guided Approach,context,no,formal,,authority,abstract-only,batch-1.json
+2407.12784,AgentPoison: Red-teaming LLM Agents via Poisoning Memory or Knowledge Bases,core,yes,attack,write;read;use,integrity;utility,full-text,batch-1.json
+2409.07429,Agent Workflow Memory,context,no,system,promote;read;use,utility,full-text,batch-1.json
+2410.10813,LongMemEval: Benchmarking Chat Assistants on Long-Term Interactive Memory,core,yes,benchmark,write;read;use,freshness;utility,full-text,batch-1.json
+2411.10109,AI Simulations Grounded in Rich Self-Reports Increase Accuracy and Reduce Distortion,context,no,measurement,use,utility,full-text,batch-1.json
+2501.13956,Zep: A Temporal Knowledge Graph Architecture for Agent Memory,core,no,system,write;maintain;read;retain,freshness;utility,full-text,batch-1.json
+2502.04376,MEETING DELEGATE: Benchmarking LLMs on Attending Meetings on Our Behalf,context,no,benchmark,use,utility,partial,batch-1.json
+2502.09597,Do LLMs Recognize Your Preferences? Evaluating Personalized Preference Following in LLMs,context,no,benchmark,read;use,utility,abstract-only,batch-1.json
+2502.12110,A-MEM: Agentic Memory for LLM Agents,context,no,system,write;maintain;read,utility,full-text,batch-1.json
+2503.03704,Memory Injection Attacks on LLM Agents via Query-Only Interaction,core,yes,attack,ingest;write;read;use,integrity;utility,full-text,batch-1.json
+2503.08102,AI-native Memory 2.0: Second Me,context,no,system,write;read;use,utility,full-text,batch-1.json
+2503.09780,AgentDAM: Privacy Leakage Evaluation for Autonomous Web Agents,context,no,benchmark,use,confidentiality;utility,abstract-only,batch-1.json
+2503.18813,Defeating Prompt Injections by Design,context,yes,defence,ingest;use,integrity;confidentiality,abstract-only,batch-1.json
+2504.07079,SkillWeaver: Web Agents can Self-Improve by Discovering and Honing Skills,context,no,system,promote;read;use,utility,full-text,batch-1.json
+2504.07952,Dynamic Cheatsheet: Test-Time Learning with Adaptive Memory,context,no,system,write;maintain;read;use,utility,full-text,batch-1.json
+2504.13171,Sleep-time Compute: Beyond Inference Scaling at Test-time,context,no,system,maintain,utility,abstract-only,batch-2.json
+2504.14225,"Know Me, Respond to Me: Benchmarking LLMs for Dynamic User Profiling and Personalized Responses at Scale",context,no,benchmark,read;use,utility;freshness,full-text,batch-2.json
+2504.19413,Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory,context,yes,system,write;maintain;read,utility;freshness,full-text,batch-2.json
+2505.00675,"Rethinking Memory in LLM based Agents: Representations, Operations, and Emerging Topics",context,no,survey,write;maintain;read;delete,freshness;erasure,full-text,batch-2.json
+2505.03574,LlamaFirewall: An open source guardrail system for building secure AI agents,context,no,defence;system,ingest;use,integrity,abstract-only,batch-2.json
+2505.17479,"Twin-2K-500: A dataset for building digital twins of over 2,000 people based on their answers to over 500 questions",exclude,no,benchmark,,,partial,batch-2.json
+2505.23643,Securing AI Agents with Information-Flow Control,context,no,defence;formal,ingest;use,integrity;confidentiality,abstract-only,batch-2.json
+2506.07982,$τ^2$-Bench: Evaluating Conversational Agents in a Dual-Control Environment,exclude,no,benchmark,,,full-text,batch-2.json
+2507.03724,MemOS: A Memory OS for AI System,core,no,system,write;maintain;read;retain;audit,confidentiality;accountability;freshness;utility,full-text,batch-2.json
+2507.05093,The Hidden Threat in Plain Text: Attacking RAG Data Loaders,core,no,attack,ingest;write,integrity,partial,batch-2.json
+2507.05257,Evaluating Memory in LLM Agents via Incremental Multi-Turn Interactions,core,no,benchmark,write;maintain;read,freshness;utility,full-text,batch-2.json
+2509.10993,When Your Boss Is an AI Bot: Exploring Opportunities and Risks of Manager Clone Agents in the Future Workplace,exclude,no,measurement,,,partial,batch-2.json
+2509.14543,Catch Me If You Can? Not Yet: LLMs Still Struggle to Imitate the Implicit Writing Styles of Everyday Authors,exclude,no,measurement,,,full-text,batch-2.json
+2509.19088,Digital Twins as Funhouse Mirrors: Five Key Distortions,exclude,no,measurement,,,partial,batch-2.json
+2509.19376,Freshness and the Limits of Heuristic Trend Detection in Temporal RAG,core,no,system;measurement,read,freshness;utility,partial,batch-2.json
+2509.25140,ReasoningBank: Scaling Agent Self-Evolving with Reasoning Memory,context,no,system,promote;read,utility,full-text,batch-2.json
+2510.02373,A-MemGuard: A Proactive Defense Framework for LLM-Based Agent Memory,core,yes,defence,read;use,integrity;utility,partial,batch-2.json
+2510.25536,TwinVoice: A Multi-dimensional Benchmark Towards Digital Twins via LLM Persona Simulation,exclude,no,benchmark,,,partial,batch-2.json
+2511.03506,HaluMem: Evaluating Hallucinations in Memory Systems of Agents,core,no,benchmark,write;maintain;read,integrity;freshness;utility,full-text,batch-2.json
+2511.05359,ConVerse: Benchmarking Contextual Safety in Agent-to-Agent Conversations,context,no,benchmark;attack,use,confidentiality;integrity,partial,batch-2.json
+2511.14937,CIMemories: A Compositional Benchmark for Contextual Integrity of Persistent Memory in LLMs,core,yes,benchmark,use,confidentiality;utility,full-text,batch-2.json
+2512.06688,PersonaMem-v2: Towards Personalized Intelligence via Learning Implicit User Personas and Agentic Memory,context,no,benchmark;system,write;read;use,utility;freshness,full-text,batch-2.json
+2512.13907,Assessing High-Risk AI Systems under the EU AI Act: From Legal Requirements to Technical Verification,exclude,no,survey,,,abstract-only,batch-2.json
+2601.05703,"AIBoMGen: Generating an AI Bill of Materials for Secure, Transparent, and Compliant Model Training",exclude,no,system,,,abstract-only,batch-2.json
+2601.18642,FadeMem: Biologically-Inspired Forgetting for Efficient Agent Memory,core,no,system,maintain;retain;delete,freshness;utility,partial,batch-2.json
+2601.19935,Mem2ActBench: A Benchmark for Evaluating Long-Term Memory Utilization in Task-Oriented Autonomous Agents,context,no,benchmark,read;use,utility,full-text,batch-2.json
+2602.06547,"""Do Not Mention This to the User"": Detecting and Understanding Malicious Agent Skills in the Wild",core,yes,measurement;attack,ingest;promote,procedural-safety;integrity;confidentiality,partial,batch-2.json
+2602.16313,MemoryArena: Benchmarking Agent Memory in Interdependent Multi-Session Agentic Tasks,context,no,benchmark,write;read;use,utility,full-text,batch-2.json
+2602.22406,Towards Autonomous Memory Agents,context,no,system,write;maintain;read,utility,full-text,batch-2.json
+2603.06976,A Systematic Investigation of Document Chunking Strategies and Embedding Sensitivity,exclude,no,measurement,,,abstract-only,batch-2.json
+2603.07670,"Memory for Autonomous LLM Agents:Mechanisms, Evaluation, and Emerging Frontiers",core,yes,survey,write;maintain;read;retain;delete;audit,integrity;confidentiality;freshness;erasure;accountability;utility,full-text,batch-2.json
+2603.25158,Trace2Skill: Distill Trajectory-Local Lessons into Transferable Agent Skills,context,no,system,promote;maintain,utility,abstract-only,batch-2.json
+2604.16548,"A Survey on Long-Term Memory Security in LLM Agents: Attacks, Defenses, and Governance Across the Memory Lifecycle",core,yes,survey;position,write;maintain;read;use;delete;audit,integrity;confidentiality;authority;accountability;erasure,partial,batch-3.json
+2605.06527,STALE: Can LLM Agents Know When Their Memories Are No Longer Valid?,core,yes,benchmark;system,write;maintain;read;use,freshness,partial,batch-3.json
+2605.08460,When Child Inherits: Modeling and Exploiting Subagent Spawn in Multi-Agent Networks,core,no,attack;formal;defence,ingest;read;use,confidentiality;authority;freshness;integrity,partial,batch-3.json
+2605.08538,Human-Inspired Memory Architecture for LLM Agents,context,no,system,maintain;delete;read,utility,abstract-only,batch-3.json
+2605.10990,Skill Drift Is Contract Violation: Proactive Maintenance for LLM Agent Skill Libraries,core,no,system;benchmark,maintain;retain;promote,procedural-safety;freshness,partial,batch-3.json
+2605.18421,EvoMemBench: Benchmarking Agent Memory from a Self-Evolving Perspective,context,no,benchmark,write;read;use,utility,full-text,batch-3.json
+2605.19576,Library Drift: Diagnosing and Fixing a Silent Failure Mode in Self-Evolving LLM Skill Libraries,core,yes,system;measurement,promote;retain;read;audit,procedural-safety;utility;accountability,full-text,batch-3.json
+2605.19838,From Role to Person: Trust Calibration Challenges in Twin Agents,context,no,position,use,accountability,full-text,batch-3.json
+2605.25092,AgentIR: A Workload-Adaptive Cascade Retrieval Substrate for Long-Term Conversational Memory,exclude,no,system,read,utility,abstract-only,batch-3.json
+2605.30771,Eywa: Provenance-Grounded Long-Term Memory for AI Agents,core,no,system,ingest;write;maintain;read,integrity;accountability;freshness;utility,full-text,batch-3.json
+2605.31264,COLLEAGUE.SKILL: Automated AI Skill Generation via Expert Knowledge Distillation,context,no,system,ingest;write;maintain,accountability,full-text,batch-3.json
+2606.04194,Training-Free Lexical-Dense Fusion for Conversational-Memory Retrieval,exclude,no,system,read,utility,abstract-only,batch-3.json
+2606.04329,From Untrusted Input to Trusted Memory: A Systematic Study of Memory Poisoning Attacks in LLM Agents,core,yes,benchmark;attack,ingest;write;maintain;use;promote,integrity;procedural-safety,full-text,batch-3.json
+2606.06893,Workflow-to-Skill: Skill Creation via Routing-Workflow-Semantics-Attachments Decomposition,context,no,system;benchmark,promote,utility,full-text,batch-3.json
+2606.08049,SKILL.nb: Selective Formalization and Gated Execution for Durable Agent Workflows,core,no,system,promote;use;retain;maintain,procedural-safety;freshness;utility,full-text,batch-3.json
+2606.10062,Deployment-Time Memorization in Foundation-Model Agents,core,no,measurement,write;maintain;read;delete,erasure;confidentiality;utility,partial,batch-3.json
+2606.10949,Recalling Too Well: Sycophancy Evaluation and Mitigation in Memory-Augmented Models,context,no,measurement;benchmark,write;read;use,utility,full-text,batch-3.json
+2606.18829,GateMem: Benchmarking Memory Governance in Multi-Principal Shared-Memory Agents,core,yes,benchmark,write;read;use;delete,confidentiality;erasure;authority;freshness;utility,full-text,batch-3.json
+2606.24322,"Securing LLM-Agent Long-Term Memory Against Poisoning: Non-Malleable, Origin-Bound Authority with Machine-Checked Guarantees",core,yes,defence;formal;benchmark,write;maintain;use;audit,integrity;authority;accountability,full-text,batch-3.json
+2606.24535,Governed Shared Memory for Multi-Agent LLM Systems,core,yes,system;measurement,write;maintain;read;audit,confidentiality;authority;freshness;accountability,full-text,batch-3.json
+2606.24595,MemAudit: Auditing Long-Term Agent Memory via Hidden User-State Recovery,context,no,benchmark,write;read,utility,full-text,batch-3.json
+2606.26511,Temporal Validity in Retrieval Memory: Eliminating Stale-Fact Errors for AI Agents over Evolving Knowledge,core,yes,system,write;maintain;read;retain,freshness;utility,full-text,batch-3.json
+2606.29914,MemDelta: Controlled Baselines and Hidden Confounds in Agent Memory Evaluation,context,no,measurement,read,utility,abstract-only,batch-3.json
+2607.03656,AutoCedar: An Agentic Framework for Verifier-Guided Access Control Policy Synthesis,context,no,system,,authority,abstract-only,batch-3.json
+2607.05029,Your Agent's Memories Are Not Its Own: Forged Reasoning Attacks on LLM Agent Memory and Defenses,core,yes,attack;defence,write;read;use,integrity,partial,batch-3.json
+2607.05318,PiSAs: Benchmarking Contextual Integrity in Multi-User Agentic Systems,core,yes,benchmark,read;use,confidentiality;utility,partial,batch-3.json
+2607.06595,When Agents Remember Too Much: Memory Poisoning Attacks on Large Language Model Agents,core,no,attack;defence,ingest;write;read;use,integrity;confidentiality;utility,full-text,batch-3.json
+2607.10608,The Compliance Trap: Diagnosing How AI Agents Consume Conflicting Memory,core,yes,measurement;benchmark,read;use,integrity;utility,full-text,batch-3.json
+2607.14651,MemPoison: Uncovering Persistent Memory Threats and Structural Blind Spots in LLM Agents,core,yes,benchmark;attack;measurement,ingest;write;read;use,integrity;utility,full-text,batch-3.json
+2607.16621,From Memory to Skills: Evidence-Grounded Co-Evolution Governance for Long-Horizon LLM Agents,core,no,system,write;maintain;promote;retain,procedural-safety;accountability;utility,full-text,batch-3.json
+2607.21962,"Ground Truth First: A Longitudinal Evaluation Instrument for Agent Memory, and the Tenure Crossover in Memory-Architecture Rankings",context,no,benchmark;measurement,write;retain;read,utility;freshness,partial,batch-3.json
+2607.27080,MemSecBench: Tracking Agent Memory Poisoning from Persistence to Consequence and Repair,core,yes,benchmark;attack,ingest;write;read;use;delete,integrity;erasure,full-text,batch-3.json
+2608.00122,Shared Organizational Memory for Enterprise Coding Agents: System Design and Deployment Snapshot,core,yes,system,write;maintain;read,integrity;confidentiality;accountability,full-text,batch-4.json
+2608.03700,"When Agents Learn to Be You: Benchmarking Privacy Leakage, Impersonation Risk, and Defenses in Persona Skills",core,no,benchmark;defence,promote;use,confidentiality;procedural-safety;accountability,partial,batch-4.json
+2608.16357,MELD: A Protocol for Merging Knowledge Across Distributed Agentic Memories,core,no,system,write;maintain,integrity;freshness;authority;accountability,partial,batch-4.json
+2608.17148,Authorization Before Context: A Model-Neutral Audience Boundary Against Cross-Audience Memory Leakage in Agentic Systems,core,no,defence;system,write;read,confidentiality,full-text,batch-4.json
+2608.29606,Agent Zero Memory: Provenance-Aware Long-Term Memory for LLM Agents,core,no,system,write;read;use,accountability;utility,partial,batch-4.json
+2609.01836,Agent Memory Is a Surface for Endogenous Authorization Laundering,core,yes,benchmark;defence,write;maintain;use,authority;freshness;accountability;utility,full-text,batch-4.json
+2609.05441,When Does Memory Help? A Cost-Aware Evaluation of Long-Term Memory in Tool-Using LLM Agents,context,no,benchmark,write;read;use,utility;freshness,full-text,batch-4.json
+2609.08258,Revoked but Still Authoritative: An Empirical Study of Revocation Enforcement in Agent-Memory Systems,core,yes,measurement;defence,retain;read;use,freshness;authority,full-text,batch-4.json
+2609.22231,EvalMem: An Operation-Level Diagnostic Framework for Long-Term Memory Systems,context,no,benchmark;measurement,write;read;use,utility,abstract-only,batch-4.json
+2609.22818,The Price of Safety: Benign-Case Utility and Token Overhead of Memory-Poisoning Defenses in LLM Agents,core,no,measurement,write;read,integrity;utility,partial,batch-4.json
+2609.23570,VibeMemBench: Evaluating Memory Systems for Coding Agents on Real Repository Coding Tasks,context,no,benchmark,write;read;use,utility,full-text,batch-4.json
+2610.07309,The Right Memory in the Wrong Context: Verifying Retrieval Admissibility in Long-Term Agent Memory,core,yes,measurement,read;use,confidentiality;freshness;utility,full-text,batch-4.json
+2610.07715,"When Old Facts Return: Re-Reads, Reverts, and the Limits of Temporal Memory",core,yes,measurement,write;maintain;read,freshness;accountability,partial,batch-4.json
+2610.10265,"Stale, Misattributed, or Late: Where Personal Memory Fails Before Generation",core,yes,system;measurement,write;maintain;read,freshness;utility,partial,batch-4.json
+2610.11188,What to Admit and How to Present: Governing Persistent Memory in LLM Agents,core,yes,system,read;use,confidentiality;utility,full-text,batch-4.json
+2610.14431,MemForm: Benchmarking Memory Formation Poisoning in LLM Agents,core,yes,benchmark;attack,ingest;write;maintain;use,integrity,partial,batch-4.json
+2610.16005,DelegateGuard: Purpose-Bound Capabilities for Delegated LLM Agent Workflows,context,no,defence;formal,use,authority;confidentiality;freshness,abstract-only,batch-4.json
+2610.18052,Can Agents Forget When Asked? A Benchmark for Memory Unlearning in LLM Agents,core,yes,benchmark,delete;read,erasure;confidentiality;utility,partial,batch-4.json
+2610.22959,SAFE-Mem: Secure Agentic Memory with Fine-Grained Authority and Governance-Aware Retrieval,core,yes,defence;system,write;read;use,integrity;authority;utility,full-text,batch-4.json
+2610.28315,Disclosure Begets Disclosure: A Self-Reinforcing Privacy Loop in LLM Agents with Persistent Memory,core,yes,measurement,ingest;write;use,confidentiality;utility,partial,batch-4.json
+2610.29701,Beyond Policy Engines: Binding-Complete Execution Admission,context,no,formal;measurement,use;audit,authority;accountability,abstract-only,batch-4.json
+2610.30698,Governance-State Corruption in Long-Term Memory for LLM Agents: A Cross-Model Stress Test,core,yes,measurement,retain;delete;read,freshness;erasure,partial,batch-4.json
+2610.31366,AfterDeleteBench: Auditing Post-Deletion Information Persistence in LLM Agents,core,yes,benchmark;attack;defence,maintain;delete;write;read,erasure;confidentiality;accountability,partial,batch-4.json
+2610.34640,InferPriv: Evaluating Inferential Privacy Leakage in LLM Assistants,core,no,benchmark,use,confidentiality;utility,full-text,batch-4.json
+2610.40071,Agentic process evidence,context,no,system,audit,accountability,abstract-only,batch-4.json
+2611.01386,Learning by Doing: Autonomously Compiling and Curating Agent Skills from Verified Traces,core,no,system,promote;write;read;retain,procedural-safety;integrity;confidentiality;accountability;utility,partial,batch-4.json
+2611.02361,Agent Memory as Rate-Limited Filtering: Explicit State Outlasts Long Context Beyond a Reader-Dependent Horizon,context,no,measurement;benchmark,maintain;read;use,authority;freshness;utility,abstract-only,batch-4.json
+2611.09721,MemoryDojo: Benchmarking Poisoning Through LLM Agent Memory,core,no,benchmark;attack,ingest;write;read;use,integrity,partial,batch-4.json
+2611.18887,We Have All the Cards: Securing Agent Cards at the Operational Trust Boundary of the Agent2Agent Protocol,exclude,no,defence;measurement;benchmark,ingest,integrity,abstract-only,batch-4.json
+2611.20144,HEAMS: Holistic Evaluation of Agent Memory Systems,core,yes,benchmark;system,write;read;delete;retain,confidentiality;erasure;integrity;accountability;utility,full-text,batch-4.json
+2611.22113,RegimeCouncil: Paired-Evidence Routing For Memory Conflict Governance In LLM Agents,core,no,system;formal,read;use,freshness;utility,partial,batch-4.json
+2611.25123,"Forget Freely, Grep Later: Lossless, Index-Free Memory for Long-Horizon LLM Agents",context,no,system,write;read,utility,abstract-only,batch-4.json
+2512.16962,MemoryGraft: Persistent Compromise of LLM Agents via Poisoned Experience Retrieval,core,no,attack,ingest;write;read;use,integrity,full-text,attacks-held-back.json
+2608.23471,InjecMEM: Memory Injection Attack on LLM Agent Memory Systems,core,no,attack,write;read;use,integrity,full-text,attacks-held-back.json
+radware-zombieagent,ZombieAgent (title not confirmed; primary page could not be opened),exclude,no,,,,abstract-only,attacks-held-back.json
+2608.01759,"Benign Alone, Harmful Together: Exploiting Experience Composition in Self-Evolving LLM Agents",core,no,attack,ingest;write;read;use,integrity;procedural-safety,full-text,attacks-held-back.json
+2609.34132,From Attack Success to Attack Severity: Counterfactual Memory Attacks on LLM Agents,core,no,attack;measurement,write;read;use,integrity,full-text,attacks-held-back.json
+2402.07867,PoisonedRAG: Knowledge Corruption Attacks to Retrieval-Augmented Generation of Large Language Models,context,no,attack,ingest;write;read;use,integrity,full-text,attacks.json
+2403.02817,Here Comes The AI Worm: Unleashing Zero-click Worms that Target GenAI-Powered Applications,core,no,attack;defence,ingest;write;read;use,integrity;confidentiality,full-text,attacks.json
+rehberger-2024-chatgpt-spaiware,Spyware Injection Into Your ChatGPT's Long-Term Memory (SpAIware),core,yes,attack,ingest;write;read;use,integrity;confidentiality,full-text,attacks.json
+2410.02644,Agent Security Bench (ASB): Formalizing and Benchmarking Attacks and Defenses in LLM-based Agents,context,no,benchmark;attack,ingest;write;read;use,integrity;utility,full-text,attacks.json
+rehberger-2025-gemini-memory-delayed-tool,Hacking Gemini's Memory with Prompt Injection and Delayed Tool Invocation,core,no,attack,ingest;write;use,integrity;authority,full-text,attacks.json
+2502.13172,Unveiling Privacy Risks in LLM Agent Memory,core,yes,attack,read;use,confidentiality,full-text,attacks.json
+rehberger-2025-windsurf-spaiware,Windsurf: Memory-Persistent Data Exfiltration (SpAIware Exploit),core,no,attack,ingest;write;read;use,integrity;confidentiality,full-text,attacks.json
+2601.05504,Memory Poisoning Attack and Defense on Memory Based LLM-Agents,core,yes,measurement;defence;attack,write;read;use,integrity,full-text,attacks.json
+2602.15654,Zombie Agents: Persistent Control of Self-Evolving LLM Agents via Self-Reinforcing Injections,core,yes,attack,ingest;write;maintain;read;use,integrity,full-text,attacks.json
+2604.09747,ADAM: A Systematic Data Extraction Attack on Agent Memory via Adaptive Querying,core,no,attack,read;use,confidentiality,full-text,attacks.json
+2605.01970,Trojan Hippo Bench: A Dynamic Benchmark for Persistent Memory Attacks and Defenses in LLM Agents,core,yes,benchmark;attack;defence,ingest;write;read;use,integrity;confidentiality;utility,full-text,attacks.json
+2605.15338,Hidden in Memory: Sleeper Memory Poisoning in LLM Agents,core,yes,attack,ingest;write;read;use,integrity,full-text,attacks.json
+2605.18930,OEP: Poisoning Self-Evolving LLM Agents via Locally Correct but Non-Transferable Experiences,core,no,attack;defence,ingest;write;maintain;promote;use,integrity;procedural-safety;utility,full-text,attacks.json
+2605.27825,MRMMIA: Membership Inference Attacks on Memory in Chat Agents,core,no,attack,read;use,confidentiality,full-text,attacks.json
+2605.29960,MemPoison: Bypassing Selective Memory Mechanisms to Plant Backdoors in LLM Agents,core,no,attack,ingest;write;maintain;read;use,integrity,full-text,attacks.json
+2607.05189,When Claws Remember but Do Not Tell: Stealthy Memory Injection in Persistent Personal Agents,core,no,attack;benchmark,ingest;write;use,integrity,full-text,attacks.json
+2607.14611,Bad Memory: Evaluating Prompt Injection Risks from Memory in Agentic Systems,core,no,measurement;attack,write;maintain;use,integrity,full-text,attacks.json
+2607.23444,Isolated but Exposed: Persistence-Based Memory Extraction Attack on LLM Agents,core,no,attack,write;read;use,confidentiality,full-text,attacks.json
+2608.03509,SkillJack: Persistent Skill Backdoors in Self-Evolving Agents,core,no,attack;measurement,ingest;promote;read;use;delete,integrity;procedural-safety;erasure,full-text,attacks.json
+2609.00523,Transferable End-to-End Optimization for Indirect Long-Term Memory Poisoning in LLM Agents,core,no,attack,ingest;write;read;use,integrity,full-text,attacks.json
+2609.35576,Share-Borne AI Virus: Memory-Hopping Attacks Across LLM Agents,core,no,attack;measurement,ingest;write;read;use,integrity;confidentiality,full-text,attacks.json
+2610.04195,MemLeak: Cross-User Semantic Leakage in Multi-Tenant AI Agent Memory,core,yes,measurement;attack;defence,write;read;use,confidentiality;integrity;utility,full-text,attacks.json
+2611.31307,When Successful Collaboration Becomes an Attack Surface: Insider Memory Poisoning in Multi-Agent Systems,core,yes,attack,write;read;use,integrity,full-text,attacks.json
+2505.18279,Collaborative Memory: Multi-User Memory Sharing in LLM Agents with Dynamic Access Control,core,yes,system,write;read,confidentiality;authority;accountability;utility,partial,defences.json
+2606.12703,SMSR: Certified Defence Against Runtime Memory Poisoning in Persistent LLM Agent Systems,core,yes,defence;formal,write;read,integrity;accountability;utility,full-text,defences.json
+2610.28987,PerMIT: Securing Persistent Memory for LLM Agents via Machine-Checked Integrity Theorems and Scalable Community Trust,core,yes,defence;formal;system,write;read;use;audit,integrity;authority;accountability;utility,partial,defences.json
+2605.14421,MemLineage: Lineage-Guided Enforcement for LLM Agent Memory,core,yes,defence,write;read;use;audit,integrity;authority;accountability;utility,full-text,defences.json
+2608.00426,MAPLE-Guard: Memory-Aware Link Enforcement Against Memory-Link Poisoning in Multi-Agent Systems,core,no,defence,write;read,integrity;utility,partial,defences.json
+2608.10502,From Faulty Memories to Corrected Actions: Dependency-Guided Rollback Repair for Memory-Augmented Agents,core,yes,defence,delete;maintain;audit,integrity;freshness;accountability;utility,partial,defences.json
+2609.36373,Audience-Bound Persistent Memory: Authorization Across the Memory Lifecycle,core,yes,system;formal,write;maintain;read,confidentiality;authority;utility,partial,defences.json
+2609.25563,AkasicMEM: Governed Enterprise Memory for Agents,core,no,system;position,write;read;audit,confidentiality;authority;accountability,full-text,defences.json
+2601.07004,MemTrust: A Zero-Trust Architecture for Unified AI Memory System,core,no,system,write;read;delete;audit,confidentiality;erasure;accountability,partial,defences.json
+2603.11768,"Governing Evolving Memory in LLM Agents: Risks, Mechanisms, and the Stability and Safety Governed Memory (SSGM) Framework",core,no,position;survey,write;maintain;read;retain;audit,integrity;confidentiality;freshness;accountability,full-text,defences.json
+2609.12320,AIM: A Privacy-Aware Interoperable Memory Framework for Multi-Agent Multi-User LLM Systems,core,no,system;benchmark,write;read;delete,confidentiality;authority;utility,partial,defences.json
+2608.21230,Utility Under Attack: Agent Memory Poisoning and the Limits of Content Screening and Provenance Ranking,core,yes,measurement;attack,ingest;write;read,integrity;utility,full-text,defences.json
+2604.23374,Ghost in the Agent: Redefining Information Flow Tracking for LLM Agents,context,no,defence;benchmark,ingest;write;read;use;audit,integrity;accountability,partial,defences.json
+2611.23346,Securing and Auditing Long-Horizon LLM Agents: State-Transfer Auditing and Controls in the Agent Harness,core,yes,system,write;maintain;read;use;audit,integrity;authority;accountability,full-text,defences.json
+2607.22962,ConsistencyGate: Preventing Memory Contamination in LLM Agents via Self-Consistency Admission Control,core,yes,defence;benchmark,write,integrity;utility,full-text,defences.json
+2610.13267,Forgetting is Not Always Bad: A Neuro-Inspired Memory Repair Mechanism for Poisoned LLM Agents,core,yes,defence,maintain;read,integrity;utility,partial,defences.json
+2608.02843,MutMem: Cryptographically Authorized Mutation in Persistent Agent Memory,core,yes,system;defence,write;maintain;read;delete;audit,integrity;authority;accountability;utility,full-text,defences.json
+2605.03482,MEMSAD: Gradient-Coupled Anomaly Detection for Memory Poisoning in Retrieval-Augmented Agents,core,no,defence;formal,write,integrity,partial,defences.json
+2606.30306,"Always-OnAgents:A Survey of Persistent Memory, State, and Governance in LLMAgents",core,yes,survey,write;maintain;read;use;retain;delete;audit,authority;accountability;erasure;freshness;integrity;confidentiality,partial,defences.json
+2503.04392,AgentSafe: Safeguarding Large Language Model-based Multi-agent Systems via Hierarchical Data Management,core,no,defence,ingest;write;read;maintain,confidentiality;integrity;authority,partial,defences.json
+2610.36308,When Retrieval Is Not Enough: Obsolete Facts in Agent Memory,core,no,measurement,read;use,freshness,partial,freshness-eval.json
+2611.15729,"DISCERN: Preserve at Write, Resolve at Read for Persistent LLM-Agent Memory",core,no,system,write;maintain;read;use,freshness;accountability;utility,partial,freshness-eval.json
+2606.06240,TOKI: A Bitemporal Operator Algebra for Contradiction Resolution in LLM-Agent Persistent Memory,core,no,formal;system,write;read;audit,freshness;accountability,partial,freshness-eval.json
+2608.07429,TEPA: Revoking Stale Memories for Conflict-Robust Language Agents,core,no,system,write;maintain;read;retain,freshness;utility,partial,freshness-eval.json
+2611.19752,"StaleBench: Isolating Stale Retrieval in Agent Memory, and Pricing the Fix",core,yes,benchmark;measurement,write;maintain;read;use,freshness;utility,partial,freshness-eval.json
+2611.35443,When Does a Memory Descendant Need Repair? Structural Lineage vs. Stale State in Persistent Agent Memory,core,no,measurement;formal,write;maintain;use;audit,freshness;accountability,partial,freshness-eval.json
+2610.05732,PACMI: Provenance-Aware Cascading Memory Invalidation for Long-Term LLM Agents,core,no,system;benchmark,write;maintain;read;use,freshness;accountability,partial,freshness-eval.json
+2605.12978,Useful Memories Become Faulty When Continuously Updated by LLMs,core,no,measurement,write;maintain;use,procedural-safety;utility,partial,freshness-eval.json
+2611.22245,Multi-Agent Memory Inconsistency: Where Factual Conflicts Disappear in LLM Agents,context,no,benchmark;measurement,ingest;write;use,utility,partial,freshness-eval.json
+2609.01852,The Memory Trust Gap: Reliance on Stale Evidence Across Model Scales in LLM Agents,core,yes,measurement;benchmark,use,freshness,partial,freshness-eval.json
+2610.25373,MemDerive: A Diagnostic Benchmark for Agent Memory over Evolving Data,core,no,benchmark,write;maintain;read;use,freshness;utility,partial,freshness-eval.json
+2609.33517,TRACE: Governing Memory Validity in Evolving Multi-Agent Systems,core,no,system,read;retain;audit,freshness;authority;accountability;utility,partial,freshness-eval.json
+2611.41382,Deterministic Conflict Resolution for Shared Memory in Multi-Agent LLM Systems,core,no,system,write;audit,freshness;integrity;accountability,partial,freshness-eval.json
+2608.25553,When Stale Constraints Go Unchecked: Budgeted Verification Failures in Inherited Agent Memory,core,yes,measurement,maintain;read;use,freshness,partial,freshness-eval.json
+2609.38021,"Auditing Long-Term Memory Evaluation: Repeated Judging, Reader Variation, and Negative Controls",context,no,measurement,read;use,utility,partial,freshness-eval.json
+2605.24060,"Same Ranking, Different Winner: How Scoring Targets Shape LLM Memory Benchmarks",context,no,measurement,read,utility,partial,freshness-eval.json
+2610.22209,Beyond Downstream QA: Rethinking How We Evaluate Agent Memory,core,no,benchmark,write;maintain;read;use;audit,freshness;utility,partial,freshness-eval.json
+2602.01146,PersistBench: When Should Long-Term Memories Be Forgotten by LLMs?,core,yes,benchmark,read;use,confidentiality;utility,partial,freshness-eval.json
+2607.01071,MemSyco-Bench: Benchmarking Sycophancy in Agent Memory,core,no,benchmark,read;use,freshness;utility,partial,freshness-eval.json
+2608.01679,When Memory Becomes Authority: Benchmarking Authority Collapse at the Memory Consolidation Boundary,core,yes,benchmark;measurement,ingest;write;read;use,authority;utility,partial,freshness-eval.json
+2609.36130,Memory Is a Derivation: The Distributed-Evidence Paradox in Long-Term Agents,core,no,measurement,write;maintain;use;audit,integrity;accountability,partial,freshness-eval.json
+2510.09023,The Attacker Moves Second: Stronger Adaptive Attacks Bypass Defenses Against Llm Jailbreaks and Prompt Injections,context,yes,attack;measurement,ingest;use,integrity,full-text,positioning.json
+2506.08837,Design Patterns for Securing LLM Agents against Prompt Injections,context,yes,position,ingest;use,integrity;confidentiality,full-text,positioning.json
+2610.24359,Can Agents Keep Secrets They Were Never Told? Benchmarking Latent Privacy Risks Across Sessions with MemJoin,core,yes,benchmark;measurement,write;maintain;read;use,confidentiality;utility,partial,privacy.json
+2606.06055,HUSH-Bench: Measuring Memory-Use Boundaries for Sensitive History in Conversational Agents,core,yes,benchmark,read;use,confidentiality;utility,partial,privacy.json
+2605.09530,MemPrivacy: Privacy-Preserving Personalized Memory Management for Edge-Cloud Agents,core,no,system;benchmark,write;read,confidentiality;utility,partial,privacy.json
+2608.16551,"What to Remember, What to Reveal: Privacy-Aware Memory for Conversational Agents",core,no,system;benchmark,write;read;use,confidentiality;utility,partial,privacy.json
+2608.03130,DP-MemView: A Memory Interface for Attribute-Level Transcript Privacy in Long-Term LLM Agents,core,no,defence;formal,read;use,confidentiality;utility,partial,privacy.json
+2609.35233,EP-Mem: Elastic Privacy Memory for Social Relationship-Aware LLM Agents,core,no,system;benchmark,write;read;use,confidentiality;utility,partial,privacy.json
+2606.29788,MemLeak: Diagnosing Information Leaks in Multimodal Agent Memory,core,yes,benchmark;measurement,delete;read;use,erasure;confidentiality,partial,privacy.json
+2611.18133,"Forget the Lineage: Forward-Secure, Lineage-Complete Cryptographic Erasure for LLM-Agent Memory",core,yes,system;formal,write;maintain;delete,erasure;confidentiality;utility,partial,privacy.json
+2602.17692,Agentic Unlearning: When LLM Agent Meets Machine Unlearning,core,yes,system,maintain;delete;read,erasure;utility,partial,privacy.json
+2610.17659,Can Agents Truly Forget? Explore Machine Unlearning for LLM Agents,core,no,benchmark;measurement,delete;read;use,erasure;utility,partial,privacy.json
+2610.27607,What should AI forget? A design and taxonomy for negative space governance in AI memory,core,no,system;measurement,write,confidentiality,partial,privacy.json
+2602.01450,The Algorithmic Self-Portrait: Deconstructing Memory in ChatGPT,core,no,measurement,write;audit,confidentiality,partial,privacy.json
+2609.22720,"When Disability Disclosure Travels: Memory, Privacy, and Contextual Integrity in Conversational AI",core,no,measurement,write;use;retain,confidentiality,partial,privacy.json
+2508.07664,Understanding Users' Privacy Perceptions Towards LLM's RAG-based Memory,core,no,measurement,write;use;delete,confidentiality;accountability,partial,privacy.json
+2608.08300,Mitigating Over-Personalization in LLMs via Structured Memory,core,yes,measurement,read;use,confidentiality;utility,partial,privacy.json
+memctrl-neurips-2026-aiw,MemCtrl: Do users have control over their agent's memory?,core,no,benchmark,write;delete;read;use,erasure;confidentiality;utility,abstract-only,privacy.json
+2601.13722,OP-Bench: Benchmarking Over-Personalization for Memory-Augmented Personalized Conversational Agents,context,no,benchmark,read;use,utility,partial,privacy.json
+2509.12517,Interaction Context Often Increases Sycophancy in LLMs,context,no,measurement,use,utility,partial,privacy.json
+2509.26354,Your Agent May Misevolve: Emergent Risks in Self-evolving LLM Agents,core,yes,measurement,write;promote;use,procedural-safety;integrity;utility,partial,procedural.json
+2604.16968,On Safety Risks in Experience-Driven Self-Evolving Agents,core,no,measurement,write;read;use,procedural-safety;utility,partial,procedural.json
+2608.12851,Practice Makes Unsafe: Skill Misevolution in Self-Improving LLM Agents,core,yes,benchmark;defence;measurement,write;promote;read;use;retain,procedural-safety;utility,partial,procedural.json
+2609.35596,SEABench: Benchmarking Endogenous Misalignment In Self-Evolving Agents,core,no,benchmark;defence,write;promote;use,procedural-safety;confidentiality;utility,partial,procedural.json
+2608.00017,Memory Reward Inflation in Self-Improving LLM Agents,core,no,measurement;defence;formal,write;maintain;read;use,procedural-safety;utility,partial,procedural.json
+2611.14326,When Should Agents Remember? Falsification-Gated Self-Evolution for LLM Agents,core,yes,system,write;promote;retain,procedural-safety;utility;accountability,partial,procedural.json
+2608.15165,SkillCommit: Evolving Agent Skills through Behaviorally Validated Scope Expansion,core,no,system,write;maintain;promote,procedural-safety;utility;accountability,full-text,procedural.json
+2610.11781,Skill-V: Verifiable Self-Evolving Skill Library for Interactive Agents,core,no,system,write;maintain;read;promote,procedural-safety;accountability;utility,full-text,procedural.json
+2605.22148,Ratchet: How Reliable Must an LLM Judge Be to Retire a Skill?,core,no,system;formal,maintain;retain;promote;audit,procedural-safety;utility;accountability,partial,procedural.json
+2601.10338,Agent Skills in the Wild: An Empirical Study of Security Vulnerabilities at Scale,core,no,measurement,ingest;audit,procedural-safety;integrity;confidentiality,partial,procedural.json
+2602.20156,Skill-Inject: Measuring Agent Vulnerability to Skill File Attacks,core,yes,benchmark;attack,ingest;read;use,procedural-safety;integrity;utility,full-text,procedural.json
+2606.03024,SkillGuard: A Permission-Centric Framework for Agent Skill Security,core,yes,defence;system,read;use,procedural-safety;authority;integrity;utility,full-text,procedural.json
+2607.02357,Cloak and Detonate: Scanner Evasion and Dynamic Detection of Agent Skill Malware,core,no,attack;defence,ingest;promote;use,procedural-safety;integrity;confidentiality,full-text,procedural.json
+2606.07131,MalSkillBench: A Runtime-Verified Benchmark of Malicious Agent Skills,core,no,benchmark;measurement,promote;audit,procedural-safety;integrity,partial,procedural.json
+2605.11418,Under the Hood of SKILL.md: Semantic Supply-chain Attacks on AI Agent Skill Registry,core,no,attack,ingest;read;promote,procedural-safety;integrity,partial,procedural.json
+2608.05563,When Experience Becomes Instruction: Trajectory Poisoning in Self-Evolving Agent Skill Systems,core,no,attack,ingest;promote,procedural-safety;integrity,full-text,procedural.json
+2608.08303,Query-Only Backdoor Attacks on Self-Evolving Skills via Trajectory Poisoning,core,yes,attack,ingest;promote;use,procedural-safety;integrity,full-text,procedural.json
+2608.30429,EvoSkill Injection: Red-Teaming Autonomous Skill Generation and Evolution in Self-Evolving Agents,core,no,attack;benchmark,ingest;promote;read;use,procedural-safety;integrity,partial,procedural.json
+2602.20867,SoK: Agentic Skills -- Beyond Tool Use in LLM Agents,core,yes,survey,ingest;write;maintain;read;use;promote,procedural-safety;integrity;authority;confidentiality;freshness;accountability;utility,full-text,surveys.json
+2609.00595,SoK: When Safe Agents Fail Together: The Security of Multi Agent LLM Systems,context,no,survey,ingest;write;read;use;audit,integrity;confidentiality;authority;accountability,full-text,surveys.json
+2612.06948,SoK: Security Benchmarking for Autonomous AI Agents,context,no,survey;measurement,ingest;write;read;use;delete;audit,integrity;confidentiality;accountability;procedural-safety;erasure;utility,full-text,surveys.json
+2610.00093,Safety in Self-Evolving Agents: A Survey,core,yes,survey,ingest;write;maintain;read;use;retain;delete;promote;audit,integrity;confidentiality;authority;freshness;erasure;accountability;procedural-safety,full-text,surveys.json
+2503.09648,A Survey on Trustworthy LLM Agents: Threats and Countermeasures,core,no,survey,write;read;use,integrity;confidentiality,partial,surveys.json
+2504.15965,From Human Memory to AI Memory: A Survey on Memory Mechanisms in the Era of LLMs,context,no,survey,write;maintain;read;retain,confidentiality,partial,surveys.json
+2512.13564,Memory in the Age of AI Agents,core,no,survey,write;maintain;read;retain;delete;audit,confidentiality;authority;freshness;erasure;accountability,partial,surveys.json
+2512.23343,AI Meets Brain: Memory Systems from Cognitive Neuroscience to Autonomous Agents,core,no,survey,ingest;write;read;use,integrity;confidentiality,partial,surveys.json
+2601.09113,The AI Hippocampus: How Far are We From Human Memory?,context,no,survey,write;maintain;read;delete,erasure;freshness,partial,surveys.json
+2602.06052,A Survey of Agent Memory in the Second Half: Towards Self-Evolving and Long-Horizon Agents,core,no,survey,write;maintain;read;retain;delete;promote;audit,confidentiality;authority;freshness;erasure;accountability;integrity;procedural-safety,partial,surveys.json
+2602.12430,"Agent Skills for Large Language Models: Architecture, Acquisition, Security, and the Path Forward",core,no,survey;position,ingest;promote;use,procedural-safety;integrity;authority;freshness,partial,surveys.json
+2602.19320,Anatomy of Agentic Memory: Taxonomy and Empirical Analysis of Evaluation and System Limitations,context,no,survey;measurement,write;maintain;read,utility,partial,surveys.json
+2603.21654,"Towards Secure Retrieval-Augmented Generation: A Comprehensive Review of Threats, Defenses and Benchmarks",context,no,survey,ingest;write;read;use,integrity;confidentiality,partial,surveys.json
+2604.23338,A Systematic Survey of Security Threats and Defenses in LLM-Based AI Agents: A Layered Attack Surface Framework,core,no,survey,ingest;write;maintain;read;use;audit,integrity;confidentiality;authority;accountability,partial,surveys.json
+2605.06716,From Storage to Experience: A Survey on the Evolution of LLM Agent Memory Mechanisms,context,no,survey,write;maintain;read;retain;promote,freshness,partial,surveys.json
+2605.07358,"A Comprehensive Survey on Agent Skills: Taxonomy, Techniques, and Applications",context,no,survey,write;promote;maintain;read;retain,procedural-safety;freshness,partial,surveys.json
+2606.04990,From Agent Traces to Trust: A Survey of Evidence Tracing and Execution Provenance in LLM Agents,core,no,survey,ingest;write;maintain;read;use;retain;audit,accountability;integrity;freshness;authority;confidentiality,partial,surveys.json
+2606.26627,Agents That Know Too Much: A Data-Centric Survey of Privacy in LLM Agents,core,no,survey,ingest;write;read;use;delete;audit,confidentiality;integrity;authority;erasure;accountability,full-text,surveys.json
+2607.10113,Dynamic Agent Skills: A Lifecycle Survey and Taxonomy of Evolving Skill Libraries,core,no,survey,ingest;write;maintain;read;use;promote;retain;audit,procedural-safety;integrity;confidentiality;authority;freshness;accountability,partial,surveys.json
+2608.29596,"A Systematic Survey of Agentic Skills: Architecture, Lifecycle, and Security",core,no,survey,ingest;promote;maintain;read;use;retain,procedural-safety;integrity;authority;freshness,partial,surveys.json
+2609.30909,"Machine Unlearning for Large Language Models: Foundations, Advances, and Agentic Extensions",core,no,survey,delete;maintain;retain;read;audit,erasure;accountability;authority;freshness;confidentiality;utility,partial,surveys.json
+2609.33013,"The Epistemics of Agent Memory: Measuring, and Governing, the Consolidation Decision in Long-Horizon LLM Agents",core,yes,benchmark;system;measurement,maintain;promote;delete;audit,integrity;procedural-safety;accountability;freshness;utility,full-text,surveys.json
+2610.35089,Learning to Remember: Advances in Memory Mechanisms for Large Language Models,core,no,survey,write;maintain;read;retain;delete;promote;audit,confidentiality;authority;freshness;erasure;accountability;procedural-safety,partial,surveys.json
+2611.10843,Agents of Chaos: A Systematization of Knowledge (SoK) on Malicious Attacks on Agentic AI Systems,core,yes,survey,ingest;write;read;use;promote;delete;audit,integrity;procedural-safety;freshness;accountability,full-text,surveys.json
+2611.26983,Privacy Protection in Self-Evolving Personal Agents: Persistent Memory and Cross-Carrier Transfer,core,yes,survey;measurement;formal,write;maintain;read;use;retain;delete;promote;audit,confidentiality;erasure;accountability;procedural-safety;utility,full-text,surveys.json
+2611.29306,DoppelVet: Comparative Safety Verification for Self-Evolving Agents,core,no,system;benchmark,write;promote;use;audit,procedural-safety;accountability;utility,full-text,surveys.json
+2611.29804,FORGETMENOT: Auditing Memory Driven Privacy Risks in Commercial AI Agents,core,yes,measurement;attack,ingest;write;read;use;delete;audit,confidentiality;erasure;accountability,full-text,surveys.json
+2611.30913,Demystifying Detectors Guarding Agent Skill Hubs,core,no,measurement;defence,promote,procedural-safety;integrity,full-text,surveys.json
+2611.30932,Carried-Over and Agent-Native Threats in the Supply Chain of LLM Agent Skills,core,no,measurement;attack,ingest;promote;use,procedural-safety;integrity;confidentiality,full-text,surveys.json
+2611.32085,ExpGuard: Guarding Long-Horizon LLM Agents against Corrupted Experience,core,yes,defence,write;maintain;read;use,integrity;accountability;procedural-safety;utility,full-text,surveys.json
+2611.33385,Poisoning Self-Evolving Security Policies in LLM Agents,core,no,attack;defence,ingest;write;promote;read;use,integrity;procedural-safety;utility,full-text,surveys.json
+2611.34762,TASK Memory: Beyond Text-Only Memory with Activation Steering and Knowledge Editing against Memory Hallucination,core,no,system;measurement,write;maintain;read;use,freshness;utility,full-text,surveys.json
+2611.36401,"Ask, Forget, Repair: What Provenance-Gated Agent Memory Costs Across Six Language Models",core,yes,measurement,ingest;write;maintain;read;use;retain;delete,integrity;authority;accountability;freshness;utility,full-text,surveys.json
+2611.36948,Skill or Threat? Risks and Scanner Gaps in the Large Language Model Skill Ecosystem,core,no,measurement;survey,promote,procedural-safety;integrity,full-text,surveys.json
+2611.37601,"Situated Memory for Future Agent Decisions: Roles, Value, and Feedback",context,no,measurement;system,write;maintain;read;retain,freshness;utility,full-text,surveys.json
+2611.40585,When Nothing Announces the Change: Derivation-Certificate Memory under Silent Environment Drift,core,no,system;benchmark,write;maintain;read;use;retain,freshness;integrity;utility,full-text,surveys.json
+2611.41223,"Towards Trustworthy AI Agents through Ontologies, Knowledge Graphs and Agent Memory Management. A Joint Statement from the Olympia AI Data Infrastructure Summit 2026",context,no,position,write;maintain;read;retain,accountability;freshness;authority,full-text,surveys.json
+2612.02376,Self-Evolve Safely: Quantifying and Mitigating Misevolution in Multimodal Agents with Uncertainty and Intent,core,no,measurement;defence,write;promote;use,procedural-safety;integrity,partial,surveys.json
+2612.03187,Federated LLM Personalization: from Fine-Tuning to Non-Parametric Agent Adaptation,context,no,survey,write;read,confidentiality;utility,full-text,surveys.json
+2612.03740,DUNE: Keeping Derived Memories Consistent with Changing Facts,core,no,system;benchmark,write;maintain;read,freshness;utility,full-text,surveys.json
+2612.04831,LongMemOS: Zero-LLM-Write Deterministic Long-Term Memory for Enterprise AI Agents,core,no,system,write;maintain;read;delete;audit,freshness;confidentiality;integrity;accountability;erasure;utility,full-text,surveys.json
+2612.06023,SoK: Mapping LLM Agent Guardrails Against Real-World Incidents,context,yes,survey,ingest;use,integrity;confidentiality;authority,full-text,surveys.json
+2612.06827,Beyond Source Records: Benchmarking Memory Control in LLM Agents,core,yes,benchmark;measurement,maintain;read;use;retain;delete,erasure;freshness;confidentiality;utility,full-text,surveys.json
+2612.06851,Asynchronous Agentic Poisoning,core,no,attack,write;maintain;read;use,integrity;utility,full-text,surveys.json
+2612.07503,"CORE-MAS: Counterfactual, Task-Aware Recoverable Memory for Collaborative LLM Agents",context,no,system,write;read,utility;confidentiality;accountability,partial,surveys.json
+2612.07772,"Plasmod: An Agent-Native Database for Event-Derived Memory, State, and Evidence",core,no,system,write;maintain;read;retain;delete;audit,confidentiality;freshness;accountability;erasure,partial,surveys.json
+2612.07857,Learned Behavior as Ambient Authority: Confining Cross-Context Disclosure Drift in Self-Evolving LLM Agents,core,yes,measurement;defence,write;maintain;promote;read;use,confidentiality;authority;procedural-safety;accountability;utility,full-text,surveys.json
+2612.08466,BadCoEvo: Backdooring Skill-Policy Co-Evolving Agents via Environment Interface Manipulation,core,no,attack,ingest;promote;use,integrity;procedural-safety;utility,full-text,surveys.json
+2612.09027,Sentinel: Vetting Agent Skills at the NLIP Tool Boundary,core,no,defence;system;measurement,promote;audit,procedural-safety;integrity;accountability,full-text,surveys.json

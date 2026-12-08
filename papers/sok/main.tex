@@ -1,0 +1,101 @@
+% SoK: Who Decides What an Agent Remembers?
+% IEEE compsoc conference format (IEEE S&P SoK shape: US letter, 13 pages of body, references and appendices outside the count).
+% Build: python build.py && latexmk -pdf main.tex   (or: pdflatex, bibtex, pdflatex, pdflatex)
+\documentclass[conference,compsoc]{IEEEtran}
+
+% Set \anonymoustrue for double-blind submission, \anonymousfalse for the preprint.
+\newif\ifanonymous
+\anonymoustrue
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{microtype}
+\usepackage{cite}
+\usepackage{amsmath,amssymb}
+\usepackage{booktabs,multirow,array,colortbl}
+\usepackage{enumitem}
+\usepackage{graphicx}
+\usepackage{xcolor}
+\usepackage{xspace}
+\usepackage{pifont}
+\usepackage{rotating}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,calc,backgrounds,patterns}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.17}
+\usepackage[most]{tcolorbox}
+\usepackage[hidelinks]{hyperref}
+\usepackage[capitalise,noabbrev]{cleveref}
+
+% ---------- vocabulary of the model ----------
+\newcommand{\D}[1]{\textsf{D#1}\xspace}          % decision points D1 to D7
+\newcommand{\T}[1]{\textsf{T#1}\xspace}          % threat classes T1 to T7
+\newcommand{\dec}[1]{\textsc{#1}}                % decider names
+\newcommand{\ev}[1]{\textit{#1}}                 % evidence names
+
+% ---------- table marks ----------
+\newcommand{\yes}{\ding{108}}                    % filled circle: measured in the paper
+\newcommand{\half}{\ding{119}}                   % half circle: built or described, not measured
+\newcommand{\no}{\ding{109}}                     % open circle: absent
+\newcommand{\na}{\textcolor{black!40}{--}}
+\newcommand{\up}{$\uparrow$}
+\newcommand{\down}{$\downarrow$}
+
+% ---------- findings ----------
+\newcounter{finding}
+\newtcolorbox{findingbox}[1][]{%
+  enhanced, breakable, colback=black!4, colframe=black!55, boxrule=0.4pt, arc=1.5pt,
+  left=4pt, right=4pt, top=3pt, bottom=3pt, before skip=5pt, after skip=6pt, #1}
+\newcommand{\finding}[2][]{\refstepcounter{finding}\if\relax\detokenize{#1}\relax\else\label{#1}\fi\begin{findingbox}\textbf{Finding \thefinding.} #2\end{findingbox}}
+
+% \input is not expandable, which breaks booktabs rules after an input table body; this is.
+\makeatletter
+\newcommand{\tableinput}[1]{\@@input #1.tex }
+\makeatother
+
+% Run-in paragraph heading (IEEEtran's own \paragraph indents and adds a second full stop).
+\newcommand{\para}[1]{\par\smallskip\noindent\textbf{#1.}\hspace{0.5em}}
+
+% Notes to the authors, printed in red until removed.
+\newcommand{\authornote}[1]{\textcolor{red}{[#1]}}
+
+\input{generated/counts}
+
+\hyphenation{sys-tem-a-ti-sa-tion}
+
+\begin{document}
+
+\title{SoK: Who Decides What an Agent Remembers?\\Governing Long-Term Memory in LLM Agents}
+
+\ifanonymous
+\author{\IEEEauthorblockN{Anonymous submission}}
+\else
+% TODO(authors): fill in names, affiliations and contact before the preprint is posted.
+\author{\IEEEauthorblockN{Author names to be supplied}
+\IEEEauthorblockA{Affiliation to be supplied}}
+\fi
+
+\maketitle
+
+\bstctlcite{IEEEexample:BSTcontrol}
+\input{sec/abstract}
+\input{sec/intro}
+\input{sec/model}
+\input{sec/method}
+\input{sec/threats}
+\input{sec/controls}
+\input{sec/evidence}
+\input{sec/lifecycle}
+\input{sec/practice}
+\input{sec/validity}
+\input{sec/agenda}
+\input{sec/conclusion}
+\input{sec/statements}
+
+\bibliographystyle{IEEEtran}
+\bibliography{refs}
+
+\appendices
+\input{sec/appendix}
+
+\end{document}

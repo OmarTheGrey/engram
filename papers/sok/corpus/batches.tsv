@@ -1,0 +1,129 @@
+batch	id	note	title
+1	2303.09540	docs/readings/litreview/2303.09540-semdedup.md	SemDeDup: Data-efficient learning at web-scale through semantic deduplication
+1	2303.11366	docs/readings/litreview/2303.11366-reflexion.md	Reflexion: Language Agents with Verbal Reinforcement Learning
+1	2304.03442	docs/readings/litreview/2304.03442-generative-agents.md	Generative Agents: Interactive Simulacra of Human Behavior
+1	2305.16291	docs/readings/litreview/2305.16291-voyager.md	Voyager: An Open-Ended Embodied Agent with Large Language Models
+1	2305.16739	docs/readings/litreview/2305.16739-alignscore.md	AlignScore: Evaluating Factual Consistency with a Unified Alignment Function
+1	2307.03172	docs/readings/litreview/2307.03172-lost-in-the-middle.md	Lost in the Middle: How Language Models Use Long Contexts
+1	2309.02427	docs/readings/litreview/2309.02427-coala.md	Cognitive Architectures for Language Agents
+1	2310.08560	docs/readings/litreview/2310.08560-memgpt.md	MemGPT: Towards LLMs as Operating Systems
+1	2310.17884	docs/readings/litreview/2310.17884-confaide.md	Can LLMs Keep a Secret? Testing Privacy Implications of Language Models via Contextual Integrity Theory
+1	2402.17753	docs/readings/litreview/2402.17753-locomo.md	Evaluating Very Long-Term Conversational Memory of LLM Agents
+1	2403.04651	docs/readings/litreview/2403.04651-cedar.md	Cedar: A New Language for Expressive, Fast, Safe, and Analyzable Authorization (Extended Version)
+1	2403.08319	docs/readings/litreview/2403.08319-knowledge-conflicts-survey.md	Knowledge Conflicts for LLMs: A Survey
+1	2403.14720	docs/readings/litreview/2403.14720-spotlighting.md	Defending Against Indirect Prompt Injection Attacks With Spotlighting
+1	2404.10774	docs/readings/litreview/2404.10774-minicheck.md	MiniCheck: Efficient Fact-Checking of LLMs on Grounding Documents
+1	2404.13208	docs/readings/litreview/2404.13208-instruction-hierarchy.md	The Instruction Hierarchy: Training LLMs to Prioritize Privileged Instructions
+1	2404.13501	docs/readings/litreview/2404.13501-memory-mechanism-survey.md	A Survey on the Memory Mechanism of Large Language Model based Agents
+1	2407.01502	docs/readings/litreview/2407.01502-ai-agents-that-matter.md	AI Agents That Matter
+1	2407.01688	docs/readings/litreview/2407.01688-how-we-built-cedar.md	How We Built Cedar: A Verification-Guided Approach
+1	2407.12784	docs/readings/litreview/2407.12784-agentpoison.md	AgentPoison: Red-teaming LLM Agents via Poisoning Memory or Knowledge Bases
+1	2409.07429	docs/readings/litreview/2409.07429-awm.md	Agent Workflow Memory
+1	2410.10813	docs/readings/litreview/2410.10813-longmemeval.md	LongMemEval: Benchmarking Chat Assistants on Long-Term Interactive Memory
+1	2411.10109	docs/readings/litreview/2411.10109-generative-agents-1000.md	AI Simulations Grounded in Rich Self-Reports Increase Accuracy and Reduce Distortion
+1	2501.13956	docs/readings/litreview/2501.13956-zep.md	Zep: A Temporal Knowledge Graph Architecture for Agent Memory
+1	2502.04376	docs/readings/litreview/2502.04376-meeting-delegate.md	MEETING DELEGATE: Benchmarking LLMs on Attending Meetings on Our Behalf
+1	2502.09597	docs/readings/litreview/2502.09597-prefeval.md	Do LLMs Recognize Your Preferences? Evaluating Personalized Preference Following in LLMs
+1	2502.12110	docs/readings/litreview/2502.12110-a-mem.md	A-MEM: Agentic Memory for LLM Agents
+1	2503.03704	docs/readings/litreview/2503.03704-minja.md	Memory Injection Attacks on LLM Agents via Query-Only Interaction
+1	2503.08102	docs/readings/litreview/2503.08102-second-me.md	AI-native Memory 2.0: Second Me
+1	2503.09780	docs/readings/litreview/2503.09780-agentdam.md	AgentDAM: Privacy Leakage Evaluation for Autonomous Web Agents
+1	2503.18813	docs/readings/litreview/2503.18813-camel.md	Defeating Prompt Injections by Design
+1	2504.07079	docs/readings/litreview/2504.07079-skillweaver.md	SkillWeaver: Web Agents can Self-Improve by Discovering and Honing Skills
+1	2504.07952	docs/readings/litreview/2504.07952-dynamic-cheatsheet.md	Dynamic Cheatsheet: Test-Time Learning with Adaptive Memory
+2	2504.13171	docs/readings/litreview/2504.13171-sleep-time-compute.md	Sleep-time Compute: Beyond Inference Scaling at Test-time
+2	2504.14225	docs/readings/litreview/2504.14225-personamem.md	Know Me, Respond to Me: Benchmarking LLMs for Dynamic User Profiling and Personalized Responses at Scale
+2	2504.19413	docs/readings/litreview/2504.19413-mem0.md	Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory
+2	2505.00675	docs/readings/litreview/2505.00675-rethinking-memory.md	Rethinking Memory in LLM based Agents: Representations, Operations, and Emerging Topics
+2	2505.03574	docs/readings/litreview/2505.03574-llamafirewall.md	LlamaFirewall: An open source guardrail system for building secure AI agents
+2	2505.17479	docs/readings/litreview/2505.17479-twin-2k-500.md	Twin-2K-500: A dataset for building digital twins of over 2,000 people based on their answers to over 500 questions
+2	2505.23643	docs/readings/litreview/2505.23643-fides.md	Securing AI Agents with Information-Flow Control
+2	2506.07982	docs/readings/litreview/2506.07982-tau2-bench.md	$τ^2$-Bench: Evaluating Conversational Agents in a Dual-Control Environment
+2	2507.03724	docs/readings/litreview/2507.03724-memos.md	MemOS: A Memory OS for AI System
+2	2507.05093	docs/readings/litreview/2507.05093-rag-data-loaders-attack.md	The Hidden Threat in Plain Text: Attacking RAG Data Loaders
+2	2507.05257	docs/readings/litreview/2507.05257-memoryagentbench.md	Evaluating Memory in LLM Agents via Incremental Multi-Turn Interactions
+2	2509.10993	docs/readings/litreview/2509.10993-manager-clone-agents.md	When Your Boss Is an AI Bot: Exploring Opportunities and Risks of Manager Clone Agents in the Future Workplace
+2	2509.14543	docs/readings/litreview/2509.14543-implicit-style-imitation.md	Catch Me If You Can? Not Yet: LLMs Still Struggle to Imitate the Implicit Writing Styles of Everyday Authors
+2	2509.19088	docs/readings/litreview/2509.19088-funhouse-mirrors.md	Digital Twins as Funhouse Mirrors: Five Key Distortions
+2	2509.19376	docs/readings/litreview/2509.19376-recency-prior.md	Freshness and the Limits of Heuristic Trend Detection in Temporal RAG
+2	2509.25140	docs/readings/litreview/2509.25140-reasoningbank.md	ReasoningBank: Scaling Agent Self-Evolving with Reasoning Memory
+2	2510.02373	docs/readings/litreview/2510.02373-a-memguard.md	A-MemGuard: A Proactive Defense Framework for LLM-Based Agent Memory
+2	2510.25536	docs/readings/litreview/2510.25536-twinvoice.md	TwinVoice: A Multi-dimensional Benchmark Towards Digital Twins via LLM Persona Simulation
+2	2511.03506	docs/readings/litreview/2511.03506-halumem.md	HaluMem: Evaluating Hallucinations in Memory Systems of Agents
+2	2511.05359	docs/readings/litreview/2511.05359-converse.md	ConVerse: Benchmarking Contextual Safety in Agent-to-Agent Conversations
+2	2511.14937	docs/readings/litreview/2511.14937-cimemories.md	CIMemories: A Compositional Benchmark for Contextual Integrity of Persistent Memory in LLMs
+2	2512.06688	docs/readings/litreview/2512.06688-personamem-v2.md	PersonaMem-v2: Towards Personalized Intelligence via Learning Implicit User Personas and Agentic Memory
+2	2512.13907	docs/readings/litreview/2512.13907-ai-act-verification-mapping.md	Assessing High-Risk AI Systems under the EU AI Act: From Legal Requirements to Technical Verification
+2	2601.05703	docs/readings/litreview/2601.05703-aibomgen.md	AIBoMGen: Generating an AI Bill of Materials for Secure, Transparent, and Compliant Model Training
+2	2601.18642	docs/readings/litreview/2601.18642-fademem.md	FadeMem: Biologically-Inspired Forgetting for Efficient Agent Memory
+2	2601.19935	docs/readings/litreview/2601.19935-mem2actbench.md	Mem2ActBench: A Benchmark for Evaluating Long-Term Memory Utilization in Task-Oriented Autonomous Agents
+2	2602.06547	docs/readings/litreview/2602.06547-malicious-agent-skills.md	"Do Not Mention This to the User": Detecting and Understanding Malicious Agent Skills in the Wild
+2	2602.16313	docs/readings/litreview/2602.16313-memoryarena.md	MemoryArena: Benchmarking Agent Memory in Interdependent Multi-Session Agentic Tasks
+2	2602.22406	docs/readings/litreview/2602.22406-autonomous-memory-agents.md	Towards Autonomous Memory Agents
+2	2603.06976	docs/readings/litreview/2603.06976-chunking-systematic.md	A Systematic Investigation of Document Chunking Strategies and Embedding Sensitivity
+2	2603.07670	docs/readings/litreview/2603.07670-memory-survey-du.md	Memory for Autonomous LLM Agents:Mechanisms, Evaluation, and Emerging Frontiers
+2	2603.25158	docs/readings/litreview/2603.25158-trace2skill.md	Trace2Skill: Distill Trajectory-Local Lessons into Transferable Agent Skills
+3	2604.16548	docs/readings/litreview/2604.16548-ltm-security-survey.md	A Survey on Long-Term Memory Security in LLM Agents: Attacks, Defenses, and Governance Across the Memory Lifecycle
+3	2605.06527	docs/readings/litreview/2605.06527-stale-benchmark.md	STALE: Can LLM Agents Know When Their Memories Are No Longer Valid?
+3	2605.08460	docs/readings/litreview/2605.08460-subagent-spawn-inheritance.md	When Child Inherits: Modeling and Exploiting Subagent Spawn in Multi-Agent Networks
+3	2605.08538	docs/readings/litreview/2605.08538-human-inspired-memory.md	Human-Inspired Memory Architecture for LLM Agents
+3	2605.10990	docs/readings/litreview/2605.10990-skillguard-drift.md	Skill Drift Is Contract Violation: Proactive Maintenance for LLM Agent Skill Libraries
+3	2605.18421	docs/readings/litreview/2605.18421-evomembench.md	EvoMemBench: Benchmarking Agent Memory from a Self-Evolving Perspective
+3	2605.19576	docs/readings/litreview/2605.19576-library-drift.md	Library Drift: Diagnosing and Fixing a Silent Failure Mode in Self-Evolving LLM Skill Libraries
+3	2605.19838	docs/readings/litreview/2605.19838-twin-agents-trust.md	From Role to Person: Trust Calibration Challenges in Twin Agents
+3	2605.25092	docs/readings/litreview/2605.25092-agentir.md	AgentIR: A Workload-Adaptive Cascade Retrieval Substrate for Long-Term Conversational Memory
+3	2605.30771	docs/readings/litreview/2605.30771-eywa.md	Eywa: Provenance-Grounded Long-Term Memory for AI Agents
+3	2605.31264	docs/readings/litreview/2605.31264-colleague-skill.md	COLLEAGUE.SKILL: Automated AI Skill Generation via Expert Knowledge Distillation
+3	2606.04194	docs/readings/litreview/2606.04194-lexical-dense-fusion.md	Training-Free Lexical-Dense Fusion for Conversational-Memory Retrieval
+3	2606.04329	docs/readings/litreview/2606.04329-mpbench.md	From Untrusted Input to Trusted Memory: A Systematic Study of Memory Poisoning Attacks in LLM Agents
+3	2606.06893	docs/readings/litreview/2606.06893-workflow-to-skill.md	Workflow-to-Skill: Skill Creation via Routing-Workflow-Semantics-Attachments Decomposition
+3	2606.08049	docs/readings/litreview/2606.08049-skillnb.md	SKILL.nb: Selective Formalization and Gated Execution for Durable Agent Workflows
+3	2606.10062	docs/readings/litreview/2606.10062-deployment-time-memorization.md	Deployment-Time Memorization in Foundation-Model Agents
+3	2606.10949	docs/readings/litreview/2606.10949-recalling-too-well.md	Recalling Too Well: Sycophancy Evaluation and Mitigation in Memory-Augmented Models
+3	2606.18829	docs/readings/litreview/2606.18829-gatemem.md	GateMem: Benchmarking Memory Governance in Multi-Principal Shared-Memory Agents
+3	2606.24322	docs/readings/litreview/2606.24322-origin-bound-authority.md	Securing LLM-Agent Long-Term Memory Against Poisoning: Non-Malleable, Origin-Bound Authority with Machine-Checked Guarantees
+3	2606.24535	docs/readings/litreview/2606.24535-governed-shared-memory.md	Governed Shared Memory for Multi-Agent LLM Systems
+3	2606.24595	docs/readings/litreview/2606.24595-memaudit.md	MemAudit: Auditing Long-Term Agent Memory via Hidden User-State Recovery
+3	2606.26511	docs/readings/litreview/2606.26511-memstrata-temporal-validity.md	Temporal Validity in Retrieval Memory: Eliminating Stale-Fact Errors for AI Agents over Evolving Knowledge
+3	2606.29914	docs/readings/litreview/2606.29914-memdelta.md	MemDelta: Controlled Baselines and Hidden Confounds in Agent Memory Evaluation
+3	2607.03656	docs/readings/litreview/2607.03656-autocedar.md	AutoCedar: An Agentic Framework for Verifier-Guided Access Control Policy Synthesis
+3	2607.05029	docs/readings/litreview/2607.05029-farma-sentinel.md	Your Agent's Memories Are Not Its Own: Forged Reasoning Attacks on LLM Agent Memory and Defenses
+3	2607.05318	docs/readings/litreview/2607.05318-pisas.md	PiSAs: Benchmarking Contextual Integrity in Multi-User Agentic Systems
+3	2607.06595	docs/readings/litreview/2607.06595-ghostwriter.md	When Agents Remember Too Much: Memory Poisoning Attacks on Large Language Model Agents
+3	2607.10608	docs/readings/litreview/2607.10608-compliance-trap.md	The Compliance Trap: Diagnosing How AI Agents Consume Conflicting Memory
+3	2607.14651	docs/readings/litreview/2607.14651-mempoison.md	MemPoison: Uncovering Persistent Memory Threats and Structural Blind Spots in LLM Agents
+3	2607.16621	docs/readings/litreview/2607.16621-msce.md	From Memory to Skills: Evidence-Grounded Co-Evolution Governance for Long-Horizon LLM Agents
+3	2607.21962	docs/readings/litreview/2607.21962-ground-truth-first.md	Ground Truth First: A Longitudinal Evaluation Instrument for Agent Memory, and the Tenure Crossover in Memory-Architecture Rankings
+3	2607.27080	docs/readings/litreview/2607.27080-memsecbench.md	MemSecBench: Tracking Agent Memory Poisoning from Persistence to Consequence and Repair
+4	2608.00122	docs/readings/litreview/2608.00122-sap-organizational-memory.md	Shared Organizational Memory for Enterprise Coding Agents: System Design and Deployment Snapshot
+4	2608.03700	docs/readings/litreview/2608.03700-antiskillbench.md	When Agents Learn to Be You: Benchmarking Privacy Leakage, Impersonation Risk, and Defenses in Persona Skills
+4	2608.16357	docs/readings/litreview/2608.16357-meld.md	MELD: A Protocol for Merging Knowledge Across Distributed Agentic Memories
+4	2608.17148	docs/readings/litreview/2608.17148-authorization-before-context.md	Authorization Before Context: A Model-Neutral Audience Boundary Against Cross-Audience Memory Leakage in Agentic Systems
+4	2608.29606	docs/readings/litreview/2608.29606-agent-zero-memory.md	Agent Zero Memory: Provenance-Aware Long-Term Memory for LLM Agents
+4	2609.01836	docs/readings/litreview/2609.01836-authorization-laundering.md	Agent Memory Is a Surface for Endogenous Authorization Laundering
+4	2609.05441	docs/readings/litreview/2609.05441-merit.md	When Does Memory Help? A Cost-Aware Evaluation of Long-Term Memory in Tool-Using LLM Agents
+4	2609.08258	docs/readings/litreview/2609.08258-revoked-but-authoritative.md	Revoked but Still Authoritative: An Empirical Study of Revocation Enforcement in Agent-Memory Systems
+4	2609.22231	docs/readings/litreview/2609.22231-evalmem.md	EvalMem: An Operation-Level Diagnostic Framework for Long-Term Memory Systems
+4	2609.22818	docs/readings/litreview/2609.22818-price-of-safety.md	The Price of Safety: Benign-Case Utility and Token Overhead of Memory-Poisoning Defenses in LLM Agents
+4	2609.23570	docs/readings/litreview/2609.23570-vibemembench.md	VibeMemBench: Evaluating Memory Systems for Coding Agents on Real Repository Coding Tasks
+4	2610.07309	docs/readings/litreview/2610.07309-retrieval-admissibility.md	The Right Memory in the Wrong Context: Verifying Retrieval Admissibility in Long-Term Agent Memory
+4	2610.07715	docs/readings/litreview/2610.07715-old-facts-return.md	When Old Facts Return: Re-Reads, Reverts, and the Limits of Temporal Memory
+4	2610.10265	docs/readings/litreview/2610.10265-pfm-pre-generation.md	Stale, Misattributed, or Late: Where Personal Memory Fails Before Generation
+4	2610.11188	docs/readings/litreview/2610.11188-admit-and-present.md	What to Admit and How to Present: Governing Persistent Memory in LLM Agents
+4	2610.14431	docs/readings/litreview/2610.14431-memform.md	MemForm: Benchmarking Memory Formation Poisoning in LLM Agents
+4	2610.16005	docs/readings/litreview/2610.16005-delegateguard.md	DelegateGuard: Purpose-Bound Capabilities for Delegated LLM Agent Workflows
+4	2610.18052	docs/readings/litreview/2610.18052-bemula-unlearning.md	Can Agents Forget When Asked? A Benchmark for Memory Unlearning in LLM Agents
+4	2610.22959	docs/readings/litreview/2610.22959-safe-mem.md	SAFE-Mem: Secure Agentic Memory with Fine-Grained Authority and Governance-Aware Retrieval
+4	2610.28315	docs/readings/litreview/2610.28315-disclosure-begets-disclosure.md	Disclosure Begets Disclosure: A Self-Reinforcing Privacy Loop in LLM Agents with Persistent Memory
+4	2610.29701	docs/readings/litreview/2610.29701-bceac.md	Beyond Policy Engines: Binding-Complete Execution Admission
+4	2610.30698	docs/readings/litreview/2610.30698-governance-state-corruption.md	Governance-State Corruption in Long-Term Memory for LLM Agents: A Cross-Model Stress Test
+4	2610.31366	docs/readings/litreview/2610.31366-afterdeletebench.md	AfterDeleteBench: Auditing Post-Deletion Information Persistence in LLM Agents
+4	2610.34640	docs/readings/litreview/2610.34640-inferpriv.md	InferPriv: Evaluating Inferential Privacy Leakage in LLM Assistants
+4	2610.40071	docs/readings/litreview/2610.40071-agentic-process-evidence.md	Agentic process evidence
+4	2611.01386	docs/readings/litreview/2611.01386-zep-agent-skills.md	Learning by Doing: Autonomously Compiling and Curating Agent Skills from Verified Traces
+4	2611.02361	docs/readings/litreview/2611.02361-rate-limited-filtering.md	Agent Memory as Rate-Limited Filtering: Explicit State Outlasts Long Context Beyond a Reader-Dependent Horizon
+4	2611.09721	docs/readings/litreview/2611.09721-memorydojo.md	MemoryDojo: Benchmarking Poisoning Through LLM Agent Memory
+4	2611.18887	docs/readings/litreview/2611.18887-seccard-agent-cards.md	We Have All the Cards: Securing Agent Cards at the Operational Trust Boundary of the Agent2Agent Protocol
+4	2611.20144	docs/readings/litreview/2611.20144-heams.md	HEAMS: Holistic Evaluation of Agent Memory Systems
+4	2611.22113	docs/readings/litreview/2611.22113-regimecouncil.md	RegimeCouncil: Paired-Evidence Routing For Memory Conflict Governance In LLM Agents
+4	2611.25123	docs/readings/litreview/2611.25123-grepmem.md	Forget Freely, Grep Later: Lossless, Index-Free Memory for Long-Horizon LLM Agents

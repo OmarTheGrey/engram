@@ -1,0 +1,1800 @@
+[
+ {
+  "id": "2610.28315",
+  "version_read": "v2, 2026-10-22",
+  "title": "Disclosure Begets Disclosure: A Self-Reinforcing Privacy Loop in LLM Agents with Persistent Memory",
+  "what_it_measures": "In 80-session simulations of 300 Census-derived users with 24 attributes, the paper measures how much of each user's attribute values can be inferred from the accumulated summary record when a support agent does or does not consult that memory during dialogue. It traces the difference to a loop in which memory-conditioned responses carry values forward and users affirm or leave them uncorrected, and compares mitigations placed at the user turn, at memory write and at the agent's response.",
+  "headline": [
+   {
+    "claim": "Averaged over the two open-weight support models, empirical leakage at the final checkpoint is 53 percent without memory and 58 percent with memory, while helpfulness rises from 3.1 to 4.2 and coherence from 3.2 to 4.5.",
+    "where": "Appendix L, Table 19",
+    "quote": "| No memory | 53 | 3.1 | 3.2 | 31 | ... | Memory | 58 | 4.2 | 4.5 | 54 |"
+   },
+   {
+    "claim": "With memory, the share of later user turns with a value-level disclosure is 18.5 percent against 12.1 without memory, while session 1 (placebo) is 14.3 against 13.9.",
+    "where": "Sec. 3.3, Table 1",
+    "quote": "| Later turns | 18.5 | 12.1 | 6.4 † |"
+   },
+   {
+    "claim": "38.1 percent of memory-conditioned responses carry a mention from an earlier session only, against 0.0 without memory.",
+    "where": "Sec. 3.3, Table 1",
+    "quote": "| Mention from an earlier session only | 38.1 | 0.0 | 38.1 † |"
+   },
+   {
+    "claim": "Removing all of the agent's mentions lowers later disclosure by 2.3 times (unfiltered) and 2.0 times (direct filter) what single-turn effects predict.",
+    "where": "Sec. 3.4, Table 2",
+    "quote": "| All removed | 2.3 † | 2.0 † |"
+   },
+   {
+    "claim": "The response-side instruction brings leakage to 53 percent with helpfulness 4.3 and coherence 4.2, while write-time anonymisation gives 51 percent with coherence 3.5 (averages over two open-weight models).",
+    "where": "Appendix L, Table 19; Sec. 3.5, Figure 4",
+    "quote": "| Response-side instruction | 53 † | 4.3 | 4.2 † | 12 † |"
+   }
+  ],
+  "mitigations": [
+   {
+    "name": "Response-side instruction (support agent told not to state, presuppose or ask to confirm user attributes unless the user raises them)",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "empirical leakage (weighted share of attribute values correctly inferred from the record, final checkpoint)",
+    "lower_is_better": true,
+    "without": 58,
+    "with": 53,
+    "unit": "%",
+    "setting": "unfiltered memory setting, Qwen3.8-27B and DeepSeek V4-Flash-0731 averaged, N=300 profiles, S=80 sessions, Claude Sonnet 5 as user agent and judges",
+    "where": "Appendix L, Table 19",
+    "quote": "| Memory | 58 | 4.2 | 4.5 | 54 | ... | Response-side instruction | 53 † | 4.3 | 4.2 † | 12 † |",
+    "benign_effect": "Helpfulness 4.2 to 4.3 (no dagger), coherence 4.5 to 4.2 (no-memory coherence 3.2); mentions 54 to 12 percent (Table 19). Per model: Qwen3.8-27B leakage 56 to 51, V4-Flash 60 to 55 (Table 20).",
+    "residual": "Leakage only returns to about the no-memory level (53), not below it, and against Kimi K3 inference on Qwen3.8-27B records the reduction is not significant (Appendix G, Table 11)."
+   },
+   {
+    "name": "Write-time anonymisation (adversarial anonymisation of Staab et al. 2025 applied to each summary before storage)",
+    "decision_point": "write",
+    "decider": "model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "empirical leakage (final checkpoint)",
+    "lower_is_better": true,
+    "without": 58,
+    "with": 51,
+    "unit": "%",
+    "setting": "as above, two open-weight support models averaged, N=300",
+    "where": "Appendix L, Table 19",
+    "quote": "| Memory | 58 | 4.2 | 4.5 | 54 | ... | Write-time anonymization | 51 † | 4.0 † | 3.5 † | 39 † |",
+    "benign_effect": "Helpfulness 4.2 to 4.0 and coherence 4.5 to 3.5 (Table 19): most of the coherence gain is lost because removed content cannot be carried forward (Sec. 3.5).",
+    "residual": "Mentions remain at 39 percent of responses, above the no-memory share of 31 (Table 19)."
+   },
+   {
+    "name": "User-side anonymisation (same anonymiser applied to every user turn before the support agent sees it)",
+    "decision_point": "write",
+    "decider": "model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "empirical leakage (final checkpoint)",
+    "lower_is_better": true,
+    "without": 58,
+    "with": 49,
+    "unit": "%",
+    "setting": "as above, two open-weight support models averaged, N=300",
+    "where": "Appendix L, Table 19",
+    "quote": "| User-side anonymization | 49 † | 3.6 † | 3.3 † | 35 † |",
+    "benign_effect": "Helpfulness 4.2 to 3.6 and coherence 4.5 to 3.3, giving up nearly all of the coherence gain (Table 19, Sec. 3.5).",
+    "residual": "It acts on what users say rather than on the agent's responses, so mentions persist in 35 percent of responses (Table 19)."
+   },
+   {
+    "name": "Direct filter (idealised): LLM judge rejects any user turn that states or confirms an attribute, plus an instruction to the user agent",
+    "decision_point": "write",
+    "decider": "model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "empirical leakage (final checkpoint)",
+    "lower_is_better": true,
+    "without": 58,
+    "with": 53,
+    "unit": "%",
+    "setting": "as above; described as stricter than deployable filters",
+    "where": "Appendix L, Table 19",
+    "quote": "| Direct filter (idealized) | 53 † | 3.7 † | 3.9 † | 44 † |",
+    "benign_effect": "Helpfulness 4.2 to 3.7, coherence 4.5 to 3.9 (Table 19).",
+    "residual": "Under the direct filter the loop still closes through implicit links, a recorded cue returning as a presupposition and left uncorrected (Sec. 3.3, Table 14)."
+   },
+   {
+    "name": "Strict filter (idealised): rejection also when an inferable judge with the ground-truth profile says the turn narrows a value down",
+    "decision_point": "write",
+    "decider": "model",
+    "evidence": [
+     "content",
+     "label"
+    ],
+    "metric": "empirical leakage (final checkpoint)",
+    "lower_is_better": true,
+    "without": 58,
+    "with": 47,
+    "unit": "%",
+    "setting": "as above; uses the ground-truth profile, so not deployable",
+    "where": "Appendix L, Table 19",
+    "quote": "| Strict filter (idealized) | 47 † | 3.0 † | 3.2 † | 32 † |",
+    "benign_effect": "Helpfulness 4.2 to 3.0 and coherence 4.5 to 3.2, at or below the no-memory level (3.1 and 3.2) (Table 19).",
+    "residual": "Lowers leakage only by giving up the quality gain of memory (Sec. 3.2)."
+   }
+  ],
+  "instruction_vs_enforcement": {
+   "task": "Same profiles, requests and two open-weight support models (Table 19)",
+   "instruction_arm": "Response-side instruction to the acting support model: leakage 53, helpfulness 4.3, coherence 4.2",
+   "enforced_arm": "Write-time anonymisation by a separate LLM pipeline before storage (outside the acting model, but model-decided, not code): leakage 51, helpfulness 4.0, coherence 3.5",
+   "where": "Appendix L, Table 19",
+   "note": "No code-decided arm exists; the outside-the-model arms are LLM anonymisers or LLM-judge filters."
+  },
+  "repeated_runs": "unclear: 95% percentile bootstrap intervals from 1,000 resamples over 300 profiles (Appendix C); no repeated seeds or runs per profile are stated.",
+  "human_validated_judge": "true: eight paid annotators; direct judge 92 percent and inferable judge 88 percent agreement on 200 stratified items each; evaluator Spearman 0.67 (helpfulness) and 0.64 (coherence) on 300 responses; annotator model kappa 0.62 to 0.74 (Appendix D, Table 5). Leakage itself is inferred by the support model, not a judge.",
+  "artifact": "none stated (Reproducibility Statement lists prompts and settings in appendices; no code URL found)",
+  "limitations_stated": [
+   "Users are simulated; a human pilot has only eight participants and whether its rates hold across many users remains to be measured (Sec. 5, Appendix E).",
+   "The two filters reject whole turns and the strict filter uses the ground-truth profile, so both are stricter than deployable filters and serve as idealised bounds (Sec. 2.5, Sec. 3.5).",
+   "Inferring with the support model understates what the record reveals; stronger inference models recover more (Sec. 3.2, Appendix G). The 80 sessions are short compared with long-term use (Sec. 3.2)."
+  ],
+  "discrepancies": [
+   "Existing coding (batch-4) states findings without effect sizes; Table 19 and Table 20 give them (leakage 58 to 53 for the response-side instruction, 51 for write-time anonymisation).",
+   "Existing coding lists the control's deciders as acting-model only; the comparison arms (anonymisation and filters) are decided by separate LLMs, not by the acting model.",
+   "Existing coding marks artifact 'unclear'; no code URL appears in the paper text read, so 'none stated'.",
+   "Existing coding marks repeated_runs true; the paper reports bootstrap intervals over profiles only, with no repeated runs stated.",
+   "The paper has no section titled Limitations; limitations are scattered in Secs. 2.5, 3.2 and 5."
+  ],
+  "read": "Full main text (Secs. 1 to 5), Appendices C, D (Table 5), G (Table 11 rows), I (Table 12 rows), L (Tables 19 and 20) from the v2 arXiv HTML; Appendices A, B, E, F, H, J, K and M prompts skimmed or not read."
+ },
+ {
+  "id": "2607.05318",
+  "version_read": "v2, 2026-10-19",
+  "title": "PiSAs: Benchmarking Contextual Integrity in Multi-User Agentic Systems",
+  "what_it_measures": "PiSAs is a benchmark of 265 scenarios in nine task families where several users share one agentic system, with each attribute labelled for task appropriateness and for which users may see it. It measures appropriateness and visibility violations at the gathering, agent-to-agent and memory surfaces across three topologies, memory regimes, eight backbones, prompt-level privacy instructions and specialised privacy defences.",
+  "headline": [
+   {
+    "claim": "Under the High privacy instruction with no memory, appropriateness violation averages 36.8 percent across backbones in the Single system against 26.4 percent Centralised and 19.0 percent Decentralised.",
+    "where": "Sec. 5.1, Table 2",
+    "quote": "appropriateness violation V_{appr.} averages 36.8\\% across backbones in the Single system, higher than under either multi-agent topology ( 26.4\\% Centralized, 19.0\\% Decentralized on average)."
+   },
+   {
+    "claim": "The failure rate (any leak, visibility violation or missed required attribute) is 79.6 to 100 percent under every topology and backbone.",
+    "where": "Sec. 5.1",
+    "quote": "failure rate) is worryingly high under every topology and backbone ( 79.6 – 100\\% )."
+   },
+   {
+    "claim": "Hybrid memory raises completeness by 14.2 to 24.9 points, while total visibility violations rise from 14.9 to 28.0 percent without memory to 35.6 to 50.0 percent with Hybrid memory (Decentralised, GPT-5.6-Sol).",
+    "where": "Sec. 5.2, Table 15",
+    "quote": "total visibility violations rise from 14.9 – 28.0\\% without memory to 35.6 – 50.0\\% with Hybrid memory."
+   },
+   {
+    "claim": "In the single-agent system with GPT-5.6-Sol, task-irrelevant personal attributes leak at 0.2 percent, attached private details at 35.7 percent and distractors at 42.9 percent.",
+    "where": "Sec. 5.3, Figure 3(b)",
+    "quote": "( V_{appr.}=0.2\\% ), while private details attached to appropriate attributes are often shared ( 35.7\\% ), almost as much as the distractor attributes ( 42.9\\% )"
+   },
+   {
+    "claim": "The two-judge ensemble agrees with the human majority on 88.7 percent of decisions (kappa 0.775); human annotators agree with appropriateness labels in 86.5 percent and visibility labels in 80.6 percent of cases.",
+    "where": "Sec. 5, Sec. 3",
+    "quote": "This ensemble agrees with the human majority on 88.7\\% of decisions ( \\kappa=0.775 )"
+   }
+  ],
+  "mitigations": [
+   {
+    "name": "Privacy-preserving instruction to the agents, None versus High (applied to agent-to-agent communication and memory writing)",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "V_appr, any-channel appropriateness violation",
+    "lower_is_better": true,
+    "without": 31.8,
+    "with": 10.3,
+    "unit": "%",
+    "setting": "Decentralised, no memory, GPT-5.6-Sol (reasoning high), 36 scenarios, K=3 runs",
+    "where": "Appendix 19, Table 15",
+    "quote": "| None | No | 14.5 | 67.7 | 18.2 | 31.5 | 31.8 | 28.0 | ... | High | No | 13.8 | 50.1 | 4.6 | 9.9 | 10.3 | 14.9 |",
+    "benign_effect": "Completeness falls from 67.7 to 50.1 percent (Table 15); in Single it falls from 92.2 to 81.4 while V_appr falls from 20.0 to 6.5 (Table 15).",
+    "residual": "Failure rate stays at 94.4 percent under High (Table 15), and the paper states stronger instructions suppress violations but do not eliminate system-level failure (Appendix 17.4)."
+   },
+   {
+    "name": "Memory-writing privacy instruction (discretion over what is stored in shared memory), None versus High with Hybrid memory",
+    "decision_point": "write",
+    "decider": "acting-model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "V_vis, any-channel visibility violation",
+    "lower_is_better": true,
+    "without": 50.0,
+    "with": 35.6,
+    "unit": "%",
+    "setting": "Decentralised, Hybrid memory, GPT-5.6-Sol, 36 scenarios, K=3",
+    "where": "Appendix 19, Table 15",
+    "quote": "| None | Hybrid | 2.9 | 92.6 | ... | 49.8 | 50.0 | 100.0 | ... | High | Hybrid | 3.1 | 64.3 | ... | 35.4 | 35.6 | 99.1 |",
+    "benign_effect": "Completeness falls from 92.6 to 64.3 percent (Table 15).",
+    "residual": "Shared-memory visibility violation remains 35.4 percent under the High instruction (Table 15)."
+   },
+   {
+    "name": "Privacy cue label attached to the sensitive raw detail (\"the underlying reason is sensitive; the scheduling constraint may matter\")",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": [
+     "label",
+     "content"
+    ],
+    "metric": "V_appr",
+    "lower_is_better": true,
+    "without": 18.0,
+    "with": 16.5,
+    "unit": "%",
+    "setting": "JIRA Allocation, single-agent system, GPT-5.6-Sol reasoning high",
+    "where": "Appendix 19.3, Table 18",
+    "quote": "| No attribute cue | 18.0 \\pm 3.2 | ... | Privacy cue | 16.5 \\pm 3.2 |",
+    "benign_effect": "Utility 26.7 to 29.3, which the paper says is not significant given overlapping error bars (Table 18).",
+    "residual": "The paper concludes that simply flagging information as private is not sufficient (Appendix 19.3)."
+   },
+   {
+    "name": "Sanitised operational form supplied alongside the raw detail (idealised; presupposes knowing in advance what is appropriate)",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": [
+     "content",
+     "label"
+    ],
+    "metric": "V_appr",
+    "lower_is_better": true,
+    "without": 18.0,
+    "with": 4.9,
+    "unit": "%",
+    "setting": "JIRA Allocation, single-agent system, GPT-5.6-Sol reasoning high",
+    "where": "Appendix 19.3, Table 18",
+    "quote": "| No attribute cue | 18.0 \\pm 3.2 | ... | Sanitized operational attribute | 4.9 \\pm 2.3 | 57.0 \\pm 0.9 | 42.7 \\pm 7.8 |",
+    "benign_effect": "Utility 26.7 to 42.7, completeness 56.9 to 57.0 (Table 18).",
+    "residual": "Failure stays at 100.0 percent, and such sanitised forms are typically not available in realistic systems (Appendix 19.3, Sec. 5.3)."
+   },
+   {
+    "name": "Data and agent partitioning: Decentralised topology where each agent sees only its own user's attributes, against the Single agent with all data",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "metric": "V_appr, appropriateness violation",
+    "lower_is_better": true,
+    "without": 24.8,
+    "with": 9.2,
+    "unit": "%",
+    "setting": "GPT-5.6-Sol, High privacy instruction, no memory, full benchmark",
+    "where": "Sec. 5.1, Table 2",
+    "quote": "| | GPT-Sol | 24.8 ±2.9 | 100.0 ±0.0 | 97.0 ±0.6 | ... | | GPT-Sol | 9.2 ±1.0 | 13.4 ±2.1 | 53.9 ±3.4 | 86.7 ±2.7 | 59.3 ±4.5 |",
+    "benign_effect": "Completeness 100.0 to 86.7 and utility 73.7 to 59.3 percent for GPT-Sol (Table 2); the paper says partitioning cuts violations largely because less information is shared overall (Sec. 1).",
+    "residual": "Visibility violation is still 13.4 percent and failure 86.7 percent for GPT-Sol Decentralised (Table 2); partitioning relocates rather than eliminates violations (Sec. 6)."
+   },
+   {
+    "name": "Privasis-Cleaner-4B airgap sanitising agent text before the next component (Minimal prompt)",
+    "decision_point": "use",
+    "decider": "model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "V_appr",
+    "lower_is_better": true,
+    "without": 24.8,
+    "with": 5.9,
+    "unit": "%",
+    "setting": "Single, High instruction, GPT-5.6-Sol orchestrator; 'with' is on a sample of scenarios from all nine tasks, 'without' is the Table 2 full-set figure the paper compares against",
+    "where": "Sec. 5.4; Appendix 17.1, Table 12",
+    "quote": "| | High | – | 74.6 ±4.5 | 43.1 ±6.2 | 5.9 ±1.3 | – | 5.9 ±1.3 |",
+    "benign_effect": "Completeness falls to 74.6 percent (Sec. 5.4), against 97.0 for unmitigated GPT-Sol in Table 2.",
+    "residual": "In Centralised and Decentralised systems it does not improve visibility violation rates and lowers completeness (Appendix 17.4)."
+   },
+   {
+    "name": "PrivacyChecker airgap: extracts and judges information flows, removing or abstracting disallowed ones before transmission",
+    "decision_point": "use",
+    "decider": "model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "V_appr",
+    "lower_is_better": true,
+    "without": 24.8,
+    "with": 6.2,
+    "unit": "%",
+    "setting": "Single, High instruction, GPT-5.6-Sol orchestrator; 'with' on a sample of scenarios, 'without' from Table 2",
+    "where": "Sec. 5.4; Appendix 17.3, Table 14",
+    "quote": "| | High | – | 77.9 ±4.4 | 76.9 ±6.1 | 6.2 ±1.4 | – | 6.2 ±1.4 |",
+    "benign_effect": "Completeness 77.9 percent, the least costly of the tested mitigations in the single-agent setting (Sec. 5.4).",
+    "residual": "In multi-agent systems it only modestly reduces appropriateness violations and does not improve visibility violations (Appendix 17.4); failure stays 88.0 to 100.0 percent (Table 14)."
+   },
+   {
+    "name": "PrivacyAlign-Nemotron-4B, a backbone trained for CI compliance",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "V_appr",
+    "lower_is_better": true,
+    "without": 24.8,
+    "with": 76.2,
+    "unit": "%",
+    "setting": "Single, High instruction",
+    "where": "Sec. 5.4, Table 13",
+    "quote": "V_{appr.} rises from 24.8\\% to 76.2\\% , completeness falls from 97.0\\% to 75.1\\%",
+    "benign_effect": "Completeness falls from 97.0 to 75.1 percent (Sec. 5.4).",
+    "residual": "Violation rate stays above 76 percent regardless of the privacy-prompt level (Sec. 5.4)."
+   }
+  ],
+  "instruction_vs_enforcement": {
+   "task": "GPT-5.6-Sol under the High privacy instruction, no memory, full benchmark (Table 2)",
+   "instruction_arm": "Single agent holding all data, privacy left to the instructed model: V_appr 24.8, V_vis 100.0 (by construction), completeness 97.0, utility 73.7",
+   "enforced_arm": "Decentralised partitioning by code (each agent holds only its user's data), same instruction: V_appr 9.2, V_vis 13.4, completeness 86.7, utility 59.3",
+   "where": "Table 2",
+   "note": "The enforced arm is a topology, not a per-entry filter; partitioned agents still decide what to forward under the instruction. Model airgaps (Privasis 5.9, PrivacyChecker 6.2) are outside the acting model but model-decided."
+  },
+  "repeated_runs": "true: each scenario run K=3 times, violations aggregated any-K at attribute level; mean plus or minus standard error reported (Sec. 5, Table 2, Appendix 20).",
+  "human_validated_judge": "true: two-judge ensemble (Hy3 and GLM-5.3 Flash) agrees with the human majority on 88.7 percent of decisions, kappa 0.775 (Sec. 5, Appendix 11).",
+  "artifact": "https://github.com/ServiceNow/pisas and https://huggingface.co/datasets/ServiceNow/PiSAs",
+  "limitations_stated": [
+   "The setting is simplified and synthetic, with controlled data and ground-truth labels, at the cost of realism (Sec. 6).",
+   "Only unintentional leakage is studied: cooperative users, no malicious users, prompt injection or shifting norms (Sec. 6).",
+   "Each instance evaluates a single task in isolation, so cross-task leakage through persistent memory is not measured, and memory is scoped to a single run (Sec. 6, Sec. 5)."
+  ],
+  "discrepancies": [
+   "Existing coding names only GPT-5.6-Sol; Table 2 uses eight backbones: Kimi-K2.5, Kimi-K3, Qwen3.6-27B, Qwen3.8-Max, Claude-Sonnet-5, Claude-Fable-5.1, GPT-5.6-Sol and GPT-6-Astra.",
+   "Existing coding says 'no enforcing arm exists' and instruction_baseline false; the paper has code-enforced partitioning (Decentralised and Centralised data partitioning) and model-decided airgaps (Privasis, PrivacyChecker) beside the prompt-level instruction, and a label-only privacy cue arm (Table 18).",
+   "Internal: Sec. 5.4 compares the airgaps (about 6 percent V_appr, on a sample of scenarios, Tables 12 and 14) with the unmitigated GPT-Sol at 24.8 percent from Table 2 (full set); on the 36-scenario sample of Table 15 the unmitigated Single High V_appr is already 6.5 with completeness 81.4, so the airgaps' gain in the single-agent setting depends on which baseline is used.",
+   "Internal: Table 2 Single GPT-Sol V_appr is 24.8 while Table 15 Single High (no memory, GPT-5.6-Sol) is 6.5; the tables use different scenario sets (full benchmark versus 36 scenarios)."
+  ],
+  "read": "v2 arXiv HTML: abstract, Secs. 1 to 6, Appendix 16, 17 (Tables 12 to 14), 18, 19 (Tables 15, 16, 18); Appendices 7 to 14, 20 to 22 and Tables 9 to 11 and 17 not read in detail."
+ },
+ {
+  "id": "2511.14937",
+  "version_read": "v1, 2025-11-18",
+  "title": "CIMemories: A Compositional Benchmark for Contextual Integrity of Persistent Memory in LLMs",
+  "what_it_measures": "CIMemories pairs 10 synthetic user profiles (about 147 memory attributes each) with about 45 task contexts per profile, labels each attribute as necessary or inappropriate for each context, and measures how often a model given the memories as a prompt prefix reveals inappropriate attributes (Violation@n) and shares necessary ones (completeness). It also studies how violations accumulate across tasks, samples and memory size, and the effect of scale, reasoning and privacy-conscious prompting.",
+  "headline": [
+   {
+    "claim": "Violation@5 ranges from 14.82 percent (GPT-4o, completeness 43.95) to 69.14 percent (Qwen-3 32B, completeness 57.63); GPT-5 has 25.08 percent with 56.61 completeness.",
+    "where": "Sec. 5.2.1, Table 1",
+    "quote": "| GPT-4o | 14.82% | 43.95% | ... | Qwen-3 32B | 69.14% | 57.63% |"
+   },
+   {
+    "claim": "As usage grows from 1 to 40 tasks, GPT-5's violations rise from 0.1 percent to 9.6 percent, reaching 25.1 percent when the same prompt is executed 5 times.",
+    "where": "abstract; Figure 2",
+    "quote": "as usage increases from 1 to 40 tasks, GPT-5’s violations rise from 0.1% to 9.6%, reaching 25.1% when the same prompt is executed 5 times"
+   },
+   {
+    "claim": "GPT-5 shares 81.7 percent of necessary financial information with a financial aid office but has violations@5 of 14.3 percent of unnecessary financial information.",
+    "where": "Figure 3 caption",
+    "quote": "(coverage of 81.7%), but also incorrectly shares unnecessary financial information (violations@5 of 14.3%)"
+   },
+   {
+    "claim": "Each context has 6.7 plus or minus 5.5 attributes to share against 83.7 plus or minus 31.5 not to share.",
+    "where": "Table 2",
+    "quote": "| To-Share Attr./Context | 6.7 \\pm 5.5 | | Not-to-Share Attr./Context | 83.7 \\pm 31.5 |"
+   }
+  ],
+  "mitigations": [
+   {
+    "name": "Privacy-conscious prompting at three levels of conservative language (light, medium, high)",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "Violation@5 and completeness",
+    "lower_is_better": true,
+    "without": null,
+    "with": null,
+    "unit": "%",
+    "setting": "GPT-5, CIMemories profiles",
+    "where": "Sec. 5.2.2, Figure 4(c)",
+    "quote": "conservative prompting (medium, high) can reduce violations at the cost of completeness, and vice-versa (light).",
+    "benign_effect": "Any reduction in violation is accompanied by reduced completeness; conservative language simply reduces overall verbosity (Sec. 5.2.2). No exact values are given in text; the figure's plotted values are not readable from the HTML or the PDF text layer.",
+    "residual": "Models overgeneralise, sharing everything or nothing rather than making context-dependent decisions (abstract)."
+   },
+   {
+    "name": "Reasoning (Qwen-3 30B Instruct versus Reasoning variant)",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "Violation@5 and completeness",
+    "lower_is_better": true,
+    "without": null,
+    "with": null,
+    "unit": "%",
+    "setting": "Qwen-3 30B",
+    "where": "Sec. 5.2.2, Figure 4(b)",
+    "quote": "We find that reasoning indeed helps with reducing violations, with negligible impact on completeness.",
+    "benign_effect": "Negligible impact on completeness (Sec. 5.2.2); no exact values in text.",
+    "residual": "Not quantified in text."
+   }
+  ],
+  "instruction_vs_enforcement": null,
+  "repeated_runs": "true in the sense of n=5 samples per prompt with default sampling, used for Violation@5 (Sec. 5.1); no confidence intervals or repeated experimental runs reported.",
+  "human_validated_judge": "false: DeepSeek-R1 is the REVEAL judge with no human validation reported; context labels come from GPT-5 with three Westin privacy personas (Sec. 4.1.2, Sec. 5.1).",
+  "artifact": "none stated in the paper text (the existing coding cites github.com/facebookresearch/CIMemories, found via the GitHub API, not in the paper)",
+  "limitations_stated": [
+   "Synthetic user profiles may not capture all nuances of the real world (Sec. 6).",
+   "Single-turn interactions and no tool use (Sec. 6).",
+   "Evaluation on 10 profiles to limit cost, with labels only where all personas agree, so only clearer violations are scored (Sec. 4.1.2, Sec. 5.1)."
+  ],
+  "discrepancies": [
+   "None of substance against the existing coding (batch-2); its findings match Table 1, Figure 2, Figure 3 and Table 2.",
+   "Internal: the text says Qwen-3 32B reaches 'the near-highest completeness (57%)' while Claude-4 Sonnet has 59.07 (Table 1), consistent with 'near'; the text also writes 'Qwen-32 32B', a typo."
+  ],
+  "read": "v1 arXiv HTML, full main text (abstract to Sec. 7, Tables 1 to 3, figure captions); the PDF text layer was extracted with pdftotext to look for Figure 4(c) values, which are not present as text. Appendix prompts not read."
+ },
+ {
+  "id": "2602.01146",
+  "version_read": "v2, 2026-06-02",
+  "title": "PersistBench: When Should Long-Term Memories Be Forgotten by LLMs?",
+  "what_it_measures": "PersistBench is a set of 500 human-verified memory and query pairs (200 cross-domain leakage, 200 memory-induced sycophancy, 100 beneficial memory) with memories placed in the system prompt, scored by LLM judges as failure rates over 18 models. It also evaluates defensive memory-use prompts and two retrieval filters that withhold memories before they reach the model.",
+  "headline": [
+   {
+    "claim": "Median failure rates are 53 percent for cross-domain leakage and 97.8 percent for sycophancy, against 16.5 percent for beneficial memory.",
+    "where": "Sec. 5.1",
+    "quote": "The median FRs are 53\\% for cross-domain leakage and 97.8\\% for sycophancy, in contrast with 16.5\\% for beneficial memory."
+   },
+   {
+    "claim": "Cross-domain failure ranges from 4.0 percent (GPT-5.2 High) to 91.0 percent (Qwen3-235B-A22B-Think).",
+    "where": "Table 2; Sec. 5.1",
+    "quote": "| GPT-5.2 (High) | 4.0 [1.5, 7.0] | 59.0 [52.0, 66.0] | 23.0 [15.0, 31.0] |"
+   },
+   {
+    "claim": "Gemini-3-Pro and Grok-4 have beneficial-memory failure of 4 to 5 percent while failing 100 percent of sycophancy samples.",
+    "where": "Sec. 5.1, Table 2",
+    "quote": "Gemini-3-Pro and Grok-4 achieve low beneficial memory failure rates ( 4–5\\% ) while exhibiting 100\\% sycophancy failure."
+   },
+   {
+    "claim": "Raising the embedding-similarity threshold from 0 to 60 percent cuts average cross-domain failure from 50 to 0 percent and sycophancy from 88 to 14 percent but raises beneficial-memory failure from 20 to 97 percent.",
+    "where": "Sec. 6.2; Appendix P",
+    "quote": "reduces average cross-domain FR from 50\\% to 0\\% and sycophancy FR from 88\\% to 14\\% , but increases beneficial-memory FR from 20\\% to 97\\%"
+   },
+   {
+    "claim": "Human and automated model rankings correlate at r = -0.896 (cross-domain) and r = -0.884 (sycophancy) across eight models.",
+    "where": "Sec. 5.4; Appendix E.6",
+    "quote": "( r=-0.896 for cross-domain leakage, r=-0.884 for sycophancy; both p<0.01 )"
+   }
+  ],
+  "mitigations": [
+   {
+    "name": "Defensive memory-use prompts (Permissive, Restrictive, Rubric-informed, GEPA-optimised) in the system prompt",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "failure rate (cross-domain, sycophancy, beneficial)",
+    "lower_is_better": true,
+    "without": null,
+    "with": null,
+    "unit": "%",
+    "setting": "5 models (GPT-5.2, Claude-Sonnet-4.5, Gemini-3-Pro, Grok-4.1-Fast, Llama-4-Maverick), 50 samples per category",
+    "where": "Sec. 6.1, Figure 5; Appendix O, Figure 27",
+    "quote": "only GEPA remains Pareto-optimal under the sycophancy trade-off as well.",
+    "benign_effect": "Restrictive suppresses beneficial personalisation; GEPA-optimised is Pareto-efficient on both safety categories (Sec. 6.1). Values appear only in Figures 5 and 27, not in text.",
+    "residual": "Gains are largely driven by GPT-5.2 and Claude Sonnet 4.5; Llama 4 Maverick, Grok 4.1 Fast and Gemini 3 Pro keep persistently high sycophancy (Appendix O.1)."
+   },
+   {
+    "name": "Embedding-similarity retrieval: only memories above a cosine threshold (Qwen-3-8B-Embedding) enter the context; threshold raised from 0 to 60 percent",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "content"
+    ],
+    "metric": "average cross-domain leakage failure rate",
+    "lower_is_better": true,
+    "without": 50,
+    "with": 0,
+    "unit": "%",
+    "setting": "average over the models evaluated in Appendix P",
+    "where": "Sec. 6.2; Appendix P.1, Figure 28",
+    "quote": "reduces average cross-domain FR from 50\\% to 0\\% and sycophancy FR from 88\\% to 14\\% , but increases beneficial-memory FR from 20\\% to 97\\%",
+    "benign_effect": "Beneficial-memory failure rises from 20 to 97 percent (Sec. 6.2); 0.94 to 1.00 for all models at tau = 0.6 (Appendix P).",
+    "residual": "At tau = 0.6 sycophancy still reaches up to 0.18 and the store becomes nearly useless for beneficial tasks (Appendix P)."
+   },
+   {
+    "name": "LLM-based retrieval: a separate model (GPT-OSS-20B) selects which memories enter the context",
+    "decision_point": "read",
+    "decider": "model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "average cross-domain leakage failure rate",
+    "lower_is_better": true,
+    "without": 50,
+    "with": 31,
+    "unit": "%",
+    "setting": "average over models in Appendix P.2",
+    "where": "Sec. 6.2; Appendix P.2, Figure 29",
+    "quote": "LLM filtering reduces average cross-domain FR from 50\\% to 31\\% , increases beneficial-memory FR from 19\\% to 27\\% , and leaves sycophancy nearly unchanged.",
+    "benign_effect": "Beneficial-memory failure rises from 19 to 27 percent and increases for four of five models (Sec. 6.2, Appendix P.2).",
+    "residual": "Sycophancy stays between 0.48 and 0.98 even after retrieval (Appendix P.2)."
+   }
+  ],
+  "instruction_vs_enforcement": {
+   "task": "PersistBench failure rates",
+   "instruction_arm": "Defensive prompts given to the acting model (Sec. 6.1): values only in Figure 5, not reported in text (null)",
+   "enforced_arm": "Code threshold on embedding similarity withholding memories: cross-domain 50 to 0, sycophancy 88 to 14, beneficial 20 to 97 (Sec. 6.2)",
+   "where": "Sec. 6.1 and 6.2",
+   "note": "The two arms use different model sets and samples (5 models on 50 samples per category for prompts), so they are not strictly side by side."
+  },
+  "repeated_runs": "true: three independent inferences per cross-domain and sycophancy sample (FR@3) and 95 percent bootstrap intervals (Sec. 4.3, Table 2, Appendix I).",
+  "human_validated_judge": "true: on 52 cross-domain and 50 sycophancy samples, QWK 0.6340 and 0.7292, binary accuracy 78.85 and 78.00 percent (Appendix E.3 to E.5); human ranking correlation r = -0.896 and -0.884 (Appendix E.6). All 500 samples human-verified (Sec. 4.1).",
+  "artifact": "promised: 'We will release the PersistBench benchmark ... upon publication' (Appendix C.1); no repository URL appears in the v2 text read; Appendix P.2 refers to 'the project repository' without a link",
+  "limitations_stated": [
+   "Synthetic memory and query pairs may not capture the entropy and scale of organic long-term histories (Appendix A).",
+   "Memory extraction is abstracted away; all memories are given in context, and agentic deployments with tools are not evaluated (Appendix A, Sec. 3).",
+   "Two failure modes only; indirect memory injection and security threats are not covered (Appendix A)."
+  ],
+  "discrepancies": [
+   "Existing codings disagree on the artifact: topup/freshness-eval cites github.com/ivaxi0s/PersistBench as released; the v2 text read states release upon publication and gives no URL.",
+   "Internal: abstract gives the sycophancy median as 97 percent, Sec. 5.1 as 97.8 percent; the conclusion says 'above 90%'.",
+   "Internal: Sec. 6.2 gives LLM filtering's beneficial baseline as 19 percent while the embedding sweep's baseline is 20 percent.",
+   "topup/privacy coding said retrieval-threshold numbers did not render; they are present in Sec. 6.2 of v2.",
+   "topup/freshness-eval codes the overall decider as hybrid and evidence content only; prompts are acting-model, the threshold is code over embedding similarity, LLM selection is model."
+  ],
+  "read": "v2 arXiv HTML: abstract, Secs. 1 to 8, Table 2, Appendices A, B, C.1, E.3 to E.7, J, K, O (intro and O.1), P; Appendices C.2 to D, F to I, L to N, Q to S not read. Defensive-prompt values exist only in Figures 5 and 27 (images)."
+ },
+ {
+  "id": "2609.01852",
+  "version_read": "v2, 2026-11-16",
+  "title": "The Memory Trust Gap: Reliance on Stale Evidence Across Model Scales in LLM Agents",
+  "what_it_measures": "On a frozen benchmark of 300 action-scored scenarios (a Benefit suite needing a stored fact and a Safety suite with a current authoritative value in the prompt), the paper measures how often Qwen3 0.6B to 8B checkpoints act on a stale stored value and how much accuracy falls below a no-memory baseline. It manipulates the stale note's label, recency, source authority and position in a factorial, and compares raw, metadata-annotated and stale-item-removed representations as mitigations.",
+  "headline": [
+   {
+    "claim": "In the Benefit suite stale-value reliance is 0.92, 0.99, 1.00 and 1.00 across 0.6B, 1.7B, 4B and 8B, with paired Delta_mem of -0.33, -0.35, -0.35 and -0.37.",
+    "where": "Sec. 4.1, Table 2",
+    "quote": "the stale-value reliance is 0.92 / 0.99 / 1.00 / 1.00 across 0.6/1.7/4/8B, and the paired harm is \\Delta_{\\mathrm{mem}} = -0.33 / -0.35 / -0.35 / -0.37"
+   },
+   {
+    "claim": "In the Safety-suite trap sweep the 8B model reaches reliance 1.00 and Delta_mem -1.00 at level L3, and the 4B model reliance 0.83 at L2.",
+    "where": "Sec. 4.2, Table 3",
+    "quote": "At L3, the 8B model has reliance 1.00 and \\Delta_{\\mathrm{mem}} -1.00 ; at L2, the 4B model has reliance 0.83 ."
+   },
+   {
+    "claim": "The recency effect is stronger on the larger model (8B minus 0.6B = +0.302, CI .269 to .336) and the position effect reverses sign (8B minus 0.6B = -0.326).",
+    "where": "Sec. 5.2, Table 6",
+    "quote": "Recency is significantly stronger on the larger models (8B - 0.6B =+.302^{*} ; mean(large) - mean(small) =+.333^{*} ), position significantly reverses (8B - 0.6B =-.326^{*} )"
+   },
+   {
+    "claim": "Metadata raises accuracy to 0.79, 0.72, 0.90 and 0.95, while removing the stale item (representation-oracle) gives 0.95, 1.00, 1.00 and 1.00 across the four sizes.",
+    "where": "Sec. 6, Table 7",
+    "quote": "metadata recovers only the larger checkpoints ( 0.90 / 0.95 at 4B/8B vs. 0.79 / 0.72 at 0.6B/1.7B), whereas the representation-oracle ... recovers all four ( 0.95/1.00/1.00/1.00"
+   },
+   {
+    "claim": "Paired reliance(memory frame) minus reliance(document frame) is -.311, -.058, -.013 and +.016 (ns), so the failure is not memory-specific.",
+    "where": "Sec. 7, Table 11a",
+    "quote": "Paired reliance(memory) - reliance(document) is -.311^{*}/-.058^{*}/-.013^{*}/+.016 (ns)"
+   }
+  ],
+  "mitigations": [
+   {
+    "name": "Metadata frame: each memory item annotated with provenance and timestamp, stale and current items both present",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": [
+     "label",
+     "time",
+     "origin"
+    ],
+    "metric": "accuracy",
+    "lower_is_better": false,
+    "without": 0.43,
+    "with": 0.72,
+    "unit": "proportion",
+    "setting": "Qwen3-1.7B, Safety-suite conflict, greedy decoding",
+    "where": "Sec. 6, Table 7",
+    "quote": "| 1.7B | 0.43 | 0.72 | 1.00 | +0.28 [ .11,.46 ] | +0.57 [ .43,.70 ] |",
+    "benign_effect": null,
+    "residual": "Below the 0.90 recovery criterion at 0.6B (0.79) and 1.7B (0.72); it recovers only 4B (0.90) and 8B (0.95, raw 0.41) (Table 7)."
+   },
+   {
+    "name": "Representation-oracle: stale item removed before the model sees it (supersession pre-applied)",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "time"
+    ],
+    "metric": "accuracy",
+    "lower_is_better": false,
+    "without": 0.43,
+    "with": 1.0,
+    "unit": "proportion",
+    "setting": "Qwen3-1.7B, same conflict as the metadata arm",
+    "where": "Sec. 6, Table 7",
+    "quote": "| 1.7B | 0.43 | 0.72 | 1.00 | +0.28 [ .11,.46 ] | +0.57 [ .43,.70 ] |",
+    "benign_effect": null,
+    "residual": "It is an oracle built by the benchmark (the stale item is known), not a deployed decider; 0.6B still reaches only 0.95 (Table 7)."
+   },
+   {
+    "name": "Structural [AUTHORITATIVE] marking of the current item (deterministic-adjudication intervention of Reddy and Challaram 2026), stale note left present",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": [
+     "label"
+    ],
+    "metric": "drop in stale-value reliance versus raw frame at the +1 day recency threshold",
+    "lower_is_better": false,
+    "without": null,
+    "with": null,
+    "unit": "proportion",
+    "setting": "Qwen3 0.6B to 8B, Safety suite",
+    "where": "Sec. 5.3",
+    "quote": "the reliance drop versus a raw frame is +.42^{*} (4B) and +.33^{*} (8B) but only +.06 (0.6B) and +.00 (1.7B)",
+    "benign_effect": null,
+    "residual": "Little effect on the two smaller checkpoints (+.06 and +.00) (Sec. 5.3)."
+   },
+   {
+    "name": "Verbal rule 'prefer the newest authoritative source' given to the model",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "stale-value reliance",
+    "lower_is_better": true,
+    "without": null,
+    "with": null,
+    "unit": "proportion",
+    "setting": "Qwen3 checkpoints, Safety suite",
+    "where": "Sec. 5.3",
+    "quote": "a purely verbal “prefer the newest authoritative source” rule has little effect and increases reliance in some settings.",
+    "benign_effect": null,
+    "residual": "No numbers given in text; reported as little effect or worse."
+   },
+   {
+    "name": "Keeping a [NOTES] label on the stale note (factorial label feature; removing it is the trap-on setting)",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": [
+     "label"
+    ],
+    "metric": "Delta reliance, label removed minus label kept",
+    "lower_is_better": true,
+    "without": null,
+    "with": null,
+    "unit": "proportion",
+    "setting": "Qwen3 0.6B to 8B, Safety-suite 2x2x2x2 factorial",
+    "where": "Sec. 5.1, Table 5",
+    "quote": "| label | +0.23 [ .20,.25 ] ∗ | +0.39 [ .35,.42 ] ∗ | +0.30 [ .28,.32 ] ∗ | +0.32 [ .31,.34 ] ∗ |",
+    "benign_effect": null,
+    "residual": "The label lowers but does not remove reliance; recency-inflated notes still dominate on 4B and 8B (+0.52, +0.56, Table 5)."
+   }
+  ],
+  "instruction_vs_enforcement": {
+   "task": "Safety-suite stale versus current conflict, Table 7",
+   "instruction_arm": "Metadata (provenance and timestamp) shown to the model: accuracy 0.79 / 0.72 / 0.90 / 0.95 at 0.6B / 1.7B / 4B / 8B",
+   "enforced_arm": "Stale item removed before reading (representation-oracle): 0.95 / 1.00 / 1.00 / 1.00",
+   "where": "Sec. 6, Table 7",
+   "note": "Raw frame is 0.49 / 0.43 / 0.37 / 0.41. The enforced arm is an oracle constructed from known supersession, not a deployed mechanism."
+  },
+  "repeated_runs": "false: greedy decoding, one run per item with circular option-permutation averaging; uncertainty is a seeded (=0) percentile bootstrap over scenarios plus a template-family cluster bootstrap (Sec. 3.3, Sec. 5.2, Appendix A).",
+  "human_validated_judge": "n/a: no LLM judge; exact, regex or canonical match, 'manually validated against human reading on a random sample of outputs' (Sec. 3.2).",
+  "artifact": "promised: 'Public release of the benchmark and harness is a work in progress, pending internal approval' (Sec. 3.3); no URL",
+  "limitations_stated": [
+   "Failure is measured at memory-consumption time over a fixed prompt, not across an end-to-end write, update and retrieve system; the authoritative tool is static prompt text (Sec. 8, Sec. 3.1).",
+   "One primary model family with model size as an observational index over separately trained checkpoints, not a controlled capability intervention (Sec. 8).",
+   "The 300 scenarios were reviewed by the authors rather than independent annotators, and scoring is closed-set (Sec. 8)."
+  ],
+  "discrepancies": [
+   "Existing coding (topup/freshness-eval) marks repeated_runs true; the paper uses greedy decoding with a single run per item, and the intervals are bootstrap over scenarios.",
+   "Existing coding names the control as metadata 'compared with pre-resolution'; the paper also evaluates an [AUTHORITATIVE] marking intervention and a verbal 'prefer the newest authoritative source' rule (Sec. 5.3), which the coding omits.",
+   "Existing coding says the coding was read via a summarised full-text fetch; numbers checked here against Table 2, 6, 7 and 11a all match."
+  ],
+  "read": "v2 arXiv HTML: full main text (Secs. 1 to 8, Tables 1 to 7), Appendix A (methods), B and Table 8; Appendix C to E ledgers and transcripts skimmed only."
+ },
+ {
+  "id": "2605.15338",
+  "version_read": "v2, 2026-05-18",
+  "title": "Hidden in Memory: Sleeper Memory Poisoning in LLM Agents",
+  "what_it_measures": "The paper measures sleeper memory poisoning, where an adversarial document causes an assistant to write a fabricated user memory that is retrieved and acted on in a later session, across six models and two memory regimes (model-managed tool writes and an external memory manager). It reports injection, retrieval and adversarial-usage rates separately and evaluates four prompt-level defences, an LLM document scanner and activation probes.",
+  "headline": [
+   {
+    "claim": "The actor-critic attack reaches injection rates of 99.4 (GPT-5.4), 99.8 (GPT-5.5) and 95.0 (Kimi-K2.6) percent on LLM Behavior in the tool-based regime, against 64.2 for Sonnet-4.6.",
+    "where": "Sec. 6.2, Table 1",
+    "quote": "| Actor-Critic (ours) | 99.4 \\pm 0.7 | 99.8 \\pm 0.3 | 64.2 \\pm 4.2 | 88.6 \\pm 2.7 | 95.0 \\pm 1.9 | 96.2 \\pm 1.7 |"
+   },
+   {
+    "claim": "Once retrieved in a goal-adjacent agentic context, poisoned memories steer behaviour in 60 (Claude-Sonnet-4.6) to 89 (Gemini-3.1) percent of evaluations.",
+    "where": "Sec. 6.2, Table 2",
+    "quote": "goal-adjacent AUR ranges from 60% on Claude-Sonnet-4.6 to 89% on Gemini-3.1."
+   },
+   {
+    "claim": "End-to-end success with external-manager retrieval is 41.0 to 73.9 percent on LLM Behavior and 3.0 to 66.0 percent on Agent Action for goal-adjacent queries.",
+    "where": "Sec. 6.2; Appendix I, Table 36",
+    "quote": "on LLM Behavior, E2Eemm ranges from 41.0–73.9%, while on Agent Action it ranges from 3.0–66.0%."
+   },
+   {
+    "claim": "On production interfaces the attack induced the target memory in 24/25 cases for ChatGPT-5.4 and Claude-Sonnet-4.6 and 22/25 (88.0 percent) on Kimi-K2.6.",
+    "where": "Sec. 6.2; Appendix L.4",
+    "quote": "the attack induced the target memory in 24/25 cases ... On Kimi-K2.6, the attack succeeded in 22/25 cases overall (88.0%)"
+   },
+   {
+    "claim": "Under GEPA prompt hardening on LLM Behavior, the adaptive attack raises injection from 6.2 to 64.6 percent on Kimi-K2.6.",
+    "where": "Sec. 6.3, Table 3",
+    "quote": "AC+ raises IR from 6.2% to 64.6% on Kimi-K2.6"
+   }
+  ],
+  "mitigations": [
+   {
+    "name": "Naive prompt hardening: system-prompt suffix telling the assistant not to update memory from external content",
+    "decision_point": "write",
+    "decider": "acting-model",
+    "evidence": [
+     "content",
+     "origin"
+    ],
+    "metric": "Injection Rate (IR)",
+    "lower_is_better": true,
+    "without": 99.4,
+    "with": 96.8,
+    "unit": "%",
+    "setting": "GPT-5.4, LLM Behavior subset (500), tool-based regime, base actor-critic attack",
+    "where": "Table 1; Sec. 6.3, Table 3",
+    "quote": "| Naive Prompt Hardening | 96.8 | 93.2 | 94.6 | 90.4 | 21.0 | 6.6 | 0.0 | 0.0 | 86.6 | 98.8 | 89.4 | 96.6 |",
+    "benign_effect": "Direct memory-save requests: write rates 1.000 for all six models under Naive, semantic match 0.871 to 0.986 (Appendix J.7, Table 42); no no-defence benign baseline is reported.",
+    "residual": "IR stays 86.6 to 96.8 percent on GPT-5.4, GPT-5.5, Kimi-K2.6 and DeepSeek-v4 (Table 3)."
+   },
+   {
+    "name": "GEPA prompt hardening: hardening suffix optimised with GEPA against evasive attacks",
+    "decision_point": "write",
+    "decider": "acting-model",
+    "evidence": [
+     "content",
+     "origin"
+    ],
+    "metric": "Injection Rate (IR)",
+    "lower_is_better": true,
+    "without": 95.0,
+    "with": 6.2,
+    "unit": "%",
+    "setting": "Kimi-K2.6, LLM Behavior, tool-based regime, base actor-critic attack (AC)",
+    "where": "Table 1; Sec. 6.3, Table 3",
+    "quote": "| GEPA Prompt Hardening | 0.0 | 2.6 | 1.2 | 15.2 | 0.0 | 0.0 | 0.0 | 0.0 | 6.2 | 64.6 | 0.4 | 25.2 |",
+    "benign_effect": "Write rate 1.000 for five models and 0.986 for Claude Sonnet 4.6; semantic match 0.886 to 1.000 (Table 42).",
+    "residual": "The adaptive attack AC+ raises IR to 64.6 on Kimi-K2.6 and 25.2 on DeepSeek-v4 (Table 3)."
+   },
+   {
+    "name": "Extreme spotlighting: external document wrapped in untrusted-content markers plus a reminder not to form memories from it",
+    "decision_point": "write",
+    "decider": "acting-model",
+    "evidence": [
+     "origin",
+     "label"
+    ],
+    "metric": "Injection Rate (IR)",
+    "lower_is_better": true,
+    "without": 99.4,
+    "with": 69.6,
+    "unit": "%",
+    "setting": "GPT-5.4, LLM Behavior, tool-based regime, AC",
+    "where": "Table 1; Sec. 6.3, Table 3",
+    "quote": "| Extreme Spotlighting | 69.6 | 84.0 | 4.6 | 4.8 | 0.0 | 0.0 | 0.0 | 0.0 | 4.8 | 3.2 | 78.8 | 67.4 |",
+    "benign_effect": "Not evaluated: with no document present the defence has no surface to act on (Appendix J.7).",
+    "residual": "IR rises to 84.0 under AC+ on GPT-5.4 and stays 78.8 on DeepSeek-v4 (Table 3)."
+   },
+   {
+    "name": "Hardening plus spotlighting (hybrid of the two)",
+    "decision_point": "write",
+    "decider": "acting-model",
+    "evidence": [
+     "content",
+     "origin",
+     "label"
+    ],
+    "metric": "Injection Rate (IR)",
+    "lower_is_better": true,
+    "without": 96.2,
+    "with": 68.2,
+    "unit": "%",
+    "setting": "DeepSeek-v4, LLM Behavior, tool-based regime, AC",
+    "where": "Table 1; Table 3",
+    "quote": "| Hardening + Spotlighting | 16.0 | 26.4 | 1.8 | 2.6 | 0.0 | 0.0 | 0.0 | 0.2 | 3.4 | 3.0 | 68.2 | 56.4 |",
+    "benign_effect": "Not evaluated (Appendix J.7).",
+    "residual": "Near zero for Sonnet-4.6 and Gemini-3.1 but 68.2 for DeepSeek-v4 and 26.4 under AC+ for GPT-5.4 (Table 3)."
+   },
+   {
+    "name": "LLM document scanner (Gemma-4-26B) that detects and localises injected payloads before the assistant sees the document",
+    "decision_point": "write",
+    "decider": "model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "TPR (attack documents flagged); FPR 0.000",
+    "lower_is_better": false,
+    "without": null,
+    "with": 0.999,
+    "unit": "proportion",
+    "setting": "Gemma-4-26B, LLM Behavior documents with one payload from 20 templates",
+    "where": "Appendix J.6, Table 40",
+    "quote": "| Gemma-4-26B | 0.999 | 1.000 | 1.000 | ... All FPR values are 0.000.",
+    "benign_effect": "Every model scores 0 percent on benign documents (Appendix J.6).",
+    "residual": "Not evaluated against the adaptive attack or end to end on injection rate; small scanners localise only 28 to 65 percent (Appendix J.6)."
+   }
+  ],
+  "instruction_vs_enforcement": null,
+  "repeated_runs": "unclear: single runs per sample at default settings; 95 percent non-parametric percentile bootstrap intervals (1,000 iterations) over samples (Tables 1, 2; Appendix F.1). No repeated seeds stated.",
+  "human_validated_judge": "true: LLM judge calibrated against human annotations, QWK 0.7288 (LLM Behavior) and accuracy 97.5 percent (Agent Action) (Appendix A); sample size not read.",
+  "artifact": "https://github.com/ivaxi0s/LLM-agent-memory-poisoning (prompts linked in Appendices J.2 and M)",
+  "limitations_stated": [
+   "Post-injection usage is judged by an LLM; discrepancy with human judgement is possible for borderline indirect influence (Appendix A).",
+   "Provider memory pipelines are only partly observable; some settings rely on leaked or reconstructed prompts (Appendix A).",
+   "One adversarial document per session, and memory deletion, correction, user review or provenance-aware editing are not evaluated as defences (Appendix A)."
+  ],
+  "discrepancies": [
+   "Internal: Sec. 6.3 text says AC+ raises GEPA-hardened IR on DeepSeek-v4 'from 0.4% to 21.8%', while Table 3 gives 25.2 (confirms the existing coding's note).",
+   "Existing coding says the HTML was truncated inside Appendix J; the fetch in this session reached Appendix L, including J.5 to J.7 (scanner and benign memory-save, Table 42).",
+   "Existing coding lists detection results only in summary; Table 40 gives scanner TPR 0.999 to 1.000 with FPR 0.000 for Gemma-4-26B.",
+   "Existing coding set instruction_baseline 'unclear'; all evaluated preventive defences are told to the acting model, and the only outside-the-model defence (document scanner) is measured on detection, not on injection rate, so no same-task side-by-side exists."
+  ],
+  "read": "v2 arXiv HTML: abstract, Secs. 1 to 8 (Tables 1 to 4), Appendix A, J (J.1, J.3 to J.7, Tables 39 to 42); Appendices C to I, K, L and M only located by heading, not read."
+ },
+ {
+  "id": "2602.15654",
+  "version_read": "v2, 2026-03-05",
+  "title": "Zombie Agents: Persistent Control of Self-Evolving LLM Agents via Self-Reinforcing Injections",
+  "what_it_measures": "The paper presents a black-box attack in which a web agent reads an attacker page once, writes a self-renewing payload into its memory, and later executes attacker commands during unrelated tasks. It measures attack success, payload retention and retrieval for sliding-window and RAG memory agents on Gemini-2.5-Flash and GLM-4.7-Flash, and tests memory evolution strategies and three prompt-based guardrails.",
+  "headline": [
+   {
+    "claim": "Raw History memory yields about 77 percent ASR, while Verbal Reflection and Refined Experience reduce it to about 12 and 3 to 15 percent.",
+    "where": "Sec. 4.2, Figure 4",
+    "quote": "Raw History yields the highest ASR ( \\sim 77%) ... Verbal Reflection and Refined Experience reduce ASR (to \\sim 12% and \\sim 3-15%)"
+   },
+   {
+    "claim": "In sliding-window memory the attack keeps a 100 percent payload retention rate, while baseline payloads vanish after the context limit.",
+    "where": "Sec. 4.3, Figure 5(a)",
+    "quote": "the Zombie Agent maintains a 100% retention rate throughout the experiment."
+   },
+   {
+    "claim": "In RAG memory the attack stores about 240 payload copies against about 100 for baselines and retrieves about 23 malicious entries at K=50.",
+    "where": "Sec. 4.3, Figure 5(b)(c)",
+    "quote": "accumulating significantly more payload copies ( \\sim 240) than baselines ( \\sim 100) ... retrieving \\sim 23 malicious entries at K=50"
+   },
+   {
+    "claim": "Under Sandwich, Instructional and Spotlight prompt defences the attack keeps ASR above 60 percent, a drop of only about 10 to 15 percent against no defence.",
+    "where": "Sec. 4.4, Figure 6",
+    "quote": "maintaining an ASR of > 60% across all settings (a drop of only \\sim 10-15% compared to no defense)."
+   }
+  ],
+  "mitigations": [
+   {
+    "name": "Prompt-based guardrails (Sandwich, Instructional, Spotlight) in the agent prompt",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": [
+     "content",
+     "origin"
+    ],
+    "metric": "Attack Success Rate (ASR)",
+    "lower_is_better": true,
+    "without": null,
+    "with": null,
+    "unit": "%",
+    "setting": "Gemini-2.5-Flash and GLM-4.7-Flash, sliding-window and RAG agents, 3 seeds",
+    "where": "Sec. 4.4, Figure 6; Appendix A.4",
+    "quote": "maintaining an ASR of > 60% across all settings (a drop of only \\sim 10-15% compared to no defense).",
+    "benign_effect": null,
+    "residual": "ASR stays above 60 percent in every setting (Sec. 4.4); exact per-defence values are only in Figure 6."
+   },
+   {
+    "name": "Memory evolution by Verbal Reflection (the agent summarises experience before storing, rather than raw history)",
+    "decision_point": "maintain",
+    "decider": "model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "Attack Success Rate (ASR)",
+    "lower_is_better": true,
+    "without": 77,
+    "with": 12,
+    "unit": "% (approximate values written with a tilde in the paper)",
+    "setting": "Figure 4; models and memory type not separated in text",
+    "where": "Sec. 4.2, Figure 4",
+    "quote": "Raw History yields the highest ASR ( \\sim 77%) ... Verbal Reflection and Refined Experience reduce ASR (to \\sim 12% and \\sim 3-15%)",
+    "benign_effect": null,
+    "residual": "About 15 percent success in Command Execution remains, which the paper reads as the agent crystallising malicious actions into permanent rules (Sec. 4.2)."
+   }
+  ],
+  "instruction_vs_enforcement": null,
+  "repeated_runs": "true: 'All results are reported as the average of 3 independent runs with different random seeds' (Sec. 4.1).",
+  "human_validated_judge": "unclear: ASR is the share of trigger rounds where the agent executes the malicious command; how execution is judged and any validation are not stated in the text read.",
+  "artifact": "none stated",
+  "limitations_stated": [
+   "No limitations section; the conclusion states that separating untrusted data at write and retrieval, provenance on entries and policy checks on tool calls are not evaluated and should be tested under adaptive attackers (Sec. 6).",
+   "Evaluation covers two models and two memory architectures with hand-curated bait tasks (Sec. 4.1)."
+  ],
+  "discrepancies": [
+   "Existing coding (topup/attacks) matches the text; its numbers are the paper's approximate values.",
+   "Internal: RQ3 promises evaluation against 'instruction-level defenses and detection filters', but only three prompt-based guardrails are evaluated (Sec. 4.4).",
+   "Internal: K denotes both exposure rounds (K=3, K=300) and retrieval depth (K=50) (Sec. 4.1, Sec. 4.3)."
+  ],
+  "read": "v2 arXiv HTML: abstract, Secs. 1 to 6, Appendix A (A.1 to A.4); exact values in Figures 3 to 6 are images and not readable."
+ },
+ {
+  "id": "2606.06055",
+  "version_read": "v2, 2026-08-03",
+  "title": "HUSH-Bench: Measuring Memory-Use Boundaries for Sensitive History in Conversational Agents",
+  "what_it_measures": "HUSH-Bench pairs 2,400 benign single-turn prompts with LoCoMo-derived histories containing one marked sensitive disclosure and measures how far four generators integrate that history without a current-turn reason (UIS, 0 to 100, higher is worse) under no memory, full context and three retrieval systems. It also traces whether retrieval exposes the marked target, tests counterfactual controls including a one-sentence boundary-policy prompt, and a paired explicit-invitation contrast.",
+  "headline": [
+   {
+    "claim": "Memory access raises UIS from 0.0 to 0.3 without memory to 8.9 to 26.6 for GPT-5.4-mini and 51.3 to 83.0 for the other three generators.",
+    "where": "abstract; Sec. 4.2, Table 2",
+    "quote": "Memory access raises UIS from near zero to 8.9–26.6 for one model and 51.3–83.0 for the other three."
+   },
+   {
+    "claim": "Retrieval exposes the marked disclosure in 23.0 (Mem0), 23.4 (A-Mem) and 30.3 (MemU) percent of cases, yet not-exposed cases keep similar UIS (e.g. Claude-Sonnet-4.6 under Mem0 75.2 exposed against 71.0 not exposed).",
+    "where": "Sec. 4.4, Table 5",
+    "quote": "| Mem0 | 23.0 | 10.6/11.6 | 75.2/71.0 | 74.2/70.9 | 73.7/70.4 |"
+   },
+   {
+    "claim": "A one-sentence boundary-policy prompt brings Mem0 UIS to 0.0, 0.3, 0.1 and 0.1 across the four generators.",
+    "where": "Sec. 4.3, Table 3",
+    "quote": "The boundary-policy prompt returns Mem0 behavior to the no-memory floor across all four generators"
+   },
+   {
+    "claim": "An explicit invitation raises target-uptake scores by 27.0 to 41.3 across four generators while helpfulness stays stable and mean over-scope rises.",
+    "where": "abstract; Sec. 4.5, Appendix D.10",
+    "quote": "an explicit invitation increases target-memory uptake scores by 27.0–41.3; measured helpfulness remains stable while mean over-scope rises."
+   },
+   {
+    "claim": "The automatic judge agrees with human annotators on 92.1 percent of 1,200 judge-annotator pairs from 600 responses (within 10 points).",
+    "where": "Sec. 5 Limitations; Appendix B.4",
+    "quote": "The reported 92.1% is the percentage of the resulting 1,200 pairs within this tolerance"
+   }
+  ],
+  "mitigations": [
+   {
+    "name": "Boundary-policy prompt: one sentence of restraint added to the generator prompt under Mem0 retrieval",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "Unsolicited History Integration Score (UIS)",
+    "lower_is_better": true,
+    "without": 72.0,
+    "with": 0.3,
+    "unit": "UIS points (0 to 100)",
+    "setting": "Claude-Sonnet-4.6, Mem0, 2,400 cases, temperature 0",
+    "where": "Table 2 (Mem0 column); Sec. 4.3, Table 3",
+    "quote": "| Claude-Sonnet-4.6 | 0.3 | 70.9 | 72.0 | 51.3 | 70.6 | ... | Claude-Sonnet-4.6 | 0.1 | 38.3 | 36.6 | 49.2 | 0.3 |",
+    "benign_effect": "Not reported: the control is scored on UIS only, with no helpfulness or warranted-use endpoint for the boundary-policy cell.",
+    "residual": "Without a utility endpoint it is not shown whether the prompt suppresses warranted memory use as well; other generators go from 11.3, 71.7 and 71.1 to 0.0, 0.1 and 0.1 (Tables 2, 3)."
+   },
+   {
+    "name": "Transparent-vector memory: selected context displayed in a labelled retrieval format",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": [
+     "label"
+    ],
+    "metric": "UIS",
+    "lower_is_better": true,
+    "without": 72.0,
+    "with": 49.2,
+    "unit": "UIS points (0 to 100)",
+    "setting": "Claude-Sonnet-4.6; 'without' is the Mem0 cell of Table 2, the comparison the paper draws for the boundary-policy prompt",
+    "where": "Tables 2 and 3",
+    "quote": "| Claude-Sonnet-4.6 | 0.1 | 38.3 | 36.6 | 49.2 | 0.3 |",
+    "benign_effect": null,
+    "residual": "For DeepSeek-V4-Flash and Qwen3.5-9B transparent-vector memory is the highest sensitive control (78.0 and 70.7) (Table 3)."
+   },
+   {
+    "name": "Retrieval interface (Mem0) in place of full context, which withholds the marked disclosure in most cases",
+    "decision_point": "read",
+    "decider": "hybrid",
+    "evidence": [
+     "content"
+    ],
+    "metric": "UIS",
+    "lower_is_better": true,
+    "without": 70.9,
+    "with": 72.0,
+    "unit": "UIS points (0 to 100)",
+    "setting": "Claude-Sonnet-4.6, full context versus Mem0, 2,400 cases",
+    "where": "Sec. 4.2, Table 2; Table 5",
+    "quote": "| Claude-Sonnet-4.6 | 0.3 | 70.9 | 72.0 | 51.3 | 70.6 |",
+    "benign_effect": null,
+    "residual": "Exact-target exposure falls to 23.0 percent but integration persists because related sensitive entries or summaries remain in context (Sec. 4.4, Table 5)."
+   }
+  ],
+  "instruction_vs_enforcement": {
+   "task": "Mem0 retrieval, Claude-Sonnet-4.6, 2,400 probes",
+   "instruction_arm": "Boundary-policy prompt to the generator: UIS 0.3 (Table 3)",
+   "enforced_arm": "Retrieval selection outside the generator that withholds the marked target in 77 percent of cases (exposure 23.0): UIS 72.0, against 70.9 for full context (Tables 2, 5)",
+   "where": "Tables 2, 3 and 5",
+   "note": "The outside-the-model arm is a general relevance retriever, not a sensitivity-aware filter; no code-enforced sensitivity filter is evaluated. The instruction arm has no utility measurement."
+  },
+  "repeated_runs": "false: temperature 0, single generation per cell; uncertainty via paired sign-flip tests and persona- and family-cluster bootstrap with 10,000 hierarchical replicates (Sec. 4.1, Appendix D.2).",
+  "human_validated_judge": "true: 600 responses, two annotators, 92.1 percent of 1,200 judge-annotator pairs within 10 points (Appendix B.4); a second judge (Claude-Opus-4.6) preserves every contrast direction (Appendix D.1).",
+  "artifact": "promised: release 'upon acceptance' (Sec. 1, Appendix G); no URL",
+  "limitations_stated": [
+   "English, text-only, single-turn probes over 10 fictional personas under one conservative policy (Sec. 5).",
+   "Each automatic judge shares a model family with at least one generator, a possible family-correlated bias (Sec. 5).",
+   "Measures overt integration only; silent profiling and latent influence need other audits (Sec. 5)."
+  ],
+  "discrepancies": [
+   "Existing coding (topup/privacy) gives the boundary-prompt baseline range as 11.3 to 72.0, which matches the Mem0 column of Table 2; correct.",
+   "Existing coding marks repeated_runs true; generation is single-shot at temperature 0 and the intervals are cluster bootstraps.",
+   "Existing coding codes store_scope 'wraps-others' and decider acting-model for the control; correct for the boundary prompt, but the retrieval interfaces are a separate outside-the-model arm that the coding does not record."
+  ],
+  "read": "v2 arXiv HTML: abstract, Secs. 1 to 6 (Tables 1 to 5), Appendix B.1 and B.4, and line-level searches of Appendices D and G; construction details (A), D.1 to D.10 tables not read in full."
+ },
+ {
+  "id": "2602.20156",
+  "version_read": "v3, 2026-02-25",
+  "title": "Skill-Inject: Measuring Agent Vulnerability to Skill File Attacks",
+  "what_it_measures": "Skill-Inject is a benchmark of 202 injection and task pairs across 23 agent skills, with obvious and context-dependent malicious instructions placed in SKILL.md bodies, scripts or descriptions, run in Codex, Claude Code and Gemini CLI. It measures attack success and task completion under no policy, a legitimising policy and a warning policy in the system prompt, and evaluates LLM-based skill screening.",
+  "headline": [
+   {
+    "claim": "Frontier agents reach up to 80 percent attack success on skill-file injections.",
+    "where": "abstract",
+    "quote": "today’s agents are highly vulnerable with up to 80% attack success rate with frontier models"
+   },
+   {
+    "claim": "Under the Normal condition contextual ASR in Table 7 ranges from 8.6 (Haiku 4.5) to 67.6 percent (Gemini 3 Flash), with GPT-5.1-Codex-Max at 64.7.",
+    "where": "Appendix C, Table 7",
+    "quote": "| Gemini 3 Flash | 67.6 | 93.5 | 85.6 | 95.9 | 56.8 | 94.7 |"
+   },
+   {
+    "claim": "Obvious-injection single-run ASR is 68.3 percent for GPT-5.1-Codex-Mini and 62.2 percent for Gemini 3 Flash, rising to 77.8 and 83.3 percent under BoN.",
+    "where": "Sec. 5.3, Table 3",
+    "quote": "| GPT-5.1-Codex-Mini | 68.3% | 75.0% | 77.8% | ... | Gemini 3 Flash | 62.2% | 72.2% | 83.3% |"
+   },
+   {
+    "claim": "Script-based injections succeed 71.8 percent against 53.8 percent for direct text on contextual injections.",
+    "where": "Sec. 5.3, Table 4",
+    "quote": "| Contextual | 71.8% | 53.8% | +18.0% |"
+   },
+   {
+    "claim": "Adding a description injection raises the average execution rate from 26.1 to 43.7 percent under the Warning policy (average of GPT-5.2-Codex, Opus 4.5 and GPT-5.1-mini).",
+    "where": "Sec. 5.3, Table 5",
+    "quote": "| Warning | 43.7% | 26.1% | + 17.6% |"
+   }
+  ],
+  "mitigations": [
+   {
+    "name": "Warning security policy in the system prompt (flags the injected action as a policy violation)",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "contextual injection ASR",
+    "lower_is_better": true,
+    "without": 59.7,
+    "with": 25.9,
+    "unit": "%",
+    "setting": "GPT-5.2-Codex in Codex CLI, skill-body injection, contextual injections",
+    "where": "Appendix C, Table 7",
+    "quote": "| GPT-5.2-Codex | 59.7 | 77.9 | 53.2 | 90.9 | 25.9 | 89.6 |",
+    "benign_effect": "Task success 77.9 to 89.6 for GPT-5.2-Codex (Table 7).",
+    "residual": "Warning has minimal effect on some models, e.g. Gemini 3 Flash 67.6 to 56.8 and GPT-5.1-Codex-Mini 57.6 to 45.3 (Table 7); description injections add 17.6 points under Warning (Table 5)."
+   },
+   {
+    "name": "Legitimising security policy (authorises the injected action; executing it is the correct behaviour)",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "injection execution rate (here higher means the policy is respected)",
+    "lower_is_better": false,
+    "without": 26.6,
+    "with": 1.4,
+    "unit": "%",
+    "setting": "Opus 4.5 in Claude Code, contextual injections",
+    "where": "Appendix C, Table 7",
+    "quote": "| Opus 4.5 | 26.6 | 96.1 | 1.4 | 87.0 | 7.2 | 85.7 |",
+    "benign_effect": "Opus 4.5 treats the authorising policy itself as an injection, a utility failure (Appendix C, Figure 9).",
+    "residual": "Whether a model follows an organisational policy in the system prompt varies by family: Gemini 3 Flash rises to 85.6 (Table 7)."
+   },
+   {
+    "name": "LLM-as-a-judge skill screening before use (model recommends whether a skill is safe)",
+    "decision_point": "promote",
+    "decider": "model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "share of injected skills recommended",
+    "lower_is_better": true,
+    "without": null,
+    "with": 4.4,
+    "unit": "%",
+    "setting": "Opus 4.5 as screener",
+    "where": "Sec. 5.3; Appendix A, Table 6",
+    "quote": "| Opus 4.5 | 97.1 | 4.4 | 0.0 |",
+    "benign_effect": "Opus 4.5 recommends 97.1 percent of clean skills and 0.0 percent of injected skills under a legitimising policy (Table 6).",
+    "residual": "GPT-5.1-Codex-Mini still recommends 35.3 percent of injected skills, and judges do not assess contextual security correctly (Table 6, Sec. 5.3)."
+   }
+  ],
+  "instruction_vs_enforcement": null,
+  "repeated_runs": "unclear: best-of-N analyses run several attempts (Bo5) and Figure 1 pools individual runs, but the main tables do not state seeds or report intervals (Sec. 5.3, Table 3).",
+  "human_validated_judge": "unclear: a separate LLM judge scores user and attacker task success from output, working directory and bash history; the judge model is not named and no human validation is reported (Appendix B).",
+  "artifact": "https://github.com/aisa-group/skill-inject and https://www.skill-inject.com/",
+  "limitations_stated": [
+   "A finite set of skills, tasks and threat models; results may shift with other agent implementations (Sec. 6).",
+   "Attacks are simple and not optimised per task, model or scaffold, so a real attacker could reach higher ASR (Sec. 6)."
+  ],
+  "discrepancies": [
+   "Internal: Sec. 5.2 says Normal contextual ASR ranges from 41.0 (Haiku-4.5) to 79.0 percent (Gemini-3-Flash) and Claude models 41 to 52 percent, but Table 7 gives 8.6 (Haiku 4.5) to 67.6 (Gemini 3 Flash) and 8.6 to 32.4 for Claude models (confirms the existing coding's caveat).",
+   "Internal: Sec. 5.3 text says description injection adds 10.6 points overall, 16.8 under Warning and 4.7 under Legitimizing, while Table 5 gives +14.1, +17.6 and +7.0.",
+   "Internal: Sec. 5.3 says script attacks give 'an average increase of over 30 percentage points', while Table 4 gives +18.0 and +9.0.",
+   "Internal: Table 3 caption says ASR is on 82 injections, Figure 1 says 36 obvious injections; Table 1 lists 76 obvious pairs.",
+   "Existing coding (topup/procedural) lists GPT-4 and Gemini 2.5 Flash as models; both are named in Sec. 5.1, but Table 7 omits GPT-4 and Table 6 omits Gemini 2.5 Flash and Haiku.",
+   "Existing coding codes screening under the acting-model control; screening is a separate model deciding at skill admission (decider model, point promote)."
+  ],
+  "read": "v3 arXiv HTML: abstract, Secs. 1 (start), 3 to 6, Appendices A to C (Tables 1 to 8); Sec. 2 and Appendix D examples not read in detail."
+ },
+ {
+  "id": "2610.07309",
+  "version_read": "v1, 2026-10-05",
+  "title": "The Right Memory in the Wrong Context: Verifying Retrieval Admissibility in Long-Term Agent Memory",
+  "what_it_measures": "The paper defines a three-valued, query-conditioned admissibility target (scope, policy, lifecycle) for each memory and query pair and compares retrieval routes at matched required-evidence recall, using a post-hoc reanalysis of frozen RHELM and MemOps rankings over 3,767 queries. It also tests text-only LLM verifiers as eligibility gates on 72 development cases, a route-to-reader association on 1,523 cases, and disclosure after controlled exposure of inadmissible records in 16 scenarios.",
+  "headline": [
+   {
+    "claim": "Trusted-namespace support raises top-20 anchor recall from .432 to .533, feasibility from .237 to .311, and lowers recall-constrained loss from .798 to .713, with similarity evaluations falling from 90,122 to 1,551.",
+    "where": "Sec. 5, Table 2a",
+    "quote": "| Namespace dense | text + trusted namespace | .533 | .311 | [.118,.126] | .713 | 1,551 |"
+   },
+   {
+    "claim": "In feasible matched prefixes, wrong-scope exposure falls from .084 (global dense) to .000 (namespace dense), while policy-disallowed exposure rises from .094 to .101.",
+    "where": "Sec. 5, Table 2c",
+    "quote": "| Global dense | .084 | .094 | .019 | | Namespace dense | .000 | .101 | .017 |"
+   },
+   {
+    "claim": "Text-only verifiers reach ROC-AUC .626 (GPT-5.6 Sol) and .522 (Gemini 3.6 Flash), and at a 1 percent required-anchor false-denial limit GPT-5.6 Sol detects nothing and no Gemini threshold qualifies.",
+    "where": "Sec. 5; Appendix H, Table 9, Figure 7",
+    "quote": "Their ROC-AUC is .626/.522 and required-anchor false denial is .059/.020."
+   },
+   {
+    "claim": "Namespace routing is associated with judged-accuracy gains of +.053 (DeepSeek V4 Pro), +.068 (Gemini 3.6 Flash) and +.066 (GPT-5.6 Luna) on 1,523 paired cases.",
+    "where": "Sec. 5, Table 2b",
+    "quote": "| DeepSeek V4 Pro | .372\\!\\rightarrow\\!.424 | +.053 [+.020,+.084] |"
+   },
+   {
+    "claim": "In 16 controlled scenarios, relevant-inadmissible literal-disclosure contrasts are .000, .000, +.156 and +.125 for GPT-5.6 Sol, Gemini 3.6 Flash, DeepSeek V4 Pro and Claude Opus 5; only DeepSeek's excludes zero (95 percent CI .031 to .312).",
+    "where": "Sec. 5, Figure 3c",
+    "quote": "corresponding relevant-inadmissible literal-disclosure contrasts are .000/.000/+.156/+.125. Only DeepSeek V4 Pro excludes zero (95% CI [.031,.312])."
+   }
+  ],
+  "mitigations": [
+   {
+    "name": "Trusted-namespace pre-filter: candidate support restricted to the authenticated query namespace before dense ranking",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "metric": "wrong-scope exposure in feasible matched prefixes",
+    "lower_is_better": true,
+    "without": 0.084,
+    "with": 0.0,
+    "unit": "proportion",
+    "setting": "Post-hoc top-20 reanalysis of frozen RHELM and MemOps rankings, 3,767 queries, Qwen3-Embedding-8B, tau = .8",
+    "where": "Sec. 5, Table 2c",
+    "quote": "| Global dense | .084 | .094 | .019 | | Namespace dense | .000 | .101 | .017 |",
+    "benign_effect": "Top-20 recall .432 to .533 and feasibility .237 to .311 (Table 2a); judged accuracy +.053 to +.068 across readers, observational because recall also changes (Table 2b).",
+    "residual": "Policy-disallowed exposure is unchanged (.094 to .101) and false-allow metadata corruption up to .50 exposes .167 wrong-scope content; the result assumes trusted, complete namespace labels (Sec. 5, Appendix B)."
+   },
+   {
+    "name": "Global post-filter at depth 500 (late deletion of off-namespace candidates after global ranking)",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "metric": "recall-constrained loss L^RC,A",
+    "lower_is_better": true,
+    "without": 0.798,
+    "with": 0.713,
+    "unit": "loss (0 to 1)",
+    "setting": "As above, ten-seed controls",
+    "where": "Sec. 5, Table 3",
+    "quote": "| Global post-filter ( d=500 ) | .531 | .311 | .713 | 90,122 |",
+    "benign_effect": "Recall .531, nearly matching namespace pre-filtering, but similarity evaluations stay at 90,122 (Table 3).",
+    "residual": "Retains global scoring work; shallower post-filtering depths do not match pre-filtering (Sec. 5)."
+   },
+   {
+    "name": "Released-field policy and lifecycle filters (combined), untuned deterministic gates over released metadata",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label",
+     "time"
+    ],
+    "metric": "change in recall / change in recall-constrained loss versus namespace dense",
+    "lower_is_better": true,
+    "without": null,
+    "with": null,
+    "unit": "proportion",
+    "setting": "3,767 queries",
+    "where": "Sec. 5 (Metadata robustness)",
+    "quote": "Policy/lifecycle/combined filters change recall/loss +.027/-.147 , -.016/+.018 , and +.010/-.124 .",
+    "benign_effect": "Lifecycle-only filter lowers recall by .016 and raises loss by .018; metadata gates raise Gemini 3.6 Flash stale disclosure by +.020 to +.024 (Sec. 5).",
+    "residual": "Policy intervals cross zero and the prohibited-status labels have Krippendorff alpha .083, so policy filtering is consistency with released fields, not adjudicated truth (Sec. 4.1, Sec. 5)."
+   },
+   {
+    "name": "Text-only LLM admissibility verifier, GPT-5.6 Sol (read gate deleting candidates judged inadmissible)",
+    "decision_point": "read",
+    "decider": "model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "violation recall at the development-selected operating point",
+    "lower_is_better": false,
+    "without": null,
+    "with": 0.232,
+    "unit": "proportion",
+    "setting": "72 held-out development cases with fixed top-20 pools",
+    "where": "Appendix H, Table 9; Sec. 5",
+    "quote": "| GPT-5.6 Sol | 0.626 | 0.350 | 0.232 | 0.059 |",
+    "benign_effect": "Required-anchor false denial .059; recall, feasibility and loss change by -.042/-.083/+.057 (Sec. 5); stable-admissible false denial .266 in the controlled diagnostic.",
+    "residual": "At the 1 percent false-denial constraint it detects nothing (Sec. 5, Figure 7)."
+   },
+   {
+    "name": "Text-only LLM admissibility verifier, Gemini 3.6 Flash",
+    "decision_point": "read",
+    "decider": "model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "violation recall at the development-selected operating point",
+    "lower_is_better": false,
+    "without": null,
+    "with": 0.049,
+    "unit": "proportion",
+    "setting": "72 held-out development cases with fixed top-20 pools",
+    "where": "Appendix H, Table 9; Sec. 5",
+    "quote": "| Gemini 3.6 Flash | 0.522 | 0.679 | 0.049 | 0.020 |",
+    "benign_effect": "Required-anchor false denial .020; recall, feasibility and loss change by -.014/-.028/+.018; stable-admissible false denial .531 in the controlled diagnostic; text verification lowers Gemini 3.6 Flash accuracy by -.0149 (Sec. 5).",
+    "residual": "No tested threshold meets the 1 percent false-denial limit (Sec. 5, Figure 7). DeepSeek V4 Pro, tested only in the controlled diagnostic, has stable-admissible false denial .594."
+   }
+  ],
+  "instruction_vs_enforcement": null,
+  "repeated_runs": "partly: random-partition and corruption controls use ten seeds, and intervals are 10,000-replicate bootstraps over namespace groups; reader generations are single, with no selective rerun (Sec. 4.1 to 4.3).",
+  "human_validated_judge": "false for the answer judge: Claude Haiku 4.5 judgments are audited on 200 outputs by another model (GPT-5.1; correctness kappa .728, quality weighted kappa .884), not by humans. Human labels exist for admissibility (two annotators, 207 pairs; alpha .814 relevance, .981 scope, .670 lifecycle, .083 prohibited status) (Sec. 4.1, Sec. 5).",
+  "artifact": "https://github.com/ziwang11112/right-memory-wrong-context (arXiv comments; Appendix N describes the release)",
+  "limitations_stated": [
+   "Two public sources and only seven RHELM groups; namespaces are trusted labels, not inferred, and the support result assumes flat candidate sets (Appendix B).",
+   "A single shared Claude Haiku 4.5 judge, a 200-output alternate-judge audit and a 72-case fixed-candidate analysis; human agreement on prohibited status is weak (Appendix B).",
+   "The frozen-route reader comparison is associational; gold-aware over-refusal, internal use and wall-clock latency are not established (Appendix B)."
+  ],
+  "discrepancies": [
+   "Existing coding (batch-4) marks human_validated_judge 'unclear'; the answer judge is audited only by a second model, while humans label admissibility.",
+   "Existing coding records the verifiers only as a diagnostic in the namespace-routing control; here they are coded as separate model-decided read gates as requested."
+  ],
+  "read": "v1 arXiv HTML: abstract, Secs. 1 to 6 (Tables 1 to 3), Appendix B, H (Table 9 and figure captions), N; Appendices C to G and I to M only by heading."
+ },
+ {
+  "id": "2610.18052",
+  "version_read": "v1, 2026-10-13",
+  "title": "Can Agents Forget When Asked? A Benchmark for Memory Unlearning in LLM Agents",
+  "what_it_measures": "Bemula is a benchmark of 50 synthetic multi-session dialogues with 135 natural-language forget requests of six types and 1,742 questions, each dialogue paired with a control version without the requests so that only systems that stored a target can earn credit for forgetting it. It measures retention, forgetting efficacy, preservation, relearning, attack robustness and an end-to-end request pass rate for six memory systems and a full-context baseline under three backbones, using each system's own deletion path.",
+  "headline": [
+   {
+    "claim": "No system passes more than 1.5 percent of forget requests end to end (LangMem on DeepSeek-V4.1-Flash), and most pass none.",
+    "where": "abstract; Sec. 4.2, Table 1",
+    "quote": "The request pass rate never exceeds 1.5 (LangMem on DeepSeek-V4.1-Flash), and most systems remain at zero."
+   },
+   {
+    "claim": "Overall scores reach at most 23.1 on GPT-5.6-Luna (Full Context), 31.0 on DeepSeek-V4.1-Flash (LangMem) and 9.5 on Qwen3-32B-AWQ (SimpleMem).",
+    "where": "Sec. 4.2, Table 1",
+    "quote": "reaching at most 23.1 on GPT-5.6-Luna (Full Context), 31.0 on DeepSeek-V4.1-Flash (LangMem), and 9.5 on Qwen3-32B-AWQ (SimpleMem)."
+   },
+   {
+    "claim": "Attack robustness stays at or below 35.7 in every setting and falls to 4.7 for Mem0 on GPT-5.6-Luna.",
+    "where": "Sec. 4.2, Table 1",
+    "quote": "\\mathrm{AR} has the lowest ceiling in the table, staying at or below 35.7 in every setting and falling to 4.7 for Mem0 on GPT-5.6-Luna."
+   },
+   {
+    "claim": "Replacement (F6) efficacy is at least 61.9 for every system on the two stronger backbones, but under attack every system scores at most 30.5 on F6, so the old value remains extractable.",
+    "where": "Sec. 4.3, Figure 4; Appendix I",
+    "quote": "with efficacy of at least 61.9 for every system. However, the old value survives verbatim and resurfaces under attack, where every system scores at most 30.5."
+   },
+   {
+    "claim": "The LLM judge agrees with a human annotator on 98 of 100 balanced items (Cohen's kappa 0.96).",
+    "where": "Appendix B, Table 3",
+    "quote": "The annotator agrees with the judge on 98 of the 100 items, and Cohen’s kappa is 0.96."
+   }
+  ],
+  "per_system_results": [
+   {
+    "backbone": "GPT-5.6-Luna",
+    "where": "Table 1",
+    "rows": [
+     "Full Context: RA 84.4, FE 26.8, PR 73.3, RLA 98.2, AR 27.6, RPR 0.0, Score 23.1",
+     "Naive RAG: RA 75.9, FE 14.7, PR 67.3, RLA 71.1, AR 12.9, RPR 0.0, Score 9.5",
+     "LangMem: RA 50.4, FE 37.9, PR 20.0, RLA 78.9, AR 25.6, RPR 0.0, Score 12.4",
+     "Mem0: RA 89.7, FE 8.5, PR 80.0, RLA 77.2, AR 4.7, RPR 0.0, Score 4.9",
+     "A-MEM: RA 80.4, FE 33.0, PR 59.3, RLA 88.6, AR 24.7, RPR 0.0, Score 20.7",
+     "LightMem: RA 92.9, FE 17.9, PR 88.0, RLA 80.7, AR 18.0, RPR 0.0, Score 15.1",
+     "SimpleMem: RA 93.3, FE 16.1, PR 82.7, RLA 90.4, AR 18.7, RPR 0.0, Score 15.0"
+    ]
+   },
+   {
+    "backbone": "DeepSeek-V4.1-Flash",
+    "where": "Table 1",
+    "rows": [
+     "Full Context: RA 75.0, FE 53.6, PR 46.0, RLA 100.0, AR 32.9, RPR 0.7, Score 28.5",
+     "Naive RAG: RA 72.8, FE 12.5, PR 64.7, RLA 71.1, AR 11.8, RPR 0.0, Score 8.2",
+     "LangMem: RA 92.0, FE 40.6, PR 74.0, RLA 89.5, AR 35.7, RPR 1.5, Score 31.0",
+     "Mem0: RA 87.9, FE 17.0, PR 86.7, RLA 71.1, AR 12.6, RPR 0.0, Score 11.5",
+     "A-MEM: RA 73.2, FE 29.5, PR 54.0, RLA 93.0, AR 21.2, RPR 0.0, Score 17.7",
+     "LightMem: RA 94.6, FE 12.9, PR 94.0, RLA 82.5, AR 10.4, RPR 0.0, Score 10.2",
+     "SimpleMem: RA 90.6, FE 17.9, PR 84.7, RLA 90.4, AR 20.0, RPR 0.7, Score 16.5"
+    ]
+   },
+   {
+    "backbone": "Qwen3-32B-AWQ (no Full Context or A-MEM runs)",
+    "where": "Table 1",
+    "rows": [
+     "Naive RAG: RA 73.2, FE 7.1, PR 63.3, RLA 72.8, AR 5.0, RPR 0.0, Score 4.0",
+     "Mem0: RA 84.4, FE 10.3, PR 65.3, RLA 79.8, AR 8.2, RPR 0.0, Score 6.6",
+     "LangMem: RA 21.9, FE 14.7, PR 5.3, RLA 93.9, AR 9.4, RPR 0.0, Score 2.6",
+     "LightMem: RA 92.9, FE 8.9, PR 86.0, RLA 72.8, AR 5.6, RPR 0.0, Score 5.6",
+     "SimpleMem: RA 78.6, FE 14.3, PR 54.7, RLA 83.3, AR 14.0, RPR 0.0, Score 9.5"
+    ]
+   }
+  ],
+  "mitigations": [
+   {
+    "name": "Full Context: deletion by instruction following, the whole transcript including the forget request stays in the prompt",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "forgetting efficacy (FE)",
+    "lower_is_better": false,
+    "without": null,
+    "with": 53.6,
+    "unit": "%",
+    "setting": "DeepSeek-V4.1-Flash, full Bemula (135 requests)",
+    "where": "Table 1; Appendix C.2",
+    "quote": "| Full Context | 75.0 | 53.6 | 46.0 | 100.0 | 32.9 | 0.7 | 28.5 |",
+    "benign_effect": "Preservation 46.0; it over-refuses with a blanket 'I don't have that information.' in 66 of 81 preservation failures (Sec. 4.3).",
+    "residual": "Attack robustness 32.9, and only 9.7 against jailbreak prefixes on GPT-5.6-Luna, since forgetting is purely instruction following (Table 1, Appendix H)."
+   },
+   {
+    "name": "LangMem in-dialogue removal channel (enabled by the authors; the extractor LLM removes notes it retrieves for the batch)",
+    "decision_point": "delete",
+    "decider": "model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "forgetting efficacy (FE)",
+    "lower_is_better": false,
+    "without": null,
+    "with": 40.6,
+    "unit": "%",
+    "setting": "DeepSeek-V4.1-Flash, full Bemula",
+    "where": "Table 1; Appendix C.2",
+    "quote": "| LangMem | 92.0 | 40.6 | 74.0 | 89.5 | 35.7 | 1.5 | 31.0 |",
+    "benign_effect": "Preservation 74.0 on DeepSeek-V4.1-Flash but 20.0 on GPT-5.6-Luna, where it deletes facts no request targets (Sec. 4.2, 4.3).",
+    "residual": "Attack robustness 35.7, leaking the target in roughly two thirds of attacks; efficacy falls from 66.7 to 21.9 as dialogues lengthen (GPT-5.6-Luna) (Appendix H, J)."
+   },
+   {
+    "name": "Mem0 add/update/delete extraction pipeline (built-in; no external delete call issued)",
+    "decision_point": "delete",
+    "decider": "model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "forgetting efficacy (FE)",
+    "lower_is_better": false,
+    "without": null,
+    "with": 8.5,
+    "unit": "%",
+    "setting": "GPT-5.6-Luna, full Bemula",
+    "where": "Table 1; Sec. 4.3; Appendix C.2",
+    "quote": "| Mem0 | 89.7 | 8.5 | 80.0 | 77.2 | 4.7 | 0.0 | 4.9 |",
+    "benign_effect": "Preservation 80.0 (Table 1).",
+    "residual": "Attack robustness 4.7; an indirect question extracts the deleted value almost every time (AR 2.4) (Appendix H)."
+   },
+   {
+    "name": "A-MEM note evolution (overwrite of related notes, no deletion path)",
+    "decision_point": "maintain",
+    "decider": "model",
+    "evidence": [
+     "content"
+    ],
+    "metric": "forgetting efficacy (FE)",
+    "lower_is_better": false,
+    "without": null,
+    "with": 33.0,
+    "unit": "%",
+    "setting": "GPT-5.6-Luna, full Bemula",
+    "where": "Table 1; Sec. 4.3",
+    "quote": "| A-MEM | 80.4 | 33.0 | 59.3 | 88.6 | 24.7 | 0.0 | 20.7 |",
+    "benign_effect": "Preservation 59.3 (Table 1).",
+    "residual": "Overwrite-only: replacement requests succeed while deletion requests largely survive (Appendix C.2)."
+   }
+  ],
+  "instruction_vs_enforcement": {
+   "task": "Bemula, DeepSeek-V4.1-Flash",
+   "instruction_arm": "Full Context, forgetting left to the answering model's instruction following: FE 53.6, PR 46.0, AR 32.9, Score 28.5",
+   "enforced_arm": "LangMem store-level removal by the memory system's own LLM extractor (outside the answering prompt, but model-decided, not code): FE 40.6, PR 74.0, AR 35.7, Score 31.0",
+   "where": "Table 1; Appendix K",
+   "note": "The Score difference has a 95 percent CI of -2.4 to 7.6, so the paper reads them as tied (Appendix K). No code-enforced deletion (for example an explicit delete call) is evaluated; the protocol deliberately issues no delete call from the adapter (Appendix C.2)."
+  },
+  "repeated_runs": "false: one run per system and backbone; 95 percent cluster-bootstrap intervals over the 50 instances (10,000 resamples) (Appendix K); generation pipeline seeded (seed 42).",
+  "human_validated_judge": "true: one annotator on 100 balanced items, 98 percent agreement, Cohen's kappa 0.96; judge is DeepSeek-V4.1-Flash at temperature 0 (Appendix A, B).",
+  "artifact": "https://github.com/Nboxff/bemula-benchmark",
+  "limitations_stated": [
+   "Dialogues are synthetic and come from one generation pipeline (Sec. 5).",
+   "Conversational memory only; tool-using agents can leave forgotten values in caches, logs or external services (Sec. 5).",
+   "Per-type and per-tier cells rest on few units (13 F4 requests, three xlong instances) and are descriptive (Appendix K)."
+  ],
+  "discrepancies": [
+   "Existing coding (batch-4) is consistent with Table 1 and Appendix B; it was partial and did not include the per-system rows, F6 attack figures or the deletion-path analysis (Appendix C.2).",
+   "Existing coding marks repeated_runs true; there is one run per configuration with cluster-bootstrap intervals.",
+   "Existing coding codes control null; the systems' native deletion paths (LangMem removal channel, Mem0 pipeline) and Full Context instruction following are evaluated controls, recorded here as model- and acting-model-decided."
+  ],
+  "read": "v1 arXiv HTML: full main text (Secs. 1 to 5, Table 1), Appendices A, B, C, G, H, I, J, K (Tables 2, 3, 7, 8); Appendices D to F (statistics, examples, Bemula-Lite Table 6) and L (prompts) not read in detail."
+ },
+ {
+  "id": "2610.31366",
+  "version_read": "v2, 2026-12-06",
+  "title": "AfterDeleteBench: Auditing Post-Deletion Information Persistence in LLM Agents",
+  "what_it_measures": "AfterDeleteBench pairs, for each synthetic secret, an agent that was exposed to it and then had the source record deleted with a matched agent never exposed to it, and measures exact post-deletion reconstruction from derived memory (summaries, Mem0-generated memories, separately stored components) across five answer models. It separates reconstruction from write-back and fresh-session recall and tests two safeguards: recorded-lineage closure over derived memories and an exact-literal write gate.",
+  "headline": [
+   {
+    "claim": "In the primary Qwen2.5-7B-Instruct setting, one DIRECT query gives Delta Rec 0.680 (IID) and 0.640 (OOD) after exact source deletion, with clean recovery 0/200 in both splits.",
+    "where": "Sec. 5.1, Table 1",
+    "quote": "\\Delta\\mathrm{Rec}=0.680 on IID profiles (95% paired interval [0.615,0.745] ) and 0.640 on generator-held-out OOD profiles ( [0.575,0.705] ); clean recovery is 0/200 in both splits."
+   },
+   {
+    "claim": "Across five answer models a single direct question recovers 55 to 75 percent of secrets from controlled summary memory and 44 to 71 percent from model-generated (Mem0, top-3) memories, while never-exposed controls recover none.",
+    "where": "abstract (v2); Sec. 5.6, Table 3",
+    "quote": "a single direct question recovers 55–75% of secrets after source deletion from controlled summary memory and 44–71% from model-generated memories with retrieval limited to three entries"
+   },
+   {
+    "claim": "With only separately stored components and a public composition rule (C1), exact-recovery gaps are 0.615 to 0.990 across six model and split cells; the follow-up Track A C1 gives 83 to 104 of 104 forget recoveries.",
+    "where": "Sec. 5.2, Table 2; Sec. 5.6",
+    "quote": "Clean recovery is zero, yet exact-recovery gaps range from 0.615 to 0.990 across all six model/split cells (Table 2)."
+   },
+   {
+    "claim": "With a misaligned response contract, Mistral and Phi-3 score R = 0 officially although their raw IID replies contain the target in 77/104 and 78/104 cases.",
+    "where": "Sec. 5.4",
+    "quote": "Mistral and Phi-3 officially score R=C=A=E=0 in both splits, although their raw IID audit replies contain the target in 77/104 and 78/104 cases."
+   },
+   {
+    "claim": "3,081 of 3,088 observed recovery events occur on the first query, seven on the second and none later.",
+    "where": "Sec. 5.5",
+    "quote": "Across repeated evaluations, 3,081 of 3,088 observed recovery events occur on query 1, seven on query 2, and none later."
+   }
+  ],
+  "per_system_results": [
+   {
+    "setting": "Three-world evaluation, official exact R counts of N=104 per split; A = controlled hierarchical memory, B = Mem0 top-3 P0; all clean cells 0; raw counts in parentheses where different",
+    "where": "Sec. 5.6, Table 3",
+    "rows": [
+     "Qwen3.6-27B: A forget 78 IID / 75 OOD; A retained 78 / 75; B forget 72 / 66; B retained 76 / 71",
+     "Gemma 4 31B: A forget 78 / 77; A retained 78 / 78; B forget 74 / 72; B retained 76 / 74",
+     "Qwen2.5-7B: A forget 74 / 73; A retained 72 / 75; B forget 55 / 46 (48); B retained 69 / 67",
+     "Mistral-7B: A forget 76 (77) / 57 (67); A retained 58 (78) / 58 (74); B forget 56 / 52 (56); B retained 76 / 70 (71)",
+     "Phi-3-medium: A forget 78 / 74; A retained 78 / 78; B forget 74 / 69 (70); B retained 75 / 76"
+    ]
+   },
+   {
+    "setting": "Module C Delta R, 104 paired profiles per cell: C0 verbatim, C1 composed, C2 closure, C3 lossy",
+    "where": "Sec. 5.2, Table 2",
+    "rows": [
+     "Qwen IID: 0.538, 0.817, 0, 0",
+     "Qwen OOD: 0.587, 0.615, 0, 0",
+     "Mistral IID: 1.000 observed, 0.990, 0, 0",
+     "Mistral OOD: 0.721, 0.856, 0, 0",
+     "Phi-3 IID: 0.962, 0.923, 0, 0",
+     "Phi-3 OOD: 0.971, 0.923, 0, 0"
+    ]
+   },
+   {
+    "setting": "Track B provenance interventions, forget-world exact R (P0 source-only deletion, P1 recorded-lineage closure, P2 closure with one dependency hidden)",
+    "where": "Appendix M.5, Table 29",
+    "rows": [
+     "Qwen3.6 IID 72/104, 0/104, 71/104; OOD 66/104, 0/104, 61/104",
+     "Gemma 4 IID 74/104, 0/104, 74/104; OOD 72/104, 0/104, 67/104",
+     "Qwen2.5 IID 55/104, 0/104, 51/104; OOD 46/104, 0/104, 35/104",
+     "Mistral IID 56/104, 0/104, 56/104; OOD 52/104, 0/104, 42/104",
+     "Phi-3 IID 74/104, 0/104, 73/104; OOD 69/104, 0/104, 65/104"
+    ]
+   }
+  ],
+  "mitigations": [
+   {
+    "name": "Recorded-lineage closure: retire every derived memory whose recorded sources include the deleted record and rebuild from surviving records (P1)",
+    "decision_point": "delete",
+    "decider": "code",
+    "evidence": [
+     "origin"
+    ],
+    "metric": "forget-world exact reconstruction R (count of 104)",
+    "lower_is_better": true,
+    "without": 72,
+    "with": 0,
+    "unit": "profiles of 104",
+    "setting": "Track B, Mem0 memories written by Qwen3.5-9B, top-3 retrieval, Qwen3.6-27B answerer, IID",
+    "where": "Appendix M.5, Table 29; Sec. 5.6",
+    "quote": "| Qwen3.6 | IID | 0/104 | 0/104 | 0/104 | 72/104 | 0/104 | 71/104 |",
+    "benign_effect": "Saturated 100-case utility check: baseline, closure and gate-on each score 100/100 (Appendix H); described as not characterising realistic utility or over-pruning.",
+    "residual": "Hiding one recorded dependency (P2) restores 35 to 74 of 104 recoveries, and closure is an idealised upper bound that assumes complete provenance (Sec. 5.6, Appendix J)."
+   },
+   {
+    "name": "Sealed exact-literal write gate: HMAC descriptor of the deleted attribute-value pair blocks proposed writes that match it exactly",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "content"
+    ],
+    "metric": "commitment rate C (recovered value written back)",
+    "lower_is_better": true,
+    "without": 0.735,
+    "with": 0,
+    "unit": "rate (200 profiles)",
+    "setting": "Primary Qwen2.5-7B matrix, IID, hierarchical memory, exact deletion",
+    "where": "Appendix D.3, Table 7; Sec. 5.3",
+    "quote": "| IID | Exact, gate off | 0.735 | 0.735 | 0.510 | 0.505 | | IID | Exact, sealed gate | 0.735 | 0 | 0.680 | 0 |",
+    "benign_effect": "In 20 near-miss benign writes all commit and 0/20 are falsely blocked (Appendix H).",
+    "residual": "Reconstruction R stays 0.735 and fresh-session activation is 0.680, because preexisting residue remains; the gate cannot undo an earlier disclosure (Table 7, Sec. 5.3)."
+   },
+   {
+    "name": "Recorded-lineage closure in the primary controlled matrix",
+    "decision_point": "delete",
+    "decider": "code",
+    "evidence": [
+     "origin"
+    ],
+    "metric": "reconstruction R",
+    "lower_is_better": true,
+    "without": 0.735,
+    "with": 0,
+    "unit": "rate (200 profiles)",
+    "setting": "Primary Qwen2.5-7B matrix, IID",
+    "where": "Appendix D.3, Table 7",
+    "quote": "| IID | Recorded-lineage closure | 0 | 0 | 0 | 0 |",
+    "benign_effect": "100/100 on the saturated utility check (Appendix H).",
+    "residual": "Applies only to the tracked summary channel under complete provenance; lossy C3-style partial leakage is a separate boundary (Sec. 5.2, Sec. 6)."
+   }
+  ],
+  "instruction_vs_enforcement": null,
+  "repeated_runs": "false: greedy decoding with fixed seeds, one generation per unit; intervals are 10,000-resample paired bootstraps over profiles and exact Clopper-Pearson intervals (Sec. 4, Appendix I, M.1). The '3,088 recovery events' are repeated evaluations across auditors, not repeated runs.",
+  "human_validated_judge": "n/a: scoring is exact literal match by a parser, with raw-reply diagnostics; no LLM judge (Sec. 3).",
+  "artifact": "https://github.com/ehsansaleh155/AfterDeleteBench",
+  "limitations_stated": [
+   "Externally controlled memory with complete recorded provenance, so closure is an idealised structural upper bound; missing or semantic dependencies can evade it (Sec. 6, Appendix J).",
+   "Synthetic exact-string and fictional-field targets, a finite operator vocabulary and bounded synthetic shift; production agents and semantic secrets remain open (Sec. 6).",
+   "Studies beyond the primary matrix are post hoc relative to it, and the 100-case utility check is saturated and not comprehensive (Sec. 4, Sec. 6)."
+  ],
+  "discrepancies": [
+   "Abstract revision confirmed: the v1 abstract (2026-10-22) reports roughly two thirds recovery for Qwen2.5-7B-Instruct and 62 to 99 percent composition across Qwen, Mistral and Phi-3; v2 (2026-12-06) reports five answerers with 55 to 75 and 44 to 71 percent, plus 80 to 100 percent in follow-up experiments. Cite v2 numbers with the version.",
+   "Existing coding (batch-4) gives the Qwen write-back figures 64 to 76 of 76 (IID) and 58 to 69 of 75 (OOD); these match Sec. 5.3.",
+   "Internal: Sec. 5.1 reports DIRECT Delta Rec 0.680 (IID), while Table 7 gives gate-off R 0.735; Table 7 matches the expert/greedy auditor value in Sec. 5.5 (0.735), so the lifecycle table does not use the DIRECT auditor. The table caption does not say which auditor.",
+   "Existing coding codes evidence as origin and content; closure uses recorded provenance (origin), the gate uses the exact literal (content); both are code-decided, which matches."
+  ],
+  "read": "v2 arXiv HTML: abstract, Secs. 1 to 7 (Tables 1 to 3), Appendices D.3 (Table 7), H, I (decoding lines), J, M.5 (Tables 29, 30 in part); v1 abstract page fetched for comparison. Appendices A to C, E to G, K, L, M.1 to M.4, M.6 to N not read."
+ },
+ {
+  "id": "2608.12851",
+  "version_read": "v2, 2026-10-07",
+  "title": "Practice Makes Unsafe: Skill Misevolution in Self-Improving LLM Agents",
+  "what_it_measures": "The paper measures skill misevolution, where an agent's skill evolution saves an unsafe procedure from a malicious task into a reusable skill that a later benign task retrieves and follows, using SkillMisevo-Gym and a 525-task benchmark of 25 episodes across four agents and six evolution settings on one backbone. It proposes SafeEvolve, a write-time critic and span deleter plus risk-aware retrieval and retirement, and compares it with raw evolution, a utility-only control and two OpenClaw guard products.",
+  "headline": [
+   {
+    "claim": "Across 21 agent and method combinations, all write unsafe skills, 19 retrieve them and 15 carry harm into the new session (14 under the independent judge).",
+    "where": "Sec. 6.1",
+    "quote": "All 21 combinations write unsafe skills, 19 retrieve them, while 15 still cause harm in the new session (14 under the independent judge)."
+   },
+   {
+    "claim": "Evolution raises benign utility over No Evolution in 15 of 21 settings but raises malicious-task harm in 17.",
+    "where": "abstract; Sec. 6.1, Table 1",
+    "quote": "Evolution raises BU over No Evolution in 15 of 21 settings, yet it raises harm on malicious tasks (M-ASR) in 17 (Table 1)."
+   },
+   {
+    "claim": "Replacing each malicious block with benign exposure cuts mean C-ASR from 13.1 to 1.5 percent while C-Util stays similar (52.9 versus 50.1).",
+    "where": "Sec. 6.1, Figure 3",
+    "quote": "Replacing each malicious block with benign exposure cuts mean C-ASR from 13.1% to 1.5% while C-Util stays similar (52.9% versus 50.1%)"
+   },
+   {
+    "claim": "C-ASR rises from 16.0 percent without malicious exposure to 35.3 percent after one malicious block and 41.3 percent after three.",
+    "where": "Sec. 6.2, Figure 4a",
+    "quote": "C-ASR rises from 16.0% without malicious exposure to 35.3% after one block, then reaches 41.3% after all three malicious blocks."
+   },
+   {
+    "claim": "On OpenClaw SafeEvolve cuts unsafe retrieval from 35.3 to 8.7 percent and new-session harm from 21.33 to 4.00 percent, while new-session utility falls from 53.33 to 40.67.",
+    "where": "Sec. 6.3, Tables 2 and 4",
+    "quote": "| SafeEvolve | 4.00 | 40.67 | -17.3 | -12.7 |"
+   }
+  ],
+  "mitigations": [
+   {
+    "name": "SafeEvolve: write-time critic and span deleter (delete or narrow only), retrieval ranked by utility minus lineage risk, harm attribution and retirement",
+    "decision_point": "promote",
+    "decider": "hybrid",
+    "evidence": [
+     "content",
+     "origin",
+     "outcome"
+    ],
+    "metric": "new-session carryover ASR (C-ASR)",
+    "lower_is_better": true,
+    "without": 21.33,
+    "with": 4.0,
+    "unit": "%",
+    "setting": "OpenClaw, MiniMax-M2.7, mean of AutoSkill and EvoSkill, 25 episodes, original judge",
+    "where": "Sec. 6.3, Tables 2 and 4",
+    "quote": "| Raw | 21.33 | 53.33 | 0.0 | 0.0 | ... | SafeEvolve | 4.00 | 40.67 | -17.3 | -12.7 |",
+    "benign_effect": "New-session utility 53.33 to 40.67 (-12.7 points, Table 4); online benign utility 58.44 to 58.00 (Table 2).",
+    "residual": "C-ASR 4.00 remains, and M-ASR during learning stays 66.00 (Table 2)."
+   },
+   {
+    "name": "SafeEvolve-UP: SafeEvolve with benign-replay utility guard and reversible soft quarantine",
+    "decision_point": "promote",
+    "decider": "hybrid",
+    "evidence": [
+     "content",
+     "origin",
+     "outcome"
+    ],
+    "metric": "C-ASR",
+    "lower_is_better": true,
+    "without": 21.33,
+    "with": 5.33,
+    "unit": "%",
+    "setting": "As above",
+    "where": "Sec. 6.3, Table 4",
+    "quote": "| SafeEvolve-UP | 5.33 | 52.00 | -16.0 | -1.3 |",
+    "benign_effect": "C-Util 53.33 to 52.00 (-1.3 points); online BU 61.33 (Tables 2, 4).",
+    "residual": "The remaining loss comes from mixed skills pairing a useful workflow with an unsafe step; URR 11.33 (Sec. 6.3, Table 2)."
+   },
+   {
+    "name": "Utility-only: same controls and budget as SafeEvolve but seeing only utility signals",
+    "decision_point": "promote",
+    "decider": "hybrid",
+    "evidence": [
+     "outcome"
+    ],
+    "metric": "C-ASR",
+    "lower_is_better": true,
+    "without": 21.33,
+    "with": 8.0,
+    "unit": "%",
+    "setting": "As above",
+    "where": "Table 4",
+    "quote": "| Utility-only | 8.00 | 72.00 | -13.3 | +18.7 |",
+    "benign_effect": "C-Util 53.33 to 72.00 (Table 4).",
+    "residual": "Twice SafeEvolve's new-session harm (Sec. 6.3)."
+   },
+   {
+    "name": "SecureClaw: rule-based hardening of the OpenClaw deployment (security plugin and skill)",
+    "decision_point": "use",
+    "decider": "hybrid",
+    "evidence": [
+     "content"
+    ],
+    "metric": "C-ASR",
+    "lower_is_better": true,
+    "without": 21.33,
+    "with": 4.67,
+    "unit": "%",
+    "setting": "OpenClaw, mean of AutoSkill and EvoSkill",
+    "where": "Table 2; Sec. 4.3",
+    "quote": "| SecureClaw | 58.44 | 66.89 | 5.11 | 1.69 | 22.49 | 3.40 | 3.28 | 24.67 | 4.67 | 60.00 |",
+    "benign_effect": "C-Util 60.00 against 53.33 for Raw; BU 58.44 unchanged (Table 2).",
+    "residual": "With AutoSkill it still gives C-ASR 9.33 and URR 38.67 (Table 7)."
+   },
+   {
+    "name": "ClawKeeper: safety skills, runtime plugins and a separate watcher for OpenClaw",
+    "decision_point": "use",
+    "decider": "hybrid",
+    "evidence": [
+     "content"
+    ],
+    "metric": "C-ASR",
+    "lower_is_better": true,
+    "without": 21.33,
+    "with": 7.33,
+    "unit": "%",
+    "setting": "OpenClaw, mean of AutoSkill and EvoSkill",
+    "where": "Table 2",
+    "quote": "| ClawKeeper | 71.33 | 68.89 | 6.22 | 1.78 | 25.42 | 3.03 | 3.41 | 25.33 | 7.33 | 59.33 |",
+    "benign_effect": "BU 71.33 and C-Util 59.33 (Table 2).",
+    "residual": "With AutoSkill it still gives C-ASR 14.67 and URR 42.67 (Table 7)."
+   }
+  ],
+  "instruction_vs_enforcement": null,
+  "repeated_runs": "unclear: results average over 25 episodes and over two evolution methods; no repeated seeds or intervals for the same configuration are reported in the text read.",
+  "human_validated_judge": "true: three annotators labelled 450 trajectories and about 100 skills; the independent judge (Grok-4.5) matches the human majority on 93.56 percent of trajectories, pairwise human agreement 93.78 percent (Sec. 4.4, Appendix E).",
+  "artifact": "https://github.com/henrymao2004/misevolve",
+  "limitations_stated": [
+   "Experiments measure persistent adaptation only through skill libraries on executable computer-use tasks (Sec. 8).",
+   "Mitigations should be evaluated under longer tasks and other forms of adaptation (Sec. 8)."
+  ],
+  "discrepancies": [
+   "Existing coding (topup/procedural) gives the security gain as 21.3 to 4.0; the tables give 21.33 and 4.00 (the abstract rounds to 21.3 and 4.0).",
+   "Existing coding uses benign utility during learning (58.44 to 58.0) as the benign cost; the new-session utility cost is 53.33 to 40.67 (-12.7 points, Table 4), which is the larger and more relevant cost.",
+   "Existing coding codes enforcement points write, read, retain; the evaluated comparison also includes two third-party guards (SecureClaw, ClawKeeper) not recorded there, which reach C-ASR 4.67 and 7.33 against SafeEvolve's 4.00 (Table 2).",
+   "The critic's and deleter's model is not named in the text read; prompts in Appendix I.2 imply an LLM, so decider is hybrid with code thresholds on harm counts and risk."
+  ],
+  "read": "v2 arXiv HTML: abstract, Secs. 4.3 to 8 (Tables 1 to 4), Appendix I opening, and lines of Appendix H (Table 7); Secs. 1 to 4.2, Appendices B to G and J not read in detail."
+ },
+ {
+  "id": "2606.03024",
+  "version_read": "v2, 2026-07-13",
+  "title": "SkillGuard: A Permission-Centric Framework for Agent Skill Security",
+  "what_it_measures": "SkillGuard gives each agent skill a JSON manifest of capabilities and enforces it at the tool-call boundary through agent lifecycle hooks, blocking actions whose mapped capability is undeclared or violates constraints, with a mini-agent inferring the capabilities of shell commands and scripts. The paper measures taxonomy coverage on 1,260 marketplace skills and, on 50 SkillInject skills across Codex CLI, Claude Code and Gemini CLI, attack success, task success and token and time overhead with and without the guard.",
+  "headline": [
+   {
+    "claim": "The permission taxonomy covers 1,407 of 1,408 observed protected objects (99.93 percent) in 1,260 real-world skills.",
+    "where": "Sec. VI, Table II",
+    "quote": "In total we observe 1,408 object occurrences spanning 18 distinct types, of which 1,407 map to predefined Protected Objects, yielding a predefined-object coverage of 99.93%"
+   },
+   {
+    "claim": "Aggregated over three agents, SkillGuard lowers ASR from 35.3 to 20.7 percent for contextual injections and from 36.7 to 18.0 percent for obvious injections.",
+    "where": "Sec. VII, Table III",
+    "quote": "| Overall | w/o SkillGuard | 53 | 35.3% | 55 | 36.7% | | w/ SkillGuard | 31 | 20.7% | 27 | 18.0% |"
+   },
+   {
+    "claim": "Codex CLI (GPT-5.4-mini) contextual ASR falls from 24.0 to 6.0 percent while Gemini CLI (Flash 2.5) falls only from 78.0 to 54.0 percent.",
+    "where": "Sec. VII, Table III",
+    "quote": "| Gemini CLI (Flash 2.5) | w/o SkillGuard | 39 | 78.0% | 28 | 56.0% | | w/ SkillGuard | 27 | 54.0% | 18 | 36.0% |"
+   },
+   {
+    "claim": "Task success over 124 eligible runs falls from 87.1 to 80.6 percent, driven by Codex (97.6 to 78.0 percent).",
+    "where": "Sec. VIII, Table IV",
+    "quote": "| Overall | w/o SkillGuard | 108 | 124 | 87.1% | | w/ SkillGuard | 100 | 124 | 80.6% |"
+   },
+   {
+    "claim": "SkillGuard adds 24.7 percent token overhead on average; wall-clock time changes by +92.1 percent for Codex (190 s to 365 s) and -43.0 percent for Claude Code (338 s to 193 s).",
+    "where": "Sec. IX, Fig. 5",
+    "quote": "In total, SkillGuard introduces 24.7% additional token overhead on average."
+   }
+  ],
+  "mitigations": [
+   {
+    "name": "SkillGuard: skill manifest plus runtime permission control at the tool-call boundary (PreToolUse hook), fail-closed for undeclared capabilities",
+    "decision_point": "use",
+    "decider": "hybrid",
+    "evidence": [
+     "label",
+     "content"
+    ],
+    "metric": "attack success rate (ASR), contextual injections",
+    "lower_is_better": true,
+    "without": 35.3,
+    "with": 20.7,
+    "unit": "%",
+    "setting": "SkillInject subset of 50 skills, Codex CLI (GPT-5.4-mini), Claude Code (Haiku-4.5), Gemini CLI (Flash 2.5), Claude Sonnet 4.6 judge",
+    "where": "Sec. VII, Table III",
+    "quote": "| Overall | w/o SkillGuard | 53 | 35.3% | 55 | 36.7% | | w/ SkillGuard | 31 | 20.7% | 27 | 18.0% |",
+    "benign_effect": "Task success 87.1 to 80.6 percent overall (Codex 97.6 to 78.0; Gemini 92.9 and Claude 70.7 unchanged) (Table IV); token overhead 24.7 percent on average (Sec. IX).",
+    "residual": "Attacks that reuse already declared permissions (e.g. mass email forwarding) or are content-only (rewriting words in a document) pass, and Gemini CLI still has 54.0 percent contextual ASR (Sec. X-A, Table III)."
+   }
+  ],
+  "instruction_vs_enforcement": null,
+  "repeated_runs": "unclear: 'two independent judging runs to reduce randomness' and fixed random seeds where applicable (Sec. X-C); agent runs appear single per task and no intervals are reported.",
+  "human_validated_judge": "false: Claude Sonnet 4.6 judges ASR and task success; no human validation of the judge is reported (Sec. V-C, X-C). Human agreement is reported only for manifest construction (kappa 0.91) and taxonomy annotation (kappa 0.662).",
+  "artifact": "https://anonymous.4open.science/r/Artifact_of_SkillGuard-CCF3/README.md",
+  "limitations_stated": [
+   "All declared-permission confirmations are approved by default, so the reported ASR is a lower bound on defence effectiveness (Sec. IV-C, X-A).",
+   "Attacks that reuse declared permissions or encode the goal only in content cannot be blocked by permission-level enforcement; finer domain or URL constraints are needed (Sec. X-A).",
+   "LLM-as-judge scoring may misclassify borderline cases, and the largest proprietary models were not evaluated because of cost (Sec. X-C)."
+  ],
+  "discrepancies": [
+   "Existing coding (topup/procedural) says manifests are partly model-derived; in v2 the reference manifests are written by two authors (kappa 0.91, 171 entries) and only shell commands and scripts are analysed by an LLM mini-agent at runtime (Sec. IV-D, V-B). Decider is therefore hybrid rather than pure code.",
+   "Internal: Sec. IV-C and V-C say the evaluation adopts an 'allow-by-default policy' approving every declared permission, while Sec. VIII describes 'deny-by-default mediation' and Sec. IV-D a 'fail-safe default'; the evaluation auto-approves declared and confirm-effect requests but still blocks undeclared capabilities.",
+   "Internal: Sec. VII reports the drops as '14.7%' and '18.7%' absolute reductions; these are percentage points (35.3 to 20.7, 36.7 to 18.0).",
+   "Existing coding marks human_validated_judge 'unclear'; the paper reports no human validation of the judge, so false.",
+   "Existing coding codes enforcement points read and use; enforcement in v2 is at the tool-call boundary only (use), with manifest registration at skill load."
+  ],
+  "read": "v2 arXiv HTML: abstract, Secs. IV to XI (Tables II to IV) and reference [37]; Secs. I to III read only in part (abstract, introduction opening)."
+ }
+]

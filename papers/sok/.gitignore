@@ -1,0 +1,9 @@
+# LaTeX build products. main.pdf is committed so the paper can be read without a LaTeX install.
+*.aux
+*.bbl
+*.blg
+*.log
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz

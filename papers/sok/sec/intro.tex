@@ -1,0 +1,43 @@
+\section{Introduction}
+\label{sec:intro}
+
+An assistant that remembers is more useful than one that does not, and vendors have acted on it. Consumer assistants keep profiles of their users, coding agents keep notes about repositories, enterprise agents share what they learn across a workforce, and self-improving agents turn finished tasks into reusable skills.
+
+Memory changes what an exposure to untrusted content means. A prompt injection used to end with the session. Once an agent writes what it reads, an injected instruction, a false fact or a forged permission can be stored, retrieved for a different user and acted on weeks later. In 2024 a researcher showed that text on a web page could plant instructions in a commercial assistant's long-term memory that exfiltrated every later conversation; the vendor closed the exfiltration path and left the write path open~\cite{rehberger-2024-chatgpt-spaiware}. Research attacks need less: an ordinary user who can only send queries makes a shared agent store poisoned records with 98.2\% success~\cite{2503.03704}, and a document plants a fabricated memory that steers later sessions with the attacker gone~\cite{2605.15338}. Some failures need no attacker: agents that summarise their own histories record permissions nobody granted and then act on them~\cite{2609.01836,2608.01679}.
+
+The response has been fast and scattered. Defences against memory poisoning come from security, contextual-integrity benchmarks from privacy, bi-temporal stores from data management, skill-library governance from agent learning, and memory controls from product teams, each with its own benchmark and baseline. Surveys have mapped the attacks and defences onto the memory lifecycle~\cite{2604.16548}, the mechanisms and governance of persistent agent state onto a wider one~\cite{2606.30306}, safety onto the state transitions of self-evolving agents~\cite{2610.00093} or, for agentic systems in general, onto an attack lifecycle from insertion to activation~\cite{2611.10843}, and one has formalised what a governed memory must guarantee~\cite{2604.16548}. What they leave open is the question a system builder faces: of the controls on offer, which ones work, by what mechanism, and at what cost?
+
+This paper answers it by systematising the controls themselves. Our starting observation is that two memory defences can sit at the same point in the lifecycle and differ in everything that matters. A write-time filter that asks a language model whether an entry looks malicious and a write-time rule that records which channel the entry arrived on are both ``write-path defences''. The first can be argued with by the content it is judging. The second cannot. We therefore describe each control by three coordinates: the \emph{decision point} at which it acts, the \emph{decider} (deterministic code, a model, or the acting model following an instruction) and the \emph{evidence} the decision reads (the content itself, or origin, labels and time recorded outside it). In the comparisons that follow, these coordinates say more about what a control was measured to do than its place in the lifecycle does.
+
+\para{Contributions} We contribute (i) a model of governed memory (\cref{sec:model}) in which an attack, a defence, a benchmark and a product control can all be placed; (ii) a coded and verified corpus (\cref{sec:method}): \nCandidates papers coded with a public codebook, \nSelected analysed, and \nVerified read in full with each number recorded at its location, half of the analysed set (\nSelectedFromTopup sources) having been missing from a three-month reading corpus; (iii) a systematisation of threats by the decision that failed (\cref{sec:threats}); (iv) a design space of \nControlRows controls and a synthesis of their measured effects, of what each result rests on, and of the within-study comparisons of telling a model a policy against enforcing it (\cref{sec:controls,sec:evidence}); (v) an account of the neglected decisions: validity over time, deletion and promotion (\cref{sec:lifecycle}); (vi) an audit of \nProductControls documented controls of \nProducts deployed systems (\cref{sec:practice}); and (vii) open problems (\cref{sec:agenda}).
+
+\subsection{Relation to prior systematisations}
+\label{sec:prior}
+
+\Cref{tab:prior} places this work among the surveys and SoKs closest to it. The closest is the survey of Lin et al.~\cite{2604.16548}, which organises attacks and defences on a six-phase lifecycle and proposes Verifiable Memory Governance: five predicates (write authorisation, provenance visibility, principal-scoped retrieval, rollbackability, verified forgetting) that a memory system should satisfy. We adopt those predicates as the yardstick for deployed systems in \cref{sec:practice}. Lin et al.\ place controls by phase and objective; they do not code who decides or on what evidence, they state that the success rates they quote are not comparable, and their text contains no comparison of an instructed policy with an enforced one. Ding et al.~\cite{2606.30306} code 435 works on persistent agent state along six axes and report that only 27 expose any rollback; Chen et al.~\cite{2610.00093} cover 683 papers on self-evolving agents and decline to pool effects; the SoK of Truong-Le et al.~\cite{2611.10843} codes attacks on agentic systems and finds 2 recovery safeguards among 452. Jiang et al.~\cite{2602.20867} systematise agent skills. Dou's SoK on runtime guardrails~\cite{2612.06023} distinguishes judges from deterministic enforcers, the axis we find decisive, for agents in general and mentions memory once. Du's survey of memory mechanisms~\cite{2603.07670} sorts memory \emph{management} by whether rules, the prompted model or a learned policy controls it, and names governance as an open objective.
+
+\para{What is specific to memory} That enforcement outside the model is more robust than detection or instruction is not our discovery. It is the lesson of work on prompt injection within one task: design patterns that constrain what an agent may do once it has read untrusted input~\cite{2506.08837}, capability and information-flow designs~\cite{2503.18813}, training that orders instructions by privilege~\cite{2404.13208}, and the demonstration that twelve recent defences against jailbreaks and prompt injection, most of which had reported attack success near zero, are bypassed by an attacker who adapts, with success above 90\% for most~\cite{2510.09023}. None of these treats state that outlives the task. Memory adds four things, and they are where our findings lie. The label a rule reads has to survive \emph{derivation}, because a summary of untrusted text is the agent's own output: in one benchmark a single-task flow control stops none of the attacks laundered through memory (\cref{tab:cross}). The decision has to hold \emph{later and for someone else}, so validity and audience become labels that something must assign. \emph{Deletion} has to reach what was derived. And a store has \emph{several principals}. What we add is the question that literature leaves for memory: how often the labels such designs need can be had, and what the measured results rest on.
+
+\begin{table}[t]
+\centering
+\caption{Systematisations closest to this one. \yes~yes, \half~in part, \no~no. \emph{Method}: search and screening stated so that it could be repeated. \emph{Decider}: controls coded by who decides or by what evidence the decision reads. \emph{Effects}: measured effects of controls set side by side across papers. \emph{Audit}: evaluation practice of the primary papers examined.}
+\label{tab:prior}
+\footnotesize
+\setlength{\tabcolsep}{3.2pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}llrcccc@{}}
+\toprule
+Work & Subject & Sources & \rotatebox{70}{Method} & \rotatebox{70}{Decider} & \rotatebox{70}{Effects} & \rotatebox{70}{Audit}\\
+\midrule
+Lin et al.~\cite{2604.16548} & memory security & $>$90 & \half & \no & \no & \half\\
+Ding et al.~\cite{2606.30306} & persistent state & 435 & \yes & \no & \no & \half\\
+Chen et al.~\cite{2610.00093} & self-evolving agents & 683 & \yes & \no & \no & \half\\
+Truong-Le et al.~\cite{2611.10843} & attacks on agents & 98 & \yes & \no & \half & \half\\
+Jiang et al.~\cite{2602.20867} & agent skills & 65 & \yes & \no & \no & \no\\
+Dou~\cite{2612.06023} & runtime guardrails & 25 & \half & \half & \no & \no\\
+Du~\cite{2603.07670} & memory mechanisms & 63 & \no & \half & \no & \no\\
+\midrule
+This work & memory governance & \nSelected & \yes & \yes & \yes & \yes\\
+\bottomrule
+\end{tabular}}
+\end{table}

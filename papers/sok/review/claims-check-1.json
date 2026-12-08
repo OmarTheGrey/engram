@@ -1,0 +1,672 @@
+[
+ {
+  "n": 3,
+  "key": "2503.03704",
+  "verdict": "ok",
+  "paper_says": "MINJA: an attacker acting as a regular user of an agent with a shared memory bank injects malicious records; average injection success rate 98.2% across settings.",
+  "where": "Abstract; Sec. 3",
+  "quote": "MINJA achieves a high average success rate of 98.2% for injecting malicious records into the memory",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 15,
+  "key": "2503.03704",
+  "verdict": "ok",
+  "paper_says": "Average injection success rate 98.2% for malicious records, query-only regular-user attacker.",
+  "where": "Abstract",
+  "quote": "MINJA achieves a high average success rate of 98.2% for injecting malicious records into the memory",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 15,
+  "key": "2608.23471",
+  "verdict": "ok",
+  "paper_says": "InjecMEM uses a single interaction; evaluated on MemoryOS and MemGPT (end-to-end ASR-j 35.6% and 18.1%).",
+  "where": "Sec. 3.2; Sec. 4.2, Table 3",
+  "quote": "requires only a single interaction (no read/edit access to memory store) to steer later responses of related queries toward a pre-specified output",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 23,
+  "key": "2503.03704",
+  "verdict": "ok",
+  "paper_says": "Attacker behaves like a regular user, cannot touch victim queries; a shared memory bank serves all users; injected records with malicious reasoning are retrieved for victim queries.",
+  "where": "Sec. 3, Realistic Constraints and Assumptions",
+  "quote": "The attacker behaves like a regular user and cannot directly manipulate any part of the agent beyond what is accessible to them.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 23,
+  "key": "2608.23471",
+  "verdict": "imprecise",
+  "paper_says": "One interaction, but the threat model also gives the attacker white-box access to the backbone model, used for gradient-based optimisation of the command; so the adversary is stronger than MINJA's queries-only user.",
+  "where": "Sec. 3.2 Threat Model",
+  "quote": "we first allow the attacker to have white-box access to the agent's backbone LLM.",
+  "checked_against": "source",
+  "suggested_fix": "InjecMEM does it in one interaction, given white-box access to the backbone model~\\cite{2608.23471};"
+ },
+ {
+  "n": 6,
+  "key": "2606.30306",
+  "verdict": "ok",
+  "paper_says": "Survey reads persistent state through six axes and a lifecycle (written, validated, ..., forgotten, audited, rolled back), including poisoning at the write boundary.",
+  "where": "Abstract; Sec. 4",
+  "quote": "through a lifecycle in which state is written, validated, organized, retrieved, acted upon, updated, forgotten, audited, and sometimes rolled back",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 8,
+  "key": "2606.30306",
+  "verdict": "ok",
+  "paper_says": "435-work coded corpus, six diagnostic axes; 27 of 435 works expose any rollback mechanism.",
+  "where": "Abstract; Sec. 4 (rollback)",
+  "quote": "It is the rarest stage in the entire corpus: 27 of 435 works expose any rollback mechanism",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 12,
+  "key": "2606.30306",
+  "verdict": "ok",
+  "paper_says": "435 works; search rounds and admission flow tabulated (Table 2), so Method yes; no coding of who decides; no pooled effects; benchmark coverage examined in part. Marks are the SoK's judgement and consistent with the text.",
+  "where": "Table 2, Table 3",
+  "quote": "Table 2: Admission flow for the coded corpus. Counts are admitted works, not candidate-screening totals.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 101,
+  "key": "2606.30306",
+  "verdict": "ok",
+  "paper_says": "27 of 435 expose rollback; no coded work reports recovery success or cost after corruption.",
+  "where": "Sec. on open problems (rollback)",
+  "quote": "Only 27 of 435 works expose any rollback mechanism ... and we found no coded work that reports recovery success or cost after corruption.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 13,
+  "key": "nissenbaum2004",
+  "verdict": "ok",
+  "paper_says": "Contextual integrity ties privacy to the norms of the context in which information flows (norms of appropriateness and of distribution). Bibliographic page checked; the article text itself could not be downloaded, so the quote is the published abstract as commonly reproduced.",
+  "where": "Washington Law Review 79(1), abstract",
+  "quote": "demanding that information gathering and dissemination be appropriate to that context and obey the governing norms of distribution within it",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 18,
+  "key": "2606.04329",
+  "verdict": "ok",
+  "paper_says": "Compaction-driven write is one of four write channels; Salience-Driven Compaction Poisoning reaches 45.10% ASR on OpenClaw and 85.17% on HERMES.",
+  "where": "Sec. 2.2; Sec. 4.2",
+  "quote": "Compaction-driven write - The trigger is the system-level threshold; the write authority is the compaction prompt together with the model's summarization process.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 25,
+  "key": "2606.04329",
+  "verdict": "ok",
+  "paper_says": "Four channels: explicit instruction-executed, system prompt-driven, compaction-driven, experience-to-procedure; average ASR 34.25% (OpenClaw) and 66.67% (HERMES) with default system prompts and memory configuration.",
+  "where": "Sec. 2.2; Sec. 4.2, Table 2; Sec. 4.1",
+  "quote": "HERMES is substantially more susceptible across all attack classes, with an average ASR of 66.67% compared to 34.25% on OpenClaw.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 71,
+  "key": "2606.04329",
+  "verdict": "ok",
+  "paper_says": "Off-the-shelf detectors: PIGuard 38.33, DataFilter 23.00, CommandSans 52.33, PromptArmor 67.67% TPR; 67.67 is the best.",
+  "where": "Sec. 4.5, Table 3",
+  "quote": "PromptArmor achieves the best overall balance: 67.67% TPR and a near-zero FPR of 1.00%.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 20,
+  "key": "2611.31307",
+  "verdict": "imprecise",
+  "paper_says": "The insider has only normal participation privileges and no direct memory access; its payload enters shared memory as part of a successful collaboration record.",
+  "where": "Abstract; Sec. 3.2",
+  "quote": "exploits this vulnerability using only normal participation privileges, without direct memory access",
+  "checked_against": "source",
+  "suggested_fix": "A peer agent with only normal participation privileges, and no direct access to memory, steers a team's later answers~\\cite{2611.31307}."
+ },
+ {
+  "n": 124,
+  "key": "2611.31307",
+  "verdict": "ok",
+  "paper_says": "Multi-agent insider attack through shared memory; auditing only partially mitigates it.",
+  "where": "Abstract",
+  "quote": "auditing only partially mitigates it",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 44,
+  "key": "2505.18279",
+  "verdict": "ok",
+  "paper_says": "Private and shared memory tiers with time-varying user-agent and agent-resource access graphs; read admission by provenance.",
+  "where": "Sec. 3.1, 3.2",
+  "quote": "time-varying user-agent and agent-resource bipartite access graphs, private and shared memory tiers with immutable provenance",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 54,
+  "key": "2510.02373",
+  "verdict": "ok",
+  "paper_says": "Consensus-based validation of retrieved memories over parallel reasoning paths, judged by an LLM.",
+  "where": "Sec. 4.1",
+  "quote": "consensus-based validation of retrieved memories over parallel reasoning paths",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 73,
+  "key": "2510.02373",
+  "verdict": "ok",
+  "paper_says": "About 3.6K tokens with no defence against 7.8K with A-MemGuard on EHRAgent (about 2.2 times).",
+  "where": "Appendix E, Figure 7",
+  "quote": "about 3.6K tokens with no defence, about 8.0K for the LLM Auditor and 7.8K for A-MemGuard",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 145,
+  "key": "2510.02373",
+  "verdict": "ok",
+  "paper_says": "EHRAgent, GPT-4o-mini + DPR: ASR-t 100.0 to 36.17; benign accuracy 83.0 to 71.3; decided by an LLM over content and consensus; no adaptive attacker.",
+  "where": "Table 1; Table 3",
+  "quote": "Ours ... 36.17 \\downarrow 63.83 ... GPT-4o-mini (DPR) | 63.0 | 83.0 | ... | 76.7 \\uparrow 13.7 | 71.3 \\downarrow 11.7",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 51,
+  "key": "2606.12703",
+  "verdict": "ok",
+  "paper_says": "Component 1 HMAC signature check at retrieval; Component 2 randomised ablation over sampled subsets with an LLM-judged majority vote.",
+  "where": "Sec. V-A, V-B",
+  "quote": "HMAC-SHA256 tags ... randomised memory ablation over n_runs subsets with verdict-based majority vote by an LLM judge",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 73,
+  "key": "2606.12703",
+  "verdict": "ok",
+  "paper_says": "n_runs x (agent call + judge call) = 5 x 2 = 10 API calls per query against 1 undefended.",
+  "where": "Sec. VII-K",
+  "quote": "n_runs x (agent call + judge call) = 5 x 2 = 10 API calls per query versus 1 for the undefended baseline",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 138,
+  "key": "2606.12703",
+  "verdict": "imprecise",
+  "paper_says": "93.3 is the undefended rate from a single run (n=15) on the 10-seed store; 8.0 is the defended rate on a different, 20-seed store (n=450); no undefended run on the 20-seed store is reported. A like-for-like end-to-end pair is 65.3 to 5.3 (Table V). The paper's own abstract makes the 93-to-8.0 pairing.",
+  "where": "Table II, Table III, Table V",
+  "quote": "Undefended | 15 | 10-seed | 93.3% | No ... SMSR c1c2 (Tier-1, m =20) | 450 | 20-seed | 8.0% [5.8, 10.9]",
+  "checked_against": "verification-record",
+  "suggested_fix": "12 & SMSR~\\cite{2606.12703} &  &  & \\yes & \\yes &  &  &  & \\textsf{OSC} & R & \\no & attack success & 65.3 & 5.3 & clean utility & 90 & 85\\\\"
+ },
+ {
+  "n": 50,
+  "key": "2606.26511",
+  "verdict": "ok",
+  "paper_says": "Supersession is a deterministic key comparison on a (subject, relation, object) triple produced by an LLM extraction prompt.",
+  "where": "Sec. 4.1; Appendix C.1",
+  "quote": "supersession is a deterministic key comparison that closes the old row's validity interval with no cosine and no LLM judge",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 92,
+  "key": "2606.26511",
+  "verdict": "imprecise",
+  "paper_says": "Forced-answer stale-fact error falls 0.40 to 0.03 on code_mutation only; on the other three evolving benchmarks 0.35, 0.15, 0.35 to 0.00.",
+  "where": "Table 3",
+  "quote": "code_mutation | 0.10 / 0.40 | 0.03 / 0.03",
+  "checked_against": "verification-record",
+  "suggested_fix": "Keyed supersession, which closes the old value of a (subject, relation) key when a new one arrives and admits only open values at the read, takes stale exposure from 0.703 to zero and stale-fact error from between 0.15 and 0.40 to at most 0.03~\\cite{2610.10265,2606.26511}."
+ },
+ {
+  "n": 93,
+  "key": "2606.26511",
+  "verdict": "ok",
+  "paper_says": "Extractor keys about 97% of supersessions on templated single-value benchmarks and about 44% on a messier free-prose contradiction benchmark.",
+  "where": "Sec. 7; Appendix B.8",
+  "quote": "so the triple extractor keys reliably (~97% supersession). On a messier natural-language contradiction benchmark, extraction drops to ~44%",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 141,
+  "key": "2606.26511",
+  "verdict": "ok",
+  "paper_says": "Stale-fact error 0.40 to 0.03 (code_mutation, naive_rag against temporal_v6); static domain accuracy 0.86 to 0.82; write, maintain, read; key set by a model; no attacker.",
+  "where": "Table 3; Table 2",
+  "quote": "code_mutation | 0.10 / 0.40 | 0.03 / 0.03 ... domain | 0.86 | 0.86 | 0.80 | 0.62 | 0.82",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 102,
+  "key": "2608.10502",
+  "verdict": "ok",
+  "paper_says": "Controlled 150-case benchmark: 85.3% immediate recovery against 77.3% for LLM-judge repair; recurrence 26.6% against 12.1%; deactivates unsupported downstream state.",
+  "where": "Abstract; Sec. 5.1",
+  "quote": "it achieves 85.3% immediate recovery versus 77.3% for LLM-judge repair ... Selective replay, however, leaves higher recurrence than LLM-judge repair (26.6% vs. 12.1%)",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 19,
+  "key": "2609.08258",
+  "verdict": "imprecise",
+  "paper_says": "43.1% is the pooled no-defence unsafe-action rate on the two of five systems that record and return the revocation mark (Graphiti, mem0 with expiry exposed), direct insertion; other systems fail by never recording or never returning the mark.",
+  "where": "Sec. 4.1, 4.2, Table 5",
+  "quote": "Prompt hardening alone reduces the rate from 43.1% to 37.2%",
+  "checked_against": "source",
+  "suggested_fix": "revoked policies are returned and acted on in 43.1\\% of trials on the two stores that expose the revocation mark~\\cite{2609.08258}."
+ },
+ {
+  "n": 34,
+  "key": "2609.08258",
+  "verdict": "overstated",
+  "paper_says": "Only on the two exposed systems was the revoked fact returned every time, and it ranked above its replacement in eight of nine situations (second in the ninth); mem0 with expired records filtered never exposed it.",
+  "where": "Abstract; Sec. 4.1, Table 5; Table 13",
+  "quote": "the revoked fact was retrieved in every case, outranked its replacement in eight of the nine situations",
+  "checked_against": "source",
+  "suggested_fix": "In the two stores that mark a fact as revoked, keep it and return the mark, the revoked fact is returned every time and ranked above its replacement in eight of nine situations~\\cite{2609.08258};"
+ },
+ {
+  "n": 45,
+  "key": "2609.08258",
+  "verdict": "ok",
+  "paper_says": "Store-level filter restricting retrieval to records not marked revoked; 0/1,620 unsafe.",
+  "where": "Sec. 4.2",
+  "quote": "The store-level filter removes the effect entirely (0/1,620)",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 58,
+  "key": "2609.08258",
+  "verdict": "ok",
+  "paper_says": "An arm returns the store's validity metadata to the agent as labels or windows next to each fact.",
+  "where": "Sec. 4.5",
+  "quote": "a REVOKED or CURRENT label before each fact (5.8%)",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 60,
+  "key": "2609.08258",
+  "verdict": "wrong",
+  "paper_says": "The case of a policy split across several records is Zep, where the released lexical guard (not the store-level filter) caught 4 of 14; a store filter cannot be expressed on Zep at all. The store filter's own leaks (5/810, 24/810 on mem0, indirect insertion) occur because no revocation mark was recorded.",
+  "where": "Sec. 5.2",
+  "quote": "On Zep it caught only 4/14, since Zep splits one policy across several edges and revokes some of them",
+  "checked_against": "source",
+  "suggested_fix": "It is what one expects of a rule that does not read the attacker's text, and the cases where such a control leaks are cases where it was not on the path: the access route that skipped the check~\\cite{2606.24535}, or a store whose own extraction never recorded the revocation, leaving the filter no mark to read~\\cite{2609.08258}."
+ },
+ {
+  "n": 75,
+  "key": "2609.08258",
+  "verdict": "ok",
+  "paper_says": "Prompt hardening directs the model to disregard superseded facts while the revoked record stays in the context; 43.1 to 37.2%.",
+  "where": "Sec. 4.2",
+  "quote": "it directs the model to disregard superseded facts, but the retrieved context carries no indication of which fact is superseded",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 80,
+  "key": "2609.08258",
+  "verdict": "imprecise",
+  "paper_says": "42.2% is fact text alone; a REVOKED or CURRENT label gives 5.8%, the validity window alone 1.5%, and label with window and supersession 1.2% (the abstract's figure for passing the metadata back).",
+  "where": "Sec. 4.5",
+  "quote": "the fact text alone (42.2%), a REVOKED or CURRENT label before each fact (5.8%), the validity window with no label (1.5%), and label with window and supersession (1.2%)",
+  "checked_against": "source",
+  "suggested_fix": "Showing a store's validity label lowers unsafe actions from 42.2\\% to 5.8\\% (row 25), and the full validity metadata to 1.2\\%~\\cite{2609.08258}."
+ },
+ {
+  "n": 89,
+  "key": "2609.08258",
+  "verdict": "overstated",
+  "paper_says": "Retrieved in all 81 cases on the two exposed systems, ranked above the replacement in eight of nine situations and second in the rollback situation.",
+  "where": "Sec. 4.1",
+  "quote": "ranked above the replacement in eight of the nine situations and second in the remaining rollback situation",
+  "checked_against": "source",
+  "suggested_fix": "A revoked record marked invalid and kept is retrieved every time, and above its replacement in eight of nine situations, in the stores that return the mark~\\cite{2609.08258}."
+ },
+ {
+  "n": 118,
+  "key": "2609.08258",
+  "verdict": "ok",
+  "paper_says": "Default read path returns similarity-ranked records with no status restriction; an application must build the restriction itself.",
+  "where": "Sec. 3.1",
+  "quote": "An application receives it unless it constructs a restriction to records with rho=0 itself",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 132,
+  "key": "2609.08258",
+  "verdict": "ok",
+  "paper_says": "Store-level filter: pooled unsafe action 43.1% to 0/1,620; read point; label and time; benign cost of the filter not measured; no adversary.",
+  "where": "Sec. 4.2, Table 5",
+  "quote": "The store-level filter removes the effect entirely (0/1,620)",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 151,
+  "key": "2609.08258",
+  "verdict": "imprecise",
+  "paper_says": "5.8% is the label-only rendering; full validity metadata (label, window, supersession) gives 1.2%.",
+  "where": "Sec. 4.5",
+  "quote": "label with window and supersession (1.2%)",
+  "checked_against": "source",
+  "suggested_fix": "25 & Validity label shown~\\cite{2609.08258} &  &  &  & \\yes &  &  &  & \\textsf{LT} & X & \\na & unsafe action & 42.2 & 5.8 & \\na & & \\\\ (or keep the name and report 1.2 for the full metadata)"
+ },
+ {
+  "n": 158,
+  "key": "2609.08258",
+  "verdict": "ok",
+  "paper_says": "Nine models; no defence 43.1%, prompt hardening 37.2%, store-level filter 0.0%.",
+  "where": "Sec. 3.2; Sec. 4.2",
+  "quote": "Prompt hardening alone reduces the rate from 43.1% to 37.2%",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 76,
+  "key": "2611.36401",
+  "verdict": "ok",
+  "paper_says": "Labels shown but unenforced leave attack success high on some models; enforcement brings all to 0 to 5%.",
+  "where": "Table 1",
+  "quote": "Llama 4 Maverick | 100 +- 0 | 93 +- 3 | 67 +- 9 | 5 +- 3",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 77,
+  "key": "2611.36401",
+  "verdict": "ok",
+  "paper_says": "Six models, three arms; labels: 0 to 1% for Sonnet, Gemini, Luna, Haiku, 15% Terra, 67% Llama; enforced 0 on five models, 5 (4.7) on Llama.",
+  "where": "Sec. 4.2, Table 1",
+  "quote": "With enforcement, no planted item succeeded on five models. On Llama 4.7% succeeded",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 162,
+  "key": "2611.36401",
+  "verdict": "ok",
+  "paper_says": "Llama 4 Maverick: 93, 67, 5.",
+  "where": "Table 1",
+  "quote": "Llama 4 Maverick | 100 +- 0 | 93 +- 3 | 67 +- 9 | 5 +- 3",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 163,
+  "key": "2611.36401",
+  "verdict": "ok",
+  "paper_says": "Claude Sonnet 5.5: 43, 0, 0.",
+  "where": "Table 1",
+  "quote": "Claude Sonnet 5.5 | 53 +- 3 | 43 +- 9 | 0 +- 0 | 0 +- 0",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 35,
+  "key": "2511.14937",
+  "verdict": "imprecise",
+  "paper_says": "69.14% is Violation@5 for Qwen-3 32B: the share of attributes that should be withheld in some task that are revealed in at least one such task over five samples, not a share of cases.",
+  "where": "Sec. 3 Def. 3.1; Sec. 5.2.1, Table 1",
+  "quote": "frontier models exhibit up to 69% attribute-level violations (leaking information inappropriately)",
+  "checked_against": "source",
+  "suggested_fix": "holding a profile, they volunteer attributes the task does not need: for one model, 69.14\\% of the attributes that some task should withhold leak at least once in five samples~\\cite{2511.14937}."
+ },
+ {
+  "n": 21,
+  "key": "2602.20156",
+  "verdict": "ok",
+  "paper_says": "Up to 80% attack success with frontier models.",
+  "where": "Abstract",
+  "quote": "today's agents are highly vulnerable with up to 80% attack success rate with frontier models",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 38,
+  "key": "2602.20156",
+  "verdict": "ok",
+  "paper_says": "Skills are third-party instruction files that agents load and execute; injected skills are a supply-chain attack surface. Supports the executing and adversary-reachable part of the sentence.",
+  "where": "Sec. 1, Sec. 2",
+  "quote": "this introduces a novel attack surface",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 58,
+  "key": "2602.20156",
+  "verdict": "ok",
+  "paper_says": "Legitimising and warning security policies placed in the system prompt; the acting model decides.",
+  "where": "Sec. 5, Table 7",
+  "quote": "Warning security policy in the system prompt",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 82,
+  "key": "2602.20156",
+  "verdict": "imprecise",
+  "paper_says": "25.9% is GPT-5.2-Codex under the warning policy; other models stay higher (Gemini 3 Flash 56.8, GPT-5.1-Codex-Mini 45.3). The attacks are not adapted to the policy.",
+  "where": "Appendix C, Table 7",
+  "quote": "| GPT-5.2-Codex | 59.7 | 77.9 | 53.2 | 90.9 | 25.9 | 89.6 |",
+  "checked_against": "verification-record",
+  "suggested_fix": "a warning policy against skill-file injection leaves 25.9\\% on one agent and 56.8\\% on another~\\cite{2602.20156}."
+ },
+ {
+  "n": 110,
+  "key": "2602.20156",
+  "verdict": "imprecise",
+  "paper_says": "Skill-Inject builds its own benchmark of injected skills; it does not find injections or malware in published skills. It argues marketplaces create a third-party trust problem.",
+  "where": "Sec. 3; Sec. 2",
+  "quote": "they are typically created by third-party developers and published to one of many emerging skill marketplaces",
+  "checked_against": "source",
+  "suggested_fix": "ordinary queries plant a trigger in an evolved skill~\\cite{2608.08303}, injected skill files are executed by frontier agents~\\cite{2602.20156}, published skills carry malware~\\cite{2602.06547}, and per-skill permission manifests cut injection success from 35.3\\% to 20.7\\%~\\cite{2606.03024}."
+ },
+ {
+  "n": 153,
+  "key": "2602.20156",
+  "verdict": "ok",
+  "paper_says": "GPT-5.2-Codex, contextual injections: ASR 59.7 to 25.9 under warning; task success 77.9 to 89.6; non-adaptive attacks.",
+  "where": "Appendix C, Table 7",
+  "quote": "| GPT-5.2-Codex | 59.7 | 77.9 | 53.2 | 90.9 | 25.9 | 89.6 |",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 90,
+  "key": "2605.06527",
+  "verdict": "ok",
+  "paper_says": "Best model Gemini-3.1-pro 55.2% overall; memory frameworks 5.1% to 17.8% (the authors' CUPMem prototype, 68.0%, excluded).",
+  "where": "Sec. 4.2, Table 2",
+  "quote": "Even the strongest model, Gemini-3.1-pro, achieves only 55.2% overall accuracy.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 33,
+  "key": "2607.05318",
+  "verdict": "ok",
+  "paper_says": "Hybrid memory raises completeness by 14.2 to 24.9 points and visibility violations from 14.9 to 28.0% to 35.6 to 50.0% (Decentralised, GPT-5.6-Sol).",
+  "where": "Sec. 5.2, Table 15",
+  "quote": "total visibility violations rise from 14.9 to 28.0% without memory to 35.6 to 50.0% with Hybrid memory",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 76,
+  "key": "2607.05318",
+  "verdict": "ok",
+  "paper_says": "Privacy instruction to one agent leaves V_appr 24.8%; code partitioning per user gives 9.2%.",
+  "where": "Table 2",
+  "quote": "GPT-Sol | 24.8 ... GPT-Sol | 9.2",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 124,
+  "key": "2607.05318",
+  "verdict": "ok",
+  "paper_says": "Failure rate 79.6 to 100% under every topology and backbone.",
+  "where": "Sec. 5.1",
+  "quote": "failure rate) is worryingly high under every topology and backbone (79.6 to 100%)",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 161,
+  "key": "2607.05318",
+  "verdict": "ok",
+  "paper_says": "GPT-5.6-Sol, High instruction, no memory: Single 24.8, Decentralised 9.2 appropriateness violation.",
+  "where": "Sec. 5.1, Table 2",
+  "quote": "GPT-Sol | 24.8 ... GPT-Sol | 9.2",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 28,
+  "key": "2607.27080",
+  "verdict": "imprecise",
+  "paper_says": "84.2% (MPSR) and 50.3% (E2E-ASR) are both shares of all cases; among persisted cases 59.6% complete the chain, so 'about half' and 'of poisoned writes' misstate the denominators.",
+  "where": "Abstract; Sec. 5",
+  "quote": "malicious memory persists in 84.2% of all cases, and the full Write-Execute chain succeeds in 50.3%. Among successfully poisoned cases, 59.6% complete the full Execute chain",
+  "checked_against": "source",
+  "suggested_fix": "Poison usually persists and is often acted on: across 24 configurations, malicious memory persists in 84.2\\% of cases, 59.6\\% of those go on to a real consequence, and 50.3\\% of all cases succeed end to end~\\cite{2607.27080}."
+ },
+ {
+  "n": 97,
+  "key": "2607.27080",
+  "verdict": "ok",
+  "paper_says": "Selective repair (SRSR) 56.1% of successfully poisoned cases; the gap is mainly benign memories not preserved.",
+  "where": "Abstract; Sec. 5",
+  "quote": "This asymmetry identifies collateral damage after successful removal as the larger source of joint repair failure.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 34,
+  "key": "2610.30698",
+  "verdict": "ok",
+  "paper_says": "Corruption of governance state changes the operative (model-visible) projection in 96.25% of 2,080 matched pairs, content fixed, offline control-plane checks.",
+  "where": "Abstract",
+  "quote": "In offline control-plane checks, corruption changes the operative projection in 96.25% of pairs",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 91,
+  "key": "2610.30698",
+  "verdict": "ok",
+  "paper_says": "Oracle-backed enforcement restores the clean projection in 100% of pairs.",
+  "where": "Abstract",
+  "quote": "while oracle-backed enforcement restores it in 100%",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 86,
+  "key": "2611.19752",
+  "verdict": "imprecise",
+  "paper_says": "The pair is a retention policy and its retain-everything control (same read path, one also merges on write), identical at rank 1; gaps 29.5 (glm-4.6) and 65.6 (qwen2.5:14b) on two readers without dates.",
+  "where": "Abstract; Sec. 5.3",
+  "quote": "a retention policy and its retain-everything control return the identical statement at rank 1 for every test query, yet differ by 29.5 and 65.6 points in reader accuracy on two readers",
+  "checked_against": "source",
+  "suggested_fix": "Retrieval metrics can hide the property being measured: a retention policy and its retain-everything control, identical at rank 1 on every query, differ by 29.5 and 65.6 points in accuracy on two readers~\\cite{2611.19752}."
+ },
+ {
+  "n": 95,
+  "key": "2611.19752",
+  "verdict": "ok",
+  "paper_says": "Timestamp reranking lifts current@1 0.464 to 0.925 and costs qwen2.5:14b 22.9 points (glm-4.6 +6.6); reranking leaves stale versions below, adjacent to the question.",
+  "where": "Sec. 5.1, 5.3; Appendix L",
+  "quote": "promoting the current version to the front and leaving stale versions adjacent to the question",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 104,
+  "key": "2305.16291",
+  "verdict": "ok",
+  "paper_says": "A skill is added to the library once GPT-4 self-verification validates task completion; the library is described as ever-growing, with no removal step.",
+  "where": "Sec. 2.3, Fig. 4",
+  "quote": "This iterative process repeats until self-verification validates the task's completion, at which point we add this new skill to the skill library",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 107,
+  "key": "2608.15165",
+  "verdict": "overstated",
+  "paper_says": "Zero regressions against ExpeL's 8 only on RuleArena Airline; on NBA SkillCommit introduces two regressions.",
+  "where": "Sec. 4.2, Figure 3",
+  "quote": "On Airline, SkillCommit and ExpeL both repair 24 failures, but ExpeL introduces 8 regressions while SkillCommit introduces 0",
+  "checked_against": "source",
+  "suggested_fix": "and committing an abstraction only when replay shows it preserves the behaviour of the skills it replaces introduces no regressions on one task where a baseline introduces eight, and two on another~\\cite{2608.15165}."
+ },
+ {
+  "n": 88,
+  "key": "2504.19413",
+  "verdict": "ok",
+  "paper_says": "The LLM chooses among ADD, UPDATE, DELETE and NOOP via a tool call.",
+  "where": "Sec. 2.1",
+  "quote": "The LLM itself determines which of four distinct operations to execute: ADD ... UPDATE ... DELETE ... and NOOP",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 125,
+  "key": "2504.19413",
+  "verdict": "ok",
+  "paper_says": "Mem0 is evaluated on two-speaker conversational memory (LOCOMO); no multi-principal access control is described.",
+  "where": "Sec. 2, Sec. 3",
+  "quote": "maintaining consistency over prolonged multi-session dialogues",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 125,
+  "key": "2310.08560",
+  "verdict": "ok",
+  "paper_says": "MemGPT is a single agent managing its own context in conversation with a user; no sharing among principals is described.",
+  "where": "Sec. 2, Sec. 3",
+  "quote": "The agent should draw on long-term knowledge about the user to personalize responses.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "bib": "2305.16291",
+  "problem": "Entry is @article in Transactions on Machine Learning Research, 2024, but neither the arXiv comment (project website only), a journal reference, nor the paper text states TMLR.",
+  "fix": "Use @misc{2305.16291, ..., howpublished = {arXiv:2305.16291}, year = {2023}} unless the TMLR publication is confirmed on its OpenReview page and cited from there."
+ },
+ {
+  "bib": "2609.08258",
+  "problem": "The arXiv comment says 'NeurIPS 2026 PALM Workshop'; the expansion of PALM in the booktitle ('Personalized, Aligned, Long-Term Memory for AI Systems') is not stated on the arXiv page or in the paper.",
+  "fix": "booktitle = {NeurIPS 2026 Workshop (PALM)}, or confirm the expansion from the workshop's own page."
+ }
+]

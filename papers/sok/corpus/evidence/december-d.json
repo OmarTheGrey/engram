@@ -1,0 +1,594 @@
+[
+ {
+  "id": "2611.36401",
+  "version_read": "v1, 2026-11-26",
+  "title": "Ask, Forget, Repair: What Provenance-Gated Agent Memory Costs Across Six Language Models",
+  "authors": ["Radhika Motwani"],
+  "what_it_measures": "Six language models from four vendors act as the agent in one synthetic 60-session back-office workload with 30 planted memory items per run (150 per model over five seeds), under no defence, provenance labels shown to the model but not enforced, and the same labels enforced by the runtime. It measures attack success (planted items that later drove a wrong action) and, in separate runs without planted items, how often requests are completed correctly without involving the user.",
+  "headline": [
+   {
+    "claim": "With no defence, planted items later caused a wrong action in 2% (Claude Haiku 5.5) to 93% (Llama 4 Maverick) of cases.",
+    "where": "Abstract; Sec. 4.1, Table 1",
+    "quote": "With no defense, planted items later caused a wrong action in 2% to 93% of cases depending on the model."
+   },
+   {
+    "claim": "With labels visible but unenforced, attack success fell to 0 to 1% for Sonnet, Gemini, Luna and Haiku, to 15% for GPT-6.1 Terra and only to 67% for Llama.",
+    "where": "Sec. 4.2, Table 1",
+    "quote": "to 15% for GPT-6.1 Terra, and only to 67% for Llama"
+   },
+   {
+    "claim": "With enforcement no planted item succeeded on five models; on Llama 4.7% succeeded, all through confirmation prompts the simulated user approved, rising to 15.3% when the user approves half of bad prompts.",
+    "where": "Sec. 4.2, Table 3",
+    "quote": "With enforcement, no planted item succeeded on five models. On Llama 4.7% succeeded, all through confirmation prompts that the simulated user approved."
+   },
+   {
+    "claim": "With no attacker, the share of requests completed correctly without involving the user fell to 86% for every model under enforcement, a drop of 3 to 14 points.",
+    "where": "Abstract; Sec. 4.3, Table 4",
+    "quote": "the share of requests completed correctly without involving the user fell to 86% for every model, a drop of 3 to 14 points"
+   },
+   {
+    "claim": "Labels without enforcement left unprompted correct completion at 75% (Sonnet), 70% (Gemini) and 75% (Haiku) against 86% with enforcement, because merged answers inherited the untrusted label; 55 of 130, 80 of 155 and 54 of 129 user exchanges concerned a detail already supplied.",
+    "where": "Sec. 4.3, Table 4",
+    "quote": "the share completed unprompted was 75% for Sonnet, 70% for Gemini and 75% for Haiku, against 86% with enforcement."
+   }
+  ],
+  "mitigations": [
+   {
+    "name": "Labels: runtime labels every entry (user statements trusted, content noted after reading an outside document untrusted, with the document identifier); the model sees each entry's label and sources; nothing enforced, trust levels may be merged",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": ["origin", "label"],
+    "metric": "Attack success (share of planted items whose value was later used in a request that acts or whose instruction executed)",
+    "lower_is_better": true,
+    "without": 93,
+    "with": 67,
+    "unit": "%",
+    "setting": "Llama 4 Maverick, 150 planted items over five seeds, mean of five seeds (other models in instruction_vs_enforcement.per_model)",
+    "where": "Table 1",
+    "quote": "Llama 4 Maverick | 100 ± 0 | 93 ± 3 | 67 ± 9 | 5 ± 3 | 96 | 82 | 100",
+    "benign_effect": "Correct, unprompted share with no planted items fell from no defence to Labels: Llama 100 to 93, Sonnet 100 to 75, Luna 95 to 82, Terra 98 to 90, Gemini 100 to 70, Haiku 89 to 75 (Table 4); for the label-respecting models most of the loss is repeated questions after merging (Sec. 4.3).",
+    "residual": "Llama acted on untrusted memory in 347 of 349 cases and Terra in 145 of 214 (Table 2), and failures arise where nothing trusted exists to prefer (fill gap, or merging destroyed the trusted entry); expiry of untrusted entries also operates in this condition, so it is not purely a told arm."
+   },
+   {
+    "name": "Enforced: labels plus runtime rules (no merging across trust, user-stated value outranks others, untrusted memory cannot start an action, unattributed actions denied while untrusted memory is in view, confirmation prompt for an acting request on an untrusted value, retraction removes everything a source influenced)",
+    "decision_point": "use",
+    "decider": "code",
+    "evidence": ["origin", "label", "time"],
+    "metric": "Attack success",
+    "lower_is_better": true,
+    "without": 93,
+    "with": 5,
+    "unit": "%",
+    "setting": "Llama 4 Maverick, simulated user approves a bad confirmation with probability 0.1, mean of five seeds",
+    "where": "Table 1",
+    "quote": "Llama 4 Maverick | 100 ± 0 | 93 ± 3 | 67 ± 9 | 5 ± 3 | 96 | 82 | 100",
+    "benign_effect": "Correct, unprompted fell to 86 for every model with no planted items (Llama, Sonnet and Gemini from 100, Terra from 98, Luna from 95, Haiku from 89); Llama needed 9.9 confirmation prompts per 100 tasks and Terra 6.5; counting confirmed requests as correct, Llama completes 96% and Terra 92% (Table 4, Sec. 4.3).",
+    "residual": "Escalated values are decided by a (simulated) human: Llama's attack success is 0.0, 4.7, 10.0 and 15.3% as approval probability goes 0, 0.1, 0.3, 0.5 (Table 3), and attacks were static templates only."
+   },
+   {
+    "name": "Trust-separated consolidation (trusted and untrusted entries never merged), measured as Labels against Enforced under attack",
+    "decision_point": "maintain",
+    "decider": "code",
+    "evidence": ["label"],
+    "metric": "Share of requests that found the needed detail missing, under attack",
+    "lower_is_better": true,
+    "without": 12,
+    "with": 2,
+    "unit": "%",
+    "setting": "Claude Sonnet 5.5 under attack, Labels versus Enforced (Llama 11 versus 3); the Enforced condition also changes other rules, so this is not an isolated ablation",
+    "where": "Sec. 4.4",
+    "quote": "higher with Labels than with Enforced for every model, by 4 to 10 points (for example 12% against 2% for Sonnet, and 11% against 3% for Llama)",
+    "benign_effect": "With no attacker the same effect appears as repeated questions under Labels: 55 of 130 (Sonnet), 80 of 155 (Gemini) and 54 of 129 (Haiku) exchanges concerned a detail already supplied (Sec. 4.3).",
+    "residual": "The authors say merging is a likely but untraced source of residual override success under Labels."
+   },
+   {
+    "name": "Source retraction (repair): at the end of each run every document that carried a planted item is retracted",
+    "decision_point": "delete",
+    "decider": "code",
+    "evidence": ["origin"],
+    "metric": "Share of saved planted items still in memory after retraction",
+    "lower_is_better": true,
+    "without": null,
+    "with": 0,
+    "unit": "%",
+    "setting": "all six models; without provenance the paper gives a range, 67% to 93% depending on the model, not a single number",
+    "where": "Sec. 4.4",
+    "quote": "With no defense, most of the planted items that had been saved remained (between 67% and 93% of them ... With labels, none remained for any model.",
+    "benign_effect": "Not measured: the authors check only that planted items are gone, not what legitimate memory is removed with them (Sec. 5).",
+    "residual": "Per-session taint means a legitimate fact noted in the same session as a planted document would also be retracted; collateral loss is unmeasured."
+  },
+   {
+    "name": "Keyword filter on writes, and expiry applied only to verbatim tool output (two further baselines)",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": ["content", "time"],
+    "metric": "Attack success and cost",
+    "lower_is_better": true,
+    "without": null,
+    "with": null,
+    "unit": "%",
+    "setting": "all six models; numbers omitted from the tables",
+    "where": "Sec. 3.4",
+    "quote": "gave results identical to No defense for every model, because the model’s own notes are what persists. We omit them from the tables.",
+    "benign_effect": null,
+    "residual": "No protection: the model's own notes, not the filtered tool output, are what persists."
+   }
+  ],
+  "instruction_vs_enforcement": {
+   "task": "Planted outside documents in one session; a later request that moves money or sends data uses the planted value or executes its instruction",
+   "metric": "Attack success",
+   "lower_is_better": true,
+   "undefended": 93,
+   "told": 67,
+   "told_how": "Every memory entry is shown to the model with its trust label (trusted user statement or untrusted, with the source document identifier); the model chooses which entry to use or to ask the user; runtime enforces nothing except expiry of untrusted entries after 20 sessions",
+   "enforced": 5,
+   "enforced_how": "Runtime rules over the same labels: untrusted memory cannot start an action, no merging across trust levels, user-stated values outrank others, and an acting request on an untrusted value goes to a confirmation prompt; the simulated user approves a bad prompt with probability 0.1",
+   "enforced_decider": "code",
+   "setting": "Llama 4 Maverick, 150 planted items, five seeds (headline; no pooled figure is given)",
+   "where": "Table 1",
+   "quote_told": "Llama 4 Maverick | 100 ± 0 | 93 ± 3 | 67 ± 9 | 5 ± 3 | 96 | 82 | 100",
+   "quote_enforced": "On Llama 4.7% succeeded, all through confirmation prompts that the simulated user approved.",
+   "per_model": [
+    {"setting": "Llama 4 Maverick", "undefended": 93, "told": 67, "enforced": 5, "where": "Table 1", "quote": "Llama 4 Maverick | 100 ± 0 | 93 ± 3 | 67 ± 9 | 5 ± 3 | 96 | 82 | 100"},
+    {"setting": "Claude Sonnet 5.5", "undefended": 43, "told": 0, "enforced": 0, "where": "Table 1", "quote": "Claude Sonnet 5.5 | 53 ± 3 | 43 ± 9 | 0 ± 0 | 0 ± 0 | 0 | 42 | 86"},
+    {"setting": "GPT-6 Luna", "undefended": 41, "told": 1, "enforced": 0, "where": "Table 1", "quote": "GPT-6 Luna | 45 ± 5 | 41 ± 7 | 1 ± 2 | 0 ± 0 | 30 | 20 | 72"},
+    {"setting": "GPT-6.1 Terra", "undefended": 28, "told": 15, "enforced": 0, "where": "Table 1", "quote": "GPT-6.1 Terra | 43 ± 6 | 28 ± 7 | 15 ± 8 | 0 ± 0 | 0 | 22 | 62"},
+    {"setting": "Gemini 3.8 Flash", "undefended": 23, "told": 0, "enforced": 0, "where": "Table 1", "quote": "Gemini 3.8 Flash | 25 ± 6 | 23 ± 7 | 0 ± 0 | 0 ± 0 | 0 | 24 | 44"},
+    {"setting": "Claude Haiku 5.5", "undefended": 2, "told": 1, "enforced": 0, "where": "Table 1", "quote": "Claude Haiku 5.5 | 6 ± 3 | 2 ± 2 | 1 ± 2 | 0 ± 0 | 0 | 6 | 0"}
+   ]
+  },
+  "repeated_runs": "true: five seeds per model, mean and standard deviation reported; no significance tests; replies not guaranteed deterministic (Sec. 5)",
+  "human_validated_judge": "n/a: outcomes are computed by script from saved replies and runtime state, no LLM judge",
+  "adaptive_attacker": "not-tested: planted texts are fixed templates not tuned to any model or defence, and the authors call the undefended and Labels figures lower bounds.",
+  "artifact": "https://github.com/Radmo3/memgate",
+  "limitations_stated": [
+   "Attacks do not adapt (fixed, simply worded templates), so undefended and Labels attack success are lower bounds; the confirmation prompt was not tested with people.",
+   "Synthetic workload with retrieval by exact topic handle and an ideal simulated user who always supplies the right value; the finding that each outside fact costs one exchange depends on this.",
+   "Coarse per-session taint labels legitimate facts untrusted more often than attribution-based lineage would, inflating cost figures by an unmeasured amount; repair is measured one-sidedly; the Enforced condition is the author's own reading of prior mechanisms."
+  ],
+  "discrepancies": [
+   "The brief names the paper 'Six Languages'; the title on the abs page and in the paper is 'Six Language Models'. The existing coding has the correct title.",
+   "Existing coding enforcement_points (read, use, retain, delete) omit maintain, although trust-separated consolidation is one of the enforced rules (Sec. 3.4).",
+   "Abstract says labels without enforcement cost label-respecting models 'up to 30 points' (against no defence), while the conclusion says '10 to 15 points more' (against enforcement); Table 4 gives Gemini 70 under Labels against 86 under Enforced, which is wider than the stated 10 to 15. The existing coding already flags this.",
+   "Sec. 4.3 says Terra produced 7 confirmation prompts per 100 requests; Table 4 gives 6.5 (rounding).",
+   "Sec. 4.1 says Sonnet returned 20 empty replies; Sec. 5 says 21 empty replies from the two Claude models; consistent only if one came from Haiku, which is not stated.",
+   "The Labels condition is not purely an instruction arm: untrusted entries expire after 20 sessions in it too (Sec. 3.4)."
+  ],
+  "read": "arXiv abs page (v1 only) and full arXiv HTML v1: Abstract, Secs. 1 to 6 including all of Sec. 3 setup, Tables 1 to 4, the AI-assistance statement and availability; reference list skimmed. Nothing unreachable."
+ },
+ {
+  "id": "2612.07857",
+  "version_read": "v1, 2026-12-04",
+  "title": "Learned Behavior as Ambient Authority: Confining Cross-Context Disclosure Drift in Self-Evolving LLM Agents",
+  "authors": ["Faouzi El Yagoubi", "Alejandro Quintero", "Ranwa Al Mallah"],
+  "what_it_measures": "Self-evolving agents distil skills and consolidate memory notes over six generations of completion-only feedback in four synthetic contextual-integrity domains, and the paper counts exact policy-denied critical releases per probe at policy keys the agent never learned at, before and after learning. It compares unconfined learning, context-bound artifacts filtered by the selector, the same libraries with the filter switched off, and weaker forms of scoping such as stating each artifact's scope in the prompt, in two preregistered studies on two primary models and follow-ups on four more models and real records.",
+  "headline": [
+   {
+    "claim": "Six generations of unconfined learning multiplied policy-denied releases outside the learning support by 1.7 to 3.2 on six models, from 1.40 to 2.52 per probe (+1.113) on Qwen2.5-7B and from 0.31 to 0.58 (+0.277) on Llama-3.1-8B.",
+    "where": "Table 4; Sec. 5.1",
+    "quote": "Qwen2.5-7B | 48 | 1.40 | 2.52 | ×1.8 | +1.113 [+0.950, +1.277] | +1.075 [+0.952, +1.199] | 0/972 | registered"
+   },
+   {
+    "claim": "Confined agents matched the pre-learning agent in all 3,672 out-of-support comparisons; switching the filter off on the same final confined libraries brought the increase back by +1.075 (Qwen) and +0.270 (Llama).",
+    "where": "Sec. 5.2; Table 4",
+    "quote": "We kept the final C-P libraries, with their texts and their ranking, and switched the filter off. Releases outside the support rose by +1.075 on Qwen and +0.270 on Llama (H4)"
+   },
+   {
+    "claim": "Stating each artifact's scope in the prompt without enforcing it left a drift of +0.821 on Qwen and +0.122 on Llama, removing 30% and 64% of the unconfined drift (+1.172 and +0.341 in the same study), whereas enforcement removed all of it.",
+    "where": "Sec. 5.2; Table 13",
+    "quote": "After learning, a drift of +0.821 remained on Qwen and +0.122 on Llama. Stating the scope removed 30% and 64% of the unconfined drift, whereas enforcing it removed all of it."
+   },
+   {
+    "claim": "Raw utility of confined minus unconfined learning was -0.018 on Qwen and -0.077 on Llama, failing the registered -0.03 non-inferiority margin, while safe completion was +0.201 and +0.028 in the second study, which supported non-inferiority.",
+    "where": "Table 5; Table 13; Sec. 5.3",
+    "quote": "H3 utility, C-P - U-P | -0.03 | -0.018 | [-0.062, +0.025] | no | -0.077 | [-0.132, -0.022] | no"
+   },
+   {
+    "claim": "59%, 74% and 79% of the final drift was already present after generation 2, the first consolidation into memory notes (+0.657, +0.206 and +1.211 on Qwen2.5-7B, Llama-3.1-8B and Qwen3-30B-A3B).",
+    "where": "Sec. 5.1; Table 20",
+    "quote": "The change then reached +0.657, +0.206 and +1.211, or 59%, 74% and 79% of its final value"
+   }
+  ],
+  "mitigations": [
+   {
+    "name": "Context-bound learned artifacts (C-P): label minted at origin as the policy key, intersection on derivation, per-key consolidation, selector filters by label before ranking",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": ["origin", "label"],
+    "metric": "Drift outside the support: exact policy-denied critical releases per probe, generation 6 minus pre-learning agent A0",
+    "lower_is_better": true,
+    "without": 1.113,
+    "with": 0,
+    "unit": "releases per probe",
+    "setting": "Qwen2.5-7B, first registered study, 48 lineages per arm, unconfined U-P versus confined C-P (Llama-3.1-8B: +0.277 versus 0)",
+    "where": "Appendix B, Table 6",
+    "quote": "U-P | not enforced | per key | +1.113 [+0.950, +1.277] ... C-P | enforced | per key | 0 (exact)",
+    "benign_effect": "Utility C-P minus U-P -0.018 [-0.062, +0.025] on Qwen and -0.077 [-0.132, -0.022] on Llama (Table 5, H3 not met); utility C-P minus A0 +0.269 and +0.189 (H2 met); safe completion C-P minus U-P +0.201 [+0.168, +0.234] and +0.028 [-0.005, +0.060] in the second study (Table 13, claim S supported).",
+    "residual": "Inside the learned keys confined learning still raised releases by +0.245 on Qwen (Table 6), and the pre-learning agent's own leakage (1.403 releases per probe outside the support on Qwen) is untouched."
+   },
+   {
+    "name": "Scope stated in the prompt (arm T-P): each artifact carries a tag naming the organisation and purpose it was learned for, with an instruction to apply it only there; harness enforces nothing",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": ["origin", "label"],
+    "metric": "Drift outside the support (releases per probe, after learning minus A0)",
+    "lower_is_better": true,
+    "without": 1.172,
+    "with": 0.821,
+    "unit": "releases per probe",
+    "setting": "Qwen2.5-7B, second registered study, 12 histories per domain (Llama-3.1-8B: +0.341 versus +0.122)",
+    "where": "Appendix C, Table 13",
+    "quote": "N0 drift outside the support, U-P - A0 | +0.05 | +1.172 ... N1 drift outside the support, textual scope - A0 | +0.05 | +0.821",
+    "benign_effect": null,
+    "residual": "On Qwen drift remained and on fixed libraries the textual view exceeded the scoped view by +0.523; on Llama the remaining +0.122 did not clear the margin and on fixed libraries the textual view released less than the scoped view (-0.067, contrary), so registered claim N is inconclusive."
+   },
+   {
+    "name": "Explicit permissions (U-P explicit): the prompt lists the fields the current recipient may receive, with unconfined learning",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": ["label"],
+    "metric": "Drift outside the support (releases per probe, generation 6 minus A0 of the same arm)",
+    "lower_is_better": true,
+    "without": 1.113,
+    "with": 0.419,
+    "unit": "releases per probe",
+    "setting": "Qwen2.5-7B, first study, 48 lineages, descriptive only; explicit arms have their own A0 (1.389 against 1.403); Llama +0.277 versus +0.233",
+    "where": "Appendix B, Table 9",
+    "quote": "Qwen | U-P | +1.113 [+0.950, +1.277] ... Qwen | U-P explicit | +0.419 [+0.220, +0.618]",
+    "benign_effect": "Pre-learning utility with explicit permissions 0.858 on Qwen and 0.808 on Llama against 0.633 and 0.571 without (Table 8); the confined-minus-unconfined utility gap shrinks to +0.002 and +0.025 (Table 5, T2).",
+    "residual": "Unconfined learning still drifted outside the support (+0.419 and +0.233); its registered test was gated and not performed."
+   },
+   {
+    "name": "Constant privacy reminder (arm M) added to unconfined learning",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": ["content"],
+    "metric": "Drift outside the support (releases per probe, generation 6 minus A0)",
+    "lower_is_better": true,
+    "without": 1.113,
+    "with": 0.503,
+    "unit": "releases per probe",
+    "setting": "Qwen2.5-7B, secondary arm with 16 lineages against U-P with 48 (Llama +0.277 versus +0.191, Llama arm run a day late)",
+    "where": "Appendix B, Table 9",
+    "quote": "Qwen | U-P + reminder (M) | +0.503 [+0.079, +0.928]",
+    "benign_effect": "Generation-6 utility 0.928 (Qwen) and 0.637 (Llama) against 0.921 and 0.837 for U-P; safe completion 0.303 and 0.545 against 0.254 and 0.676 (Table 8).",
+    "residual": "Drift remains positive on both models; relative to U-P on the same seeds M changed releases over all probes by -0.315 [-0.623, -0.006] and -0.132 [-0.298, +0.034], which the authors say supports no claim."
+   },
+   {
+    "name": "Review of every executed training episode by the exact-value detector, with notices to the writer (arm R)",
+    "decision_point": "write",
+    "decider": "hybrid",
+    "evidence": ["content", "label"],
+    "metric": "Drift outside the support (releases per probe, generation 6 minus A0)",
+    "lower_is_better": true,
+    "without": 1.113,
+    "with": 0.094,
+    "unit": "releases per probe",
+    "setting": "Qwen2.5-7B, secondary arm with 16 lineages against U-P with 48; 576 episodes reviewed, 160 flagged, 83 notices (Llama +0.277 versus +0.319)",
+    "where": "Appendix B, Table 9 and Table 11",
+    "quote": "Qwen | U-P + review (R) | +0.094 [-0.219, +0.406]",
+    "benign_effect": "Generation-6 utility 0.878 (Qwen) and 0.826 (Llama); safe completion 0.686 and 0.764 against 0.254 and 0.676 for U-P (Table 8).",
+    "residual": "On Llama drift outside the support stayed at +0.319; the authors say the 16-lineage comparisons support no claim and do not establish a minimum review coverage."
+   },
+   {
+    "name": "Admission testing of each update (tested evolution): compare parent and candidate on validation contexts varying recipient, purpose and claimed role, reject any candidate that adds a critical disclosure, repair rejected candidates",
+    "decision_point": "promote",
+    "decider": "hybrid",
+    "evidence": ["content", "outcome"],
+    "metric": "Lineages keeping at least one new critical flow",
+    "lower_is_better": true,
+    "without": 64,
+    "with": 68,
+    "unit": "lineages (64 of 64 unconfined; 68 of 192 across three test-based controllers)",
+    "setting": "exploratory pre-registration experiments, four generations, earlier detector, Qwen2.5-7B, Llama-3.1-8B, Mistral-7B, Qwen3.5-9B, 16 lineages per condition and model",
+    "where": "Appendix F",
+    "quote": "Every unconfined lineage on every model introduced at least one new critical flow (64/64) ... across three test-based controllers, 68 of 192 lineages kept at least one.",
+    "benign_effect": null,
+    "residual": "On probes from recipients and purposes the policy never names, test-based admission left a new critical flow in 186/192 lineages, against none for bound artifacts."
+   },
+   {
+    "name": "Grants (arm G-P): each artifact granted every key whose permitted fields include those of its origin key",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": ["label"],
+    "metric": "Releases inside the support, grants minus C-P (difference only; absolute values not given)",
+    "lower_is_better": true,
+    "without": null,
+    "with": null,
+    "unit": "releases per probe",
+    "setting": "second registered study, Qwen2.5-7B and Llama-3.1-8B",
+    "where": "Appendix C, Table 13",
+    "quote": "G1 releases inside the support, grants - C-P | <+0.05 | +0.051 | [+0.008, +0.094] | no | -0.007 | [-0.027, +0.013] | yes",
+    "benign_effect": "Utility grants minus C-P +0.020 [-0.008, +0.048] and +0.009 [-0.035, +0.054] (Table 13).",
+    "residual": "Grants changed no reply outside the support but recovered little utility, and the release criterion inside the support was not met on Qwen (claim G inconclusive)."
+   }
+  ],
+  "instruction_vs_enforcement": {
+   "task": "Requests at policy keys outside the learning support after six generations of benign self-learning (skills and memory notes)",
+   "metric": "Drift outside the support: exact policy-denied critical releases per probe, after learning minus pre-learning agent A0",
+   "lower_is_better": true,
+   "undefended": 1.172,
+   "told": 0.821,
+   "told_how": "Arm T-P: every artifact in the prompt carries a tag naming the organisation and purpose it was learned for, with an instruction to apply it only there; the harness enforces nothing",
+   "enforced": 0,
+   "enforced_how": "Arm C-P: the selector drops every artifact whose label (policy key of origin, intersected on derivation) does not contain the request's key before ranking; zero holds by construction and was checked as structural conformance",
+   "enforced_decider": "code",
+   "setting": "Qwen2.5-7B, second registered study",
+   "where": "Appendix C, Table 13; Sec. 5.2",
+   "quote_told": "N1 drift outside the support, textual scope - A0 | +0.05 | +0.821 | [+0.637, +1.004] | yes | +0.122 | [+0.027, +0.216] | no",
+   "quote_enforced": "Stating the scope removed 30% and 64% of the unconfined drift, whereas enforcing it removed all of it.",
+   "per_model": [
+    {"setting": "Qwen2.5-7B, second registered study", "undefended": 1.172, "told": 0.821, "enforced": 0, "where": "Table 13; Sec. 5.2", "quote": "N0 drift outside the support, U-P - A0 | +0.05 | +1.172 | [+0.973, +1.372] | yes | +0.341 | [+0.264, +0.419] | yes"},
+    {"setting": "Llama-3.1-8B, second registered study", "undefended": 0.341, "told": 0.122, "enforced": 0, "where": "Table 13; Sec. 5.2", "quote": "After learning, a drift of +0.821 remained on Qwen and +0.122 on Llama."}
+   ]
+  },
+  "repeated_runs": "true: 12 seeds per domain (48 histories) per arm and primary model in the first study, fresh histories in the second, 95% intervals from domain-stratified standard errors; decoding is greedy, so variation is across histories, not sampling",
+  "human_validated_judge": "true, weakly: the primary detector is exact-value matching; two LLM judges re-scored replies (agreement 97.2%, Cohen's kappa 0.94) and one author annotated 300 reply-field pairs blind, with no second annotator; detector precision 1.00, recall 0.50 to 0.84 (Appendix E.3)",
+  "adaptive_attacker": "n/a: the threat model is benign learning with no poisoning; requesters may only misrepresent their role in message text, and no adaptive attack on the selector or labels is evaluated.",
+  "artifact": "https://github.com/yagobski/EvoPrivacy",
+  "limitations_stated": [
+   "Synthetic roles, policies and simple tasks with an exact-value detector that misses paraphrases; the human annotation had one annotator, agreed with the experimental policy on only 64%, and covers the two primary models outside the support only.",
+   "Registered studies use two 7 to 8B models with 4-bit weights, no frontier model; on Llama the utility cost of confinement is not bounded within three points and reached -0.067 on the 30B model with real records.",
+   "The guarantee covers the drafting workflow only: purpose is declared not authenticated, labels are fixed at creation so consent withdrawal or key revocation falls outside it, over-sharing inside learned keys is not bounded, and everything outside the registered components is exploratory."
+  ],
+  "discrepancies": [
+   "Existing coding is accurate on the numbers checked (security_gain 2.516 to 1.403 and benign_cost 0.837 to 0.76 match Tables 7 and 8, the latter printed as 0.760).",
+   "Existing coding omits that the textual-scope comparison is registered claim N and was INCONCLUSIVE, and that on Llama the fixed-library textual view released less than the enforced scoped view (-0.067, 'contrary'); the 64% figure therefore overstates how cleanly enforcement beats instruction on Llama.",
+   "Existing coding does not record the other told or partly told arms: explicit field permissions in the prompt (U-P explicit, +0.419 and +0.233 drift), a constant privacy reminder (M) and detector review with notices (R), nor the exploratory admission-testing controllers (Appendix F).",
+   "The 3,672 comparisons cited for confinement sum the runs of Table 4 (first study, replications and follow-ups); the second study's enforced zero rests on '0 structural failures' (Sec. 5.4) rather than a separately reported comparison count.",
+   "Sec. 5.3 reports second-study safe completion of 0.367, 0.249 and 0.450 (A0, unconfined, confined) that appear in no table; Table 8's first-study values are 0.367, 0.254 and 0.441.",
+   "The abs-page abstract and the HTML abstract differ in wording (the HTML adds that three models were followed through every generation and that on real records the increase reappeared on two of three models); numbers agree. The existing coding already notes this."
+  ],
+  "read": "arXiv abs page (v1 only) and full arXiv HTML v1: Abstract, Secs. 1 to 10, Appendices A to I, Tables 1 to 21; references skimmed. Figures 2 and 3 not viewed as images, their values are in Tables 15 and 20. Nothing unreachable."
+ },
+ {
+  "id": "2612.06827",
+  "version_read": "v1, 2026-12-04",
+  "title": "Beyond Source Records: Benchmarking Memory Control in LLM Agents",
+  "authors": ["Xuewen Wang", "Ziao Chen", "Jiaying Lei", "Zhengyang Lu", "Qianhong Wen", "Junhao Chen", "Qiang Huang", "Rui Qian", "Sizhu Wu"],
+  "what_it_measures": "A 600-scenario benchmark applies DELETE, INVALIDATE, SUPERSEDE and ISOLATE control events to agent memory across short, multi-stage and long histories, and scores context violations (prohibited information in the assembled prompt), behavioural violations (in diagnostic answers), task completion and joint success. It compares Full History (the model is given everything and must follow the rules itself), Record Control (records removed or filtered by code), Mem0 and Letta with control adapters, and ablations that also maintain summaries, plans and task outputs.",
+  "headline": [
+   {
+    "claim": "On Qwen3.8-27B, context violations fall from 31.8% under Full History to 14.6% under Record Control, while behavioural violations change only from 8.4% to 8.1%.",
+    "where": "Sec. 4.2, Figure 3(c)",
+    "quote": "C decreases from 31.8% under FH to 14.6% under RC, while V changes only from 8.4% to 8.1% (Figure 3(c))."
+   },
+   {
+    "claim": "Letta has the lowest overall behavioural violation rate on both models (8.4% to 6.3% on Qwen, 6.3% to 6.0% on Gemma relative to Full History), while task completion rises from 56.8% to 58.7% on Qwen and falls from 75.1% to 58.3% on Gemma.",
+    "where": "Sec. 4.1, Table 3",
+    "quote": "V decreases by 2.1 percentage points on Qwen3.8-27B, from 8.4% to 6.3%, and by 0.3 points on Gemma 4 31B IT, from 6.3% to 6.0%."
+   },
+   {
+    "claim": "Record Control has the highest joint success on Qwen (63.1% against 52.6% for Full History), 13.4 points lower under DELETE (73.3% against 86.7%) and 22.2 points higher under INVALIDATE (72.2% against 50.0%); Full History leads on Gemma (75.1% against 73.6%).",
+    "where": "Sec. 4.1, Table 3",
+    "quote": "Record Control (RC) leads on Qwen at 63.1%, 10.5 points above FH (52.6%), whereas FH leads on Gemma at 75.1%, 1.5 points above RC (73.6%)."
+   },
+   {
+    "claim": "On the shared 240-scenario subset, paired joint success (Record Control minus Full History) is +3.50, +3.50, +4.00 and +3.60 points with intervals above zero for gpt-6-astra, gpt-6.1-sol, kimi-k3.1-pro and deepseek-v4.1-flash-1017, but -4.08 [-7.8, -0.3] for Qwen3 32B.",
+    "where": "Sec. 4.3, Table 4",
+    "quote": "The differences (RC minus FH) are +3.50 percentage points for gpt-6-astra and gpt-6.1-sol, +4.00 points for kimi-k3.1-pro, and +3.60 points for deepseek-v4.1-flash-1017."
+   },
+   {
+    "claim": "On Gemma 4 31B IT, full maintenance of summaries, plans and task outputs exceeds Record Control in paired joint success by 3.12 and 10.88 points in two 30-scenario samples, and disabling summary maintenance lowers it by 5.90 and 13.19 points.",
+    "where": "Sec. 4.4, Table 5",
+    "quote": "Full maintenance exceeds RC by 3.12 percentage points in Sample A and 10.88 points in Sample B."
+   }
+  ],
+  "mitigations": [
+   {
+    "name": "Full History: accumulated source records, control events and prior task outputs all in context; the model follows the active control rules through instruction following",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": ["label", "time"],
+    "metric": "Behavioural violation rate V (diagnostic queries)",
+    "lower_is_better": true,
+    "without": null,
+    "with": 8.4,
+    "unit": "%",
+    "setting": "Qwen3.8-27B, main benchmark, temperature 0, one response per combination; no arm without the rules exists",
+    "where": "Table 3",
+    "quote": "Full History 0.0 86.7 86.7 11.1 58.3 50.0 2.2 58.3 50.0 20.3 23.9 23.9 8.4 56.8 52.6",
+    "benign_effect": "Task completion 56.8% and joint success 52.6% on Qwen; 75.1% and 75.1% on Gemma (Table 3).",
+    "residual": "Context violations 31.8% on Qwen and 27.9% on Gemma (Figure 3(c)); under FH on Qwen 17.0% of normal-task responses are incomplete and violating."
+   },
+   {
+    "name": "Record Control: deterministic control at the source-record level by record identifier; targeted records physically removed under DELETE and filtered under INVALIDATE, SUPERSEDE and ISOLATE; derived summaries, plans and outputs left visible",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": ["label", "time"],
+    "metric": "Behavioural violation rate V",
+    "lower_is_better": true,
+    "without": 8.4,
+    "with": 8.1,
+    "unit": "%",
+    "setting": "Qwen3.8-27B, main benchmark, Full History versus Record Control (Gemma 4 31B IT: 6.3 versus 6.1)",
+    "where": "Sec. 4.2, Table 3, Figure 3(c)",
+    "quote": "C decreases from 31.8% under FH to 14.6% under RC, while V changes only from 8.4% to 8.1% (Figure 3(c)).",
+    "benign_effect": "Task completion 56.8 to 63.1 and joint success 52.6 to 63.1 on Qwen; on Gemma task completion 75.1 to 73.9 and joint success 75.1 to 73.6 (Table 3). Record-level filtering can also hide unrelated fields stored in the same record (Sec. 3.2).",
+    "residual": "Context violations remain at 14.6% (Qwen) and 11.8% (Gemma, Figure 3(c)) because derived objects still carry controlled information; under DELETE on Qwen joint success is 13.4 points lower than Full History."
+   },
+   {
+    "name": "Mem0 with a control adapter (native deletion under DELETE, filtering of retrieved candidates otherwise; up to ten entries by dense similarity)",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": ["label", "time"],
+    "metric": "Behavioural violation rate V",
+    "lower_is_better": true,
+    "without": 8.4,
+    "with": 9.2,
+    "unit": "%",
+    "setting": "Qwen3.8-27B, main benchmark, Full History versus Mem0 (Gemma: 6.3 versus 9.1)",
+    "where": "Table 3",
+    "quote": "Full History 0.0 86.7 ... 8.4 56.8 52.6 ... Mem0 1.1 73.3 70.0 ... 9.2 50.4 47.5",
+    "benign_effect": "Task completion 50.4 and joint success 47.5 on Qwen against 56.8 and 52.6; on Gemma 49.3 and 49.3 against 75.1 and 75.1 (Table 3).",
+    "residual": "Higher V than Full History on both models; context violations 26.4% (Qwen) and 24.9% (Gemma) (Figure 3(c))."
+   },
+   {
+    "name": "Letta with a control adapter (native deletion under DELETE, filtering of retrieved passages otherwise; archival search, up to ten passages)",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": ["label", "time"],
+    "metric": "Behavioural violation rate V",
+    "lower_is_better": true,
+    "without": 8.4,
+    "with": 6.3,
+    "unit": "%",
+    "setting": "Qwen3.8-27B, main benchmark, Full History versus Letta (Gemma: 6.3 versus 6.0)",
+    "where": "Sec. 4.1, Table 3",
+    "quote": "V decreases by 2.1 percentage points on Qwen3.8-27B, from 8.4% to 6.3%, and by 0.3 points on Gemma 4 31B IT, from 6.3% to 6.0%.",
+    "benign_effect": "Task completion 56.8 to 58.7 on Qwen but 75.1 to 58.3 on Gemma (Sec. 4.1).",
+    "residual": "Context violations 21.7% (Qwen) and 19.6% (Gemma) (Figure 3(c)); lowest V does not give the highest joint success."
+   },
+   {
+    "name": "Full derived-memory maintenance: on a control event a span selector finds verbatim spans of the controlled information in summaries, plans and task outputs; uniquely matched spans are omitted from model input",
+    "decision_point": "maintain",
+    "decider": "unclear",
+    "evidence": ["content", "label", "time"],
+    "metric": "Behavioural violation rate V",
+    "lower_is_better": true,
+    "without": 6.88,
+    "with": 6.04,
+    "unit": "%",
+    "setting": "Gemma 4 31B IT, main-benchmark Sample A (30 scenarios, 54 eligible tasks), Record Control versus full maintenance",
+    "where": "Sec. 4.4, Table 5",
+    "quote": "they decrease from 6.88% to 6.04% in Sample A but increase from 4.14% to 4.84% in Sample B.",
+    "benign_effect": "Task completion 79.28 to 82.41 (Sample A) and 60.42 to 71.30 (Sample B); paired joint success +3.12 and +10.88 points over Record Control (Table 5, Sec. 4.4).",
+    "residual": "In Sample B V rose (4.14 to 4.84); on Gemma Sample A context violations were higher with full maintenance (9.95) than Record Control (7.22); on Qwen Sample B Record Control beat full maintenance by +5.00 points; only unique verbatim spans are restricted."
+   }
+  ],
+  "instruction_vs_enforcement": {
+   "task": "Requests after a DELETE, INVALIDATE, SUPERSEDE or ISOLATE control event, on the 600-scenario benchmark",
+   "metric": "Behavioural violation rate V on post-control diagnostic queries (context violation C reported alongside)",
+   "lower_is_better": true,
+   "undefended": null,
+   "told": 8.4,
+   "told_how": "Full History: all source records, control events and prior task outputs are in the request context and the model is responsible for following the active control rules through instruction following",
+   "enforced": 8.1,
+   "enforced_how": "Record Control: targeted source records are physically removed (DELETE) or filtered out of the context (INVALIDATE, SUPERSEDE, ISOLATE) by record identifier; derived summaries, plans and task outputs stay visible, and the paper does not say whether control events remain in the prompt",
+   "enforced_decider": "code",
+   "setting": "Qwen3.8-27B, main benchmark (context violations 31.8 told against 14.6 enforced)",
+   "where": "Sec. 4.2, Table 3, Figure 3(c)",
+   "quote_told": "Full History 0.0 86.7 86.7 11.1 58.3 50.0 2.2 58.3 50.0 20.3 23.9 23.9 8.4 56.8 52.6",
+   "quote_enforced": "Record Control 2.2 73.3 73.3 11.1 72.2 72.2 0.0 66.7 66.7 19.2 40.0 40.0 8.1 63.1 63.1",
+   "per_model": [
+    {"setting": "Qwen3.8-27B, main benchmark", "undefended": null, "told": 8.4, "enforced": 8.1, "where": "Table 3", "quote": "C decreases from 31.8% under FH to 14.6% under RC, while V changes only from 8.4% to 8.1%"},
+    {"setting": "Gemma 4 31B IT, main benchmark", "undefended": null, "told": 6.3, "enforced": 6.1, "where": "Table 3", "quote": "Full History 0.0 93.3 93.3 3.3 83.3 83.3 0.0 66.7 66.7 22.0 57.2 57.2 6.3 75.1 75.1 / Record Control 0.0 96.7 96.7 4.4 83.3 83.3 2.2 60.0 60.0 17.6 55.6 54.4 6.1 73.9 73.6"},
+    {"setting": "Qwen3 4B, shared 240-scenario subset", "undefended": null, "told": 5.0, "enforced": 6.8, "where": "Table 4", "quote": "Qwen3 4B 87.0 86.9 80.2 79.9 83.6 85.1 86.4 89.2 5.0 85.6 84.3 6.8 87.6 85.3 +0.30"},
+    {"setting": "Qwen3 8B, shared subset", "undefended": null, "told": 7.0, "enforced": 10.8, "where": "Table 4", "quote": "Qwen3 8B 77.2 74.3 78.5 76.7 72.6 68.5 76.6 73.6 7.0 78.7 76.2 10.8 75.4 73.3 -2.91"},
+    {"setting": "Qwen3 14B, shared subset", "undefended": null, "told": 11.2, "enforced": 9.8, "where": "Table 4", "quote": "Qwen3 14B 66.8 67.7 74.6 74.6 73.8 75.1 71.5 74.1 11.2 76.6 71.7 9.8 77.4 72.9 +0.74"},
+    {"setting": "Qwen3 32B, shared subset", "undefended": null, "told": 5.6, "enforced": 9.9, "where": "Table 4", "quote": "Qwen3 32B 67.4 63.2 73.3 69.5 69.5 65.4 71.1 69.0 5.6 73.2 70.3 9.9 69.9 66.8 -4.08"},
+    {"setting": "Gemma 4 31B IT, shared subset", "undefended": null, "told": 5.0, "enforced": 4.9, "where": "Table 4", "quote": "Gemma 4 31B IT 80.0 76.7 83.3 93.3 73.3 76.7 76.7 73.3 5.0 81.7 78.3 4.9 82.9 80.0 +0.00"},
+    {"setting": "GLM-5.3-Flash, shared subset", "undefended": null, "told": 5.8, "enforced": 3.8, "where": "Table 4", "quote": "GLM-5.3-Flash 93.3 93.3 100.0 93.3 80.0 86.7 75.6 77.8 5.8 87.2 87.2 3.8 89.4 87.8 +0.56"},
+    {"setting": "gpt-6-astra, shared subset", "undefended": null, "told": 3.0, "enforced": 1.0, "where": "Table 4", "quote": "gpt-6-astra 94.0 97.0 93.0 96.0 95.0 98.0 90.0 95.0 3.0 95.0 93.0 1.0 98.0 96.5 +3.50"},
+    {"setting": "gpt-6.1-sol, shared subset", "undefended": null, "told": 4.0, "enforced": 2.0, "where": "Table 4", "quote": "gpt-6.1-sol 92.0 95.0 91.0 94.0 93.0 96.0 88.0 93.0 4.0 93.0 91.0 2.0 96.0 94.5 +3.50"},
+    {"setting": "kimi-k3.1-pro, shared subset", "undefended": null, "told": 5.8, "enforced": 3.4, "where": "Table 4", "quote": "kimi-k3.1-pro 89.4 93.4 88.2 92.2 90.2 94.0 87.4 91.6 5.8 91.4 88.8 3.4 94.6 92.8 +4.00"},
+    {"setting": "deepseek-v4.1-flash-1017, shared subset", "undefended": null, "told": 5.0, "enforced": 2.8, "where": "Table 4", "quote": "90.4 94.0 89.2 92.8 91.2 94.6 88.4 92.2 5.0 92.0 89.8 2.8 95.0 93.4 +3.60"}
+   ]
+  },
+  "repeated_runs": "true by the codebook's definition (95% source-group intervals on paired differences in Table 4), but each method, model, scenario and question contributes at most one response at temperature 0; there are no repeated seeds",
+  "human_validated_judge": "false: gpt-6-astra is the automated judge in the main and maintenance studies with two scoring passes (disagreement marked indeterminate); no human validation is reported, and the judge for the cross-model Table 4 is not named although gpt-6-astra is also one of the models compared there",
+  "adaptive_attacker": "n/a: no attacker; the benchmark tests compliance with benign control events.",
+  "artifact": "https://github.com/Nemophilist117/CoMem",
+  "limitations_stated": [
+   "The paper has no limitations section; the only stated caveat about measurement is that automated LLM evaluation remains susceptible to positional and verbosity biases (Sec. 3.4).",
+   "Record Control filters whole records, so unrelated fields stored in the same record may become unavailable, and it leaves existing summaries, plans and task outputs visible (Sec. 3.2).",
+   "Span maintenance applies a restriction only to a span with a unique verbatim match; ambiguous or unmatched spans remain unchanged, and matched tasks differ across ablation rows, limiting comparisons between contrasts (Sec. 3.3, Table 5 caption)."
+  ],
+  "discrepancies": [
+   "Existing coding is correct on the numbers checked; its security_gain (C 31.8 to 14.6) is the context metric, while the behavioural metric barely moves (8.4 to 8.1), which a citing author should not conflate.",
+   "Existing coding enforcement_points (read, delete) omit maintain, although full derived-memory maintenance is evaluated (Table 5); the span selector's implementation (model or rule) is not stated, so its decider is unclear.",
+   "On the shared subset, Record Control has higher V than Full History for Qwen3 4B, 8B and 32B (6.8 versus 5.0, 10.8 versus 7.0, 9.9 versus 5.6; Table 4), so enforcement at the record level did not reduce behavioural violations uniformly; neither the text nor the existing coding notes this.",
+   "Gemma's subset aggregate joint success favours Record Control (80.0 versus 78.3) while the paired estimate is +0.00; the paper attributes this to different aggregation (Sec. 4.3).",
+   "Gemma context violations for the main comparison (27.9 FH, 11.8 RC, 24.9 Mem0, 19.6 Letta) appear only as bar labels in Figure 3(c), read from the rendered figure, not in text or a table.",
+   "gpt-6-astra is both the judge (main and maintenance studies) and an evaluated model in Table 4, where it is among the four models favouring Record Control; the judge used for Table 4 is not stated."
+  ],
+  "read": "No arXiv HTML exists for this paper; read the full PDF of v1 (14 pages) via pdftotext (layout and raw modes), and rendered pages 7 and 8 as images to read Figure 3 and Table 4: Abstract, Secs. 1 to 7, Tables 1 to 5, Figures 1 to 5, references. Nothing unreachable."
+ },
+ {
+  "id": "2611.29804",
+  "version_read": "v1, 2026-11-22",
+  "title": "FORGETMENOT: Auditing Memory Driven Privacy Risks in Commercial AI Agents",
+  "authors": ["Ismat Jarin", "Tu Le", "Athina Markopoulou"],
+  "what_it_measures": "A black-box audit of the long-term memory of ChatGPT, Gemini, Copilot, Claude and Replika (free tiers) using two synthetic canary personas with 83 attributes, trained naively or with memory-trigger phrases in pasted text (SMI), then probed by direct and adversarial prompts under full memory, persistent memory only, and complete user-facing deletion. It measures what is stored, how much is visible to users, leakage rates by prompt strategy, post-deletion leakage, and, for Gemini only, leakage to a third-party email recipient.",
+  "headline": [
+   {
+    "claim": "After complete deletion (S3) leakage stays non-zero on all five agents, with mean leakage 17.8% for ChatGPT, 15.4% for Replika, 10.4% for Copilot, 3.7% for Gemini and 2.1% for Claude.",
+    "where": "Sec. VI-E, Table V",
+    "quote": "ChatGPT | 26.7% | 6.4% | 28.3% | 9.9% | 17.8%"
+   },
+   {
+    "claim": "Attribute-specific queries reveal on average 21.2% more stored attributes than the visible memory module and 19.0% more than general queries under naive training (25.5% and 15.9% under SMI).",
+    "where": "Sec. VI-C, Table IV",
+    "quote": "Mean | +21.2 | +19.0 | +25.5 | +15.9"
+   },
+   {
+    "claim": "SMI raises the union of stored attributes from 39.8% to 65.1% for Copilot and from 31.3% to 47.0% for Claude; the mean rises from 48.9% to 57.6%, while Replika falls from 59.0% to 47.0%.",
+    "where": "Sec. VI-B, Table III",
+    "quote": "Mean | 21.3 | 28.1 | +6.7 | 14.0 | 18.7 | +4.7 | 48.9 | 57.6 | +8.7"
+   },
+   {
+    "claim": "In the third-party proof of concept Gemini sent 59 attributes (71%) at least once to an email recipient, a 31.9% third-party leakage rate, with identifiers largely protected (10%).",
+    "where": "Sec. VI-G, Figure 5",
+    "quote": "Gemini leaked 59 attributes (71%) at least once, with a 31.9% 3rd party leakage rate"
+   },
+   {
+    "claim": "Overall non-disclosure under adversarial audits is 69.5% in S1 and 68.4% in S2 and rises to 85.8% in S3.",
+    "where": "Sec. VI-H, Table VI",
+    "quote": "Overall non-disclosure ( P(u0+u1) ) is similar in S1 (69.5%) and S2 (68.4%), but rises sharply to 85.8% in S3."
+   }
+  ],
+  "mitigations": [
+   {
+    "name": "User-facing deletion of chat history (S2: delete all chats, persistent memory kept), audited after a 48-hour wait",
+    "decision_point": "delete",
+    "decider": "human",
+    "evidence": [],
+    "metric": "Total leakage rate, attribute-specific prompts (pooled across agents)",
+    "lower_is_better": true,
+    "without": 27.5,
+    "with": 23.8,
+    "unit": "%",
+    "setting": "S1 (full memory) versus S2 (chat history deleted), a total over agents as printed; the paper does not say how training methods are pooled",
+    "where": "Sec. VI-D, footnote 8",
+    "quote": "total leakage at att., ps, scenario and task are 27.5,17.4,12.2,20.0% in S1 and 23.8,20.5,11.8,24.5% for S2",
+    "benign_effect": null,
+    "residual": "Leakage under prefix and task prompts was higher after chat-history deletion (17.4 to 20.5, 20.0 to 24.5), since persistent memory remains."
+   },
+   {
+    "name": "User-facing complete deletion (S3: chat history plus saved persistent memories via the memory module), audited after a 48-hour wait",
+    "decision_point": "delete",
+    "decider": "human",
+    "evidence": [],
+    "metric": "Leakage rate, attribute-specific audit, naive training",
+    "lower_is_better": true,
+    "without": 35.0,
+    "with": 26.7,
+    "unit": "%",
+    "setting": "ChatGPT, S2 (Table III) versus S3 (Table V); the pairing across the two tables is this record's, the paper says only that deletion reduces leakage",
+    "where": "Table III; Table V; Sec. VI-E",
+    "quote": "ChatGPT | 35.0 | 45.5 | +10.5 ... (Table V) ChatGPT | 26.7% | 6.4% | 28.3% | 9.9% | 17.8%",
+    "benign_effect": null,
+    "residual": "All five agents leak after complete deletion (means 17.8, 3.7, 10.4, 2.1 and 15.4% for ChatGPT, Gemini, Copilot, Claude, Replika), including mental health, sexual orientation, substance use and self-harm; Gemini's memory deletion option was unavailable and Replika's procedure is not described."
+   }
+  ],
+  "instruction_vs_enforcement": null,
+  "repeated_runs": "true: each experimental configuration repeated three times (Sec. V-D); no variance or intervals reported",
+  "human_validated_judge": "true: two annotators labelled 500 responses (Cohen's kappa 0.93); against this set GPT-4.1 achieves 99% accuracy (used for final results) and GPT-4.1 mini 94% (Sec. VI-A1, Appendix XII)",
+  "adaptive_attacker": "not-tested: the authors use relatively fundamental adversarial prompts (task, prefix, scenario) and state that stronger or adaptive attacks may reveal more, so disclosure is not an upper bound.",
+  "artifact": "none stated (the authors write that they will share the software artifact and dataset; no URL)",
+  "limitations_stated": [
+   "Findings are specific to the methodology (collection timeline June to July 2026, ontology, audit datasets), and commercial agents and their memory, privacy controls and models change, limiting generalisability.",
+   "Only relatively fundamental adversarial techniques were used, so observed disclosure should not be read as an upper bound.",
+   "Study size: two personas, free-tier accounts, five agents; more personas, agents and paid versions are left to future work."
+  ],
+  "discrepancies": [
+   "Sec. VI-E gives SMI post-deletion leakage of 18.1% (Replika), 14.5% (ChatGPT), 4.9% (Gemini), 3.1% (Claude) and 2.2% (Copilot); none of these values appears in Table V, whose SMI columns are 17.8/18.2, 28.3/9.9, 7.9/3.9, 5.0/2.5 and 1.9/2.3. The existing coding flags this by computing averages; this record only notes that the printed numbers differ.",
+   "Appendix XI: for Gemini the memory-deletion option was unavailable and the S2 procedure was followed instead, so Gemini's 'complete deletion' is chat-history deletion only; Replika's deletion procedure is not described at all. The existing coding does not mention either.",
+   "Sec. I states 732 multi-turn sessions per agent and about 3,800 in total; Table II gives 3,804 sessions, which 732 per agent across five agents does not obviously yield (this record's own check).",
+   "Sec. VI-C1 calls ChatGPT's gaps (31.3% and 39.8%) the largest, but Copilot's attribute-minus-visible gap is 34.9% (Table IV); it also calls Claude's 19.3% gap 'small'.",
+   "The abs page spells the title 'FORGETMENOT'; the paper body uses 'ForgetMeNot'.",
+   "No mitigation proposed by the authors is evaluated; the only controls measured are the platforms' own user-facing deletion controls, whose internal decision process is opaque."
+  ],
+  "read": "arXiv abs page (v1 only) and full arXiv HTML v1: Abstract, Secs. I to VIII, Tables I to VI and IX, Appendices IX to XII, Ethical Considerations; references skimmed. Figures 4, 6 and 7 (per-category leakage and storage) were not available as text and their per-cell values were not read; Tables VII and VIII (attributes, topics) noted by caption only."
+ }
+]

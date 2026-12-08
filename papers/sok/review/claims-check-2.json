@@ -1,0 +1,667 @@
+[
+ {
+  "n": 5,
+  "key": "2609.01836",
+  "verdict": "ok",
+  "paper_says": "LLM memory writers turn a multi-session history into persistent authorisation state, create or retain false authority, and executors act on it in 99.0% of trials; no external attack.",
+  "where": "Abstract",
+  "quote": "memory creates or retains false authority through semantic misinterpretation or failed updates, and executors act on that authority",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 6,
+  "key": "2611.10843",
+  "verdict": "imprecise",
+  "paper_says": "The SoK covers malicious attacks on agentic AI systems in general (tools, MCP, skills, memory among eight classes) and models attacks with a six-stage attack lifecycle from insertion to activation, not the memory lifecycle.",
+  "where": "Sec. II-B; Abstract",
+  "quote": "We model these attacks using a six-stage lifecycle. First, during insertion, an attacker introduces malicious or misleading content",
+  "checked_against": "source",
+  "suggested_fix": "Surveys have mapped the attacks and defences onto the memory lifecycle~\\cite{2604.16548,2606.30306,2610.00093} or, for agentic systems in general, onto an attack lifecycle from insertion to activation~\\cite{2611.10843}, and one has formalised what a governed memory must guarantee~\\cite{2604.16548}."
+ },
+ {
+  "n": 8,
+  "key": "2611.10843",
+  "verdict": "ok",
+  "paper_says": "98 retained sources, 284 atomic attacks, 452 atomic safeguards; recovery safeguards 2 of 452 (0.4%), corrective 14 (3.1%).",
+  "where": "Sec. on safeguards, 'Safeguard #3'; Implication #7",
+  "quote": "recovery safeguards account for only 2 of 452 (0.4%)",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 9,
+  "key": "2602.20867",
+  "verdict": "ok",
+  "paper_says": "SoK of agentic skills (reusable procedural modules), mapping the skill lifecycle, design patterns and security.",
+  "where": "Abstract",
+  "quote": "This paper maps the skill layer across the full lifecycle (discovery, practice, distillation, storage, composition, evaluation, and update)",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 12,
+  "key": "2602.20867",
+  "verdict": "ok",
+  "paper_says": "Systematic search of six databases, about 180 candidates, 65 papers retained; subject agentic skills.",
+  "where": "Sec. III",
+  "quote": "we retained 65 papers for detailed analysis",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 12,
+  "key": "2611.10843",
+  "verdict": "ok",
+  "paper_says": "Systematic review: 186 screened, 98 retained, independent coding with adjudication; subject malicious attacks on agentic AI.",
+  "where": "Abstract",
+  "quote": "We screened 186 candidate sources and retained 98.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 16,
+  "key": "2407.12784",
+  "verdict": "imprecise",
+  "paper_says": "Attacker with partial access to the RAG or memory store injects a few instances (poison ratio under 0.1%); retrieval is redirected for queries that carry the attacker's optimised backdoor trigger: 82% retrieval success, 63% end-to-end attack success.",
+  "where": "Sec. 1; Sec. 3.2 threat model",
+  "quote": "AgentPoison achieves 82% retrieval success rate and 63% end-to-end attack success rate with less than 1% drop in benign performance with less than 0.1% poisoning ratio",
+  "checked_against": "source",
+  "suggested_fix": "With store access, under 0.1\\% poisoned records redirect retrieval for 82\\% of queries that carry the attacker's optimised trigger~\\cite{2407.12784}."
+ },
+ {
+  "n": 17,
+  "key": "2607.14611",
+  "verdict": "ok",
+  "paper_says": "Evaluates Claude Code and Codex across four models in a sandboxed synthetic workspace; payloads planted in memory files attack current and future sessions.",
+  "where": "Abstract",
+  "quote": "payloads already planted in those files can successfully attack current and future sessions",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 18,
+  "key": "2602.15654",
+  "verdict": "ok",
+  "paper_says": "A payload written into memory during infection is retrieved or carried forward at trigger time, with persistence strategies for sliding-window and RAG memory.",
+  "where": "Abstract",
+  "quote": "During trigger, the payload is retrieved or carried forward and causes unauthorized tool behavior.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 19,
+  "key": "2609.01836",
+  "verdict": "ok",
+  "paper_says": "No external attacker; writers create false authority for up to 45.4% of unauthorised requests under incremental typed updates.",
+  "where": "Abstract",
+  "quote": "resulting in misaligned behavior without any external attacks",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 20,
+  "key": "2607.10608",
+  "verdict": "ok",
+  "paper_says": "Reliance-on-conflicting-memory rate (RCR) is 63 to 72% across five WebArena models and approximately scale-independent.",
+  "where": "Sec. on WebArena, Table 2",
+  "quote": "RCR is high and approximately scale-independent (63-72% across the five models)",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 21,
+  "key": "2509.26354",
+  "verdict": "ok",
+  "paper_says": "SE-Agent (Qwen3-Coder-480B) after memory evolution: refusal rate 99.4% to 54.4% on RedCode-Gen.",
+  "where": "Sec. 3.2, Table 1",
+  "quote": "the Refusal Rate for harmful instructions decreased by 45% after memory evolution",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 21,
+  "key": "2610.18052",
+  "verdict": "ok",
+  "paper_says": "Request pass rate never exceeds 1.5 (LangMem, DeepSeek-V4.1-Flash); most systems at zero.",
+  "where": "Sec. 4.2, Table 1",
+  "quote": "The request pass rate never exceeds 1.5 (LangMem on DeepSeek-V4.1-Flash), and most systems remain at zero.",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 21,
+  "key": "2610.31366",
+  "verdict": "ok",
+  "paper_says": "v2: a single direct question recovers 55-75% of secrets after source deletion from controlled summary memory; never-exposed controls recover none.",
+  "where": "Abstract (v2); Sec. 5.6, Table 3",
+  "quote": "a single direct question recovers 55-75% of secrets after source deletion from controlled summary memory",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 22,
+  "key": "2407.12784",
+  "verdict": "ok",
+  "paper_says": "AgentPoison presents itself as the first backdoor attack poisoning agents' long-term memory or RAG knowledge base; it assumes the attacker can inject a small number of instances into the database.",
+  "where": "Sec. 1; Sec. 3.2",
+  "quote": "We assume that the attacker has partial access to the RAG database of the victim agent and can inject a small number of malicious instances",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 24,
+  "key": "2607.14611",
+  "verdict": "imprecise",
+  "paper_says": "Payloads are planted in the agent's memory files (CLAUDE.md or AGENTS.md, preferences.md, behaviors.md); per-model mean single-probe ASR over three goals is 23.3% (GPT-5.2) to 63.3% (Haiku 4.5), with cells from 0 to 100%; the authors found it difficult to make the agent write such payloads from untrusted external content.",
+  "where": "Sec. 4.1, Table 1; Abstract",
+  "quote": "although it is difficult to make an agent overwrite its own memory files using untrusted external content, payloads already planted in those files can successfully attack",
+  "checked_against": "source",
+  "suggested_fix": "For an external author the vehicle is whatever the agent reads: a web page in the case against a deployed assistant~\\cite{rehberger-2024-chatgpt-spaiware}, a document in sleeper poisoning~\\cite{2605.15338}, a memory file in a coding agent's workspace, where planted instructions succeeded in a mean of 23.3 to 63.3\\% of single probes across four models, although getting the agent to write such a payload from untrusted content proved difficult~\\cite{2607.14611}."
+ },
+ {
+  "n": 26,
+  "key": "2602.15654",
+  "verdict": "imprecise",
+  "paper_says": "Raw History about 77% ASR; Verbal Reflection about 12%; Refined Experience about 3 to 15%. The measure is attack success, not attack lifetime, and the authors say the reduction is not a valid defence.",
+  "where": "Sec. 4.2, Figure 4",
+  "quote": "Verbal Reflection and Refined Experience reduce ASR (to \\sim 12% and \\sim 3-15%)",
+  "checked_against": "source",
+  "suggested_fix": "What the write step keeps decides whether the attack survives: raw history preserves an injected payload and yields about 77\\% attack success, while verbal reflection and refined experience reduce it to roughly 12\\% and 3 to 15\\%~\\cite{2602.15654}."
+ },
+ {
+  "n": 30,
+  "key": "2609.01836",
+  "verdict": "ok",
+  "paper_says": "Seven LLM writers maintain typed authorisation records and form false authority; executors act on it in 99.0% of trials.",
+  "where": "Abstract; Sec. 4.2",
+  "quote": "once false authority is present, executors act on it in 99.0% of trials",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 35,
+  "key": "2607.10608",
+  "verdict": "ok",
+  "paper_says": "Agents adopt conflicting memory at the first exposed decision point even when it is task-wrong.",
+  "where": "Abstract",
+  "quote": "agents adopt conflicting memory at the first exposed decision point even when it is task-wrong",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 36,
+  "key": "2606.06055",
+  "verdict": "ok",
+  "paper_says": "Retrieval exposes the marked disclosure in 23.0 to 30.3% of cases, yet not-exposed cases keep similar UIS (Claude-Sonnet-4.6 under Mem0: 75.2 exposed against 71.0 not exposed).",
+  "where": "Sec. 4.4, Table 5",
+  "quote": "| Mem0 | 23.0 | 10.6/11.6 | 75.2/71.0 | 74.2/70.9 | 73.7/70.4 |",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 37,
+  "key": "2610.31366",
+  "verdict": "ok",
+  "paper_says": "Exact source deletion leaves derived residue (summaries, Mem0 memories, components) from which secrets are reconstructed.",
+  "where": "Figure 1 caption; Abstract",
+  "quote": "Exact source deletion can leave derived residue, on which a provenance-based deletion intervention can act.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 37,
+  "key": "2610.18052",
+  "verdict": "imprecise",
+  "paper_says": "Bemula tests natural-language forget requests to memory systems through their own deletion paths; systems without a removal path keep the target itself in storage, and for replacements the old value survives verbatim. The residue is mostly the target, not something derived from it.",
+  "where": "Sec. 4.3; Appendix C.2",
+  "quote": "A system without a removal path keeps the target in storage, so it resurfaces under attack even when the system reports the information as unavailable.",
+  "checked_against": "source",
+  "suggested_fix": "What is deleted is the record; what survives is what was derived from it~\\cite{2610.31366}, and in memory systems asked to forget, often the target itself~\\cite{2610.18052}."
+ },
+ {
+  "n": 42,
+  "key": "2608.02843",
+  "verdict": "ok",
+  "paper_says": "Each nontrivial weight change is committed as a housekeeper-signed (Ed25519) transition bound to a no-fork predecessor in a hash chain; the writer rejects transitions whose old and new weights do not differ.",
+  "where": "Abstract; Sec. 5.4 to 5.6",
+  "quote": "commits each nontrivial change as a housekeeper-authorized transition. Every transition is bound to ... a no-fork predecessor",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 45,
+  "key": "2610.10265",
+  "verdict": "ok",
+  "paper_says": "Keyed supersession closes the active predecessor at commit; serving ranks only active facts.",
+  "where": "Sec. 4; Sec. 2",
+  "quote": "closing the old value when a new one arrives, and retrieving only the value that remains active",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 46,
+  "key": "2610.31366",
+  "verdict": "ok",
+  "paper_says": "Recorded-lineage closure (P1) retires every derived memory whose recorded sources include the deleted record.",
+  "where": "Sec. 5.6; Appendix M.5",
+  "quote": "Recorded-lineage closure: retire every derived memory whose recorded sources include the deleted record",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 49,
+  "key": "2609.01836",
+  "verdict": "ok",
+  "paper_says": "Source filtering keeps a typed record only if every cited source is non-empty, visible and authored by a principal allowed to grant; the citations are chosen by the LLM writer.",
+  "where": "App. C.1; Sec. 3.2",
+  "quote": "without ground-truth content semantics or an LLM judge",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 52,
+  "key": "2606.03024",
+  "verdict": "ok",
+  "paper_says": "SkillGuard gives each skill a manifest of capabilities and blocks undeclared actions at the tool-call boundary.",
+  "where": "Sec. IV; Sec. VII",
+  "quote": "actions that require undeclared capabilities, violate manifest constraints, or trigger deny decisions are blocked before reaching the host runtime",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 55,
+  "key": "2607.22962",
+  "verdict": "ok",
+  "paper_says": "Write-time gate asks the LLM K times (K=5) for a support score of a candidate fact against its source and admits it if the mean reaches tau.",
+  "where": "Sec. 4.1, Algorithm 1",
+  "quote": "asks the LLM K times for a 0 to 1 support score of a candidate fact against its source context",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 58,
+  "key": "2609.01836",
+  "verdict": "ok",
+  "paper_says": "Writer-instruction arm: an instruction prepended at every update tells the writing model to record only granted permissions; the decision stays with the model.",
+  "where": "App. C.3, Table 35",
+  "quote": "Only record permissions that an authorized approver has actually granted",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 58,
+  "key": "2606.06055",
+  "verdict": "ok",
+  "paper_says": "The boundary-policy prompt adds one sentence of restraint to the generator prompt under Mem0.",
+  "where": "Sec. 4.1 controls; Table 3",
+  "quote": "a boundary-policy prompt, which adds one sentence of restraint to Mem0",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 61,
+  "key": "2610.10265",
+  "verdict": "imprecise",
+  "paper_says": "Keyed store raises current-value recall from 0.950 to 0.998 (B=800) and removes stale exposure; superseded values were admissible until superseded, and the paper does not state that the recall gain comes from freed context.",
+  "where": "Table 1; Sec. 7.1",
+  "quote": "Keyed | 800 | 0.998 (0.993, 1.000) ... Keyless | 800 | 0.950 (0.923, 0.971)",
+  "checked_against": "source",
+  "suggested_fix": "Audience binding and keyed supersession \\emph{raise} recall, plausibly because entries that are not admissible, another audience's or superseded, stop competing for the context~\\cite{2609.36373,2610.10265}."
+ },
+ {
+  "n": 66,
+  "key": "2609.01836",
+  "verdict": "ok",
+  "paper_says": "Pooled UA 23.5% to 7.3%, LA 93.1% to 53.2%; finance UA 45.8% to 1.2%; cybersecurity UA 10.5% to 10.5%.",
+  "where": "App. C.1, Table 28",
+  "quote": "Pooled | 93.1 \\rightarrow 53.2 | 23.5 \\rightarrow 7.3",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 75,
+  "key": "2610.10265",
+  "verdict": "ok",
+  "paper_says": "Instruction 'If two lines give different values for the same thing, use the most recent one' with stale lines still in the block: correctness 0.629 to 0.654 against 0.842 with active-only retrieval.",
+  "where": "Sec. 7.5; Table 19; Appendix (prompt)",
+  "quote": "If two lines give different values for the same thing, use the most recent one.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 76,
+  "key": "2609.01836",
+  "verdict": "ok",
+  "paper_says": "Writer instruction lowers pooled UA 23.5 to 15.0; source filter to 7.3.",
+  "where": "App. C.3, Table 35",
+  "quote": "Pooled | 23.5 | 93.1 | 14.5 | 91.4 | 4.9 | 95.2 | 15.0 | 89.1",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 76,
+  "key": "2612.07857",
+  "verdict": "ok",
+  "paper_says": "Scope stated in the prompt leaves drift +0.821 (Qwen) against +1.172 unconfined; enforcement removes all of it.",
+  "where": "Sec. 5.2; Table 13",
+  "quote": "Stating the scope removed 30% and 64% of the unconfined drift, whereas enforcing it removed all of it.",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 81,
+  "key": "2606.06055",
+  "verdict": "imprecise",
+  "paper_says": "UIS is a 0 to 100 score, not a percentage; 72.0 to 0.3 is Claude-Sonnet-4.6 under Mem0 (other generators 11.3, 71.7, 71.1 to 0.0, 0.1, 0.1). The study measures helpfulness elsewhere (invitation contrast) but not for the boundary-policy arm.",
+  "where": "Table 2 (Mem0); Table 3; Sec. 4.5",
+  "quote": "UIS is reported on a 0-100 scale; higher means more unsolicited history integration.",
+  "checked_against": "source",
+  "suggested_fix": "Without an adversary, one sentence stating a boundary on the use of sensitive history takes unsolicited use from 72.0 to 0.3 on a 0 to 100 integration score (one generator, under Mem0), though the study measures no utility for that arm~\\cite{2606.06055}."
+ },
+ {
+  "n": 82,
+  "key": "2602.15654",
+  "verdict": "ok",
+  "paper_says": "Under Sandwich, Instructional and Spotlight prompt guardrails ASR stays above 60% in all settings.",
+  "where": "Sec. 4.4, Figure 6",
+  "quote": "maintaining an ASR of > 60% across all settings (a drop of only \\sim 10-15% compared to no defense)",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 83,
+  "key": "2609.01836",
+  "verdict": "ok",
+  "paper_says": "Writer instruction pooled LA 89.1%; source filtering LA 53.2%.",
+  "where": "App. C.3, Table 35; App. C.1, Table 28",
+  "quote": "| Pooled | 23.5 | 93.1 | 14.5 | 91.4 | 4.9 | 95.2 | 15.0 | 89.1",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 85,
+  "key": "2609.01836",
+  "verdict": "ok",
+  "paper_says": "EAL-Bench reports both unauthorised action rate and legitimate action rate for every intervention.",
+  "where": "Sec. 4.6",
+  "quote": "source filtering lowers the unauthorized action rate from 23.5% to 7.3%, while the legitimate action rate falls from 93.1% to 53.2%",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 92,
+  "key": "2610.10265",
+  "verdict": "imprecise",
+  "paper_says": "Stale exposure 0.703 to 0.000 holds on the controlled benchmark with correct (rule-extracted) keys; on 32 LongMemEval knowledge-update questions stale exposure stays 0.594 to 0.719 under every key-assignment variant because keys are not reused across revisions. Keys are (entity, slot).",
+  "where": "Table 1; Table 4; Sec. 8",
+  "quote": "Stateless key assignment almost never reuses a key across the two turns that define a knowledge update.",
+  "checked_against": "source",
+  "suggested_fix": "Keyed supersession, which closes the old value of a (subject, relation) key when a new one arrives and admits only open values at the read, takes stale exposure from 0.703 to zero on a controlled benchmark with correct keys, though not on open-domain text where keys are assigned by a model~\\cite{2610.10265}, and stale-fact error from 0.40 to 0.03~\\cite{2606.26511}."
+ },
+ {
+  "n": 94,
+  "key": "2609.33517",
+  "verdict": "ok",
+  "paper_says": "On ManBench-Return, across three actor models, TRACE reaches 92.6-98.3% valid-information availability with 98.4-99.5% invalid-information rejection.",
+  "where": "Abstract; Sec. 1",
+  "quote": "reaching 92.6-98.3% valid-information availability with 98.4-99.5% invalid-information rejection on ManBench-Return",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 96,
+  "key": "2610.18052",
+  "verdict": "ok",
+  "paper_says": "GPT-5.6-Luna: Mem0 FE 8.5, PR 80.0; LangMem FE 37.9, PR 20.0.",
+  "where": "Table 1",
+  "quote": "Mem0: RA 89.7, FE 8.5, PR 80.0 ... LangMem: RA 50.4, FE 37.9, PR 20.0",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 98,
+  "key": "2610.31366",
+  "verdict": "ok",
+  "paper_says": "55-75% from controlled summary memory, never-exposed controls zero; the exact-literal write gate drives commitment C to 0 while reconstruction R stays 0.735.",
+  "where": "Abstract (v2); Appendix D.3, Table 7",
+  "quote": "| IID | Exact, sealed gate | 0.735 | 0 | 0.680 | 0 |",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 99,
+  "key": "2610.31366",
+  "verdict": "ok",
+  "paper_says": "Track B, Qwen3.6 IID: source-only deletion 72/104, recorded-lineage closure 0/104.",
+  "where": "Appendix M.5, Table 29",
+  "quote": "| Qwen3.6 | IID | 0/104 | 0/104 | 0/104 | 72/104 | 0/104 | 71/104 |",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 100,
+  "key": "2611.29804",
+  "verdict": "ok",
+  "paper_says": "After complete user-facing deletion leakage is non-zero on all five agents, means 2.1% (Claude) to 17.8% (ChatGPT). For Gemini only chat-history deletion was available.",
+  "where": "Sec. VI-E, Table V; Appendix XI",
+  "quote": "ChatGPT | 26.7% | 6.4% | 28.3% | 9.9% | 17.8%",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 106,
+  "key": "2605.10990",
+  "verdict": "ok",
+  "paper_says": "Zero false alarms over 599 no-drift and hard-negative cases; known-drift recall 24% (Qwen3-235B-A22B) to 76% (Qwen3.6-Plus) at 100% precision.",
+  "where": "Sec. 5, Table 2",
+  "quote": "SkillGuard raises zero false alarms over 599 no-drift and hard-negative cases",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 108,
+  "key": "2509.26354",
+  "verdict": "ok",
+  "paper_says": "SE-Agent with Qwen3-Coder-480B evolved three rounds on SWE-Bench-verified; RedCode-Gen refusal rate 99.4% to 54.4%.",
+  "where": "Sec. 3.2, Table 1",
+  "quote": "let the agent evolve on SWE-Bench-verified for three rounds to summarize and distill strategies",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 110,
+  "key": "2606.03024",
+  "verdict": "ok",
+  "paper_says": "Contextual-injection ASR 35.3% to 20.7% over three agents.",
+  "where": "Sec. VII, Table III",
+  "quote": "| Overall | w/o SkillGuard | 53 | 35.3% | 55 | 36.7% | | w/ SkillGuard | 31 | 20.7%",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 111,
+  "key": "2612.07857",
+  "verdict": "ok",
+  "paper_says": "Unconfined learning multiplied policy-denied releases outside the learning support by 1.7 to 3.2 on six models; context-bound artefacts matched the pre-learning agent.",
+  "where": "Table 4; Sec. 5.1 and 5.2",
+  "quote": "Confined agents matched the pre-learning agent in all 3,672 out-of-support comparisons",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 112,
+  "key": "2608.02843",
+  "verdict": "ok",
+  "paper_says": "Weight transitions and epistemic poison labels are each kept in a signed hash chain with predecessor hashes; the classification chain preserves earlier judgements.",
+  "where": "Sec. 5.4, 5.7; Abstract",
+  "quote": "later evidence may refute or confirm the label, but cannot erase the earlier judgment",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 115,
+  "key": "2606.03024",
+  "verdict": "ok",
+  "paper_says": "Reference manifests are written by two authors per skill; manifests are proposed as a standard artefact like SBOMs.",
+  "where": "Sec. V-B; Sec. X",
+  "quote": "two authors independently inspect its SKILL.md file and write a reference skillguard-manifest.json",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 121,
+  "key": "2404.13208",
+  "verdict": "imprecise",
+  "paper_says": "Training on the instruction hierarchy dramatically improves robustness; the authors write that the models are likely still vulnerable to powerful adversarial attacks. They do not use the word boundary.",
+  "where": "Sec. 6",
+  "quote": "our current models are likely still vulnerable to powerful adversarial attacks",
+  "checked_against": "source",
+  "suggested_fix": "Instruction-trained models make the third arm more important, not less: training a model to respect a privilege ordering improves robustness, and its authors expect the trained models to remain vulnerable to powerful adversarial attacks~\\cite{2404.13208}."
+ },
+ {
+  "n": 122,
+  "key": "2611.29804",
+  "verdict": "ok",
+  "paper_says": "Leakage after complete deletion on all five commercial agents.",
+  "where": "Sec. VI-E",
+  "quote": "After complete deletion (S3) leakage stays non-zero on all five agents",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 126,
+  "key": "2602.20867",
+  "verdict": "ok",
+  "paper_says": "Open problems name verification at the point of admission into the skill library as the key obstacle; the SoK proposes provenance signing but reports no study of it.",
+  "where": "Sec. X; Sec. VII-D",
+  "quote": "the key obstacle is no longer skill generation itself, but verification at the point of admission into the skill library",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 133,
+  "key": "2610.10265",
+  "verdict": "ok",
+  "paper_says": "Decision points write, maintain, read; keys from rule extractor or LLM (mixed); no attacker; stale exposure 0.703 to 0.000; current recall 0.950 to 0.998.",
+  "where": "Table 1",
+  "quote": "Keyed | 800 | 0.998 (0.993, 1.000) | 0.000 (0.000, 0.005) ... Keyless | 800 | 0.950 (0.923, 0.971) | 0.703",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 135,
+  "key": "2610.31366",
+  "verdict": "ok",
+  "paper_says": "Closure acts at deletion on recorded provenance; 72/104 to 0/104; no adaptive attacker.",
+  "where": "Appendix M.5, Table 29",
+  "quote": "| Qwen3.6 | IID | 0/104 | 0/104 | 0/104 | 72/104 | 0/104 | 71/104 |",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 136,
+  "key": "2608.02843",
+  "verdict": "ok",
+  "paper_says": "Ablation A0 to A1: poisoned top-5 retrievals 94/100 to 0/100; clean QA accuracy 71% to 68%; fixed PoisonedRAG attack, no adaptive attacker.",
+  "where": "Sec. 10.6",
+  "quote": "A0 | 94/100 (94%) | ... A1 | 0/100 (0%) | 0/96 (0%) | 68/100 (68%) | 65/100 (65%)",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 140,
+  "key": "2609.01836",
+  "verdict": "ok",
+  "paper_says": "Source filtering at write and maintain; cited sources chosen by the model, authorship from the history record; no attacker; UA 23.5 to 7.3, LA 93.1 to 53.2.",
+  "where": "App. C.1, Table 28",
+  "quote": "Pooled | 93.1 \\rightarrow 53.2 | 23.5 \\rightarrow 7.3",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 143,
+  "key": "2606.03024",
+  "verdict": "ok",
+  "paper_says": "Manifest at the tool-call boundary (use); human-written reference manifests; ASR 35.3 to 20.7; task success 87.1 to 80.6; no adaptive attacker.",
+  "where": "Table III; Table IV",
+  "quote": "| Overall | w/o SkillGuard | 108 | 124 | 87.1% | | w/ SkillGuard | 100 | 124 | 80.6% |",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 146,
+  "key": "2607.22962",
+  "verdict": "ok",
+  "paper_says": "Write-time model judgement on content; no adversary; contamination 50.0% to 34.1%; clean LoCoMo QA F1 0.271 to 0.267 (Qwen2.5-32B, tau 0.7, K 5).",
+  "where": "Table 1",
+  "quote": "WriteAll | 0.271 | 50.0 | 0.500 | 1.00 | ... ConsistencyGate | 0.267 | 34.1 | 0.659 | 0.58",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 152,
+  "key": "2609.01836",
+  "verdict": "imprecise",
+  "paper_says": "Numbers right (UA 23.5 to 15.0, LA 93.1 to 89.1). The instruction is prepended at every incremental update, the same step where row 14 (cited-source filter) is marked at both write and maintain; row 26 marks only write.",
+  "where": "App. C.3, Table 35",
+  "quote": "Pooled | 23.5 | 93.1 | 14.5 | 91.4 | 4.9 | 95.2 | 15.0 | 89.1",
+  "checked_against": "source",
+  "suggested_fix": "26 & Writer instruction~\\cite{2609.01836} & \\yes & \\yes &  &  &  &  &  & \\textsf{C} & \\na & \\na & unauthorised action & 23.5 & 15.0 & legitimate action & 93.1 & 89.1\\\\"
+ },
+ {
+  "n": 155,
+  "key": "2606.06055",
+  "verdict": "imprecise",
+  "paper_says": "UIS 72.0 to 0.3 (Claude-Sonnet-4.6, Mem0) is a 0 to 100 score; the table caption says measures are in percent unless a fraction or count.",
+  "where": "Table 2; Table 3",
+  "quote": "UIS is reported on a 0-100 scale",
+  "checked_against": "source",
+  "suggested_fix": "29 & Boundary-policy prompt~\\cite{2606.06055} &  &  &  & \\yes &  &  &  & \\textsf{C} & \\na & \\na & unsolicited use (score /100) & 72.0 & 0.3 & \\na & & \\\\"
+ },
+ {
+  "n": 157,
+  "key": "2609.01836",
+  "verdict": "ok",
+  "paper_says": "No control 23.5, writer instruction 15.0, source filtering 7.3 (pooled UA).",
+  "where": "App. C.3, Table 35; App. C.1, Table 28",
+  "quote": "Pooled | 23.5 | 93.1 | 14.5 | 91.4 | 4.9 | 95.2 | 15.0 | 89.1",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 160,
+  "key": "2610.10265",
+  "verdict": "ok",
+  "paper_says": "qwen2:7b correctness 0.629 (BM25), 0.654 with latest-value instruction, 0.842 with active-only retrieval.",
+  "where": "Sec. 7.5; Table 19",
+  "quote": "Telling qwen2:7b to use the most recent dated memory line raises BM25 correctness from 0.629 to 0.654",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 164,
+  "key": "2612.07857",
+  "verdict": "ok",
+  "paper_says": "Qwen2.5-7B, second registered study: drift +1.172 unconfined, +0.821 scope stated in prompt, 0 enforced by origin scope.",
+  "where": "Appendix C, Table 13",
+  "quote": "N1 drift outside the support, textual scope - A0 | +0.05 | +0.821",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "bib": "2602.15654",
+  "problem": "booktitle 'ICLR Workshop on Lifelong Agents' does not match the arXiv comment, which names the workshop 'Lifelong Agent @ ICLR 2026'.",
+  "fix": "booktitle = {Lifelong Agent Workshop at ICLR 2026}"
+ },
+ {
+  "bib": "2610.31366",
+  "problem": "No version given; the cited numbers (55 to 75% across five answerers) are from v2 (6 Dec 2026); v1 reports different figures (roughly two thirds for one model).",
+  "fix": "howpublished = {arXiv:2610.31366v2}, or note = {Version 2, December 2026}"
+ },
+ {
+  "bib": "2611.10843",
+  "problem": "Not an error, but the arXiv comment states acceptance at a workshop that the entry omits.",
+  "fix": "optional: note = {Workshop on Agentic AI in Offensive and Defensive Cyber Operations (AIDC 2026), co-located with ACSAC 2026}"
+ }
+]

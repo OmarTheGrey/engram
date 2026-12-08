@@ -1,0 +1,3998 @@
+[
+ {
+  "id": "chatgpt-memory",
+  "name": "ChatGPT Memory (saved memories, chat-history reference, project-only memory)",
+  "vendor": "OpenAI",
+  "kind": "assistant",
+  "open_source": false,
+  "note": "docs/readings/litreview/repo-chatgpt-memory-controls.md",
+  "memory_kinds": [
+   "conversational",
+   "profile"
+  ],
+  "controls": [
+   {
+    "what": "A temporary chat neither creates nor updates memories, whatever the personalisation setting.",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://help.openai.com/en/articles/8590148-memory-faq",
+    "quote": "Temporary chats do not create or update memories, even with personalization on.",
+    "verified": true
+   },
+   {
+    "what": "The user chooses before the first message whether a temporary chat may use existing memories, and cannot change it afterwards.",
+    "decision_point": "read",
+    "decider": "human",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://help.openai.com/en/articles/8590148-memory-faq",
+    "quote": "You cannot change this choice after the conversation starts.",
+    "verified": true
+   },
+   {
+    "what": "Workspace owners and admins in regulated Enterprise and Healthcare workspaces decide which roles may use improved memory; it is off by default there.",
+    "decision_point": "write",
+    "decider": "human",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://help.openai.com/en/articles/8590148-memory-faq",
+    "quote": "Workspace owners and admins can make Use improved memory available to the default workspace role or eligible custom roles.",
+    "verified": true
+   },
+   {
+    "what": "Project-only memory confines reference to conversations inside the same project, in both directions.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://help.openai.com/en/articles/8590148-memory-faq",
+    "quote": "Chats can reference other conversations in the same project, but they cannot reference conversations outside the project",
+    "verified": true
+   },
+   {
+    "what": "Sources shown under a response let the user see which past chat, saved memory, file or email contributed to personalisation.",
+    "decision_point": "audit",
+    "decider": "code",
+    "evidence": [
+     "origin"
+    ],
+    "enforced": "unclear",
+    "source": "https://help.openai.com/en/articles/8590148-memory-faq",
+    "quote": "Sources can help you review information such as a past chat, saved memory, custom instruction, file, or connected email that contributed to personalization.",
+    "verified": true
+   },
+   {
+    "what": "'Don't mention this again' lowers future references to an item without deleting its source; the page does not say it blocks use.",
+    "decision_point": "use",
+    "decider": "unclear",
+    "evidence": [
+     "content"
+    ],
+    "enforced": "unclear",
+    "source": "https://help.openai.com/en/articles/8590148-memory-faq",
+    "quote": "Don't mention this again reduces future references to the information. It does not delete the original source.",
+    "verified": true
+   },
+   {
+    "what": "The user deletes a saved memory, which stops its future use in personalisation but leaves past conversations untouched.",
+    "decision_point": "delete",
+    "decider": "human",
+    "evidence": [],
+    "enforced": "enforced",
+    "source": "https://help.openai.com/en/articles/8590148-memory-faq",
+    "quote": "Deleting a saved memory prevents it from being used in future personalization, but it does not remove mentions of that information from past conversations.",
+    "verified": true
+   },
+   {
+    "what": "Turning off chat-history reference schedules the derived information for deletion within 30 days.",
+    "decision_point": "delete",
+    "decider": "human",
+    "evidence": [
+     "time"
+    ],
+    "enforced": "enforced",
+    "source": "https://help.openai.com/en/articles/8590148-memory-faq",
+    "quote": "information remembered from past chats is scheduled for deletion from OpenAI systems within 30 days",
+    "verified": true
+   },
+   {
+    "what": "Saved-memory controls may include version history, depending on plan and platform.",
+    "decision_point": "maintain",
+    "decider": "unclear",
+    "evidence": [
+     "time"
+    ],
+    "enforced": "unclear",
+    "source": "https://help.openai.com/en/articles/8590148-memory-faq",
+    "quote": "saved-memory controls can also include search, sorting, automatic prioritization, and version history",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "partial",
+    "why": "user toggles, temporary chats and role-gated enablement decide whether memory forms; ChatGPT itself decides what to remember"
+   },
+   "provenance_visibility": {
+    "level": "partial",
+    "why": "Sources list contributing chats, memories and files, but may not show every factor"
+   },
+   "principal_scoped_retrieval": {
+    "level": "partial",
+    "why": "memory is per account; project-only memory isolates projects in regulated workspaces"
+   },
+   "rollback": {
+    "level": "partial",
+    "why": "version history mentioned for saved memories on some plans; no restore procedure described"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "deletion steps and 30-day horizons documented; full removal needs the memory, the source chat and other sources deleted"
+   }
+  },
+  "multi_principal": "single-user",
+  "decision_log": "partial",
+  "deletion_semantics": {
+   "text": "Deleting a saved memory stops its future use but not mentions in past chats; deleting a chat does not delete a separate saved memory; logs of deleted saved memories may be kept up to 30 days; turning off chat-history reference schedules derived information for deletion within 30 days.",
+   "source": "https://help.openai.com/en/articles/8590148-memory-faq"
+  },
+  "stated_limits": [
+   {
+    "quote": "Memory does not retain every detail from every conversation.",
+    "source": "https://help.openai.com/en/articles/8590148-memory-faq",
+    "verified": true
+   },
+   {
+    "quote": "Sources may not show every factor that shaped a response.",
+    "source": "https://help.openai.com/en/articles/8590148-memory-faq",
+    "verified": true
+   },
+   {
+    "quote": "OpenAI may retain logs of deleted saved memories for up to 30 days for safety and debugging purposes.",
+    "source": "https://help.openai.com/en/articles/8590148-memory-faq",
+    "verified": true
+   },
+   {
+    "quote": "This feature is not covered under your BAA. PHI should not be entered when using this feature.",
+    "source": "https://help.openai.com/en/articles/8590148-memory-faq",
+    "verified": true
+   },
+   {
+    "quote": "Turning off Memory or personalization does not disable limited safety and security uses of context in rare, high-risk situations.",
+    "source": "https://help.openai.com/en/articles/8590148-memory-faq",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "The help article was updated about a week before this check and now describes a memory summary, Sources, locked chats and a separate memory for the 'dot' that stays on when Memory is off; none of this was in the note. Plan-by-plan availability is not listed. Memory export was not checked (see the note on export formats)."
+ },
+ {
+  "id": "claude-memory",
+  "name": "Claude memory (chat memory, project memory, incognito)",
+  "vendor": "Anthropic",
+  "kind": "assistant",
+  "open_source": false,
+  "note": "docs/readings/litreview/repo-claude-memory-controls.md",
+  "memory_kinds": [
+   "conversational",
+   "profile"
+  ],
+  "controls": [
+   {
+    "what": "An incognito chat is not saved to memory or to chat history.",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context",
+    "quote": "Claude won’t remember your chats, so they won’t be saved to Claude’s memory or your chat history.",
+    "verified": true
+   },
+   {
+    "what": "Memory can be turned off for a single chat before the first message; that chat neither uses nor adds to memory.",
+    "decision_point": "write",
+    "decider": "human",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context",
+    "quote": "Claude won't use what it remembers about you in that chat, and nothing from the chat is saved to memory.",
+    "verified": true
+   },
+   {
+    "what": "Sensitive categories (health, race, religion, politics and similar) are not stored unless the user opts in.",
+    "decision_point": "write",
+    "decider": "unclear",
+    "evidence": [
+     "content"
+    ],
+    "enforced": "enforced",
+    "source": "https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context",
+    "quote": "By default, Claude does not store topics related to personal or sensitive subject matter",
+    "verified": true
+   },
+   {
+    "what": "Some categories (government ID numbers, criminal history, financial account numbers, immigration status) are never saved, even on request.",
+    "decision_point": "write",
+    "decider": "unclear",
+    "evidence": [
+     "content"
+    ],
+    "enforced": "enforced",
+    "source": "https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context",
+    "quote": "Some information is never saved to memory, even if you ask.",
+    "verified": true
+   },
+   {
+    "what": "Inside a project Claude uses that project's memory and non-project memory, never other projects' memory; account memory can be switched off per project.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context",
+    "quote": "Claude uses the project's memory alongside your memory from chats outside of projects, but not memory from other projects.",
+    "verified": true
+   },
+   {
+    "what": "Organisation owners can switch memory on or off for everyone but cannot read or edit a member's memories.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context",
+    "quote": "Owners can't view or edit a user’s individual memories.",
+    "verified": true
+   },
+   {
+    "what": "A background review links notes, merges duplicates and moves outdated lines under a History heading without adding facts.",
+    "decision_point": "maintain",
+    "decider": "model",
+    "evidence": [
+     "content",
+     "time"
+    ],
+    "enforced": "unclear",
+    "source": "https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context",
+    "quote": "It links related notes, merges duplicates, and moves outdated lines under a History heading in the same note. It doesn't add new facts.",
+    "verified": true
+   },
+   {
+    "what": "Lines removed by the review are kept up to 30 days and can be restored on request to support within 14 days.",
+    "decision_point": "maintain",
+    "decider": "human",
+    "evidence": [
+     "time"
+    ],
+    "enforced": "unclear",
+    "source": "https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context",
+    "quote": "Lines it removes are kept for up to 30 days and may be restored, then deleted.",
+    "verified": true
+   },
+   {
+    "what": "An organisation's custom chat retention period also deletes memory entries not updated within it, except project memory.",
+    "decision_point": "retain",
+    "decider": "code",
+    "evidence": [
+     "time"
+    ],
+    "enforced": "enforced",
+    "source": "https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context",
+    "quote": "A memory entry that hasn’t been updated for longer than that period is deleted",
+    "verified": true
+   },
+   {
+    "what": "Enterprise audit logs record owners switching organisation memory controls, not members' memory edits.",
+    "decision_point": "audit",
+    "decider": "code",
+    "evidence": [],
+    "enforced": "unclear",
+    "source": "https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context",
+    "quote": "The system logs when owners turn org-level memory controls on or off.",
+    "verified": true
+   },
+   {
+    "what": "Reset permanently deletes all memories, including project memories.",
+    "decision_point": "delete",
+    "decider": "human",
+    "evidence": [],
+    "enforced": "enforced",
+    "source": "https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context",
+    "quote": "Permanently deletes all memories including project memories.",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "partial",
+    "why": "per-chat, incognito and organisation switches plus sensitive-category exclusion; Claude decides what to save"
+   },
+   "provenance_visibility": {
+    "level": "partial",
+    "why": "memory topics are viewable and chat search cites source chats; individual entries carry no documented source"
+   },
+   "principal_scoped_retrieval": {
+    "level": "documented",
+    "why": "project memory isolation and owners barred from reading members' memories"
+   },
+   "rollback": {
+    "level": "partial",
+    "why": "lines removed by the background review are restorable through support for a limited time"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "reset and per-entry deletion documented, but conversation deletion leaves derived entries and copies persist up to 30 more days"
+   }
+  },
+  "multi_principal": "single-user",
+  "decision_log": "partial",
+  "deletion_semantics": {
+   "text": "Deleting a conversation does not remove memory entries generated from it; reset permanently deletes all memories; turning memory off at organisation level deletes nothing; deleted data may remain up to 30 more days or longer where law or safety policies require.",
+   "source": "https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context"
+  },
+  "stated_limits": [
+   {
+    "quote": "Individual member memory edits aren't logged.",
+    "source": "https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context",
+    "verified": true
+   },
+   {
+    "quote": "Turning off memory at the organization level doesn’t delete existing memory entries.",
+    "source": "https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context",
+    "verified": true
+   },
+   {
+    "quote": "copies can remain in our systems for up to 30 more days, or longer where the law or our safety policies require.",
+    "source": "https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context",
+    "verified": true
+   },
+   {
+    "quote": "This feature is experimental and still in active development",
+    "source": "https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "A small number of Team and Enterprise organisations remain on a legacy experience with a daily memory summary, where deleted conversations are removed from the synthesis; the controls above describe the new experience. The note's statements (per-project scoping, owners cannot view, member edits not logged, conversation deletion keeps derived memory) all still hold."
+ },
+ {
+  "id": "claude-code-auto-memory",
+  "name": "Claude Code CLAUDE.md and auto memory",
+  "vendor": "Anthropic",
+  "kind": "coding-agent",
+  "open_source": false,
+  "note": "docs/readings/litreview/claude-code-auto-memory.md",
+  "memory_kinds": [
+   "procedural",
+   "profile"
+  ],
+  "controls": [
+   {
+    "what": "CLAUDE.md files and auto memory are loaded as context that the model may or may not follow; blocking needs a PreToolUse hook.",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": [
+     "content"
+    ],
+    "enforced": "advisory",
+    "source": "https://code.claude.com/docs/en/memory",
+    "quote": "Claude treats CLAUDE.md files and auto memory as context. They aren’t enforced configuration.",
+    "verified": true
+   },
+   {
+    "what": "After a write to MEMORY.md the client measures it against the 200-line and 25KB load limits; an over-limit write still succeeds but returns an error asking Claude to rewrite the index.",
+    "decision_point": "maintain",
+    "decider": "hybrid",
+    "evidence": [
+     "content"
+    ],
+    "enforced": "advisory",
+    "source": "https://code.claude.com/docs/en/memory",
+    "quote": "If the file is over a limit, the write still succeeds, but Claude Code returns an error telling Claude to rewrite the index",
+    "verified": true
+   },
+   {
+    "what": "Auto memory can be switched off per user, per project or by environment variable.",
+    "decision_point": "write",
+    "decider": "human",
+    "evidence": [],
+    "enforced": "enforced",
+    "source": "https://code.claude.com/docs/en/memory",
+    "quote": "To disable auto memory via environment variable, set CLAUDE_CODE_DISABLE_AUTO_MEMORY=1.",
+    "verified": true
+   },
+   {
+    "what": "With blockReadsOutsideWorkingDirectories on, no auto memory is loaded from or saved to a directory chosen by a repository-supplied settings file.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "origin"
+    ],
+    "enforced": "enforced",
+    "source": "https://code.claude.com/docs/en/memory",
+    "quote": "Claude Code loads no auto memory from a directory that a repository-supplied settings file chooses and saves none to it",
+    "verified": true
+   },
+   {
+    "what": "A managed (organisation) CLAUDE.md cannot be excluded by the developer's claudeMdExcludes setting.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://code.claude.com/docs/en/memory",
+    "quote": "You can’t exclude a managed CLAUDE.md file with claudeMdExcludes.",
+    "verified": true
+   },
+   {
+    "what": "Subagents do not receive the main conversation's auto memory unless forked.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://code.claude.com/docs/en/memory",
+    "quote": "The main conversation’s auto memory isn’t loaded into subagents",
+    "verified": true
+   },
+   {
+    "what": "Memory files are excluded from the transcript retention sweep and persist until edited or deleted.",
+    "decision_point": "retain",
+    "decider": "unclear",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://code.claude.com/docs/en/memory",
+    "quote": "MEMORY.md and topic files stay until you or Claude edits or deletes them.",
+    "verified": true
+   },
+   {
+    "what": "A background 'auto dream' consolidation that merges and prunes memory files is reported by third-party press, not by the official documentation read.",
+    "decision_point": "maintain",
+    "decider": "model",
+    "evidence": [
+     "content",
+     "time"
+    ],
+    "enforced": "unclear",
+    "source": "https://tessl.io/blog/anthropic-tests-auto-dream-to-clean-up-claudes-memory",
+    "quote": "Auto dream isn’t yet an official feature within Claude Code.",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "partial",
+    "why": "on/off switches and trusted-directory rules; no per-entry admission rule, the model writes freely"
+   },
+   "provenance_visibility": {
+    "level": "partial",
+    "why": "files are plain markdown browsable with /memory; no per-entry source record documented"
+   },
+   "principal_scoped_retrieval": {
+    "level": "partial",
+    "why": "per repository and machine-local; subagents excluded; no multi-user model"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "no versioning or restore of memory files described"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "files can be edited or deleted by hand; no derived-copy statement"
+   }
+  },
+  "multi_principal": "single-user",
+  "decision_log": "partial",
+  "deletion_semantics": {
+   "text": "Auto memory files stay until the user or Claude edits or deletes them and are excluded from the cleanupPeriodDays transcript sweep; content past the MEMORY.md limit is dropped from the next load but not deleted.",
+   "source": "https://code.claude.com/docs/en/memory"
+  },
+  "stated_limits": [
+   {
+    "quote": "CLAUDE.md instructions shape Claude’s behavior but are not a hard enforcement layer.",
+    "source": "https://code.claude.com/docs/en/memory",
+    "verified": true
+   },
+   {
+    "quote": "To block an action regardless of what Claude decides, use a PreToolUse hook instead.",
+    "source": "https://code.claude.com/docs/en/memory",
+    "verified": true
+   },
+   {
+    "quote": "everything past the limit is dropped on the next load",
+    "source": "https://code.claude.com/docs/en/memory",
+    "verified": true
+   },
+   {
+    "quote": "Auto memory is machine-local.",
+    "source": "https://code.claude.com/docs/en/memory",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "Auto dream is still absent from the official memory page on 2026-12-08 (no occurrence of 'dream'); it rests on the Tessl report of community posts. Subagent persistent memory exists as a separate directory and was not coded. Settings names quoted in the note were all found on the page."
+ },
+ {
+  "id": "anthropic-agent-memory-post",
+  "name": "The components of agent memory (engineering post on memory and dreaming)",
+  "vendor": "Anthropic",
+  "kind": "framework-interface",
+  "open_source": false,
+  "note": "docs/readings/litreview/anthropic-components-of-agent-memory.md",
+  "memory_kinds": [
+   "conversational",
+   "knowledge-base",
+   "procedural"
+  ],
+  "controls": [
+   {
+    "what": "A 'dreaming' pass has Claude reread session transcripts to correct, restructure and prune its own memory notes.",
+    "decision_point": "maintain",
+    "decider": "model",
+    "evidence": [
+     "content"
+    ],
+    "enforced": "unclear",
+    "source": "https://www.anthropic.com/research/components-of-agent-memory",
+    "quote": "Claude checked the note against the session transcript, caught its error, and rewrote it.",
+    "verified": true
+   },
+   {
+    "what": "Dreaming chooses which notes the harness loads into every new session.",
+    "decision_point": "maintain",
+    "decider": "model",
+    "evidence": [
+     "content"
+    ],
+    "enforced": "unclear",
+    "source": "https://www.anthropic.com/research/components-of-agent-memory",
+    "quote": "Dreaming can also float notes to the top of the memory hierarchy, and the agent harness can preemptively load them",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "not-documented",
+    "why": "the post describes no write permissions"
+   },
+   "provenance_visibility": {
+    "level": "not-documented",
+    "why": "transcripts serve as ground truth for the model, not as provenance shown to users"
+   },
+   "principal_scoped_retrieval": {
+    "level": "not-documented",
+    "why": "no principals discussed"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "no restore described"
+   },
+   "verified_forgetting": {
+    "level": "not-documented",
+    "why": "no deletion described"
+   }
+  },
+  "multi_principal": "unclear",
+  "decision_log": "unclear",
+  "deletion_semantics": {
+   "text": "The post does not describe deletion of memory.",
+   "source": "https://www.anthropic.com/research/components-of-agent-memory"
+  },
+  "stated_limits": [
+   {
+    "quote": "Loading a note also doesn’t guarantee that Claude acts on it",
+    "source": "https://www.anthropic.com/research/components-of-agent-memory",
+    "verified": true
+   },
+   {
+    "quote": "an incorrect note can be carried into every session",
+    "source": "https://www.anthropic.com/research/components-of-agent-memory",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "An engineering blog post, not product documentation; it describes memory design across Claude Managed Agents, Claude Code and Claude Duet. The note says the post states it does not discuss access controls, permissions or policy governance; no such sentence was found in the page text fetched today (the post simply does not discuss them). Benchmark figures were not re-coded here."
+ },
+ {
+  "id": "m365-copilot-memory",
+  "name": "Microsoft 365 Copilot memory, Purview AI controls and Work IQ memory over MCP",
+  "vendor": "Microsoft",
+  "kind": "enterprise-assistant",
+  "open_source": false,
+  "note": "docs/readings/litreview/repo-ms-copilot-memory-purview.md; docs/readings/litreview/repo-ms-digitalme-agent365.md",
+  "memory_kinds": [
+   "profile",
+   "conversational",
+   "knowledge-base"
+  ],
+  "controls": [
+   {
+    "what": "A tenant-level Enhanced personalization control turns Copilot memory on or off for users; it is on by default.",
+    "decision_point": "write",
+    "decider": "human",
+    "evidence": [],
+    "enforced": "enforced",
+    "source": "https://learn.microsoft.com/en-us/microsoft-365/copilot/copilot-personalization-memory",
+    "quote": "Enhanced personalization is the control that allows Copilot memory to be used by end-users.",
+    "verified": true
+   },
+   {
+    "what": "Memories are stored in a hidden folder of the user's Exchange mailbox and inherit mailbox policies such as Customer Lockbox and encryption at rest.",
+    "decision_point": "retain",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://learn.microsoft.com/en-us/microsoft-365/copilot/copilot-personalization-memory",
+    "quote": "memories follow the same security and compliance policies as other mailbox data, such as Customer Lockbox and encryption at rest.",
+    "verified": true
+   },
+   {
+    "what": "Details derived from chat history are deleted within seven days after every source chat is deleted.",
+    "decision_point": "delete",
+    "decider": "code",
+    "evidence": [
+     "origin",
+     "time"
+    ],
+    "enforced": "enforced",
+    "source": "https://learn.microsoft.com/en-us/microsoft-365/copilot/copilot-personalization-memory",
+    "quote": "all traces of that information are deleted from the Chat History details within seven days",
+    "verified": true
+   },
+   {
+    "what": "Admins can search, export and delete users' memory data with eDiscovery and Graph Explorer, for example for data subject requests.",
+    "decision_point": "delete",
+    "decider": "human",
+    "evidence": [],
+    "enforced": "enforced",
+    "source": "https://learn.microsoft.com/en-us/microsoft-365/copilot/copilot-personalization-memory",
+    "quote": "Admins can use eDiscovery and Microsoft Graph Explorer to search, export, and delete users' memory data.",
+    "verified": true
+   },
+   {
+    "what": "Copilot does not return or use tenant data that the user cannot access.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://learn.microsoft.com/en-us/purview/ai-m365-copilot",
+    "quote": "data stored in your tenant is never returned to the user or used by a large language model (LLM) if the user doesn't have access",
+    "verified": true
+   },
+   {
+    "what": "For encrypted labelled content, the user needs EXTRACT and VIEW rights before AI apps return it.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://learn.microsoft.com/en-us/purview/ai-m365-copilot",
+    "quote": "users must have the EXTRACT usage right, as well as VIEW, for the AI apps to return the data.",
+    "verified": true
+   },
+   {
+    "what": "Work IQ's MCP memory path is read-only for authorised agents.",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "origin"
+    ],
+    "enforced": "enforced",
+    "source": "https://mc.merill.net/message/MC1539004",
+    "quote": "Memory cannot be written or modified through Work IQ MCP.",
+    "verified": true
+   },
+   {
+    "what": "Work IQ's MCP memory path returns only the authenticated user's memory profile and respects the user's personalisation settings.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://mc.merill.net/message/MC1539004",
+    "quote": "Only the authenticated user’s memory profile is available.",
+    "verified": true
+   },
+   {
+    "what": "An admin policy, enabled by default, controls agent access to memory through Work IQ MCP.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://mc.merill.net/message/MC1539004",
+    "quote": "Work IQ MCP has a new policy that controls access to memory through Work IQ MCP",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "partial",
+    "why": "tenant on/off switch only; admins cannot restrict what is remembered"
+   },
+   "provenance_visibility": {
+    "level": "not-documented",
+    "why": "no per-memory source shown in the pages read"
+   },
+   "principal_scoped_retrieval": {
+    "level": "documented",
+    "why": "memory per user mailbox; agents over Work IQ get only the authenticated user's profile; tenant data permission-trimmed"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "no restore described"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "derived chat-history details deleted within seven days of source chats; saved memories persist until deleted; admin deletion via eDiscovery"
+   }
+  },
+  "multi_principal": "organisation",
+  "decision_log": "no",
+  "deletion_semantics": {
+   "text": "Saved memories persist until the user deletes them and survive chat deletion; chat-history details are deleted within seven days of their source chats and 30 days after the control is turned off; turning the control off stops use without removing saved memories or custom instructions; Purview retention does not apply.",
+   "source": "https://learn.microsoft.com/en-us/microsoft-365/copilot/copilot-personalization-memory"
+  },
+  "stated_limits": [
+   {
+    "quote": "Retention policies and retention labels configured in Purview by organization admins don't apply to Copilot memory.",
+    "source": "https://learn.microsoft.com/en-us/microsoft-365/copilot/copilot-personalization-memory",
+    "verified": true
+   },
+   {
+    "quote": "Memory and personalization actions don't generate audit log entries in Purview.",
+    "source": "https://learn.microsoft.com/en-us/microsoft-365/copilot/copilot-personalization-memory",
+    "verified": true
+   },
+   {
+    "quote": "No, admins can't restrict what type of information is added to Copilot memory.",
+    "source": "https://learn.microsoft.com/en-us/microsoft-365/copilot/copilot-personalization-memory",
+    "verified": true
+   },
+   {
+    "quote": "Copilot personalization and memory are in preview and subject to change.",
+    "source": "https://learn.microsoft.com/en-us/microsoft-365/copilot/copilot-personalization-memory",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "The memory page shows 'Last updated on 2026-11-03'; its statements match the note. MC1539004 was read on a third-party mirror of the Microsoft 365 message centre, not the admin centre. Purview audits prompts and responses generally, but the memory page says memory actions are not audited. DigitalMe and Entra Agent ID govern agent identity, not memory, and were not coded."
+ },
+ {
+  "id": "glean-assistant-memory",
+  "name": "Glean Assistant memory",
+  "vendor": "Glean",
+  "kind": "enterprise-assistant",
+  "open_source": false,
+  "note": "docs/readings/litreview/repo-workplace-personal-context.md; docs/readings/litreview/repo-glean-credal-agent-governance.md",
+  "memory_kinds": [
+   "profile",
+   "conversational",
+   "knowledge-base"
+  ],
+  "controls": [
+   {
+    "what": "Memory is stored per user and scoped to that user's permissions; there is no cross-user sharing.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://docs.glean.com/administration/assistant/configuration/memory-personalization",
+    "quote": "Glean stores memory per user and scopes the memory to that user's permissions.",
+    "verified": true
+   },
+   {
+    "what": "Memory holds facts and preferences, not documents, and grants no access to documents the user cannot already see.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://docs.glean.com/user-guide/assistant/memory-personalization",
+    "quote": "Memory does not grant access to documents you don't have permission to view.",
+    "verified": true
+   },
+   {
+    "what": "Source-system permissions are enforced on every read and write by agents.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://www.glean.com/security",
+    "quote": "Enforce source-system permissions on every read and write",
+    "verified": true
+   },
+   {
+    "what": "Admins can switch off learned memories; saved memories stay under the user's control.",
+    "decision_point": "write",
+    "decider": "human",
+    "evidence": [],
+    "enforced": "enforced",
+    "source": "https://docs.glean.com/administration/assistant/configuration/memory-personalization",
+    "quote": "To turn them off, go to Admin console → Platform → Assistant → Settings and, under Memory, turn off Learned memories.",
+    "verified": true
+   },
+   {
+    "what": "Learned memory does not extract sensitive personal attributes.",
+    "decision_point": "write",
+    "decider": "unclear",
+    "evidence": [
+     "content"
+    ],
+    "enforced": "enforced",
+    "source": "https://docs.glean.com/administration/assistant/configuration/memory-personalization",
+    "quote": "The system does not extract sensitive personal attributes.",
+    "verified": true
+   },
+   {
+    "what": "MCP-connected tools can add, update and delete a user's memories, each write naming a memory_source.",
+    "decision_point": "write",
+    "decider": "unclear",
+    "evidence": [
+     "origin"
+    ],
+    "enforced": "unclear",
+    "source": "https://docs.glean.com/user-guide/assistant/memory-personalization",
+    "quote": "MCP-connected tools such as ChatGPT, Claude, Cursor, VS Code, and Copilot can add, update, and delete your Glean memories directly.",
+    "verified": true
+   },
+   {
+    "what": "A deletion is recorded so the item is not re-learned later.",
+    "decision_point": "delete",
+    "decider": "code",
+    "evidence": [],
+    "enforced": "enforced",
+    "source": "https://docs.glean.com/user-guide/assistant/memory-personalization",
+    "quote": "When you delete a memory, Glean records the deletion and excludes it from future updates, so it won't reappear.",
+    "verified": true
+   },
+   {
+    "what": "Responses that used memory show an icon listing the memories used.",
+    "decision_point": "audit",
+    "decider": "code",
+    "evidence": [
+     "origin"
+    ],
+    "enforced": "unclear",
+    "source": "https://docs.glean.com/user-guide/assistant/memory-personalization",
+    "quote": "When a response draws on your memories, Glean shows a book icon with the response.",
+    "verified": true
+   },
+   {
+    "what": "Memory operations are written to the standard audit log channels.",
+    "decision_point": "audit",
+    "decider": "code",
+    "evidence": [],
+    "enforced": "unclear",
+    "source": "https://docs.glean.com/administration/assistant/configuration/memory-personalization",
+    "quote": "Memory operations are logged and available through your standard audit log channels.",
+    "verified": true
+   },
+   {
+    "what": "Glean agents do not read Assistant memories by default.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://docs.glean.com/user-guide/assistant/memory-personalization",
+    "quote": "Glean agents do not read your Assistant memories by default.",
+    "verified": true
+   },
+   {
+    "what": "Deleting a user from the organisation deletes their memory data.",
+    "decision_point": "delete",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://docs.glean.com/administration/assistant/configuration/memory-personalization",
+    "quote": "When a user is deleted from your organization, their memory data is also deleted.",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "partial",
+    "why": "admin switch for learned memories and sensitive-attribute exclusion; MCP clients may write directly"
+   },
+   "provenance_visibility": {
+    "level": "partial",
+    "why": "per-response indicator of memories used; MCP writes carry a memory_source"
+   },
+   "principal_scoped_retrieval": {
+    "level": "documented",
+    "why": "per-user memory scoped to the user's permissions; admins cannot view"
+   },
+   "rollback": {
+    "level": "partial",
+    "why": "learned memories described as versioned records; no restore described"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "deletions recorded to prevent re-learning; user deletion removes memory; no backup statement"
+   }
+  },
+  "multi_principal": "single-user",
+  "decision_log": "yes",
+  "deletion_semantics": {
+   "text": "Saved memories persist until the user deletes them; learned memories age out gradually; a deleted memory is recorded and excluded from future updates; deleting a user deletes their memory data; nothing is said about backups.",
+   "source": "https://docs.glean.com/administration/assistant/configuration/memory-personalization"
+  },
+  "stated_limits": [
+   {
+    "quote": "Built-in security scans of skills, memory (coming soon), and agents (beta)",
+    "source": "https://www.glean.com/security",
+    "verified": true
+   },
+   {
+    "quote": "Possible duplication: You may see duplicate entries in memory views.",
+    "source": "https://docs.glean.com/user-guide/assistant/memory-personalization",
+    "verified": true
+   },
+   {
+    "quote": "Older, less-relevant knowledge ages out over time.",
+    "source": "https://docs.glean.com/user-guide/assistant/memory-personalization",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "The note's claim that memory security scans are 'coming soon' still holds. The audit-log statement does not say which fields are logged. Learned memory availability depends on deployment (GCP, AWS, Azure, BYOK readiness checks)."
+ },
+ {
+  "id": "credal",
+  "name": "Credal agent gateway",
+  "vendor": "Credal",
+  "kind": "enterprise-assistant",
+  "open_source": false,
+  "note": "docs/readings/litreview/repo-glean-credal-agent-governance.md",
+  "memory_kinds": [
+   "knowledge-base"
+  ],
+  "controls": [
+   {
+    "what": "Permissions are inherited from and synced with each connected source.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://www.credal.ai",
+    "quote": "Permissions inherited and synced automatically from every source",
+    "verified": true
+   },
+   {
+    "what": "Tool parameters can be fixed so that an agent's reads and actions are limited deterministically.",
+    "decision_point": "use",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://www.credal.ai",
+    "quote": "Enforce tool parameters to deterministically limit what data the agent reads and what actions it can take",
+    "verified": true
+   },
+   {
+    "what": "Sensitive actions can require human sign-off, with an audit trail of approvers.",
+    "decision_point": "use",
+    "decider": "human",
+    "evidence": [],
+    "enforced": "enforced",
+    "source": "https://www.credal.ai",
+    "quote": "Sensitive actions can require sign-off before they run, with a full audit trail of who approved what.",
+    "verified": true
+   },
+   {
+    "what": "All agents and MCP servers in the registry write to one consolidated audit log.",
+    "decision_point": "audit",
+    "decider": "code",
+    "evidence": [],
+    "enforced": "unclear",
+    "source": "https://www.credal.ai",
+    "quote": "Every agent and MCP server in the registry feeds one consolidated audit log.",
+    "verified": true
+   },
+   {
+    "what": "Standing instructions defined once are applied across models and interfaces.",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "unclear",
+    "source": "https://www.credal.ai",
+    "quote": "the permissions, guardrails, and standing instructions you define apply regardless of which model or interface is in use.",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "not-documented",
+    "why": "no memory writes described"
+   },
+   "provenance_visibility": {
+    "level": "not-documented",
+    "why": "nothing on memory provenance"
+   },
+   "principal_scoped_retrieval": {
+    "level": "partial",
+    "why": "source permissions inherited on retrieval; no persistent agent memory described"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "verified_forgetting": {
+    "level": "not-documented",
+    "why": "nothing found"
+   }
+  },
+  "multi_principal": "organisation",
+  "decision_log": "partial",
+  "deletion_semantics": {
+   "text": "The homepage does not describe deletion.",
+   "source": "https://www.credal.ai"
+  },
+  "stated_limits": [],
+  "date_checked": "2026-12-08",
+  "caveats": "A marketing homepage; it never uses the word memory, so Credal is coded only for its source-permission and action controls around agents. Claims are vendor statements, not tested."
+ },
+ {
+  "id": "gemini-enterprise-memory",
+  "name": "Gemini Enterprise memory and Workspace Intelligence",
+  "vendor": "Google",
+  "kind": "enterprise-assistant",
+  "open_source": false,
+  "note": "docs/readings/litreview/repo-workplace-personal-context.md",
+  "memory_kinds": [
+   "profile",
+   "conversational",
+   "knowledge-base"
+  ],
+  "controls": [
+   {
+    "what": "Administrators choose which data sources may be connected and can disable memory and personalisation profiles for all users.",
+    "decision_point": "write",
+    "decider": "human",
+    "evidence": [
+     "origin"
+    ],
+    "enforced": "enforced",
+    "source": "https://docs.cloud.google.com/gemini/enterprise/docs/personalization",
+    "quote": "administrators can manage which data sources can be connected and can disable Memory and personalization profiles for all users",
+    "verified": true
+   },
+   {
+    "what": "A disconnected source stops feeding memory; the change can take up to 24 hours.",
+    "decision_point": "write",
+    "decider": "human",
+    "evidence": [
+     "origin"
+    ],
+    "enforced": "enforced",
+    "source": "https://docs.cloud.google.com/gemini/enterprise/docs/personalization",
+    "quote": "If a source is disconnected, Memory no longer gathers insights from it.",
+    "verified": true
+   },
+   {
+    "what": "Users can stop Gemini Enterprise from referencing saved memories and can delete one or all saved memories.",
+    "decision_point": "read",
+    "decider": "human",
+    "evidence": [],
+    "enforced": "enforced",
+    "source": "https://docs.cloud.google.com/gemini/enterprise/docs/personalization",
+    "quote": "You can choose whether to allow Gemini Enterprise to reference your specifically saved memories in conversations.",
+    "verified": true
+   },
+   {
+    "what": "Workspace Intelligence grounds responses only in content the user already has permission to view.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://knowledge.workspace.google.com/admin/gemini/control-workspace-intelligence",
+    "quote": "responses are grounded only in content that a user already has permission to view",
+    "verified": true
+   },
+   {
+    "what": "Super administrators choose which Workspace services Workspace Intelligence may actively search, per organisational unit or group.",
+    "decision_point": "read",
+    "decider": "human",
+    "evidence": [
+     "origin"
+    ],
+    "enforced": "enforced",
+    "source": "https://knowledge.workspace.google.com/admin/gemini/control-workspace-intelligence",
+    "quote": "you can enable or disable which Workspace services can be actively searched to power generative AI features",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "partial",
+    "why": "admin and user source switches; the user cannot disable the core memory feature"
+   },
+   "provenance_visibility": {
+    "level": "not-documented",
+    "why": "no per-memory source shown in the pages read"
+   },
+   "principal_scoped_retrieval": {
+    "level": "partial",
+    "why": "Workspace Intelligence is permission-trimmed; memory is described as personal"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "saved memories deletable, but content may persist while the original conversation is kept"
+   }
+  },
+  "multi_principal": "single-user",
+  "decision_log": "unclear",
+  "deletion_semantics": {
+   "text": "Deleting a saved memory may leave its information retained as long as the original conversation is saved, so the conversation must also be deleted.",
+   "source": "https://docs.cloud.google.com/gemini/enterprise/docs/personalization"
+  },
+  "stated_limits": [
+   {
+    "quote": "You can't disable the memory feature, but you can opt out of providing information from connected data sources",
+    "source": "https://docs.cloud.google.com/gemini/enterprise/docs/personalization",
+    "verified": true
+   },
+   {
+    "quote": "After you delete a saved memory, the information in that saved memory might still be retained as long as the original conversation is saved.",
+    "source": "https://docs.cloud.google.com/gemini/enterprise/docs/personalization",
+    "verified": true
+   },
+   {
+    "quote": "Gemini may ground its responses using that content, even if the corresponding product is disabled as a data source for Workspace Intelligence.",
+    "source": "https://knowledge.workspace.google.com/admin/gemini/control-workspace-intelligence",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "Covers the Gemini Enterprise documentation set (Standard, Plus, Pay-as-you-go, Frontline), not the Business edition. Leaver handling for Gemini memory was not found on the pages read."
+ },
+ {
+  "id": "slackbot-memory",
+  "name": "Slackbot memory",
+  "vendor": "Slack (Salesforce)",
+  "kind": "enterprise-assistant",
+  "open_source": false,
+  "note": "docs/readings/litreview/repo-workplace-personal-context.md",
+  "memory_kinds": [
+   "profile",
+   "conversational"
+  ],
+  "controls": [
+   {
+    "what": "Users can switch off automatic memory generation from Slack conversations.",
+    "decision_point": "write",
+    "decider": "human",
+    "evidence": [],
+    "enforced": "enforced",
+    "source": "https://slack.com/intl/en-gb/help/articles/52916888307091-Build-your-Slackbot-memory",
+    "quote": "To turn off automatic memory generation, click the toggle next to Generate memory from conversations.",
+    "verified": true
+   },
+   {
+    "what": "Users can view, edit and remove saved preferences and topics.",
+    "decision_point": "delete",
+    "decider": "human",
+    "evidence": [],
+    "enforced": "enforced",
+    "source": "https://slack.com/intl/en-gb/help/articles/52916888307091-Build-your-Slackbot-memory",
+    "quote": "hover over a saved memory to edit or remove it",
+    "verified": true
+   },
+   {
+    "what": "Memory can be imported from other AI tools.",
+    "decision_point": "write",
+    "decider": "human",
+    "evidence": [
+     "origin"
+    ],
+    "enforced": "unclear",
+    "source": "https://slack.com/intl/en-gb/help/articles/52916888307091-Build-your-Slackbot-memory",
+    "quote": "you can import your memory from those services to Slackbot",
+    "verified": true
+   },
+   {
+    "what": "Slackbot checks for new activity weekly to update memory.",
+    "decision_point": "maintain",
+    "decider": "unclear",
+    "evidence": [
+     "time"
+    ],
+    "enforced": "unclear",
+    "source": "https://slack.com/intl/en-gb/help/articles/52916888307091-Build-your-Slackbot-memory",
+    "quote": "It checks for new activity automatically on a weekly basis so that it always has the latest context.",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "partial",
+    "why": "user on/off switch only"
+   },
+   "provenance_visibility": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "principal_scoped_retrieval": {
+    "level": "not-documented",
+    "why": "the page read does not say who can read a user's memory"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "remove action documented; nothing on derived data or retention"
+   }
+  },
+  "multi_principal": "single-user",
+  "decision_log": "unclear",
+  "deletion_semantics": {
+   "text": "Users can remove saved memories; the page does not say what removal deletes beyond the visible entry.",
+   "source": "https://slack.com/intl/en-gb/help/articles/52916888307091-Build-your-Slackbot-memory"
+  },
+  "stated_limits": [],
+  "date_checked": "2026-12-08",
+  "caveats": "Only the help article was read; Slack's AI principles page, listed in the note, was not re-checked. Admin controls for memory were not found on the page."
+ },
+ {
+  "id": "rovo-memory",
+  "name": "Atlassian Rovo memory management",
+  "vendor": "Atlassian",
+  "kind": "enterprise-assistant",
+  "open_source": false,
+  "note": "docs/readings/litreview/repo-workplace-personal-context.md",
+  "memory_kinds": [
+   "profile",
+   "conversational"
+  ],
+  "controls": [
+   {
+    "what": "Memories are visible only to their user; other users and organisation admins cannot view them.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://support.atlassian.com/rovo/docs/what-is-rovo-memory-management/",
+    "quote": "Only you can see your memories. Other users, including organization admins, can't view the facts Rovo has stored about you.",
+    "verified": true
+   },
+   {
+    "what": "Each memory is scoped to the user and to one Atlassian site.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://support.atlassian.com/rovo/docs/what-is-rovo-memory-management/",
+    "quote": "Each memory is scoped to you and to the specific Atlassian site you're using.",
+    "verified": true
+   },
+   {
+    "what": "With memory off, Rovo stores no new explicit memories and uses none for personalisation.",
+    "decision_point": "write",
+    "decider": "human",
+    "evidence": [],
+    "enforced": "enforced",
+    "source": "https://support.atlassian.com/rovo/docs/what-is-rovo-memory-management/",
+    "quote": "When memory is turned off, Rovo will not store new explicit memories or use existing memories to personalize your answers.",
+    "verified": true
+   },
+   {
+    "what": "A newly saved explicit memory is shown in the conversation with a link to edit it.",
+    "decision_point": "audit",
+    "decider": "code",
+    "evidence": [],
+    "enforced": "unclear",
+    "source": "https://support.atlassian.com/rovo/docs/what-is-rovo-memory-management/",
+    "quote": "If Rovo has just saved a new explicit memory during the conversation, it will show you a link to edit it directly.",
+    "verified": true
+   },
+   {
+    "what": "Deleting an explicit memory makes Rovo behave as if the fact never existed.",
+    "decision_point": "delete",
+    "decider": "human",
+    "evidence": [],
+    "enforced": "enforced",
+    "source": "https://support.atlassian.com/rovo/docs/what-is-rovo-memory-management/",
+    "quote": "Once deleted, Rovo behaves as if that fact never existed.",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "partial",
+    "why": "user on/off switch; explicit memories under user control"
+   },
+   "provenance_visibility": {
+    "level": "partial",
+    "why": "notice and link for newly saved explicit memories only, not for the activity summary"
+   },
+   "principal_scoped_retrieval": {
+    "level": "documented",
+    "why": "per user and per site; admins cannot view"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "explicit memories deletable; implicit summary can only receive suggested edits"
+   }
+  },
+  "multi_principal": "single-user",
+  "decision_log": "unclear",
+  "deletion_semantics": {
+   "text": "Explicit memories can be deleted, after which Rovo behaves as if the fact never existed; details in the Teamwork Graph activity summary cannot be removed directly, only edits suggested.",
+   "source": "https://support.atlassian.com/rovo/docs/what-is-rovo-memory-management/"
+  },
+  "stated_limits": [
+   {
+    "quote": "You can suggest edits to the Rovo summary, but you can't remove details directly.",
+    "source": "https://support.atlassian.com/rovo/docs/what-is-rovo-memory-management/",
+    "verified": true
+   },
+   {
+    "quote": "Responses shaped by your Teamwork Graph summary won't be surfaced in the same way.",
+    "source": "https://support.atlassian.com/rovo/docs/what-is-rovo-memory-management/",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "Agent account attribution (Rovo agent accounts), cited in the note, concerns actions, not memory, and was not re-checked."
+ },
+ {
+  "id": "cognee",
+  "name": "cognee",
+  "vendor": "topoteretes",
+  "kind": "memory-store",
+  "open_source": true,
+  "note": "docs/readings/litreview/repo-cognee.md",
+  "memory_kinds": [
+   "knowledge-base",
+   "conversational",
+   "procedural"
+  ],
+  "controls": [
+   {
+    "what": "Multi-tenant mode grants read, write, delete and share permissions per dataset to users, tenants and roles through an ACL.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://docs.cognee.ai/core-concepts/multi-user-mode/permissions-system/overview.md",
+    "quote": "Permissions are always defined at the dataset level.",
+    "verified": true
+   },
+   {
+    "what": "Writing to memory (remember, improve) needs write permission on the dataset.",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://docs.cognee.ai/core-concepts/multi-user-mode/permissions-system/overview.md",
+    "quote": "Remember data, improve datasets, or otherwise modify stored memory",
+    "verified": true
+   },
+   {
+    "what": "Deleting a data item or dataset needs delete permission on it.",
+    "decision_point": "delete",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://docs.cognee.ai/core-concepts/multi-user-mode/permissions-system/overview.md",
+    "quote": "Deletion operations (removing a data item or a full dataset) require `delete` permission on the target dataset.",
+    "verified": true
+   },
+   {
+    "what": "Multi-tenant mode forces authentication on.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://docs.cognee.ai/setup-configuration/security.md",
+    "quote": "multi-tenant mode always requires auth",
+    "verified": true
+   },
+   {
+    "what": "cognify records which graph nodes and edges were derived from each source document, which item-level deletion uses.",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "origin"
+    ],
+    "enforced": "unclear",
+    "source": "https://docs.cognee.ai/core-concepts/main-operations/forget.md",
+    "quote": "it records which graph nodes and which edges (relationships) were derived from each source",
+    "verified": true
+   },
+   {
+    "what": "forget removes the graph, vector and relational data of what is deleted, and drops cached session answers built on it.",
+    "decision_point": "delete",
+    "decider": "code",
+    "evidence": [
+     "origin"
+    ],
+    "enforced": "enforced",
+    "source": "https://docs.cognee.ai/core-concepts/main-operations/forget.md",
+    "quote": "Removes the session-cache turns whose answers were built on the graph elements this delete removed",
+    "verified": true
+   },
+   {
+    "what": "improve has a model review conflicting facts and mark them current, superseded or conflicting.",
+    "decision_point": "maintain",
+    "decider": "model",
+    "evidence": [
+     "content",
+     "time"
+    ],
+    "enforced": "unclear",
+    "source": "https://docs.cognee.ai/core-concepts/main-operations/improve.md",
+    "quote": "an LLM reviews the facts that could disagree about each entity touched since the last review",
+    "verified": true
+   },
+   {
+    "what": "Session guidance becomes permanent lessons only above a helpfulness and confidence gate.",
+    "decision_point": "promote",
+    "decider": "hybrid",
+    "evidence": [
+     "outcome"
+    ],
+    "enforced": "enforced",
+    "source": "https://docs.cognee.ai/core-concepts/main-operations/improve.md",
+    "quote": "Guidance is eligible only when its net helpfulness (helpful minus harmful ratings) is not negative and its confidence passes the distillation gate.",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "documented",
+    "why": "dataset write permission in multi-tenant mode"
+   },
+   "provenance_visibility": {
+    "level": "partial",
+    "why": "per-source derivation recorded for deletion; conflict marks shown in search"
+   },
+   "principal_scoped_retrieval": {
+    "level": "documented",
+    "why": "dataset-scoped read permission for users, tenants and roles"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "no restore described"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "derived graph, vector and session data removed, but stored bytes are not scrubbed"
+   }
+  },
+  "multi_principal": "organisation",
+  "decision_log": "partial",
+  "deletion_semantics": {
+   "text": "forget removes records and memory (graph, vector, relational, dependent session-cache turns) but not the bytes in the storage engines; memory_only keeps raw files for re-cognify; search history stays after single-item deletion unless clean_history is set.",
+   "source": "https://docs.cognee.ai/core-concepts/main-operations/forget.md"
+  },
+  "stated_limits": [
+   {
+    "quote": "it does not scrub the bytes from the storage engines.",
+    "source": "https://docs.cognee.ai/core-concepts/main-operations/forget.md",
+    "verified": true
+   },
+   {
+    "quote": "There is no deny anywhere in this model, so a grant can only ever widen the result.",
+    "source": "https://docs.cognee.ai/core-concepts/multi-user-mode/permissions-system/overview.md",
+    "verified": true
+   },
+   {
+    "quote": "If you need a byte-level erasure guarantee, run the storage engine's own compaction or vacuum, or move to a new store.",
+    "source": "https://docs.cognee.ai/core-concepts/main-operations/forget.md",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "The note read only the README and so did not mention the permission system, which the documentation describes in detail. ENABLE_BACKEND_ACCESS_CONTROL turns multi-tenant mode on; setting it false gives single-user mode without this ACL. No audit log of permission decisions was found."
+ },
+ {
+  "id": "google-adk-memory-service",
+  "name": "Google ADK BaseMemoryService",
+  "vendor": "Google",
+  "kind": "framework-interface",
+  "open_source": true,
+  "note": "docs/readings/litreview/repo-google-adk-memory-service.md",
+  "memory_kinds": [
+   "conversational"
+  ],
+  "controls": [
+   {
+    "what": "Search and writes are keyed by an application name and a user id that the caller passes.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/google/adk-python/main/src/google/adk/memory/base_memory_service.py",
+    "quote": "user_id: The user ID for memory scope.",
+    "verified": true
+   },
+   {
+    "what": "A memory entry may carry an author and a timestamp.",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "origin",
+     "time"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/google/adk-python/main/src/google/adk/memory/memory_entry.py",
+    "quote": "The author of the memory.",
+    "verified": true
+   },
+   {
+    "what": "Deleting a single memory is optional; the default implementation raises NotImplementedError.",
+    "decision_point": "delete",
+    "decider": "code",
+    "evidence": [],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/google/adk-python/main/src/google/adk/memory/base_memory_service.py",
+    "quote": "This memory service does not support deleting individual memories.",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "not-documented",
+    "why": "the interface has no authorisation"
+   },
+   "provenance_visibility": {
+    "level": "partial",
+    "why": "optional author and timestamp fields on MemoryEntry"
+   },
+   "principal_scoped_retrieval": {
+    "level": "partial",
+    "why": "app_name and user_id arguments scope calls; enforcement left to implementations"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "optional delete_memory; not implemented by default"
+   }
+  },
+  "multi_principal": "multi-user",
+  "decision_log": "unclear",
+  "deletion_semantics": {
+   "text": "delete_memory(app_name, user_id, memory_id) is optional and raises NotImplementedError unless a service implements it; nothing is said about derived data.",
+   "source": "https://raw.githubusercontent.com/google/adk-python/main/src/google/adk/memory/base_memory_service.py"
+  },
+  "stated_limits": [],
+  "date_checked": "2026-12-08",
+  "caveats": "delete_memory now takes app_name, user_id and memory_id (the note gives memory_id only). The TypeScript interface has only addSessionToMemory and searchMemory. Vertex AI Memory Bank, an implementation, was not read."
+ },
+ {
+  "id": "graphiti",
+  "name": "Graphiti",
+  "vendor": "Zep AI (getzep)",
+  "kind": "memory-store",
+  "open_source": true,
+  "note": "docs/readings/litreview/repo-graphiti.md; docs/readings/litreview/repo-graphiti-edge-invalidation.md",
+  "memory_kinds": [
+   "knowledge-base",
+   "conversational"
+  ],
+  "controls": [
+   {
+    "what": "Every entity and relationship links back to the episodes (raw data) that produced it.",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "origin"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/getzep/graphiti/main/README.md",
+    "quote": "Every entity and relationship traces back to the episodes (raw data) that produced it.",
+    "verified": true
+   },
+   {
+    "what": "Contradicted facts are invalidated with validity dates rather than deleted; a model picks candidates and code sets invalid_at and expired_at.",
+    "decision_point": "maintain",
+    "decider": "hybrid",
+    "evidence": [
+     "content",
+     "time"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/getzep/graphiti/main/README.md",
+    "quote": "Automatic fact invalidation with temporal history preserved",
+    "verified": true
+   },
+   {
+    "what": "Nodes and edges carry a group_id that partitions the graph.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/getzep/graphiti/main/graphiti_core/edges.py",
+    "quote": "partition of the graph",
+    "verified": true
+   },
+   {
+    "what": "Episodes can be deleted through episode management.",
+    "decision_point": "delete",
+    "decider": "unclear",
+    "evidence": [],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/getzep/graphiti/main/README.md",
+    "quote": "Episode management (add, retrieve, delete)",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "not-documented",
+    "why": "library leaves authorisation to the embedding service; reference servers have none"
+   },
+   "provenance_visibility": {
+    "level": "documented",
+    "why": "facts trace to source episodes"
+   },
+   "principal_scoped_retrieval": {
+    "level": "partial",
+    "why": "group_id partitions the graph, but the reference servers let any caller reach any group_id"
+   },
+   "rollback": {
+    "level": "partial",
+    "why": "invalidated facts keep their history and can be queried at a point in time; no restore operation"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "episode deletion exists; no derived-data statement in the README"
+   }
+  },
+  "multi_principal": "unclear",
+  "decision_log": "unclear",
+  "deletion_semantics": {
+   "text": "The README lists episode deletion but does not say what it removes from derived facts; facts themselves are invalidated rather than deleted.",
+   "source": "https://raw.githubusercontent.com/getzep/graphiti/main/README.md"
+  },
+  "stated_limits": [
+   {
+    "quote": "The reference servers have no authentication, no authorization, and no prompt-injection protection.",
+    "source": "https://raw.githubusercontent.com/getzep/graphiti/main/README.md",
+    "verified": true
+   },
+   {
+    "quote": "The servers do not authenticate callers. Any caller can read, change, or delete data in any `group_id`.",
+    "source": "https://raw.githubusercontent.com/getzep/graphiti/main/README.md",
+    "verified": true
+   },
+   {
+    "quote": "Your service must supply authentication, authorization, tenant isolation, and input controls.",
+    "source": "https://raw.githubusercontent.com/getzep/graphiti/main/README.md",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "The edge-invalidation code (edge_operations.py) was fetched and the assignments of invalid_at and expired_at were confirmed by text search, not read line by line. Stars and licence not re-checked."
+ },
+ {
+  "id": "zep-cloud",
+  "name": "Zep (cloud context layer)",
+  "vendor": "Zep AI",
+  "kind": "memory-store",
+  "open_source": false,
+  "note": "docs/readings/litreview/repo-zep-cloud-pricing-governance.md",
+  "memory_kinds": [
+   "knowledge-base",
+   "conversational",
+   "profile"
+  ],
+  "controls": [
+   {
+    "what": "Enterprise content policies have a model classify each derived fact, entity or summary against customer rules and drop matches before they enter the graph.",
+    "decision_point": "write",
+    "decider": "model",
+    "evidence": [
+     "content"
+    ],
+    "enforced": "enforced",
+    "source": "https://help.getzep.com/content-policies.md",
+    "quote": "When the item matches an exclude rule, Zep drops the item.",
+    "verified": true
+   },
+   {
+    "what": "An uncertain classification drops the item.",
+    "decision_point": "write",
+    "decider": "model",
+    "evidence": [
+     "content"
+    ],
+    "enforced": "enforced",
+    "source": "https://help.getzep.com/content-policies.md",
+    "quote": "When the decision is uncertain, Zep drops the item.",
+    "verified": true
+   },
+   {
+    "what": "A policy is copied into a graph at creation and cannot be changed afterwards; existing graphs stay unprotected.",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "label",
+     "time"
+    ],
+    "enforced": "enforced",
+    "source": "https://help.getzep.com/content-policies.md",
+    "quote": "You cannot add, change, or remove the policy of an existing graph.",
+    "verified": true
+   },
+   {
+    "what": "Each dropped artifact and flagged episode produces an audit event with rule ids and identifiers, not text.",
+    "decision_point": "audit",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://help.getzep.com/content-policies.md",
+    "quote": "lists one event per dropped artifact and one per flagged episode",
+    "verified": true
+   },
+   {
+    "what": "Deleting a user removes the user's threads, messages and whole user graph.",
+    "decision_point": "delete",
+    "decider": "human",
+    "evidence": [],
+    "enforced": "enforced",
+    "source": "https://help.getzep.com/users.md",
+    "quote": "When you delete a user, all associated data is removed",
+    "verified": true
+   },
+   {
+    "what": "Enterprise plans keep audit and API logs for one year.",
+    "decision_point": "audit",
+    "decider": "code",
+    "evidence": [
+     "time"
+    ],
+    "enforced": "unclear",
+    "source": "https://www.getzep.com/pricing",
+    "quote": "Audit and API logs kept for 1 year",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "documented",
+    "why": "model-decided content policy at derivation time, Enterprise only"
+   },
+   "provenance_visibility": {
+    "level": "partial",
+    "why": "episode state records what the policy dropped; facts trace to episodes through Graphiti"
+   },
+   "principal_scoped_retrieval": {
+    "level": "partial",
+    "why": "per-user graphs; caller authorisation within a project not described on the pages read"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "user deletion removes threads and graph; nothing on backups or logs"
+   }
+  },
+  "multi_principal": "multi-user",
+  "decision_log": "yes",
+  "deletion_semantics": {
+   "text": "Deleting a user removes all its threads, thread artifacts and its user graph in one call; the pages read do not mention backups or log copies.",
+   "source": "https://help.getzep.com/users.md"
+  },
+  "stated_limits": [
+   {
+    "quote": "A language model decides whether an item breaks a rule.",
+    "source": "https://help.getzep.com/content-policies.md",
+    "verified": true
+   },
+   {
+    "quote": "Do not use content policies as your only control for regulated data.",
+    "source": "https://help.getzep.com/content-policies.md",
+    "verified": true
+   },
+   {
+    "quote": "Existing graphs are not protected.",
+    "source": "https://help.getzep.com/content-policies.md",
+    "verified": true
+   },
+   {
+    "quote": "Zep does not change the episode: the text that you send is stored as you sent it.",
+    "source": "https://help.getzep.com/content-policies.md",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "Content policies, user deletion and audit events come from the Zep help centre (v4 docs), which the note did not read; the note relied on the pricing page, whose statements still hold. Content policies are unavailable to BYOC deployments and accounts under strict data residency."
+ },
+ {
+  "id": "hermes-agent-memory",
+  "name": "Hermes Agent memory (MEMORY.md, USER.md, memory providers)",
+  "vendor": "Nous Research",
+  "kind": "assistant",
+  "open_source": true,
+  "note": "docs/readings/litreview/repo-hermes-agent-memory.md; docs/readings/litreview/repo-hermes-memory-provider-interface.md",
+  "memory_kinds": [
+   "profile",
+   "procedural"
+  ],
+  "controls": [
+   {
+    "what": "With write_approval on, every save through the memory tool waits for the user's approval; background saves are staged for review.",
+    "decision_point": "write",
+    "decider": "human",
+    "evidence": [
+     "content"
+    ],
+    "enforced": "enforced",
+    "source": "https://hermes-agent.nousresearch.com/docs/user-guide/features/memory",
+    "quote": "Require approval before anything is saved.",
+    "verified": true
+   },
+   {
+    "what": "Entries matching injection or exfiltration patterns, or containing invisible Unicode, are blocked before acceptance.",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "content"
+    ],
+    "enforced": "enforced",
+    "source": "https://hermes-agent.nousresearch.com/docs/user-guide/features/memory",
+    "quote": "Memory entries are scanned for injection and exfiltration patterns before being accepted",
+    "verified": true
+   },
+   {
+    "what": "A write that would exceed the character limit returns an error instead of being saved.",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "content"
+    ],
+    "enforced": "enforced",
+    "source": "https://hermes-agent.nousresearch.com/docs/user-guide/features/memory",
+    "quote": "When you try to add an entry that would exceed the limit, the tool returns an error",
+    "verified": true
+   },
+   {
+    "what": "Exact duplicate entries are rejected.",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "content"
+    ],
+    "enforced": "enforced",
+    "source": "https://hermes-agent.nousresearch.com/docs/user-guide/features/memory",
+    "quote": "The memory system automatically rejects exact duplicate entries.",
+    "verified": true
+   },
+   {
+    "what": "Memory is loaded as a snapshot frozen at session start; mid-session writes are seen next session.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "time"
+    ],
+    "enforced": "enforced",
+    "source": "https://hermes-agent.nousresearch.com/docs/user-guide/features/memory",
+    "quote": "injected into the system prompt as a frozen snapshot at session start",
+    "verified": true
+   },
+   {
+    "what": "External memory providers receive, per turn, who wrote the user side of the turn.",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "origin"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/NousResearch/hermes-agent/main/agent/memory_provider.py",
+    "quote": "is who wrote the user side",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "documented",
+    "why": "opt-in approval gate and pattern scanning on the memory tool"
+   },
+   "provenance_visibility": {
+    "level": "partial",
+    "why": "provider interface passes the turn author; staged writes are tagged"
+   },
+   "principal_scoped_retrieval": {
+    "level": "partial",
+    "why": "memory scoped per agent home directory"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "remove action on the tool; files editable"
+   }
+  },
+  "multi_principal": "single-user",
+  "decision_log": "partial",
+  "deletion_semantics": {
+   "text": "The memory tool's remove action deletes an entry from MEMORY.md or USER.md; the docs do not address copies held by external providers.",
+   "source": "https://hermes-agent.nousresearch.com/docs/user-guide/features/memory"
+  },
+  "stated_limits": [
+   {
+    "quote": "The gate covers writes made through the memory tool. It is not a file-system lock",
+    "source": "https://hermes-agent.nousresearch.com/docs/user-guide/features/memory",
+    "verified": true
+   },
+   {
+    "quote": "Memory does not auto-compact",
+    "source": "https://hermes-agent.nousresearch.com/docs/user-guide/features/memory",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "write_approval defaults to false. Provider plugin behaviour was read from the interface file only; individual providers (Honcho, Mem0, Supermemory and others) apply their own rules."
+ },
+ {
+  "id": "honcho",
+  "name": "Honcho",
+  "vendor": "Plastic Labs",
+  "kind": "memory-store",
+  "open_source": true,
+  "note": "docs/readings/litreview/repo-honcho.md; docs/readings/litreview/repo-honcho-dreamer-and-deletion.md",
+  "memory_kinds": [
+   "profile",
+   "conversational"
+  ],
+  "controls": [
+   {
+    "what": "With observe_others, a peer's representation of another peer is formed only from what it witnessed.",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "origin"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/plastic-labs/honcho/main/docs/v3/documentation/features/advanced/directional-representations.mdx",
+    "quote": "These representations are scoped to what that observer has actually witnessed.",
+    "verified": true
+   },
+   {
+    "what": "A dream's deduction step deletes outdated conclusions and creates replacements.",
+    "decision_point": "maintain",
+    "decider": "model",
+    "evidence": [
+     "content",
+     "time"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/plastic-labs/honcho/main/docs/v3/documentation/features/advanced/dreaming.mdx",
+    "quote": "it deletes the outdated conclusion and creates a new one reflecting the current state",
+    "verified": true
+   },
+   {
+    "what": "Dreams run only after thresholds of new conclusions, cooldown and idle time.",
+    "decision_point": "maintain",
+    "decider": "code",
+    "evidence": [
+     "time"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/plastic-labs/honcho/main/docs/v3/documentation/features/advanced/dreaming.mdx",
+    "quote": "At least 50 new conclusions have been created since the last dream for that peer representation.",
+    "verified": true
+   },
+   {
+    "what": "Each dream is recorded as a run listing created conclusions with their premises, removed conclusions and the peer card before and after.",
+    "decision_point": "audit",
+    "decider": "code",
+    "evidence": [
+     "origin"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/plastic-labs/honcho/main/docs/v3/documentation/features/advanced/dreaming.mdx",
+    "quote": "so you can see what it changed instead of only the representation it left behind",
+    "verified": true
+   },
+   {
+    "what": "Session and workspace deletion accept any key scoped to that workspace.",
+    "decision_point": "delete",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/plastic-labs/honcho/main/docs/v3/documentation/features/advanced/deleting-data.mdx",
+    "quote": "Session and workspace deletion accept any key scoped to that workspace",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "partial",
+    "why": "observe flags decide which representations form; auth is off by default"
+   },
+   "provenance_visibility": {
+    "level": "documented",
+    "why": "dream runs record created conclusions with their source conclusions"
+   },
+   "principal_scoped_retrieval": {
+    "level": "partial",
+    "why": "directional representations per observer; workspace-scoped keys"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "run history shows removed text but no restore is described"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "permanent but asynchronous cascade with no completion signal; derived conclusions survive session deletion"
+   }
+  },
+  "multi_principal": "multi-user",
+  "decision_log": "partial",
+  "deletion_semantics": {
+   "text": "Session and workspace deletion are permanent but cascade in the background with no completion endpoint; peers and single messages cannot be deleted; derived conclusions outlive the sessions they came from until deleted directly.",
+   "source": "https://raw.githubusercontent.com/plastic-labs/honcho/main/docs/v3/documentation/features/advanced/deleting-data.mdx"
+  },
+  "stated_limits": [
+   {
+    "quote": "Peers and individual messages cannot be deleted.",
+    "source": "https://raw.githubusercontent.com/plastic-labs/honcho/main/docs/v3/documentation/features/advanced/deleting-data.mdx",
+    "verified": true
+   },
+   {
+    "quote": "there is no endpoint that reports when the cascade has finished",
+    "source": "https://raw.githubusercontent.com/plastic-labs/honcho/main/docs/v3/documentation/features/advanced/deleting-data.mdx",
+    "verified": true
+   },
+   {
+    "quote": "they survive session deletion and stay in the peer's",
+    "source": "https://raw.githubusercontent.com/plastic-labs/honcho/main/docs/v3/documentation/features/advanced/deleting-data.mdx",
+    "verified": true
+   },
+   {
+    "quote": "Auth is off by default",
+    "source": "https://raw.githubusercontent.com/plastic-labs/honcho/main/README.md",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "Read at main on 2026-12-08, not at the commit the note used. The dream history (runs) is new relative to both notes, which say dreams change memory with no record. Licence (AGPL-3.0) not re-checked."
+ },
+ {
+  "id": "langgraph-basestore",
+  "name": "LangGraph BaseStore",
+  "vendor": "LangChain",
+  "kind": "framework-interface",
+  "open_source": true,
+  "note": "docs/readings/litreview/repo-langgraph-basestore.md",
+  "memory_kinds": [
+   "any"
+  ],
+  "controls": [
+   {
+    "what": "Reads and writes address a hierarchical namespace tuple that the caller chooses.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/langchain-ai/langgraph/main/libs/checkpoint/langgraph/store/base/__init__.py",
+    "quote": "Hierarchical path prefix defining the search scope.",
+    "verified": true
+   },
+   {
+    "what": "A put with value None deletes the item.",
+    "decision_point": "delete",
+    "decider": "human",
+    "evidence": [],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/langchain-ai/langgraph/main/libs/checkpoint/langgraph/store/base/__init__.py",
+    "quote": "Setting this to `None` signals that the item should be deleted.",
+    "verified": true
+   },
+   {
+    "what": "Items may carry a TTL; expiry schedules deletion on a best-effort basis, and reads can refresh it.",
+    "decision_point": "retain",
+    "decider": "code",
+    "evidence": [
+     "time"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/langchain-ai/langgraph/main/libs/checkpoint/langgraph/store/base/__init__.py",
+    "quote": "When the TTL expires, the item will be scheduled for deletion on a best-effort basis.",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "not-documented",
+    "why": "no actor or authorisation in the interface"
+   },
+   "provenance_visibility": {
+    "level": "not-documented",
+    "why": "items carry created_at and updated_at only"
+   },
+   "principal_scoped_retrieval": {
+    "level": "partial",
+    "why": "namespace prefix scopes search, chosen by the caller"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "delete operation and best-effort TTL sweep"
+   }
+  },
+  "multi_principal": "unclear",
+  "decision_log": "unclear",
+  "deletion_semantics": {
+   "text": "A PutOp with value None deletes an item, and expired TTL items are scheduled for deletion on a best-effort basis; backends decide the rest.",
+   "source": "https://raw.githubusercontent.com/langchain-ai/langgraph/main/libs/checkpoint/langgraph/store/base/__init__.py"
+  },
+  "stated_limits": [
+   {
+    "quote": "When the TTL expires, the item will be scheduled for deletion on a best-effort basis.",
+    "source": "https://raw.githubusercontent.com/langchain-ai/langgraph/main/libs/checkpoint/langgraph/store/base/__init__.py",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "TTL support is off unless a store subclass sets supports_ttl. Only the Python base module was re-read; the JS class was not."
+ },
+ {
+  "id": "letta-memory-blocks",
+  "name": "Letta memory blocks and Agent File",
+  "vendor": "Letta",
+  "kind": "framework-interface",
+  "open_source": true,
+  "note": "docs/readings/litreview/repo-letta-agent-file.md",
+  "memory_kinds": [
+   "profile",
+   "shared"
+  ],
+  "controls": [
+   {
+    "what": "A block can be set read-only, so the agent cannot update it.",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://docs.letta.com/guides/agents/memory-blocks",
+    "quote": "When a block is read-only, the agent cannot update the block.",
+    "verified": true
+   },
+   {
+    "what": "Each block's description tells the agent how to read and write it.",
+    "decision_point": "write",
+    "decider": "acting-model",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "advisory",
+    "source": "https://docs.letta.com/guides/agents/memory-blocks",
+    "quote": "The description is the main information used by the agent to determine how to read and write to that block.",
+    "verified": true
+   },
+   {
+    "what": "A block can be attached to several agents and an update is visible to all of them.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "unclear",
+    "source": "https://docs.letta.com/guides/agents/memory-blocks",
+    "quote": "Multiple agents can access the same block; update once, visible everywhere",
+    "verified": true
+   },
+   {
+    "what": "Exported agent files set secrets to null.",
+    "decision_point": "use",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/letta-ai/agent-file/main/README.md",
+    "quote": "When you export agents with secrets, the secrets are set to `null`.",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "partial",
+    "why": "read_only flag per block"
+   },
+   "provenance_visibility": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "principal_scoped_retrieval": {
+    "level": "partial",
+    "why": "blocks attached per agent; shared blocks visible to every attached agent"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "nothing found on the pages read"
+   },
+   "verified_forgetting": {
+    "level": "not-documented",
+    "why": "nothing found on the pages read"
+   }
+  },
+  "multi_principal": "multi-user",
+  "decision_log": "unclear",
+  "deletion_semantics": {
+   "text": "The pages read do not describe deletion of memory blocks.",
+   "source": "https://docs.letta.com/guides/agents/memory-blocks"
+  },
+  "stated_limits": [
+   {
+    "quote": "We currently do not support Passages (the units of Archival Memory in Letta/MemGPT)",
+    "source": "https://raw.githubusercontent.com/letta-ai/agent-file/main/README.md",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "The note says the docs warn that concurrent writes to a shared block are last-write-wins; that warning was not found on the memory-blocks page fetched today (it may have moved), so it is not coded. Letta's server repository main branch holds only policy files; the Python server is archived."
+ },
+ {
+  "id": "letta-code-memfs",
+  "name": "Letta Code memory (MemFS, dreaming, reflection)",
+  "vendor": "Letta",
+  "kind": "coding-agent",
+  "open_source": true,
+  "note": "docs/readings/litreview/repo-letta-code-reflection.md",
+  "memory_kinds": [
+   "procedural",
+   "profile"
+  ],
+  "controls": [
+   {
+    "what": "Memory lives in a git-backed filesystem whose commit history and diffs can be reviewed.",
+    "decision_point": "audit",
+    "decider": "code",
+    "evidence": [],
+    "enforced": "unclear",
+    "source": "https://docs.letta.com/guides/agents/architectures/sleeptime",
+    "quote": "review Git commit history and diffs",
+    "verified": true
+   },
+   {
+    "what": "Dreaming subagents review recent conversations and update memory in the background.",
+    "decision_point": "maintain",
+    "decider": "model",
+    "evidence": [
+     "content"
+    ],
+    "enforced": "unclear",
+    "source": "https://docs.letta.com/guides/agents/architectures/sleeptime",
+    "quote": "Dreaming uses background subagents to review recent conversations, consolidate useful lessons, and update memory without interrupting your active work.",
+    "verified": true
+   },
+   {
+    "what": "The reflection prompt tells the subagent to resolve contradictions in favour of the latest evidence.",
+    "decision_point": "maintain",
+    "decider": "acting-model",
+    "evidence": [
+     "time"
+    ],
+    "enforced": "advisory",
+    "source": "https://raw.githubusercontent.com/letta-ai/letta-code/main/src/agent/subagents/builtin/reflection-v2.md",
+    "quote": "resolve contradictions in favor of the latest evidence",
+    "verified": true
+   },
+   {
+    "what": "Reflection merges back either automatically or explicitly.",
+    "decision_point": "maintain",
+    "decider": "unclear",
+    "evidence": [],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/letta-ai/letta-code/main/src/reflection-settings.ts",
+    "quote": "export type ReflectionMergeMode = \"auto\" | \"explicit\";",
+    "verified": true
+   },
+   {
+    "what": "A memory constraints configuration can declare read-only files and character limits that the memory tree is validated against.",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "label",
+     "content"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/letta-ai/letta-code/main/src/memory-constraints.ts",
+    "quote": "readOnlyFiles?: string[];",
+    "verified": true
+   },
+   {
+    "what": "Reorganisation backs up the memory repository before restructuring.",
+    "decision_point": "maintain",
+    "decider": "code",
+    "evidence": [],
+    "enforced": "unclear",
+    "source": "https://docs.letta.com/guides/agents/architectures/sleeptime",
+    "quote": "The memory workflow backs up the current repository before splitting large files, merging duplicates, or restructuring the hierarchy.",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "partial",
+    "why": "read-only files and limits in a constraints config; the agent otherwise decides where lessons go"
+   },
+   "provenance_visibility": {
+    "level": "partial",
+    "why": "git commits record each memory change"
+   },
+   "principal_scoped_retrieval": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "rollback": {
+    "level": "partial",
+    "why": "git history and a backup before reorganisation; no restore command documented"
+   },
+   "verified_forgetting": {
+    "level": "not-documented",
+    "why": "nothing found"
+   }
+  },
+  "multi_principal": "single-user",
+  "decision_log": "partial",
+  "deletion_semantics": {
+   "text": "The pages read do not describe deletion; memory is a git repository, so removed content remains in its history unless rewritten.",
+   "source": "https://docs.letta.com/guides/agents/architectures/sleeptime"
+  },
+  "stated_limits": [
+   {
+    "quote": "This uses more model tokens and does not ask you for approval.",
+    "source": "https://docs.letta.com/guides/agents/architectures/sleeptime",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "The 'agent reviews before applying' option is a second model pass, not user approval. Whether explicit merge mode asks the user was not confirmed from the code read. The deletion sentence's second clause is an inference from git semantics and is flagged here, not coded as documented."
+ },
+ {
+  "id": "longmemory",
+  "name": "LongMemory (formerly OpenMemory)",
+  "vendor": "CaviraOSS",
+  "kind": "memory-store",
+  "open_source": true,
+  "note": "docs/readings/litreview/repo-longmemory-openmemory.md",
+  "memory_kinds": [
+   "knowledge-base",
+   "conversational",
+   "procedural"
+  ],
+  "controls": [
+   {
+    "what": "Project, tenant, user, team, role, agent and framework scope are said to be enforced on every tool call.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/CaviraOSS/LongMemory/main/README.md",
+    "quote": "project, tenant, user, team, role, agent, framework scope enforced on every tool call",
+    "verified": true
+   },
+   {
+    "what": "Content, vectors, hashes and provenance are not rewritten by recall or decay.",
+    "decision_point": "maintain",
+    "decider": "code",
+    "evidence": [
+     "origin"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/CaviraOSS/LongMemory/main/README.md",
+    "quote": "content, vectors, hashes, and provenance are not rewritten by recall or decay.",
+    "verified": true
+   },
+   {
+    "what": "Strict recall filters results through temporal, contradiction, contract, confidence and grounding gates.",
+    "decision_point": "read",
+    "decider": "unclear",
+    "evidence": [
+     "time",
+     "content",
+     "consensus"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/CaviraOSS/LongMemory/main/README.md",
+    "quote": "Strict recall applies temporal, contradiction, contract, confidence, and grounding gates.",
+    "verified": true
+   },
+   {
+    "what": "An explain command returns provenance and the supersession chain for a memory.",
+    "decision_point": "audit",
+    "decider": "code",
+    "evidence": [
+     "origin",
+     "time"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/CaviraOSS/LongMemory/main/README.md",
+    "quote": "full provenance: who, when, source, supersession chain",
+    "verified": true
+   },
+   {
+    "what": "Every recall and ingest emits structured JSON.",
+    "decision_point": "audit",
+    "decider": "code",
+    "evidence": [],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/CaviraOSS/LongMemory/main/README.md",
+    "quote": "every recall/ingest emits structured JSON",
+    "verified": true
+   },
+   {
+    "what": "Superseded facts are marked rather than deleted.",
+    "decision_point": "maintain",
+    "decider": "unclear",
+    "evidence": [
+     "time"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/CaviraOSS/LongMemory/main/README.md",
+    "quote": "superseded facts are marked, not deleted",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "partial",
+    "why": "scope enforcement claimed for tool calls; no write policy described"
+   },
+   "provenance_visibility": {
+    "level": "documented",
+    "why": "explain returns who, when, source and supersession chain"
+   },
+   "principal_scoped_retrieval": {
+    "level": "documented",
+    "why": "scope enforcement claimed across tenants, users, teams and roles"
+   },
+   "rollback": {
+    "level": "partial",
+    "why": "historical recall preserves superseded truth; no restore"
+   },
+   "verified_forgetting": {
+    "level": "not-documented",
+    "why": "no deletion described in the README"
+   }
+  },
+  "multi_principal": "organisation",
+  "decision_log": "yes",
+  "deletion_semantics": {
+   "text": "The README describes no deletion operation; superseded facts are marked, not deleted, and content is immutable.",
+   "source": "https://raw.githubusercontent.com/CaviraOSS/LongMemory/main/README.md"
+  },
+  "stated_limits": [],
+  "date_checked": "2026-12-08",
+  "caveats": "All statements are README claims; source code was not read. The reopened note's reading that the public Memory interface has no delete is consistent with the README."
+ },
+ {
+  "id": "mastra-memory",
+  "name": "Mastra memory and processors",
+  "vendor": "Mastra",
+  "kind": "framework-interface",
+  "open_source": true,
+  "note": "docs/readings/litreview/repo-mastra-memory.md",
+  "memory_kinds": [
+   "conversational",
+   "profile"
+  ],
+  "controls": [
+   {
+    "what": "Recall and thread operations take an optional resourceId used for validation; a thread belonging to another resourceId is returned as null.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/mastra-ai/mastra/main/packages/core/src/memory/memory.ts",
+    "quote": "Optional resource ID for validation",
+    "verified": true
+   },
+   {
+    "what": "Processors can abort a run through a tripwire with a reason.",
+    "decision_point": "use",
+    "decider": "code",
+    "evidence": [
+     "content"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/mastra-ai/mastra/main/packages/core/src/processors/index.ts",
+    "quote": "abort: (reason?: string, options?: TripWireOptions<TTripwireMetadata>) => never;",
+    "verified": true
+   },
+   {
+    "what": "Implementations must provide thread and message deletion.",
+    "decision_point": "delete",
+    "decider": "code",
+    "evidence": [],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/mastra-ai/mastra/main/packages/core/src/memory/memory.ts",
+    "quote": "abstract deleteThread(threadId: string): Promise<void>;",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "partial",
+    "why": "a processor tripwire can block; no memory write policy"
+   },
+   "provenance_visibility": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "principal_scoped_retrieval": {
+    "level": "partial",
+    "why": "resourceId validation is optional"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "deleteThread and deleteMessages required; semantics left to storage"
+   }
+  },
+  "multi_principal": "multi-user",
+  "decision_log": "unclear",
+  "deletion_semantics": {
+   "text": "deleteThread and deleteMessages are abstract methods; what they remove from vectors or working memory is left to the storage implementation.",
+   "source": "https://raw.githubusercontent.com/mastra-ai/mastra/main/packages/core/src/memory/memory.ts"
+  },
+  "stated_limits": [],
+  "date_checked": "2026-12-08",
+  "caveats": "Read from source files, not prose documentation. Licence (Apache-2.0 except ee/) not re-checked."
+ },
+ {
+  "id": "mem0-oss",
+  "name": "Mem0 open-source SDK (v3)",
+  "vendor": "Mem0",
+  "kind": "memory-store",
+  "open_source": true,
+  "note": "docs/readings/litreview/repo-mem0-v3-entity-linking.md",
+  "memory_kinds": [
+   "profile",
+   "conversational"
+  ],
+  "controls": [
+   {
+    "what": "add() is one model pass that only adds memories, never updates or deletes.",
+    "decision_point": "write",
+    "decider": "model",
+    "evidence": [
+     "content"
+    ],
+    "enforced": "unclear",
+    "source": "https://docs.mem0.ai/migration/oss-v2-to-v3.md",
+    "quote": "Single-pass ADD-only (one LLM call, no UPDATE/DELETE)",
+    "verified": true
+   },
+   {
+    "what": "Exact duplicates are dropped by MD5 hash before storage.",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "content"
+    ],
+    "enforced": "enforced",
+    "source": "https://docs.mem0.ai/migration/oss-v2-to-v3.md",
+    "quote": "Hash-based deduplication (MD5, prevents exact duplicates)",
+    "verified": true
+   },
+   {
+    "what": "Memories are deleted by id or by filters on user, agent, run or metadata.",
+    "decision_point": "delete",
+    "decider": "human",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://docs.mem0.ai/core-concepts/memory-operations/delete.md",
+    "quote": "Filter-based deletion by user, agent, run, or metadata.",
+    "verified": true
+   },
+   {
+    "what": "Search is filtered by entity ids such as user_id supplied by the caller.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "unclear",
+    "source": "https://docs.mem0.ai/open-source/python-quickstart.md",
+    "quote": "filters={\"user_id\": \"alex\"}",
+    "verified": true
+   },
+   {
+    "what": "The default OSS configuration keeps a SQLite history database.",
+    "decision_point": "audit",
+    "decider": "code",
+    "evidence": [],
+    "enforced": "unclear",
+    "source": "https://docs.mem0.ai/open-source/python-quickstart.md",
+    "quote": "SQLite history at `~/.mem0/history.db`",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "not-documented",
+    "why": "the extraction model decides; no authorisation"
+   },
+   "provenance_visibility": {
+    "level": "not-documented",
+    "why": "nothing on source attribution in the pages read"
+   },
+   "principal_scoped_retrieval": {
+    "level": "partial",
+    "why": "caller-supplied user, agent and run filters"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "delete by id or filter, with a manual verification step"
+   }
+  },
+  "multi_principal": "multi-user",
+  "decision_log": "partial",
+  "deletion_semantics": {
+   "text": "delete, batch_delete and delete_all remove memories by id or filter; the docs ask users to verify by re-running search, and do not say whether the history database keeps deleted content.",
+   "source": "https://docs.mem0.ai/core-concepts/memory-operations/delete.md"
+  },
+  "stated_limits": [
+   {
+    "quote": "Confirm the response message, then re-run `search` or check the dashboard/logs to ensure the memory is gone.",
+    "source": "https://docs.mem0.ai/core-concepts/memory-operations/delete.md",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "The note's statements (graph memory removed from OSS, ADD-only, changed defaults) still hold. Whether history.db records deletions was not checked."
+ },
+ {
+  "id": "memobase",
+  "name": "Memobase",
+  "vendor": "memodb-io",
+  "kind": "memory-store",
+  "open_source": true,
+  "note": "docs/readings/litreview/repo-memobase.md",
+  "memory_kinds": [
+   "profile",
+   "conversational"
+  ],
+  "controls": [
+   {
+    "what": "A model decides for each new fact whether to append it, rewrite the memo or abandon it.",
+    "decision_point": "maintain",
+    "decider": "model",
+    "evidence": [
+     "content"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/memodb-io/memobase/main/src/server/api/memobase_server/prompts/merge_profile.py",
+    "quote": "You should decide whether the new supplementary information should be directly added, updated, or merged should be abandoned.",
+    "verified": true
+   },
+   {
+    "what": "Buffered chats are flushed into memory at a size or idle threshold, or on demand.",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "time"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/memodb-io/memobase/main/readme.md",
+    "quote": "When the buffer zone becomes too large (e.g., 1024 tokens) or remains idle for an extended period (e.g., 1 hour), Memobase will flush the entire buffer into memory.",
+    "verified": true
+   },
+   {
+    "what": "A user's blobs can be deleted, and a user can be deleted.",
+    "decision_point": "delete",
+    "decider": "human",
+    "evidence": [],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/memodb-io/memobase/main/readme.md",
+    "quote": "all types of data are blobs for a user, which can be inserted, retrieved, and deleted",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "provenance_visibility": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "principal_scoped_retrieval": {
+    "level": "partial",
+    "why": "profiles and events are per user"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "model UPDATE rewrites the memo in place"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "blob and user deletion; nothing on derived profile entries"
+   }
+  },
+  "multi_principal": "multi-user",
+  "decision_log": "unclear",
+  "deletion_semantics": {
+   "text": "Blobs and users can be deleted; the README does not say whether profile entries derived from a deleted blob are removed.",
+   "source": "https://raw.githubusercontent.com/memodb-io/memobase/main/readme.md"
+  },
+  "stated_limits": [],
+  "date_checked": "2026-12-08",
+  "caveats": "The project now points to a successor product, Acontext; last push was in January 2026 per the note."
+ },
+ {
+  "id": "memu",
+  "name": "memU",
+  "vendor": "NevaMind-AI",
+  "kind": "memory-store",
+  "open_source": true,
+  "note": "docs/readings/litreview/repo-memory-engines-reopened.md",
+  "memory_kinds": [
+   "procedural",
+   "conversational"
+  ],
+  "controls": [
+   {
+    "what": "The host agent itself decides whether to do nothing, patch a skill or create one from mined session logs.",
+    "decision_point": "promote",
+    "decider": "acting-model",
+    "evidence": [
+     "content"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/NevaMind-AI/memU/main/README.md",
+    "quote": "The agent reads related existing skills, then chooses to do nothing, patch an existing skill, or create a new one.",
+    "verified": true
+   },
+   {
+    "what": "Retrieval relies on a standing instruction in the host's instruction file.",
+    "decision_point": "read",
+    "decider": "acting-model",
+    "evidence": [],
+    "enforced": "advisory",
+    "source": "https://raw.githubusercontent.com/NevaMind-AI/memU/main/README.md",
+    "quote": "a standing instruction in the host's instruction file tells the agent to run",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "not-documented",
+    "why": "the agent writes memory files directly"
+   },
+   "provenance_visibility": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "principal_scoped_retrieval": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "verified_forgetting": {
+    "level": "not-documented",
+    "why": "nothing found"
+   }
+  },
+  "multi_principal": "single-user",
+  "decision_log": "unclear",
+  "deletion_semantics": {
+   "text": "The README does not describe deletion.",
+   "source": "https://raw.githubusercontent.com/NevaMind-AI/memU/main/README.md"
+  },
+  "stated_limits": [],
+  "date_checked": "2026-12-08",
+  "caveats": "GitHub reports the licence as NOASSERTION; the note found Apache-2.0 text in LICENSE.txt."
+ },
+ {
+  "id": "memoryos",
+  "name": "MemoryOS",
+  "vendor": "BAI-LAB",
+  "kind": "memory-store",
+  "open_source": true,
+  "note": "docs/readings/litreview/repo-memory-engines-reopened.md",
+  "memory_kinds": [
+   "profile",
+   "conversational"
+  ],
+  "controls": [
+   {
+    "what": "Mid-term segments are promoted into the long-term profile and knowledge when their heat (visits, length, recency) passes a threshold.",
+    "decision_point": "maintain",
+    "decider": "code",
+    "evidence": [
+     "time"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/BAI-LAB/MemoryOS/main/README.md",
+    "quote": "When a segment's heat exceeds a threshold, its content is analyzed",
+    "verified": true
+   },
+   {
+    "what": "Storage is set up separately for each user and assistant.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/BAI-LAB/MemoryOS/main/README.md",
+    "quote": "It sets up dedicated storage for each user and assistant.",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "provenance_visibility": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "principal_scoped_retrieval": {
+    "level": "partial",
+    "why": "per-user storage"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "verified_forgetting": {
+    "level": "not-documented",
+    "why": "nothing found"
+   }
+  },
+  "multi_principal": "multi-user",
+  "decision_log": "unclear",
+  "deletion_semantics": {
+   "text": "The README does not describe deletion.",
+   "source": "https://raw.githubusercontent.com/BAI-LAB/MemoryOS/main/README.md"
+  },
+  "stated_limits": [],
+  "date_checked": "2026-12-08",
+  "caveats": "A research release; the heat score is a consolidation trigger, not an access control."
+ },
+ {
+  "id": "supermemory",
+  "name": "Supermemory",
+  "vendor": "Supermemory",
+  "kind": "memory-store",
+  "open_source": true,
+  "note": "docs/readings/litreview/repo-supermemory.md; docs/readings/litreview/repo-memory-engines-reopened.md",
+  "memory_kinds": [
+   "profile",
+   "conversational",
+   "knowledge-base"
+  ],
+  "controls": [
+   {
+    "what": "Specific memories can be forgotten by id within a namespace.",
+    "decision_point": "delete",
+    "decider": "human",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/supermemoryai/supermemory/main/README.md",
+    "quote": "Forget specific memories",
+    "verified": true
+   },
+   {
+    "what": "Time-bound facts expire after their date and contradictions are resolved automatically.",
+    "decision_point": "retain",
+    "decider": "model",
+    "evidence": [
+     "time",
+     "content"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/supermemoryai/supermemory/main/README.md",
+    "quote": "Temporary facts (\"I have an exam tomorrow\") expire after the date passes.",
+    "verified": true
+   },
+   {
+    "what": "Newer facts are treated as superseding older ones.",
+    "decision_point": "maintain",
+    "decider": "model",
+    "evidence": [
+     "content",
+     "time"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/supermemoryai/supermemory/main/README.md",
+    "quote": "Contradictions are resolved automatically.",
+    "verified": true
+   },
+   {
+    "what": "The local server requires its API key even on localhost.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/supermemoryai/supermemory/main/README.md",
+    "quote": "requests require it even on localhost.",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "provenance_visibility": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "principal_scoped_retrieval": {
+    "level": "partial",
+    "why": "namespaces partition memory"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "forget by id; automatic expiry"
+   }
+  },
+  "multi_principal": "multi-user",
+  "decision_log": "unclear",
+  "deletion_semantics": {
+   "text": "client.memories.forget(namespace, { ids }) forgets specific memories; the README does not say whether derived profile content is removed.",
+   "source": "https://raw.githubusercontent.com/supermemoryai/supermemory/main/README.md"
+  },
+  "stated_limits": [
+   {
+    "quote": "Do not use the legacy `/v3` and `/v4` routes or `containerTag`: they shut down on December 31, 2026.",
+    "source": "https://raw.githubusercontent.com/supermemoryai/supermemory/main/README.md",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "The README now documents a forget call and namespaces; the reopened note's statement that Supermemory cannot delete an item on request, and the first note's containerTag scoping, are out of date. The core server is described in the reopened note as non-public; the README's 'open source' claim covers plugins and the MCP server."
+ },
+ {
+  "id": "openai-agents-sessions",
+  "name": "OpenAI Agents SDK sessions",
+  "vendor": "OpenAI",
+  "kind": "framework-interface",
+  "open_source": true,
+  "note": "docs/readings/litreview/repo-openai-agents-session.md",
+  "memory_kinds": [
+   "conversational"
+  ],
+  "controls": [
+   {
+    "what": "A session is keyed by a session_id and exposes get, add, pop and clear operations.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/openai/openai-agents-python/main/src/agents/memory/session.py",
+    "quote": "session_id: str",
+    "verified": true
+   },
+   {
+    "what": "Clearing a session removes its items.",
+    "decision_point": "delete",
+    "decider": "human",
+    "evidence": [],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/openai/openai-agents-python/main/src/agents/memory/session.py",
+    "quote": "async def clear_session(self) -> None:",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "provenance_visibility": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "principal_scoped_retrieval": {
+    "level": "partial",
+    "why": "items keyed by session_id"
+   },
+   "rollback": {
+    "level": "partial",
+    "why": "pop_item removes the latest item"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "clear_session; semantics left to implementations"
+   }
+  },
+  "multi_principal": "unclear",
+  "decision_log": "unclear",
+  "deletion_semantics": {
+   "text": "clear_session and pop_item remove history items; persistence and deletion semantics are left to each implementation.",
+   "source": "https://raw.githubusercontent.com/openai/openai-agents-python/main/src/agents/memory/session.py"
+  },
+  "stated_limits": [],
+  "date_checked": "2026-12-08",
+  "caveats": "Sessions hold conversation history, not long-term memory. Only the Python protocol was re-read."
+ },
+ {
+  "id": "openclaw-memory-slot",
+  "name": "OpenClaw memory slot and plugin SDK",
+  "vendor": "OpenClaw Foundation",
+  "kind": "framework-interface",
+  "open_source": true,
+  "note": "docs/readings/litreview/repo-openclaw-memory-plugin.md",
+  "memory_kinds": [
+   "conversational",
+   "any"
+  ],
+  "controls": [
+   {
+    "what": "The host resolves each turn's memory audience (owner-private or conversation) from trusted turn facts, not model input.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "origin",
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/openclaw/openclaw/main/docs/plugins/sdk-overview/memory-and-context.md",
+    "quote": "OpenClaw resolves memory audience once from trusted turn facts and durable session lineage.",
+    "verified": true
+   },
+   {
+    "what": "Conversation audience never crosses agents.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/openclaw/openclaw/main/docs/plugins/sdk-overview/memory-and-context.md",
+    "quote": "Conversation audience never crosses agents",
+    "verified": true
+   },
+   {
+    "what": "Without a plugin hook that authorises transcript hits, the host withholds session-source hits.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "origin"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/openclaw/openclaw/main/docs/plugins/sdk-overview/memory-and-context.md",
+    "quote": "If the hook is absent, OpenClaw withholds session-source hits while retaining ordinary memory hits.",
+    "verified": true
+   },
+   {
+    "what": "A provider's store call returns stored or rejected with a reason; the host rejects empty or oversize text.",
+    "decision_point": "write",
+    "decider": "hybrid",
+    "evidence": [
+     "content"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/openclaw/openclaw/main/docs/plugins/sdk-overview/memory-and-context.md",
+    "quote": "returns `stored` with a provider-scoped reference, or `rejected` with a reason",
+    "verified": true
+   },
+   {
+    "what": "A memory flush with no successful persistence call is recorded as failed with a reason.",
+    "decision_point": "audit",
+    "decider": "code",
+    "evidence": [],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/openclaw/openclaw/main/docs/plugins/sdk-overview/memory-and-context.md",
+    "quote": "the host records a failed flush with the reason",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "partial",
+    "why": "providers may reject stores with a reason; host size checks"
+   },
+   "provenance_visibility": {
+    "level": "partial",
+    "why": "store requests may carry an origin"
+   },
+   "principal_scoped_retrieval": {
+    "level": "documented",
+    "why": "host-minted audience and search-hit authorisation"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "verified_forgetting": {
+    "level": "not-documented",
+    "why": "nothing found"
+   }
+  },
+  "multi_principal": "multi-user",
+  "decision_log": "partial",
+  "deletion_semantics": {
+   "text": "The memory and context page does not describe deletion.",
+   "source": "https://raw.githubusercontent.com/openclaw/openclaw/main/docs/plugins/sdk-overview/memory-and-context.md"
+  },
+  "stated_limits": [
+   {
+    "quote": "Keep transcript identity and visibility policy in the owning memory plugin",
+    "source": "https://raw.githubusercontent.com/openclaw/openclaw/main/docs/plugins/sdk-overview/memory-and-context.md",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "Read at main on 2026-12-08, not at the commit in the note. OpenClaw leaves the visibility decision to the memory plugin; the host supplies the trusted audience."
+ },
+ {
+  "id": "gbrain",
+  "name": "GBrain",
+  "vendor": "Garry Tan and contributors",
+  "kind": "memory-store",
+  "open_source": true,
+  "note": "docs/readings/litreview/repo-gbrain.md",
+  "memory_kinds": [
+   "knowledge-base",
+   "profile"
+  ],
+  "controls": [
+   {
+    "what": "The HTTP MCP server enforces per-member permissions on remote callers.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/garrytan/gbrain/master/README.md",
+    "quote": "HTTP MCP enforces per-member permissions on remote callers",
+    "verified": true
+   },
+   {
+    "what": "Answers carry source trust labels that separate the user's notes from untrusted email and web text.",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": [
+     "origin"
+    ],
+    "enforced": "advisory",
+    "source": "https://raw.githubusercontent.com/garrytan/gbrain/master/README.md",
+    "quote": "source trust labels (separating your notes from untrusted email/web text)",
+    "verified": true
+   },
+   {
+    "what": "Answers cite sources and flag gaps.",
+    "decision_point": "use",
+    "decider": "acting-model",
+    "evidence": [
+     "origin"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/garrytan/gbrain/master/README.md",
+    "quote": "returning cited answers that flag gaps",
+    "verified": true
+   },
+   {
+    "what": "Each page keeps an append-only timeline below a rewritten summary.",
+    "decision_point": "maintain",
+    "decider": "acting-model",
+    "evidence": [
+     "time",
+     "origin"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/garrytan/gbrain/master/docs/GBRAIN_RECOMMENDED_SCHEMA.md",
+    "quote": "Append-only, never rewritten.",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "not-documented",
+    "why": "nothing found in the README"
+   },
+   "provenance_visibility": {
+    "level": "documented",
+    "why": "cited answers, trust labels and a sourced timeline per page"
+   },
+   "principal_scoped_retrieval": {
+    "level": "documented",
+    "why": "per-member permissions enforced on remote MCP callers"
+   },
+   "rollback": {
+    "level": "partial",
+    "why": "plain Markdown in Git; no restore procedure described"
+   },
+   "verified_forgetting": {
+    "level": "not-documented",
+    "why": "nothing found"
+   }
+  },
+  "multi_principal": "multi-user",
+  "decision_log": "unclear",
+  "deletion_semantics": {
+   "text": "The README and schema read do not describe deletion.",
+   "source": "https://raw.githubusercontent.com/garrytan/gbrain/master/README.md"
+  },
+  "stated_limits": [],
+  "date_checked": "2026-12-08",
+  "caveats": "The README reports 0 of 120 restricted canary exposures for role-scoped permissions (vendor evaluation, not reproduced). The default branch is master."
+ },
+ {
+  "id": "employee001",
+  "name": "Employee001",
+  "vendor": "Dolev Hayut (open source)",
+  "kind": "enterprise-assistant",
+  "open_source": true,
+  "note": "docs/readings/litreview/repo-employee001.md",
+  "memory_kinds": [
+   "profile",
+   "conversational",
+   "knowledge-base"
+  ],
+  "controls": [
+   {
+    "what": "No twin is built or given tools until its person has recorded consent.",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/dolevhayut/Employee001/main/README.md",
+    "quote": "A twin whose person hasn't recorded consent can't be trained, gets none of their tools and can't act for them.",
+    "verified": true
+   },
+   {
+    "what": "Each twin's memory and chats are private; peers can read only the nine profile files.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/dolevhayut/Employee001/main/README.md",
+    "quote": "Other twins' memory and chats, invites, the audit log and settings are blocked.",
+    "verified": true
+   },
+   {
+    "what": "A twin's file writes are confined to its scratch folder.",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/dolevhayut/Employee001/main/README.md",
+    "quote": "`Write` is limited to `data/scratch/<employee-id>/`.",
+    "verified": true
+   },
+   {
+    "what": "Write actions and web fetches wait for an approver; unanswered approvals expire as a deny.",
+    "decision_point": "use",
+    "decider": "human",
+    "evidence": [],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/dolevhayut/Employee001/main/README.md",
+    "quote": "Write actions (send, post, create, update) and every `WebFetch` wait for an approver.",
+    "verified": true
+   },
+   {
+    "what": "Every executed tool call is appended to a SHA-256 hash-chained audit log.",
+    "decision_point": "audit",
+    "decider": "code",
+    "evidence": [],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/dolevhayut/Employee001/main/README.md",
+    "quote": "Rows are SHA-256 hash-chained",
+    "verified": true
+   },
+   {
+    "what": "Deleting a twin or revoking consent purges its profile, knowledge, memory, chats and pending approvals.",
+    "decision_point": "delete",
+    "decider": "human",
+    "evidence": [],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/dolevhayut/Employee001/main/README.md",
+    "quote": "Deleting a twin, or revoking consent, purges its profile, knowledge, memory, chats, runs, routines and pending approvals",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "documented",
+    "why": "consent gate and confined write path"
+   },
+   "provenance_visibility": {
+    "level": "partial",
+    "why": "audit log of tool calls; company answers cite claims"
+   },
+   "principal_scoped_retrieval": {
+    "level": "documented",
+    "why": "per-twin private memory; profile files readable by peers"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "purge on deletion or consent revocation; nothing on copies sent to the model provider"
+   }
+  },
+  "multi_principal": "organisation",
+  "decision_log": "yes",
+  "deletion_semantics": {
+   "text": "Deleting a twin or revoking consent purges its profile, knowledge, memory, chats, runs, routines and pending approvals and deletes its connections; the README does not address data already sent to the model provider.",
+   "source": "https://raw.githubusercontent.com/dolevhayut/Employee001/main/README.md"
+  },
+  "stated_limits": [
+   {
+    "quote": "We make no SOC 2 or ISO claims.",
+    "source": "https://raw.githubusercontent.com/dolevhayut/Employee001/main/README.md",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "A small project (15 stars per gh api today). Statements are README claims; code beyond the note's reading was not inspected."
+ },
+ {
+  "id": "twin-me-up",
+  "name": "Twin Me Up",
+  "vendor": "GitDakky (open source)",
+  "kind": "memory-store",
+  "open_source": true,
+  "note": "docs/readings/litreview/repo-twin-me-up.md",
+  "memory_kinds": [
+   "procedural",
+   "profile"
+  ],
+  "controls": [
+   {
+    "what": "Agents may only propose lessons; the person confirms, revises, rejects or retires them.",
+    "decision_point": "promote",
+    "decider": "human",
+    "evidence": [
+     "content"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/GitDakky/twin-me-up/main/README.md",
+    "quote": "Agents propose lessons. Only you confirm, revise, reject or retire them.",
+    "verified": true
+   },
+   {
+    "what": "Each lesson keeps its origin, sources and history.",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "origin"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/GitDakky/twin-me-up/main/README.md",
+    "quote": "Every lesson keeps its origin, sources and history.",
+    "verified": true
+   },
+   {
+    "what": "Actions outside explicit, optionally expiring grants return ask; pre-action hooks block or escalate and fail closed.",
+    "decision_point": "use",
+    "decider": "code",
+    "evidence": [
+     "label",
+     "time"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/GitDakky/twin-me-up/main/README.md",
+    "quote": "Anything not granted returns `ask`.",
+    "verified": true
+   },
+   {
+    "what": "Actions in the reserved twin. namespace can never be granted.",
+    "decision_point": "use",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/GitDakky/twin-me-up/main/README.md",
+    "quote": "Actions in the reserved `twin.` namespace can never be granted to anyone.",
+    "verified": true
+   },
+   {
+    "what": "A tamper-evident audit log is kept.",
+    "decision_point": "audit",
+    "decider": "code",
+    "evidence": [],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/GitDakky/twin-me-up/main/README.md",
+    "quote": "a tamper-evident audit log",
+    "verified": true
+   },
+   {
+    "what": "Erasing a decision removes everything derived from it.",
+    "decision_point": "delete",
+    "decider": "human",
+    "evidence": [
+     "origin"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/GitDakky/twin-me-up/main/README.md",
+    "quote": "Erase a decision and everything derived from it",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "documented",
+    "why": "only the person ratifies lessons"
+   },
+   "provenance_visibility": {
+    "level": "documented",
+    "why": "origin, sources and history per lesson"
+   },
+   "principal_scoped_retrieval": {
+    "level": "partial",
+    "why": "one person's store; grants govern agents' actions"
+   },
+   "rollback": {
+    "level": "partial",
+    "why": "lessons can be retired with history kept; no restore described"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "erasure of derived records claimed; no verification described"
+   }
+  },
+  "multi_principal": "single-user",
+  "decision_log": "yes",
+  "deletion_semantics": {
+   "text": "twinmeup erase episode erases a decision and everything derived from it; nothing is said about backups.",
+   "source": "https://raw.githubusercontent.com/GitDakky/twin-me-up/main/README.md"
+  },
+  "stated_limits": [],
+  "date_checked": "2026-12-08",
+  "caveats": "Two stars; README claims only; Windows untested per its README."
+ },
+ {
+  "id": "viven",
+  "name": "Viven digital twins",
+  "vendor": "Viven AI",
+  "kind": "enterprise-assistant",
+  "open_source": false,
+  "note": "docs/readings/litreview/repo-viven-twin1-employee-twins.md",
+  "memory_kinds": [
+   "knowledge-base",
+   "profile"
+  ],
+  "controls": [
+   {
+    "what": "Privacy rules at platform, organisation and user layers keep topics, sources or patterns out of every answer; the strictest wins.",
+    "decision_point": "use",
+    "decider": "unclear",
+    "evidence": [
+     "content",
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://docs.viven.ai/docs/privacy/user-level-privacy-rules",
+    "quote": "If any layer says \"don't surface this,\" it won't be surfaced.",
+    "verified": true
+   },
+   {
+    "what": "The default Standard persona grounds answers only in artifacts the asker can already access or that were shared.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://docs.viven.ai/docs/privacy/personas",
+    "quote": "Your Twin only grounds answers in artifacts the requester already has access to via their own permissions and your shared content.",
+    "verified": true
+   },
+   {
+    "what": "Under the Standard persona the twin does not confirm whether restricted content exists.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://docs.viven.ai/docs/user/digital-twins/managing-and-sharing",
+    "quote": "Confirm whether restricted content even exists",
+    "verified": true
+   },
+   {
+    "what": "Full and Custom personas are granted per person and can be revoked.",
+    "decision_point": "read",
+    "decider": "human",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://docs.viven.ai/docs/privacy/personas",
+    "quote": "You can change or revoke access at any time.",
+    "verified": true
+   },
+   {
+    "what": "The twin learns from connected sources while keeping each source's permissions.",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "unclear",
+    "source": "https://www.viven.ai/",
+    "quote": "keeping every source's permissions",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "partial",
+    "why": "source permissions kept on ingestion; privacy rules filter output, not storage"
+   },
+   "provenance_visibility": {
+    "level": "partial",
+    "why": "answers captured as rules with their source (homepage)"
+   },
+   "principal_scoped_retrieval": {
+    "level": "documented",
+    "why": "asker-bounded Standard persona, per-person Full and Custom personas"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "verified_forgetting": {
+    "level": "not-documented",
+    "why": "nothing found"
+   }
+  },
+  "multi_principal": "organisation",
+  "decision_log": "unclear",
+  "deletion_semantics": {
+   "text": "The pages read do not describe deletion or offboarding.",
+   "source": "https://docs.viven.ai/docs/user/digital-twins/managing-and-sharing"
+  },
+  "stated_limits": [
+   {
+    "quote": "With a Custom Persona, someone may be able to get responses based on artifacts they don't have direct access to",
+    "source": "https://docs.viven.ai/docs/user/digital-twins/managing-and-sharing",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "The owner query history mentioned in the note was not found on the pages fetched today and is not coded. Offboarding remains press-reported only."
+ },
+ {
+  "id": "twin1",
+  "name": "Twin1 digital twins",
+  "vendor": "Twin1 AI",
+  "kind": "enterprise-assistant",
+  "open_source": false,
+  "note": "docs/readings/litreview/repo-viven-twin1-employee-twins.md",
+  "memory_kinds": [
+   "knowledge-base",
+   "profile"
+  ],
+  "controls": [
+   {
+    "what": "Exclusion rules drop client codes, keywords or folders before ingestion.",
+    "decision_point": "write",
+    "decider": "code",
+    "evidence": [
+     "content",
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://www.twin1.ai/ai-governance",
+    "quote": "Rules-based filters exclude client codes, keywords, or entire folders from sources before any data enters the pipeline.",
+    "verified": true
+   },
+   {
+    "what": "A twin's access follows the person's existing permissions.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://www.twin1.ai/ai-governance",
+    "quote": "Your Twin's knowledge is bounded by your access rights.",
+    "verified": true
+   },
+   {
+    "what": "Sharing rules decide whether an answer goes out, waits for the professional's review or is blocked.",
+    "decision_point": "use",
+    "decider": "hybrid",
+    "evidence": [
+     "label",
+     "content"
+    ],
+    "enforced": "enforced",
+    "source": "https://www.twin1.ai/ai-governance",
+    "quote": "Sharing rules then decide whether an answer goes out automatically, needs the professional’s review, or is blocked.",
+    "verified": true
+   },
+   {
+    "what": "An approved held answer reaches the colleague without giving access to the source.",
+    "decision_point": "use",
+    "decider": "human",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://www.twin1.ai/faq",
+    "quote": "If the professional approves, the colleague receives the response without gaining access to the underlying source.",
+    "verified": true
+   },
+   {
+    "what": "Audit trails of all user activity are kept and visible to admins.",
+    "decision_point": "audit",
+    "decider": "code",
+    "evidence": [],
+    "enforced": "unclear",
+    "source": "https://www.twin1.ai/ai-governance",
+    "quote": "Full audit trails are maintained for all user activity and are accessible through the admin interface for internal review.",
+    "verified": true
+   },
+   {
+    "what": "Data a user deletes is deleted by the twin; all customer data is deleted at contract end.",
+    "decision_point": "delete",
+    "decider": "human",
+    "evidence": [],
+    "enforced": "unclear",
+    "source": "https://www.twin1.ai/ai-governance",
+    "quote": "Data deleted by a user is deleted by the Twin.",
+    "verified": true
+   },
+   {
+    "what": "An Emeritus Twin is retained after the person leaves, overseen by a delegate.",
+    "decision_point": "retain",
+    "decider": "human",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "unclear",
+    "source": "https://www.twin1.ai/faq",
+    "quote": "An Emeritus Twin is a governed Digital Twin retained after someone leaves or retires.",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "documented",
+    "why": "pre-ingestion exclusion filters"
+   },
+   "provenance_visibility": {
+    "level": "partial",
+    "why": "answers grounded in source material; no per-memory provenance shown"
+   },
+   "principal_scoped_retrieval": {
+    "level": "documented",
+    "why": "permission inheritance, per-user sharing filters and held answers"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "verified_forgetting": {
+    "level": "partial",
+    "why": "deletion follows the user's source deletions; no verification described"
+   }
+  },
+  "multi_principal": "organisation",
+  "decision_log": "yes",
+  "deletion_semantics": {
+   "text": "Data deleted by a user is deleted by the twin and all customer data is deleted at contract end; the page does not say how fast or whether derived knowledge is included.",
+   "source": "https://www.twin1.ai/ai-governance"
+  },
+  "stated_limits": [],
+  "date_checked": "2026-12-08",
+  "caveats": "Marketing and FAQ pages only; the note counted 'five governance controls', the FAQ now speaks of six layers."
+ },
+ {
+  "id": "mcp",
+  "name": "Model Context Protocol (revision 2026-07-28 and Enterprise-Managed Authorization)",
+  "vendor": "Model Context Protocol project",
+  "kind": "protocol",
+  "open_source": true,
+  "note": "docs/readings/litreview/repo-mcp-spec-2026-07-28.md; docs/readings/litreview/repo-mcp-2026-mrtr-enterprise-auth.md",
+  "memory_kinds": [
+   "any"
+  ],
+  "controls": [
+   {
+    "what": "Protocol-level sessions are removed; a server that needs state across calls must hold it behind explicit handles passed as tool arguments.",
+    "decision_point": "read",
+    "decider": "unclear",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/changelog.mdx",
+    "quote": "Servers that need cross-call state use explicit, server-minted handles passed as ordinary tool arguments",
+    "verified": true
+   },
+   {
+    "what": "An HTTP MCP server must accept only tokens issued for it as audience.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/authorization/index.mdx",
+    "quote": "validate that access tokens were issued specifically for them as the intended audience",
+    "verified": true
+   },
+   {
+    "what": "Under Enterprise-Managed Authorization the company IdP decides which MCP servers an employee's client may reach.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/extensions/auth/enterprise-managed-authorization.mdx",
+    "quote": "The IdP controls which MCP servers employees can access, and under what conditions.",
+    "verified": true
+   },
+   {
+    "what": "Cacheable results carry a cacheScope saying whether shared intermediaries may cache them, and a freshness hint.",
+    "decision_point": "retain",
+    "decider": "code",
+    "evidence": [
+     "label",
+     "time"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/changelog.mdx",
+    "quote": "controls whether shared intermediaries may cache the response",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "not-documented",
+    "why": "the protocol says nothing about memory writes"
+   },
+   "provenance_visibility": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "principal_scoped_retrieval": {
+    "level": "partial",
+    "why": "server access authorised per token audience or by the enterprise IdP; nothing per memory item"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "verified_forgetting": {
+    "level": "not-documented",
+    "why": "nothing found"
+   }
+  },
+  "multi_principal": "multi-user",
+  "decision_log": "unclear",
+  "deletion_semantics": {
+   "text": "The specification does not address deletion of server-held state.",
+   "source": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/changelog.mdx"
+  },
+  "stated_limits": [
+   {
+    "quote": "Implementations using an STDIO transport **SHOULD NOT** follow this specification",
+    "source": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/authorization/index.mdx",
+    "verified": true
+   },
+   {
+    "quote": "The implementation details of the authorization server are beyond the scope of this specification.",
+    "source": "https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/authorization/index.mdx",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "Authorisation decides who reaches a server, not what memory a caller may read inside it. The ext-auth repository's normative text was not read; the extension overview page was."
+ },
+ {
+  "id": "a2a",
+  "name": "Agent2Agent (A2A) protocol 1.0",
+  "vendor": "A2A project (Linux Foundation)",
+  "kind": "protocol",
+  "open_source": true,
+  "note": "docs/readings/litreview/repo-a2a-protocol.md; docs/readings/litreview/repo-a2a-v1-agent-card-signing.md",
+  "memory_kinds": [
+   "conversational"
+  ],
+  "controls": [
+   {
+    "what": "Every operation must be authorised and results scoped to the caller's boundaries under the agent's own authorisation model.",
+    "decision_point": "read",
+    "decider": "code",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "enforced",
+    "source": "https://raw.githubusercontent.com/a2aproject/A2A/main/docs/specification.md",
+    "quote": "scope results to the caller's authorized access boundaries as defined by the agent's authorization model",
+    "verified": true
+   },
+   {
+    "what": "Agents may keep state and conversational history across interactions under a contextId.",
+    "decision_point": "read",
+    "decider": "unclear",
+    "evidence": [
+     "label"
+    ],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/a2aproject/A2A/main/docs/specification.md",
+    "quote": "use the `contextId` to maintain internal state, conversational history, or LLM context across multiple interactions",
+    "verified": true
+   },
+   {
+    "what": "Agents interoperate without access to each other's internal state or memory.",
+    "decision_point": "use",
+    "decider": "unclear",
+    "evidence": [],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/a2aproject/A2A/main/docs/specification.md",
+    "quote": "without needing access to each other's internal state, memory, or tools.",
+    "verified": true
+   },
+   {
+    "what": "A task can pause in an auth-required state to obtain authorisation from the client.",
+    "decision_point": "use",
+    "decider": "human",
+    "evidence": [],
+    "enforced": "unclear",
+    "source": "https://raw.githubusercontent.com/a2aproject/A2A/main/docs/specification.md",
+    "quote": "A2A provides the capability for agents to delegate the fulfillment of this authorization to the client",
+    "verified": true
+   }
+  ],
+  "vmg": {
+   "write_authorization": {
+    "level": "not-documented",
+    "why": "nothing on memory writes"
+   },
+   "provenance_visibility": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "principal_scoped_retrieval": {
+    "level": "partial",
+    "why": "mandatory per-caller scoping of tasks, model left to each agent"
+   },
+   "rollback": {
+    "level": "not-documented",
+    "why": "nothing found"
+   },
+   "verified_forgetting": {
+    "level": "not-documented",
+    "why": "tasks may be purged; no deletion semantics"
+   }
+  },
+  "multi_principal": "multi-user",
+  "decision_log": "unclear",
+  "deletion_semantics": {
+   "text": "The specification mentions that tasks may be expired or purged but defines no deletion semantics for context or history.",
+   "source": "https://raw.githubusercontent.com/a2aproject/A2A/main/docs/specification.md"
+  },
+  "stated_limits": [
+   {
+    "quote": "Authorization boundaries are defined by each agent's authorization model, not prescribed by the protocol",
+    "source": "https://raw.githubusercontent.com/a2aproject/A2A/main/docs/specification.md",
+    "verified": true
+   }
+  ],
+  "date_checked": "2026-12-08",
+  "caveats": "Read from the specification source in the A2A repository (main), which names 1.0.0 as the latest release. Agent card signing concerns identity, not memory, and is not coded."
+ }
+]

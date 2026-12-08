@@ -1,0 +1,4 @@
+x y n anchor
+0.000 1.000 {1,3} {west}
+0.000 0.000 {2,11} {north west}
+0.340 1.064 {10} {south west}

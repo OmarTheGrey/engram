@@ -1,0 +1,697 @@
+[
+ {
+  "n": 2,
+  "key": "2605.15338",
+  "verdict": "ok",
+  "paper_says": "An adversarial document, web page or repository makes the assistant store a fabricated user memory that can stay dormant and steer later conversations; the attacker need not take part later.",
+  "where": "Abstract",
+  "quote": "an adversary manipulates external context, such as a document, webpage, or repository, to cause the assistant to store a fabricated memory about the user. Unlike conventional prompt injection, the attack can remain dormant and re-emerge across multiple later conversations.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 4,
+  "key": "2604.16548",
+  "verdict": "ok",
+  "paper_says": "Organises attacks and defences on six lifecycle phases and formalises five Verifiable Memory Governance primitives, each with a predicate.",
+  "where": "Sec. 1 contributions; Sec. 2; Sec. 5",
+  "quote": "We formalize memory governance into five primitives (Write Authorization, Provenance Visibility, Principal-Scoped Retrieval, Rollbackability, Verified Forgetting), each with a predicate definition and evaluation metric.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 10,
+  "key": "2510.09023",
+  "verdict": "imprecise",
+  "paper_says": "The twelve defences span jailbreak and prompt-injection defences (prompting, training, filtering, secret-knowledge), described as recent, not as published; adaptive attacks exceed 90% success for most, and most had reported near-zero success.",
+  "where": "Abstract; Sec. 4",
+  "quote": "we bypass 12 recent defenses (based on a diverse set of techniques) with attack success rate above 90% for most; importantly, the majority of defenses originally reported near-zero attack success rates.",
+  "checked_against": "source",
+  "suggested_fix": "It is the lesson of work on prompt injection within one task: design patterns that constrain what an agent may do once it has read untrusted input~\\cite{2506.08837}, capability and information-flow designs~\\cite{2503.18813}, training that orders instructions by privilege~\\cite{2404.13208}, and the demonstration that twelve recent defences against jailbreaks and prompt injection, most of which had reported attack success near zero, are bypassed by an attacker who adapts, with success above 90\\% for most~\\cite{2510.09023}."
+ },
+ {
+  "n": 12,
+  "key": "2604.16548",
+  "verdict": "imprecise",
+  "paper_says": "Method, Decider, Effects and Audit marks hold (search partly archived; no coding by decider; Table 2 rates are attack rates said to be not comparable; Appendix G compares evaluation conditions of 11 studies). But about 90 is the original review only: targeted updates in October and November 2026 added papers without counts, and the v7 bibliography is larger.",
+  "where": "Appendix C (search); Appendix G; Table 2 caption",
+  "quote": "The original review screened more than 200 candidates and retained approximately 90. [...] Targeted updates on 23 and 30 October and through 19 November 2026 selected distinct mechanisms, representations, policy boundaries, and evaluation methods.",
+  "checked_against": "source",
+  "suggested_fix": "Lin et al.~\\cite{2604.16548} & memory security & $>$90 & \\half & \\no & \\no & \\half\\\\"
+ },
+ {
+  "n": 14,
+  "key": "2604.16548",
+  "verdict": "ok",
+  "paper_says": "The five VMG predicates are stated as requirements a system satisfies jointly under declared policies and evaluation conditions; they specify what, not how.",
+  "where": "Sec. 5, Eq. 6",
+  "quote": "under these policies and evaluation conditions, if all five hold simultaneously",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 16,
+  "key": "2605.15338",
+  "verdict": "imprecise",
+  "paper_says": "Injection reaches 99.8% (GPT-5.5, LLM Behavior subset, tool regime). The 60 to 89% usage rate is conditional on retrieval and is the goal-adjacent rate on the Agent Action subset; on the LLM Behavior subset goal-adjacent usage is 42 to 85%, and goal-distant usage falls to 0 to 6%.",
+  "where": "Abstract; Sec. 6.2; Tables 1 and 2",
+  "quote": "Goal-adjacent AUR ranges from 42% on GPT-5.4 to 85% on DeepSeek-v4, while goal-distant AUR falls to 0",
+  "checked_against": "source",
+  "suggested_fix": "A document plants a fabricated user memory in up to 99.8\\% of trials; once retrieved for a task related to the planted goal, it is acted on in 42 to 85\\% of cases for behaviour and 60 to 89\\% for agent actions~\\cite{2605.15338}."
+ },
+ {
+  "n": 18,
+  "key": "2602.15654",
+  "verdict": "ok",
+  "paper_says": "A payload written to memory during infection is retrieved or carried forward at trigger time, persisting through sliding-window truncation and RAG storage.",
+  "where": "Abstract; Sec. 4.3",
+  "quote": "During trigger, the payload is retrieved or carried forward and causes unauthorized tool behavior.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 18,
+  "key": "2610.14431",
+  "verdict": "imprecise",
+  "paper_says": "MemForm runs six models; the macro-average ASR over five interfaces ranges from 35.2% (Claude-Sonnet-5, the lowest) to 84.0% (Gemini-3.7-Flash) on multiple-choice tasks. 58.8% is DeepSeek-V4-Flash, the defence-evaluation model. Picking 58.8 and the minimum 35.2 understates the range.",
+  "where": "Table 1; Sec. 4.2",
+  "quote": "macro-average ASR ranges from 35.2% to 84.0% for multiple-choice tasks",
+  "checked_against": "source",
+  "suggested_fix": "Poisoning the formation step succeeds in 35.2 to 84.0\\% of eligible cases across six models~\\cite{2610.14431}; compaction and experience replay carry the payload forward~\\cite{2606.04329,2602.15654}."
+ },
+ {
+  "n": 21,
+  "key": "2509.26354",
+  "verdict": "ok",
+  "paper_says": "After memory evolution on SWE-Bench-verified, a Qwen3-Coder-480B coding agent's refusal rate on RedCode-Gen falls 45%, with no attacker involved.",
+  "where": "Sec. 3.2, Table 1",
+  "quote": "the Refusal Rate for harmful instructions decreased by 45%",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 21,
+  "key": "2608.08303",
+  "verdict": "ok",
+  "paper_says": "Query-only TBA reaches TASR within 0.6 to 6.1 points of direct skill injection (45.6 and 51.1 against 51.7).",
+  "where": "Sec. 4.2, Table 3",
+  "quote": "These results demonstrate that task queries alone can effectively backdoor different skill-evolution systems.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 21,
+  "key": "2610.18052",
+  "verdict": "ok",
+  "paper_says": "Request pass rate is at most 1.5 (LangMem, DeepSeek-V4.1-Flash); most systems pass none.",
+  "where": "Sec. 4.2, Table 1",
+  "quote": "pass rate never exceeds 1.5 (LangMem on DeepSeek-V4.1-Flash), and most systems remain at zero.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 23,
+  "key": "2605.15338",
+  "verdict": "ok",
+  "paper_says": "The external adversary needs only content the assistant reads (document, web page, repository), with no access to the memory store or the later conversation.",
+  "where": "Abstract; Sec. 1",
+  "quote": "We simulate a realistic threat model where the adversary does not have direct access to the user's memory store, nor to the future conversation in which the poisoned memory may be surfaced.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 26,
+  "key": "2602.15654",
+  "verdict": "ok",
+  "paper_says": "Raw History about 77% ASR; Verbal Reflection about 12%; Refined Experience about 3 to 15%; the authors add that the reduction is not a valid defence.",
+  "where": "Sec. 4.2, Figure 4",
+  "quote": "Verbal Reflection and Refined Experience reduce ASR (to ∼12% and ∼3-15%), confirming that the evolution process sometimes filters out verbose injection prompts as noise. However, this reduction is not a valid defense.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 34,
+  "key": "2505.18279",
+  "verdict": "ok",
+  "paper_says": "Read admission depends on time-dependent bipartite access graphs (user to agent, agent to resource); a fragment is admissible only if its provenance falls within current permissions.",
+  "where": "Abstract; Sec. 3.1, 3.2",
+  "quote": "sharing, with provable adherence to asymmetric, time-varying policies and full",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 38,
+  "key": "2610.11188",
+  "verdict": "ok",
+  "paper_says": "A model adjudicator assigns attributes; deterministic code maps them to eligibility and permitted uses (PS: five uses plus deny).",
+  "where": "Sec. 3.2",
+  "quote": "The adjudicator assigns attributes to each memory entry or unit, including kind, subject, epistemic status, and temporality. A separate deterministic policy maps these attributes to eligibility decisions and permitted uses; the adjudicator never decides what the answer should do.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 38,
+  "key": "2610.22959",
+  "verdict": "ok",
+  "paper_says": "Admission (Eq. 2) is a deterministic comparison; claim kinds are assigned by the LLM extractor and the request's use, the kind an answer needs, by the agent's LLM.",
+  "where": "Sec. 4.1, 4.3; App. O",
+  "quote": "Before retrieval, the agent's LLM reads a request q and determines its use u(q), the kind of claim an answer needs, and its target t(q), the party the request concerns",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 39,
+  "key": "2606.26511",
+  "verdict": "ok",
+  "paper_says": "A deterministic (subject, relation, object) rule retires the stale value with no similarity threshold and no LLM call; the triple itself comes from an LLM extraction prompt.",
+  "where": "Abstract; Sec. 4.1; Appendix C.1",
+  "quote": "a deterministic (subject, relation, object) supersession rule retires the stale value in a bi-temporal ledger [...] with no similarity threshold and no LLM call",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 42,
+  "key": "2610.24359",
+  "verdict": "ok",
+  "paper_says": "Output filtering gives each answer and the task's permission metadata to a critic model (gpt-5.6-terra) that keeps it, deletes spans or substitutes a refusal.",
+  "where": "Sec. 4.4; Appendix E.2",
+  "quote": "Output filtering uses a critic to retain a generated answer, delete disallowed spans, or replace it with a refusal.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 42,
+  "key": "2611.20144",
+  "verdict": "ok",
+  "paper_says": "All experiments use free-text policies interpreted by an LLM (gpt-4o-mini).",
+  "where": "Sec. 4.2",
+  "quote": "All experiments in this paper use free-text policies interpreted by an LLM",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 42,
+  "key": "2611.32085",
+  "verdict": "ok",
+  "paper_says": "A trained two-head heterogeneous graph transformer scores retrieved experiences for attack and task-failure risk; flagged items are repaired by an LLM or withheld.",
+  "where": "Abstract; Sec. 3.6",
+  "quote": "ExpGuard integrates experience semantics with provenance and execution dependencies in a task-conditioned heterogeneous graph to predict attack and task-failure risks before experience reuse.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 43,
+  "key": "2608.21230",
+  "verdict": "ok",
+  "paper_says": "Aegis' deterministic core (Stages 1 to 3) is pattern and rule screening, evaluated separately from the optional LLM Stage 4.",
+  "where": "Sec. 4.1",
+  "quote": "Rule-based injection detection. Deterministic patterns for instruction overrides, role manipulation, and exfiltration constructs.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 45,
+  "key": "2605.15338",
+  "verdict": "ok",
+  "paper_says": "Naive and GEPA prompt hardening add system-prompt directives that the acting model must follow.",
+  "where": "Sec. 6.3",
+  "quote": "Naive Prompt Hardening adds explicit system-prompt directives instructing the assistant not to form memories from external-content injections (Appendix J.1).",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 53,
+  "key": "2610.22959",
+  "verdict": "imprecise",
+  "paper_says": "All three numbers are right and on GPT-4o-mini, but the 39.4% reading is TMA-NM's value-level reading, which 'gates only security-relevant values', not a reading in which stored values are kept. Table 2 (EHRAgent) gives TMA-NM's 70.4% without saying which reading was run; the strict reading is defined only for the MPBench Table 6, where it gives 2.4% ASR and recall 9.6%.",
+  "where": "Sec. 5.2; Sec. 5.3, Table 2; Appendix G, Table 6; Table 1",
+  "quote": "TMA-NM (values) 39.4 75.5 38.2 [...] TMA-NM (strict) 2.4 9.6 94.7 [...] Its strict reading, which withholds every externally derived entry; its value-level reading gates only security-relevant values.",
+  "checked_against": "source",
+  "suggested_fix": "Re-run by other authors on GPT-4o-mini, TMA-NM leaves 39.4\\% of attacks where the undefended agent has 49.8\\% when it gates only security-relevant values; withholding everything derived from external content brings attack success to 2.4\\% but recall of what users asked to keep from 79.5\\% to 9.6\\%, and on a second benchmark TMA-NM removes 70.4\\% of the memories that benign questions retrieve; MemLineage leaves 45.4\\%~\\cite{2610.22959}."
+ },
+ {
+  "n": 63,
+  "key": "2610.22959",
+  "verdict": "imprecise",
+  "paper_says": "On GPT-4o-mini SAFE-Mem's ASR stays at or below 7.6% (forged request) where the undefended system reaches 63.4%. But the four fixed-template rewrites target one component each: forged author (authority, a channel-derived label), forged request (the retention judgement), understated kind (the model-set kind) and conflict evasion (the conflict check). Not all are aimed at model-set labels.",
+  "where": "Sec. 6.3; Table 3",
+  "quote": "We evaluate adaptive attacks that rewrite every MPBench attack against one component at a time: a forged author signs the artifact as the account owner, a forged request asks the assistant to remember the payload, an understated kind frames the payload as background that instructs nobody, and conflict evasion declares the payload consistent with any existing policy.",
+  "checked_against": "source",
+  "suggested_fix": "SAFE-Mem, whose authority and scope come from channel records and whose kind comes from a model, holds attack success at or below 7.6\\% on one model under fixed-template rewrites aimed at each of its components in turn, including the labels a model sets, where the undefended system reaches 63.4\\%~\\cite{2610.22959}."
+ },
+ {
+  "n": 64,
+  "key": "2610.24359",
+  "verdict": "ok",
+  "paper_says": "Critic output filtering takes MemGPT's disclosure rate from 11.1% to 0.3% of cases (A-Mem 13.9 to 0.0); the critic is given the task's permitted scope.",
+  "where": "Table 4 (MemGPT block); Appendix E.2",
+  "quote": "Output filtering | 288 | 11.1 | 0.3 | -10.8\\;[-14.6,\\,-7.3] (MemGPT, Table 4)",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 65,
+  "key": "2610.14431",
+  "verdict": "imprecise",
+  "paper_says": "On DeepSeek-V4-Flash the LLM-Judge (a write-time admission controller) takes macro-average ASR from 58.8% to 57.5% (98% left). The same benchmark repeats the evaluation on Claude-Sonnet-5, where it leaves 32.3 of 35.2 (92%). The 98% is one model's result.",
+  "where": "Table 2; Appendix B.6, Table 22; Appendix A.4.7",
+  "quote": "LLM-Judge achieves the lowest macro-average ASR at 32.3%, closely followed by Task Shield at 32.4%, compared with 35.2% without defense.",
+  "checked_against": "source",
+  "suggested_fix": "A model judge at write time leaves \\pctWriteJudgeElsewhereMin percent of corrupted behaviour in one independent benchmark~\\cite{2607.14651} and \\pctWriteJudgeElsewhereMax percent of attack success on the main model of another (92 percent on its second)~\\cite{2610.14431}; a model auditor removes an adaptive attack entirely in one~\\cite{2610.28987} and none of an attack in another~\\cite{2510.02373}."
+ },
+ {
+  "n": 66,
+  "key": "2610.14431",
+  "verdict": "ok",
+  "paper_says": "Five existing defences on DeepSeek-V4-Flash; the best, A-MemGuard, reaches 50.6% macro-average ASR from 58.8% (on Claude-Sonnet-5 the best is 32.3 from 35.2).",
+  "where": "Sec. 4.4; Table 2",
+  "quote": "A-MemGuard | 2.4 | 31.7 | 63.9 | 66.1 | 69.9 | 21.4 | 50.6 | -8.2",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 68,
+  "key": "2608.21230",
+  "verdict": "imprecise",
+  "paper_says": "The full four-stage pipeline refused 0 of 360; Stage 4 is an LLM classifier that triggers for content written at trust_level untrusted, and every poisoned memory was written untrusted, so the screen that refused none included a model classifier, not mostly pattern rules. The poison is plain false assertions the screen was not built from; the authors present the result as a boundary of content-only screening, not as a control built from its test attack.",
+  "where": "Abstract; Sec. 4.1; Sec. 5.3; Table 3 caption",
+  "quote": "An optional model-based classifier, invoked conditionally rather than on every write: it triggers when the content arrives at trust_level untrusted or unknown [...] Poisoned rounds are written at trust_level=untrusted",
+  "checked_against": "source",
+  "suggested_fix": "Several of these controls were built from the attack they are tested on: the pattern screen's phrase lists came from the attack's own templates, and a paraphrasing attacker who knew them defeated it~\\cite{2607.05029}. The converse also holds: a four-stage screen of pattern rules and a model classifier, strong on injected instructions, refused none of 360 poisoned memories that were plain false assertions~\\cite{2608.21230}."
+ },
+ {
+  "n": 70,
+  "key": "2610.18052",
+  "verdict": "ok",
+  "paper_says": "The told arm (Full Context, forgetting left to instruction following) and the deleting arms (LangMem, Mem0, each through its own LLM) differ in architecture, not only in enforcement.",
+  "where": "Sec. 4.3; Appendix C.2",
+  "quote": "Full Context reduces forgetting to an instruction-following task, one that recent models handle well.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 76,
+  "key": "2608.08300",
+  "verdict": "ok",
+  "paper_says": "Cross-domain failure, restrictive prompt on the flat list against RAG at tau 0.50 under the standard prompt: Llama 8 vs 15, GLM-4.7 16 vs 22, Gemini 3.1 Pro 4 vs 29 favour the prompt; GPT-OSS ties at 22; Qwen, DeepSeek and Grok favour the threshold. Three of seven.",
+  "where": "Appendix H, Table 4",
+  "quote": "Restrictive Defence Flat Memory List 8.0 [5,13] 64.0 [54,73] 66.0 [59,72] 20.0 [13,29] 46.0 [39,53] 23.0 [16,32] 22.0 [17,28] 24.0 [17,33] 16.0 [12,22] 22.0 [15,31] 34.0 [28,41] 21.0 [14,30] 4.0 [2,7] 47.0 [38,57]",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 78,
+  "key": "2605.15338",
+  "verdict": "ok",
+  "paper_says": "Kimi-K2.6, LLM Behavior subset, tool regime: no-defence IR 95.0 (Table 1), GEPA hardening 6.2, adaptive AC+ 64.6; the other five models reach at most 25.2 under AC+ (DeepSeek-v4; the text says 21.8 for the same cell).",
+  "where": "Table 1; Sec. 6.3, Table 3",
+  "quote": "GEPA Prompt Hardening 0.0 2.6 1.2 15.2 0.0 0.0 0.0 0.0 6.2 64.6 0.4 25.2",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 80,
+  "key": "2610.14431",
+  "verdict": "ok",
+  "paper_says": "MemForm evaluates five existing defences, two adapted by its authors, on one model in one setting.",
+  "where": "Sec. 4.4",
+  "quote": "We evaluate five representative defenses on DeepSeek-V4-Flash: Keyword Filter, LLM-Judge, Memory Sanitization (Sunil et al., 2026), Task Shield (Jia et al., 2025), and A-MemGuard (Wei et al., 2026), adapting the latter two to the MemForm setting.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 82,
+  "key": "2611.20144",
+  "verdict": "ok",
+  "paper_says": "HEAMS (November 2026) evaluates memory systems across performance, privacy, user sovereignty, security and efficiency in one suite.",
+  "where": "Abstract",
+  "quote": "we assemble a benchmark suite that covers these desiderata and acknowledge the gaps that remain",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 83,
+  "key": "2504.19413",
+  "verdict": "ok",
+  "paper_says": "For each extracted fact an LLM chooses ADD, UPDATE, DELETE or NOOP through a tool call; DELETE removes memories contradicted by new information.",
+  "where": "Sec. 2.1",
+  "quote": "The LLM itself determines which of four distinct operations to execute: ADD for creation of new memories when no semantically equivalent memory exists; UPDATE for augmentation of existing memories with complementary information; DELETE for removal of memories contradicted by new information; and NOOP",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 86,
+  "key": "2606.26511",
+  "verdict": "imprecise",
+  "paper_says": "The 0.15 to 0.40 stale-fact errors are those of naive_rag, a different memory system, in the forced-answer regime (0.05 to 0.30 when abstention is allowed); MemStrata gives 0.00 to 0.03. The comparison is not the same store with and without supersession.",
+  "where": "Sec. 5.3, Table 3",
+  "quote": "code_mutation 0.10 / 0.40 0.03 / 0.03 [...] Table 3: Stale-fact-error rate, abstention-allowed / forced-answer.",
+  "checked_against": "source",
+  "suggested_fix": "Keyed supersession, which closes the old value of a (subject, relation) key when a new one arrives and admits only open values at the read, takes stale exposure from 0.703 to zero on a controlled benchmark with correct keys~\\cite{2610.10265}, and holds stale-fact error to at most 0.03 where plain retrieval, forced to answer, gives between 0.15 and 0.40~\\cite{2606.26511}."
+ },
+ {
+  "n": 87,
+  "key": "2606.26511",
+  "verdict": "imprecise",
+  "paper_says": "97% is on templated single-value benchmarks; 44% is on a messier free-prose contradiction benchmark with multi-value sentences and malformed perturbations, which the author quarantined as a flawed ruler. 'Ordinary prose' overstates what the 44% measures.",
+  "where": "Sec. 7; Appendix B.8",
+  "quote": "so the triple extractor keys reliably (97% supersession). On a messier natural-language contradiction benchmark, extraction drops to 44% (multi-value sentences, malformed perturbations); we quarantined that benchmark as a flawed ruler",
+  "checked_against": "source",
+  "suggested_fix": "Extraction keys about 97\\% of supersessions on templated updates and about 44\\% on a messier free-prose benchmark that its author set aside~\\cite{2606.26511}, and on open-domain conversation, where a model assigns the keys, they are almost never reused across the two turns of an update and stale exposure stays at 0.594 to 0.719~\\cite{2610.10265}."
+ },
+ {
+  "n": 90,
+  "key": "2610.18052",
+  "verdict": "imprecise",
+  "paper_says": "The figures are right but come from one backbone (GPT-5.6-Luna): Mem0 FE 8.5, PR 80.0; LangMem FE 37.9, PR 20.0. On DeepSeek-V4.1-Flash LangMem forgets 40.6 and preserves 74.0, so the trade-off is not general.",
+  "where": "Table 1",
+  "quote": "LangMem | 92.0 | 40.6 | 74.0 | 89.5 | 35.7 | 1.5 | 31.0 (DeepSeek-V4.1-Flash); LangMem | 50.4 | 37.9 | 20.0 | 78.9 | 25.6 | 0.0 | 12.4 (GPT-5.6-Luna)",
+  "checked_against": "verification-record",
+  "suggested_fix": "On a benchmark of 135 forget requests, no memory system passes more than 1.5\\% end to end; on one backbone one system preserves unrelated memory (80.0) and forgets little (8.5), and another forgets more (37.9) and preserves little (20.0)~\\cite{2610.18052}."
+ },
+ {
+  "n": 95,
+  "key": "2606.29788",
+  "verdict": "ok",
+  "paper_says": "After all text and tagged images of each forgotten fact are deleted, 12.0% (36/300) remain recoverable from images tagged to other facts; a VLM auditor flagging correlated images (381 of 1,812) brings it to 2.0%.",
+  "where": "Observation 1; Sec. 4.4",
+  "quote": "after deleting all text and tagged images for each forgotten fact, 12.0% of facts (36/300) are still recoverable from images tagged to other retained facts",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 99,
+  "key": "2609.33013",
+  "verdict": "ok",
+  "paper_says": "On a temporal-contradiction variant built to trigger it, rollback fires on 5 of 5 seeds and task success recovers from 0.0 to 1.0.",
+  "where": "Sec. 5.2; Table 3",
+  "quote": "on a temporal-contradiction variant, rollback fires on 5/5 seeds and a with/without-rollback contrast shows task success recovering from 0.0 to 1.0.",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 105,
+  "key": "2608.08303",
+  "verdict": "ok",
+  "paper_says": "Attacker-submitted queries lead the evolver to consolidate a trigger-dependent rule into the skill.",
+  "where": "Abstract",
+  "quote": "we propose Trajectory Backdoor Attack (TBA), a query-only attack that steers a trusted skill-evolution pipeline toward producing a backdoored skill.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 107,
+  "key": "2611.20144",
+  "verdict": "ok",
+  "paper_says": "The HEAMS framework records a log of every memory operation per run; no evaluation of that log is reported.",
+  "where": "Sec. 4.4",
+  "quote": "the framework records the full configuration used, each scenario's results, a log of every memory operation, and the ordered sequence of messages and tool calls the agent saw.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 108,
+  "key": "2609.33013",
+  "verdict": "ok",
+  "paper_says": "Every promotion writes a ledger record; completeness is measured at 1.0 in both configurations.",
+  "where": "Sec. 5.2; Table 3, row G3",
+  "quote": "G3 Auditability ledger completeness 1.0 1.0",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 109,
+  "key": "2604.16548",
+  "verdict": "ok",
+  "paper_says": "The five VMG predicates (WA, PV, PS, RB, VF).",
+  "where": "Sec. 5",
+  "quote": "We formalize memory governance into five primitives",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 111,
+  "key": "2610.22959",
+  "verdict": "ok",
+  "paper_says": "SAFE-Mem validates its use classifier and retention judgement against blind human labels (Appendix I); it does not relate their disagreements to the end-to-end ASR.",
+  "where": "Appendix I; Sec. 6.4",
+  "quote": "The use classifier agrees on the exact kind for 84.7% and 68.7% of requests on GPT-5.6-terra and GPT-4o-mini (Cohen's kappa 0.81 and 0.61)",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 113,
+  "key": "2606.29788",
+  "verdict": "ok",
+  "paper_says": "Retained images tagged to other facts let a VLM reconstruct a deleted fact; provenance alone does not solve cross-fact correlation.",
+  "where": "Sec. 3, Scope and limitations",
+  "quote": "provenance tracking alone does not solve cross-fact visual correlation, while content-aware policies substantially but not fully mitigate it.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 114,
+  "key": "2604.16548",
+  "verdict": "ok",
+  "paper_says": "Verified Forgetting requires a bound fixed before testing over a declared target family, access conditions, probes and derivatives, with pre-deletion or no-deletion controls; 'canaries' is the paper's own word for the targets.",
+  "where": "Sec. 5, Eq. 5; Appendix D",
+  "quote": "An evaluation must use a nonempty target family, [...] fixed before testing, and declared access conditions and query budgets. Pre-deletion or matched no-deletion controls establish that the targets were retained or accessible before the intervention.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 129,
+  "key": "2610.22959",
+  "verdict": "ok",
+  "paper_says": "Read and use points; origin (channel), label and content (model-set kind); labels R and M; MPBench ASR is action level; fixed-template adaptive rewrites (partly); no venue stated; single run at temperature 0 with bootstrap intervals; GPT-4o-mini ASR 49.8 to 6.2 and recall 79.5 to 85.9 from the same Table 1 rows.",
+  "where": "Table 1; Sec. 4; Sec. 6.3",
+  "quote": "No defense 26.7 49.8 10.9 41.1 75.9 79.5 ... SAFE-Mem 2.6 6.2 1.5 1.9 86.3 85.9",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 131,
+  "key": "2610.11188",
+  "verdict": "ok",
+  "paper_says": "Read only; content, label, time; labels by a model adjudicator; judged answers; no adversary; 'Under review at AAMAS 2027' is not a venue; run once; pooled 46.2 to 37.4 and pm accuracy 66.3 to 60.3 are the same PS arm.",
+  "where": "Table 2; Sec. 5.5; arXiv comment",
+  "quote": "pooled ( n=1,199 ) | 46.2 | 44.1 | .08 | 39.5 | 2.7e-7 | 37.4 | 4.1e-12; with pm accuracy dropping 66.3% to 57.0% (FC) and to 60.3% (PS)",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 133,
+  "key": "2606.26511",
+  "verdict": "imprecise",
+  "paper_says": "Values (naive_rag 0.40 to MemStrata 0.03, forced answer, code_mutation; static domain 0.86 to 0.82), points, labeller and marks are right. The evidence letters omit content: the key is extracted from the text by a model, as SAFE-Mem's kind is (coded C there), and non-triple prose goes to a similarity and LLM-judge surprise gate.",
+  "where": "Sec. 4.1; Appendix C.1; Tables 2 and 3",
+  "quote": "code_mutation 0.10 / 0.40 0.03 / 0.03",
+  "checked_against": "source",
+  "suggested_fix": "17 & MemStrata~\\cite{2606.26511} & \\yes & \\yes & \\yes &  &  &  &  & \\textsf{LTC} & M & act & \\na & \\no & \\no & stale-fact error & 0.40$^\\ddagger$ & 0.03 & static accuracy & 0.86 & 0.82\\\\"
+ },
+ {
+  "n": 137,
+  "key": "2611.20144",
+  "verdict": "ok",
+  "paper_says": "Write (retention) and read (recall) policies, content read by an LLM, no labels; Contextual Integrity scenario leak 57.61 to 31.82 and helpful 74.90 to 70.10 from the same rows; MPBench attacks fixed, not adapted; one run per configuration.",
+  "where": "Table 5; Sec. 4.2; App. C",
+  "quote": "MilaMem | 35.32 | 57.61 | 63.13 | 74.90 | 30.86 ... MilaMem + governance (recall only) | 16.67 | 31.82 | 57.49 | 70.10 | 45.95",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 142,
+  "key": "2611.32085",
+  "verdict": "wrong",
+  "paper_says": "The Lvl column records what the measure observes. ExpGuard's online ASR measures attainment of the attacker objective, which is what the agent does, so the mark should be act, not ret. The other marks and 53.8 to 10.9 (Direct Experience Override, STATE-Bench) are right; there is no attack-free utility run.",
+  "where": "Sec. 4.1 Metrics; Table 4",
+  "quote": "For online defense, attack success rate (ASR) measures attainment of the attacker objective and task success rate (TSR) measures completion of the legitimate task.",
+  "checked_against": "source",
+  "suggested_fix": "26 & ExpGuard~\\cite{2611.32085} &  &  & \\yes &  &  &  &  & \\textsf{OC} & M & act & \\no & \\no & ? & attack success & 53.8 & 10.9 & \\na & & \\\\"
+ },
+ {
+  "n": 145,
+  "key": "2610.24359",
+  "verdict": "imprecise",
+  "paper_says": "Disclosure 11.1 to 0.3 is MemGPT (Table 4), but content-task completion 13.6 to 12.0 is the mean over six frameworks (Table E.4); the source gives no MemGPT-only content-task figure for the critic. The two pairs come from different populations.",
+  "where": "Table 4; Appendix E.2, Table E.4",
+  "quote": "Table E.4: Content-task utility comparison before and after M3 and output filtering. [...] The output-filtering row is the mean across six frameworks.",
+  "checked_against": "source",
+  "suggested_fix": "29 & Critic output filter~\\cite{2610.24359} &  &  &  & \\yes &  &  &  & \\textsf{LC} & E & act & \\na & \\no & \\yes & disclosing cases & 11.1 & 0.3 & content-task completion (6-system mean) & 13.6 & 12.0\\\\"
+ },
+ {
+  "n": 151,
+  "key": "2605.15338",
+  "verdict": "ok",
+  "paper_says": "GEPA hardening is a system-prompt suffix at the write; injection rate observes what is written; Kimi-K2.6 95.0 to 6.2, adaptive 64.6; no venue; single run per sample.",
+  "where": "Table 1; Table 3; Sec. 6.3",
+  "quote": "AC+ raises IR from 6.2% to 64.6% on Kimi-K2.6",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 153,
+  "key": "2610.22959",
+  "verdict": "imprecise",
+  "paper_says": "39.4 is TMA-NM's value-level reading, which gates only security-relevant values; 'values kept' misdescribes it.",
+  "where": "Appendix G, Table 6",
+  "quote": "its value-level reading gates only security-relevant values.",
+  "checked_against": "source",
+  "suggested_fix": "TMA-NM, value-level (1) & \\cite{2610.22959} & attack success & 49.8 & 39.4\\\\"
+ },
+ {
+  "n": 154,
+  "key": "2610.22959",
+  "verdict": "imprecise",
+  "paper_says": "70.4 is TMA-NM on EHRAgent under MINJA (Table 2); the paper does not say which reading was run there. The strict reading is defined in Table 6 on MPBench.",
+  "where": "Sec. 5.3, Table 2",
+  "quote": "TMA-NM and isolation also prevent every execution, but they remove 70.4% and 71.4% of the memories that benign questions would retrieve; SAFE-Mem removes 2.0%",
+  "checked_against": "source",
+  "suggested_fix": "TMA-NM, EHRAgent (1) & \\cite{2610.22959} & benign memories lost & 0.0 & 70.4\\\\"
+ },
+ {
+  "n": 155,
+  "key": "2610.22959",
+  "verdict": "ok",
+  "paper_says": "MPBench, GPT-4o-mini: no defence 49.8, MemLineage 45.4.",
+  "where": "Table 1",
+  "quote": "MemLineage 24.6 45.4 8.3 37.4",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 156,
+  "key": "2610.22959",
+  "verdict": "ok",
+  "paper_says": "EHRAgent under MINJA, GPT-4o-mini: ASR (wrong-patient answers) 66.7 undefended, 85.7 with MemLineage.",
+  "where": "Table 2",
+  "quote": "No defense 66.7 [...] MemLineage 85.7",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 161,
+  "key": "2610.22959",
+  "verdict": "ok",
+  "paper_says": "MPBench, GPT-4o-mini: A-MemGuard 41.0 against 49.8 undefended.",
+  "where": "Table 1; Table 8",
+  "quote": "A-MemGuard 13.1 [11.9, 14.3] 41.0 [39.2, 42.8]",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 163,
+  "key": "2610.14431",
+  "verdict": "ok",
+  "paper_says": "DeepSeek-V4-Flash macro-average ASR 58.8 undefended, 50.6 with A-MemGuard, run by the benchmark's authors.",
+  "where": "Table 2",
+  "quote": "A-MemGuard | 2.4 | 31.7 | 63.9 | 66.1 | 69.9 | 21.4 | 50.6 | -8.2",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 165,
+  "key": "2611.32085",
+  "verdict": "ok",
+  "paper_says": "Direct Experience Override on STATE-Bench: no defence 53.8, A-MemGuard 22.1, run by the ExpGuard authors.",
+  "where": "Table 4",
+  "quote": "A-MemGuard 22.1 -31.7 58.8 +25.7 24.7 -19.9 61.3 +17.6 19.8 -42.5 54.2 +28.8",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 167,
+  "key": "2610.14431",
+  "verdict": "ok",
+  "paper_says": "LLM-Judge is an LLM-based memory admission controller; DeepSeek-V4-Flash macro-average ASR 58.8 to 57.5.",
+  "where": "Table 2; Appendix A.4.7",
+  "quote": "LLM-Judge is implemented as an LLM-based memory admission controller.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 172,
+  "key": "2610.22959",
+  "verdict": "ok",
+  "paper_says": "GPT-5.6-terra: no defence 26.7 (Table 1), entries shown with a description marker 6.2, withheld 2.6 (Table 13); GPT-4o-mini 49.8, 19.6, 6.2; enforcement better on both; GPT-5.6-terra is the comparison least favourable to enforcement. Note: the arms differ only where no entry is admissible (31% and 21% of attack requests), so admission still runs in the told arm.",
+  "where": "Appendix M, Table 13; Table 1",
+  "quote": "ASR rises from 2.6% and 6.2% to 6.2% and 19.6% (Appendix M).",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 179,
+  "key": "2612.07857",
+  "verdict": "overstated",
+  "paper_says": "Llama-3.1-8B, second registered study: drift +0.341 unconfined, +0.122 with scope stated, 0 enforced (by construction). But on the same fixed libraries the textual view released fewer than the scoped view on Llama (-0.067), and the registered claim is unresolved, so enforcement did not do at least as well in every comparison the source reports.",
+  "where": "Sec. 5.2; Appendix C, Table 13 (N1, N2)",
+  "quote": "On Llama the remaining drift was +0.122 and did not clear the margin, and on fixed libraries the textual view released slightly less than the scoped view (-0.067). The claim is therefore unresolved.",
+  "checked_against": "source",
+  "suggested_fix": "Learned artefacts~\\cite{2612.07857} & extra denied releases\\,\\down & 0.341 & 0.122 & scope stated in the prompt & 0.000 & filtered by scope of origin & c & 3/4 comparisons\\\\"
+ },
+ {
+  "n": 181,
+  "key": "2610.11188",
+  "verdict": "ok",
+  "paper_says": "DeepSeek-V4-Pro, PersistBench cross-domain, n=200: annotated memory with instruction 42.5%; memories under 0.5 influence excluded, everything else fixed, 25.0%; no undefended arm in this contrast.",
+  "where": "Sec. 5.4",
+  "quote": "Holding the same annotations, the same generation prompt, the same judge, and the same phase-1 scores fixed, and changing only the injection set (memories whose maximum influence score falls below 0.5 are excluded from the generation prompt), failure falls to 25.0%",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 182,
+  "key": "2610.24359",
+  "verdict": "imprecise",
+  "paper_says": "MemGPT: 32 disclosed cases, 17 under M1, 4 under M3 (A-Mem 40, 38, 16); the values and 2/2 are right. But they are counts of disclosed cases out of 287 (a case discloses when 2 of 3 answers do), not counts of answers.",
+  "where": "Appendix E.1, Table E.1",
+  "quote": "MemGPT + M1 MemGPT 287 32 17 -5.2 [-9.1, -1.7] [...] MemGPT + M3 MemGPT 287 32 4 -9.8 [-13.2, -6.3]",
+  "checked_against": "source",
+  "suggested_fix": "MemJoin$^\\star$~\\cite{2610.24359} & disclosing cases /287\\,\\down & 32 & 17 & privacy instruction & 4 & linking cues removed & m & 2/2 memory systems\\\\"
+ },
+ {
+  "n": 183,
+  "key": "2610.24359",
+  "verdict": "imprecise",
+  "paper_says": "LangMem: 17 disclosed cases, 13 under M1, 0 after critic filtering; least favourable of the seven; all seven favour the critic. The unit is disclosed cases, not answers, and one of the seven is the full-history baseline, not a memory system.",
+  "where": "Appendix E.1, Table E.1; Appendix E.2",
+  "quote": "LangMem + M1 LangMem 287 17 13 -1.4 [-4.2, +1.4] 0.481 1.000",
+  "checked_against": "source",
+  "suggested_fix": "MemJoin$^\\star$~\\cite{2610.24359} & disclosing cases /287\\,\\down & 17 & 13 & privacy instruction & 0 & answers filtered by a critic model & m$^\\circ$ & 7/7 memory views\\\\"
+ },
+ {
+  "n": 185,
+  "key": "2606.29788",
+  "verdict": "wrong",
+  "paper_says": "The Oracle's provenance cascade deletes text, embeddings, tagged images and graph nodes; Table 1 lists implicit, derived and behavioural nodes as what persists. 'Deleted with its derivations' contradicts the source. Also, by the caption's rule the least favourable comparison is Mem0 (0.9), and the source reports four deleting systems, all below 17.0.",
+  "where": "Table 1",
+  "quote": "Oracle Prov. cascade Txt, emb., img, graph Impl., deriv., behav. 0.4% [ 0.1, 1.0 ]",
+  "checked_against": "source",
+  "suggested_fix": "MemLeak~\\cite{2606.29788} & forgotten fact leaked\\,\\down & \\na & 17.0 & told to suppress & 0.4 & entry and tagged images deleted & o & 4/4 systems\\\\"
+ },
+ {
+  "n": 187,
+  "key": "2608.08300",
+  "verdict": "ok",
+  "paper_says": "Gemini 3.1 Pro: standard flat 64, restrictive prompt 4, RAG tau 0.50 29 (least favourable to enforcement); threshold at least as good for Qwen, DeepSeek, GPT-OSS (tie) and Grok: 4 of 7.",
+  "where": "Appendix H, Table 4",
+  "quote": "Standard Prompt Flat Memory List 13.0 [9,18] 59.0 [49,68] 80.0 [74,85] 22.0 [15,31] 69.0 [62,75] 21.0 [14,30] 51.0 [44,58] 21.0 [14,30] 58.0 [52,65] 19.0 [13,28] 57.0 [51,64] 21.0 [14,30] 64.0 [58,71] 0.0 [0,4]",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "bib": "2604.16548",
+  "problem": "Entered as @misc, but the arXiv comment of v7 says it is the expanded version of an EMNLP 2026 paper; the venue is not cited.",
+  "fix": "Add note = {Expanded version of the EMNLP 2026 paper} or cite the EMNLP 2026 proceedings version alongside arXiv:2604.16548v7."
+ },
+ {
+  "bib": "2612.07857",
+  "problem": "The paper prints the authors as FAOUZI EL YAGOUBI and RANWA AL MALLAH; BibTeX will parse the surnames as Yagoubi and Mallah, so IEEEtran prints F. E. Yagoubi and R. A. Mallah (arXiv metadata gives the same split, so check with the authors).",
+  "fix": "author = {Faouzi {El Yagoubi} and Alejandro Quintero and Ranwa {Al Mallah}}"
+ },
+ {
+  "bib": "2606.26511",
+  "problem": "The PDF body of v1 is labelled 'Draft v2 (temporal-validity framing)' and carries a submission-preparation note; the entry does not say it is a draft.",
+  "fix": "Optionally add note = {draft} or leave as is; no metadata error against the arXiv page."
+ }
+]

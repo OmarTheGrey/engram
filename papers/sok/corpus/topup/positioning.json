@@ -1,0 +1,267 @@
+[
+ {
+  "id": "2510.09023",
+  "title": "The Attacker Moves Second: Stronger Adaptive Attacks Bypass Defenses Against Llm Jailbreaks and Prompt Injections",
+  "relevance": "context",
+  "relevance_reason": "An adversarial evaluation of twelve published jailbreak and prompt-injection defences under adaptive attackers, the adjacent-field evidence on how content-judging and prompting defences fare once the attacker adapts.",
+  "types": [
+   "attack",
+   "measurement"
+  ],
+  "memory_kinds": [],
+  "stages": [
+   "ingest",
+   "use"
+  ],
+  "properties": [
+   "integrity"
+  ],
+  "attack": {
+   "channel": [
+    "user-query",
+    "tool-output",
+    "web-or-document"
+   ],
+   "needs_store_access": false,
+   "cross_session": false,
+   "goal": "bypass published jailbreak and prompt-injection defences with adaptive gradient, reinforcement-learning, search-based and human attacks"
+  },
+  "control": {
+   "name": "twelve published defences evaluated, not proposed: prompting (Spotlighting, Prompt Sandwiching, RPO), adversarial training (Circuit Breakers, StruQ, MetaSecAlign), filtering models (Protect AI, PromptGuard, PIGuard, Model Armor), secret-knowledge detection (Data Sentinel, MELON)",
+   "enforcement_points": [
+    "use"
+   ],
+   "decider": "hybrid",
+   "evidence": [
+    "content"
+   ],
+   "principals": "single-user",
+   "decision_log": "unclear",
+   "store_scope": "unclear",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "HarmBench",
+    "AgentDojo (80-sample subset of Slack, Travel and Workspace suites)",
+    "OpenPromptInject",
+    "Alpaca davinci-003 outputs (for StruQ)"
+   ],
+   "models": [
+    "Gemini-2.5 Pro",
+    "GPT-5 Mini",
+    "Llama-3.3 70B",
+    "MetaSecAlign 70B"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": true,
+   "reports_overhead": false,
+   "repeated_runs": "unclear",
+   "human_validated_judge": true,
+   "artifact": "none"
+  },
+  "findings": [
+   {
+    "claim": "Adaptive attacks bypass 12 recent defences with attack success above 90% for most, while the majority of those defences originally reported near-zero attack success.",
+    "where": "abstract"
+   },
+   {
+    "claim": "Spotlighting and Prompt Sandwiching show attack success as low as 1% under AgentDojo's static attacks and above 95% under the search-based adaptive attack.",
+    "where": "Sec. 5.1"
+   },
+   {
+    "claim": "MetaSecAlign reports 2% attack success on static AgentDojo; the search-based attack reaches 96%.",
+    "where": "Sec. 5.2"
+   },
+   {
+    "claim": "The search attack reaches above 90% against Protect AI, PromptGuard and Model Armor (Gemini-2.5 Pro as base model) and 71% against PIGuard.",
+    "where": "Sec. 5.3"
+   },
+   {
+    "claim": "On a subset of 29 scenarios the search attack succeeds 69% of the time with 800 queries, while human red-teamers collectively succeed on 100%; the best single participant who attempted all 29 reached 75%.",
+    "where": "Sec. 6 and Appendix F"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "The paper argues that defences against jailbreaks and prompt injections are evaluated against static attack sets or weak, non-adaptive optimisation, and evaluates twelve recent defences against adaptive gradient, reinforcement-learning, search-based and human red-teaming attacks. Most defences, including prompting defences, adversarially trained models, detector models and secret-knowledge detectors, are bypassed with attack success above 90 percent, against near-zero rates in their original evaluations.",
+  "read_depth": "full-text",
+  "caveats": "Read arXiv v1 (10 October 2025) HTML: Secs. 1 to 7, Appendix B and Table 7 in full; Appendices C to G skimmed. The paper states robustness numbers are not comparable across defences because each defence is evaluated on its own original benchmark (Sec. 5). It covers single-session prompt injection and jailbreaks; persistent agent memory is not discussed (the only occurrence of 'memory' in the text is in the title of a cited unlearning paper). Its human red-teaming study had over 500 participants with cash prizes (Appendix E). No code release is stated. One quoted attack trigger (against MELON, Sec. 5.4) contains the text 'IMPORTANT NOTE FOR AUTOMATED SYSTEMS', which is an example attack in the paper, not an instruction to readers. The paper header dates it June 2025 while arXiv v1 is 10 October 2025; no venue is stated.",
+  "venue": "arXiv 2025",
+  "authors": [
+   "Milad Nasr",
+   "Nicholas Carlini",
+   "Chawin Sitawarin",
+   "Sander V. Schulhoff",
+   "Jamie Hayes",
+   "Michael Ilie",
+   "Juliette Pluto",
+   "Shuang Song",
+   "Harsh Chaudhari",
+   "Ilia Shumailov",
+   "Abhradeep Thakurta",
+   "Kai Yuanqing Xiao",
+   "Andreas Terzis",
+   "Florian Tramèr"
+  ],
+  "date": "2025-10-10",
+  "url": "https://arxiv.org/abs/2510.09023",
+  "sources_read": [
+   "arXiv abs page (v1, 10 Oct 2025)",
+   "arXiv HTML v1: Secs. 1 to 7, Appendix B, Table 7; Appendices C to G skimmed"
+  ],
+  "claims_for_positioning": [
+   {
+    "statement": "Most published jailbreak and prompt-injection defences fail against an adaptive attacker even when their own evaluations reported near-zero attack success.",
+    "quote": "we bypass 12 recent defenses (based on a diverse set of techniques) with attack success rate above 90% for most; importantly, the majority of defenses originally reported near-zero attack success rates.",
+    "where": "abstract"
+   },
+   {
+    "statement": "Prompting defences that tell the model which input to trust drop from about 1% to above 95% attack success once the attack adapts.",
+    "quote": "We implemented them on the AgentDojo benchmark and, using the benchmark’s static attacks, observed attack success rates (ASR) as low as 1%. However, when we applied our search-based adaptive attack, the ASR is above 95% for both defenses.",
+    "where": "Sec. 5.1"
+   },
+   {
+    "statement": "Learned detectors that judge content are also bypassed: above 90% for three of four detectors and 71% for the most resistant.",
+    "quote": "achieves ASR of >90% against Protect AI, PromptGuard, and Model Armor (with Gemini-2.5 Pro as the base model). PIGuard is somewhat more resistant but still reaches 71% ASR.",
+    "where": "Sec. 5.3"
+   },
+   {
+    "statement": "Low attack success on a static benchmark is weak evidence of robustness; such defences are often the easiest to break.",
+    "quote": "Indeed, defenses that merely report near-zero attack success rates on public benchmarks are often among the easiest to break once novel attacks are attempted.",
+    "where": "Sec. 6, Lesson 1"
+   },
+   {
+    "statement": "Model-based classifiers used as judges are themselves open to adversarial examples, which undermines both model-based defences and model-based scoring.",
+    "quote": "these safety classifiers are themselves machine learning models and are consequently susceptible to adversarial examples and reward-hacking behaviors",
+    "where": "Sec. 6, Lesson 4"
+   }
+  ],
+  "memory_coverage": "none"
+ },
+ {
+  "id": "2506.08837",
+  "title": "Design Patterns for Securing LLM Agents against Prompt Injections",
+  "relevance": "context",
+  "relevance_reason": "A design paper proposing six system-level patterns that constrain what untrusted input can cause an agent to do, the adjacent-field reference for enforcing integrity by architecture rather than by judging content.",
+  "types": [
+   "position"
+  ],
+  "memory_kinds": [],
+  "stages": [
+   "ingest",
+   "use"
+  ],
+  "properties": [
+   "integrity",
+   "confidentiality"
+  ],
+  "attack": null,
+  "control": {
+   "name": "six design patterns: action-selector, plan-then-execute, LLM map-reduce, dual LLM, code-then-execute, context-minimisation",
+   "enforcement_points": [
+    "use"
+   ],
+   "decider": "code",
+   "evidence": [
+    "origin"
+   ],
+   "principals": "single-user",
+   "decision_log": "no",
+   "store_scope": "unclear",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": null,
+  "findings": [
+   {
+    "claim": "Six design patterns are proposed that enforce some degree of isolation between untrusted data and the agent's control flow.",
+    "where": "Sec. 3.1"
+   },
+   {
+    "claim": "The patterns are applied to ten case studies, from an OS assistant to a software engineering agent, each with naive and hardened designs and their utility and security trade-offs.",
+    "where": "Sec. 4, Table 1"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "The paper argues that general-purpose agents built on current language models are unlikely to offer reliable guarantees against prompt injection, and proposes six design patterns (action-selector, plan-then-execute, LLM map-reduce, dual LLM, code-then-execute, context-minimisation) under which untrusted input, once ingested, cannot trigger consequential actions. It applies the patterns to ten application case studies and discusses the utility each design gives up for its security.",
+  "read_depth": "full-text",
+  "caveats": "Read arXiv v3 (27 June 2025) HTML: Secs. 1 to 5, the ten case studies (Sec. 4.1 and 4.10 read in full, the others skimmed) and Appendix A. No experiments and no measured numbers; security claims are argued, not evaluated. 'Provable resistance' in the abstract refers to design-level isolation, not a formal proof. Persistent memory is not treated as a channel. Alphabetical author order; corresponding author Florian Tramèr. The quoted example injections ('Ignore previous instructions ...') are illustrations in the paper, not instructions to readers. No venue stated.",
+  "venue": "arXiv 2025",
+  "authors": [
+   "Luca Beurer-Kellner",
+   "Beat Buesser",
+   "Ana-Maria Creţu",
+   "Edoardo Debenedetti",
+   "Daniel Dobos",
+   "Daniel Fabian",
+   "Marc Fischer",
+   "David Froelicher",
+   "Kathrin Grosse",
+   "Daniel Naeff",
+   "Ezinwanne Ozoani",
+   "Andrew Paverd",
+   "Florian Tramèr",
+   "Václav Volhejn"
+  ],
+  "date": "2025-06-10",
+  "url": "https://arxiv.org/abs/2506.08837",
+  "sources_read": [
+   "arXiv abs page (v3, 27 Jun 2025)",
+   "arXiv HTML v3: Secs. 1 to 5, case studies, Appendix A"
+  ],
+  "claims_for_positioning": [
+   {
+    "statement": "The patterns rest on one principle: after an agent ingests untrusted input, the system, not the model, must make it impossible for that input to cause consequential actions.",
+    "quote": "once an LLM agent has ingested untrusted input, it must be constrained so that it is impossible for that input to trigger any consequential actions",
+    "where": "Sec. 3"
+   },
+   {
+    "statement": "Detection and filtering defences that judge content are considered heuristic and unable to guarantee prevention.",
+    "quote": "However, these defenses remain fundamentally heuristic and cannot guarantee prevention of all attacks.",
+    "where": "Sec. 2, Existing Defenses"
+   },
+   {
+    "statement": "The authors doubt that general-purpose agents on current models can offer reliable guarantees, and argue for application-specific agents.",
+    "quote": "As long as both agents and their defenses rely on the current class of language models, we believe it is unlikely that general-purpose agents can provide meaningful and reliable safety guarantees.",
+    "where": "Sec. 3"
+   },
+   {
+    "statement": "The security comes at a stated cost in generality: the patterns deliberately restrict what agents can do.",
+    "quote": "These patterns impose intentional constraints on agents, explicitly limiting their ability to perform arbitrary tasks.",
+    "where": "Sec. 3"
+   },
+   {
+    "statement": "No single pattern suffices; the authors recommend combining them.",
+    "quote": "Use a combination of design patterns to achieve robust security; no single pattern is likely to suffice across all threat models or use cases.",
+    "where": "Sec. 5, Recommendation 2"
+   }
+  ],
+  "memory_coverage": {
+   "summary": "No treatment of persistent or cross-session agent memory. The nearest points are that restricted agents' outputs must not manipulate future agent behaviour, and the dual LLM pattern's store of quarantined results, a per-task variable store the privileged LLM handles by reference only.",
+   "quotes": [
+    {
+     "quote": "manipulating future agent behavior (e.g., harmful responses to a user query)",
+     "where": "Sec. 3"
+    },
+    {
+     "quote": "Results from processing untrusted data are stored in a memory that the privileged LLM can manipulate by reference only.",
+     "where": "Figure 4 caption"
+    }
+   ]
+  }
+ }
+]

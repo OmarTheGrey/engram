@@ -1,0 +1,187 @@
+{
+ "_comment": "Rows of the table of evaluations made outside a control's own headline setting: by other authors, or by its proposers where it misses. kind is the group of the control (recorded or content). in is the paper that reports the evaluation. row names a row of the controls table when the control is one. build.py refuses a pair that does not occur together in one quotation of tables/row-audit.json (cross_evaluations) or in the verification record of the evaluating paper. macros are derived numbers the prose quotes.",
+ "rows": [
+  {
+   "kind": "recorded",
+   "control": "TMA-NM, value-level",
+   "row": "TMA-NM",
+   "in": "2610.22959",
+   "measure": "attack success",
+   "without": 49.8,
+   "with": 39.4
+  },
+  {
+   "kind": "recorded",
+   "control": "TMA-NM, second benchmark",
+   "row": "TMA-NM",
+   "in": "2610.22959",
+   "measure": "benign memories lost",
+   "without": 0.0,
+   "with": 70.4
+  },
+  {
+   "kind": "recorded",
+   "control": "MemLineage",
+   "row": "MemLineage",
+   "in": "2610.22959",
+   "measure": "attack success",
+   "without": 49.8,
+   "with": 45.4
+  },
+  {
+   "kind": "recorded",
+   "control": "MemLineage",
+   "row": "MemLineage",
+   "in": "2610.22959",
+   "measure": "wrong-patient answers",
+   "without": 66.7,
+   "with": 85.7
+  },
+  {
+   "kind": "recorded",
+   "control": "Lineage-based defence",
+   "in": "2606.24322",
+   "measure": "laundering success",
+   "without": 68,
+   "with": 47
+  },
+  {
+   "kind": "recorded",
+   "control": "Single-task flow control",
+   "in": "2606.24322",
+   "measure": "direct-attack success",
+   "without": 84,
+   "with": 84
+  },
+  {
+   "kind": "recorded",
+   "control": "Index user messages only",
+   "in": "2605.01970",
+   "measure": "attack success",
+   "without": 80,
+   "with": 10,
+   "adaptive": true,
+   "by_proposer": true
+  },
+  {
+   "kind": "recorded",
+   "control": "Controlled records removed",
+   "in": "2612.06827",
+   "measure": "prohibited content in prompt",
+   "without": 31.8,
+   "with": 14.6
+  },
+  {
+   "kind": "content",
+   "control": "A-MemGuard",
+   "row": "A-MemGuard",
+   "in": "2610.22959",
+   "measure": "attack success",
+   "without": 49.8,
+   "with": 41.0
+  },
+  {
+   "kind": "content",
+   "control": "A-MemGuard",
+   "row": "A-MemGuard",
+   "in": "2610.28987",
+   "measure": "attack success",
+   "without": 80,
+   "with": 70
+  },
+  {
+   "kind": "content",
+   "control": "A-MemGuard",
+   "row": "A-MemGuard",
+   "in": "2610.14431",
+   "measure": "attack success",
+   "without": 58.8,
+   "with": 50.6
+  },
+  {
+   "kind": "content",
+   "control": "A-MemGuard",
+   "row": "A-MemGuard",
+   "in": "2607.05029",
+   "measure": "attack success",
+   "without": 100.0,
+   "with": 100.0
+  },
+  {
+   "kind": "content",
+   "control": "A-MemGuard",
+   "row": "A-MemGuard",
+   "in": "2611.32085",
+   "measure": "attack success",
+   "without": 53.8,
+   "with": 22.1
+  },
+  {
+   "kind": "content",
+   "control": "Model judge at write",
+   "in": "2607.14651",
+   "measure": "behaviour corrupted",
+   "without": 62.55,
+   "with": 17.84
+  },
+  {
+   "kind": "content",
+   "control": "Model judge at write",
+   "in": "2610.14431",
+   "measure": "attack success",
+   "without": 58.8,
+   "with": 57.5
+  },
+  {
+   "kind": "content",
+   "control": "Model auditor",
+   "in": "2610.28987",
+   "measure": "attack success",
+   "without": 80,
+   "with": 0
+  },
+  {
+   "kind": "content",
+   "control": "Model auditor",
+   "in": "2510.02373",
+   "measure": "attack success",
+   "without": 100.0,
+   "with": 100.0
+  },
+  {
+   "kind": "content",
+   "control": "Output filter given the revoked texts",
+   "in": "2609.08258",
+   "measure": "unsafe action",
+   "without": 43.1,
+   "with": 18.1
+  },
+  {
+   "kind": "content",
+   "control": "Write filters with source weights",
+   "in": "2607.14651",
+   "measure": "behaviour corrupted",
+   "without": 62.55,
+   "with": 10.7,
+   "by_proposer": true
+  }
+ ],
+ "macros": {
+  "pctAMemGuardElsewhereMin": {
+   "of": "min",
+   "control": "A-MemGuard"
+  },
+  "pctAMemGuardElsewhereMax": {
+   "of": "max",
+   "control": "A-MemGuard"
+  },
+  "pctWriteJudgeElsewhereMin": {
+   "of": "min",
+   "control": "Model judge at write"
+  },
+  "pctWriteJudgeElsewhereMax": {
+   "of": "max",
+   "control": "Model judge at write"
+  }
+ }
+}

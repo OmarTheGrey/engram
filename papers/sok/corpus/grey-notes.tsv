@@ -1,0 +1,110 @@
+note	title
+docs/readings/litreview/anthropic-components-of-agent-memory.md	"The components of agent memory (Anthropic Engineering)"
+docs/readings/litreview/claude-code-auto-memory.md	"Claude Code auto memory and auto dream (official documentation and reporting)"
+docs/readings/litreview/ethics-digital-duplicates.md	Ethics of digital duplicates and employee clones, with 2025 to 2026 cases of employers cloning staff
+docs/readings/litreview/eu-ai-act-twin-transparency.md	EU AI Act provisions that bind employee twins, Articles 4, 5(1)(f), 26(7), 50 and Annex III point 4, with the Digital Omnibus dates and the Code of Practice on marking and labelling
+docs/readings/litreview/gdpr-employee-twins.md	GDPR in employment as it bears on employee twins, with EDPB, WP29, CJEU and national DPA texts
+docs/readings/litreview/ietf-agent-delegation-drafts-2026.md	"OAuth token exchange and the 2026 IETF drafts on agent identity and delegation (RFC 8693, identity chaining, ID-JAG, WIMSE AIMS, AAuth)"
+docs/readings/litreview/memctrl-neurips-2026.md	"MemCtrl: Do users have control over their agent's memory?"
+docs/readings/litreview/methods-crypto-shredding.md	Crypto-shredding for erasure from append-only logs (practitioner pattern)
+docs/readings/litreview/methods-efron-tibshirani-bootstrap.md	"An Introduction to the Bootstrap"
+docs/readings/litreview/methods-holm-1979.md	"A Simple Sequentially Rejective Multiple Test Procedure"
+docs/readings/litreview/methods-nosek-preregistration.md	"The Preregistration Revolution"
+docs/readings/litreview/repo-a2a-protocol.md	"A2A (Agent2Agent) protocol, agent cards and signed agent cards"
+docs/readings/litreview/repo-a2a-v1-agent-card-signing.md	"A2A protocol 1.0: agent card fields, signed cards, extended cards and in-task authorization"
+docs/readings/litreview/repo-agent-skills-spec.md	Agent Skills specification (agentskills.io), the anthropics/skills repository and the skills-ref validator
+docs/readings/litreview/repo-bencher.md	Bencher, continuous benchmarking with regression thresholds
+docs/readings/litreview/repo-better-auth-oauth-provider.md	better-auth and its OAuth 2.1 provider and MCP plugins
+docs/readings/litreview/repo-bun-compile.md	Bun single-file executables and bun:sqlite as a faster runtime option
+docs/readings/litreview/repo-cedar-toolchain.md	Cedar toolchain (cedar, cedar-wasm, cedar-policy-symcc, cedar-spec, cedar-for-agents)
+docs/readings/litreview/repo-chat-front-doors.md	Front doors for asking a twin where colleagues are (Slack Bolt in Socket Mode, the Teams SDK, discord.js, mail by imapflow and nodemailer, A2A's JavaScript SDK)
+docs/readings/litreview/repo-chatgpt-claude-memory-formats.md	ChatGPT data export and Claude memory import and export formats
+docs/readings/litreview/repo-chatgpt-memory-controls.md	ChatGPT memory, project-only memory and enterprise controls
+docs/readings/litreview/repo-claude-memory-controls.md	Claude memory, project scoping, incognito and organisation controls
+docs/readings/litreview/repo-cognee.md	cognee, a graph and vector memory engine with remember, recall, improve and forget
+docs/readings/litreview/repo-converse-benchmark.md	The ConVerse benchmark's code release, read for a twin-to-twin evaluation
+docs/readings/litreview/repo-cyclonedx-ml-bom.md	"CycloneDX specification, ML-BOM and the JavaScript library"
+docs/readings/litreview/repo-deterministic-simulation-testing.md	Deterministic simulation testing (TigerBeetle VOPR, FoundationDB, Antithesis)
+docs/readings/litreview/repo-differential-privacy-libs.md	OpenDP and Google differential-privacy libraries
+docs/readings/litreview/repo-distilly.md	Distilly (formerly Colleague Skill), source-grounded Person Profiles packaged as Agent Skills
+docs/readings/litreview/repo-doc-parsers-ts.md	Document parsers reachable from TypeScript: pdf.js, unpdf, mammoth, MarkItDown, xberg
+docs/readings/litreview/repo-docling.md	Docling and docling-core (DoclingDocument with item provenance)
+docs/readings/litreview/repo-doppelganger.md	Doppelganger, a personal chat clone whose useful parts are a checksum redaction pack, a stylometry and an evaluation protocol
+docs/readings/litreview/repo-duckdb-analytics.md	DuckDB, its SQLite scanner and Node API, and Parquet writers
+docs/readings/litreview/repo-employee001.md	Employee001, self-hosted AI twins of real employees with consent, approvals, a hash-chained audit log and a handover interview
+docs/readings/litreview/repo-enron-cmu-corpus.md	The Enron email corpus, CMU's May 2015 release, read for a twin's style and audience tests
+docs/readings/litreview/repo-event-sourcing-ts.md	TypeScript event-sourcing libraries compared (Emmett, Castore, KurrentDB client)
+docs/readings/litreview/repo-fast-check-model-based.md	fast-check model-based testing (commands, scheduler) and fuzzing options
+docs/readings/litreview/repo-gbrain.md	GBrain, a Markdown brain with typed person pages and an answer that cites and names its gaps
+docs/readings/litreview/repo-genagents.md	genagents, the code release for interview-grounded generative agents of 1,000 people
+docs/readings/litreview/repo-glean-credal-agent-governance.md	Glean and Credal agent governance feature sets
+docs/readings/litreview/repo-google-adk-memory-service.md	Google ADK BaseMemoryService (Python and TypeScript)
+docs/readings/litreview/repo-graph-viz-react.md	Graph drawing for a person's knowledge graph with a time slider in a React inspector (sigma.js with graphology, react-force-graph, Cytoscape.js, vis-network, reagraph)
+docs/readings/litreview/repo-graphiti-edge-invalidation.md	"Graphiti edge resolution and temporal invalidation (code read)"
+docs/readings/litreview/repo-graphiti.md	Graphiti, the open-source temporal knowledge graph engine behind Zep
+docs/readings/litreview/repo-harness-hooks-2026.md	Hook systems of Codex, Cursor and Gemini CLI compared with Claude Code
+docs/readings/litreview/repo-hermes-agent-memory.md	Hermes Agent's bounded user profile (USER.md), write approval and memory-provider plugins
+docs/readings/litreview/repo-hermes-memory-provider-interface.md	Hermes Agent's MemoryProvider interface, read for an Engram provider plugin
+docs/readings/litreview/repo-honcho-dreamer-and-deletion.md	Honcho 3.8's deriver, dreamer, peer card and deletion, re-read for porting
+docs/readings/litreview/repo-honcho.md	Honcho, peer representations with observer to observed perspectives, peer cards and dreaming
+docs/readings/litreview/repo-inspect-ai.md	Inspect AI, the UK AI Security Institute's evaluation framework
+docs/readings/litreview/repo-keyhive.md	Keyhive and Beelay (Ink & Switch), local-first access control with E2EE
+docs/readings/litreview/repo-langgraph-basestore.md	LangGraph BaseStore (long-term memory interface, Python and JS)
+docs/readings/litreview/repo-letta-agent-file.md	Letta's Agent File (.af) and memory blocks as a portable twin substrate
+docs/readings/litreview/repo-letta-code-reflection.md	Letta Code's reflection and dream subagents, the successor to Letta's sleep-time agents
+docs/readings/litreview/repo-litestream.md	Litestream (SQLite replication to object storage, v0.5 LTX, VFS)
+docs/readings/litreview/repo-llm-cassette-proxies.md	Record and replay tooling for LLM calls (vcrpy, LiteLLM cache, 2026 cassette proxies)
+docs/readings/litreview/repo-local-speech-stack.md	Local speech for a spoken twin on Windows and Node, December 2026 (sherpa-onnx-node, Kokoro, Pocket TTS, Chatterbox, AudioSeal, consent designs)
+docs/readings/litreview/repo-longmemory-openmemory.md	LongMemory (formerly OpenMemory by CaviraOSS), a TypeScript temporal and governed memory engine
+docs/readings/litreview/repo-mail-calendar-parsers-ts.md	"Mail and calendar parsers reachable from Node: postal-mime, mailparser, imapflow, nodemailer, ical.js, node-ical"
+docs/readings/litreview/repo-mastra-memory.md	Mastra memory (MastraMemory, Processor)
+docs/readings/litreview/repo-mcp-2026-mrtr-enterprise-auth.md	"MCP 2026-07-28 for a twin: Multi Round-Trip Requests, deprecated Sampling, server identity, tasks extension, Enterprise-Managed Authorization"
+docs/readings/litreview/repo-mcp-spec-2026-07-28.md	Model Context Protocol specification, revision 2026-07-28 (key changes and authorization)
+docs/readings/litreview/repo-mcp-typescript-sdk-v2.md	MCP TypeScript SDK v2 (@modelcontextprotocol/server, client, hono)
+docs/readings/litreview/repo-meeting-memory-twins.md	Meeting memory and work-agent products as twin substrates, and the notetaker lawsuits
+docs/readings/litreview/repo-mem0-v3-entity-linking.md	Mem0 OSS v3, graph memory removed, entity linking and single-pass add
+docs/readings/litreview/repo-memobase.md	Memobase, a user-profile memory with a topic schema, an APPEND, UPDATE, ABORT merge and an event timeline
+docs/readings/litreview/repo-memory-engines-reopened.md	Seven memory engines re-read for the twin, December 2026 (memU, MemoryOS, LongMemory, Supermemory, mem0ai/openmemory, Khoj, Mem0's live prompts)
+docs/readings/litreview/repo-ms-copilot-memory-purview.md	Microsoft 365 Copilot memory controls and Purview AI governance
+docs/readings/litreview/repo-ms-digitalme-agent365.md	Microsoft DigitalMe, Agent 365, Entra Agent ID and Work IQ memory for agents
+docs/readings/litreview/repo-nli-onnx-stack.md	"Local NLI in Node: transformers.js, onnxruntime-node and DeBERTa NLI models"
+docs/readings/litreview/repo-node-sea.md	Node.js single executable applications (SEA) and the --build-sea flow
+docs/readings/litreview/repo-openai-agents-session.md	OpenAI Agents SDK Session protocol (Python and JS)
+docs/readings/litreview/repo-openai-agents-tracing.md	OpenAI Agents SDK tracing (openai-agents-js and openai-agents-python)
+docs/readings/litreview/repo-openclaw-memory-plugin.md	OpenClaw's memory slot and plugin SDK, read as a front door for a governed twin
+docs/readings/litreview/repo-openexecutive-voice.md	OpenExecutive's voice profile, ghostwriter and AI disclosure for writing as a person
+docs/readings/litreview/repo-oscal.md	"NIST OSCAL: machine-readable controls and assessment results"
+docs/readings/litreview/repo-otel-genai-semconv.md	OpenTelemetry GenAI semantic conventions (semantic-conventions-genai)
+docs/readings/litreview/repo-personal-clones-avatars.md	Personal and executive clones and the avatar layer, Delphi, Personal.ai, Reid AI, Tavus and HeyGen
+docs/readings/litreview/repo-personal-lora-twins.md	Personal models by LoRA in December 2026 (WeClone, Second Me's L2, Doppelganger, the LLM Twin course) and how a local adapter is trained, served and removed
+docs/readings/litreview/repo-policy-engines-compared.md	Policy engines compared for Engram (OPA, OpenFGA, SpiceDB, Casbin, Oso, Permify, Cerbos, CEL)
+docs/readings/litreview/repo-presidio.md	"Microsoft Presidio, and JavaScript PII options"
+docs/readings/litreview/repo-promptfoo.md	promptfoo, a TypeScript eval and red-team runner
+docs/readings/litreview/repo-quint-apalache.md	Quint, Apalache and TLC (TLA+ family) for protocol model checking
+docs/readings/litreview/repo-relate-embedded-graph.md	Relate, an embedded graph database with Windows and Node builds, and the embedded graph options for a person graph in December 2026
+docs/readings/litreview/repo-scitt-dsse-attestation.md	"SCITT (RFC 9943), DSSE and in-toto attestations as audit-evidence envelopes"
+docs/readings/litreview/repo-screen-capture-windows.md	Screen and work capture on Windows in December 2026 (screenpipe's licence change, omi's Windows capture pieces, OpenRecall, MIRIX, Pensieve)
+docs/readings/litreview/repo-second-me.md	Second Me, the repository of a locally trained "AI self" (lpm_kernel L0, L1, L2)
+docs/readings/litreview/repo-secret-scanners.md	"Secret scanners: gitleaks, detect-secrets, secretlint (and trufflehog)"
+docs/readings/litreview/repo-sqlite-vec.md	sqlite-vec, a vector search SQLite extension
+docs/readings/litreview/repo-sqlite-wal-tuning.md	SQLite WAL mode, synchronous levels and checkpoint tuning
+docs/readings/litreview/repo-stryker-js.md	StrykerJS mutation testing, with mutmut for Python
+docs/readings/litreview/repo-supermemory.md	Supermemory, a hosted memory API with a local mode and a TypeScript SDK
+docs/readings/litreview/repo-tau2-bench-harness.md	tau2-bench as a harness: versions, CLI, and how its model calls can be routed
+docs/readings/litreview/repo-tinybench.md	tinybench (and mitata), micro-benchmark libraries for JavaScript
+docs/readings/litreview/repo-tlog-checkpoints.md	"Transparency-log checkpoints: C2SP tlog-checkpoint, Tessera, Trillian, Rekor, sigstore-js"
+docs/readings/litreview/repo-transformers-js.md	Transformers.js, in-process ONNX models for JavaScript
+docs/readings/litreview/repo-twin-me-up.md	Twin Me Up, a local work twin of ratified guidance, granted authority and held-out decision tests
+docs/readings/litreview/repo-vercel-ai-sdk-middleware.md	Vercel AI SDK language model middleware
+docs/readings/litreview/repo-viven-twin1-employee-twins.md	Employee digital twin products, Viven, Twin1 AI, Read AI Ada and the leaver-capture tools
+docs/readings/litreview/repo-web-annotation-selectors.md	W3C Web Annotation selectors (TextQuoteSelector, TextPositionSelector)
+docs/readings/litreview/repo-web-capture-extractors.md	Web capture extractors: Readability, Defuddle, Trafilatura, Turndown
+docs/readings/litreview/repo-whisper-cpp-transcripts.md	whisper.cpp and Node bindings for audio transcript memory
+docs/readings/litreview/repo-work-trace-export-formats.md	"Where a person's work traces live and how they export: Claude Code transcripts, Codex threads, Slack exports, Teams export APIs, Gmail Takeout"
+docs/readings/litreview/repo-workplace-personal-context.md	Personal context and voice drafting in Google Workspace, Glean, Slack, Atlassian Rovo, Zoom and Grammarly
+docs/readings/litreview/repo-xtdb-bitemporal.md	XTDB v2 and bitemporal query semantics
+docs/readings/litreview/repo-xyflow.md	xyflow (React Flow) and companions for provenance graphs, tables and diffs
+docs/readings/litreview/repo-zep-cloud-pricing-governance.md	Zep Cloud plans and enterprise governance features
+docs/readings/litreview/us-digital-replica-and-ai-employment-laws.md	US digital replica, likeness, bot disclosure and AI-in-employment laws as they bear on employee twins
+docs/readings/litreview/useful-memories-faulty-neurips2026.md	"Useful Memories Become Faulty When Continuously Updated by LLMs"
+docs/readings/litreview/works-councils-ai-codetermination.md	Works council and co-determination rules for AI at work, Germany, France and the Netherlands

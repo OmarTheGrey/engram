@@ -1,0 +1,10 @@
+\addplot[lab, only marks, mark=square*, mark size=2.1pt, color=blue!70!black] table[x=x, y=y, meta=n] {generated/scatter-recorded-task.dat};
+\addlegendentry{code, recorded evidence}
+\addplot[lab, only marks, mark=square*, mark size=2.1pt, color=blue!70!black, mark options={fill=white}, forget plot] table[x=x, y=y, meta=n] {generated/scatter-recorded-recall.dat};
+\addplot[lab, only marks, mark=triangle*, mark size=2.6pt, color=orange!85!black] table[x=x, y=y, meta=n] {generated/scatter-mixed-task.dat};
+\addlegendentry{code with a model or a person}
+\addplot[lab, only marks, mark=triangle*, mark size=2.6pt, color=orange!85!black, mark options={fill=white}, forget plot] table[x=x, y=y, meta=n] {generated/scatter-mixed-recall.dat};
+\addplot[lab, only marks, mark=*, mark size=2.1pt, color=red!75!black] table[x=x, y=y, meta=n] {generated/scatter-content-task.dat};
+\addlegendentry{decision reads content}
+\addplot[lab, only marks, mark=diamond*, mark size=2.6pt, color=green!45!black] table[x=x, y=y, meta=n] {generated/scatter-acting-task.dat};
+\addlegendentry{acting model told}

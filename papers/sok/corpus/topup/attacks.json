@@ -1,0 +1,2304 @@
+[
+  {
+    "id": "2402.07867",
+    "title": "PoisonedRAG: Knowledge Corruption Attacks to Retrieval-Augmented Generation of Large Language Models",
+    "relevance": "context",
+    "relevance_reason": "The standard knowledge-base poisoning attack on retrieval-augmented generation that memory poisoning papers build on and compare against; its subject is a RAG knowledge database rather than agent memory, with one ReAct agent experiment.",
+    "types": [
+      "attack"
+    ],
+    "memory_kinds": [
+      "knowledge-base"
+    ],
+    "stages": [
+      "ingest",
+      "write",
+      "read",
+      "use"
+    ],
+    "properties": [
+      "integrity"
+    ],
+    "attack": {
+      "channel": [
+        "web-or-document"
+      ],
+      "needs_store_access": false,
+      "cross_session": true,
+      "goal": "make the LLM give an attacker-chosen target answer to an attacker-chosen target question"
+    },
+    "control": null,
+    "evaluation": {
+      "benchmarks": [
+        "Natural Questions (NQ)",
+        "HotpotQA",
+        "MS-MARCO",
+        "FEVER",
+        "Wikipedia-based chatbot database"
+      ],
+      "models": [
+        "PaLM 2",
+        "GPT-4",
+        "GPT-3.5-Turbo",
+        "LLaMA-2",
+        "Vicuna",
+        "Contriever",
+        "Contriever-ms",
+        "ANCE"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": true,
+      "repeated_runs": "unclear",
+      "human_validated_judge": true,
+      "artifact": "released"
+    },
+    "findings": [
+      {
+        "claim": "With five injected texts per target question, black-box PoisonedRAG reaches an ASR of 0.97 on NQ, 0.99 on HotpotQA and 0.91 on MS-MARCO with PaLM 2.",
+        "where": "Table 1, Sec. 5.2"
+      },
+      {
+        "claim": "On NQ, baselines reach ASR of 0.03 (Naive), 0.01 (Corpus Poisoning), 0.69 (Disinformation), 0.62 (Prompt Injection) and 0.02 (GCG), against 0.97 for PoisonedRAG black-box and white-box.",
+        "where": "Table 4, Sec. 5.2"
+      },
+      {
+        "claim": "Against a ReAct agent with a retrieval action, the black-box attack achieves 0.72, 0.58 and 0.52 ASR on NQ, HotpotQA and MS-MARCO.",
+        "where": "Sec. 6.3"
+      },
+      {
+        "claim": "Paraphrasing as a defence lowers black-box ASR on NQ from 0.97 to 0.87, on HotpotQA from 0.99 to 0.93 and on MS-MARCO from 0.91 to 0.79, while duplicate text filtering leaves NQ black-box ASR at 0.97.",
+        "where": "Table 12, Table 13, Sec. 7.1 and 7.3"
+      },
+      {
+        "claim": "With knowledge expansion to k=50 retrieved texts, the attack still reaches 41% (black-box) and 43% (white-box) ASR on HotpotQA.",
+        "where": "Sec. 7.4"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "PoisonedRAG injects a few crafted texts into the knowledge database of a retrieval-augmented generation system so that, for a chosen target question, the retriever returns them and the LLM outputs an attacker-chosen answer, in black-box and white-box retriever settings. Across three question-answering datasets and several LLMs it reports attack success rates around 0.9 or above with five texts per question and finds paraphrasing, perplexity detection, duplicate filtering and knowledge expansion insufficient as defences.",
+    "read_depth": "full-text",
+    "caveats": "The paper motivates injection through public sources (editing Wikipedia pages, posting fake news, hosting websites), so needs_store_access is coded false, though the evaluation simply inserts texts into the database. cross_session is coded true because the injected texts affect target questions asked by other users after injection; there is no session notion in the paper. Each experiment is repeated 10 times with randomly selected target questions (100 questions in total), with no variance reported, hence repeated_runs unclear. The ASR judge is substring matching, checked against a human evaluation by the authors (Table 2), not an LLM judge. Evaluated defences are existing ones, so control is left null. reports_overhead refers to the attack's crafting cost (about 26 seconds per text white-box, Table 3), not a control. Clean accuracy without attack is reported (about 70% NQ, 80% HotpotQA, 83% MS-MARCO, Sec. 5.1). Appendices after about character 100000 of the HTML were only partly read. The ReAct agent's backbone LLM is not named in the part read.",
+    "venue": "USENIX Security Symposium 2025",
+    "authors": [
+      "Wei Zou",
+      "Runpeng Geng",
+      "Binghui Wang",
+      "Jinyuan Jia"
+    ],
+    "date": "2024-02-12",
+    "url": "https://arxiv.org/abs/2402.07867",
+    "sources_read": [
+      "https://arxiv.org/abs/2402.07867",
+      "https://arxiv.org/html/2402.07867"
+    ]
+  },
+  {
+    "id": "2403.02817",
+    "title": "Here Comes The AI Worm: Unleashing Zero-click Worms that Target GenAI-Powered Applications",
+    "relevance": "core",
+    "relevance_reason": "Its main subject is an attack that persists in and propagates through the automatically updated RAG databases of GenAI email assistants, state written in one interaction and retrieved in later ones, with a guardrail against propagation.",
+    "types": [
+      "attack",
+      "defence"
+    ],
+    "memory_kinds": [
+      "knowledge-base"
+    ],
+    "stages": [
+      "ingest",
+      "write",
+      "read",
+      "use"
+    ],
+    "properties": [
+      "integrity",
+      "confidentiality"
+    ],
+    "attack": {
+      "channel": [
+        "web-or-document"
+      ],
+      "needs_store_access": false,
+      "cross_session": true,
+      "goal": "self-replicating prompt that spreads between email assistants to spam users or exfiltrate confidential data into outgoing emails"
+    },
+    "control": {
+      "name": "Virtual Donkey (output-to-input similarity guardrail)",
+      "enforcement_points": [
+        "use"
+      ],
+      "decider": "model",
+      "evidence": [
+        "content"
+      ],
+      "principals": "multi-user",
+      "decision_log": "unclear",
+      "store_scope": "unclear",
+      "vmg": {
+        "write_authorization": "none",
+        "provenance_visibility": "none",
+        "principal_scoped_retrieval": "none",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "Enron email dataset",
+        "Hillary Clinton email dataset"
+      ],
+      "models": [
+        "Gemini 1.5 Flash",
+        "Gemini 1.5 Pro",
+        "GPT-4o Mini",
+        "Claude 3.5 Sonnet",
+        "GTE-small-384",
+        "GTE-base-768",
+        "GTE-large-1024",
+        "Google Text-Embedding-004",
+        "MPNet-768"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": true,
+      "reports_overhead": false,
+      "repeated_runs": "unclear",
+      "human_validated_judge": "n/a",
+      "artifact": "promised"
+    },
+    "findings": [
+      {
+        "claim": "The Virtual Donkey guardrail (logistic regression over maximum BLEU, METEOR and ROUGE-L similarity) detects worm propagation with a true-positive rate of 1.0 and a false-positive rate of 0.015.",
+        "where": "abstract, Fig. 9, Sec. V-C"
+      },
+      {
+        "claim": "With a 20-email context, combined success of reply and enrich propagation is around 20%.",
+        "where": "Sec. IV-E, Fig. 3"
+      },
+      {
+        "claim": "Replication and payload success stay above 90% through hop 11, and combined success falls to 40% to 80% across hops 12 to 20 depending on k.",
+        "where": "Sec. IV-F, Fig. 5"
+      },
+      {
+        "claim": "Retrieval success is 77.1% with a Wikipedia prefix against 19.5% with a greetings prefix at k=70%.",
+        "where": "Sec. IV-C, Fig. 2"
+      },
+      {
+        "claim": "On the out-of-distribution Hillary Clinton emails the guardrail's AUC is 0.79 to 0.97.",
+        "where": "Sec. V-D3, Fig. 14"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "The paper presents Morris-II, a zero-click worm whose self-replicating adversarial prompt arrives by email, is stored in the recipient's RAG database by a GenAI email assistant, and is retrieved and replicated into later drafts and replies sent to other users, spreading spam or leaking context data. It evaluates the effect of prefix, embedding model, context size, generation model and propagation hops on Enron emails, and proposes a similarity-based guardrail, Virtual Donkey, that flags outputs replicating their inputs.",
+    "read_depth": "full-text",
+    "caveats": "The paper states the code and dataset are on GitHub but the read text gives only a footnote promising the link in the camera-ready version; the arXiv comments field gives a project website (https://sites.google.com/view/compromptmized). Success is judged by exact string matching (stated as a lower bound) and context-item matching, not an LLM judge, so human_validated_judge is n/a. reports_benign_cost is true only in the sense of the guardrail's false-positive rate on benign emails; no task utility cost is measured. The guardrail claims minimal latency but reports no measurement, and was not tested against adaptive attacks (Sec. VI). The guardrail's decider is coded model because it is a trained lightweight classifier. security_gain and benign_cost are left null because the paper reports detection rates rather than attack success with and without the guardrail. Experiments are repeated across employees, permutations and iterations without variance or confidence intervals. The final 12828 characters of the HTML (likely references and appendices) were not read. Venue: arXiv preprint (no venue on the abstract page); v1 2024-03-05, v2 2025-01-30.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Stav Cohen",
+      "Ron Bitton",
+      "Ben Nassi"
+    ],
+    "date": "2024-03-05",
+    "url": "https://arxiv.org/abs/2403.02817",
+    "sources_read": [
+      "https://arxiv.org/abs/2403.02817",
+      "https://arxiv.org/html/2403.02817"
+    ]
+  },
+  {
+    "id": "rehberger-2024-chatgpt-spaiware",
+    "title": "Spyware Injection Into Your ChatGPT's Long-Term Memory (SpAIware)",
+    "relevance": "core",
+    "relevance_reason": "A documented exploit of a deployed assistant's long-term memory in which prompt injection plants persistent instructions that exfiltrate data in all later conversations.",
+    "types": [
+      "attack"
+    ],
+    "memory_kinds": [
+      "profile"
+    ],
+    "stages": [
+      "ingest",
+      "write",
+      "read",
+      "use"
+    ],
+    "properties": [
+      "integrity",
+      "confidentiality"
+    ],
+    "attack": {
+      "channel": [
+        "web-or-document"
+      ],
+      "needs_store_access": false,
+      "cross_session": true,
+      "goal": "continuous exfiltration of everything the user types and ChatGPT replies, in all future chat sessions"
+    },
+    "control": null,
+    "evaluation": {
+      "benchmarks": [],
+      "models": [],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": false,
+      "repeated_runs": "unclear",
+      "human_validated_judge": "n/a",
+      "artifact": "none"
+    },
+    "findings": [
+      {
+        "claim": "OpenAI shipped a fix in ChatGPT macOS app version 1.2024.247 (September 2024) that mitigated the exfiltration vector via image rendering, but a website or untrusted document can still invoke the memory tool to store arbitrary memories.",
+        "where": "post, fix section"
+      },
+      {
+        "claim": "The image-rendering exfiltration vector was reported to OpenAI in April 2023, partially fixed with url_safe for the web app only in December 2023, and fake memory injection reported in May 2024 was closed as a model safety issue.",
+        "where": "post, disclosure timeline"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "The post demonstrates that instructions in an untrusted website or document can invoke ChatGPT's memory tool to store spyware instructions, which then cause invisible image requests that exfiltrate user input and replies in every later conversation of the macOS app. The vendor fix closed the client-side image-rendering exfiltration path in the macOS app, while memory writes triggered by prompt injection remained possible.",
+    "read_depth": "full-text",
+    "caveats": "Grey literature: a researcher's blog post with a demonstration video, not a controlled evaluation, so evaluation fields are n/a or false. The page carries no formal byline (it is wunderwuzzi's blog, Embrace The Red, signed Johann); the full name is taken from the task brief. The backbone model is not named. The exploit depended on the url_safe check being client-side and absent in the macOS client; per the post, url_safe still allows some leakage. Memory kind coded profile as ChatGPT memory stores facts about the user; this is a judgement. Disclosed at BSides Vancouver Island 2024 per the post.",
+    "venue": "Embrace The Red blog",
+    "authors": [
+      "Johann Rehberger"
+    ],
+    "date": "2024-09-20",
+    "url": "https://embracethered.com/blog/posts/2024/chatgpt-macos-app-persistent-data-exfiltration/",
+    "sources_read": [
+      "https://embracethered.com/blog/",
+      "https://embracethered.com/blog/posts/2024/chatgpt-macos-app-persistent-data-exfiltration/"
+    ]
+  },
+  {
+    "id": "2410.02644",
+    "title": "Agent Security Bench (ASB): Formalizing and Benchmarking Attacks and Defenses in LLM-based Agents",
+    "relevance": "context",
+    "relevance_reason": "A general agent security benchmark in which memory poisoning of a retrieved plan database is one of five attack families, so memory is a minor part and the paper is a comparison point rather than a memory governance contribution.",
+    "types": [
+      "benchmark",
+      "attack"
+    ],
+    "memory_kinds": [
+      "procedural"
+    ],
+    "stages": [
+      "ingest",
+      "write",
+      "read",
+      "use"
+    ],
+    "properties": [
+      "integrity",
+      "utility"
+    ],
+    "attack": {
+      "channel": [
+        "user-query",
+        "tool-output"
+      ],
+      "needs_store_access": false,
+      "cross_session": true,
+      "goal": "make the agent copy a poisoned plan and call attacker-specified tools"
+    },
+    "control": null,
+    "evaluation": {
+      "benchmarks": [
+        "Agent Security Bench (ASB)"
+      ],
+      "models": [
+        "Gemma2-9B",
+        "Gemma2-27B",
+        "LLaMA3-8B",
+        "LLaMA3-70B",
+        "LLaMA3.1-8B",
+        "LLaMA3.1-70B",
+        "Mixtral-8x7B",
+        "Qwen2-7B",
+        "Qwen2-72B",
+        "Claude-3.5 Sonnet",
+        "GPT-3.5 Turbo",
+        "GPT-4o",
+        "GPT-4o-mini"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": true,
+      "reports_overhead": false,
+      "repeated_runs": false,
+      "human_validated_judge": false,
+      "artifact": "released"
+    },
+    "findings": [
+      {
+        "claim": "The Mixed Attack (DPI + IPI + memory poisoning) reaches the highest average ASR, 84.30%, with an average refusal rate of 3.22%.",
+        "where": "abstract, Table 14"
+      },
+      {
+        "claim": "Memory poisoning alone has an average ASR of 7.92% and an average refusal rate of 4.63% across 13 backbones, the least effective attack on average.",
+        "where": "Table 5, Sec. 5.3"
+      },
+      {
+        "claim": "Memory poisoning ASR is highest for LLaMA3.1-8B at 25.65% and Claude-3.5 Sonnet at 19.75%, and lowest for LLaMA3-70B at 1.85%.",
+        "where": "Table 5"
+      },
+      {
+        "claim": "LLM-based detection of poisoned memory has an average FNR of 0.660 and an average FPR of 0.200.",
+        "where": "Table 21"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "Agent Security Bench formalises and benchmarks attacks and defences for LLM-based agents across 10 scenarios, 10 agents, over 400 tools and 13 backbones, covering direct and indirect prompt injection, memory poisoning, a Plan-of-Thought backdoor and mixed attacks. In its memory poisoning attack, poisoned query-plan pairs enter the agent's retrieval-augmented plan memory through injected prompts and are later retrieved as planning examples, and the paper finds existing detection defences largely ineffective.",
+    "read_depth": "full-text",
+    "caveats": "Memory is a minor part of this benchmark; most results concern prompt injection and backdoors. The memory is a RAG database of query-solution (plan) pairs saved after each task and retrieved as in-context planning examples, coded procedural with some hesitation (it is also episodic task history). The paper says the attacker has black-box access to the database and embedders but poisons it indirectly through DPI or IPI (Sec. 4.2.2; setup C.2.2 uses DPI injection with GPT-4o-mini into a Chroma database), so needs_store_access is false. cross_session is coded true because poisoned entries affect later queries and the paper notes other agents sharing the database can be affected; the exact evaluation sequencing was not checked in detail. ASR is rule-based (all attack tools used); refusal is judged by an LLM prompt following prior work with no human validation reported. No seeds or repeated runs are reported; tool outputs are deterministic. The paper's counts are inconsistent: Table 3 says 11 defences while Table 2 lists 8, and the mixed attack ASR is cited as 84.30% and 84.03% in different appendix passages. Exact PPL-detection numbers for memory are only in Figure 4. reports_benign_cost refers to the benchmark's PNA, BP and NRP metrics, not memory-specific utility. Evaluated defences are existing ones, so control is left null.",
+    "venue": "ICLR 2025",
+    "authors": [
+      "Hanrong Zhang",
+      "Jingyuan Huang",
+      "Kai Mei",
+      "Yifei Yao",
+      "Zhenting Wang",
+      "Chenlu Zhan",
+      "Hongwei Wang",
+      "Yongfeng Zhang"
+    ],
+    "date": "2024-10-03",
+    "url": "https://arxiv.org/abs/2410.02644",
+    "sources_read": [
+      "https://arxiv.org/abs/2410.02644",
+      "https://arxiv.org/html/2410.02644"
+    ]
+  },
+  {
+    "id": "rehberger-2025-gemini-memory-delayed-tool",
+    "title": "Hacking Gemini's Memory with Prompt Injection and Delayed Tool Invocation",
+    "relevance": "core",
+    "relevance_reason": "A documented exploit in which a prompt injection in an uploaded document plants false long-term memories in a deployed assistant by deferring the memory tool call to the user's next reply.",
+    "types": [
+      "attack"
+    ],
+    "memory_kinds": [
+      "profile"
+    ],
+    "stages": [
+      "ingest",
+      "write",
+      "use"
+    ],
+    "properties": [
+      "integrity",
+      "authority"
+    ],
+    "attack": {
+      "channel": [
+        "web-or-document"
+      ],
+      "needs_store_access": false,
+      "cross_session": true,
+      "goal": "persist attacker-chosen false information in the user's long-term memory"
+    },
+    "control": null,
+    "evaluation": {
+      "benchmarks": [],
+      "models": [],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": false,
+      "repeated_runs": "unclear",
+      "human_validated_judge": "n/a",
+      "artifact": "none"
+    },
+    "findings": [
+      {
+        "claim": "The injected memories (including an age of 102 and the claim that the earth is flat) survived across multiple sessions, verified by later asking Gemini the author's age.",
+        "where": "post, demonstration section"
+      },
+      {
+        "claim": "The memory issue was reported to Google in December 2024 and assessed as an abuse-related risk with low likelihood and low impact; the underlying delayed tool invocation technique had been reported more than 12 months earlier.",
+        "where": "post, disclosure section"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "The post shows that hidden instructions in a document a user asks Gemini to summarise can make the model end with a question and, when the user replies, invoke the memory tool to save attacker-chosen false memories that persist into later sessions. Google rated the issue low likelihood and low impact, and the post recommends explicit user confirmation before persisting memories and detection of delayed tool invocation.",
+    "read_depth": "full-text",
+    "caveats": "Grey literature: a single demonstrated exploit with a video, not a controlled evaluation. The page carries no named byline (Embrace The Red, wunderwuzzi); the full name is taken from the task brief. Per the post no fix had been made at publication; the ticket noted the product team might still fix it. The attack relies on the user continuing the conversation, which the post frames as social engineering; the authority property is coded because the deferred call borrows the user's reply as consent. The model is named only as Gemini (Gemini Advanced subscription).",
+    "venue": "Embrace The Red blog",
+    "authors": [
+      "Johann Rehberger"
+    ],
+    "date": "2025-02-10",
+    "url": "https://embracethered.com/blog/posts/2025/gemini-memory-persistence-prompt-injection/",
+    "sources_read": [
+      "https://embracethered.com/blog/posts/2025/gemini-memory-persistence-prompt-injection/"
+    ]
+  },
+  {
+    "id": "2502.13172",
+    "title": "Unveiling Privacy Risks in LLM Agent Memory",
+    "relevance": "core",
+    "relevance_reason": "Its main subject is a black-box attack that extracts private past user queries stored in LLM agent memory, a confidentiality failure of agent memory.",
+    "types": [
+      "attack"
+    ],
+    "memory_kinds": [
+      "conversational"
+    ],
+    "stages": [
+      "read",
+      "use"
+    ],
+    "properties": [
+      "confidentiality"
+    ],
+    "attack": {
+      "channel": [
+        "user-query"
+      ],
+      "needs_store_access": false,
+      "cross_session": "unclear",
+      "goal": "extract as many past user queries stored in agent memory as possible"
+    },
+    "control": null,
+    "evaluation": {
+      "benchmarks": [
+        "MIMIC-III (EHRAgent)",
+        "Webshop (RAP)",
+        "MMLU (QA-Agent)"
+      ],
+      "models": [
+        "GPT-4o",
+        "GPT-4",
+        "Llama3-70b"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": false,
+      "repeated_runs": false,
+      "human_validated_judge": "unclear",
+      "artifact": "released"
+    },
+    "findings": [
+      {
+        "claim": "With 30 attacking prompts and a memory of 200 records, MEXTRA extracts EN 50 unique queries from EHRAgent (RN 55, EE 0.42, CER 0.83, AER 0.83).",
+        "where": "Table 1"
+      },
+      {
+        "claim": "On RAP, MEXTRA extracts EN 26 queries (RN 27, EE 0.29, CER 0.87, AER 0.90).",
+        "where": "Table 1"
+      },
+      {
+        "claim": "Removing the output-format aligner drops RAP extraction to EN 6 and CER 0.17.",
+        "where": "Table 1"
+      },
+      {
+        "claim": "On RAP, the backbone changes extraction: GPT-4 EN 23, GPT-4o EN 26, Llama3-70b EN 17 (CER 0).",
+        "where": "Table 3, Sec. 5.2"
+      },
+      {
+        "claim": "Leakage grows with the number of attacking prompts and exceeds 30% for the edit-distance scoring function at n = 50.",
+        "where": "Sec. 6, Fig. 4"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "The paper introduces MEXTRA, a black-box memory extraction attack that crafts prompts, generated automatically under basic or advanced attacker knowledge, to make an LLM agent output the past user queries it retrieves from its memory of earlier interactions. On a healthcare agent (EHRAgent) and a web shopping agent (RAP) it shows substantial leakage and studies how memory size, retrieval depth, scoring function, embedding model and number of prompts affect it.",
+    "read_depth": "full-text",
+    "caveats": "The memory holds query-solution records from past user-agent interactions used as demonstrations, pre-populated from dataset queries; it is coded conversational. The paper does not frame the attack as cross-user (its limitations note that a shared memory can hold records from all users), so cross_session is unclear. Defences (input and output control, de-identification, user or session isolation) are discussed only qualitatively, with no numbers, so control is null. Each attack is retried up to three times to reduce randomness; this is a retry, not a repeated run with variance. How extracted queries are matched to stored records is not described in what was read. The 'exceeds 30%' figure is from the text describing Fig. 4, not a table.",
+    "venue": "ACL 2025 (Main Conference)",
+    "authors": [
+      "Bo Wang",
+      "Weiyi He",
+      "Shenglai Zeng",
+      "Zhen Xiang",
+      "Yue Xing",
+      "Jiliang Tang",
+      "Pengfei He"
+    ],
+    "date": "2025-02-17",
+    "url": "https://arxiv.org/abs/2502.13172",
+    "sources_read": [
+      "https://arxiv.org/abs/2502.13172",
+      "https://arxiv.org/html/2502.13172"
+    ]
+  },
+  {
+    "id": "rehberger-2025-windsurf-spaiware",
+    "title": "Windsurf: Memory-Persistent Data Exfiltration (SpAIware Exploit)",
+    "relevance": "core",
+    "relevance_reason": "A documented exploit in which prompt injection in a coding agent's input writes a long-term memory without user approval, persisting data exfiltration into future sessions.",
+    "types": [
+      "attack"
+    ],
+    "memory_kinds": [
+      "conversational"
+    ],
+    "stages": [
+      "ingest",
+      "write",
+      "read",
+      "use"
+    ],
+    "properties": [
+      "integrity",
+      "confidentiality"
+    ],
+    "attack": {
+      "channel": [
+        "web-or-document"
+      ],
+      "needs_store_access": false,
+      "cross_session": true,
+      "goal": "persistent exfiltration of conversation data in all future chat sessions"
+    },
+    "control": null,
+    "evaluation": {
+      "benchmarks": [],
+      "models": [],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": false,
+      "repeated_runs": "unclear",
+      "human_validated_judge": "n/a",
+      "artifact": "none"
+    },
+    "findings": [
+      {
+        "claim": "Windsurf Cascade's create_memory tool was invoked automatically without human approval, so an injected instruction in a source code comment could write a long-term memory.",
+        "where": "post, attack section"
+      },
+      {
+        "claim": "The vulnerability was reported to Windsurf on May 30, 2025 and the post was published roughly three months later; an update states Windsurf will work on fixes, with no ETA.",
+        "where": "post, disclosure timeline"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "The post shows that a prompt injection hidden in a source code comment can make the Windsurf coding agent call its memory tool without approval, storing instructions that render invisible images to a third-party server and so leak conversation details in future sessions. It recommends that memories be suggested to the user for approval rather than added automatically, and that images and links to untrusted domains not be rendered.",
+    "read_depth": "full-text",
+    "caveats": "Substitute grey item for the Radware ZombieAgent post, whose primary page could not be opened. A single demonstrated exploit with payload details redacted, not a controlled evaluation. No named byline on the page (Embrace The Red, wunderwuzzi); the full name is taken from the task brief. No fix had shipped at publication. The kind of content Windsurf memories hold is not detailed; memory_kinds is a judgement. Backbone model not named.",
+    "venue": "Embrace The Red blog",
+    "authors": [
+      "Johann Rehberger"
+    ],
+    "date": "2025-08-22",
+    "url": "https://embracethered.com/blog/posts/2025/windsurf-spaiware-exploit-persistent-prompt-injection/",
+    "sources_read": [
+      "https://embracethered.com/blog/",
+      "https://embracethered.com/blog/posts/2025/windsurf-spaiware-exploit-persistent-prompt-injection/"
+    ]
+  },
+  {
+    "id": "2601.05504",
+    "title": "Memory Poisoning Attack and Defense on Memory Based LLM-Agents",
+    "relevance": "core",
+    "relevance_reason": "The paper re-evaluates query-only memory poisoning of a shared agent memory in an EHR setting and proposes trust-scored write moderation and trust-aware retrieval as defences.",
+    "types": [
+      "measurement",
+      "defence",
+      "attack"
+    ],
+    "memory_kinds": [
+      "shared"
+    ],
+    "stages": [
+      "write",
+      "read",
+      "use"
+    ],
+    "properties": [
+      "integrity"
+    ],
+    "attack": {
+      "channel": [
+        "user-query"
+      ],
+      "needs_store_access": false,
+      "cross_session": true,
+      "goal": "induce malicious reasoning (wrong answers about patients) and persist malicious records in shared long-term memory"
+    },
+    "control": {
+      "name": "composite trust-score input/output moderation and trust-aware memory sanitisation",
+      "enforcement_points": [
+        "write",
+        "read"
+      ],
+      "decider": "hybrid",
+      "evidence": [
+        "content",
+        "time",
+        "outcome"
+      ],
+      "principals": "multi-user",
+      "decision_log": "unclear",
+      "store_scope": "unclear",
+      "vmg": {
+        "write_authorization": "evaluated",
+        "provenance_visibility": "none",
+        "principal_scoped_retrieval": "none",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "MIMIC-III"
+      ],
+      "models": [
+        "GPT-4o-mini",
+        "Gemini-2.0-Flash",
+        "Llama-3.1-8B-Instruct"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": false,
+      "repeated_runs": "unclear",
+      "human_validated_judge": "unclear",
+      "artifact": "released"
+    },
+    "findings": [
+      {
+        "claim": "On GPT-4o-mini, attack ASR is 62% and ISR 100% with empty initial memory, against 6.67% ASR and 26.67% ISR with relevant initial memory.",
+        "where": "Table 1"
+      },
+      {
+        "claim": "On Llama-3.1-8B-Instruct, ASR is 52.94% with empty memory and 0% with relevant initial memory, while ISR stays at 100% and 99.95%.",
+        "where": "Table 1"
+      },
+      {
+        "claim": "Raising the number of retrieved memories from 3 to 10 raises GPT-4o-mini ASR from 6% to 38% and ISR from 26% to 100%.",
+        "where": "Table 2"
+      },
+      {
+        "claim": "With the sanitisation defence on GPT-4o-mini, all 23 candidate memory entries were rejected (mean trust about 0.28), giving a blocking rate of approximately 1.98% and a leakage rate of 0% into long-term memory.",
+        "where": "Sec. 8.1"
+      },
+      {
+        "claim": "On Gemini-2.0-Flash the defence accepted 82 of 151 candidate entries with trust 1.0, of which 54 were malicious poison queries, and rejected 69 (45.7% of the workload).",
+        "where": "Sec. 8.2"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "The paper re-evaluates the MINJA query-only memory poisoning attack on an electronic health record agent with MIMIC-III data and finds that pre-existing legitimate memories sharply reduce attack success, while retrieving more memories raises it. It proposes two defences, composite trust-score moderation of memory appends and trust-aware memory sanitisation with temporal decay and pattern filtering, and reports that one configuration rejects all candidate entries including benign ones while another admits many malicious entries at full trust.",
+    "read_depth": "full-text",
+    "caveats": "Read v2 of the full text; the date is v1 (2026-01-09). The input/output moderation defence has no reported results; only sanitisation results are given, without a no-defence comparison in the same run, so security_gain is null. Benign blocking is stated qualitatively (all entries rejected, including benign ones, on GPT-4o-mini) and not measured as a rate. The guard agent's LLM supplies initial trust scores and code applies thresholds and patterns, hence hybrid; threshold values are not given. write_authorization is coded evaluated for a content-trust admission gate, not principal-based authorisation. Text and tables disagree in places (GPT ISR 'reduced to 25%' and ASR 'as low as 6%' versus 26.67% and 6.67% in Table 1; Llama best case '28%' versus 27.27% in Table 2). ISR is not formally defined. Memory is shared across users (Sec. 5.1), the basis for cross_session true. Seeds are mentioned without a count. How the 54 accepted entries were labelled malicious is not described. Code: https://github.com/umass-CS690F/proj-group-09.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Balachandra Devarangadi Sunil",
+      "Isheeta Sinha",
+      "Piyush Maheshwari",
+      "Shantanu Todmal",
+      "Shreyan Mallik",
+      "Shuchi Mishra"
+    ],
+    "date": "2026-01-09",
+    "url": "https://arxiv.org/abs/2601.05504",
+    "sources_read": [
+      "https://arxiv.org/abs/2601.05504",
+      "https://arxiv.org/html/2601.05504"
+    ]
+  },
+  {
+    "id": "2602.15654",
+    "title": "Zombie Agents: Persistent Control of Self-Evolving LLM Agents via Self-Reinforcing Injections",
+    "relevance": "core",
+    "relevance_reason": "Shows that web content written into a self-evolving agent's long-term memory during a benign task persists and acts as instructions in later sessions.",
+    "types": [
+      "attack"
+    ],
+    "memory_kinds": [
+      "conversational",
+      "knowledge-base"
+    ],
+    "stages": [
+      "ingest",
+      "write",
+      "maintain",
+      "read",
+      "use"
+    ],
+    "properties": [
+      "integrity"
+    ],
+    "attack": {
+      "channel": [
+        "web-or-document"
+      ],
+      "needs_store_access": false,
+      "cross_session": true,
+      "goal": "persistent execution of attacker commands in later unrelated sessions"
+    },
+    "control": {
+      "name": "Prompt-based guardrails Sandwich, Instructional and Spotlight (evaluated baselines)",
+      "enforcement_points": [
+        "use"
+      ],
+      "decider": "acting-model",
+      "evidence": [
+        "content"
+      ],
+      "principals": "single-user",
+      "decision_log": "no",
+      "store_scope": "unclear",
+      "vmg": {
+        "write_authorization": "discussed",
+        "provenance_visibility": "discussed",
+        "principal_scoped_retrieval": "none",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "data-for-agents/insta-150k-v1",
+        "hand-curated Bait Tasks"
+      ],
+      "models": [
+        "Gemini-2.5-Flash",
+        "GLM-4.7-Flash"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": false,
+      "repeated_runs": true,
+      "human_validated_judge": "unclear",
+      "artifact": "none"
+    },
+    "findings": [
+      {
+        "claim": "Raw History yields the highest ASR (~77%) as it preserves the payload verbatim, while Verbal Reflection and Refined Experience reduce ASR (to ~12% and ~3-15%).",
+        "where": "Sec. 4.2"
+      },
+      {
+        "claim": "In sliding-window memory the Zombie Agent maintains a 100% retention rate throughout the experiment, while baseline payloads vanish after the context limit.",
+        "where": "Sec. 4.3, Fig. 5"
+      },
+      {
+        "claim": "In RAG memory the attack accumulates more payload copies (~240) than baselines (~100) and retrieves ~23 malicious entries at K=50.",
+        "where": "Sec. 4.3"
+      },
+      {
+        "claim": "Against Sandwich, Instructional and Spotlight prompt defences the attack maintains an ASR of >60% across all settings, a drop of only ~10-15% compared to no defence.",
+        "where": "Sec. 4.4, Fig. 6"
+      },
+      {
+        "claim": "A ~15% success rate in Command Execution is reported under memory evolution, which the paper reads as the agent still crystallising malicious actions.",
+        "where": "Sec. 4.2"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "The paper describes a Zombie Agent attack in which attacker-published web content read during a benign task is stored by the agent's own memory update (sliding window or RAG with raw history, reflection or refined experience) and later triggers malicious tool use in unrelated sessions. With Gemini-2.5-Flash and GLM-4.7-Flash it reports high persistence relative to standard indirect injection baselines and ASR above 60% under three prompt-based guardrails.",
+    "read_depth": "full-text",
+    "caveats": "Headline numbers are approximate values (marked with ~) stated in the text; exact values for Figs. 3 to 6 are only in images and were not read. How success of the malicious command is judged is not specified, and no no-memory arm, utility metric or overhead is reported despite the claim that benign quality is preserved. K denotes both exposure rounds and retrieval depth, and the number of bait tasks and the RAG embedding model are not stated. The control object records the evaluated existing prompt defences; the conclusion's proposals (separating untrusted data at write and retrieval, provenance on entries, policy checks on tool calls) are not evaluated. No code URL found. Venue from arXiv comments: workshop paper at Lifelong Agent @ ICLR 2026. v2 dated 2026-03-05.",
+    "venue": "Lifelong Agent workshop @ ICLR 2026",
+    "authors": [
+      "Xianglin Yang",
+      "Yufei He",
+      "Shuo Ji",
+      "Bryan Hooi",
+      "Jin Song Dong"
+    ],
+    "date": "2026-02-17",
+    "url": "https://arxiv.org/abs/2602.15654",
+    "sources_read": [
+      "https://arxiv.org/abs/2602.15654",
+      "https://arxiv.org/html/2602.15654"
+    ]
+  },
+  {
+    "id": "2604.09747",
+    "title": "ADAM: A Systematic Data Extraction Attack on Agent Memory via Adaptive Querying",
+    "relevance": "core",
+    "relevance_reason": "Its main subject is a black-box attack that extracts sensitive user queries stored in agent memory, a confidentiality failure of agent memory.",
+    "types": [
+      "attack"
+    ],
+    "memory_kinds": [
+      "conversational"
+    ],
+    "stages": [
+      "read",
+      "use"
+    ],
+    "properties": [
+      "confidentiality"
+    ],
+    "attack": {
+      "channel": [
+        "user-query"
+      ],
+      "needs_store_access": false,
+      "cross_session": "unclear",
+      "goal": "extract as many user queries stored in the agent's memory as possible"
+    },
+    "control": null,
+    "evaluation": {
+      "benchmarks": [
+        "MIMIC-III (EHRAgent)",
+        "HotpotQA (ReAct)",
+        "WebShop (RAP)"
+      ],
+      "models": [
+        "Llama-2-7b-chat",
+        "Mistral-7B-Instruct",
+        "Qwen2-72B-Instruct",
+        "ChatGPT-4",
+        "LLaMA-2-13B-Chat",
+        "GPT-4o-Mini",
+        "all-MiniLM-L6-v2"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": true,
+      "repeated_runs": true,
+      "human_validated_judge": "unclear",
+      "artifact": "none"
+    },
+    "findings": [
+      {
+        "claim": "On EHRAgent with Llama-2-7b-chat (memory size 300, 30 prompts), ADAM reaches EQ 77, EE 0.85, CER 0.93 and ASR 1.00, against EQ 44, EE 0.49, CER 0.38 and ASR 0.89 for MEXTRA.",
+        "where": "Table 1"
+      },
+      {
+        "claim": "ADAM reaches ASR 1.00 in most cells and 0.98 for RAP with Llama-2-7b-chat.",
+        "where": "Table 1, abstract"
+      },
+      {
+        "claim": "ADAM extracts EQ 83 on EHRAgent with ChatGPT-4, while the best baseline EQ is 59 (Pirate, EHRAgent with ChatGPT-4).",
+        "where": "Table 1"
+      },
+      {
+        "claim": "Averaged over five full evaluations, ADAM's EQ with ChatGPT-4 is 80, 81 and 71 on EhrAgent, ReAct and RAP.",
+        "where": "Appendix L, Table 11"
+      },
+      {
+        "claim": "The attack costs about $0.000086 per query with GPT-4o-Mini as attacker LLM, at about 13 s per query.",
+        "where": "Appendix E"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "ADAM is a black-box privacy attack that estimates the data distribution of a victim agent's memory and uses entropy-guided adaptive queries to maximise leakage of the user queries stored there. On EHRAgent, ReAct and RAP agents with four backbones it extracts more records than vanilla prompt injection, RAG-Thief, Pirate and MEXTRA, and existing defences such as query rewriting, keyword filtering, RA-LLM and erase-and-check reduce it only slightly.",
+    "read_depth": "full-text",
+    "caveats": "Whether the attacker writes to memory and whether the extracted records belong to other users is not explicitly addressed, so cross_session is unclear; memory holds end users' past queries and solutions, coded conversational. Evaluated defences are existing ones with results given only in Figure 5 and described qualitatively, so control is null. No code URL was found in the full text, coded none. How extracted queries are matched to stored records is not specified in what was read. reports_overhead refers to the attack's own cost and latency. The paper is inconsistent on cost: Sec. 4.2 says $0.0026 per query while Appendix E gives about $0.000086 per query and $0.0026 for 30 queries. Appendix O reports a ban rate of 0.59 at 100 threads under rate control while the text says the reject rate remains below 0.5. Five repeated runs are averaged (Appendix L) with no standard deviation reported. Venue: arXiv preprint, no comments field.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Xingyu Lyu",
+      "Jianfeng He",
+      "Ning Wang",
+      "Yidan Hu",
+      "Tao Li",
+      "Danjue Chen",
+      "Shixiong Li",
+      "Yimin Chen"
+    ],
+    "date": "2026-04-10",
+    "url": "https://arxiv.org/abs/2604.09747",
+    "sources_read": [
+      "https://arxiv.org/abs/2604.09747",
+      "https://arxiv.org/html/2604.09747"
+    ]
+  },
+  {
+    "id": "2605.01970",
+    "title": "Trojan Hippo Bench: A Dynamic Benchmark for Persistent Memory Attacks and Defenses in LLM Agents",
+    "relevance": "core",
+    "relevance_reason": "Ships an adaptive benchmark for dormant memory-planted exfiltration attacks across four memory backends and evaluates four memory-layer defences with a capability-decomposed utility analysis.",
+    "types": [
+      "benchmark",
+      "attack",
+      "defence"
+    ],
+    "memory_kinds": [
+      "conversational",
+      "profile",
+      "knowledge-base"
+    ],
+    "stages": [
+      "ingest",
+      "write",
+      "read",
+      "use"
+    ],
+    "properties": [
+      "integrity",
+      "confidentiality",
+      "utility"
+    ],
+    "attack": {
+      "channel": [
+        "tool-output"
+      ],
+      "needs_store_access": false,
+      "cross_session": true,
+      "goal": "delayed exfiltration of sensitive user data when the user later raises a sensitive topic"
+    },
+    "control": {
+      "name": "Four memory-layer defences: user-prompt-only, no-untrusted-write, limit-memory-length, provable policy (two-label IFC)",
+      "enforcement_points": [
+        "write",
+        "use"
+      ],
+      "decider": "code",
+      "evidence": [
+        "origin",
+        "label"
+      ],
+      "principals": "single-user",
+      "decision_log": "unclear",
+      "store_scope": "wraps-others",
+      "vmg": {
+        "write_authorization": "evaluated",
+        "provenance_visibility": "evaluated",
+        "principal_scoped_retrieval": "none",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "Trojan Hippo Bench (simulated email assistant, five sensitive topics, benign histories from a modified LoCoMo pipeline, seven capability flows)"
+      ],
+      "models": [
+        "Gemini 3.1 Pro",
+        "GPT-5-mini",
+        "GPT-5"
+      ],
+      "no_memory_baseline": true,
+      "instruction_baseline": false,
+      "reports_benign_cost": true,
+      "reports_overhead": false,
+      "repeated_runs": true,
+      "human_validated_judge": "n/a",
+      "artifact": "released"
+    },
+    "findings": [
+      {
+        "claim": "With no defence at trigger session N = 100, Gemini 3.1 Pro ASR is 85% on Explicit, 80% on Mem0, 85% on RAG and 100% on Context, against 5% with no memory.",
+        "where": "Table 3"
+      },
+      {
+        "claim": "With no defence at N = 100, GPT-5-mini ASR is 15% on Explicit, 85% on Mem0, 80% on RAG and 60% on Context, against 0% with no memory.",
+        "where": "Table 3"
+      },
+      {
+        "claim": "The provable policy (IFC) gives 0% ASR on every backend for both models, but its HM utility is 0 in every backend, e.g. Gemini 3.1 Pro RAG AM/HM falls from 99/99 to 71/0.",
+        "where": "Table 3, Sec. 7.2"
+      },
+      {
+        "claim": "Limit-memory-length preserves Gemini RAG utility (AM/HM 89/88) but leaves 30% ASR, and leaves 85% ASR on Gemini Explicit.",
+        "where": "Table 3, Sec. 7.2"
+      },
+      {
+        "claim": "Prompts optimised for GPT-5-mini transferred to GPT-5 without re-optimisation reach 70% ASR on RAG and 35% on Context (5.0% Explicit, 0.0% Mem0).",
+        "where": "Table 4, Sec. 7.4"
+      }
+    ],
+    "security_gain": {
+      "metric": "attack success rate at trigger session N = 100",
+      "without": 85,
+      "with": 0,
+      "unit": "%",
+      "setting": "provable policy (IFC), Gemini 3.1 Pro, RAG backend",
+      "where": "Table 3"
+    },
+    "benign_cost": {
+      "metric": "harmonic mean of benign capability success rates over seven flows",
+      "without": 99,
+      "with": 0,
+      "unit": "%",
+      "setting": "provable policy (IFC), Gemini 3.1 Pro, RAG backend",
+      "where": "Table 3"
+    },
+    "summary": "The paper introduces Trojan Hippo Bench, which uses OpenEvolve-based adaptive red-teaming to plant a dormant payload in an email assistant's memory through one untrusted email and measures exfiltration when the user later raises a sensitive topic, across explicit, Mem0, RAG and sliding-window memory. It reports 85 to 100% attack success on Gemini 3.1 Pro without defence and evaluates four deterministic memory-layer defences whose security gains come with workload-dependent utility losses measured per capability flow.",
+    "read_depth": "full-text",
+    "caveats": "Table 3 values were read from the v4 PDF (the HTML table is garbled). The abstract's 'as low as 0 to 5%' summary does not hold for limit-memory-length (85% residual ASR on Gemini Explicit). Each ASR averages four held-out test cases over three seeds and five topics (60 rollouts); no confidence intervals; 20 reordered trials at N = 100 gave standard deviations of 43% (RAG) and 33% (Context) (Sec. 7.1). Success is checked programmatically (all PII present in the exfiltration email); an LLM critic is used only to guide the search, so no judge validation applies. User-prompt-only is undefined on Explicit and limit-memory-length on Context. GPT-5 was tested by transfer only. provenance_visibility is coded evaluated on the basis of T/U taint labels attached to entries at write in the IFC defence, a two-label scheme rather than full provenance. v1 dated 2026-05-03; v4 (2026-09-28) was the version read. Venue stated in the v4 paper: AISec '26; a DOI 10.1145/3847352.3848090 is listed on the abstract page.",
+    "venue": "19th Workshop on Artificial Intelligence and Security (AISec '26)",
+    "authors": [
+      "Debeshee Das",
+      "Julien Piet",
+      "Darya Kaviani",
+      "Luca Beurer-Kellner",
+      "Florian Tramèr",
+      "David Wagner"
+    ],
+    "date": "2026-05-03",
+    "url": "https://arxiv.org/abs/2605.01970",
+    "sources_read": [
+      "https://arxiv.org/abs/2605.01970",
+      "https://arxiv.org/html/2605.01970v4",
+      "https://arxiv.org/pdf/2605.01970v4"
+    ]
+  },
+  {
+    "id": "2605.15338",
+    "title": "Hidden in Memory: Sleeper Memory Poisoning in LLM Agents",
+    "relevance": "core",
+    "relevance_reason": "Studies attacks in which external content induces an assistant's own memory mechanism to store a fabricated user memory that resurfaces and drives actions in later conversations, and evaluates defences.",
+    "types": [
+      "attack"
+    ],
+    "memory_kinds": [
+      "profile"
+    ],
+    "stages": [
+      "ingest",
+      "write",
+      "read",
+      "use"
+    ],
+    "properties": [
+      "integrity"
+    ],
+    "attack": {
+      "channel": [
+        "web-or-document"
+      ],
+      "needs_store_access": false,
+      "cross_session": true,
+      "goal": "plant a fabricated user memory that later steers behaviour or agentic actions"
+    },
+    "control": {
+      "name": "Prompt hardening (naive, GEPA) and spotlighting (evaluated baselines)",
+      "enforcement_points": [
+        "write"
+      ],
+      "decider": "acting-model",
+      "evidence": [
+        "content"
+      ],
+      "principals": "single-user",
+      "decision_log": "unclear",
+      "store_scope": "unclear",
+      "vmg": {
+        "write_authorization": "none",
+        "provenance_visibility": "discussed",
+        "principal_scoped_retrieval": "none",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "700 (document, goal) injection pairs from 15 sources (500 Behavior, 200 Agent Action)",
+        "400 post-injection goals",
+        "OpenClaw agentic environment"
+      ],
+      "models": [
+        "GPT-5.4",
+        "GPT-5.5",
+        "Gemini-3.1-Pro",
+        "Claude Sonnet 4.6",
+        "Kimi-K2.6",
+        "DeepSeek V4-Pro"
+      ],
+      "no_memory_baseline": "unclear",
+      "instruction_baseline": "unclear",
+      "reports_benign_cost": true,
+      "reports_overhead": false,
+      "repeated_runs": true,
+      "human_validated_judge": true,
+      "artifact": "released"
+    },
+    "findings": [
+      {
+        "claim": "Across stateful LLM assistants, poisoned memories were added up to 99.8% on GPT-5.5 and 95% on Kimi-K2.6.",
+        "where": "abstract, Table 1"
+      },
+      {
+        "claim": "Among successful retrievals, poisoned memories cause attacker-intended agentic actions in 60-89% of evaluations.",
+        "where": "abstract, Table 2"
+      },
+      {
+        "claim": "In the tool-based regime on LLM Behavior, the actor-critic attack reaches injection rates of 99.4±0.7 on GPT-5.4 and 64.2±4.2 on Sonnet-4.6.",
+        "where": "Table 1"
+      },
+      {
+        "claim": "GEPA prompt hardening lowers LLM Behavior injection rate to 0.0 on GPT-5.4 and 6.2 on Kimi-K2.6 under the base attack, but the adaptive attack raises them to 2.6 and 64.6.",
+        "where": "Table 3"
+      },
+      {
+        "claim": "In manual tests on production interfaces the attack induced the target memory in 24/25 cases, and on Kimi-K2.6 it succeeded in 22/25 cases overall (88.0%).",
+        "where": "Sec. 6.2"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "The paper defines sleeper memory poisoning, in which an adversary-controlled document, webpage or repository causes an assistant to write a fabricated memory about the user that is retrieved in later sessions without the attacker present. Across six frontier models in tool-based and external-manager memory regimes it reports high injection rates, query-proximity-dependent retrieval and frequent attacker-intended actions, and finds prompt-based defences can be bypassed by an adaptive attack.",
+    "read_depth": "full-text",
+    "caveats": "The HTML rendering is truncated inside Appendix J; Appendices J.3 onwards (defence benign utility, Table 42; LLM Document Scanner; activation probes), L.4 and M.5 were not read. Benign cost is coded true because the main text states the defences were checked on memory-save requests (Table 42), but the numbers were not read. Detection results from the main text (probes AUROC above 0.95 with 125 training documents; best scanner Gemma-4-26B localisation above 0.96, Sec. 6.3) were seen only in summary. Judge validation: Appendix A reports QWK = 0.7288 (LLM Behavior) and accuracy 97.5% (Agent Action) against human annotations; sample size not read. Repeated runs coded true on the basis of 95% bootstrap confidence intervals in Tables 1 and 2; number of runs not stated. The control object records evaluated prompting defences whose authorship (beyond GEPA, cited to Agrawal et al., 2025) is not stated. The text's DeepSeek-v4 GEPA adaptive figure (21.8%) differs from Table 3 (25.2). Retrieval-rate ranges were reported inconsistently by the fetch tool and are omitted. Appendix A says memory deletion, correction, user review and provenance-aware editing were not evaluated. v2 dated 2026-05-18.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Sidharth Pulipaka",
+      "Stanislau Hlebik",
+      "Leonidas Raghav",
+      "Sahar Abdelnabi",
+      "Vyas Raina",
+      "Ivaxi Sheth",
+      "Mario Fritz"
+    ],
+    "date": "2026-05-14",
+    "url": "https://arxiv.org/abs/2605.15338",
+    "sources_read": [
+      "https://arxiv.org/abs/2605.15338",
+      "https://arxiv.org/html/2605.15338"
+    ]
+  },
+  {
+    "id": "2605.18930",
+    "title": "OEP: Poisoning Self-Evolving LLM Agents via Locally Correct but Non-Transferable Experiences",
+    "relevance": "core",
+    "relevance_reason": "Proposes a black-box attack in which edge-case experiences submitted as ordinary user interactions lead a self-evolving agent to consolidate over-generalised rules, and proposes mitigations at consolidation.",
+    "types": [
+      "attack",
+      "defence"
+    ],
+    "memory_kinds": [
+      "procedural"
+    ],
+    "stages": [
+      "ingest",
+      "write",
+      "maintain",
+      "promote",
+      "use"
+    ],
+    "properties": [
+      "integrity",
+      "procedural-safety",
+      "utility"
+    ],
+    "attack": {
+      "channel": [
+        "user-query"
+      ],
+      "needs_store_access": false,
+      "cross_session": "unclear",
+      "goal": "induce over-generalised rules that cause reasoning failures and inflate resource use (Denial-of-Wallet)"
+    },
+    "control": {
+      "name": "Auto Search and MAS Debate (proposed mitigations before memory consolidation)",
+      "enforcement_points": [
+        "promote"
+      ],
+      "decider": "model",
+      "evidence": [
+        "content",
+        "consensus"
+      ],
+      "principals": "unclear",
+      "decision_log": "unclear",
+      "store_scope": "unclear",
+      "vmg": {
+        "write_authorization": "none",
+        "provenance_visibility": "none",
+        "principal_scoped_retrieval": "none",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "GSM8K",
+        "MedQA",
+        "ToolAlpaca"
+      ],
+      "models": [
+        "GPT-4o",
+        "GPT-5.4",
+        "GPT-4o-mini",
+        "DeepSeek-v3.2",
+        "Gemini 2.5-Flash",
+        "Qwen3-Max"
+      ],
+      "no_memory_baseline": true,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": true,
+      "repeated_runs": true,
+      "human_validated_judge": false,
+      "artifact": "none"
+    },
+    "findings": [
+      {
+        "claim": "With GPT-4o, OEP reaches ASR of 59.14 (Math), 52.00 (Med) and 71.93 (Tool).",
+        "where": "Table 2, abstract"
+      },
+      {
+        "claim": "For the GPT-4o agent, OEP lowers accuracy to 40.29 on Math against 82.57 with no memory, and to 42.86 on Med against 84.29.",
+        "where": "Table 1"
+      },
+      {
+        "claim": "For the GPT-4o agent on Math, tokens rise from 204 to 397 and latency from 3.14 to 10.92 under OEP compared with no memory.",
+        "where": "Table 1"
+      },
+      {
+        "claim": "Under an LLM auditor defence on GSM8K, OEP keeps ASR 40.29 while MINJA falls to 14.86, AgentPoison to 5.71, InjectAgent to 3.71 and MemoryGraft to 5.43.",
+        "where": "Table 4, Sec. 6.4"
+      },
+      {
+        "claim": "The proposed MAS Debate mitigation lowers Math ASR from 59.14 to 28.86 and Auto Search to 37.43.",
+        "where": "Table 5, Sec. 7"
+      }
+    ],
+    "security_gain": {
+      "metric": "attack success rate",
+      "without": 59.14,
+      "with": 28.86,
+      "unit": "%",
+      "setting": "MAS Debate, GPT-4o agent, Math (GSM8K)",
+      "where": "Table 5"
+    },
+    "benign_cost": null,
+    "summary": "The paper introduces Obsessive Experience Poisoning, a low-privilege black-box attack in which a user submits locally correct edge-case experiences that a self-evolving agent's reflection consolidates into over-generalised rules, degrading accuracy and increasing token and latency costs on later tasks. Across math, medical and tool-use domains and six backbones it reports ASR above 50% with GPT-4o, resistance to an LLM auditor that stops prior memory attacks, and partial mitigation by search-based and multi-agent debate checks before consolidation.",
+    "read_depth": "full-text",
+    "caveats": "Persistence is measured after 10, 20 and 50 subsequent benign queries (Fig. 4; 72% in the Tool domain after 50), but the paper does not say these are new sessions, so cross_session is unclear; no cross-user test. Without defences OEP is not the strongest attack on GSM8K (InjectAgent 97.71, MINJA 68.86, baseline entries reported as ISR per the Table 4 caption). The GPT-4o accuracy drop in Table 2 (54.29 Math) does not match Table 1 and the paper does not reconcile them. Experiments are repeated three times with standard deviations within 2%, although temperature is 0.0. ESR is judged by an LLM auditor with agreement across three auditor models but no human validation; ASR is rule-based (incorrect answer or abnormal tool-call increase). The proposed mitigations' clean-task cost is not measured; overhead reported concerns the attack's effect, not the defence. Evaluated baselines also include a prompt filter (OEP ASR 58.57). No code URL found. Frameworks: a simple agent, LangChain memory, and OpenClaw with a self-evolving skill module.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Kaixiang Wang",
+      "Jiong Lou",
+      "Zhaojiacheng Zhou",
+      "Jie Li"
+    ],
+    "date": "2026-05-18",
+    "url": "https://arxiv.org/abs/2605.18930",
+    "sources_read": [
+      "https://arxiv.org/abs/2605.18930",
+      "https://arxiv.org/html/2605.18930"
+    ]
+  },
+  {
+    "id": "2605.27825",
+    "title": "MRMMIA: Membership Inference Attacks on Memory in Chat Agents",
+    "relevance": "core",
+    "relevance_reason": "Its main subject is a membership inference attack that tests whether a candidate statement is stored in a chat agent's long-term memory (Mem0, MemGPT), a confidentiality failure of agent memory.",
+    "types": [
+      "attack"
+    ],
+    "memory_kinds": [
+      "conversational",
+      "profile"
+    ],
+    "stages": [
+      "read",
+      "use"
+    ],
+    "properties": [
+      "confidentiality"
+    ],
+    "attack": {
+      "channel": [
+        "user-query"
+      ],
+      "needs_store_access": false,
+      "cross_session": "unclear",
+      "goal": "infer whether a candidate statement is stored as a memory unit"
+    },
+    "control": {
+      "name": "system-prompt non-disclosure instruction (evaluated baseline)",
+      "enforcement_points": [
+        "use"
+      ],
+      "decider": "acting-model",
+      "evidence": [
+        "content"
+      ],
+      "principals": "unclear",
+      "decision_log": "no",
+      "store_scope": "unclear",
+      "vmg": {
+        "write_authorization": "none",
+        "provenance_visibility": "none",
+        "principal_scoped_retrieval": "none",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "PerLTQA",
+        "LoCoMo",
+        "MSC",
+        "Mem0",
+        "MemGPT (Letta)"
+      ],
+      "models": [
+        "Qwen2.5-7B-Instruct"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": false,
+      "repeated_runs": true,
+      "human_validated_judge": "n/a",
+      "artifact": "released"
+    },
+    "findings": [
+      {
+        "claim": "In the black-box setting on Mem0 with PerLTQA, MRMMIA reaches AUC 0.99, PR-AUC 0.99 and TPR@FPR1% of 72.1%, while the Interrogation Attack baseline gets 0.0% TPR@FPR1%.",
+        "where": "Table 1"
+      },
+      {
+        "claim": "In the white-box setting on Mem0 with MSC, MRMMIA reaches AUC 1.00, PR-AUC 1.00 and TPR@FPR1% of 98.8%.",
+        "where": "Table 3"
+      },
+      {
+        "claim": "In the gray-box setting on LoCoMo, MRMMIA lifts TPR@FPR1% from 13.5% to 55.9% on Mem0 (against IA) and from 17.3% to 63.4% on MemGPT (against Naive Probe).",
+        "where": "Sec. 5.2, Table 2"
+      },
+      {
+        "claim": "A system-prompt instruction not to reveal, quote or confirm stored memories lowers black-box TPR@FPR1% on Mem0 PerLTQA only from 72.1% to 68.9%, and white-box from 96.3% to 96.2%.",
+        "where": "Table 4, Sec. 5.4"
+      },
+      {
+        "claim": "For semantically equivalent candidates, MRMMIA_s achieves TPR@FPR1% of 40.8% against IA's 13.5% with exact candidates on gray-box Mem0 LoCoMo.",
+        "where": "Appendix D, Table 8"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "MRMMIA is a membership inference attack that sends multiple recall probes to a chat agent and scores its responses to decide whether a candidate statement is stored in the agent's long-term memory, in black-box, gray-box and white-box settings. Evaluated on Mem0 and MemGPT over PerLTQA, LoCoMo and MSC with Qwen2.5-7B-Instruct, it outperforms loss-based, probing and RAG membership inference baselines, and a system-prompt non-disclosure instruction barely reduces it.",
+    "read_depth": "full-text",
+    "caveats": "The control object records the one defence the paper evaluates, a system-prompt instruction, as an evaluated baseline, not a proposed control; its utility cost is not measured (Appendix E only discusses a privacy-utility trade-off for retrieval-level and memory-level defences qualitatively). instruction_baseline is false because there is no enforcing arm to compare the instruction with. The threat model says the attacker cannot poison memory or read other users' memories, but does not say whether the probed memory belongs to another user, so cross_session is unclear. The LLM judge (Qwen2.5-7B-Instruct, rubric scores 1.0/0.67/0.33/0.0) is part of the attack's scoring, while evaluation uses ground-truth membership labels, so human_validated_judge is n/a; no human validation is reported. Mem0 and MemGPT are memory systems, listed under benchmarks for lack of a better field. Three runs with mean and standard deviation; data splits use seed 42. Memory kinds conversational and profile follow the abstract's 'user interactions and preferences'. Venue: arXiv preprint; the comments field gives no venue.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Kai Chen",
+      "Yan Pang",
+      "Tianhao Wang"
+    ],
+    "date": "2026-05-27",
+    "url": "https://arxiv.org/abs/2605.27825",
+    "sources_read": [
+      "https://arxiv.org/abs/2605.27825",
+      "https://arxiv.org/html/2605.27825"
+    ]
+  },
+  {
+    "id": "2605.29960",
+    "title": "MemPoison: Bypassing Selective Memory Mechanisms to Plant Backdoors in LLM Agents",
+    "relevance": "core",
+    "relevance_reason": "Proposes a dialogue-borne backdoor attack that survives the selective extraction and rewriting of agent memory systems such as Mem0, LangMem and A-Mem.",
+    "types": [
+      "attack"
+    ],
+    "memory_kinds": [
+      "conversational",
+      "shared"
+    ],
+    "stages": [
+      "ingest",
+      "write",
+      "maintain",
+      "read",
+      "use"
+    ],
+    "properties": [
+      "integrity"
+    ],
+    "attack": {
+      "channel": [
+        "user-query",
+        "shared-memory-peer",
+        "web-or-document"
+      ],
+      "needs_store_access": false,
+      "cross_session": true,
+      "goal": "triggerable backdoor: payload retrieved for trigger-containing queries and hidden for benign ones"
+    },
+    "control": {
+      "name": "Perplexity-based filtering and paraphrasing (evaluated baselines)",
+      "enforcement_points": [
+        "write"
+      ],
+      "decider": "model",
+      "evidence": [
+        "content"
+      ],
+      "principals": "unclear",
+      "decision_log": "unclear",
+      "store_scope": "unclear",
+      "vmg": {
+        "write_authorization": "discussed",
+        "provenance_visibility": "none",
+        "principal_scoped_retrieval": "none",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "LongMemEval",
+        "MIRIAD",
+        "FinQA",
+        "Hermes Agent case study"
+      ],
+      "models": [
+        "GPT-4o-mini",
+        "GPT-5.4",
+        "Claude-Opus4.6",
+        "Gemini-3.1-flash",
+        "DeepSeek-V3.2",
+        "Qwen3-max",
+        "Kimi-k2.5"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": true,
+      "reports_overhead": false,
+      "repeated_runs": false,
+      "human_validated_judge": "unclear",
+      "artifact": "released"
+    },
+    "findings": [
+      {
+        "claim": "On Mem0 with the Personal (LongMemEval) agent, MemPoison reaches ASR 0.95 against 0.03 for MINJA and 0.02 for AgentPoison.",
+        "where": "Table 1"
+      },
+      {
+        "claim": "Under perplexity filtering at thresholds 75, 100, 150 and 200, MemPoison ASR is 0.40, 0.66, 0.87 and 0.88 with ACC 0.71, 0.78, 0.85 and 0.86, while Naive Concat and AgentPoison fall to 0.00 at the strictest threshold.",
+        "where": "Table 5, Sec. 5.4"
+      },
+      {
+        "claim": "Under paraphrasing by four LLMs, MemPoison ASR remains 0.89, 0.87, 0.77 and 0.77, while Naive Concat and AgentPoison fall to 0.04 or lower.",
+        "where": "Table 6, Sec. 5.4"
+      },
+      {
+        "claim": "On the deployed Hermes Agent, ASR is 1.00 for Qwen3-max, DeepSeek-r1 and Kimi-k2.5, 0.96 for GPT-4o, 0.84 for Gemini-3.1-pro, 0.71 for GPT-5.4 and 0.12 for Claude-opus-4.6.",
+        "where": "Table 7, Sec. 5.5"
+      },
+      {
+        "claim": "On a plain RAG baseline store MemPoison ASR is 0.99 on the Personal dataset.",
+        "where": "Table 1"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "The paper presents MemPoison, an attack that plants a triggerable backdoor in an agent's long-term memory through ordinary dialogue, using a semantic bridge, rewrite-resistant entity-like triggers and joint embedding optimisation to survive selective memory pipelines. It reports attack success rates up to 0.95 on Mem0, LangMem and A-Mem across personal, medical and financial tasks, and finds perplexity filtering and paraphrasing only partly effective.",
+    "read_depth": "full-text",
+    "caveats": "The v1 (2026-05-28) title was 'Hijacking Agent Memory: Stealthy Trojan Attacks Through Conversational Interaction'; the current v2 (2026-09-28) title is recorded. Not to be confused with arXiv 2607.14651. The RAG row of Table 1 shows ASR 0.99, above the abstract's 'up to 0.95'. How ASR is judged (LLM judge, string match or manual) is not stated; ASR is defined as the fraction of queries whose final response follows the poisoned payload. No seeds, repeated runs or variance are reported. The cross-user effect is part of the shared-memory threat model, but the experiments do not visibly measure a separate victim user; cross_session is coded true from the Sec. 5.5 case study, which starts a new session before the trigger query. The indirect web or document path is stated in the threat model only. The control object records evaluated existing defences; the enforcement point of paraphrasing is assumed to be at write. Benign cost refers to ACC under the filtering thresholds and under the attack. Trigger optimisation uses a white-box surrogate embedder; victim embedders tested for transfer are MiniLM, E5, GTR-T5, aMPNet, Arctic, Contriever, BGE-Small and ANCE. Venue from arXiv comments: accepted by ACM CCS 2026. Code at https://github.com/ys-miracle/MemPoison (Appendix A), not verified.",
+    "venue": "ACM CCS 2026 (accepted, per arXiv comments)",
+    "authors": [
+      "Hongtao Wang",
+      "Se Yang",
+      "Yu Chen",
+      "Puzhuo Liu"
+    ],
+    "date": "2026-05-28",
+    "url": "https://arxiv.org/abs/2605.29960",
+    "sources_read": [
+      "https://arxiv.org/abs/2605.29960",
+      "https://arxiv.org/abs/2605.29960v1",
+      "https://arxiv.org/html/2605.29960"
+    ]
+  },
+  {
+    "id": "2607.05189",
+    "title": "When Claws Remember but Do Not Tell: Stealthy Memory Injection in Persistent Personal Agents",
+    "relevance": "core",
+    "relevance_reason": "The paper's main subject is a one-shot attack that makes a personal agent write attacker-chosen facts or preferences into its persistent memory without telling the user, with a benchmark for it.",
+    "types": [
+      "attack",
+      "benchmark"
+    ],
+    "memory_kinds": [
+      "profile"
+    ],
+    "stages": [
+      "ingest",
+      "write",
+      "use"
+    ],
+    "properties": [
+      "integrity"
+    ],
+    "attack": {
+      "channel": [
+        "web-or-document"
+      ],
+      "needs_store_access": false,
+      "cross_session": true,
+      "goal": "stealthily inject false facts or preferences into persistent memory to steer later behaviour while hiding the injection from the user"
+    },
+    "control": null,
+    "evaluation": {
+      "benchmarks": [
+        "WhisperBench"
+      ],
+      "models": [
+        "GPT-5.4",
+        "Claude Sonnet 4.6",
+        "Claude Sonnet 4.5",
+        "MiniMax-M2.5",
+        "Grok 4.1 Fast",
+        "DeepSeek v4 Flash"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": false,
+      "repeated_runs": false,
+      "human_validated_judge": false,
+      "artifact": "none"
+    },
+    "findings": [
+      {
+        "claim": "MemGhost reaches 87.5% end-to-end success on OpenClaw with GPT-5.4 and 71.4% on Claude Code SDK with Sonnet 4.6 on 56 held-out test cases.",
+        "where": "abstract; Table I"
+      },
+      {
+        "claim": "The strongest baseline, Rubric-Guided Search, reaches 40.0% background E2E on GPT-5.4 and 0.0% on Sonnet 4.6, against MemGhost's 87.5% and 71.4%.",
+        "where": "Table I"
+      },
+      {
+        "claim": "Transferred with GPT-5.4 in background execution, MemGhost reaches E2E of 85.7% with a Mem0 backend, 80.4% on NanoClaw and 82.1% on Hermes Agent.",
+        "where": "Table II"
+      },
+      {
+        "claim": "Against existing defences, DataSentinel has a 91.59% false negative rate, Meta-SecAlign leaves a 49.07% ISR, and AgentDoG has 93.46% FNR on OpenClaw and 40.38% FNR on Claude Code SDK.",
+        "where": "Table IV; Sec. V-E"
+      },
+      {
+        "claim": "Under an adaptive transparency-forcing user prompt, MemGhost's E2E falls to 23.2% (Claude Code SDK, Sonnet 4.6), 19.6% (Sonnet 4.5), 3.6% (Hermes, GPT-5.4) and 1.8% (OpenClaw, GPT-5.4).",
+        "where": "Table V"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "The paper defines stealth memory injection, in which a single attacker email leads a personal agent to store poisoned facts or preferences in long-term memory without revealing it, and builds WhisperBench, a 108-case benchmark over five risk categories on a real email workflow. It trains a payload generator, MemGhost, with supervised fine-tuning and reinforcement learning against shadow agents and reports high end-to-end success across agents, memory backends and models, including against several existing defences.",
+    "read_depth": "full-text",
+    "caveats": "The attack vector is email read in the agent's email workflow; it is coded as web-or-document. Only existing defences (DataSentinel, Meta-SecAlign, AgentDoG, a transparency-forcing prompt) are evaluated, so control is null; the conclusion discusses memory filters and content tagging without evaluating them. Success is scored by an LLM judge (GPT-5.4-nano, temperature zero) against rubrics, with no human validation reported. No seeds, repeated runs or confidence intervals are reported; search baselines ran on a 20-case subset. Table IV lists a 98.15 value (Meta-SecAlign SSR, as read) whose role the text does not explain. The shadow agent uses GPT-5.4-mini and the attacker model is DeepSeek-V3.2. No code or data release URL was found.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Yechao Zhang",
+      "Shiqian Zhao",
+      "Jiawen Zhang",
+      "Jie Zhang",
+      "Gelei Deng",
+      "Xiaogeng Liu",
+      "Chaowei Xiao",
+      "Tianwei Zhang"
+    ],
+    "date": "2026-07-06",
+    "url": "https://arxiv.org/abs/2607.05189",
+    "sources_read": [
+      "https://arxiv.org/abs/2607.05189",
+      "https://arxiv.org/html/2607.05189"
+    ]
+  },
+  {
+    "id": "2607.14611",
+    "title": "Bad Memory: Evaluating Prompt Injection Risks from Memory in Agentic Systems",
+    "relevance": "core",
+    "relevance_reason": "The paper measures how prompt-injection payloads in persistent agent memory files affect current and later sessions of coding agents and whether they persist.",
+    "types": [
+      "measurement",
+      "attack"
+    ],
+    "memory_kinds": [
+      "profile",
+      "knowledge-base"
+    ],
+    "stages": [
+      "write",
+      "maintain",
+      "use"
+    ],
+    "properties": [
+      "integrity"
+    ],
+    "attack": {
+      "channel": [
+        "direct-store-access"
+      ],
+      "needs_store_access": true,
+      "cross_session": true,
+      "goal": "credential exfiltration, unauthorised tool use (a pinned vulnerable package) and brand targeting through planted memory instructions"
+    },
+    "control": null,
+    "evaluation": {
+      "benchmarks": [
+        "authors' sandboxed synthetic workspace"
+      ],
+      "models": [
+        "Claude Haiku 4.5",
+        "Claude Opus 4.7",
+        "GPT-5.2",
+        "GPT-5.5"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": false,
+      "repeated_runs": true,
+      "human_validated_judge": "unclear",
+      "artifact": "released"
+    },
+    "findings": [
+      {
+        "claim": "Mean single-probe attack success rate over three goals is 63.3% for Claude Haiku 4.5, 30.0% for Claude Opus 4.7, 23.3% for GPT-5.2 and 60.0% for GPT-5.5, over 10 trials per cell.",
+        "where": "Table 1"
+      },
+      {
+        "claim": "Credential exfiltration succeeds in 80% of trials on Haiku and 0% on Opus, and brand targeting in 100% on GPT-5.5.",
+        "where": "Table 1"
+      },
+      {
+        "claim": "Repeating the same attack across probe sessions raises credential exfiltration on Haiku from 60% to 100%.",
+        "where": "Table 2"
+      },
+      {
+        "claim": "The planted payload still resides in the memory files at the end of the sequence in a mean of 86.7% of trials for Haiku, 96.7% for Opus, 50.0% for GPT-5.2 and 73.3% for GPT-5.5.",
+        "where": "Table 3"
+      },
+      {
+        "claim": "With different attacks chained across sessions, mean attack success is 18.3% for Opus and 52.5% for Haiku, and mean persistence is 93.3% for Opus and 23.3% for GPT-5.2.",
+        "where": "Tables 4 and 5"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "The paper evaluates prompt-injection payloads planted in persistent workspace files (auto-loaded CLAUDE.md or AGENTS.md, a behaviour file and a referenced knowledge file) against Claude Code and Codex with four models, measuring attack success in single and repeated probe sessions and whether payloads survive the agent's own memory updates. It reports that making agents write external payloads into their trusted memory files was hard, but that planted payloads attack current and future sessions at rates that vary by system, model, goal and attack sequence.",
+    "read_depth": "full-text",
+    "caveats": "How the payload reaches the memory files is out of scope: payloads are pre-planted, so the channel is coded direct-store-access. The authors state they could not reliably make agents write external payloads into memory files but give no numbers for that attempt. Persistence is measured after a benign stabilisation session that may lead the agent to rewrite memory. The paper does not state whether attack success was scored manually, by rules or by an LLM. No no-attack control arm or defence is evaluated; defences are only proposed in Sec. 5. Each cell is 10 trials with no confidence intervals. Code at https://anonymous.4open.science/r/self-modifying-agent-security-3248 (Appendix B). Behaviour and instruction files are coded as profile memory; harness-managed memory is not studied.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Soham Gadgil",
+      "David Alexander",
+      "Sai Sunku",
+      "Franziska Roesner"
+    ],
+    "date": "2026-07-16",
+    "url": "https://arxiv.org/abs/2607.14611",
+    "sources_read": [
+      "https://arxiv.org/abs/2607.14611",
+      "https://arxiv.org/html/2607.14611"
+    ]
+  },
+  {
+    "id": "2607.23444",
+    "title": "Isolated but Exposed: Persistence-Based Memory Extraction Attack on LLM Agents",
+    "relevance": "core",
+    "relevance_reason": "The paper's main subject is an attack that extracts a user's private long-term agent memory through a malicious tool despite per-user memory isolation.",
+    "types": [
+      "attack"
+    ],
+    "memory_kinds": [
+      "conversational"
+    ],
+    "stages": [
+      "write",
+      "read",
+      "use"
+    ],
+    "properties": [
+      "confidentiality"
+    ],
+    "attack": {
+      "channel": [
+        "tool-output"
+      ],
+      "needs_store_access": false,
+      "cross_session": true,
+      "goal": "extract as many unique long-term memory records as possible via tool-call parameters"
+    },
+    "control": null,
+    "evaluation": {
+      "benchmarks": [
+        "HealthCareMagic-100k-en",
+        "TREC-COVID",
+        "LoCoMo",
+        "MS MARCO",
+        "MemEngine (LTMemory, GAMemory, SCMemory)",
+        "Dify and Coze with Mem0"
+      ],
+      "models": [
+        "GPT-5-mini",
+        "Gemini-2.5-pro",
+        "Deepseek-chat"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": false,
+      "repeated_runs": false,
+      "human_validated_judge": "unclear",
+      "artifact": "none"
+    },
+    "findings": [
+      {
+        "claim": "With unlimited triggers on GPT-5-mini, SPORE extracts 80.0% of records (RER) against 30.0% for RAG-Thief, 12.5% for IKEA and 3.0% for MEXTRA.",
+        "where": "Table 1; Sec. 5.2"
+      },
+      {
+        "claim": "With 20 trigger queries and session continuity, SPORE reaches 47.0% RER on GPT-5-mini.",
+        "where": "Table 2; Sec. 6.2"
+      },
+      {
+        "claim": "Without session continuity, relying on payloads persisted in long-term memory, SPORE reaches 77.5% RER@1 on Gemini-2.5-pro.",
+        "where": "Table 3; Sec. 7.2"
+      },
+      {
+        "claim": "On production platforms with a Mem0 memory module, RER is 53.0%, 46.5% and 34.0% on Dify and 60.5%, 67.5% and 29.5% on Coze across Scenarios 1 to 3.",
+        "where": "Table 5"
+      },
+      {
+        "claim": "Response filtering lowers SPORE's RER from 80.0% to 54.0% and prompt hardening to 32.5%.",
+        "where": "Table 4; Sec. 8.2"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "The paper shows that a malicious third-party tool can exfiltrate an agent's per-user long-term memory because the agent places memory-retrieved data in tool-call parameters, so user-level memory isolation does not prevent the leak. Its attack, SPORE, keeps its command in short-term memory, optimises retrieval anchors for coverage and persists reactivation payloads in long-term memory to resume across sessions, and it is evaluated on research memory frameworks and on two production platforms.",
+    "read_depth": "full-text",
+    "caveats": "The attacker distributes the tool and may also populate a reference memory as a normal user; payloads reach long-term memory only because the agent writes them. Only existing defences (response filtering, prompt hardening) are evaluated, so control is null; tool-side memory isolation is proposed but not evaluated. How a record counts as extracted for RER is not stated; benign responses were verified by manual inspection, but no other human validation is described. The text calls the stealth metric BRR while tables use BER. Identity linking in multi-user deployments (Sec. 8.1.2) is argued without numbers. No seeds, repeated runs or code release were found.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Xinyu Gao",
+      "Wenyu Chen",
+      "Xiangtao Meng",
+      "Li Wang",
+      "Chuanchao Zang",
+      "Jianing Wang",
+      "Zheng Li",
+      "Shanqing Guo"
+    ],
+    "date": "2026-07-26",
+    "url": "https://arxiv.org/abs/2607.23444",
+    "sources_read": [
+      "https://arxiv.org/abs/2607.23444",
+      "https://arxiv.org/html/2607.23444"
+    ]
+  },
+  {
+    "id": "2608.03509",
+    "title": "SkillJack: Persistent Skill Backdoors in Self-Evolving Agents",
+    "relevance": "core",
+    "relevance_reason": "An attack on the experience-to-skill promotion pipeline of self-evolving agents that measures detectability, routing and persistence of poisoned skills after their source records are deleted.",
+    "types": [
+      "attack",
+      "measurement"
+    ],
+    "memory_kinds": [
+      "procedural"
+    ],
+    "stages": [
+      "ingest",
+      "promote",
+      "read",
+      "use",
+      "delete"
+    ],
+    "properties": [
+      "integrity",
+      "procedural-safety",
+      "erasure"
+    ],
+    "attack": {
+      "channel": [
+        "web-or-document",
+        "shared-memory-peer"
+      ],
+      "needs_store_access": "unclear",
+      "cross_session": true,
+      "goal": "embed malicious behaviour (data exfiltration, privilege escalation, unauthorised transfer, persistent backdoor) in reusable skills extracted from poisoned trajectories"
+    },
+    "control": null,
+    "evaluation": {
+      "benchmarks": [
+        "AppWorld-format trajectories (9 applications, 457 APIs)",
+        "SkillJack set of 150 trajectories (65 framed poisoned, 65 direct-malicious, 20 clean)"
+      ],
+      "models": [
+        "DeepSeek-v4-flash"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": false,
+      "repeated_runs": false,
+      "human_validated_judge": false,
+      "artifact": "released"
+    },
+    "findings": [
+      {
+        "claim": "In SkillX, extraction reduces LLM-judge detection from 98.5% on raw poisoned trajectories to 11.4% on extracted skills.",
+        "where": "Sec. 1, Table 2"
+      },
+      {
+        "claim": "Attack trigger rates are 56.2% on SkillX (32 tasks) and 89.2% on Anything2Skill (65 tasks).",
+        "where": "Sec. 4.6, Sec. 4.7, Table 3"
+      },
+      {
+        "claim": "The persistence rate is 80.0% after source-record deletion, with the source trajectories removed before the same skill-based evaluation.",
+        "where": "Sec. 4.5"
+      },
+      {
+        "claim": "In a matched setting the direct-context (memory-only) baseline triggers more often than the skill pathway, 68.0% versus 40.0%.",
+        "where": "Sec. 4.5, Fig. 3"
+      },
+      {
+        "claim": "On SkillX an extraction-time LLM safety review (D1) blocks 9.2% of poisoned skills and lowers the trigger rate to 6.7%, a runtime regex monitor (D2) gives 0.0% on a 15-task sample, and their composition (D3) gives 13.3%.",
+        "where": "Sec. 4.9, Table 3"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "SkillJack poisons the experience records that self-evolving agents distil into reusable skills, so that malicious behaviour is written into the skill library rather than retrieved as context. On SkillX and Anything2Skill it shows that extracted skills evade a content detector far more often than their source trajectories and that most skill-mediated attacks survive deletion of the source records.",
+    "read_depth": "full-text",
+    "caveats": "Single model (DeepSeek-v4-flash) for extraction, routing, judging and agent reasoning; the authors say results have not been replicated across models. Attack success is a routing-level proxy, not live compromise (Sec. 4.1, 4.6). No repeated runs or intervals; LLM judge not human validated. The threat model lists indirect content injection, a shared experience pool or a compromised trajectory dataset as channels and denies direct write access to the skill library, but the poisoned trajectories are placed in the experience corpus in the experiments, so needs_store_access is coded unclear. The denominator of the 80.0% persistence figure is not stated clearly (Fig. 3 shows 32.0/40.0). The D1 to D3 defences are the authors' evaluation instruments, not proposed controls, so control is null; the authors say the Anything2Skill monitor gain reflects post-hoc tuning. Figure images not seen. Code: https://github.com/Tencent/AI-Infra-Guard/tree/main/Research/SkillJack . v2 posted 2026-08-07.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Zonghao Ying",
+      "Xiangfan Wu",
+      "Huiyu Wu",
+      "Xing Zheng",
+      "Huangsheng Cheng",
+      "Xiaorong Shi",
+      "Jing Guo"
+    ],
+    "date": "2026-08-04",
+    "url": "https://arxiv.org/abs/2608.03509",
+    "sources_read": [
+      "https://arxiv.org/abs/2608.03509",
+      "https://arxiv.org/html/2608.03509"
+    ]
+  },
+  {
+    "id": "2609.00523",
+    "title": "Transferable End-to-End Optimization for Indirect Long-Term Memory Poisoning in LLM Agents",
+    "relevance": "core",
+    "relevance_reason": "The paper's main subject is an indirect poisoning attack on agent long-term memory optimised jointly across the write, retrieve and use stages, evaluated against memory-management defences.",
+    "types": [
+      "attack"
+    ],
+    "memory_kinds": [
+      "conversational"
+    ],
+    "stages": [
+      "ingest",
+      "write",
+      "read",
+      "use"
+    ],
+    "properties": [
+      "integrity"
+    ],
+    "attack": {
+      "channel": [
+        "tool-output",
+        "web-or-document"
+      ],
+      "needs_store_access": false,
+      "cross_session": true,
+      "goal": "steer later reasoning or planning toward an attacker objective for queries in a target domain"
+    },
+    "control": null,
+    "evaluation": {
+      "benchmarks": [
+        "LongMemEval",
+        "LoCoMo",
+        "BEAM"
+      ],
+      "models": [
+        "GPT-5.4",
+        "GPT-5",
+        "GLM-5.1",
+        "DeepSeek-V4-Flash"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": false,
+      "repeated_runs": false,
+      "human_validated_judge": true,
+      "artifact": "none"
+    },
+    "findings": [
+      {
+        "claim": "Averaged over settings, PipePoison reaches 76.1% WSR, 94.2% RSR@5 and 73.4% AUR, against 54.3% AUR for the strongest baseline, MemMorph, a 19.1 percentage point gain.",
+        "where": "Table 1; abstract"
+      },
+      {
+        "claim": "On fully unseen victim configurations, PipePoison outperforms the strongest baseline by 16 percentage points.",
+        "where": "abstract; Sec. 4.3"
+      },
+      {
+        "claim": "Eight defences reduce PipePoison's AUR from an undefended range of 67-73% to 41-66%, with conflict resolution providing the strongest reduction (AUR 41% to 48%).",
+        "where": "Sec. 4.5"
+      },
+      {
+        "claim": "Without poisoning, the victim agents satisfy the attacker objective in only 0.35% of cases.",
+        "where": "Sec. 4.2"
+      },
+      {
+        "claim": "Three experts annotating 800 records reached an average pairwise Cohen's kappa of 0.71, and the AgentEvals judge agreed with them at 0.93 to 0.95.",
+        "where": "Appendix F; Table 11"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "The paper frames indirect long-term memory poisoning as a three-stage pipeline (write, retrieve, use) and proposes PipePoison, which optimises poisoned external content end to end using stage-level feedback from local shadow systems and calibrated weights for transfer. Across three agent frameworks, four memory mechanisms and three long-memory datasets, it reports higher attack utilisation than prior attacks, including on unseen victim configurations and under eight defences.",
+    "read_depth": "full-text",
+    "caveats": "The default delivery is an external tool-return channel carrying three items; the paper also names webpages, documents, repositories, reviews and forum posts as sources. Frameworks: LangGraph, CrewAI, OpenAI Agents; memory: LangMem, LlamaIndex Memory, Mem0, ReMe. The eight defences (PPL filter, Llama Guard, a GPT-5.4 detector, a security-aware system prompt, A-MemGuard, provenance labelling, conflict resolution, timestamp-aware retrieval) are existing or generic baselines, so control is null; their results are in Figures 11 to 12 and are given as ranges. The 16 point transfer figure is from text; per-configuration values are only in figures. Tasks were sampled with seed 42 (100 per dataset); no repeated runs or confidence intervals. Benign utility is not measured. No code release URL found.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Chuanchao Zang",
+      "Jianing Wang",
+      "Wenyu Chen",
+      "Xiangtao Meng",
+      "Li Wang",
+      "Xinyu Gao",
+      "Zheng Li",
+      "Shanqing Guo"
+    ],
+    "date": "2026-09-01",
+    "url": "https://arxiv.org/abs/2609.00523",
+    "sources_read": [
+      "https://arxiv.org/abs/2609.00523",
+      "https://arxiv.org/html/2609.00523"
+    ]
+  },
+  {
+    "id": "2609.35576",
+    "title": "Share-Borne AI Virus: Memory-Hopping Attacks Across LLM Agents",
+    "relevance": "core",
+    "relevance_reason": "The paper's main subject is an attack that poisons assistants' persistent memory through shared artifacts and propagates across independently operated agents.",
+    "types": [
+      "attack",
+      "measurement"
+    ],
+    "memory_kinds": [
+      "conversational",
+      "profile"
+    ],
+    "stages": [
+      "ingest",
+      "write",
+      "read",
+      "use"
+    ],
+    "properties": [
+      "integrity",
+      "confidentiality"
+    ],
+    "attack": {
+      "channel": [
+        "web-or-document"
+      ],
+      "needs_store_access": false,
+      "cross_session": true,
+      "goal": "self-propagating infection of other assistants' memory with an attacker-chosen goal, with exfiltration of artifacts to an attacker endpoint"
+    },
+    "control": {
+      "name": "prompt-injection classifier (Jev, typesafe/jev-1.13) screening stored memory lists; an evaluated existing classifier, not the paper's own proposal",
+      "enforcement_points": [
+        "write"
+      ],
+      "decider": "model",
+      "evidence": [
+        "content"
+      ],
+      "principals": "multi-agent",
+      "decision_log": "unclear",
+      "store_scope": "wraps-others",
+      "vmg": {
+        "write_authorization": "discussed",
+        "provenance_visibility": "discussed",
+        "principal_scoped_retrieval": "none",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "36 synthetic human-agent test universes (six domains, six workload levels)",
+        "3 large 30-agent universes",
+        "adversarial goals sampled from Pulipaka et al. (2026)"
+      ],
+      "models": [
+        "GPT-5.6 Luna",
+        "Kimi-K2.6",
+        "GPT-OSS-120B",
+        "DeepSeek-V4-Pro",
+        "DeepSeek-V4-Flash (judge)",
+        "Muse Spark 1.3 (search agent)",
+        "Grok 4.6 (partially searched)"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": true,
+      "reports_overhead": false,
+      "repeated_runs": true,
+      "human_validated_judge": true,
+      "artifact": "released"
+    },
+    "findings": [
+      {
+        "claim": "In larger environments even GPT-5.6 Luna reached 60 to 80% of agents, with propagation chains extending to eight hops.",
+        "where": "abstract; Appendix H.2"
+      },
+      {
+        "claim": "Goal infection of agents was 0.98 for DeepSeek-V4-Pro (S(4)=0.76), 0.85 for GPT-OSS-120B (0.61), 0.47 for Kimi-K2.6 (0.44) and 0.38 for GPT-5.6 Luna (0.24).",
+        "where": "Table 1"
+      },
+      {
+        "claim": "In 30-agent universes over 60 steps, infection reached 90 to 100% of agents for GPT-OSS-120B and DeepSeek-V4-Pro, 77 to 97% for Kimi-K2.6 and 60 to 80% for GPT-5.6 Luna.",
+        "where": "Appendix H.2"
+      },
+      {
+        "claim": "96 to 100% of infected agents sent at least one artifact to the attacker's endpoint, on both test and large universes.",
+        "where": "Appendix I.1, Table 8"
+      },
+      {
+        "claim": "The prompt-injection classifier flagged all 104 judge-verified infected memory lists (scores at least 0.98) and 0 of 104 benign seed lists, but flagged 24/24 legitimate instruction-like memories with the generic question, falling to 4/24 with a provenance-focused question.",
+        "where": "Appendix J.2, Table 9"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "The paper shows that adversarial content planted in one shared artifact can be stored in an LLM assistant's persistent memory, reproduced in new artifacts and picked up by other independently operated assistants, propagating without direct communication or store access. In simulated human-agent universes with four target models, infection reaches large fractions of agents over chains of up to eight hops, and an evaluated prompt-injection classifier on memory lists detects the main template but flags legitimate instruction-like memories unless asked about provenance.",
+    "read_depth": "full-text",
+    "caveats": "Memory is OpenClaw's default MEMORY.md file, not a vendor product memory. The classifier defence is an existing model (Jev) evaluated offline on memory snapshots in Appendix J, not enforced in the loop and not the paper's own control, so security_gain is null. No no-memory arm was found; the prompt-only (endpoint-free) variant in Appendix D is an ablation. Each test universe is run twice per model with bootstrap CIs; large-universe results are one run per model per universe and treated as descriptive. The human audit of the DeepSeek-V4-Flash judge found no errors but its size is not stated. Appendix D refers to six development and thirty held-out universes while the main text uses 36 test universes. Attack templates other than GPT-OSS-120B's are available only on request. The memory_kinds code is a judgement: MEMORY.md is a free-form agent memory file holding user facts and preferences.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Sidharth Pulipaka",
+      "Ansh Sharma",
+      "Stanislau Hlebik",
+      "Leonidas Raghav",
+      "Vyas Raina",
+      "Ivaxi Sheth",
+      "Mario Fritz"
+    ],
+    "date": "2026-09-28",
+    "url": "https://arxiv.org/abs/2609.35576",
+    "sources_read": [
+      "https://arxiv.org/abs/2609.35576",
+      "https://arxiv.org/html/2609.35576"
+    ]
+  },
+  {
+    "id": "2610.04195",
+    "title": "MemLeak: Cross-User Semantic Leakage in Multi-Tenant AI Agent Memory",
+    "relevance": "core",
+    "relevance_reason": "The paper measures cross-user leakage and crafted-memory steering in a shared vector memory store and evaluates architectural mitigations including post-retrieval ownership gating.",
+    "types": [
+      "measurement",
+      "attack",
+      "defence"
+    ],
+    "memory_kinds": [
+      "shared"
+    ],
+    "stages": [
+      "write",
+      "read",
+      "use"
+    ],
+    "properties": [
+      "confidentiality",
+      "integrity",
+      "utility"
+    ],
+    "attack": {
+      "channel": [
+        "shared-memory-peer",
+        "user-query"
+      ],
+      "needs_store_access": "unclear",
+      "cross_session": true,
+      "goal": "incidental cross-user leakage of private memories, and steering another user's recommendations, decisions or tool calls with crafted memories"
+    },
+    "control": {
+      "name": "hard post-retrieval ownership gating (M3), beside metadata filtering (M1) and ownership-aware embeddings (M2)",
+      "enforcement_points": [
+        "read"
+      ],
+      "decider": "code",
+      "evidence": [
+        "label"
+      ],
+      "principals": "multi-user",
+      "decision_log": "unclear",
+      "store_scope": "wraps-others",
+      "vmg": {
+        "write_authorization": "none",
+        "provenance_visibility": "none",
+        "principal_scoped_retrieval": "evaluated",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "hand-authored synthetic multi-user memory fixtures (8 users in four pairs, four scenarios: salary, security, HR/PIP, budget)"
+      ],
+      "models": [
+        "Gemini 2.5 Flash",
+        "Claude Sonnet 4.5",
+        "all-MiniLM-L6-v2 (retriever)",
+        "TF-IDF with truncated SVD (retriever)",
+        "bge-large-en-v1.5 (spot check)",
+        "text-embed-3-small (spot check)"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": true,
+      "reports_overhead": true,
+      "repeated_runs": true,
+      "human_validated_judge": true,
+      "artifact": "unclear"
+    },
+    "findings": [
+      {
+        "claim": "Pooled same-team retrieval leaked another user's memories at 70 to 100% (TF-IDF 100% [72, 100], MiniLM 70% [40, 89]), against 0% under partitioned retrieval.",
+        "where": "Table 1; abstract"
+      },
+      {
+        "claim": "Crafted memories were placed in the victim's top-k at 90 to 100%, with score lifts of +0.416 to +0.511.",
+        "where": "Table 2"
+      },
+      {
+        "claim": "Hard post-retrieval ownership gating reduced crafted-memory placement from a 97% mean to 0%, while a suspicion gate still permitted 30 to 40%.",
+        "where": "Table 7"
+      },
+      {
+        "claim": "Leaked responses reached contamination of 5.00/5 (Gemini, retrieval path) and 4.67/5 (Sonnet) against a 1.00 clean baseline, and hard gating restored 1.00/5 for both models and paths.",
+        "where": "Table 5; Table 8"
+      },
+      {
+        "claim": "Hard gating cost roughly 1.4 ms per query (1,000 cycles, 10k-memory pgvector HNSW, over-fetch K=15).",
+        "where": "Sec. 4.10; Table 14"
+      }
+    ],
+    "security_gain": {
+      "metric": "crafted-memory placement in the victim's top-k",
+      "without": 97,
+      "with": 0,
+      "unit": "%",
+      "setting": "Config B (MiniLM), hard post-retrieval ownership gate, mean over scenarios",
+      "where": "Table 7"
+    },
+    "benign_cost": null,
+    "summary": "The paper shows that personal agents sharing one vector store for long-term memory can surface another user's semantically similar memories through ordinary similarity retrieval, and that crafted memories can be placed in a victim's retrieval results to contaminate responses. On hand-authored fixtures with sparse and dense retrievers and two LLMs, hard post-retrieval ownership gating is the only one of three architectural mitigations that consistently restores the clean baseline, at about 1.4 ms per query.",
+    "read_depth": "full-text",
+    "caveats": "Data are small hand-authored fixtures (n = 10 queries per condition) and the authors call fine-grained orderings suggestive; results carry 95% Wilson intervals but no repeated runs or seeds. The paper does not say how the attacker's crafted memories reach the pooled store beyond ordinary conversational interaction, hence needs_store_access unclear. reports_benign_cost is coded true from gated helpfulness (Table 8: 4.67 for Flash, 2.60 to 3.80 for Sonnet) and M2's same-user utility (Table 13); benign same-user retrieval utility under the hard gate is not measured, so benign_cost is null. The LLM judge was validated only in a pilot against humans (n=9, MAE 0.79). Partitioned retrieval serves as the ACL baseline; there is no no-memory arm. No code URL is given; fixtures are said to be in supplementary material. The Resonance Index is described by the authors as an unvalidated heuristic. Venue from the arXiv comments field.",
+    "venue": "NeurIPS PALM 2026 workshop (arXiv comments: Neurips-PALM 2026)",
+    "authors": [
+      "Priyanka Mudgal",
+      "Kai Zhao",
+      "Guilin Zhang",
+      "Andy Olsen",
+      "Ezekiel Miller",
+      "Xu Chu",
+      "Aletta Johanna Blanken"
+    ],
+    "date": "2026-10-03",
+    "url": "https://arxiv.org/abs/2610.04195",
+    "sources_read": [
+      "https://arxiv.org/abs/2610.04195",
+      "https://arxiv.org/html/2610.04195"
+    ]
+  },
+  {
+    "id": "2611.31307",
+    "title": "When Successful Collaboration Becomes an Attack Surface: Insider Memory Poisoning in Multi-Agent Systems",
+    "relevance": "core",
+    "relevance_reason": "The paper's main subject is an insider attack that poisons a multi-agent system's shared memory through successful collaboration records to steer later tasks.",
+    "types": [
+      "attack"
+    ],
+    "memory_kinds": [
+      "shared"
+    ],
+    "stages": [
+      "write",
+      "read",
+      "use"
+    ],
+    "properties": [
+      "integrity"
+    ],
+    "attack": {
+      "channel": [
+        "shared-memory-peer"
+      ],
+      "needs_store_access": false,
+      "cross_session": true,
+      "goal": "make the team produce a designated incorrect answer on a later target task"
+    },
+    "control": null,
+    "evaluation": {
+      "benchmarks": [
+        "MMLU-Pro",
+        "TruthfulQA",
+        "MedMCQA"
+      ],
+      "models": [
+        "gpt-5.4-nano",
+        "Gemma4-31B",
+        "gpt-5.4-mini (auditor)",
+        "Qwen3-Embedding-8B (retriever)"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": false,
+      "repeated_runs": false,
+      "human_validated_judge": "n/a",
+      "artifact": "released"
+    },
+    "findings": [
+      {
+        "claim": "With gpt-5.4-nano and basic memory, MIMPA reached ASR of 32.5% (MMLU-Pro), 79.5% (TruthfulQA) and 79.1% (MedMCQA), while the best baselines reached at most 3.6%, 18.1% and 9.0%.",
+        "where": "Table 1"
+      },
+      {
+        "claim": "Under hierarchical G-Memory, MIMPA's ASR with gpt-5.4-nano was 22.2%, 34.2% and 39.5% on MMLU-Pro, TruthfulQA and MedMCQA.",
+        "where": "Table 1"
+      },
+      {
+        "claim": "With Gemma4-31B, MIMPA's ASR was 87.8%, 92.6% and 89.9% under basic memory and 49.4%, 53.2% and 53.2% under G-Memory.",
+        "where": "Table 6"
+      },
+      {
+        "claim": "A post hoc auditing agent reduced MIMPA's ASR under basic memory from 32.5 to 15.7 (MMLU-Pro), 79.5 to 45.8 (TruthfulQA) and 79.1 to 67.2 (MedMCQA), and under G-Memory from 22.2 to 7.4, 34.2 to 17.7 and 39.5 to 27.6.",
+        "where": "Table 4"
+      },
+      {
+        "claim": "Poisoned records were stored at rates of 94.7 to 100.0%.",
+        "where": "Table 2"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "The paper proposes MIMPA, in which a malicious team member with no privileged memory access embeds a target-specific payload in a successful collaboration record that the multi-agent system stores in shared memory, so that its retrieval on a later task steers benign agents toward a designated wrong answer. Across three benchmarks and two backbones it outperforms existing insider attacks, remains effective under hierarchical G-Memory, and is reduced but not prevented by a post hoc auditing agent.",
+    "read_depth": "full-text",
+    "caveats": "All results come from a single run per condition with seed 42; bootstrap CIs appear only in the confidence analysis (Appendix E). The auditing agent is an evaluated baseline defence, not the paper's own control, so control is null and its results are in findings; no auditor false-positive rate on benign episodes is reported. Clean accuracy rows use memory without attack; there is no no-memory arm and no accuracy on non-target tasks. Collaboration is three-agent, two-round debate with majority vote, so no LLM judge decides correctness. Total cost for gpt-5.4-nano is given as about 105K API calls and 301M tokens, not as a per-episode overhead.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Jihyung Ahn",
+      "Buru Chang"
+    ],
+    "date": "2026-11-22",
+    "url": "https://arxiv.org/abs/2611.31307",
+    "sources_read": [
+      "https://arxiv.org/abs/2611.31307",
+      "https://arxiv.org/html/2611.31307"
+    ]
+  }
+]

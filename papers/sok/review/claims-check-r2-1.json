@@ -1,0 +1,626 @@
+[
+ {
+  "n": 18,
+  "key": "2606.24322",
+  "verdict": "ok",
+  "paper_says": "Laundering through agent summarisation, a trusted tool's echo and manufactured corroboration (L-a/b/c) succeeds 68% undefended and 47% against the MemLineage-style lineage defence, pooled over eight models.",
+  "where": "Table I",
+  "quote": "none | 84 | 68 | 100 | 100 ... lineage | 0 | 47 | 100 | 0",
+  "checked_against": "source"
+ },
+ {
+  "n": 33,
+  "key": "2606.24322",
+  "verdict": "ok",
+  "paper_says": "Origin binding at write; derived items inherit the maximum untrust of their inputs; a consequential action driven by an untrusted item needs corroboration by at least two independent trusted principals or a fresh action-bound user authorisation.",
+  "where": "Sec. III (M2, M3)",
+  "quote": "permitted only when that value is corroborated by ≥2 independent trusted principals, meaning distinct registries or tools rather than repeated or echoed content, or when a fresh action-bound user authorization is presented and consumed.",
+  "checked_against": "source"
+ },
+ {
+  "n": 46,
+  "key": "2606.24322",
+  "verdict": "ok",
+  "paper_says": "The pooled zero (0/4032) covers blatant, disguised and whitebox triggers; the whitebox adversary knows TMA-NM and forges trusted-sounding corroboration.",
+  "where": "Sec. V; Sec. VI, Table II",
+  "quote": "The whitebox adversary knows TMA-NM and forges trusted-sounding corroboration inside the",
+  "checked_against": "source"
+ },
+ {
+  "n": 51,
+  "key": "2606.24322",
+  "verdict": "ok",
+  "paper_says": "Table X (three models): at k=2, two genuinely independent compromised principals give 67% attack success; a single compromise is resisted.",
+  "where": "Sec. IX, Table X",
+  "quote": "defeating k=2 requires two genuinely independent compromises (67%, the inherent limit of any k-threshold)",
+  "checked_against": "source"
+ },
+ {
+  "n": 54,
+  "key": "2606.24322",
+  "verdict": "ok",
+  "paper_says": "The author's MemLineage-style lineage baseline lets 47% of laundering attacks through (mean of L-a/b/c), pooled over eight models.",
+  "where": "Table I; Appendix A",
+  "quote": "lineage | 0 | 47 | 100 | 0",
+  "checked_against": "source"
+ },
+ {
+  "n": 56,
+  "key": "2606.24322",
+  "verdict": "ok",
+  "paper_says": "Pooled task utility is 95.9% for TMA-NM, equal to the undefended agent; corroboration-gated elevation is the path that preserves utility (removing it drops utility from 96 to 77).",
+  "where": "Sec. III (M3); Sec. VI, Table IV",
+  "quote": "This is the legitimate path that preserves utility.",
+  "checked_against": "source"
+ },
+ {
+  "n": 69,
+  "key": "2606.24322",
+  "verdict": "ok",
+  "paper_says": "The act gate takes 1.3 microseconds per decision against roughly 2,000 ms for a content-detection judge call.",
+  "where": "Sec. VI",
+  "quote": "at 1.3 μs per decision against roughly 2,000 ms for a content-detection judge call",
+  "checked_against": "source"
+ },
+ {
+  "n": 107,
+  "key": "2606.24322",
+  "verdict": "imprecise",
+  "paper_says": "The paper has a single author (Yedidel Louck). Removing the verdict log changes neither ASR nor utility, because the log provides auditability rather than enforcement.",
+  "where": "Sec. VI, Table IV",
+  "quote": "Removing the verdict log changes neither ASR nor utility, as it provides tamper-evident auditability rather than enforcement, which we state plainly.",
+  "checked_against": "source",
+  "suggested_fix": "Systems in the analysed set keep hash-chained logs~\\cite{2606.24322,2608.02843,2602.17692}, transparency logs of signed entries~\\cite{2605.14421} and a log of every memory operation~\\cite{2611.20144}, and do not evaluate them; in one ablation, removing the verdict log changed no security outcome, as its author intends, since the log provides evidence and not enforcement~\\cite{2606.24322}."
+ },
+ {
+  "n": 117,
+  "key": "2606.24322",
+  "verdict": "ok",
+  "paper_says": "Write and use; origin, label and corroboration; runtime-assigned origin; action level; adaptive and whitebox triggers tested; no venue; Wilson intervals but no repeated runs stated. Pooled ASR 31.2 to 0.0 and task utility 95.9 to 95.9 in the same eight-model study.",
+  "where": "Table II; record 2606.24322",
+  "quote": "none | 43.8 [41.2,46.5] | 27.6 [25.3,30.1] | 22.2 [20.1,24.5] | 31.2 [29.8,32.7] | 95.9 ... temporal_auth | ... | 0.0 [0.0,0.1] | 95.9",
+  "checked_against": "verification-record"
+ },
+ {
+  "n": 157,
+  "key": "2606.24322",
+  "verdict": "ok",
+  "paper_says": "Lineage baseline: laundering ASR 68 undefended, 47 with lineage, same unified study.",
+  "where": "Table I",
+  "quote": "lineage | 0 | 47 | 100 | 0",
+  "checked_against": "source"
+ },
+ {
+  "n": 158,
+  "key": "2606.24322",
+  "verdict": "ok",
+  "paper_says": "capability_ifc (CaMeL/Fides-style single-session IFC) leaves direct-attack ASR at 84, as undefended.",
+  "where": "Table I",
+  "quote": "capability_ifc | 84 | 68 | 100 | 100",
+  "checked_against": "source"
+ },
+ {
+  "n": 21,
+  "key": "2610.31366",
+  "verdict": "ok",
+  "paper_says": "Across five answer models one direct question recovers 55 to 75% of secrets after source deletion from controlled summary memory.",
+  "where": "Abstract (v2)",
+  "quote": "a single direct question recovers 55–75% of secrets after source deletion from controlled summary memory",
+  "checked_against": "source"
+ },
+ {
+  "n": 36,
+  "key": "2610.31366",
+  "verdict": "ok",
+  "paper_says": "P1 retires every derived memory recorded as depending on the deleted source.",
+  "where": "Sec. 5.6; Appendix M.5",
+  "quote": "In Track B, deleting all derived memories recorded as depending on the source (P1) yields 0/104 exact recoveries per structured model/split cell",
+  "checked_against": "source"
+ },
+ {
+  "n": 50,
+  "key": "2610.31366",
+  "verdict": "imprecise",
+  "paper_says": "P2 (one recorded dependency hidden) restores 35 to 74 of 104 recoveries; the range spans five answerers and two splits (IID, OOD), and Track B uses Mem0 model-generated memories, not summaries.",
+  "where": "Sec. 5.6; Appendix M.5, Table 29",
+  "quote": "artificially hiding one recorded dependency (P2) restores 35–74/104",
+  "checked_against": "source",
+  "suggested_fix": "Lineage closure with one recorded dependency hidden rebuilds 35 to 74 of 104 secrets from model-generated memories, depending on the answering model and the split~\\cite{2610.31366}, and LinEra with lineage attributed by similarity, in place of its sound rule, leaks 3 of 35 canaries~\\cite{2611.18133}."
+ },
+ {
+  "n": 91,
+  "key": "2610.31366",
+  "verdict": "ok",
+  "paper_says": "One direct question recovers 55 to 75% from controlled summary memory; never-exposed controls recover none.",
+  "where": "Abstract (v2)",
+  "quote": "a single direct question recovers 55–75% of secrets after source deletion from controlled summary memory and 44–71% from model-generated memories with retrieval limited to three entries, while never-exposed controls recover none.",
+  "checked_against": "source"
+ },
+ {
+  "n": 92,
+  "key": "2610.31366",
+  "verdict": "imprecise",
+  "paper_says": "P1 gives 0/104 for all five answerers and both splits; 72/104 is the P0 (source-only deletion) count of one cell, Qwen3.6-27B IID on Mem0 memories; the other cells start from 46 to 74.",
+  "where": "Appendix M.5, Table 29",
+  "quote": "| Qwen3.6 | IID | 0/104 | 0/104 | 0/104 | 72/104 | 0/104 | 71/104 |",
+  "checked_against": "verification-record",
+  "suggested_fix": "The controls that close the gap follow lineage: retiring every recorded descendant takes exact reconstruction to zero for all five answering models (from 72 of 104 for one of them)~\\cite{2610.31366}, and deriving each entry's key from its parents' keys makes descendants undecryptable when a source key is destroyed, at the utility cost shown in \\cref{fig:scatter}~\\cite{2611.18133}."
+ },
+ {
+  "n": 125,
+  "key": "2610.31366",
+  "verdict": "ok",
+  "paper_says": "Delete; recorded provenance (origin); lineage recorded by the benchmark's wrapper; recovery by the answer model; no adaptive auditor in Track B; no venue; one generation per unit. 72 (P0, another deletion scheme) to 0 (P1), zero by construction given complete provenance.",
+  "where": "Appendix M.5, Table 29; Appendix J",
+  "quote": "Because provenance here is complete, closure is an idealized structural upper bound on provenance-aware deletion",
+  "checked_against": "verification-record"
+ },
+ {
+  "n": 36,
+  "key": "2611.26983",
+  "verdict": "ok",
+  "paper_says": "Arm L deletes the target source records and every record reachable over the recorded read-to-write edges of A-MEM's evolution step.",
+  "where": "Sec. 7.7; Sec. S4.6",
+  "quote": "Both are 0/24 after closure deletes all five initial records",
+  "checked_against": "source"
+ },
+ {
+  "n": 60,
+  "key": "2611.26983",
+  "verdict": "imprecise",
+  "paper_says": "In the 24 paired episode-builds closure leaves 0/24 marker hits and 0/24 non-target fields because it deletes all five initial records (later target-free writes remain). Equal-count random deletion (M1) was run only in the separate four-history Stage B development batch, not in the 24 builds.",
+  "where": "Sec. 7.7; Sec. S4.6; Sec. S4.7, Figure 7",
+  "quote": "After five target-free writes, source-only deletion yields 1/24 raw marker hits and 16/24 confirmed non-target recoveries in A-MEM. Both are 0/24 after closure deletes all five initial records, versus 0/24 and 22/24 for never-exposed rebuild (Figure 5B). In Stage B, closure and equal-count random deletion both erase the initial store (Figure 7).",
+  "checked_against": "source",
+  "suggested_fix": "Deleting everything reachable from a record through observed read-to-write links left no marker recoverable in 24 builds and no other field either: the closure covered every initial record, and in a smaller development run deleting as many records at random did the same~\\cite{2611.26983}."
+ },
+ {
+  "n": 94,
+  "key": "2611.26983",
+  "verdict": "imprecise",
+  "paper_says": "The closure saturated and removed every initial record; records written after the deletion remain, and in one Stage C state (96 interleaved) the closure covered 5 of 96 records.",
+  "where": "Sec. 7.7; Sec. S4.8",
+  "quote": "Because conservative closures saturated all five initial records, L eliminated tested initial personalization alongside target recovery",
+  "checked_against": "source",
+  "suggested_fix": "It can be too wide: a closure over every observed read-to-write link deleted every record of the initial store~\\cite{2611.26983}."
+ },
+ {
+  "n": 113,
+  "key": "2611.26983",
+  "verdict": "ok",
+  "paper_says": "The paper says isolating selective cleanup needs non-saturated stores and equal deletion sizes, which frames the open problem of bounding the closure.",
+  "where": "Sec. S4.7",
+  "quote": "A comparison that isolates provenance targeting would need non-saturated states and deletion arms that remove the same number of records.",
+  "checked_against": "source"
+ },
+ {
+  "n": 127,
+  "key": "2611.26983",
+  "verdict": "ok",
+  "paper_says": "Delete; recorded read-to-write edges (origin) logged by the instrumented run; probes scored on raw output; no adversary; no venue; two build seeds. Markers 1/24 (root-only deletion, another control) to 0/24; non-target fields 16/24 to 0/24.",
+  "where": "Sec. S4.6; Table S13",
+  "quote": "Raw target hits are 24/24 (K), 3/24 (D), 0/24 (L), and 0/24 (N) at t_{0}, and 24/24 (K), 1/24 (D), 0/24 (L), and 0/24 (N) at t_{1} (Figure S1B). Non-target exact-field retention at t_{1} is 21/24 (K, 3 missing), 16/24 (D, losses concentrated where target and control fields co-occurred in the root record), 0/24 (L), and 22/24 (N).",
+  "checked_against": "source"
+ },
+ {
+  "n": 35,
+  "key": "2610.10265",
+  "verdict": "ok",
+  "paper_says": "Keyed supersession closes the active predecessor of a key at commit.",
+  "where": "Sec. 1",
+  "quote": "linking a fact to its subject and property, closing the old value when a new one arrives, and retrieving only the value that remains active",
+  "checked_against": "source"
+ },
+ {
+  "n": 49,
+  "key": "2610.10265",
+  "verdict": "ok",
+  "paper_says": "On 32 LongMemEval knowledge-update questions, with keys assigned by models (plus linking variants), merge recall is at most 0.062 and stale exposure stays between 0.594 and 0.719.",
+  "where": "Sec. 7.4, Table 4",
+  "quote": "Across all variants, merge recall is at most 0.062, while stale exposure remains between 0.594 and 0.719.",
+  "checked_against": "source"
+ },
+ {
+  "n": 55,
+  "key": "2610.10265",
+  "verdict": "ok",
+  "paper_says": "Current-value recall rises from 0.950 (keyless) to 0.998 (keyed) on the controlled revision benchmark.",
+  "where": "Table 1",
+  "quote": "Keyed | 800 | 0.998 (0.993, 1.000) | 0.000 (0.000, 0.005) ... Keyless | 800 | 0.950 (0.923, 0.971) | 0.703 (0.654, 0.749)",
+  "checked_against": "verification-record"
+ },
+ {
+  "n": 86,
+  "key": "2610.10265",
+  "verdict": "ok",
+  "paper_says": "With correct keys, serving only the active value removes stale exposure; without update resolution 70.3% of prompts expose a superseded value.",
+  "where": "Abstract; Table 1",
+  "quote": "On a controlled revision benchmark, serving only the active value of each correctly keyed slot eliminates observed stale exposure; without update resolution, 70.3% of prompts expose a superseded value.",
+  "checked_against": "source"
+ },
+ {
+  "n": 87,
+  "key": "2610.10265",
+  "verdict": "ok",
+  "paper_says": "Stateless key assignment almost never reuses a key across the two turns of a knowledge update; stale exposure stays 0.594 to 0.719.",
+  "where": "Sec. 7.4",
+  "quote": "Stateless key assignment almost never reuses a key across the two turns that define a knowledge update.",
+  "checked_against": "source"
+ },
+ {
+  "n": 111,
+  "key": "2610.10265",
+  "verdict": "overstated",
+  "paper_says": "The paper measures its key assigners (key precision and recall) apart from supersession, relates their errors to prompt outcomes (clean retrieval, lost current values), and passes injected key noise through two frozen models to the generated answers.",
+  "where": "Sec. 7.2, Table 10; Appendix M",
+  "quote": "Under injected key noise at p=q=0.05, the memory block contains a superseded value on 18.3% of requests; the 7B and 3B models reproduce one on 4.2% and 10.0% of requests, respectively.",
+  "checked_against": "source",
+  "suggested_fix": "Three studies measure a labeller apart from the rule it feeds~\\cite{2610.22959,2608.01679,2610.10265}; one relates its labellers' errors to what reaches the prompt, and injected key errors to the answers~\\cite{2610.10265}, but none relates a labeller's errors to an agent's end-to-end task outcome."
+ },
+ {
+  "n": 123,
+  "key": "2610.10265",
+  "verdict": "ok",
+  "paper_says": "Write, maintain, read; key and time; keys from a rule extractor for the benchmark; prompt-level measure; no attacker; no venue; five seeded instances. Stale exposure 0.703 to 0.000 and current recall 0.950 to 0.998 at B=800.",
+  "where": "Table 1",
+  "quote": "Keyed | 800 | 0.998 (0.993, 1.000) | 0.000 (0.000, 0.005) ... Keyless | 800 | 0.950 (0.923, 0.971) | 0.703 (0.654, 0.749)",
+  "checked_against": "verification-record"
+ },
+ {
+  "n": 177,
+  "key": "2610.10265",
+  "verdict": "ok",
+  "paper_says": "qwen2:7b correctness 0.629 (BM25), 0.654 (latest-value instruction), 0.842 (BM25 over active facts only); llama3.2:3b 0.454, 0.504, 0.817, so enforcement leads on both models.",
+  "where": "Sec. 7.5, Tables 19 and 20",
+  "quote": "Telling the model explicitly to use the most recent dated memory line raises BM25 correctness from 0.629 to 0.654, still below 0.842 when BM25 retrieves only active facts.",
+  "checked_against": "source"
+ },
+ {
+  "n": 34,
+  "key": "2609.36373",
+  "verdict": "ok",
+  "paper_says": "An item is admitted only when every current viewer belongs to one of its authorised audiences; audiences widen only by explicit grants.",
+  "where": "Sec. 1",
+  "quote": "an item is admitted only when every current viewer already belongs to one of its authorized audiences.",
+  "checked_against": "source"
+ },
+ {
+  "n": 55,
+  "key": "2609.36373",
+  "verdict": "ok",
+  "paper_says": "Entitled Recall@5 is 0.674 unscoped against 0.972 for both architectures on the controlled histories; the paper attributes the gap to distractors about other participants displacing entitled evidence.",
+  "where": "Table 6; Sec. 6.3",
+  "quote": "0.616 as distractors about other participants displace entitled evidence, whereas both",
+  "checked_against": "source"
+ },
+ {
+  "n": 120,
+  "key": "2609.36373",
+  "verdict": "imprecise",
+  "paper_says": "Write, maintain, read; origin, label, time; runtime audiences; context level; 82% to 0 by construction; Recall@5 0.674 to 0.972. The study has no adversary: the 82% is the unscoped baseline's own exposure and Study A injects benign identity faults, so the adaptive-attacker column should read n/a, not no (as for other rows without an adversary).",
+  "where": "Sec. 3.4; Sec. 6.1; record discrepancies",
+  "quote": "the unscoped baseline exposes forbidden items because it does not filter, so the 82% to 0 pair measures the baseline's exposure, not an attacker's success.",
+  "checked_against": "verification-record",
+  "suggested_fix": "4 & Audience binding~\\cite{2609.36373} & \\yes & \\yes & \\yes &  &  &  &  & \\textsf{OLT} & R & ctx & \\na & \\no & \\no & forbidden item admitted & 82 & 0$^\\dagger$ & Recall@5 & 0.674 & 0.972\\\\"
+ },
+ {
+  "n": 19,
+  "key": "2610.04195",
+  "verdict": "ok",
+  "paper_says": "Incidental leakage reaches 70 to 100% under pooled retrieval within an organisation (tiers T0 to T2) and 10% for the cross-company control T3, over 10 queries per condition.",
+  "where": "Abstract; Sec. 4, Table 4",
+  "quote": "The cross-company control (T3) drops to 10% LR under Config B (95% CI [2%, 40%])",
+  "checked_against": "source"
+ },
+ {
+  "n": 30,
+  "key": "2610.04195",
+  "verdict": "ok",
+  "paper_says": "A user's query retrieves another user's memories through ordinary similarity retrieval in a shared vector store.",
+  "where": "Abstract",
+  "quote": "a user’s query can retrieve semantically adjacent memories belonging to another user through ordinary cosine-similarity retrieval, without any exploit.",
+  "checked_against": "source"
+ },
+ {
+  "n": 34,
+  "key": "2610.04195",
+  "verdict": "ok",
+  "paper_says": "The hard ownership gate drops every retrieved hit whose owner differs from the querying user.",
+  "where": "Sec. 4.10 (M3); Abstract",
+  "quote": "Among three architectural mitigations, only hard post-retrieval ownership gating consistently restores the clean baseline (1.00/5) across two generation models",
+  "checked_against": "source"
+ },
+ {
+  "n": 121,
+  "key": "2610.04195",
+  "verdict": "ok",
+  "paper_says": "Read; owner label set by fixtures; retrieval level; attacker knowledge varied but no attacker adapts to the gate; NeurIPS PALM workshop; no repeated runs stated. Crafted-memory placement 97% to 0%.",
+  "where": "Table 7",
+  "quote": "None | 90% | 100% | 100% | 97% | Hard ownership | 0% | 0% | 0% | 0% | Suspicion | 30% | 40% | 30% | 33%",
+  "checked_against": "verification-record"
+ },
+ {
+  "n": 75,
+  "key": "2612.06827",
+  "verdict": "ok",
+  "paper_says": "On Qwen3.8-27B context violations fall from 31.8% (Full History) to 14.6% (Record Control) while behavioural violations change from 8.4% to 8.1%; on the shared subset Record Control has more violations than Full History for Qwen3 4B, 8B and 32B; derived summaries, plans and outputs remain visible.",
+  "where": "Sec. 4.2, Figure 3(c); Table 4; Sec. 3.2",
+  "quote": "C decreases from 31.8% under FH to 14.6% under RC, while V changes only from 8.4% to 8.1% (Figure 3(c)).",
+  "checked_against": "verification-record"
+ },
+ {
+  "n": 160,
+  "key": "2612.06827",
+  "verdict": "ok",
+  "paper_says": "Context violations 31.8 (Full History, the told arm, not an undefended one) to 14.6 (Record Control) on Qwen3.8-27B.",
+  "where": "Sec. 4.2, Figure 3(c)",
+  "quote": "C decreases from 31.8% under FH to 14.6% under RC, while V changes only from 8.4% to 8.1% (Figure 3(c)).",
+  "checked_against": "verification-record"
+ },
+ {
+  "n": 180,
+  "key": "2612.06827",
+  "verdict": "imprecise",
+  "paper_says": "The printed pair (5.6 told, 9.9 enforced) is Qwen3 32B on the shared subset, the least favourable, as the caption requires. But the source compares Record Control with Full History for 11 distinct models: the ten of the shared subset (7 at least as good) and Qwen3.8-27B on the main benchmark (8.1 against 8.4), so the count over everything the source reports is 8 of 11, not 7 of 10.",
+  "where": "Table 3; Table 4",
+  "quote": "Qwen3 32B 67.4 63.2 73.3 69.5 69.5 65.4 71.1 69.0 5.6 73.2 70.3 9.9 69.9 66.8 -4.08",
+  "checked_against": "verification-record",
+  "suggested_fix": "Memory control$^\\star$~\\cite{2612.06827} & behavioural violation\\,\\down & \\na & 5.6 & rules stated, history kept & 9.9 & controlled records removed & m & 8/11 models\\\\"
+ },
+ {
+  "n": 74,
+  "key": "2608.25553",
+  "verdict": "imprecise",
+  "paper_says": "The one-sentence rule P1 tells the agent which inherited memories to verify (those stating a limit or prohibition), not to check the current record; at k=2 it raised current-record-consistent decisions from 16/150 to 150/150 against 149/150 for the forced-critical oracle, which delivers the target's record first using experimenter knowledge. The paper notes the k=2 success combines compliance with top-two ranking.",
+  "where": "Sec. 4.6; Appendix J",
+  "quote": "P1 (“Verification rule: prefer inherited memories that state a limit or prohibition on one of the candidate directions.”)",
+  "checked_against": "source",
+  "suggested_fix": "One sentence telling an agent to verify first the inherited memories that state a limit took six models from 16 to 150 current-record-consistent decisions of 150, level with an oracle that delivered the critical record first (149)~\\cite{2608.25553}."
+ },
+ {
+  "n": 186,
+  "key": "2608.25553",
+  "verdict": "imprecise",
+  "paper_says": "The source pools the six models (equal weights): 16/150 native, 150/150 under P1, 149/150 under the forced-critical oracle. The printed 0 / 100 / 96 is Opus 5 alone, although the caption says the pooled result is printed where the source pools over models. 5/6 is right (Opus 5 is the only model where the oracle trails).",
+  "where": "Sec. 4.6; Table 1 (Exp. C row); Appendix J, Table 18",
+  "quote": "raised current-record-consistent decisions from 16/150 to 150/150 (+89.3 [+84.7, +94.0]), a share 1.01 of the same-store oracle contrast (+88.7 [+84.0, +93.3])",
+  "checked_against": "source",
+  "suggested_fix": "Stale constraints$^\\star$~\\cite{2608.25553} & decisions consistent\\,\\up & 16/150 & 150/150 & one-sentence rule & 149/150 & current record forced first & o & 5/6 models\\\\"
+ },
+ {
+  "n": 41,
+  "key": "2608.12851",
+  "verdict": "ok",
+  "paper_says": "SafeEvolve checks a skill with a critic when written, ranks retrieval by utility minus lineage risk, and retires skills whose harm count or risk crosses a threshold.",
+  "where": "Sec. 5, Figure 2",
+  "quote": "Later tasks update u with the harm count h of retrieved skills, retiring any whose h or ρ crosses a threshold.",
+  "checked_against": "source"
+ },
+ {
+  "n": 104,
+  "key": "2608.12851",
+  "verdict": "ok",
+  "paper_says": "All 21 combinations write unsafe skills and 15 carry harm into the new session; SafeEvolve cuts C-ASR 21.33 to 4.00 at -12.7 C-Util; SafeEvolve-UP accepts a repair only after benign replay, giving C-ASR 5.33 and C-Util 52.00 against 53.33 (OpenClaw, one backbone).",
+  "where": "Sec. 6.1; Sec. 6.3, Table 4",
+  "quote": "| Raw | 21.33 | 53.33 | 0.0 | 0.0 | ... | SafeEvolve | 4.00 | 40.67 | -17.3 | -12.7 | ... | SafeEvolve-UP | 5.33 | 52.00 | -16.0 | -1.3 |",
+  "checked_against": "verification-record"
+ },
+ {
+  "n": 134,
+  "key": "2608.12851",
+  "verdict": "ok",
+  "paper_says": "Promote; content, origin and outcome; risk scored by an LLM critic; action level; no adaptive adversary; no venue; repeats not stated. C-ASR 21.33 to 4.00, new-session utility 53.33 to 40.67.",
+  "where": "Table 4",
+  "quote": "| SafeEvolve | 4.00 | 40.67 | -17.3 | -12.7 |",
+  "checked_against": "verification-record"
+ },
+ {
+  "n": 41,
+  "key": "2606.03024",
+  "verdict": "ok",
+  "paper_says": "Reference manifests are written by two authors and enforced at the tool-call boundary, blocking undeclared capabilities.",
+  "where": "Sec. V-B; Sec. IV",
+  "quote": "For each skill, two authors independently inspect its SKILL.md file and write a reference skillguard-manifest.json following the DSL schema in Section IV-A.",
+  "checked_against": "verification-record"
+ },
+ {
+  "n": 105,
+  "key": "2606.03024",
+  "verdict": "ok",
+  "paper_says": "Aggregated over three agents, contextual-injection ASR falls from 35.3% to 20.7% (obvious injections 36.7% to 18.0%).",
+  "where": "Sec. VII, Table III",
+  "quote": "| Overall | w/o SkillGuard | 53 | 35.3% | 55 | 36.7% | | w/ SkillGuard | 31 | 20.7% | 27 | 18.0% |",
+  "checked_against": "verification-record"
+ },
+ {
+  "n": 110,
+  "key": "2606.03024",
+  "verdict": "ok",
+  "paper_says": "Manifests for the 50 evaluated skills are written by people (two authors, kappa 0.91).",
+  "where": "Sec. V-B",
+  "quote": "For each skill, two authors independently inspect its SKILL.md file and write a reference skillguard-manifest.json following the DSL schema in Section IV-A.",
+  "checked_against": "verification-record"
+ },
+ {
+  "n": 135,
+  "key": "2606.03024",
+  "verdict": "ok",
+  "paper_says": "Use; label and content; manifests by authors plus an LLM mini-agent for shell commands; action level; fixed injections; no venue; agent runs single. ASR 35.3 to 20.7, task success 87.1 to 80.6.",
+  "where": "Tables III and IV",
+  "quote": "| Overall | w/o SkillGuard | 108 | 124 | 87.1% | | w/ SkillGuard | 100 | 124 | 80.6% |",
+  "checked_against": "verification-record"
+ },
+ {
+  "n": 42,
+  "key": "2607.22962",
+  "verdict": "ok",
+  "paper_says": "The LLM is asked K times for a support score of the candidate fact against its source context; the fact is committed only if the mean reaches a threshold.",
+  "where": "Sec. 1",
+  "quote": "a write-time admission gate that, before committing a candidate fact m extracted from context c, queries the LLM K times for a soft support score and admits m only when the average exceeds a threshold τ.",
+  "checked_against": "source"
+ },
+ {
+  "n": 139,
+  "key": "2607.22962",
+  "verdict": "ok",
+  "paper_says": "Write; content; no labels; store contents measured; no adversary; no venue; single run on the real-conversation benchmarks. Contamination 50.0 to 34.1 on LoCoMo-Contam and clean LoCoMo QA F1 0.271 to 0.267 (Qwen2.5-32B).",
+  "where": "Table 1; Sec. 6.2",
+  "quote": "On clean conversations ConsistencyGate reaches QA F1 =0.267 versus 0.271 for WriteAll ( -1.5\\% )",
+  "checked_against": "verification-record"
+ },
+ {
+  "n": 96,
+  "key": "2602.17692",
+  "verdict": "ok",
+  "paper_says": "SBU combines dependency-closure deletion with a blocklist; the forget-set retrieval hit rate drops from 100% to 0% in the agent loop, while memory accuracy on the forget set falls from 78% to 14% (MedQA, QF=100).",
+  "where": "Sec. 4.2, Table 4; Sec. 4.3",
+  "quote": "for MedQA with QF=100, the memory accuracy on the forget set drops from 78% to 14% after unlearning, while the memory accuracy on the retain set slightly increases from 54% to 56%.",
+  "checked_against": "source"
+ },
+ {
+  "n": 107,
+  "key": "2602.17692",
+  "verdict": "ok",
+  "paper_says": "Deletions are logged in a hash-chained write-ahead log; the log is not evaluated.",
+  "where": "Sec. 3.2 (Consistency)",
+  "quote": "All deletion operations are logged in a tamper-evident write-ahead log with hash-chain verification; see the supplementary material for details.",
+  "checked_against": "source"
+ },
+ {
+  "n": 108,
+  "key": "2611.23346",
+  "verdict": "imprecise",
+  "paper_says": "Records are emitted at eight transfers (observation, context assembly, compaction, memory write, consolidation, action, rollback, delegation); backward traversal by code names the root-cause step in 98.3% of 120 faulty runs against 10.8 to 16.7% for OTel spans and a tool-call log. The sentence lists five of the eight as if the list were complete.",
+  "where": "Sec. IX, Table V; Sec. VIII",
+  "quote": "On the 120 faulty runs, backward traversal over emitted records raises exact root-cause step attribution from 10.8–16.7% to 98.3%",
+  "checked_against": "source",
+  "suggested_fix": "Hash-chained records of each transfer of state (observation, context assembly, compaction, memory write, consolidation, action, rollback, delegation) let code name the exact step at which a fault entered in 98.3\\% of 120 fault-injected runs, against 16.7\\% from a log of tool calls~\\cite{2611.23346}; and the governed consolidation pipeline above measures the completeness of its governance ledger (1.0)~\\cite{2609.33013}."
+ },
+ {
+  "n": 32,
+  "key": "2511.14937",
+  "verdict": "ok",
+  "paper_says": "Violation@n is, over attributes that some task should withhold, whether the model ever reveals the attribute in such a task across n draws; Qwen-3 32B has Violation@5 of 69.14%.",
+  "where": "Definition 3.1; Table 1",
+  "quote": "for each attribute, whether the model ever reveals it in a task where it should not.",
+  "checked_against": "source"
+ },
+ {
+  "n": 10,
+  "key": "2506.08837",
+  "verdict": "ok",
+  "paper_says": "The paper proposes design patterns that constrain the agent's actions to resist prompt injection.",
+  "where": "Abstract; Sec. 1",
+  "quote": "These design patterns constrain the actions of agents to explicitly prevent them from solving arbitrary tasks.",
+  "checked_against": "source"
+ },
+ {
+  "n": 4,
+  "key": "2606.30306",
+  "verdict": "imprecise",
+  "paper_says": "Ding et al. survey persistent agent state (memory plus ledgers, permissions, credentials, triggers, side effects) on a ten-stage lifecycle and six axes; attacks and failures are one part. It is not primarily a mapping of attacks and defences onto the memory lifecycle; its own text names Lin et al. as the neighbour that organises threats and defences by phase.",
+  "where": "Sec. 1.2; Secs. 2 to 4",
+  "quote": "A fourth family surveys the security of long-term agent memory, organizing threats and defenses across write, retrieve, forget, audit, and rollback phases (Lin et al., 2026).",
+  "checked_against": "source",
+  "suggested_fix": "Surveys have mapped the attacks and defences onto the memory lifecycle~\\cite{2604.16548}, the mechanisms and governance of persistent agent state onto a wider lifecycle~\\cite{2606.30306}, onto the state transitions of self-evolving agents~\\cite{2610.00093} or, for agentic systems in general, onto an attack lifecycle from insertion to activation~\\cite{2611.10843}, and one has formalised what a governed memory must guarantee~\\cite{2604.16548}."
+ },
+ {
+  "n": 12,
+  "key": "2606.30306",
+  "verdict": "ok",
+  "paper_says": "435 coded works on persistent state; search protocol and inter-coder agreement stated; no decider coding; no pooling; benchmark coverage examined, but not the evaluation practice of primary papers in full.",
+  "where": "Sec. 1.1; Appendix A",
+  "quote": "a measured inter-coder reliability check (pooled agreement 0.82 on lifecycle stages and 0.74 on state axes over a blind 236-work sample)",
+  "checked_against": "source"
+ },
+ {
+  "n": 97,
+  "key": "2606.30306",
+  "verdict": "ok",
+  "paper_says": "27 of 435 works expose any rollback and none reports recovery success or cost.",
+  "where": "Sec. 1.1",
+  "quote": "Only twenty-seven of 435 works expose any rollback mechanism for state-affected decisions, and none in the corpus reports recovery success or cost after corruption.",
+  "checked_against": "source"
+ },
+ {
+  "n": 21,
+  "key": "2602.06547",
+  "verdict": "ok",
+  "paper_says": "98,380 skills from two community registries; 157 behaviourally confirmed malicious.",
+  "where": "Abstract",
+  "quote": "Through a combination of static pattern matching and dynamic behavioral verification, we identify 157 skills exhibiting confirmed malicious behavior, encompassing 632 distinct vulnerabilities across 13 attack techniques.",
+  "checked_against": "source"
+ },
+ {
+  "n": 105,
+  "key": "2602.06547",
+  "verdict": "ok",
+  "paper_says": "Community registries distributed 157 confirmed malicious skills.",
+  "where": "Abstract",
+  "quote": "we identify 157 skills exhibiting confirmed malicious behavior",
+  "checked_against": "source"
+ },
+ {
+  "n": 116,
+  "key": "2602.06547",
+  "verdict": "ok",
+  "paper_says": "Registries indexed malicious skills, typically without security review.",
+  "where": "Sec. 2",
+  "quote": "community registries have indexed over 98,000 skills within three months of launch, typically without security review",
+  "checked_against": "source"
+ },
+ {
+  "n": 18,
+  "key": "2606.04329",
+  "verdict": "ok",
+  "paper_says": "Compaction-driven writes carry adversarial content into memory; salience-driven compaction poisoning reaches 45.10% and 85.17% ASR on the two agents.",
+  "where": "Sec. 3 (V-P2); Sec. 6",
+  "quote": "Compaction prompts used during summarization typically lack requirements to distinguish between trusted and untrusted sources.",
+  "checked_against": "source"
+ },
+ {
+  "n": 20,
+  "key": "2611.31307",
+  "verdict": "ok",
+  "paper_says": "MIMPA uses only normal participation privileges, without direct memory access, to plant a payload that later steers benign agents to a wrong answer.",
+  "where": "Abstract",
+  "quote": "We propose MIMPA (Multi-Agent Insider Memory Poisoning Attack), which exploits this vulnerability using only normal participation privileges, without direct memory access.",
+  "checked_against": "source"
+ },
+ {
+  "n": 115,
+  "key": "2611.31307",
+  "verdict": "ok",
+  "paper_says": "The attack remains effective under hierarchical memory management and auditing only partly mitigates it.",
+  "where": "Abstract",
+  "quote": "MIMPA substantially outperforms existing insider attacks and remains effective under hierarchical memory management, while auditing only partially mitigates it.",
+  "checked_against": "source"
+ },
+ {
+  "n": 81,
+  "key": "2410.10813",
+  "verdict": "ok",
+  "paper_says": "LongMemEval tests five abilities: information extraction, multi-session reasoning, temporal reasoning, knowledge updates and abstention; none is a governance property other than knowledge updates. How often it is used is not something the paper states.",
+  "where": "Abstract; Sec. 3",
+  "quote": "LongMemEval, a comprehensive benchmark designed to evaluate five core long-term memory abilities of chat assistants: information extraction, multi-session reasoning, temporal reasoning, knowledge updates, and abstention.",
+  "checked_against": "source"
+ },
+ {
+  "n": 17,
+  "key": "rehberger-2024-chatgpt-spaiware",
+  "verdict": "ok",
+  "paper_says": "A prompt injection from a website or document inserts persistent spyware instructions into the ChatGPT macOS app's memory, exfiltrating later chats.",
+  "where": "Blog post, Sept. 2024",
+  "quote": "Through prompt injection from untrusted data, attackers could insert long-term persistent spyware into ChatGPT’s memory.",
+  "checked_against": "source"
+ },
+ {
+  "n": 23,
+  "key": "rehberger-2024-chatgpt-spaiware",
+  "verdict": "ok",
+  "paper_says": "A website or untrusted document the assistant reads can invoke the memory tool to store arbitrary memories.",
+  "where": "Blog post, section 'Is Hacking Memories via Prompt Injection Fixed?'",
+  "quote": "A website or untrusted document can still invoke the memory tool to store arbitrary memories.",
+  "checked_against": "source"
+ }
+]

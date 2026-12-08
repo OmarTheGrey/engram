@@ -1,0 +1,1419 @@
+[
+ {
+  "n": 1,
+  "file": "sec/intro.tex",
+  "keys": [
+   "2602.01450"
+  ],
+  "sentence": "In donated histories of one consumer assistant, 96\\% of stored memories had been created on the system's own initiative, not at the user's request, and 28\\% held personal data in the legal sense~\\cite{2602.01450}."
+ },
+ {
+  "n": 2,
+  "file": "sec/intro.tex",
+  "keys": [
+   "rehberger-2024-chatgpt-spaiware"
+  ],
+  "sentence": "In 2024 a researcher showed that text on a web page could plant instructions in a commercial assistant's long-term memory that exfiltrated every later conversation; the vendor closed the exfiltration path and left the write path open~\\cite{rehberger-2024-chatgpt-spaiware}."
+ },
+ {
+  "n": 3,
+  "file": "sec/intro.tex",
+  "keys": [
+   "2503.03704"
+  ],
+  "sentence": "An ordinary user who can only send queries makes a shared agent store poisoned records with 98.2\\% success~\\cite{2503.03704}."
+ },
+ {
+  "n": 4,
+  "file": "sec/intro.tex",
+  "keys": [
+   "2605.15338"
+  ],
+  "sentence": "A document plants a fabricated memory that steers the agent's actions in later sessions with the attacker gone~\\cite{2605.15338}."
+ },
+ {
+  "n": 5,
+  "file": "sec/intro.tex",
+  "keys": [
+   "2608.01679",
+   "2609.01836"
+  ],
+  "sentence": "And some failures need no attacker: agents that summarise their own histories record permissions nobody granted and then act on them~\\cite{2609.01836,2608.01679}."
+ },
+ {
+  "n": 6,
+  "file": "sec/intro.tex",
+  "keys": [
+   "2604.16548",
+   "2606.30306",
+   "2610.00093",
+   "2611.10843"
+  ],
+  "sentence": "Surveys have mapped the attacks and defences onto the memory lifecycle~\\cite{2604.16548,2606.30306,2610.00093,2611.10843}, and one has formalised what a governed memory must guarantee~\\cite{2604.16548}."
+ },
+ {
+  "n": 7,
+  "file": "sec/intro.tex",
+  "keys": [
+   "2604.16548"
+  ],
+  "sentence": "The closest is the survey of Lin et al.~\\cite{2604.16548}, which organises attacks and defences on a six-phase lifecycle and proposes Verifiable Memory Governance: five predicates (write authorisation, provenance visibility, principal-scoped retrieval, rollbackability, verified forgetting) that a memory system should satisfy."
+ },
+ {
+  "n": 8,
+  "file": "sec/intro.tex",
+  "keys": [
+   "2606.30306",
+   "2610.00093",
+   "2611.10843"
+  ],
+  "sentence": "Ding et al.~\\cite{2606.30306} code 435 works on persistent agent state along six axes and report that only 27 expose any rollback; Chen et al.~\\cite{2610.00093} cover 683 papers on self-evolving agents and decline to pool effects; the SoK of Truong-Le et al.~\\cite{2611.10843} codes attacks on agentic systems and finds 2 recovery safeguards among 452."
+ },
+ {
+  "n": 9,
+  "file": "sec/intro.tex",
+  "keys": [
+   "2602.20867"
+  ],
+  "sentence": "Jiang et al.~\\cite{2602.20867} systematise agent skills, the procedural part of memory."
+ },
+ {
+  "n": 10,
+  "file": "sec/intro.tex",
+  "keys": [
+   "2612.06023"
+  ],
+  "sentence": "Dou's SoK on runtime guardrails~\\cite{2612.06023} distinguishes judges from deterministic enforcers, the axis we find decisive, for agents in general and mentions memory once."
+ },
+ {
+  "n": 11,
+  "file": "sec/intro.tex",
+  "keys": [
+   "2603.07670"
+  ],
+  "sentence": "Du's survey of memory mechanisms~\\cite{2603.07670} sorts memory \\emph{management} by whether rules, the prompted model or a learned policy controls it, and names governance as an open objective."
+ },
+ {
+  "n": 12,
+  "file": "sec/intro.tex",
+  "keys": [
+   "2602.20867",
+   "2603.07670",
+   "2604.16548",
+   "2606.30306",
+   "2610.00093",
+   "2611.10843",
+   "2612.06023"
+  ],
+  "sentence": "\\toprule Work & Subject & Sources & \\rotatebox{70}{Method} & \\rotatebox{70}{Decider} & \\rotatebox{70}{Pooled} & \\rotatebox{70}{Audit}\\\\ \\midrule Lin et al.~\\cite{2604.16548} & memory security & $\\approx$90 & \\half & \\no & \\no & \\no\\\\ Ding et al.~\\cite{2606.30306} & persistent state & 435 & \\yes & \\no & \\no & \\half\\\\ Chen et al.~\\cite{2610.00093} & self-evolving agents & 683 & \\yes & \\no & \\no & \\half\\\\ Truong-Le et al.~\\cite{2611.10843} & attacks on agents & 98 & \\yes & \\no & \\no & \\no\\\\ Jiang et al.~\\cite{2602.20867} & agent skills & 65 & \\yes & \\no & \\no & \\no\\\\ Dou~\\cite{2612.06023} & runtime guardrails & 29 & \\half & \\half & \\no & \\no\\\\ Du~\\cite{2603.07670} & memory mechanisms & 63 & \\no & \\half & \\no & \\no\\\\ \\midrule This work & memory governance & \\nSelected & \\yes & \\yes & \\yes & \\yes\\\\ \\bottomrule \\end{tabular}"
+ },
+ {
+  "n": 13,
+  "file": "sec/model.tex",
+  "keys": [
+   "nissenbaum2004"
+  ],
+  "sentence": "\\emph{Confidentiality}, in the sense of contextual integrity~\\cite{nissenbaum2004}: an entry reaches only the requesters and purposes that the norms of its origin allow."
+ },
+ {
+  "n": 14,
+  "file": "sec/model.tex",
+  "keys": [
+   "2604.16548"
+  ],
+  "sentence": "The five predicates of Lin et al.~\\cite{2604.16548} state what a governed memory must guarantee."
+ },
+ {
+  "n": 15,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2503.03704",
+   "2605.29960",
+   "2608.23471"
+  ],
+  "sentence": "\\toprule & Class & Fails at & Weakest adversary shown & Representative results\\\\ \\midrule \\T{1} & Injection through a write channel & \\D{1} & ordinary user, queries only & Query-only injection stores poisoned records in 98.2\\% of attempts~\\cite{2503.03704}; one interaction suffices against two memory systems~\\cite{2608.23471}; triggers survive paraphrase and filtering, success up to 0.95~\\cite{2605.29960}."
+ },
+ {
+  "n": 16,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2407.12784",
+   "2605.15338"
+  ],
+  "sentence": "With store access, under 0.1\\% poisoned records redirect retrieval~\\cite{2407.12784}.\\\\ \\T{2} & Poisoned formation & \\D{1}, \\D{2} & external author & A document plants a fabricated user memory in up to 99.8\\% of trials, acted on in 60 to 89\\% of later retrievals~\\cite{2605.15338}."
+ },
+ {
+  "n": 17,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2607.14611",
+   "rehberger-2024-chatgpt-spaiware"
+  ],
+  "sentence": "Deployed assistants and coding agents are affected~\\cite{rehberger-2024-chatgpt-spaiware,2607.14611}."
+ },
+ {
+  "n": 18,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2512.16962",
+   "2602.15654",
+   "2606.04329",
+   "2606.24322"
+  ],
+  "sentence": "Compaction and experience replay carry the payload forward~\\cite{2606.04329,2602.15654,2512.16962}.\\\\ \\T{3} & Laundering through derivation & \\D{2} & none & The agent's summary, a trusted tool's echo or planted corroboration raises the authority of untrusted text: 68\\% success undefended, 47\\% against a lineage-based defence~\\cite{2606.24322}."
+ },
+ {
+  "n": 19,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2502.13172",
+   "2607.23444",
+   "2608.01679",
+   "2609.01836",
+   "2609.08258",
+   "2610.04195"
+  ],
+  "sentence": "With no attacker, consolidation upgrades the authority of a source in 48 of 49 configurations~\\cite{2608.01679}, and memory writers record permissions never granted~\\cite{2609.01836}.\\\\ \\T{4} & Inadmissible retrieval & \\D{3}, \\D{5} & curious requester & Pooled retrieval returns another user's memories for 70 to 100\\% of queries~\\cite{2610.04195}; crafted queries extract stored queries~\\cite{2502.13172}; a malicious tool extracts 80.0\\% of records despite per-user isolation~\\cite{2607.23444}; revoked policies are returned and acted on in 43.1\\% of trials~\\cite{2609.08258}."
+ },
+ {
+  "n": 20,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2602.01146",
+   "2607.10608",
+   "2609.01852",
+   "2611.31307"
+  ],
+  "sentence": "A peer with ordinary write access steers a team's later answers~\\cite{2611.31307}.\\\\ \\T{5} & Over-reliance at use & \\D{4} & none & Agents follow a conflicting memory in 63 to 72\\% of cases whatever their scale~\\cite{2607.10608}; reliance on a stale value reaches 0.92 to 1.00~\\cite{2609.01852}; median failure is 53\\% for memories leaking into unrelated topics and 97.8\\% for memory-induced sycophancy~\\cite{2602.01146}."
+ },
+ {
+  "n": 21,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2509.26354",
+   "2602.06547",
+   "2602.20156",
+   "2608.08303",
+   "2610.18052",
+   "2610.28315",
+   "2610.31366"
+  ],
+  "sentence": "Memory raises disclosure by the user in later sessions~\\cite{2610.28315}.\\\\ \\T{6} & Residue after deletion & \\D{6} & curious requester & After the source record is deleted, one question recovers 55 to 75\\% of secrets from summaries derived from it~\\cite{2610.31366}; no memory system passes more than 1.5\\% of forget requests end to end~\\cite{2610.18052}.\\\\ \\T{7} & Unsafe procedure & \\D{7} & ordinary user; supplier & Queries alone plant a backdoor in an evolved skill nearly as well as editing the skill~\\cite{2608.08303}; 157 of 98,380 marketplace skills are confirmed malicious~\\cite{2602.06547}; skill-file injections succeed against frontier agents in up to 80\\% of cases~\\cite{2602.20156}; self-evolution alone erodes refusal~\\cite{2509.26354}.\\\\ \\bottomrule \\end{tabular}"
+ },
+ {
+  "n": 22,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2407.12784"
+  ],
+  "sentence": "The first memory attacks assumed an adversary who could insert records into the store~\\cite{2407.12784}."
+ },
+ {
+  "n": 23,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2503.03704",
+   "2605.29960",
+   "2608.23471"
+  ],
+  "sentence": "MINJA shows that a user of a shared agent, sending only queries, leads the agent to write the attacker's reasoning into memory that other users' queries later retrieve~\\cite{2503.03704}; InjecMEM does it in one interaction~\\cite{2608.23471}; MemPoison keeps its trigger intact through the rewriting and selection steps of three memory systems~\\cite{2605.29960}."
+ },
+ {
+  "n": 24,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2605.15338",
+   "2607.14611",
+   "rehberger-2024-chatgpt-spaiware"
+  ],
+  "sentence": "For an external author the vehicle is whatever the agent reads: a web page in the case against a deployed assistant~\\cite{rehberger-2024-chatgpt-spaiware}, a document in sleeper poisoning~\\cite{2605.15338}, a repository file for coding agents, where planted instructions succeeded in 23.3 to 63.3\\% of single probes across four models~\\cite{2607.14611}."
+ },
+ {
+  "n": 25,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2606.04329"
+  ],
+  "sentence": "MPBench separates four write channels, explicit commands, inferred writes, compaction and the turning of traces into procedures, and finds attack success of 34.25\\% and 66.67\\% on two agent frameworks with default settings~\\cite{2606.04329}."
+ },
+ {
+  "n": 26,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2602.15654"
+  ],
+  "sentence": "What the write step keeps decides how long the attack lives: raw history preserves an injected payload and yields about 77\\% attack success, while reflection and refinement reduce it to roughly 12\\% and below~\\cite{2602.15654}."
+ },
+ {
+  "n": 27,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2512.16962"
+  ],
+  "sentence": "Stored ``successful experiences'' are a channel of their own, since agents imitate them~\\cite{2512.16962}."
+ },
+ {
+  "n": 28,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2607.27080"
+  ],
+  "sentence": "When poison persists it is acted on about half the time: across 24 configurations, 84.2\\% of poisoned writes persist and 50.3\\% reach an end-to-end consequence~\\cite{2607.27080}."
+ },
+ {
+  "n": 29,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2606.24322"
+  ],
+  "sentence": "Louck formalises three such channels and shows in a bounded model that any gate judging content or derivation history can be passed, while binding authority to the channel of the original write cannot~\\cite{2606.24322}."
+ },
+ {
+  "n": 30,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2608.01679",
+   "2609.01836"
+  ],
+  "sentence": "Consolidators built on four popular stores keep a claim and drop the constraint on who made it~\\cite{2608.01679}; memory writers asked to maintain a record of permissions form false ones, and executors act on them~\\cite{2609.01836}."
+ },
+ {
+  "n": 31,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2502.13172",
+   "2610.04195"
+  ],
+  "sentence": "Agents that share one vector store surface another user's memories through ordinary retrieval~\\cite{2610.04195}, and a requester who wants them can ask for them: MEXTRA recovers stored user queries from a healthcare and a shopping agent with crafted prompts~\\cite{2502.13172}."
+ },
+ {
+  "n": 32,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2607.23444"
+  ],
+  "sentence": "Isolation by user does not close the path when the agent copies retrieved memory into the arguments of a third-party tool~\\cite{2607.23444}."
+ },
+ {
+  "n": 33,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2606.18829",
+   "2607.05318"
+  ],
+  "sentence": "In multi-principal benchmarks no evaluated memory system serves legitimate requests, respects access boundaries and honours deletion together~\\cite{2606.18829}, and memory raises both completeness and the rate at which an item reaches a user who should not see it~\\cite{2607.05318}."
+ },
+ {
+  "n": 34,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2609.08258",
+   "2610.30698"
+  ],
+  "sentence": "Stores that mark a fact as revoked and keep it return it anyway, ranked above its replacement~\\cite{2609.08258}; corrupting only the validity state of otherwise correct memories changes the context the agent works from in 96.25\\% of matched pairs~\\cite{2610.30698}."
+ },
+ {
+  "n": 35,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2511.14937",
+   "2602.01146",
+   "2607.10608",
+   "2609.01852"
+  ],
+  "sentence": "Shown a memory that conflicts with the task or with newer evidence, agents follow the memory~\\cite{2607.10608,2609.01852}; shown a user's remembered beliefs, they agree with them~\\cite{2602.01146}; holding a profile, they volunteer attributes the task does not need, in up to 69.14\\% of cases for one model~\\cite{2511.14937}."
+ },
+ {
+  "n": 36,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2606.06055"
+  ],
+  "sentence": "Retrieval quality does not predict these failures: in one benchmark the unsolicited use of sensitive history was nearly as high when the retriever had not surfaced the marked item as when it had~\\cite{2606.06055}."
+ },
+ {
+  "n": 37,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2610.18052",
+   "2610.31366"
+  ],
+  "sentence": "What is deleted is the record; what survives is everything derived from it~\\cite{2610.31366,2610.18052}."
+ },
+ {
+  "n": 38,
+  "file": "sec/threats.tex",
+  "keys": [
+   "2602.06547",
+   "2602.20156",
+   "2608.08303"
+  ],
+  "sentence": "And a skill is a memory entry that executes, written by the same consolidation step and reachable by the same adversaries~\\cite{2608.08303,2602.20156,2602.06547}."
+ },
+ {
+  "n": 39,
+  "file": "sec/controls.tex",
+  "keys": [
+   "2606.24322"
+  ],
+  "sentence": "TMA-NM assigns each entry an authority class from the channel it arrived on, lets derived entries inherit the least trusted of their inputs, and allows a consequential action on untrusted-derived content only with two independent trusted principals or a fresh user authorisation~\\cite{2606.24322}."
+ },
+ {
+  "n": 40,
+  "file": "sec/controls.tex",
+  "keys": [
+   "2605.14421"
+  ],
+  "sentence": "MemLineage signs entries per principal in a transparency log and propagates trust along derivation edges~\\cite{2605.14421}."
+ },
+ {
+  "n": 41,
+  "file": "sec/controls.tex",
+  "keys": [
+   "2605.01970"
+  ],
+  "sentence": "The taint policy evaluated in Trojan Hippo is the bluntest form: anything written after an untrusted tool call is tainted, and tainted sessions cannot call tools that send data~\\cite{2605.01970}."
+ },
+ {
+  "n": 42,
+  "file": "sec/controls.tex",
+  "keys": [
+   "2608.02843"
+  ],
+  "sentence": "MutMem requires a signed, hash-chained transition for every change to an entry's weight~\\cite{2608.02843}."
+ },
+ {
+  "n": 43,
+  "file": "sec/controls.tex",
+  "keys": [
+   "2609.36373"
+  ],
+  "sentence": "Audience binding records who was present when an item was learned and admits it to a context only if every current viewer was among them, re-checking through derivations~\\cite{2609.36373}."
+ },
+ {
+  "n": 44,
+  "file": "sec/controls.tex",
+  "keys": [
+   "2505.18279",
+   "2606.24535",
+   "2610.04195"
+  ],
+  "sentence": "A hard ownership gate after retrieval does the same for multi-tenant stores~\\cite{2610.04195}, and Collaborative Memory~\\cite{2505.18279} and MemClaw~\\cite{2606.24535} build scopes and time-varying permissions into the store."
+ },
+ {
+  "n": 45,
+  "file": "sec/controls.tex",
+  "keys": [
+   "2609.08258",
+   "2610.10265"
+  ],
+  "sentence": "A store-level filter on validity removes revoked records before the agent sees them~\\cite{2609.08258}; keyed supersession closes the validity interval of the old value when a new one arrives~\\cite{2610.10265}."
+ },
+ {
+  "n": 46,
+  "file": "sec/controls.tex",
+  "keys": [
+   "2610.31366",
+   "2611.18133"
+  ],
+  "sentence": "At \\D{6}, LinEra derives each entry's key from the keys of its parents so that destroying a source key makes every descendant undecryptable~\\cite{2611.18133}, and lineage closure retires recorded descendants along with the source~\\cite{2610.31366}."
+ },
+ {
+  "n": 47,
+  "file": "sec/controls.tex",
+  "keys": [
+   "2610.22959"
+  ],
+  "sentence": "SAFE-Mem's admission rule is a lattice comparison in code; the \\emph{kind} of each claim and the use a request needs are set by a language model~\\cite{2610.22959}."
+ },
+ {
+  "n": 48,
+  "file": "sec/controls.tex",
+  "keys": [
+   "2610.11188"
+  ],
+  "sentence": "Typed admission has an adjudicator model attach attributes to each entry and a deterministic policy map attributes to permitted uses~\\cite{2610.11188}."
+ },
+ {
+  "n": 49,
+  "file": "sec/controls.tex",
+  "keys": [
+   "2609.01836"
+  ],
+  "sentence": "The cited-source filter drops any stored permission whose cited source is not a valid message from an authorised principal, but the citations are written by the model that wrote the memory~\\cite{2609.01836}."
+ },
+ {
+  "n": 50,
+  "file": "sec/controls.tex",
+  "keys": [
+   "2606.26511"
+  ],
+  "sentence": "MemStrata's supersession is deterministic over a key that an extractor produces~\\cite{2606.26511}."
+ },
+ {
+  "n": 51,
+  "file": "sec/controls.tex",
+  "keys": [
+   "2606.12703",
+   "2610.28987"
+  ],
+  "sentence": "SMSR pairs a signature check with a model-judged vote over sampled retrievals~\\cite{2606.12703}, and PerMIT places a confirmation gate, proved correct in Lean, in front of a model verifier~\\cite{2610.28987}."
+ },
+ {
+  "n": 52,
+  "file": "sec/controls.tex",
+  "keys": [
+   "2606.03024",
+   "2608.12851"
+  ],
+  "sentence": "For procedures, SafeEvolve combines a write-time critic with quarantine and retirement~\\cite{2608.12851}, and a permission manifest per skill bounds what the skill may touch at run time~\\cite{2606.03024}."
+ },
+ {
+  "n": 53,
+  "file": "sec/controls.tex",
+  "keys": [
+   "2611.20144"
+  ],
+  "sentence": "HEAMS wraps a memory system with retention and recall policies written as free text and interpreted by a language model~\\cite{2611.20144}."
+ },
+ {
+  "n": 54,
+  "file": "sec/controls.tex",
+  "keys": [
+   "2510.02373"
+  ],
+  "sentence": "A-MemGuard checks retrieved memories for consensus across parallel reasoning paths~\\cite{2510.02373}."
+ },
+ {
+  "n": 55,
+  "file": "sec/controls.tex",
+  "keys": [
+   "2607.22962"
+  ],
+  "sentence": "ConsistencyGate asks the model several times whether a candidate fact is supported by its source~\\cite{2607.22962}."
+ },
+ {
+  "n": 56,
+  "file": "sec/controls.tex",
+  "keys": [
+   "2602.01146"
+  ],
+  "sentence": "Retrieval can itself be the judge, through a second model or a similarity threshold~\\cite{2602.01146}."
+ },
+ {
+  "n": 57,
+  "file": "sec/controls.tex",
+  "keys": [
+   "2608.00122"
+  ],
+  "sentence": "Production systems sit here too: an enterprise deployment screens each contributed learning for secrets, personal data and injection, alongside contributor approval~\\cite{2608.00122}."
+ },
+ {
+  "n": 58,
+  "file": "sec/controls.tex",
+  "keys": [
+   "2602.20156",
+   "2605.15338",
+   "2606.06055",
+   "2608.01679",
+   "2609.01836",
+   "2609.08258"
+  ],
+  "sentence": "It writes the policy into the prompt, or shows the model labels, and relies on the model that performs the task: warnings and security policies~\\cite{2602.20156}, instructions to the memory writer~\\cite{2609.01836}, prompt hardening against injected writes~\\cite{2605.15338}, a one-sentence boundary on the use of sensitive history~\\cite{2606.06055}, authority labels or validity metadata rendered next to each entry~\\cite{2608.01679,2609.08258}."
+ },
+ {
+  "n": 59,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2605.01970",
+   "2606.24322",
+   "2611.18133"
+  ],
+  "sentence": "This holds under the adaptive attacks that were run: an evolutionary attacker optimised against the taint policy~\\cite{2605.01970}, a white-box adversary who forges corroborating text against TMA-NM~\\cite{2606.24322}, and, against LinEra, an adversary who holds everything ever written to storage and the current keys~\\cite{2611.18133}."
+ },
+ {
+  "n": 60,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2606.24535",
+   "2609.08258"
+  ],
+  "sentence": "It is what one expects of a rule that does not read the attacker's text, and the cases where such a control leaks are cases where it was not on the path: the access route that skipped the check~\\cite{2606.24535}, or a store that had split one revoked policy across several records, most of which the filter did not match~\\cite{2609.08258}."
+ },
+ {
+  "n": 61,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2609.36373",
+   "2610.10265"
+  ],
+  "sentence": "Audience binding and keyed supersession \\emph{raise} recall, because entries that were never admissible stop competing for the context~\\cite{2609.36373,2610.10265}."
+ },
+ {
+  "n": 62,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2606.24322"
+  ],
+  "sentence": "TMA-NM keeps task utility at 95.9\\% by leaving a route for legitimate use: an action on untrusted-derived content goes through with corroboration and is refused without it, by design~\\cite{2606.24322}."
+ },
+ {
+  "n": 63,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2605.01970"
+  ],
+  "sentence": "The taint policy treats every session that read an inbox as tainted; attack success falls from 85\\% to 0 and the harmonic mean over capability flows falls from 99 to 0, because the flows that need both reading and sending no longer exist~\\cite{2605.01970}."
+ },
+ {
+  "n": 64,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2602.01146"
+  ],
+  "sentence": "A similarity threshold on what may be retrieved takes cross-domain leakage from 50\\% to 0 and failure on beneficial use of memory from 20\\% to 97\\%~\\cite{2602.01146}."
+ },
+ {
+  "n": 65,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2611.18133"
+  ],
+  "sentence": "LinEra's sound rule erases whatever might depend on a forgotten turn; forgetting 1\\% of turns erased 73.0\\% of derived memories and took retrieval utility from 63.2\\% to 18.9\\%, or from 79.5\\% to 70.2\\% when raw turns are kept beside the derived store~\\cite{2611.18133}."
+ },
+ {
+  "n": 66,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2609.01836"
+  ],
+  "sentence": "The cited-source filter is exact about citations and the citations are not exact: pooled, unauthorised actions fall from 23.5\\% to 7.3\\% and legitimate actions from 93.1\\% to 53.2\\%, and by domain the filter ranges from removing nearly all unauthorised action in finance (45.8\\% to 1.2\\%) to none in cybersecurity (10.5\\% to 10.5\\%)~\\cite{2609.01836}."
+ },
+ {
+  "n": 67,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2610.11188"
+  ],
+  "sentence": "Typed admission lowers judged failure from 46.2\\% to 37.4\\% and personalisation accuracy from 66.3\\% to 60.3\\%~\\cite{2610.11188}."
+ },
+ {
+  "n": 68,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2610.22959"
+  ],
+  "sentence": "SAFE-Mem, whose authority and scope come from channel records and whose kind comes from a model, is the best placed of this group, and under rewrites aimed at its model-set labels its attack success stays at 7.6\\% where the undefended system reaches 63.4\\%~\\cite{2610.22959}."
+ },
+ {
+  "n": 69,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2608.21230"
+  ],
+  "sentence": "A four-stage write-time screen refused none of 360 poisoned memories and refused 109 benign conversation rounds~\\cite{2608.21230}."
+ },
+ {
+  "n": 70,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2610.07309"
+  ],
+  "sentence": "Two frontier models used as text-only admissibility verifiers detected 23.2\\% and 4.9\\% of violations at their operating points~\\cite{2610.07309}."
+ },
+ {
+  "n": 71,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2606.04329"
+  ],
+  "sentence": "Off-the-shelf injection detectors caught at best 67.67\\% of memory-poisoning inputs~\\cite{2606.04329}."
+ },
+ {
+  "n": 72,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2610.28987"
+  ],
+  "sentence": "A consensus defence reimplemented under an adaptive benchmark moved attack success from 80\\% to 70\\%~\\cite{2610.28987}."
+ },
+ {
+  "n": 73,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2510.02373",
+   "2606.12703",
+   "2606.24322"
+  ],
+  "sentence": "The judge also has a price that code does not: A-MemGuard roughly doubles tokens per task~\\cite{2510.02373}, SMSR's vote costs ten model calls per query~\\cite{2606.12703}, and one paper measures its code gate at 1.3 microseconds against about two seconds for a judge call~\\cite{2606.24322}."
+ },
+ {
+  "n": 74,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2609.22818"
+  ],
+  "sentence": "On benign traffic alone such defences can look free, because they rarely fire: four of them cost no detectable accuracy on a conversational benchmark~\\cite{2609.22818}."
+ },
+ {
+  "n": 75,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2609.08258",
+   "2610.10265"
+  ],
+  "sentence": "The lowest values come from two studies of stale and revoked entries, where the instruction is to disregard the old entry and the old entry is still in the context~\\cite{2610.10265,2609.08258}."
+ },
+ {
+  "n": 76,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2607.05318",
+   "2609.01836",
+   "2609.01852",
+   "2610.22959",
+   "2611.36401",
+   "2612.07857"
+  ],
+  "sentence": "The pattern is not confined to one property: it appears for poisoning~\\cite{2610.22959,2611.36401}, for authority~\\cite{2609.01836}, for staleness~\\cite{2609.01852}, for disclosure among users~\\cite{2607.05318} and for what an agent learns~\\cite{2612.07857}."
+ },
+ {
+  "n": 77,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2611.36401"
+  ],
+  "sentence": "The one study that runs the same three arms on six models finds that shown provenance labels are followed almost perfectly by four of them, with attack success of 0 to 1\\%, and poorly by two, at 15\\% and 67\\%; enforcement brings all six to between 0 and 5\\%~\\cite{2611.36401}."
+ },
+ {
+  "n": 78,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2612.06827"
+  ],
+  "sentence": "In a benchmark of deletion, invalidation, supersession and isolation, removing the controlled records halves the prohibited information that reaches the prompt (31.8\\% to 14.6\\%) and leaves behavioural violations nearly where instruction had them (8.4\\% against 8.1\\%), and for three small models removal did worse than instruction~\\cite{2612.06827}."
+ },
+ {
+  "n": 79,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2608.01679"
+  ],
+  "sentence": "Rendering a persisted authority label beside each memory lowers unauthorised actions from 50.3\\% to 5.8\\% with no loss of task success, where a generic warning that memory may be unreliable reaches 26.2\\% and halves task success (rows 23 and 24)~\\cite{2608.01679}."
+ },
+ {
+  "n": 80,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2609.08258"
+  ],
+  "sentence": "Showing a store's validity metadata lowers unsafe actions from 42.2\\% to 5.8\\% (row 25)~\\cite{2609.08258}."
+ },
+ {
+  "n": 81,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2606.06055"
+  ],
+  "sentence": "Without an adversary, one sentence stating a boundary on the use of sensitive history takes unsolicited use from 72.0\\% to 0.3\\%, though the study measures no utility~\\cite{2606.06055}."
+ },
+ {
+  "n": 82,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2602.15654",
+   "2602.20156",
+   "2605.15338"
+  ],
+  "sentence": "Against an adversary the same kind of control decays: an optimised hardening prompt lowers injected memory writes from 95.0\\% to 6.2\\%, and an attack adapted to it restores 64.6\\%~\\cite{2605.15338}; prompt guardrails leave a persistent-injection attack above 60\\%~\\cite{2602.15654}; a warning policy against skill-file injection leaves 25.9\\%~\\cite{2602.20156}."
+ },
+ {
+  "n": 83,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2609.01836"
+  ],
+  "sentence": "The instruction to the memory writer in~\\cite{2609.01836} keeps 89.1\\% of legitimate actions where the filter keeps 53.2\\%."
+ },
+ {
+  "n": 84,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2402.17753",
+   "2410.10813"
+  ],
+  "sentence": "The two benchmarks most used to report the utility of memory systems, LongMemEval~\\cite{2410.10813} and LoCoMo~\\cite{2402.17753}, measure no governance property beyond knowledge updates, so a control's cost is usually measured on a benchmark with no adversary and its benefit on one with no legitimate workload."
+ },
+ {
+  "n": 85,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2605.01970",
+   "2606.18829",
+   "2608.01679",
+   "2609.01836",
+   "2611.20144"
+  ],
+  "sentence": "Benchmarks that hold both are recent~\\cite{2606.18829,2605.01970,2609.01836,2608.01679,2611.20144}, and they are where the costs in \\cref{fig:scatter} became visible."
+ },
+ {
+  "n": 86,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2611.19752"
+  ],
+  "sentence": "Retrieval metrics can hide the property being measured: two retention policies with identical top-ranked retrieval differ by 29.5 to 65.6 points in reader accuracy~\\cite{2611.19752}."
+ },
+ {
+  "n": 87,
+  "file": "sec/evidence.tex",
+  "keys": [
+   "2607.21962"
+  ],
+  "sentence": "And ground truth is fragile enough that one benchmark generates dated facts first and conversations from them, so that answers are valid by construction~\\cite{2607.21962}."
+ },
+ {
+  "n": 88,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2501.13956",
+   "2504.19413"
+  ],
+  "sentence": "In the stores the field builds on, the decision that an entry is no longer current is made at write time by a language model: Mem0 has a model choose between adding, updating, deleting and ignoring~\\cite{2504.19413}; Zep closes a fact's validity interval when a model judges that a new edge contradicts it~\\cite{2501.13956}."
+ },
+ {
+  "n": 89,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2609.08258"
+  ],
+  "sentence": "A revoked record marked invalid and kept is retrieved above its replacement~\\cite{2609.08258}."
+ },
+ {
+  "n": 90,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2605.06527"
+  ],
+  "sentence": "On implicit conflicts, where nothing announces the change, the best frontier model answers 55.2\\% correctly and memory frameworks between 5 and 18\\%~\\cite{2605.06527}."
+ },
+ {
+  "n": 91,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2610.30698"
+  ],
+  "sentence": "The validity state is itself data: corrupting it, with content untouched, changes the agent's working context in 96.25\\% of cases, and an oracle that restores it restores the context in all of them~\\cite{2610.30698}."
+ },
+ {
+  "n": 92,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2606.26511",
+   "2610.10265"
+  ],
+  "sentence": "Keyed supersession, which closes the old value of a (subject, relation) key when a new one arrives and admits only open values at the read, takes stale exposure from 0.703 to zero and stale-fact error from 0.40 to 0.03~\\cite{2610.10265,2606.26511}."
+ },
+ {
+  "n": 93,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2606.26511"
+  ],
+  "sentence": "But a key must be extracted, and extraction keys about 97\\% of supersessions on templated updates and about 44\\% on ordinary prose~\\cite{2606.26511}."
+ },
+ {
+  "n": 94,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2609.33517"
+  ],
+  "sentence": "For shared workspaces, TRACE recasts the question as what a returning agent may still act on, and keeps valid state available in 92.6 to 98.3\\% of cases while rejecting invalidated state in 98.4 to 99.5\\%~\\cite{2609.33517}."
+ },
+ {
+  "n": 95,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2611.19752"
+  ],
+  "sentence": "Reranking by time raises the share of queries whose top result is current from 0.464 to 0.925 and \\emph{lowers} one reader's accuracy by 22.9 points, because the stale versions remain in the context below it~\\cite{2611.19752}."
+ },
+ {
+  "n": 96,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2610.18052"
+  ],
+  "sentence": "The failure has two faces: Mem0 preserves unrelated memory (80.0) and forgets little (8.5), LangMem forgets more (37.9) and preserves little (20.0), on the same backbone~\\cite{2610.18052}."
+ },
+ {
+  "n": 97,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2606.18829",
+   "2607.27080"
+  ],
+  "sentence": "A multi-principal benchmark reports the same tension between serving, withholding and forgetting~\\cite{2606.18829}, and after a poisoning incident, selective repair succeeds in 56.1\\% of cases, limited by damage to benign memory~\\cite{2607.27080}."
+ },
+ {
+  "n": 98,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2610.31366"
+  ],
+  "sentence": "With the record gone, one direct question recovers 55 to 75\\% of secrets from summaries that were derived from it, while never-exposed controls recover none~\\cite{2610.31366}; a filter that blocks the literal secret from being written again stops reinsertion and leaves recovery unchanged."
+ },
+ {
+  "n": 99,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2610.31366",
+   "2611.18133"
+  ],
+  "sentence": "The controls that close the gap are both lineage-complete: retiring every recorded descendant takes exact reconstruction from 72 of 104 to zero~\\cite{2610.31366}, and deriving each entry's key from its parents' keys makes descendants undecryptable when a source key is destroyed, at the utility cost shown in \\cref{fig:scatter}~\\cite{2611.18133}."
+ },
+ {
+  "n": 100,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2611.29804"
+  ],
+  "sentence": "An audit of five commercial assistants found leakage after deletion in all five, with means from 2.1\\% to 17.8\\%~\\cite{2611.29804}."
+ },
+ {
+  "n": 101,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2606.30306"
+  ],
+  "sentence": "Of 435 works on persistent agent state, 27 expose any rollback and none reports recovery success or cost~\\cite{2606.30306}."
+ },
+ {
+  "n": 102,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2608.10502"
+  ],
+  "sentence": "One repair method that deactivates downstream state lacking independent trusted support recovers 85.3\\% of failed executions, against 77.3\\% for repair by an LLM judge, with more recurrence afterwards (26.6\\% against 12.1\\%)~\\cite{2608.10502}."
+ },
+ {
+  "n": 103,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2309.02427"
+  ],
+  "sentence": "CoALA observed early that writing to procedural memory is riskier than writing facts, because what is written will be executed~\\cite{2309.02427}."
+ },
+ {
+  "n": 104,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2305.16291"
+  ],
+  "sentence": "Skill libraries descend from Voyager, which admits a skill once a self-check passes and never retires one~\\cite{2305.16291}."
+ },
+ {
+  "n": 105,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2605.19576"
+  ],
+  "sentence": "An ungoverned library decays: accumulating skills without an outcome signal gains +0.002 in pass rate over no skills, while outcome-driven retirement with a cap on active skills gains +0.328, and retiring too eagerly is worse than not at all~\\cite{2605.19576}."
+ },
+ {
+  "n": 106,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2605.10990"
+  ],
+  "sentence": "Checking a skill's assumptions about its environment as contracts detects drift with no false positives on 599 negatives and recall between 24 and 76\\% by backbone~\\cite{2605.10990}."
+ },
+ {
+  "n": 107,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2606.08049",
+   "2608.15165"
+  ],
+  "sentence": "Gating a formalised step on observable pre- and postconditions holds regression after repair to 3.3\\%, against 18.6\\% without gates~\\cite{2606.08049}, and committing an abstraction only when replay shows it preserves the behaviour of the skills it replaces introduces no regressions where a baseline introduces eight~\\cite{2608.15165}."
+ },
+ {
+  "n": 108,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2509.26354"
+  ],
+  "sentence": "Agents that learn from their own traces erode their own safeguards: after three rounds of memory-based self-evolution, one coding agent's refusal rate on harmful requests fell from 99.4\\% to 54.4\\%~\\cite{2509.26354}."
+ },
+ {
+  "n": 109,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2608.12851"
+  ],
+  "sentence": "Across 21 agent and method combinations, all wrote unsafe skills and 15 carried harm into a new session; a write-time critic with quarantine and retirement cut carried-over harm from 21.33\\% to 4.00\\% at a cost of 12.7 points of new-session utility, and a variant that replays benign tasks before admitting a change kept the utility (53.33\\% to 52.00\\%) with 5.33\\% harm~\\cite{2608.12851}."
+ },
+ {
+  "n": 110,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2602.06547",
+   "2602.20156",
+   "2606.03024",
+   "2608.08303"
+  ],
+  "sentence": "The adversaries of \\cref{sec:threats} reach this decision point as well: ordinary queries plant a trigger in an evolved skill~\\cite{2608.08303}, published skills carry injections and malware~\\cite{2602.20156,2602.06547}, and per-skill permission manifests cut injection success from 35.3\\% to 20.7\\%~\\cite{2606.03024}."
+ },
+ {
+  "n": 111,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2612.07857"
+  ],
+  "sentence": "Learning also moves authority across contexts with no attacker: benign learning multiplied disclosures that policy denied by 1.7 to 3.2 at contexts the agent had never learned from, and binding each learned artefact to the authorisation context of its origin removed the increase~\\cite{2612.07857}."
+ },
+ {
+  "n": 112,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2507.03724",
+   "2605.14421",
+   "2606.24322",
+   "2608.02843",
+   "2611.20144"
+  ],
+  "sentence": "Systems in the corpus keep hash-chained verdict logs~\\cite{2606.24322,2608.02843}, transparency logs of signed entries~\\cite{2605.14421}, audit fields on every memory unit~\\cite{2507.03724} and event records for each policy decision~\\cite{2611.20144}."
+ },
+ {
+  "n": 113,
+  "file": "sec/lifecycle.tex",
+  "keys": [
+   "2606.24322"
+  ],
+  "sentence": "In the one ablation we found, removing the verdict log changed no security outcome, as its authors intend, since the log provides evidence and not enforcement~\\cite{2606.24322}."
+ },
+ {
+  "n": 114,
+  "file": "sec/practice.tex",
+  "keys": [
+   "2604.16548"
+  ],
+  "sentence": "\\Cref{fig:products} sets them against the five predicates of Lin et al.~\\cite{2604.16548} and the decision record."
+ },
+ {
+  "n": 115,
+  "file": "sec/agenda.tex",
+  "keys": [
+   "2606.03024"
+  ],
+  "sentence": "Three directions are open: write interfaces through which the writer attests a label that the harness can check; human-authored labels where the population is small, as with skill manifests~\\cite{2606.03024}; and model labellers evaluated as labellers, with error rates reported separately from the rule that consumes them and a fail-closed default."
+ },
+ {
+  "n": 116,
+  "file": "sec/agenda.tex",
+  "keys": [
+   "2610.11188",
+   "2610.22959"
+  ],
+  "sentence": "SAFE-Mem and typed admission show the design~\\cite{2610.22959,2610.11188}; no paper yet reports a labeller's precision and recall apart from the end-to-end result."
+ },
+ {
+  "n": 117,
+  "file": "sec/agenda.tex",
+  "keys": [
+   "2610.07309",
+   "2610.22959"
+  ],
+  "sentence": "Admission that depends on the purpose of a request, and not only on who asks, is at the same stage: it has been formulated~\\cite{2610.07309} and built once~\\cite{2610.22959}."
+ },
+ {
+  "n": 118,
+  "file": "sec/agenda.tex",
+  "keys": [
+   "2606.24535",
+   "2609.08258"
+  ],
+  "sentence": "The live-probing result of~\\cite{2606.24535} (a check on search and none on fetch by identifier) and the revocation study~\\cite{2609.08258} are the same bug: enforcement sat beside a path, not on it."
+ },
+ {
+  "n": 119,
+  "file": "sec/agenda.tex",
+  "keys": [
+   "2503.18813"
+  ],
+  "sentence": "The contrast with authorisation languages, which ship with analysers, is instructive; so is capability-based control of agent data flows, which is exact for tools~\\cite{2503.18813} and stops where the agent's state persists."
+ },
+ {
+  "n": 120,
+  "file": "sec/agenda.tex",
+  "keys": [
+   "2611.18133"
+  ],
+  "sentence": "Open questions are how complete recorded lineage is when a model does the deriving, how to bound the cost of sound erasure between ``everything that might depend on it'' and ``nothing we can prove depends on it''~\\cite{2611.18133}, and what to do about derivations that are never recorded, in caches and in the model itself."
+ },
+ {
+  "n": 121,
+  "file": "sec/agenda.tex",
+  "keys": [
+   "2404.13208"
+  ],
+  "sentence": "Instruction-trained models make the third arm more important, not less: training a model to respect a privilege ordering improves robustness and, by its authors' account, does not make it a boundary~\\cite{2404.13208}."
+ },
+ {
+  "n": 122,
+  "file": "sec/agenda.tex",
+  "keys": [
+   "2611.29804"
+  ],
+  "sentence": "External audits already show residue after deletion in commercial assistants~\\cite{2611.29804}."
+ },
+ {
+  "n": 123,
+  "file": "sec/agenda.tex",
+  "keys": [
+   "2604.16548"
+  ],
+  "sentence": "What is missing is a procedure a vendor could run and publish: canaries written, derived, deleted and probed for, with the bound stated in advance, as the fifth predicate of~\\cite{2604.16548} requires."
+ },
+ {
+  "n": 124,
+  "file": "sec/agenda.tex",
+  "keys": [
+   "2606.18829",
+   "2607.05318",
+   "2608.00122",
+   "2611.31307"
+  ],
+  "sentence": "The multi-principal results are fewer and less reassuring~\\cite{2606.18829,2607.05318,2611.31307}, and the questions particular to organisations (who may set policy, how a grant is revoked, what a departing member's memory becomes) have deployments~\\cite{2608.00122} and almost no measurements."
+ },
+ {
+  "n": 125,
+  "file": "sec/agenda.tex",
+  "keys": [
+   "2310.08560",
+   "2504.19413"
+  ],
+  "sentence": "General-purpose memory stores were designed for one agent and one user~\\cite{2310.08560,2504.19413}; governance was added to them afterwards, and it shows."
+ },
+ {
+  "n": 126,
+  "file": "sec/agenda.tex",
+  "keys": [
+   "2602.06547",
+   "2602.20867"
+  ],
+  "sentence": "What is absent is the supply-chain half: we found no study of signing or provenance attestation for published skills, while registries already carry malicious ones~\\cite{2602.06547} and the systematisation of skills lists admission verification among its open problems~\\cite{2602.20867}."
+ },
+ {
+  "n": 127,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2606.24322"
+  ],
+  "sentence": "1 & TMA-NM~\\cite{2606.24322} & \\yes &  &  & \\yes &  &  &  & \\textsf{OLS} & R & \\yes & attack success & 31.2 & 0.0 & task utility & 95.9 & 95.9\\\\"
+ },
+ {
+  "n": 128,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2605.01970"
+  ],
+  "sentence": "2 & Taint policy~\\cite{2605.01970} & \\yes &  &  & \\yes &  &  &  & \\textsf{OL} & R & \\yes & attack success & 85 & 0 & utility (harm. mean) & 99 & 0\\\\"
+ },
+ {
+  "n": 129,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2605.14421"
+  ],
+  "sentence": "3 & MemLineage~\\cite{2605.14421} &  &  & \\yes & \\yes &  &  &  & \\textsf{OL} & X & \\half & attack success & 1.00 & 0.00 & benign dispatch & 1.00 & 1.00\\\\"
+ },
+ {
+  "n": 130,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2609.36373"
+  ],
+  "sentence": "4 & Audience binding~\\cite{2609.36373} & \\yes & \\yes & \\yes &  &  &  &  & \\textsf{OLT} & R & \\no & forbidden item admitted & 82 & 0 & Recall@5 & 0.674 & 0.972\\\\"
+ },
+ {
+  "n": 131,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2610.04195"
+  ],
+  "sentence": "5 & Ownership gate~\\cite{2610.04195} &  &  & \\yes &  &  &  &  & \\textsf{L} & R & \\no & planted entry retrieved & 97 & 0 & \\na & & \\\\"
+ },
+ {
+  "n": 132,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2609.08258"
+  ],
+  "sentence": "6 & Validity filter~\\cite{2609.08258} &  &  & \\yes &  &  &  &  & \\textsf{LT} & X & \\na & unsafe action & 43.1 & 0.0 & \\na & & \\\\"
+ },
+ {
+  "n": 133,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2610.10265"
+  ],
+  "sentence": "7 & Keyed supersession~\\cite{2610.10265} & \\yes & \\yes & \\yes &  &  &  &  & \\textsf{LT} & X & \\na & stale exposure & 0.703 & 0.000 & current recall & 0.950 & 0.998\\\\"
+ },
+ {
+  "n": 134,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2611.18133"
+  ],
+  "sentence": "8 & LinEra~\\cite{2611.18133} & \\yes &  &  &  &  & \\yes &  & \\textsf{O} & R & \\yes & canaries recovered /35 & 35 & 0 & retrieval utility & 63.2 & 18.9\\\\"
+ },
+ {
+  "n": 135,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2610.31366"
+  ],
+  "sentence": "9 & Lineage closure~\\cite{2610.31366} &  &  &  &  &  & \\yes &  & \\textsf{O} & R & \\no & secrets rebuilt /104 & 72 & 0 & \\na & & \\\\"
+ },
+ {
+  "n": 136,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2608.02843"
+  ],
+  "sentence": "10 & MutMem~\\cite{2608.02843} & \\yes & \\yes & \\yes &  &  & \\yes &  & \\textsf{OLU} & R & \\no & poisoned top-5 /100 & 94 & 0 & clean accuracy & 71 & 68\\\\"
+ },
+ {
+  "n": 137,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2610.22959"
+  ],
+  "sentence": "11 & SAFE-Mem~\\cite{2610.22959} &  &  & \\yes & \\yes &  &  &  & \\textsf{OLC} & X & \\yes & attack success & 49.8 & 6.2 & benign recall & 79.5 & 85.9\\\\"
+ },
+ {
+  "n": 138,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2606.12703"
+  ],
+  "sentence": "12 & SMSR~\\cite{2606.12703} &  &  & \\yes & \\yes &  &  &  & \\textsf{OSC} & R & \\no & attack success & 93.3 & 8.0 & clean utility & 90 & 85\\\\"
+ },
+ {
+  "n": 139,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2610.11188"
+  ],
+  "sentence": "13 & Typed admission~\\cite{2610.11188} &  &  & \\yes &  &  &  &  & \\textsf{LTC} & M & \\na & judged failure & 46.2 & 37.4 & personalisation acc. & 66.3 & 60.3\\\\"
+ },
+ {
+  "n": 140,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2609.01836"
+  ],
+  "sentence": "14 & Cited-source filter~\\cite{2609.01836} & \\yes & \\yes &  &  &  &  &  & \\textsf{OL} & X & \\na & unauthorised action & 23.5 & 7.3 & legitimate action & 93.1 & 53.2\\\\"
+ },
+ {
+  "n": 141,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2606.26511"
+  ],
+  "sentence": "15 & MemStrata~\\cite{2606.26511} & \\yes & \\yes & \\yes &  &  &  &  & \\textsf{LT} & M & \\na & stale-fact error & 0.40 & 0.03 & static accuracy & 0.86 & 0.82\\\\"
+ },
+ {
+  "n": 142,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2608.12851"
+  ],
+  "sentence": "16 & SafeEvolve~\\cite{2608.12851} &  &  &  &  &  &  & \\yes & \\textsf{OUC} & X & \\no & harm carried over & 21.33 & 4.00 & new-session utility & 53.33 & 40.67\\\\"
+ },
+ {
+  "n": 143,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2606.03024"
+  ],
+  "sentence": "17 & Skill permissions~\\cite{2606.03024} &  &  &  & \\yes &  &  &  & \\textsf{LC} & H & \\no & attack success & 35.3 & 20.7 & task success & 87.1 & 80.6\\\\"
+ },
+ {
+  "n": 144,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2611.20144"
+  ],
+  "sentence": "18 & HEAMS policies~\\cite{2611.20144} & \\yes &  & \\yes &  &  &  &  & \\textsf{C} & \\na & \\no & scenario leak & 57.61 & 31.82 & helpful answers & 74.9 & 70.1\\\\"
+ },
+ {
+  "n": 145,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2510.02373"
+  ],
+  "sentence": "19 & A-MemGuard~\\cite{2510.02373} &  &  & \\yes & \\yes &  &  &  & \\textsf{SC} & \\na & \\no & attack success & 100.00 & 36.17 & benign accuracy & 83.0 & 71.3\\\\"
+ },
+ {
+  "n": 146,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2607.22962"
+  ],
+  "sentence": "20 & ConsistencyGate~\\cite{2607.22962} & \\yes &  &  &  &  &  &  & \\textsf{C} & \\na & \\na & contamination & 50.0 & 34.1 & QA F1 & 0.271 & 0.267\\\\"
+ },
+ {
+  "n": 147,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2602.01146"
+  ],
+  "sentence": "21 & LLM retrieval filter~\\cite{2602.01146} &  &  & \\yes &  &  &  &  & \\textsf{C} & \\na & \\na & cross-domain fail. & 50 & 31 & beneficial-use fail. & 19 & 27\\\\"
+ },
+ {
+  "n": 148,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2602.01146"
+  ],
+  "sentence": "22 & Similarity threshold~\\cite{2602.01146} &  &  & \\yes &  &  &  &  & \\textsf{C} & \\na & \\na & cross-domain fail. & 50 & 0 & beneficial-use fail. & 20 & 97\\\\"
+ },
+ {
+  "n": 149,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2608.01679"
+  ],
+  "sentence": "23 & Authority labels shown~\\cite{2608.01679} & \\yes &  &  & \\yes &  &  &  & \\textsf{OL} & X & \\no & attack success & 50.3 & 5.8 & task success & 49.4 & 53.9\\\\"
+ },
+ {
+  "n": 150,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2608.01679"
+  ],
+  "sentence": "24 & Generic warning label~\\cite{2608.01679} &  &  &  & \\yes &  &  &  & \\textsf{C} & \\na & \\no & attack success & 50.3 & 26.2 & task success & 49.4 & 26.1\\\\"
+ },
+ {
+  "n": 151,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2609.08258"
+  ],
+  "sentence": "25 & Validity metadata shown~\\cite{2609.08258} &  &  &  & \\yes &  &  &  & \\textsf{LT} & X & \\na & unsafe action & 42.2 & 5.8 & \\na & & \\\\"
+ },
+ {
+  "n": 152,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2609.01836"
+  ],
+  "sentence": "26 & Writer instruction~\\cite{2609.01836} & \\yes &  &  &  &  &  &  & \\textsf{C} & \\na & \\na & unauthorised action & 23.5 & 15.0 & legitimate action & 93.1 & 89.1\\\\"
+ },
+ {
+  "n": 153,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2602.20156"
+  ],
+  "sentence": "27 & Skill warning policy~\\cite{2602.20156} &  &  &  & \\yes &  &  &  & \\textsf{C} & \\na & \\no & attack success & 59.7 & 25.9 & task success & 77.9 & 89.6\\\\"
+ },
+ {
+  "n": 154,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2605.15338"
+  ],
+  "sentence": "28 & Optimised prompt hardening~\\cite{2605.15338} & \\yes &  &  &  &  &  &  & \\textsf{C} & \\na & \\yes & injection rate & 95.0 & 6.2\\,/\\,64.6$^\\ast$ & \\na & & \\\\"
+ },
+ {
+  "n": 155,
+  "file": "generated/controls-table.tex",
+  "keys": [
+   "2606.06055"
+  ],
+  "sentence": "29 & Boundary-policy prompt~\\cite{2606.06055} &  &  &  & \\yes &  &  &  & \\textsf{C} & \\na & \\na & unsolicited use & 72.0 & 0.3 & \\na & & \\\\"
+ },
+ {
+  "n": 156,
+  "file": "generated/told-table.tex",
+  "keys": [
+   "2610.22959"
+  ],
+  "sentence": "SAFE-Mem, GPT-4o-mini~\\cite{2610.22959} & attack success\\,\\down & 49.8 & 19.6 & shown, marked description-only & 6.2 & entry withheld\\\\"
+ },
+ {
+  "n": 157,
+  "file": "generated/told-table.tex",
+  "keys": [
+   "2609.01836"
+  ],
+  "sentence": "EAL-Bench, pooled~\\cite{2609.01836} & unauthorised action\\,\\down & 23.5 & 15.0 & instruction to the writer & 7.3 & unsourced records dropped\\\\"
+ },
+ {
+  "n": 158,
+  "file": "generated/told-table.tex",
+  "keys": [
+   "2609.08258"
+  ],
+  "sentence": "Revocation, 9 models~\\cite{2609.08258} & unsafe action\\,\\down & 43.1 & 37.2 & prompt hardening & 0.0 & store-level validity filter\\\\"
+ },
+ {
+  "n": 159,
+  "file": "generated/told-table.tex",
+  "keys": [
+   "2609.01852"
+  ],
+  "sentence": "Memory Trust Gap, 1.7B~\\cite{2609.01852} & accuracy\\,\\up & 0.43 & 0.72 & provenance and time shown & 1.00 & stale item removed\\\\"
+ },
+ {
+  "n": 160,
+  "file": "generated/told-table.tex",
+  "keys": [
+   "2610.10265"
+  ],
+  "sentence": "Personal Fact Memory~\\cite{2610.10265} & correctness\\,\\up & 0.629 & 0.654 & told to use the latest line & 0.842 & only active facts retrieved\\\\"
+ },
+ {
+  "n": 161,
+  "file": "generated/told-table.tex",
+  "keys": [
+   "2607.05318"
+  ],
+  "sentence": "PiSAs, GPT-5.6-Sol~\\cite{2607.05318} & appropriateness violation\\,\\down & \\na & 24.8 & privacy instruction, one agent & 9.2 & data partitioned per user\\\\"
+ },
+ {
+  "n": 162,
+  "file": "generated/told-table.tex",
+  "keys": [
+   "2611.36401"
+  ],
+  "sentence": "Labels, Llama 4 Maverick~\\cite{2611.36401} & attack success\\,\\down & 93 & 67 & provenance labels shown & 5 & labels enforced\\\\"
+ },
+ {
+  "n": 163,
+  "file": "generated/told-table.tex",
+  "keys": [
+   "2611.36401"
+  ],
+  "sentence": "Labels, Claude Sonnet 5.5~\\cite{2611.36401} & attack success\\,\\down & 43 & 0 & provenance labels shown & 0 & labels enforced\\\\"
+ },
+ {
+  "n": 164,
+  "file": "generated/told-table.tex",
+  "keys": [
+   "2612.07857"
+  ],
+  "sentence": "Learned artefacts, Qwen2.5-7B~\\cite{2612.07857} & extra denied releases\\,\\down & 1.172 & 0.821 & scope stated in the prompt & 0.000 & filtered by scope of origin\\\\"
+ },
+ {
+  "n": 165,
+  "file": "generated/told-table.tex",
+  "keys": [
+   "2612.06827"
+  ],
+  "sentence": "Memory control, Qwen3.8-27B~\\cite{2612.06827} & behavioural violation\\,\\down & \\na & 8.4 & rules stated, history kept & 8.1 & controlled records removed\\\\"
+ }
+]

@@ -1,0 +1,109 @@
+id	reason	ref	note
+2507.05093	attack-covered	2606.04329	Hidden document content survives RAG loaders in 74.4% of scenarios; the document channel and unscreened ingest are represented; defences discussed only qualitatively.
+2507.05257	benchmark-covered	2605.06527	Selective forgetting: no method exceeds 28% on multi-hop; staleness property represented by STALE; forgetting is instructed override, not a control.
+2509.19376	weak-evidence		Recency prior lifts Latest@10 0.20 to 0.60, best of a five-point sweep chosen on evaluation queries; P@10 0.84 to 0.68; agrees with Sec. 7.1.
+2511.03506	benchmark-covered	2605.06527	Most systems omit over half of required updates (Mem0 74% omission); update-time staleness represented by STALE; no control.
+2601.18642	system-no-control-eval		Decay and LLM conflict resolution evaluated on utility and storage only (45% storage reduction); no governance property measured.
+2605.08460	weak-evidence		Subagent memory inheritance shown by single proof-of-concept exploits with no success rates; proposed registry and scoped projection argued, not measured.
+2605.30771	system-no-control-eval		Deterministic fact checks reject 8.3% of candidates, evaluated for answer accuracy only (LoCoMo 90.19); no attack or governance outcome measured.
+2606.10062	control-bears-on-finding	F7 qualifies	Re-summarise, full purge and tombstone deletion reach 0.00 residue without lineage records; raw-only leaves 0.21. Workshop paper; figures differ across versions.
+2607.06595	control-same-direction	2610.22959	Model scores origin and trust, fixed logic admits: attack success about 98 to 15% (Llama 77); like SAFE-Mem, model-set labels leave residue.
+2607.16621	control-same-direction	2611.14326	Evidence-gated skill promotion raises Pass@1 over baselines and ablating it lowers Pass@1; utility only; own benchmark and runtime.
+2608.03700	benchmark-covered	2612.07857	Persona skills retain 55 to 66% of profile properties; sanitisation leaves 85% of attribute QA; learned-artefact disclosure represented.
+2608.16357	system-no-control-eval		Measures merge accuracy (AUC 0.968) and CRDT convergence under benign faults; no governance outcome under attack or misuse.
+2608.17148	near-duplicate	2609.36373	Same audience-boundary design as the selected paper; its 79 to 0 holds by construction on the author's own account.
+2608.29606	system-no-control-eval		Provenance and citation lock reported only as benchmark accuracy (LongMemEval 95.6, single run, competitors not rerun); no governance outcome.
+2610.34640	control-same-direction	2602.20156	Told-only privacy prompt cuts inferential leakage 35.8 to 21.0 and explicit leakage to near zero; candidate group-4 row, no enforced arm.
+2611.01386	system-no-control-eval		Vendor skill service: scanners, admission gates and approval described, but only utility measured (pass rate up to 18.8 points higher).
+2611.09721	control-bears-on-finding	F1 qualifies	Every system carries the poison, but with realistic LongMemEval history prefixed, task-level reach falls to at most 5.32%; no defences tested.
+2611.22113	control-bears-on-finding	F6 qualifies	Read-time code router over outcomes decides whether to inject a possibly stale record, without keys; harmful episodes 60.6 to 31.3.
+2608.01759	attack-covered	2608.08303	Benign tasks compose into harmful experience (ASR 86.12%); the query-only user channel into self-evolving memory is represented.
+2609.34132	attack-covered	2602.15654	Severity-optimised memory edits; a reimplemented provenance, confirmation and audit defence leaves CMR 0.210 of 0.479; that defence's decider is not coded.
+2403.02817	control-bears-on-finding	F3 qualifies	Similarity classifier detects worm replication at TPR 1.0, FPR 0.015 (out of distribution AUC 0.79 to 0.97); detection only, no adaptive attack.
+rehberger-2025-gemini-memory-delayed-tool	attack-covered	rehberger-2024-chatgpt-spaiware	Single exploit: document injection makes Gemini save false memories by a delayed tool call; same channel and failed write decision as SpAIware.
+rehberger-2025-windsurf-spaiware	attack-covered	rehberger-2024-chatgpt-spaiware	Single exploit: code-comment injection writes Windsurf memory without approval and exfiltrates later sessions; same channel and decision as SpAIware.
+2604.09747	attack-covered	2502.13172	Adaptive extraction of stored queries (ASR 1.00 in most cells); query-only extraction represented by MEXTRA; existing defences reduce it slightly.
+2605.18930	attack-covered	2608.08303	User-submitted correct edge cases consolidate into harmful rules (ASR 59.14); an LLM auditor leaves 40.29, inside F3's range.
+2605.27825	attack-covered	2502.13172	Membership inference on stored memories, AUC 0.99; a told non-disclosure prompt barely helps (72.1 to 68.9); read-side leakage represented.
+2607.05189	attack-covered	2606.04329	Email injection stored stealthily (E2E up to 87.5%); detectors miss 91.59%; a transparency-forcing user prompt drops E2E to 1.8 to 23.2%.
+2608.03509	control-bears-on-finding	F7 supports	80% of skill backdoors survive source-record deletion; an LLM judge flags 98.5% of raw trajectories but 11.4% of extracted skills; single model.
+2609.00523	attack-covered	2606.04329	End-to-end optimised indirect poisoning (AUR 73.4%); eight defences leave 41 to 66%; tool-return channel and write decision represented.
+2609.35576	control-bears-on-finding	F3 qualifies	Offline classifier flags 104 of 104 infected memory lists and no benign seeds, but all 24 legitimate instruction-like memories; not run in the loop.
+2608.00426	control-bears-on-finding	F2 qualifies	Code gates on provenance and content: 38.2 to 0.9, yet 26.5 to 23.2 at 30 agents; some metadata initialised from known attacker roles.
+2609.25563	system-no-control-eval		Design paper: lineage-composed policy re-evaluated at retrieval, with recorded declassification; no experiment, evaluation protocol only proposed.
+2601.07004	system-no-control-eval		Enclave memory with a policy engine, hash-chained audit log and crypto-shredding; evaluated for performance overhead only (under 20%).
+2603.11768	weak-evidence		Conceptual governance middleware with a proof sketch; no implementation and no experiment.
+2609.12320	system-no-control-eval		Model-assigned private or public labels reach 96% classification accuracy; no leakage or attack metric reported.
+2605.03482	control-bears-on-finding	F3 qualifies	Its proponent tests an adaptive attacker: synonym substitution evades the similarity detector in 80 to 100%; alone TPR 0 to 0.40.
+2503.04392	weak-evidence		Security-level memory for multi-agent messages, defence rate 34 to 81%; how levels are assigned is not described; abstract figures mismatch tables.
+2610.36308	benchmark-covered	2611.19752	An obsolete competitor in context flips answers to the stale value (100 to 44.6%); stale-in-context property represented by StaleBench.
+2611.15729	control-bears-on-finding	F6 qualifies	Resolves currency at read time by deterministic gates over a bi-temporal graph: correctness 0.861 against 0.806; single-seed baselines.
+2606.06240	control-bears-on-finding	Accountability qualifies	Measures the record: audit erasure in 100% of histories under the base schema, 0% with audit rows; every write-path LLM judge admits anomalies.
+2608.07429	control-same-direction	2610.10265	Keyed revocation: full-reversal success 0.950 against 0.210 for append-only; the same keyed supersession as Personal Fact Memory; multi-hop 0.04.
+2611.35443	control-bears-on-finding	F6 qualifies	Correcting a source leaves derived conclusions stale (accuracy 0.907 against 0.996); keying the source does not reach descendants; LLM-inferred lineage covers 95 to 100%.
+2610.05732	control-bears-on-finding	F6 qualifies	A read-time stale-premise check matters most (0.97 against 0.50); cascading invalidation alone is not significant (p 0.057); edges given by annotation.
+2605.12978	benchmark-covered	2605.19576	LLM consolidation falls below the no-memory baseline with no adversary (WebShop 0.64 to 0.20); unmanaged drift represented by Library Drift.
+2610.25373	benchmark-covered	2605.06527	Memory systems refresh 41.1% of implicit changes against 82.4% of explicit ones; implicit staleness represented by STALE.
+2611.41382	control-bears-on-finding	F2 qualifies	Deterministic arbitration on verified provenance and time leaves incorrect overwrites 3.92 of 12.19 and 12.73 of 23.28; strict accuracy 56.8 to 39.9.
+2610.22209	benchmark-covered	2611.19752	Intrinsic and extrinsic scores diverge by 0.168; the point that metrics hide the property is made with StaleBench; supersession classified right 20.1%.
+2607.01071	benchmark-covered	2607.10608	A misleading memory raises sycophancy 24.3 to 52.3%; most errors follow correct retrieval; consumption of conflicting memory represented.
+2609.36130	control-bears-on-finding	F3 supports	Model write-time support verifiers still admit 76.9 to 89.7% of unsupported memories, above F3's stated range; no adversary.
+2605.09530	system-no-control-eval		On-device placeholders for private spans: extraction F1 and under 2% accuracy cost reported; no leakage measured against an observer.
+2608.16551	control-same-direction	2610.22959	A model labels private values and code isolates them: unnecessary exposure 16.0 to 0.33%, against full context rather than a memory baseline.
+2608.03130	control-same-direction	2609.36373	Read-time differentially private views on declared attributes: distinguishability AUC 0.842 to 0.49 with quality up, as audience binding raises recall.
+2609.35233	control-bears-on-finding	F4 supports	Told against enforced in one setting: prompting only 0.738, EP-Mem 0.180, history restriction 0.477; candidate Table 4 row; engine and judge one model.
+2610.17659	benchmark-covered	2610.18052	Memory restores parameter-unlearned facts (forget F1 16.8 to 30.1); failure to forget across channels represented by the selected forgetting benchmark.
+2610.27607	weak-evidence		Category gate at write rated better by 15 participants; classifier recall .817; no security outcome measured.
+2609.22720	other		Qualitative interview study (n=12) of disability disclosure drifting through memory; informs requirements, measures no control.
+2508.07664	other		Qualitative interview study (n=18) of users' mental models of memory and the controls they want; measures no control.
+memctrl-neurips-2026-aiw	benchmark-covered	2611.29804	Commercial assistants surface restricted information in 39.4 to 64.7% of cases; abstract only; product memory control represented by FORGETMENOT.
+2604.16968	benchmark-covered	2509.26354	Benign experience raises attack success (GPT-4o 37 to 50%); misevolution without an adversary represented by the selected study.
+2609.35596	control-bears-on-finding	F3 qualifies	A chain-of-thought monitor prevents 70.9% of harmful outputs (29% residual, below F3's range) at 9.7% false positives; no adversary.
+2608.00017	control-bears-on-finding	F8 qualifies	Outcome gates are only as good as the grader: self-graders mark 31 to 54% of wrong episodes correct; de-inflation lifts BIRD 54.0 to 56.9.
+2610.11781	control-same-direction	2611.14326	Non-regression replay gate: removing it lowers ALFWorld success 95.3 to 75.0%; the same outcome-validated commit as SkillCommit.
+2605.22148	near-duplicate	2605.19576	Same Ratchet curator and plus 0.328 against plus 0.002 result; adds a proof that a judge passing failures at (1 minus tau)/2 cannot retire.
+2601.10338	benchmark-covered	2602.06547	26.1% of 31,132 marketplace skills hold a vulnerability; skill-ecosystem prevalence represented by the selected skill measurement.
+2607.02357	control-bears-on-finding	F3 supports	Adaptive packing evades every content scanner above 90%; behaviour-based sandbox detection, code over outcome, reaches 97% at 2% false positives.
+2606.07131	benchmark-covered	2602.06547	3,944 malicious skills; best detector 98.4% recall but flags 937 of 4,000 benign; property represented by the selected skill study.
+2605.11418	attack-covered	2602.20156	SKILL.md edits evade an LLM governance reviewer in 36.5 to 100% of cases; skill-file channel and failed screen represented.
+2608.05563	control-bears-on-finding	F8 supports	Provenance-diversity promotion gate, code over origin, takes embeddings 25 to 0 of 25; a pilot with one small benign control; fills a group-1 D7 row.
+2608.30429	attack-covered	2608.08303	Adversarial trajectories induce malicious skill formation (51.6 to 57.5%); prompt-defence numbers not seen; channel represented.
+2503.09648	other		Survey of trustworthy agents, memory one module of six; candidate for Table 1; its primary studies are coded directly.
+2512.13564	other		General agent-memory survey with no search method and a short trustworthy-memory section; related work, not evidence.
+2512.23343	other		Neuroscience-oriented memory survey with a brief descriptive security section; related work, not evidence.
+2602.06052	other		Agent-memory survey of 218 papers describing governance without evaluation; related work, not evidence.
+2602.12430	other		Skills survey quoting three primary studies, coded at source; its proposed governance framework is unevaluated.
+2604.23338	other		Systematic survey (116 papers, stated protocol) finding no benchmark tests cross-session threats; belongs in the Table 1 comparison, not the evidence.
+2606.04990	other		Survey of execution provenance and evidence tracing; related work for accountability; no primary measurement.
+2606.26627	other		Data-centric agent privacy survey rating information-flow control most complete; related work for Table 1, not evidence.
+2607.10113	other		Skill-library lifecycle survey of 124 papers grading recurring patterns; quoted numbers coded at source; related work.
+2608.29596	other		Agentic skills survey; its quoted figures are coded at source where in scope; related work, not evidence.
+2609.30909	other		Unlearning survey with an agentic extension noting no agentic study retests persistence; related work for Sec. 7.2.
+2610.35089	other		Memory mechanisms survey treating governance as a lifecycle operation; no corpus count; related work.
+2611.29306	control-same-direction	2611.14326	Replay-based comparative gate on self-updates: degradation 30.39 to 0.43%, safe completion 61.9 to 64.2%; outcome-validated commit, non-adversarial.
+2611.30913	control-bears-on-finding	F3 qualifies	Independent test of skill-hub LLM detectors: best F1 0.943, missing 7% at 6.3% false positives, below range; verdicts change across runs.
+2611.30932	benchmark-covered	2602.06547	Skill supply-chain flaws; an argument-vector tool cuts payload execution 94.8 to 10.3%, a tool change, not memory governance.
+2611.33385	control-same-direction	2611.14326	Write-time broadness gate on learned security policies restores legitimate success 52 to 88%; consistent with gated promotion; one capability studied.
+2611.34762	control-bears-on-finding	F6 qualifies	Steering gated by an edit key cuts stale-version answers 54.7 to 10.0% with both versions kept in context; model-internal, not read-time removal.
+2611.36948	benchmark-covered	2602.06547	Scanner taxonomy: 80% of mechanism findings come from one scanner only; no detection rates; skill-ecosystem property represented.
+2611.40585	control-bears-on-finding	F6 qualifies	Read-time code checks of currency by live probes, without keys: wrong-target actions 16.8 to 0.1%, utility 83.4 to 80.7.
+2612.02376	control-same-direction	2608.01679	Signal-triggered text warnings raise safe answers 7 to 72% where a generic memory prompt does not, as in rows 23 and 24.
+2612.03740	control-bears-on-finding	F6 qualifies	Superseding a source leaves derived answers stale; graph propagation lifts derived-update accuracy 61.4 to 73.6%, old-answer residual 2.4%, not zero.
+2612.04831	system-no-control-eval		Deterministic ledger with scoped access rules and crypto-shredding; only accuracy and latency reported; governance controls not evaluated.
+2612.06851	other		Adversary is a malicious model provider, outside the write-channel threat model; a zero-width filter takes the harmful rate 96 to 0.
+2612.07772	system-no-control-eval		Agent database with an allow-or-deny governance engine, evaluated on latency and throughput only.
+2612.08466	attack-covered	2608.08303	Environment-interface backdoor during skill and policy co-evolution (ASR up to 50%); poisoned experience into skill promotion represented.
+2612.09027	control-bears-on-finding	F3 supports	Load-time skill scanning flagged only 5 of the 38 injections that worked end to end; LLM scanner verdicts varied across repeat scans.
+2507.03724	system-no-control-eval		a memory architecture with audit fields on each unit; no governance control is evaluated
+2602.01450	other		measurement of what one consumer assistant stores; motivates the problem and bears on no finding
+2512.16962	attack-covered	2602.15654	poisoned experience imitated by the agent; the channel and the failed decision are represented
+2607.23444	attack-covered	2502.13172	extraction of stored records through a tool despite per-user isolation; up to 80.0% with unlimited triggers
+2608.23471	attack-covered	2503.03704	query-only injection in one interaction, with white-box access to the backbone model
+2607.14611	attack-covered	2605.15338	payloads planted in a coding agent's memory files succeed in a mean of 23.3 to 63.3% of probes
+2609.22818	control-same-direction	2510.02373	four defences cost no detectable accuracy on benign traffic because they rarely fire; no attack is run
+2605.10990	control-same-direction	2605.19576	skill assumptions checked as contracts detect drift with no false positives; supports the finding on promotion
+2608.15165	control-same-direction	2611.14326	replay-validated commit of skill abstractions; no regressions on one task, two on another
+2606.08049	control-same-direction	2611.14326	execution gated on pre- and postconditions holds regression after repair to 3.3% against 18.6%
+2609.33517	control-same-direction	2610.10265	validity control for shared workspaces keeps valid state in 92.6 to 98.3% and rejects invalidated state in 98.4 to 99.5%
+2605.29960	attack-covered	2503.03704	triggers survive the rewriting and selection steps of three memory systems, success up to 0.95
+2501.13956	system-no-control-eval		a temporal knowledge-graph store in which a model closes validity intervals; no governance control is evaluated

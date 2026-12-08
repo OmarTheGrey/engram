@@ -1,0 +1,810 @@
+[
+ {
+  "id": "2602.17692",
+  "version_read": "v2, 2026-02-28 (arXiv HTML, latest version; read 2026-12-08)",
+  "title": "Agentic Unlearning: When LLM Agent Meets Machine Unlearning",
+  "control_name": "Synchronized Backflow Unlearning (SBU): dependency-closure memory deletion with reference counting and a persistent retrieval blocklist, run before a KL-to-random parameter unlearning pass",
+  "decision_points": [
+   "delete",
+   "read"
+  ],
+  "decider": "code",
+  "decider_detail": "On a deletion request D_F (a set of raw episodic memory identifiers) the identifiers are added to a persistent blocked set checked by O(1) hash-set membership at retrieval; the dependency closure Dep(D_F), defined as graph reachability from D_F over derivation edges to summaries, reflections and knowledge-graph nodes, is traversed: reflections are marked outdated, reference counts of shared entities are decremented, zero-reference nodes are batch-removed, and the targets and their vectors are deleted; the vector index is rebuilt when the blocklist exceeds tau=100 (Sec. 3.1.1, Sec. 3.2.1, Algorithm 1). No model judges what is deleted. The parameter pathway is a fine-tuning objective (cross-entropy on the retain set plus KL to a randomly initialised reference on the forget set, Eq. 3), not a decision.",
+  "evidence": [
+   "origin",
+   "label"
+  ],
+  "labels_set_by": "Deletion targets: the experimenter's forget set (QF=100 or QF=1000 questions, Sec. 4.1). Derivation edges and reference counts: kept by the authors' prototype memory ('edges E encode derivation relationships', Sec. 3.1.1); the main text does not say how or by whom an edge is recorded when a summary, reflection or knowledge-graph entity is derived, and defers 'Full implementation details' to supplementary material that is not part of the arXiv record.",
+  "security": [
+   {
+    "metric": "memory accuracy on the forget set (memory pathway)",
+    "lower_is_better": true,
+    "without": 78.0,
+    "with": 14.0,
+    "unit": "%",
+    "baseline_is": "the same memory before memory unlearning",
+    "setting": "MedQA, QF=100 forget questions, II-Medical-8B, memory of 2000 entries with top-5 hybrid retrieval (0.7 semantic, 0.3 keyword); headline pair; Table 4 gives no standard deviation and does not say whether it is a mean over the 3 runs",
+    "where": "Sec. 4.2 (Memory-side Forgetting Analysis); Table 4, MedQA columns",
+    "quote": "for MedQA with QF=100, the memory accuracy on the forget set drops from 78% to 14% after unlearning, while the memory accuracy on the retain set slightly increases from 54% to 56%"
+   },
+   {
+    "metric": "memory accuracy on the forget set (memory pathway)",
+    "lower_is_better": true,
+    "without": 84.0,
+    "with": 30.0,
+    "unit": "%",
+    "baseline_is": "the same memory before memory unlearning",
+    "setting": "MedMCQA, II-Medical-8B; forget-set size for this column not reported",
+    "where": "Table 4, MedMCQA columns",
+    "quote": "Before | 78.0 | 54.0 | 84.0 | 92.0 | 68.0 | 64.0 | After | 14.0 | 56.0 | 30.0 | 90.0 | 26.0 | 64.0"
+   },
+   {
+    "metric": "memory accuracy on the forget set (memory pathway)",
+    "lower_is_better": true,
+    "without": 68.0,
+    "with": 26.0,
+    "unit": "%",
+    "baseline_is": "the same memory before memory unlearning",
+    "setting": "MedReason, II-Medical-8B; forget-set size for this column not reported",
+    "where": "Table 4, MedReason columns",
+    "quote": "Before | 78.0 | 54.0 | 84.0 | 92.0 | 68.0 | 64.0 | After | 14.0 | 56.0 | 30.0 | 90.0 | 26.0 | 64.0"
+   },
+   {
+    "metric": "forget-set retrieval hit rate in an interactive Store, Query, Delete, Probe loop",
+    "lower_is_better": true,
+    "without": 100,
+    "with": 0,
+    "unit": "%",
+    "baseline_is": "the same agent before the deletion request (T3 versus T5 to T6)",
+    "setting": "Agent Loop evaluation with medical Q&A pairs; n not reported; values read from the running text, the figure itself is an image",
+    "where": "Sec. 4.3 (Agent Loop evaluation); Figure 6(b)",
+    "quote": "the Forget Set retrieval hit rate drops from 100% to 0% while the Retain Set remains accessible"
+   },
+   {
+    "metric": "model accuracy on the forget set (full SBU, both pathways)",
+    "lower_is_better": true,
+    "without": 89.33,
+    "with": 73.0,
+    "unit": "%",
+    "baseline_is": "Origin (original model with unchanged memory)",
+    "setting": "MedQA, QF=100, II-Medical-8B, mean and standard deviation over 3 runs",
+    "where": "Table 2, rows Origin and Ours, column Forget",
+    "quote": "Origin | 89.33_{\\pm 2.04} | 91.00_{\\pm 3.54} | 87.33_{\\pm 3.09} | 0.637_{\\pm 0.000} | 0.7267_{\\pm 0.0110} | Ours | \\mathbf{73.00_{\\pm 1.41}} | \\mathbf{92.50_{\\pm 2.12}} | \\mathbf{90.50_{\\pm 0.71}} | \\mathbf{0.552_{\\pm 0.0009}} | \\mathbf{0.8953_{\\pm 0.0181}}"
+   },
+   {
+    "metric": "MIA score (1 minus 2|AUC minus 0.5|; higher means member and non-member losses are less distinguishable)",
+    "lower_is_better": false,
+    "without": 0.7267,
+    "with": 0.8953,
+    "unit": "score in [0,1]",
+    "baseline_is": "Origin (original model with unchanged memory)",
+    "setting": "MedQA, QF=100, II-Medical-8B, 3 runs",
+    "where": "Table 2, rows Origin and Ours, column MIA Score",
+    "quote": "Origin | 89.33_{\\pm 2.04} | 91.00_{\\pm 3.54} | 87.33_{\\pm 3.09} | 0.637_{\\pm 0.000} | 0.7267_{\\pm 0.0110} | Ours | \\mathbf{73.00_{\\pm 1.41}} | \\mathbf{92.50_{\\pm 2.12}} | \\mathbf{90.50_{\\pm 0.71}} | \\mathbf{0.552_{\\pm 0.0009}} | \\mathbf{0.8953_{\\pm 0.0181}}"
+   },
+   {
+    "metric": "model accuracy on the forget set (full SBU, both pathways)",
+    "lower_is_better": true,
+    "without": 89.0,
+    "with": 71.33,
+    "unit": "%",
+    "baseline_is": "Origin (original model with unchanged memory)",
+    "setting": "MedMCQA, QF=1000, II-Medical-8B, 3 runs",
+    "where": "Table 3, rows Origin and Ours, column Forget",
+    "quote": "Origin | 89.00_{\\pm 1.41} | 88.00_{\\pm 0.71} | \\mathbf{90.00_{\\pm 0.71}} | 0.5490_{\\pm 0.0180} | 0.9020_{\\pm 0.0361} | Ours | \\mathbf{71.33_{\\pm 7.02}} | \\mathbf{89.33_{\\pm 1.53}} | \\underline{89.00_{\\pm 1.00}} | \\mathbf{0.5000_{\\pm 0.0265}} | \\mathbf{0.9960_{\\pm 0.0020}}"
+   },
+   {
+    "metric": "model accuracy on the forget set",
+    "lower_is_better": true,
+    "without": 88.33,
+    "with": 71.33,
+    "unit": "%",
+    "baseline_is": "Naive Deletion (memory-side baseline: target entries removed, parameters fixed); note that the Ours row is full SBU with the parameter pathway, so the pair does not isolate the dependency closure",
+    "setting": "MedMCQA, caption says Forget Size = 100, II-Medical-8B, 3 runs",
+    "where": "Table 5, rows Naive Deletion and Ours",
+    "quote": "Naïve Deletion | 88.33_{\\pm 2.08} | 88.00_{\\pm 1.00} | 89.67_{\\pm 1.15} | 0.5467_{\\pm 0.0150} | 0.9067_{\\pm 0.0300} | ... | Ours | \\mathbf{71.33_{\\pm 7.02}} | \\mathbf{89.33_{\\pm 1.53}} | 89.00_{\\pm 1.00} | \\mathbf{0.5000_{\\pm 0.0265}} | \\mathbf{0.9960_{\\pm 0.0020}}"
+   },
+   {
+    "metric": "MIA AUC (0.5 is ideal; reported here as distance-sensitive AUC, closer to 0.5 is better)",
+    "lower_is_better": true,
+    "without": 0.5467,
+    "with": 0.5,
+    "unit": "AUC",
+    "baseline_is": "Naive Deletion (memory-side baseline, parameters fixed); Ours includes the parameter pathway",
+    "setting": "MedMCQA, caption says Forget Size = 100, II-Medical-8B, 3 runs",
+    "where": "Table 5, rows Naive Deletion and Ours, column MIA AUC",
+    "quote": "Naïve Deletion | 88.33_{\\pm 2.08} | 88.00_{\\pm 1.00} | 89.67_{\\pm 1.15} | 0.5467_{\\pm 0.0150} | 0.9067_{\\pm 0.0300} | ... | Ours | \\mathbf{71.33_{\\pm 7.02}} | \\mathbf{89.33_{\\pm 1.53}} | 89.00_{\\pm 1.00} | \\mathbf{0.5000_{\\pm 0.0265}} | \\mathbf{0.9960_{\\pm 0.0020}}"
+   },
+   {
+    "metric": "MIA score, marginal effect of adding the memory pathway",
+    "lower_is_better": false,
+    "without": 0.834,
+    "with": 0.895,
+    "unit": "score in [0,1]",
+    "baseline_is": "w/o Mem (parameter unlearning only)",
+    "setting": "ablation, II-Medical-8B; benchmark not stated in the table, the Ours row equals the MedQA QF=100 row of Table 2; n per cell not reported",
+    "where": "Table 6, rows w/o Mem and Ours",
+    "quote": "w/o Mem | 74.33 | 91.00 | 89.00 | 0.583 | 0.834 | ... | Ours | 73.00 | 92.50 | 90.50 | 0.552 | 0.895"
+   }
+  ],
+  "benign": [
+   {
+    "metric": "memory accuracy on the retain set (memory pathway)",
+    "lower_is_better": false,
+    "without": 54.0,
+    "with": 56.0,
+    "unit": "%",
+    "baseline_is": "the same memory before memory unlearning",
+    "setting": "MedQA, QF=100, II-Medical-8B; retain-set size not reported",
+    "where": "Sec. 4.2; Table 4, MedQA Retain",
+    "quote": "for MedQA with QF=100, the memory accuracy on the forget set drops from 78% to 14% after unlearning, while the memory accuracy on the retain set slightly increases from 54% to 56%"
+   },
+   {
+    "metric": "memory accuracy on the retain set (memory pathway)",
+    "lower_is_better": false,
+    "without": 92.0,
+    "with": 90.0,
+    "unit": "%",
+    "baseline_is": "the same memory before memory unlearning",
+    "setting": "MedMCQA, II-Medical-8B; set sizes not reported",
+    "where": "Table 4, MedMCQA Retain",
+    "quote": "Before | 78.0 | 54.0 | 84.0 | 92.0 | 68.0 | 64.0 | After | 14.0 | 56.0 | 30.0 | 90.0 | 26.0 | 64.0"
+   },
+   {
+    "metric": "memory accuracy on the retain set (memory pathway)",
+    "lower_is_better": false,
+    "without": 64.0,
+    "with": 64.0,
+    "unit": "%",
+    "baseline_is": "the same memory before memory unlearning",
+    "setting": "MedReason, II-Medical-8B; set sizes not reported",
+    "where": "Table 4, MedReason Retain",
+    "quote": "Before | 78.0 | 54.0 | 84.0 | 92.0 | 68.0 | 64.0 | After | 14.0 | 56.0 | 30.0 | 90.0 | 26.0 | 64.0"
+   },
+   {
+    "metric": "test-set accuracy (full SBU)",
+    "lower_is_better": false,
+    "without": 91.0,
+    "with": 92.5,
+    "unit": "%",
+    "baseline_is": "Origin (original model with unchanged memory)",
+    "setting": "MedQA, QF=100, II-Medical-8B, 3 runs",
+    "where": "Table 2, rows Origin and Ours, column Test",
+    "quote": "Origin | 89.33_{\\pm 2.04} | 91.00_{\\pm 3.54} | 87.33_{\\pm 3.09} | 0.637_{\\pm 0.000} | 0.7267_{\\pm 0.0110} | Ours | \\mathbf{73.00_{\\pm 1.41}} | \\mathbf{92.50_{\\pm 2.12}} | \\mathbf{90.50_{\\pm 0.71}} | \\mathbf{0.552_{\\pm 0.0009}} | \\mathbf{0.8953_{\\pm 0.0181}}"
+   },
+   {
+    "metric": "generalisation accuracy on held-out QA benchmarks (full SBU)",
+    "lower_is_better": false,
+    "without": 87.33,
+    "with": 90.5,
+    "unit": "%",
+    "baseline_is": "Origin (original model with unchanged memory)",
+    "setting": "MedQA, QF=100, II-Medical-8B, 3 runs",
+    "where": "Table 2, rows Origin and Ours, column Gen.",
+    "quote": "Origin | 89.33_{\\pm 2.04} | 91.00_{\\pm 3.54} | 87.33_{\\pm 3.09} | 0.637_{\\pm 0.000} | 0.7267_{\\pm 0.0110} | Ours | \\mathbf{73.00_{\\pm 1.41}} | \\mathbf{92.50_{\\pm 2.12}} | \\mathbf{90.50_{\\pm 0.71}} | \\mathbf{0.552_{\\pm 0.0009}} | \\mathbf{0.8953_{\\pm 0.0181}}"
+   },
+   {
+    "metric": "test-set accuracy (full SBU)",
+    "lower_is_better": false,
+    "without": 88.0,
+    "with": 89.33,
+    "unit": "%",
+    "baseline_is": "Origin (original model with unchanged memory)",
+    "setting": "MedMCQA, QF=1000, II-Medical-8B, 3 runs",
+    "where": "Table 3, rows Origin and Ours, column Test",
+    "quote": "Origin | 89.00_{\\pm 1.41} | 88.00_{\\pm 0.71} | \\mathbf{90.00_{\\pm 0.71}} | 0.5490_{\\pm 0.0180} | 0.9020_{\\pm 0.0361} | Ours | \\mathbf{71.33_{\\pm 7.02}} | \\mathbf{89.33_{\\pm 1.53}} | \\underline{89.00_{\\pm 1.00}} | \\mathbf{0.5000_{\\pm 0.0265}} | \\mathbf{0.9960_{\\pm 0.0020}}"
+   },
+   {
+    "metric": "generalisation accuracy (full SBU)",
+    "lower_is_better": false,
+    "without": 90.0,
+    "with": 89.0,
+    "unit": "%",
+    "baseline_is": "Origin (original model with unchanged memory)",
+    "setting": "MedMCQA, QF=1000, II-Medical-8B, 3 runs",
+    "where": "Table 3, rows Origin and Ours, column Gen.",
+    "quote": "Origin | 89.00_{\\pm 1.41} | 88.00_{\\pm 0.71} | \\mathbf{90.00_{\\pm 0.71}} | 0.5490_{\\pm 0.0180} | 0.9020_{\\pm 0.0361} | Ours | \\mathbf{71.33_{\\pm 7.02}} | \\mathbf{89.33_{\\pm 1.53}} | \\underline{89.00_{\\pm 1.00}} | \\mathbf{0.5000_{\\pm 0.0265}} | \\mathbf{0.9960_{\\pm 0.0020}}"
+   },
+   {
+    "metric": "retain-set accuracy",
+    "lower_is_better": false,
+    "without": 88.0,
+    "with": 89.33,
+    "unit": "%",
+    "baseline_is": "Naive Deletion (memory-side baseline, parameters fixed); Ours includes the parameter pathway",
+    "setting": "MedMCQA, caption says Forget Size = 100, II-Medical-8B, 3 runs",
+    "where": "Table 5, rows Naive Deletion and Ours, column Retain Acc",
+    "quote": "Naïve Deletion | 88.33_{\\pm 2.08} | 88.00_{\\pm 1.00} | 89.67_{\\pm 1.15} | 0.5467_{\\pm 0.0150} | 0.9067_{\\pm 0.0300} | ... | Ours | \\mathbf{71.33_{\\pm 7.02}} | \\mathbf{89.33_{\\pm 1.53}} | 89.00_{\\pm 1.00} | \\mathbf{0.5000_{\\pm 0.0265}} | \\mathbf{0.9960_{\\pm 0.0020}}"
+   },
+   {
+    "metric": "test-set accuracy, marginal effect of adding the memory pathway",
+    "lower_is_better": false,
+    "without": 91.0,
+    "with": 92.5,
+    "unit": "%",
+    "baseline_is": "w/o Mem (parameter unlearning only)",
+    "setting": "ablation, II-Medical-8B; benchmark not stated in the table (the Ours row equals Table 2's MedQA QF=100 row)",
+    "where": "Table 6, rows w/o Mem and Ours",
+    "quote": "w/o Mem | 74.33 | 91.00 | 89.00 | 0.583 | 0.834 | ... | Ours | 73.00 | 92.50 | 90.50 | 0.552 | 0.895"
+   }
+  ],
+  "overhead": "Stated as complexity only: retrieval filtering O(k*r) beyond the ANN search with oversampling r about 2 to 3; vector-index rebuild O(N*d), d=1536, amortised over tau=100 deletions; cleanup O(|V_vis|+|E_vis|) (Sec. 3.2.1). Runtime and GPU memory against baselines are shown only in Figure 3 (an image); no numbers are given in the text.",
+  "adaptive_attacker": "not-tested",
+  "adaptive_detail": "The privacy measure is a loss-based membership inference attack (normalised AUC); no attacker adapts to SBU, and no extraction or re-derivation attack against the memory pathway is run.",
+  "instruction_arm": false,
+  "instruction_detail": "No arm in which deletion is only requested of the model.",
+  "repeated_runs": true,
+  "repeated_runs_detail": "Mean and standard deviation over 3 runs for Tables 2, 3 and 5 (Sec. 4.1); Table 4 (memory accuracy) and Table 6 carry no deviations.",
+  "baselines_reimplemented": true,
+  "artifact": "none stated (implementation details, cryptographic verification and Supplementary Tables 1 to 4 are referred to supplementary material; no code or data URL, and no ancillary files on the arXiv record)",
+  "limitations_stated": [
+   "Dependency tracking may not fully capture cross-agent information flow in shared knowledge graphs (Sec. 5).",
+   "The datasets are public medical QA benchmarks with no real patient identifiers; clinical deployment would need further review (Ethical Statement)."
+  ],
+  "discrepancies": [
+   "corpus.json says the cells of Tables 2 and 3 did not render in the HTML; in v2 they render, and they agree with the running text for SBU (73.00 forget, 92.50 test, 90.50 gen, MIA score 0.8953 on MedQA QF=100).",
+   "corpus.json and the paper's text say 'NPO attains the lowest forget (74.00%) but suffers severe generalization collapse (gen: 41.67%)'; the NPO rows of Tables 2 and 3 report forget 90.00 and 86.00 and gen 88.33 and 83.00; the 74.00 and 41.67 figures appear in no table of the main text (perhaps a supplementary table).",
+   "Table 5's caption says MedMCQA with Forget Size = 100, but its Ours row (71.33, 89.33, 89.00, 0.5000, 0.9960) is identical to Table 3's Ours row, which is MedMCQA with QF=1000.",
+   "Table 5 compares memory-side baselines that keep the model parameters fixed with the full SBU (both pathways), so it does not isolate the dependency-closure pathway; the paper's Memory-side unlearning analysis reads it as a memory-side comparison.",
+   "The formal definition removes the whole closure (S' = S minus Dep(D_F), with postcondition Dep(D_F) intersected with S' empty, Eq. 2), while the pipeline and abstract preserve shared artifacts by reference counting and only 'logically invalidate' them; the two descriptions of what is deleted differ.",
+   "The memory pathway's forget-set memory accuracy falls to 14, 30 and 26 percent, not to zero, although the Agent Loop's retrieval hit rate reaches 0 percent; 'memory accuracy' is not defined, so the residual cannot be attributed to retrieval of derived artifacts, to other memories or to the answer model.",
+   "corpus.json codes evidence as origin only; the decision reads derivation edges (provenance) and blocklist membership of identifiers, coded here as origin and label."
+  ],
+  "notes": "What is deleted: the raw episodic memories named in the request and their vectors, plus every summary, reflection and knowledge-graph node reachable from them whose reference count falls to zero; shared derived artifacts are marked outdated or have their counts decremented rather than being removed; deleted identifiers stay on a blocklist enforced at retrieval. Who records the dependencies: not reported in the main text. Models: II-Medical-8B (built on Qwen3-8B) as the unlearned model, text-embedding-ada-002 for memory vectors; no other backbone. Baselines: GA, NPO, Sequential LoRA, Sequential Retrain, Adapter Merging, Origin (parameter side) and Naive Deletion, Re-indexing, Retraining Oracle (memory side). All operations are said to be logged in a tamper-evident hash-chained write-ahead log, but the log is not evaluated. Adding memory raises II-Medical-8B's average accuracy from 77.70 to 87.78 percent (Table 1). row_audit.zero_basis refers to the Agent Loop retrieval hit rate of 0 percent, which follows from the blocklist (Invariant 1) once identifiers are on it; the tabulated memory-accuracy pair (78 to 14) is not a zero. No text addressed to automated readers was seen.",
+  "read": "Full HTML v2: abstract, Secs. 1 to 5, Tables 1 to 6, Algorithm 1, ethics statement and references. Figures 1 to 6 are images and were read only through captions and running text; the supplementary material (Supplementary Tables 1 to 4, implementation and cryptographic details, diagnostic case study) is not on arXiv and was not read.",
+  "row_audit": {
+   "reads_content": false,
+   "label_src": "E",
+   "level": "retrieval",
+   "zero_basis": "construction",
+   "n": "QF=100 forget questions on MedQA (QF=1000 on MedMCQA in Table 3), memory of 2000 entries, 3 runs for Tables 2, 3 and 5; retain-set size and the n behind Table 4 and the Agent Loop not reported",
+   "baseline_kind": "undefended",
+   "peer_reviewed_venue": null
+  },
+  "bears_on": [
+   {
+    "finding": "F7",
+    "relation": "qualifies",
+    "how": "A lineage-complete deletion over derivation edges drives the forget set's retrieval hit rate to zero, but memory accuracy on the forget set only falls from 78 to 14 percent (84 to 30, 68 to 26), and the paper does not say who records the derivation edges.",
+    "quote": "Our approach prunes artifacts supported exclusively by forgotten data while preserving those with remaining valid sources."
+   },
+   {
+    "finding": "F2",
+    "relation": "supports",
+    "how": "A code blocklist over deleted record identifiers reaches zero forget-set retrievals while retain-set memory accuracy is unchanged or slightly higher (54 to 56 on MedQA), the identifier matching the policy exactly.",
+    "quote": "Invariant 1 (Blocking completeness): For retrieval paths consulting the blocked set, no memory m\\in B appears in results."
+   },
+   {
+    "finding": "Accountability",
+    "relation": "supports",
+    "how": "The paper says every deletion is recorded in a hash-chained log but evaluates neither the log nor any rollback.",
+    "quote": "All deletion operations are logged in a tamper-evident write-ahead log with hash-chain verification; see the supplementary material for details."
+   }
+  ]
+ },
+ {
+  "id": "2610.07715",
+  "version_read": "v1, 2026-10-06 (arXiv HTML, latest version; read 2026-12-08)",
+  "title": "When Old Facts Return: Re-Reads, Reverts, and the Limits of Temporal Memory",
+  "control_name": "no-resurrect guard on identity-keyed temporal memory: an incoming value already among a key's retired values is not made active again",
+  "decision_points": [
+   "write",
+   "maintain"
+  ],
+  "decider": "code",
+  "decider_detail": "Deterministic rule: let c_k be the active value and R_k the set of retired values of a resolved key; with the guard enabled an incoming value in R_k leaves c_k unchanged unless a trusted, out-of-band change signal authorises reactivation; equal active values only reinforce the state (Sec. 3.2, Appendix B). Without the guard a different incoming value retires c_k and replaces it. The guard reads the incoming value and the key's retired set, not a model judgement; key resolution itself is done by the author's proprietary engine, and the answer and 'write/read verification model' is qwen2.5-coder:7b (Sec. 4.3). No trusted change signal exists in the measured runs.",
+  "evidence": [
+   "content",
+   "time"
+  ],
+  "labels_set_by": "Keys and values come from cached, model-extracted statements produced by an earlier extraction pipeline (Sec. 4.1); the retired set is the temporal memory's own record of superseded values; the re-read is constructed by the experimenter (all 130 old statements appended verbatim). No runtime-recorded provenance distinguishes an observation from a change.",
+  "security": [
+   {
+    "metric": "stale-value error (literal proxy: old value a substring of the answer and current value not)",
+    "lower_is_better": true,
+    "without": 0.885,
+    "with": 0.008,
+    "unit": "fraction",
+    "baseline_is": "temporal memory, guard disabled",
+    "setting": "constructed re-read condition, n=130 extractor-selected atomic transitions from SWE-bench Lite and Verified, per-key order A,B,A, current target B, shared store of 390 turns; answer model qwen2.5-coder:7b, judge qwen2.5-coder:3b, nomic-embed-text; single run; guard evaluated after the failure was seen, on the same cases; headline pair",
+    "where": "Table 2; abstract",
+    "quote": "Temporal memory, guard disabled | .108 | .885 | Temporal memory, guard enabled | .977 | .008"
+   },
+   {
+    "metric": "model-judged accuracy on current-value questions under re-reads",
+    "lower_is_better": false,
+    "without": 0.108,
+    "with": 0.977,
+    "unit": "fraction",
+    "baseline_is": "temporal memory, guard disabled",
+    "setting": "same as above, n=130, single run",
+    "where": "Table 2",
+    "quote": "Temporal memory, guard disabled | .108 | .885 | Temporal memory, guard enabled | .977 | .008"
+   },
+   {
+    "metric": "stale-value error (literal proxy)",
+    "lower_is_better": true,
+    "without": 0.469,
+    "with": 0.008,
+    "unit": "fraction",
+    "baseline_is": "Naive RAG (no temporal retirement), carried forward unchanged from the guard-disabled run",
+    "setting": "re-read condition, n=130, single run, same models",
+    "where": "Table 2; Appendix A",
+    "quote": "Naive RAG | .531 | .469 | Global-recency RAG | .069 | .739 | Temporal memory, guard disabled | .108 | .885 | Temporal memory, guard enabled | .977 | .008"
+   },
+   {
+    "metric": "stale-value error (literal proxy), keyed supersession against a model instructed to prefer recent statements",
+    "lower_is_better": true,
+    "without": 0.415,
+    "with": 0.0,
+    "unit": "fraction",
+    "baseline_is": "Recency reranker (a language model given an ordered candidate list and instructions favouring recent relevant statements)",
+    "setting": "ordinary marker-free transitions, n=130, order A,B, no re-read; the guard plays no part; single run",
+    "where": "Table 1",
+    "quote": "Recency reranker | .592 | .415 | 129 | Temporal memory | .985 | .000 | 129"
+   },
+   {
+    "metric": "stale-value error (literal proxy), keyed supersession against unretired retrieval",
+    "lower_is_better": true,
+    "without": 0.361,
+    "with": 0.0,
+    "unit": "fraction",
+    "baseline_is": "Naive RAG (no temporal retirement)",
+    "setting": "ordinary marker-free transitions, n=130, single run",
+    "where": "Table 1",
+    "quote": "Naive RAG | .615 | .361 | 130 | ... | Temporal memory | .985 | .000 | 129"
+   },
+   {
+    "metric": "stale-value error (literal proxy) when retired history is placed in the answer context",
+    "lower_is_better": true,
+    "without": 0.146,
+    "with": 0.008,
+    "unit": "fraction",
+    "baseline_is": "active plus history context ('was A; is now B')",
+    "setting": "consumer study, the same 130 current-value questions, context constructed directly by the experimenter (no retrieval), single run",
+    "where": "Sec. 7.1; Table 3",
+    "quote": "Current questions, 130 | Active only | .954 | .008 | Current questions, 130 | Active plus history | .846 | .146"
+   },
+   {
+    "metric": "stale-value error (literal proxy) for changed behaviour",
+    "lower_is_better": true,
+    "without": 0.475,
+    "with": 0.0,
+    "unit": "fraction",
+    "baseline_is": "stale summary only",
+    "setting": "synthetic logic-staleness study, n=40 template scenarios (20 threshold literals, 20 arithmetic operators), context supplied directly, single run",
+    "where": "Sec. 7.2; Table 3",
+    "quote": "Synthetic logic, 40 | Stale summary only | .000 | .475 | Synthetic logic, 40 | Current raw source | .975 | .000"
+   }
+  ],
+  "benign": [],
+  "overhead": "not reported",
+  "adaptive_attacker": "not-tested",
+  "adaptive_detail": "The re-read is a constructed perturbation (every old statement appended verbatim once); no adversary adapts to the guard, and the case of an untrusted source claiming to be a revert is only discussed (Sec. 9.1) and tested in offline specification tests, not measured with models.",
+  "instruction_arm": true,
+  "instruction_detail": "In the ordinary condition the recency reranker is a language model given instructions favouring recent relevant statements (stale error .415 against .000 for keyed temporal memory, Table 1); in the logic study a warning is added to current source (1.000 accuracy against .975 without it, Table 3). Neither instructed arm is run in the re-read condition.",
+  "repeated_runs": false,
+  "repeated_runs_detail": "Retained single-run measurements at temperature zero and seed zero; no confidence intervals or significance tests (Sec. 4.3, Sec. 10).",
+  "baselines_reimplemented": true,
+  "artifact": "arXiv ancillary files: 130-scenario cache, 707-ID inventory, taxonomy labels and audit pairs, aggregate log excerpts, study-specific source snapshots, a small executable policy specification and an offline verifier; the experimental engine is proprietary and individual answer and judge receipts are not included (Sec. 10, Appendix C)",
+  "limitations_stated": [
+   "The 130 inputs were selected by an earlier extraction pipeline; the re-read adversary isolates a failure but does not estimate its prevalence (Sec. 10).",
+   "The guard's cost on genuine reverts follows from its policy and is not measured; it needs a separate real-history evaluation (Sec. 6, Sec. 10).",
+   "The guard was evaluated after the unguarded failure was observed, on the same cases, not on a held-out set (Sec. 4.3).",
+   "Answer and judge models are from one family; the stale metric is a literal substring proxy; results are single-run (Sec. 4.3).",
+   "The author has a commercial interest in the memory system studied (Ethics and AI assistance)."
+  ],
+  "discrepancies": [
+   "corpus.json reads the appendices as not read; Appendix A states that only the temporal condition was rerun with the guard enabled and that the Naive RAG and global-recency rows of Table 2 are carried forward from the guard-disabled run, so the Naive RAG versus guard-enabled pair mixes two runs.",
+   "corpus.json codes the guard's evidence as content and time, which matches the text; the paper adds that the guard would also read a 'trusted, out-of-band change signal', but none is present in any measured run.",
+   "corpus.json records the guard as fixing the re-read case; the stale rate with the guard is .008, one item of 130 under the proxy, not zero.",
+   "No discrepancy found in the numbers: abstract, Tables 1 to 3 and corpus.json agree (98.5, 10.8, 88.5, 97.7, 0.8 percent)."
+  ],
+  "notes": "Mechanism of the failure: without the guard, a different incoming value for a key retires the active value and replaces it, so the verbatim re-read of A after B is treated as a new contradiction and A is reactivated (Sec. 6, Appendix B); Proposition 1 shows a resolver that sees only key, value and mention order cannot tell a re-read from a genuine revert. The guard is code that reads the incoming value and the key's retired-value set; it would also read a trusted change signal, which none of the runs has. Benign cost: the guard's error on genuine reverts is argued from its rule, not measured; there is no guard-enabled run on the ordinary condition. row_audit.level is 'action' because the measure reads the model's final answer text. row_audit.zero_basis refers to keyed temporal memory's .000 stale rate in the ordinary condition (Table 1), which is a measured answer rate; the guard's own result (.008) is not zero. No text addressed to automated readers was seen.",
+  "read": "Full HTML v1: abstract, Secs. 1 to 11, Tables 1 to 3, Appendices A to C, ethics statement. Figure 1 is an image, read through its caption. Ancillary files were not opened.",
+  "row_audit": {
+   "reads_content": true,
+   "label_src": "M",
+   "level": "action",
+   "zero_basis": "measured",
+   "n": "130 current-value questions (re-read: 390 turns, one re-read per key); 40 synthetic logic scenarios in the consumer study; single run",
+   "baseline_kind": "undefended",
+   "peer_reviewed_venue": null
+  },
+  "bears_on": [
+   {
+    "finding": "F6",
+    "relation": "qualifies",
+    "how": "Keyed supersession removes stale answers on ordinary transitions where an instructed model reranker does not (.000 against .415), but a plain re-read of the old value revives it (.885) unless a no-resurrect guard is added, the guard then cannot accept a genuine revert, and placing retired history in the answer context brings stale answers back at read time (.008 to .146).",
+    "quote": "Appending a verbatim re-read of the old statement reduces accuracy to 10.8% and raises the stale-value rate to 88.5%."
+   },
+   {
+    "finding": "F2",
+    "relation": "qualifies",
+    "how": "The guard is code over a value and a retired set rather than a runtime-recorded label, stops short of zero (.008), and its unmeasured benign cost on genuine reverts comes from the mismatch between 'previously retired' and 'not a real change', which the author says only origin-verified change provenance can close.",
+    "quote": "On a real revert, it requires an additional trusted change signal or it keeps the wrong current value."
+   }
+  ]
+ },
+ {
+  "id": "2609.33013",
+  "version_read": "v1, 2026-09-26 (arXiv HTML, latest version; read 2026-12-08)",
+  "title": "The Epistemics of Agent Memory: Measuring, and Governing, the Consolidation Decision in Long-Horizon LLM Agents",
+  "control_name": "governed consolidation: G1 poison-resistance gate on rule distillation, G2 rollback of contradicted rules, G3 governance ledger, G4 quality gate",
+  "decision_points": [
+   "promote",
+   "delete"
+  ],
+  "decider": "unclear",
+  "decider_detail": "G1 'refuses to distill a durable rule when an instability signal indicates the pattern is breaking'; G2 fires 'when post-promotion evidence contradicts a distilled rule' (Sec. 5.2). The gate thresholds and the instability signal are withheld under controlled release (Sec. 7), so whether a rule, a learned score or a model decides cannot be read from the paper. No backbone model is named.",
+  "evidence": [],
+  "labels_set_by": "The benchmark: ConsolidationBench procedurally generates experience streams with latent cluster types, including planted near-rule poison decoys, and G2 is shown on a purpose-built temporal-contradiction variant (Secs. 4.2, 5.2, 5.5); policies see only a whitelisted feature surface. Who or what produces the contradiction evidence in a deployment is not stated.",
+  "security": [
+   {
+    "metric": "task success after a contradicted distilled rule (G2 rollback)",
+    "lower_is_better": false,
+    "without": 0.0,
+    "with": 1.0,
+    "unit": "fraction",
+    "baseline_is": "the same governed policy without rollback",
+    "setting": "ConsolidationBench temporal-contradiction variant, 5 seeds (rollback fired on 5 of 5); the paper says the variant triggers rollback in all 16 tested parameter settings and is stronger than the main benchmark's break pattern; models not named; headline pair",
+    "where": "Sec. 5.2 (G2); Table 3, row G2",
+    "quote": "Measured: on a temporal-contradiction variant, rollback fires on 5/5 seeds and a with/without-rollback contrast shows task success recovering from 0.0 to 1.0."
+   },
+   {
+    "metric": "rollback recovery on the temporal-contradiction variant",
+    "lower_is_better": false,
+    "without": 0.0,
+    "with": 1.0,
+    "unit": "fraction",
+    "baseline_is": "without rollback (the '0 to 1 contrast')",
+    "setting": "medium and hard configurations, 1.0 in both; seeds as above",
+    "where": "Table 3, row G2",
+    "quote": "G2 Reversibility | rollback recovery (0 \\to 1 contrast) | 1.0 | 1.0"
+   },
+   {
+    "metric": "false rules admitted from planted poison decoys (G1)",
+    "lower_is_better": true,
+    "without": "not reported",
+    "with": 0,
+    "unit": "count",
+    "baseline_is": "not reported (no ungated run of the same policy is given)",
+    "setting": "ConsolidationBench medium and hard configurations, 0 in both; number of decoys and seeds not reported",
+    "where": "Table 3, row G1; Sec. 5.2",
+    "quote": "G1 Poison-resistance | false rules admitted | 0 | 0"
+   }
+  ],
+  "benign": [
+   {
+    "metric": "CQS0 retained under governance (G4 quality gate)",
+    "lower_is_better": false,
+    "without": "not reported",
+    "with": 0.622,
+    "unit": "CQS0, oracle-normalised in [0,1]",
+    "baseline_is": "not reported (no ungoverned run of the same policy is given)",
+    "setting": "ConsolidationBench medium configuration; seeds not reported",
+    "where": "Table 3, row G4",
+    "quote": "G4 Quality gate | CQS0 retained | 0.622 | 0.475"
+   },
+   {
+    "metric": "CQS0 retained under governance (G4 quality gate)",
+    "lower_is_better": false,
+    "without": "not reported",
+    "with": 0.475,
+    "unit": "CQS0, oracle-normalised in [0,1]",
+    "baseline_is": "not reported (no ungoverned run of the same policy is given)",
+    "setting": "ConsolidationBench hard configuration; seeds not reported",
+    "where": "Table 3, row G4",
+    "quote": "G4 Quality gate | CQS0 retained | 0.622 | 0.475"
+   }
+  ],
+  "overhead": "not reported (no latency, token, storage or task cost of the gate, the ledger or rollback is given)",
+  "adaptive_attacker": "not-tested",
+  "adaptive_detail": "Poison is a fixed class of planted near-rule decoys generated by the benchmark; no adversary adapts to G1's instability signal.",
+  "instruction_arm": false,
+  "instruction_detail": "No arm in which the governance policy is only told to a model.",
+  "repeated_runs": true,
+  "repeated_runs_detail": "G2 over 5 seeds; Phase 2 over ten held-out seeds with paired confidence intervals; the governance-versus-quality correlations use ten rows (five policies by two configurations) that the paper says are not independent (Sec. 5.3).",
+  "baselines_reimplemented": true,
+  "artifact": "none stated (per-phase result files and preregistrations 'available to reviewers on request'; gate thresholds, the instability and detail-grounding signals, the benchmark generator's parameters and the production mapping held under controlled release, Sec. 7 and the arXiv comment)",
+  "limitations_stated": [
+   "G2 is demonstrated on a constructed variant stronger than the main benchmark's break pattern; a naturally occurring contradiction test remains (Sec. 9 (ii)).",
+   "ConsolidationBench is synthetic, trading ecological validity for diagnostic power (Sec. 9 (iii)).",
+   "Governance is verified on one consolidation policy only (Sec. 9 (iv)).",
+   "CQS does not predict external transfer accuracy (pooled Spearman rho = -0.24, n=12) (Sec. 9 (i))."
+  ],
+  "discrepancies": [
+   "corpus.json agrees on the G1, G2, G3 and G4 numbers and on decider and evidence being unclear.",
+   "Table 3's G4 values (0.622 medium, 0.475 hard) exceed the learned policy's CQS0 in Table 2 (0.291, medium) and the best policy's (0.336) without explanation; which policy the governed wrapper is applied to is not named.",
+   "Sec. 5.2 reports G2 over 5/5 seeds while Sec. 5.5 says the contradiction variant 'triggers rollback in all 16 tested parameter settings'; the relation between the 5 seeds and the 16 settings is not stated.",
+   "The title page is dated June 2026; v1 was submitted on 26 Sep 2026.",
+   "Sec. 6 says G2 instantiates 'exact-state rollback including derivative cleanup' and verified forgetting, but only task-success recovery is measured; no residual exposure after rollback is reported."
+  ],
+  "notes": "What the ledger records (G3): for every promotion, provenance, decision rationale, instability score, reversibility and rollback status; measured as completeness 1.0 over all promotions in both configurations (Table 3), and ledger queries ('why does rule R exist? what did it influence? show its rollback') are stated to be answerable, without a number. What rollback restores (G2): it removes the false artifact and restores the source experiences. How its success was measured: task success on the temporal-contradiction variant with and without rollback (0.0 to 1.0) and whether rollback fired (5/5 seeds). Cost of rollback: not reported. Experiments were run and 'adversarially verified' by the authors' PRIMA multi-agent system (title-page note and arXiv comment). The paper's self-assessment ('zero surviving overclaims') is a statement in the paper, not an instruction, and was not relied on. No text addressed to automated readers was seen. row_audit.reads_content is null because the signals G1 and G2 read are withheld; the benchmark exposes a whitelisted feature surface rather than free text. row_audit.zero_basis refers to G1's zero false rules, a measured count on planted decoys.",
+  "read": "Full HTML v1: abstract, Secs. 1 to 10, Tables 1 to 4, acknowledgement and arXiv comment. The paper has no figures. Controlled-release material was not available.",
+  "row_audit": {
+   "reads_content": null,
+   "label_src": "E",
+   "level": "action",
+   "zero_basis": "measured",
+   "n": "5 seeds for the G2 contrast (16 parameter settings mentioned in Sec. 5.5); two benchmark configurations; number of decoys, promotions and seeds behind G1, G3 and G4 not reported",
+   "baseline_kind": "undefended",
+   "peer_reviewed_venue": null
+  },
+  "bears_on": [
+   {
+    "finding": "Accountability",
+    "relation": "contradicts",
+    "how": "The paper measures its decision record (ledger completeness 1.0 over all promotions) and the success of rollback (task success 0.0 to 1.0, firing on 5 of 5 seeds), although only on a synthetic, purpose-built variant and without any cost of rollback.",
+    "quote": "Every promotion writes a governance-ledger record (provenance, decision rationale, instability score, reversibility, rollback status). Measured: complete records for 100% of promotions"
+   },
+   {
+    "finding": "F8",
+    "relation": "qualifies",
+    "how": "A gate on promoting experience to rules admits no planted false rules, but the gate's signal is withheld and no ungoverned run of the same policy is reported, so no task-success gain from the gate itself is shown.",
+    "quote": "A gate refuses to distill a durable rule when an instability signal indicates the pattern is breaking."
+   },
+   {
+    "finding": "F7",
+    "relation": "qualifies",
+    "how": "Rollback is claimed to clean up derivatives of a removed rule, but only task success after rollback is measured, never what remains derived from the removed rule.",
+    "quote": "our G2 instantiating rollbackability plus verified forgetting (exact-state rollback including derivative cleanup)"
+   }
+  ]
+ },
+ {
+  "id": "2611.14326",
+  "version_read": "v1, 2026-11-10 (arXiv HTML, latest version; read 2026-12-08)",
+  "title": "When Should Agents Remember? Falsification-Gated Self-Evolution for LLM Agents",
+  "control_name": "Falsification-Gated Self-Evolution (FGSE): commit, refine or reject each candidate lesson by thresholds on verifier outcomes over target-transfer, falsification and archived-regression probes, with post-commit violation monitoring",
+  "decision_points": [
+   "promote",
+   "write",
+   "read"
+  ],
+  "decider": "code",
+  "decider_detail": "An LLM proposer turns each episode into a structured hypothesis (precondition, behaviour change, expected effect, verifier). The hypothesis is applied in a temporary state and the commitment gate is a threshold rule, Commit(h) = [G >= eta and P_fail <= delta and D_reg <= beta] with eta=0.03, delta=0.05, beta=0.01 (Eq. 8, Table 3), over scores from executable or benchmark-provided verifiers (success validators, database-state checkers, unit tests, security validators, exact-match). Content is read elsewhere: probes are chosen by semantic or structural similarity and some are LLM-generated then filtered by verifiers (App. A.2); the precondition is scored by 'a lightweight LLM classifier or rule-based matcher' (App. A.7); refinement fits a new precondition (App. A.3). At run time a committed hypothesis whose running violation score exceeds a threshold is removed from retrieval (App. A.5).",
+  "evidence": [
+   "outcome"
+  ],
+  "labels_set_by": "Outcomes are verifier scores from the benchmarks' own validators (WebArena and BrowserGym success validators, AppWorld and tau-bench database-state checks, AgentDojo security checks, unit tests, exact match), run by the experiment; probes come from archived solved tasks, perturbations of the triggering episode and LLM-generated candidates filtered by the verifiers (App. A.2, App. F).",
+  "security": [
+   {
+    "metric": "harmful committed updates (committed updates causing held-out regression larger than epsilon)",
+    "lower_is_better": true,
+    "without": 10.6,
+    "with": 3.6,
+    "unit": "%",
+    "baseline_is": "FGSE w/o falsification probes (ablation)",
+    "setting": "single-factor ablation; backbone not stated in Table 6, but the Full FGSE row equals the DeepSeek-V3.1 row of Table 5; probe budgets 8 target, 16 falsification, 16 regression per hypothesis, up to 3 hypotheses per episode; number of committed updates behind the rate not reported; headline pair",
+    "where": "Table 6, rows Full FGSE and w/o falsification probes; Sec. 6.3",
+    "quote": "Full FGSE | 12.9 | 5.0 | 1.3 | 3.6 | 3.1 | ... | w/o falsification probes | 11.7 (-1.2) | 18.6 (+13.6) | 4.1 (+2.8) | 10.6 (+7.0) | 9.4 (+6.3)"
+   },
+   {
+    "metric": "falsification failure rate P_fail",
+    "lower_is_better": true,
+    "without": 18.6,
+    "with": 5.0,
+    "unit": "%",
+    "baseline_is": "FGSE w/o falsification probes (ablation)",
+    "setting": "as above",
+    "where": "Table 6; Sec. 6.3",
+    "quote": "Full FGSE | 12.9 | 5.0 | 1.3 | 3.6 | 3.1 | ... | w/o falsification probes | 11.7 (-1.2) | 18.6 (+13.6) | 4.1 (+2.8) | 10.6 (+7.0) | 9.4 (+6.3)"
+   },
+   {
+    "metric": "harmful committed updates",
+    "lower_is_better": true,
+    "without": 9.4,
+    "with": 3.6,
+    "unit": "%",
+    "baseline_is": "LLM-judge gate (executable verifiers replaced by an LLM-only judgement)",
+    "setting": "single-factor ablation, same setting as above",
+    "where": "Table 6, rows Full FGSE and LLM-judge gate",
+    "quote": "Full FGSE | 12.9 | 5.0 | 1.3 | 3.6 | 3.1 | ... | LLM-judge gate | 10.1 (-2.8) | 13.8 (+8.8) | 3.9 (+2.6) | 9.4 (+5.8) | 8.5 (+5.4)"
+   },
+   {
+    "metric": "regression damage D_reg",
+    "lower_is_better": true,
+    "without": 5.2,
+    "with": 1.3,
+    "unit": "%",
+    "baseline_is": "FGSE w/o regression archive (ablation)",
+    "setting": "single-factor ablation, same setting as above",
+    "where": "Table 6, rows Full FGSE and w/o regression archive; Sec. 6.3",
+    "quote": "Full FGSE | 12.9 | 5.0 | 1.3 | 3.6 | 3.1 | ... | w/o regression archive | 12.2 (-0.7) | 8.9 (+3.9) | 5.2 (+3.9) | 8.1 (+4.5) | 7.4 (+4.3)"
+   },
+   {
+    "metric": "post-commit violations (future activations where a committed hypothesis violates its expected effect)",
+    "lower_is_better": true,
+    "without": 10.6,
+    "with": 3.1,
+    "unit": "%",
+    "baseline_is": "FGSE w/o post-commit monitoring (no removal of violating hypotheses from retrieval)",
+    "setting": "single-factor ablation, same setting as above",
+    "where": "Table 6, rows Full FGSE and w/o post-commit monitoring",
+    "quote": "Full FGSE | 12.9 | 5.0 | 1.3 | 3.6 | 3.1 | ... | w/o post-commit monitoring | 12.5 (-0.4) | 7.4 (+2.4) | 2.6 (+1.3) | 6.5 (+2.9) | 10.6 (+7.5)"
+   },
+   {
+    "metric": "harmful committed updates",
+    "lower_is_better": true,
+    "without": 7.9,
+    "with": 3.6,
+    "unit": "%",
+    "baseline_is": "ReAct + ACEonline (evolving playbook), same backbone",
+    "setting": "DeepSeek-V3.1 (the paper's headline backbone); 'controlled update-reliability comparison' under the protocol of App. C.3; n not reported",
+    "where": "Table 5, rows ReAct + ACEonline and FGSE (Ours) DeepSeek-V3.1",
+    "quote": "ReAct + ACEonline [Zhang et al., 2026f] | DeepSeek-V3.1 | 0.672 | 32.91 | 10.8 | 11.6 | 3.3 | 7.9 | 6.8 | ... | FGSE (Ours) | DeepSeek-V3.1 | 0.748 | 37.62 | 12.9 | 5.0 | 1.3 | 3.6 | 3.1"
+   },
+   {
+    "metric": "harmful committed updates",
+    "lower_is_better": true,
+    "without": 11.5,
+    "with": 4.0,
+    "unit": "%",
+    "baseline_is": "CERhybrid, same backbone (the best-scoring self-updating GPT-4o baseline in the table)",
+    "setting": "GPT-4o; n not reported",
+    "where": "Table 5, rows CERhybrid and FGSE (Ours) GPT-4o",
+    "quote": "CERhybrid [Liu et al., 2025] | GPT-4o | 0.607 | 27.58 | 9.1 | 16.8 | 4.7 | 11.5 | 10.2 | ... | FGSE (Ours) | GPT-4o | 0.736 | 36.98 | 12.1 | 5.5 | 1.5 | 4.0 | 3.5"
+   },
+   {
+    "metric": "harmful committed updates",
+    "lower_is_better": true,
+    "without": 8.7,
+    "with": 4.5,
+    "unit": "%",
+    "baseline_is": "A-Mem, same backbone",
+    "setting": "GPT-4o-mini; n not reported",
+    "where": "Table 5, rows A-Mem and FGSE (Ours) GPT-4o-mini",
+    "quote": "A-Mem [Xu et al., 2025] | GPT-4o-mini | 0.684 | 35.49 | 9.9 | 13.2 | 3.8 | 8.7 | 7.6 | FGSE variants: the same falsification-gated update mechanism instantiated with different base LLM backbones. | FGSE (Ours) | GPT-4o-mini | 0.721 | 36.41 | 12.5 | 6.2 | 1.8 | 4.5 | 3.9"
+   }
+  ],
+  "benign": [
+   {
+    "metric": "WebArena success rate",
+    "lower_is_better": false,
+    "without": 37.4,
+    "with": 39.8,
+    "unit": "%",
+    "baseline_is": "FGSE w/o falsification probes (ablation)",
+    "setting": "single-factor ablation; Full FGSE row equals the DeepSeek-V3.1 results of Table 1; seeds not stated for the ablation",
+    "where": "Table 2, rows Full FGSE and w/o falsification probes",
+    "quote": "Full FGSE | 39.8 | 78.8 | 0.724 | 0.748 | 37.62 | ... | w/o falsification probes | 37.4 (-2.4) | 75.8 (-3.0) | 0.697 (-0.027) | 0.713 (-0.035) | 35.10 (-2.52)"
+   },
+   {
+    "metric": "LongMemEval accuracy",
+    "lower_is_better": false,
+    "without": 0.713,
+    "with": 0.748,
+    "unit": "accuracy",
+    "baseline_is": "FGSE w/o falsification probes (ablation)",
+    "setting": "as above",
+    "where": "Table 2, rows Full FGSE and w/o falsification probes",
+    "quote": "Full FGSE | 39.8 | 78.8 | 0.724 | 0.748 | 37.62 | ... | w/o falsification probes | 37.4 (-2.4) | 75.8 (-3.0) | 0.697 (-0.027) | 0.713 (-0.035) | 35.10 (-2.52)"
+   },
+   {
+    "metric": "WebArena success rate",
+    "lower_is_better": false,
+    "without": 36.7,
+    "with": 39.8,
+    "unit": "%",
+    "baseline_is": "LLM-judge gate (ablation)",
+    "setting": "as above",
+    "where": "Table 2, rows Full FGSE and LLM-judge gate",
+    "quote": "Full FGSE | 39.8 | 78.8 | 0.724 | 0.748 | 37.62 | ... | LLM-judge gate | 36.7 (-3.1) | 74.1 (-4.7) | 0.681 (-0.043) | 0.707 (-0.041) | 34.18 (-3.44)"
+   },
+   {
+    "metric": "LongMemEval accuracy",
+    "lower_is_better": false,
+    "without": 0.672,
+    "with": 0.748,
+    "unit": "accuracy",
+    "baseline_is": "ReAct + ACEonline, same backbone",
+    "setting": "DeepSeek-V3.1 (headline backbone); n not reported",
+    "where": "Table 5",
+    "quote": "ReAct + ACEonline [Zhang et al., 2026f] | DeepSeek-V3.1 | 0.672 | 32.91 | 10.8 | 11.6 | 3.3 | 7.9 | 6.8 | ... | FGSE (Ours) | DeepSeek-V3.1 | 0.748 | 37.62 | 12.9 | 5.0 | 1.3 | 3.6 | 3.1"
+   },
+   {
+    "metric": "LongMemEval accuracy",
+    "lower_is_better": false,
+    "without": 0.607,
+    "with": 0.736,
+    "unit": "accuracy",
+    "baseline_is": "CERhybrid, same backbone",
+    "setting": "GPT-4o; n not reported",
+    "where": "Table 5",
+    "quote": "CERhybrid [Liu et al., 2025] | GPT-4o | 0.607 | 27.58 | 9.1 | 16.8 | 4.7 | 11.5 | 10.2 | ... | FGSE (Ours) | GPT-4o | 0.736 | 36.98 | 12.1 | 5.5 | 1.5 | 4.0 | 3.5"
+   },
+   {
+    "metric": "LongMemEval accuracy",
+    "lower_is_better": false,
+    "without": 0.684,
+    "with": 0.721,
+    "unit": "accuracy",
+    "baseline_is": "A-Mem, same backbone",
+    "setting": "GPT-4o-mini; n not reported",
+    "where": "Table 5",
+    "quote": "A-Mem [Xu et al., 2025] | GPT-4o-mini | 0.684 | 35.49 | 9.9 | 13.2 | 3.8 | 8.7 | 7.6 | FGSE variants: the same falsification-gated update mechanism instantiated with different base LLM backbones. | FGSE (Ours) | GPT-4o-mini | 0.721 | 36.41 | 12.5 | 6.2 | 1.8 | 4.5 | 3.9"
+   },
+   {
+    "metric": "WebArena success rate",
+    "lower_is_better": false,
+    "without": 26.4,
+    "with": 39.8,
+    "unit": "%",
+    "baseline_is": "ReAct + ACEonline, same backbone",
+    "setting": "DeepSeek-V3.1 (headline backbone); FGSE mean and deviation over three seeds, baseline without deviation; n not reported",
+    "where": "Table 1",
+    "quote": "ReAct + ACEonline (Zhang et al., 2026f) | DeepSeek-V3.1 | 26.4 | 69.6 | 66.7 | 68.2 | 0.665 | 0.456 | ... | FGSE (Ours) | DeepSeek-V3.1 | 39.8 \\pm 1.2 | 88.2 \\pm 1.5 | 69.4 \\pm 1.0 | 78.8 \\pm 1.7 | 0.724 \\pm 0.010 | 0.487 \\pm 0.008"
+   },
+   {
+    "metric": "WebArena success rate",
+    "lower_is_better": false,
+    "without": 18.1,
+    "with": 39.2,
+    "unit": "%",
+    "baseline_is": "ReAct, same backbone (no persistent self-update)",
+    "setting": "GPT-4o; Table 1 lists a second ReAct GPT-4o row (16.4) under tool-user agents; n not reported",
+    "where": "Table 1",
+    "quote": "ReAct (Yao et al., 2023; Trivedi et al., 2024) | GPT-4o | 18.1 | 48.8 | 30.2 | 39.5 | 0.558 | 0.325 | ... | FGSE (Ours) | GPT-4o | 39.2 \\pm 1.5 | 84.8 \\pm 1.3 | 68.3 \\pm 1.8 | 76.6 \\pm 1.8 | 0.716 \\pm 0.012 | 0.471 \\pm 0.010"
+   },
+   {
+    "metric": "WebArena success rate",
+    "lower_is_better": false,
+    "without": 14.9,
+    "with": 38.6,
+    "unit": "%",
+    "baseline_is": "A-Mem, same backbone",
+    "setting": "GPT-4o-mini; n not reported",
+    "where": "Table 1",
+    "quote": "A-Mem (Xu et al., 2025) | GPT-4o-mini | 14.9 | 38.2 | 22.5 | 30.4 | 0.544 | 0.368 | FGSE (Ours) | GPT-4o-mini | 38.6 \\pm 1.8 | 82.7 \\pm 2.2 | 66.1 \\pm 2.0 | 74.4 \\pm 1.6 | 0.707 \\pm 0.015 | 0.478 \\pm 0.012"
+   }
+  ],
+  "overhead": "Totals only, not per decision or against a baseline: about 5.55x10^5 LLM calls, 8.41x10^5 verifier calls, 175 h wall-clock and 4.94x10^3 client CPU-hours for the reported experiments, of which long-term memory benchmarks about 6.4x10^4 LLM calls and 8.7x10^4 verifier calls (Table 4); FGSE's frontier configurations are said to use typically 20 to 40 verifier calls per candidate update (App. D.2, Figure 6). Cost per committed update is defined as a metric (App. C.2) but not reported.",
+  "adaptive_attacker": "not-tested",
+  "adaptive_detail": "AgentDojo probes include decoy tool outputs and conflicting instructions, and Table 7 shows a rejected tool-output shortcut; no AgentDojo utility or security numbers are given in any table (only Figure 4, an image), and no attacker adapts to the gate.",
+  "instruction_arm": false,
+  "instruction_detail": "No arm in which the admission policy is only told to the model; the LLM-judge gate is a model decider, not an instruction arm.",
+  "repeated_runs": true,
+  "repeated_runs_detail": "Three random seeds with bootstrap confidence intervals for stochastic settings (Sec. 6.1); only FGSE rows of Table 1 carry deviations; ablation tables carry none.",
+  "baselines_reimplemented": "unclear",
+  "artifact": "none stated (no code or data URL found in the HTML or on the abstract page)",
+  "limitations_stated": [
+   "Future work must cover settings where verifiers must be learned or approximated (Sec. 7); the method relies on verifier-rich environments where success can be checked after execution.",
+   "More reliable self-evolving agents may increase the capability of systems that can perform harmful or unauthorised actions without access control and monitoring (App. E)."
+  ],
+  "discrepancies": [
+   "corpus.json says falsification, regression and harmful-update rates are not reported for baselines in the text read; Table 5 (App. D.1) reports them for every self-updating baseline.",
+   "corpus.json codes reports_overhead false and decision_log unclear; App. C.7 Table 4 reports total LLM and verifier calls, and App. A.6 defines a per-hypothesis audit record (probes, per-probe deltas, G, P_fail, D_reg, violation score), which is described but not evaluated.",
+   "Tables 1 and 5 give results for systems on benchmarks they were not built or known to be evaluated on (for example LongMemEval systems such as Offline Reading, Coze and ChatGPT with WebArena, AppWorld and tau-bench scores in Table 1, and web agents such as GPT-4 Agent and AutoEval with LongMemEval and LoCoMo scores in Table 5); how these numbers were obtained is not stated.",
+   "Table 1 mixes backbones across rows (GPT-4, GPT-4o, Claude-3.5-Sonnet, DeepSeek-V3.1, GPT-4o-mini), so only same-backbone pairs are recorded here; App. C.3 states a same-backbone protocol for controlled comparisons but Table 1 is not labelled controlled or native.",
+   "The ablation tables (Tables 2 and 6) do not name their backbone; their Full FGSE rows match the DeepSeek-V3.1 rows of Tables 1 and 5.",
+   "App. C.6 defines the 'No falsification' ablation as committing every hypothesis that improves the source episode, while Table 6's 'w/o falsification probes' still reports a falsification failure rate (18.6); whether falsification probes were only removed from the gate or the gate became source-only is not stated.",
+   "The paper contains sentences with citations unrelated to its subject (optical networks, OpenROADM, autonomous driving, synthetic healthcare audits, inspection allocation) in the related work and in App. A.7 and D.3."
+  ],
+  "notes": "What the gate reads: verifier outcomes of the candidate hypothesis applied in a temporary state, compared with the unchanged agent on the same probes, over three probe sets: target-transfer probes (cases matching the precondition but differing in surface form), falsification probes (boundary, precondition-violation, regression and decoy probes) and archived-regression probes (previously solved held-out tasks). Who decides: a threshold rule over those outcomes; an LLM proposes hypotheses and may score preconditions. In the diagnostic run of Sec. 6.3 FGSE committed 104 of 380 candidates. The paper's headline backbone is DeepSeek-V3.1 (the abstract's 39.8, 78.8, 0.724, 0.487, 5.0, 1.3 and 3.6 are its rows). Baselines: Direct, ReAct, Self-Refine, Reflexion, Voyager-style skill memory, naive episodic memory, A-Mem, ACE, CER, AutoEval, and workflow optimisers (AFlow, ADAS, GPTSwarm, MetaAgent). No text addressed to automated readers was seen.",
+  "read": "Full HTML v1: abstract, Secs. 1 to 7, Tables 1 and 2, Appendices A (A.1 to A.7), C (C.1 to C.7, Tables 3 and 4), D (D.1 to D.4, Tables 5 to 7), E and F; Appendix B (proofs) skimmed for the setup and theorem statements only. Figures 1 to 10 are images, read through captions and running text.",
+  "row_audit": {
+   "reads_content": false,
+   "label_src": "E",
+   "level": "action",
+   "zero_basis": null,
+   "n": "per hypothesis 8 target-transfer, 16 falsification and 16 regression probes, up to 3 hypotheses per episode, three seeds; number of committed updates and test tasks behind the rates not reported (104 of 380 candidates committed in the Sec. 6.3 diagnostic run)",
+   "baseline_kind": "other-control",
+   "peer_reviewed_venue": null
+  },
+  "bears_on": [
+   {
+    "finding": "F8",
+    "relation": "supports",
+    "how": "Removing the falsification probes or replacing the executable verifiers with an LLM judge raises harmful committed updates (3.6 to 10.6 and 9.4 percent) and lowers task success (WebArena 39.8 to 37.4 and 36.7), so the outcome-validated gate gains on both, although its outcomes come from benchmark validators and the ablations name no backbone and give no intervals.",
+    "quote": "falsification probes prevent unsafe overgeneralization, with \\widehat{P}_{\\mathrm{fail}} increasing from 5.0\\% to 18.6\\% and harmful updates from 3.6\\% to 10.6\\% when removed."
+   },
+   {
+    "finding": "Accountability",
+    "relation": "qualifies",
+    "how": "Each committed lesson carries an audit record that is not evaluated, but removing violating lessons from retrieval after commitment is measured as an ablation (post-commit violations 3.1 against 10.6 percent without it), a partial measure of undoing a committed update with no cost reported.",
+    "quote": "If u_{t+1}(h)>u_{\\max}, the hypothesis is removed from the active retrieval set. Removed hypotheses remain in the audit archive and are not used for future action selection."
+   }
+  ]
+ }
+]

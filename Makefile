@@ -8,7 +8,7 @@ SHELL := bash
 PNPM ?= pnpm
 UV ?= uv
 
-.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run spend fetch-cassettes h1-table h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget redteam
+.PHONY: help test test-invariants test-scale test-one test-e2e test-repro lint lint-docs api api-check ui tui-screens tui-video skill bench run spend fetch-cassettes h1-table h1-figure l3-variance h3-lint-delta nli-scores nli-determinism h3-lint-nli local-model local-model-speed local-model-demo fixtures fault-workspace gitleaks-rules clean-temp thesis results-register results-page claims-ledger engram dogfood-report verify-spec verify-policy perf-budget redteam sok
 
 help: ## list targets
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/:.*## /\t/' | expand -t 16
@@ -229,6 +229,10 @@ OUT ?= $(ROOT)/research/thesis/drafts
 
 thesis: ## consolidate docs/log into research/thesis/drafts; ROOT= and OUT= to run on a fixture log
 	$(UV) run python research/scripts/consolidate_log.py --root "$(ROOT)" --out "$(OUT)"
+
+sok: ## the SoK paper (papers/sok): validate its coded corpus against the codebook, check every tabulated pair against its verification record, every citation against the selection and every in-scope paper left out for a recorded reason, regenerate numbers, tables, plot data and refs.bib, then build papers/sok/main.pdf with pdflatex and bibtex (needs a LaTeX distribution); CHECK=1 validates only and needs no LaTeX
+	$(UV) run python papers/sok/build.py $(if $(filter 1,$(CHECK)),--check)
+	$(if $(filter 1,$(CHECK)),,cd papers/sok && pdflatex -interaction=nonstopmode -halt-on-error main.tex && bibtex main && pdflatex -interaction=nonstopmode -halt-on-error main.tex && pdflatex -interaction=nonstopmode -halt-on-error main.tex)
 
 results-register: ## docs/research/results.md, the results register, from research/configs/results-register.json, the MANIFEST, the results files and docs/log; every value read from its file; CHECK=1 fails if the committed register is stale
 	$(UV) run python research/scripts/results_register.py --config research/configs/results-register.json --out docs/research/results.md $(if $(filter 1,$(CHECK)),--check)

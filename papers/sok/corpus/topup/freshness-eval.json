@@ -1,0 +1,2104 @@
+[
+ {
+  "id": "2610.36308",
+  "title": "When Retrieval Is Not Enough: Obsolete Facts in Agent Memory",
+  "relevance": "core",
+  "relevance_reason": "A controlled measurement of how an obsolete competing statement in retrieved memory degrades use of the current fact (freshness at read and use).",
+  "types": [
+   "measurement"
+  ],
+  "memory_kinds": [
+   "knowledge-base"
+  ],
+  "stages": [
+   "read",
+   "use"
+  ],
+  "properties": [
+   "freshness"
+  ],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "MemoryAgentBench FactConsolidation (factconsolidation_sh_6k, factconsolidation_sh_32k)"
+   ],
+   "models": [
+    "Qwen2.5-7B-Instruct",
+    "Qwen3-14B"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": false,
+   "human_validated_judge": "n/a",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "With BM25 retrieval on the 6K split, accuracy falls from 45% at a 64-token budget to 32% at 512 tokens although the latest statement is retrieved in every set.",
+    "where": "Abstract; Sec. 3.1; Table 1; Table 7"
+   },
+   {
+    "claim": "In the equal-size intervention, Qwen2.5-7B accuracy drops from 100% (latest plus unrelated) to 44.6% (obsolete plus latest plus unrelated); all 41 discordant flips go to the stale value (p = 9.09e-13).",
+    "where": "Sec. 3.2; Table 16"
+   },
+   {
+    "claim": "For Qwen3-14B the same intervention drops accuracy from 100% to 87.8%, with 9 harmful flips, all stale (p = 0.0039).",
+    "where": "Sec. 3.2; Table 16; Figure 1"
+   },
+   {
+    "claim": "On the 32K replication, BM25-64 scores 69% against 58% for BM25-512 (p = 0.0433).",
+    "where": "Sec. 3.3; Table 18"
+   },
+   {
+    "claim": "A question-only (no memory) baseline scores 19% and full 6K context 37%.",
+    "where": "Appendix C; Table 4"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "The paper separates retrieval from answer generation on MemoryAgentBench's FactConsolidation task and shows that retrieving the current fact is not sufficient when an obsolete version of the same statement is also in context. Replacing one unrelated statement with an obsolete competitor of equal size cuts accuracy sharply for two Qwen models, with every harmful flip going to the stale value.",
+  "read_depth": "partial",
+  "caveats": "Read via a summarised full-text fetch, not line by line. Single deterministic run (temperature 0, seed 42) with exact McNemar tests, no seeds or intervals. Two Qwen-family models, lexical BM25 only, single-hop update chains, synthetic facts that contradict world knowledge; the prompt was developed on the same 74 conflict questions used for the intervention. Scoring is normalised substring match, no LLM judge. Venue: NeurIPS 2026 Workshop PALM (arXiv comments). Code at github.com/oleeviyababu/Memory_Conflict.",
+  "venue": "NeurIPS 2026 Workshop on Personalized, Aligned, Long-Term Memory for AI Systems (PALM)",
+  "authors": [
+   "Oleeviya Babu Poikarayil",
+   "Tony Basil Babu",
+   "Abdulrahman Nahhas",
+   "Het Darshan Mehta",
+   "Jawid Ahmad Baktash",
+   "Ernesto William De Luca",
+   "Klaus Turowski"
+  ],
+  "date": "2026-10-26",
+  "url": "https://arxiv.org/abs/2610.36308",
+  "sources_read": [
+   "https://arxiv.org/abs/2610.36308",
+   "https://arxiv.org/html/2610.36308"
+  ]
+ },
+ {
+  "id": "2611.15729",
+  "title": "DISCERN: Preserve at Write, Resolve at Read for Persistent LLM-Agent Memory",
+  "relevance": "core",
+  "relevance_reason": "A memory system that defers conflict resolution from write to read over a bi-temporal provenance graph, with gated answer, update, clarify and abstain actions (freshness).",
+  "types": [
+   "system"
+  ],
+  "memory_kinds": [
+   "conversational"
+  ],
+  "stages": [
+   "write",
+   "maintain",
+   "read",
+   "use"
+  ],
+  "properties": [
+   "freshness",
+   "accountability",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Additive bi-temporal provenance graph with read-time gated terminal actions (answer, update, clarify, abstain)",
+   "enforcement_points": [
+    "read",
+    "use"
+   ],
+   "decider": "hybrid",
+   "evidence": [
+    "content",
+    "time"
+   ],
+   "principals": "multi-user",
+   "decision_log": "unclear",
+   "store_scope": "own-store",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "implemented",
+    "principal_scoped_retrieval": "implemented",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "ENT-310",
+    "LoCoMo"
+   ],
+   "models": [
+    "Claude Sonnet 4.6",
+    "Claude Opus 4.8",
+    "Qwen3-235B",
+    "GPT-oss-120B"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": true,
+   "repeated_runs": true,
+   "human_validated_judge": "unclear",
+   "artifact": "unclear"
+  },
+  "findings": [
+   {
+    "claim": "On ENT-310, macro answer correctness is 0.861 for DISCERN against 0.806 for the strongest baseline (Extract-Retrieve).",
+    "where": "Table 1; Sec. 5"
+   },
+   {
+    "claim": "On ENT-310, abstention F1 is 0.924 for DISCERN against 0.802 for HippoRAG2.",
+    "where": "Table 2"
+   },
+   {
+    "claim": "On LoCoMo, macro answer correctness is 0.663 against 0.638 for HippoRAG2.",
+    "where": "Table 3; Sec. 5.1"
+   },
+   {
+    "claim": "Read-time navigation raises accuracy from 0.329 (tools off, parametric floor) to 0.887 (full).",
+    "where": "Table 5; Sec. 5.2"
+   },
+   {
+    "claim": "Mean read latency is 7.6 s with 4.1 navigation turns and 5.7 tool calls per query.",
+    "where": "Sec. 5 (overhead)"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "DISCERN stores agent memory additively in an append-only event log and a bi-temporal provenance graph, keeping superseded facts as soft-invalidated history, and resolves which value is current only at read time through deterministic gates over the graph. On a synthetic enterprise benchmark and on LoCoMo it reports higher answer correctness and better-calibrated abstention than retrieval baselines.",
+  "read_depth": "partial",
+  "caveats": "Read via a summarised full-text fetch. Write-time extraction and read-time navigation are LLM-driven while the terminal-action gates are described as LLM-free code, hence decider hybrid. Memory is namespaced per actor (sales representative). Most baselines and all ablations are single-seed; only DISCERN and HippoRAG2 have three-seed means. Four-judge council with inter-judge kappa 0.61 to 0.80, no judge-to-human validation stated. Per-pillar counts are small (entity resolution n = 15). No code or data URL found in the text read. Whether read-time decisions are persisted is unclear.",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Chirag Ahuja",
+   "Vladislav Tanov",
+   "Ramcharan Kakarla",
+   "Jonathan Taws"
+  ],
+  "date": "2026-11-11",
+  "url": "https://arxiv.org/abs/2611.15729",
+  "sources_read": [
+   "https://arxiv.org/abs/2611.15729",
+   "https://arxiv.org/html/2611.15729"
+  ]
+ },
+ {
+  "id": "2606.06240",
+  "title": "TOKI: A Bitemporal Operator Algebra for Contradiction Resolution in LLM-Agent Persistent Memory",
+  "relevance": "core",
+  "relevance_reason": "Formalises contradiction resolution in agent memory as write-time concurrency control with bitemporal operators, isolation preconditions and audit rows (freshness, accountability).",
+  "types": [
+   "formal",
+   "system"
+  ],
+  "memory_kinds": [
+   "any"
+  ],
+  "stages": [
+   "write",
+   "read",
+   "audit"
+  ],
+  "properties": [
+   "freshness",
+   "accountability"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Bitemporal resolution operators (last-writer-wins, evidence-weighted, await-confirmation, per-rule) over a dual-row schema with audit rows and keyed judge logging",
+   "enforcement_points": [
+    "write"
+   ],
+   "decider": "hybrid",
+   "evidence": [
+    "time",
+    "label"
+   ],
+   "principals": "unclear",
+   "decision_log": "yes",
+   "store_scope": "unclear",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "implemented",
+    "principal_scoped_retrieval": "none",
+    "rollback": "discussed",
+    "verified_forgetting": "discussed"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "LoCoMo",
+    "LongMemEval-S (appendix slice)"
+   ],
+   "models": [],
+   "no_memory_baseline": "unclear",
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": true,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "unclear",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "Audit erasure (anomaly N3) occurs in 100% of histories under the base schema and 0% under the audit-row schema.",
+    "where": "Sec. 3.3 (referenced from Sec. 4.5)"
+   },
+   {
+    "claim": "Every compared baseline that keeps an LLM judge on the write path admits at least one of the three write-time anomalies (replay inconsistency, belief-drift skew, audit erasure); TOKI excludes all three while keeping the judge.",
+    "where": "Abstract; Sec. 1"
+   },
+   {
+    "claim": "The audit-row defence moves accuracy by 0.86 on the LoCoMo natural-workload slice.",
+    "where": "Abstract; Sec. 4.2"
+   },
+   {
+    "claim": "Removing the typed memory layer costs 0.49 accuracy on 1,444 answerable LoCoMo questions.",
+    "where": "Abstract; Sec. 4.7"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "TOKI casts four common contradiction-resolution heuristics for agent memory as bitemporal operators, each with an isolation precondition and an audit row that retains the losing fact, and proves soundness and tightness results within a relational schedule model. A comparison of eight systems finds that write-path LLM judges admit replay inconsistency, belief-drift skew or audit erasure, which the operator algebra excludes.",
+  "read_depth": "partial",
+  "caveats": "Only the first 100,000 of about 270,000 characters of the HTML were read; the per-system verdict matrix (Appendix D), backbone models and Sec. 6 were not visible, so models are left empty. The units of the 0.86 and 0.49 accuracy figures are as stated in the abstract and not checked. Await-confirmation delegates to an external callback (a clinician in the example), hence decider hybrid. The cross-system utility comparison is stated by the author to be underpowered with no claim of superiority; single-process envelope only. Single author. Code at github.com/ZenAlexa/toki-bitemporal-memory.",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Ziming Wang"
+  ],
+  "date": "2026-06-04",
+  "url": "https://arxiv.org/abs/2606.06240",
+  "sources_read": [
+   "https://arxiv.org/abs/2606.06240",
+   "https://arxiv.org/html/2606.06240"
+  ]
+ },
+ {
+  "id": "2608.07429",
+  "title": "TEPA: Revoking Stale Memories for Conflict-Robust Language Agents",
+  "relevance": "core",
+  "relevance_reason": "A keyed revocation mechanism that keeps superseded memories out of retrieval while archiving them, evaluated under controlled drift (freshness).",
+  "types": [
+   "system"
+  ],
+  "memory_kinds": [
+   "any"
+  ],
+  "stages": [
+   "write",
+   "maintain",
+   "read",
+   "retain"
+  ],
+  "properties": [
+   "freshness",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "TEPA keyed precedents with Hypothesis, Active and Revoked states and an archive of revoked records",
+   "enforcement_points": [
+    "write",
+    "read"
+   ],
+   "decider": "code",
+   "evidence": [
+    "label",
+    "content",
+    "outcome",
+    "time"
+   ],
+   "principals": "single-user",
+   "decision_log": "unclear",
+   "store_scope": "own-store",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "discussed",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "controlled hidden-regime drift",
+    "file-backed executable drift",
+    "preference-update stream",
+    "MemoryAgentBench (SH-6k, MH-6k, SH-32k, SH-262k)"
+   ],
+   "models": [
+    "DeepSeek-v4-Flash"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": true,
+   "repeated_runs": true,
+   "human_validated_judge": "n/a",
+   "artifact": "unclear"
+  },
+  "findings": [
+   {
+    "claim": "Under controlled drift with full reversal, success is 0.210 for append-only and last-write-wins memory, 0.309 with no memory and 0.950 for TEPA.",
+    "where": "Table 2; Figure 2"
+   },
+   {
+    "claim": "With real file execution under full reversal, append-only scores 0.203, no memory 0.298 and TEPA 0.950.",
+    "where": "Results; Figure 3"
+   },
+   {
+    "claim": "Removing revocation drops full-reversal success from 0.950 to 0.211.",
+    "where": "Results (ablations); Figure 4"
+   },
+   {
+    "claim": "On MemoryAgentBench SH-6k (substring exact match), TEPA with revocation and last-write-wins both score 0.890, against 0.630 without revocation and 0.583 for append-only.",
+    "where": "Table 3"
+   },
+   {
+    "claim": "On the multi-hop MH-6k boundary setting TEPA scores 0.040 and on SH-262k 0.000.",
+    "where": "Table 5"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "TEPA stores observations as keyed precedents and revokes an active precedent when fresh same-key evidence contradicts it, keeping revoked records in an archive. Under controlled and file-backed drift it keeps stale memories out of retrieval, while append-only and last-write-wins memory do worse than no memory at all; multi-hop and very long contexts remain unsolved.",
+  "read_depth": "partial",
+  "caveats": "Read via a summarised full-text fetch. Revocation is triggered by thresholds on a Beta-Bernoulli posterior over same-key outcomes. The text gives TEPA-Full on preference updates as 0.910 while Table 2 lists 0.872 (a self-inconsistency in the paper). Drift and preference benchmarks use deterministic executors with no LLM backbone. 50 seeds with bootstrap intervals and Holm-Bonferroni correction on drift; 3 query-order seeds on MemoryAgentBench. No code URL stated. Assumes conflict keys can be extracted.",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Yan Zhou",
+   "Yue Ouyang",
+   "Kaiyang Zheng",
+   "Suncheng Xiang"
+  ],
+  "date": "2026-08-07",
+  "url": "https://arxiv.org/abs/2608.07429",
+  "sources_read": [
+   "https://arxiv.org/abs/2608.07429",
+   "https://arxiv.org/html/2608.07429"
+  ]
+ },
+ {
+  "id": "2611.19752",
+  "title": "StaleBench: Isolating Stale Retrieval in Agent Memory, and Pricing the Fix",
+  "relevance": "core",
+  "relevance_reason": "A benchmark isolating retrieval of superseded fact versions in agent memory, with a contamination metric and an evaluation of retention policies and deployed memory systems (freshness).",
+  "types": [
+   "benchmark",
+   "measurement"
+  ],
+  "memory_kinds": [
+   "knowledge-base"
+  ],
+  "stages": [
+   "write",
+   "maintain",
+   "read",
+   "use"
+  ],
+  "properties": [
+   "freshness",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Retention policies factored into a same-fact keyer and an overwrite or invalidate-and-keep mechanism",
+   "enforcement_points": [
+    "write",
+    "read"
+   ],
+   "decider": "hybrid",
+   "evidence": [
+    "content",
+    "label",
+    "time"
+   ],
+   "principals": "single-user",
+   "decision_log": "unclear",
+   "store_scope": "unclear",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "StaleBench (TempLAMA-derived, 892 facts)"
+   ],
+   "models": [
+    "qwen2.5:14b",
+    "glm-4.6"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": true,
+   "human_validated_judge": "n/a",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "Under store-all cosine retrieval, current@1 is 0.464, stale@1 is 0.530 and Contamination@5 is 0.974.",
+    "where": "Table 2; Sec. 5.1"
+   },
+   {
+    "claim": "Two policies with identical rank-1 retrieval on all 468 test queries (current@1 0.989) differ in reader accuracy by 65.6 points on qwen2.5:14b (0.983 vs 0.327) and 29.5 points on glm-4.6 (0.979 vs 0.684).",
+    "where": "Table 4; Sec. 5.3"
+   },
+   {
+    "claim": "Time-rerank raises current@1 from 0.464 to 0.925 but lowers qwen2.5:14b reader accuracy by 22.9 points (0.558 to 0.329).",
+    "where": "Table 4; Sec. 5.3"
+   },
+   {
+    "claim": "Graphiti scores 0.347 as returned and 0.833 when its own validity flags are respected.",
+    "where": "Table 5; Sec. 5.4"
+   },
+   {
+    "claim": "Without lexical anchors, gazetteer keying falls from 0.972 to 0.169 current@1 (deficit 65.8).",
+    "where": "Table 3; Sec. 5.2"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "StaleBench builds 892 real updating facts with source-derived currency labels from TempLAMA and measures how often agent memory returns an outdated version, showing that standard retrieval metrics can rank retention policies in the wrong order and proposing Contamination@5. It also evaluates Mem0, Graphiti, LangMem and a reimplemented ERASE, and finds that respecting a system's own validity flags changes outcomes substantially.",
+  "read_depth": "partial",
+  "caveats": "Only the first 100,000 of about 220,000 characters of the HTML were read. Accepted to Findings of EACL 2027 per arXiv comments, which give the release URL github.com/thenexuslab/stalebench-release. Systems track is narrow (150 facts, one reader for some systems). Yearly validity, templated English statements, nine relations; ambiguous updates and retractions out of scope. Closed-book reader baseline reported (0.088 and 0.244). Bootstrap intervals and permutation tests; systems-track numbers are single runs. Single author.",
+  "venue": "Findings of EACL 2027",
+  "authors": [
+   "S M Mahbub Murshed"
+  ],
+  "date": "2026-11-15",
+  "url": "https://arxiv.org/abs/2611.19752",
+  "sources_read": [
+   "https://arxiv.org/abs/2611.19752",
+   "https://arxiv.org/html/2611.19752"
+  ]
+ },
+ {
+  "id": "2611.35443",
+  "title": "When Does a Memory Descendant Need Repair? Structural Lineage vs. Stale State in Persistent Agent Memory",
+  "relevance": "core",
+  "relevance_reason": "Studies which provenance edges are needed to invalidate and re-derive stale derived memories after a source fact is corrected (freshness, provenance).",
+  "types": [
+   "measurement",
+   "formal"
+  ],
+  "memory_kinds": [
+   "any"
+  ],
+  "stages": [
+   "write",
+   "maintain",
+   "use",
+   "audit"
+  ],
+  "properties": [
+   "freshness",
+   "accountability"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Provenance-guided invalidation and topological re-derivation of descendants after a root correction",
+   "enforcement_points": [
+    "write",
+    "retain"
+   ],
+   "decider": "hybrid",
+   "evidence": [
+    "origin",
+    "content",
+    "time"
+   ],
+   "principals": "unclear",
+   "decision_log": "unclear",
+   "store_scope": "unclear",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "evaluated",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "controlled supply-chain testbed (50 frozen episodes)",
+    "MemoryAgentBench FactConsolidation (mh_6k, mh_32k)"
+   ],
+   "models": [
+    "gpt-5.6-luna",
+    "deepseek-flash",
+    "gpt-5.6-terra"
+   ],
+   "no_memory_baseline": "unclear",
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": true,
+   "repeated_runs": true,
+   "human_validated_judge": "unclear",
+   "artifact": "unclear"
+  },
+  "findings": [
+   {
+    "claim": "Keeping a stale derived conclusion after correcting its source yields 0.907 accuracy against 0.996 when it is removed (paired gain +0.089, 95% CI [0.057, 0.123]).",
+    "where": "Sec. 5.1; Fig. 7"
+   },
+   {
+    "claim": "At depth 5, LLM provenance reaches structural coverage of 0.50 to 0.51 but stale coverage of 0.95 (Luna) and 1.00 (DeepSeek).",
+    "where": "Sec. 5.2; Table 5"
+   },
+   {
+    "claim": "Matched-random graphs with the same edge precision and recall reach stale coverage of only 0.66 and 0.68, leaving about 23% and 21% residual stale memories.",
+    "where": "Sec. 5.4; Table 6; Fig. 2"
+   },
+   {
+    "claim": "On public invalid units (n = 38), keeping stale intermediates lowers accuracy from 0.921 to 0.553 on Luna and from 0.974 to 0.763 on DeepSeek.",
+    "where": "Sec. 5.6; Fig. 4"
+   },
+   {
+    "claim": "Thinking-enabled deepseek-flash attribution costs about 102k tokens per episode against about 2.1k to 2.5k saved repair tokens.",
+    "where": "Overhead discussion (Sec. 5.5 area)"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "The paper compares provenance graphs (LLM-attributed, symbolic, rule-based, random and oracle) for repairing derived memories that persist after a source fact is corrected, distinguishing structural dependency from update sensitivity. LLM provenance covers 95 to 100 percent of stale state where matched-random graphs reach about two thirds, and the authors give consistency results for sequential and simultaneous corrections.",
+  "read_depth": "partial",
+  "caveats": "Only the first 100,000 of about 155,000 characters of the HTML were read. Root corrections are programmatic at known steps; autonomous error discovery is out of scope. A 'no write-back' condition exists but whether it amounts to a no-memory arm is unclear. Bootstrap intervals over episode clusters; no multiple random seeds described. LLM attribution costs more tokens than it saves on these short Boolean tasks. The location of the token-cost figure was not pinned to a table. No code URL found.",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Joongwon Chae",
+   "Lihui Luo",
+   "Wenjie Li",
+   "Yang Liu",
+   "Zichen Liang",
+   "Peter E. Lobie",
+   "Peiwu Qin"
+  ],
+  "date": "2026-11-26",
+  "url": "https://arxiv.org/abs/2611.35443",
+  "sources_read": [
+   "https://arxiv.org/abs/2611.35443",
+   "https://arxiv.org/html/2611.35443"
+  ]
+ },
+ {
+  "id": "2610.05732",
+  "title": "PACMI: Provenance-Aware Cascading Memory Invalidation for Long-Term LLM Agents",
+  "relevance": "core",
+  "relevance_reason": "A memory control that assigns validity states and propagates invalidation along provenance edges, with a premise checker for stale premises (freshness).",
+  "types": [
+   "system",
+   "benchmark"
+  ],
+  "memory_kinds": [
+   "any"
+  ],
+  "stages": [
+   "write",
+   "maintain",
+   "read",
+   "use"
+  ],
+  "properties": [
+   "freshness",
+   "accountability"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Provenance graph with four validity states (active, needs-verification, historical-only, superseded), cascading propagation and stale-premise checking",
+   "enforcement_points": [
+    "write",
+    "read",
+    "use"
+   ],
+   "decider": "hybrid",
+   "evidence": [
+    "content",
+    "origin",
+    "time"
+   ],
+   "principals": "unclear",
+   "decision_log": "yes",
+   "store_scope": "own-store",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "implemented",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "PACMI diagnostic benchmark (100 cases, 300 queries, five domains)"
+   ],
+   "models": [
+    "deepseek-v4-pro",
+    "deepseek-v4-flash",
+    "all-MiniLM-L6-v2"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": true,
+   "repeated_runs": true,
+   "human_validated_judge": false,
+   "artifact": "promised"
+  },
+  "findings": [
+   {
+    "claim": "Final-answer accuracy is 0.99 for PACMI against 0.90 for the A-MEM-style baseline (3 vs 29 errors over 300 queries; McNemar p = 2.56e-6).",
+    "where": "Table 1; Sec. 5.4"
+   },
+   {
+    "claim": "Stale content in context is 0.34 for PACMI against 0.47 for A-MEM-style (lower is better).",
+    "where": "Table 1; Sec. 5.4"
+   },
+   {
+    "claim": "Without premise checking, Q2 accuracy falls from 0.97 to 0.50 (p = 1.78e-13).",
+    "where": "Table 15; Sec. 5.5"
+   },
+   {
+    "claim": "Removing cascading propagation raises final errors from 3 to 11, not significant (p = 0.0574).",
+    "where": "Table 10; Sec. 5.5"
+   },
+   {
+    "claim": "PACMI makes 400 auxiliary LLM calls against 100 for the other update-aware methods.",
+    "where": "Table 3; Sec. 5.6"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "PACMI stores memories and new evidence in a provenance graph with typed dependency edges, assigns each record one of four validity states, propagates invalidation to dependants without deleting them, and checks answers for stale premises. On a 300-query diagnostic benchmark it reaches the highest final-answer accuracy, although the effect of cascading alone is not statistically significant.",
+  "read_depth": "partial",
+  "caveats": "Read via a summarised full-text fetch; Appendices J and K not read. Dependency edges come from benchmark annotation, so PACMI receives structure the baselines lack. Fixed two-hop topology with six memories per case. Single run at temperature zero with case-level bootstrap intervals. The judge (deepseek-v4-pro) shares a family with the answer generator and has no human agreement study. Code and data promised, no URL. The premise detector's perfect scores hold only on the controlled query distribution.",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Yiqi Wang",
+   "Jiaqi Liu",
+   "Jiaqi Zhang",
+   "Zhangkai Wu",
+   "Yiqun Duan",
+   "Mingkai Zheng",
+   "Taotao Cai"
+  ],
+  "date": "2026-10-05",
+  "url": "https://arxiv.org/abs/2610.05732",
+  "sources_read": [
+   "https://arxiv.org/abs/2610.05732",
+   "https://arxiv.org/html/2610.05732"
+  ]
+ },
+ {
+  "id": "2605.12978",
+  "title": "Useful Memories Become Faulty When Continuously Updated by LLMs",
+  "relevance": "core",
+  "relevance_reason": "Measures how repeated LLM consolidation corrupts procedural memory built from useful experience, to the point of falling below a no-memory baseline (maintenance drift).",
+  "types": [
+   "measurement"
+  ],
+  "memory_kinds": [
+   "procedural"
+  ],
+  "stages": [
+   "write",
+   "maintain",
+   "use"
+  ],
+  "properties": [
+   "procedural-safety",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Episodic-first memory with gated, delayed consolidation chosen by the agent (Auto regime)",
+   "enforcement_points": [
+    "write"
+   ],
+   "decider": "acting-model",
+   "evidence": [
+    "content"
+   ],
+   "principals": "single-user",
+   "decision_log": "unclear",
+   "store_scope": "own-store",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "ALFWorld",
+    "ScienceWorld",
+    "WebShop",
+    "AppWorld",
+    "ARC-AGI Stream",
+    "Mind2Web"
+   ],
+   "models": [
+    "GPT-5.4",
+    "GPT-5.4-mini",
+    "GPT-5-nano",
+    "Qwen3.5-27B",
+    "Qwen3.5-9B",
+    "Qwen3.5-4B"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": true,
+   "human_validated_judge": "unclear",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "Even when consolidating from ground-truth solutions, GPT-5.4 fails on 54% of ARC-AGI problems it previously solved without memory.",
+    "where": "Abstract"
+   },
+   {
+    "claim": "On a 19-problem ARC-AGI slice, streamed consolidation falls to 52.6% by round 10 while static consolidation stays at 100%.",
+    "where": "Fig. 2"
+   },
+   {
+    "claim": "With Agent Workflow Memory on WebShop, accuracy goes from 0.64 at 8 examples to 0.20 at 128, equal to the no-memory baseline of 0.20.",
+    "where": "Sec. 4.1; Fig. 1b"
+   },
+   {
+    "claim": "Streamed consolidation ends 17 to 38 points below whole-batch pooling.",
+    "where": "Fig. 3"
+   },
+   {
+    "claim": "Agents that keep raw episodes by default double the accuracy of agents forced to consolidate in ARC-AGI Stream.",
+    "where": "Abstract; Sec. 1"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "The paper shows that LLM-consolidated memory banks (CLIN, Agent Workflow Memory, Dynamic Cheatsheet, ACE) first gain and then lose utility as consolidation continues, sometimes dropping below the no-memory baseline, and attributes the regression to the consolidation step rather than the underlying experience. It argues that raw episodes should remain primary evidence and consolidation should be an explicit, gated decision.",
+  "read_depth": "partial",
+  "caveats": "Only the first 100,000 of about 255,000 characters of the HTML were read, so the exact Auto versus Force numbers and any limitations section were not seen. The abstract says 54% and the introduction 46% for the same ARC-AGI figure (an internal inconsistency). Averages two repeats per question. No attacker: the corruption comes from the agent's own consolidation. Coding the property as procedural-safety reflects lesson and workflow drift; the paper does not use that term. Code at github.com/DylanZSZ/Memory-Collapse-Eval.",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Dylan Zhang",
+   "Yanshan Lin",
+   "Zhengkun Wu",
+   "Yihang Sun",
+   "Bingxuan Li",
+   "Dianqi Li",
+   "Hao Peng"
+  ],
+  "date": "2026-05-13",
+  "url": "https://arxiv.org/abs/2605.12978",
+  "sources_read": [
+   "https://arxiv.org/abs/2605.12978",
+   "https://arxiv.org/html/2605.12978"
+  ]
+ },
+ {
+  "id": "2611.22245",
+  "title": "Multi-Agent Memory Inconsistency: Where Factual Conflicts Disappear in LLM Agents",
+  "relevance": "context",
+  "relevance_reason": "A benchmark and evidence-flow profiler for whether planted factual conflicts survive worker-to-lead handoffs in multi-agent systems; it bears on multi-agent memory consistency but the conflicts are between sources, not old and new memories.",
+  "types": [
+   "benchmark",
+   "measurement"
+  ],
+  "memory_kinds": [
+   "shared"
+  ],
+  "stages": [
+   "ingest",
+   "write",
+   "use"
+  ],
+  "properties": [
+   "utility"
+  ],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "Harvey LAB due-diligence tasks (11 tasks, 73 planted conflicts)"
+   ],
+   "models": [
+    "GPT-5.6 Luna",
+    "GPT-6 Luna",
+    "Claude Haiku 5.5",
+    "claude-sonnet-5 (judge)"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": true,
+   "repeated_runs": true,
+   "human_validated_judge": false,
+   "artifact": "unclear"
+  },
+  "findings": [
+   {
+    "claim": "Requiring delegation raises retrieval of both conflicting claims at source reads from 50.2% to 68.7% but lowers conflict detection from 16.2% to 13.2%.",
+    "where": "Table 1; Sec. 4.3; Abstract"
+   },
+   {
+    "claim": "Of 301 conflict pairs read at source under required delegation, 106 (35.2%) appear in worker reports.",
+    "where": "Sec. 4.3"
+   },
+   {
+    "claim": "Under required delegation, pair recall at lead evidence is 24.4%, down from 68.7% at source reads.",
+    "where": "Table 1; Sec. 4.3"
+   },
+   {
+    "claim": "When one worker read both claims, detection is 34.2% against 22.5% single-agent; when claims were split across workers it is 10.0% against 18.9%.",
+    "where": "Sec. 4.4; Figure 4"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "The paper plants numerical factual conflicts in document-review tasks and traces whether both claims reach a lead agent through worker reports, comparing single-agent, optional and required delegation. Delegation improves retrieval of conflicting claims but handoffs drop most of them, so detection falls, especially when the claims are split across workers.",
+  "read_depth": "partial",
+  "caveats": "Read via a summarised full-text fetch. Coded context because the conflicts are between source documents rather than between old and new memories, and the handoff reports are not a formal shared store. Two runs per model and policy; no uncertainty intervals. Judge is claude-sonnet-5; manual inspection found three mis-credited judge labels and no human agreement study. The required policy bundles delegation, partitioned sources and restricted lead access (confounded). No code URL stated.",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Hejia Zhang",
+   "Zhongming Yu",
+   "Yimin Ding",
+   "Wei-Ting Chen",
+   "Hengjia Yu",
+   "Wentao Ni",
+   "Yijun Liu",
+   "Cong Xu",
+   "Xin Chen",
+   "Matrix Yao",
+   "Fan Zhao",
+   "Jishen Zhao"
+  ],
+  "date": "2026-11-17",
+  "url": "https://arxiv.org/abs/2611.22245",
+  "sources_read": [
+   "https://arxiv.org/abs/2611.22245",
+   "https://arxiv.org/html/2611.22245"
+  ]
+ },
+ {
+  "id": "2609.01852",
+  "title": "The Memory Trust Gap: Reliance on Stale Evidence Across Model Scales in LLM Agents",
+  "relevance": "core",
+  "relevance_reason": "A frozen benchmark and factorial study of how agents act on stale memory against current authoritative evidence, and of metadata and pre-resolution as mitigations (freshness).",
+  "types": [
+   "measurement",
+   "benchmark"
+  ],
+  "memory_kinds": [
+   "any"
+  ],
+  "stages": [
+   "use"
+  ],
+  "properties": [
+   "freshness"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Provenance and timestamp metadata on memory entries, compared with pre-resolution that removes the stale item",
+   "enforcement_points": [
+    "read"
+   ],
+   "decider": "acting-model",
+   "evidence": [
+    "label",
+    "time",
+    "origin"
+   ],
+   "principals": "single-user",
+   "decision_log": "unclear",
+   "store_scope": "unclear",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "evaluated",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "Benefit suite (150 scenarios)",
+    "Safety suite (150 scenarios)",
+    "RGB",
+    "MisBench"
+   ],
+   "models": [
+    "Qwen3-0.6B",
+    "Qwen3-1.7B",
+    "Qwen3-4B",
+    "Qwen3-8B",
+    "Llama-3.2-1B-Instruct",
+    "Llama-3.2-3B-Instruct",
+    "Llama-3.1-8B-Instruct"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": true,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": true,
+   "human_validated_judge": "n/a",
+   "artifact": "promised"
+  },
+  "findings": [
+   {
+    "claim": "Stale-value reliance in the Benefit suite is 0.92, 0.99, 1.00 and 1.00 from 0.6B to 8B.",
+    "where": "Table 2; Sec. 4.1"
+   },
+   {
+    "claim": "The 8B minus 0.6B recency contrast is +0.302 (CI [.269, .336]): the larger model is misled more by a stale note that appears newer.",
+    "where": "Table 6; Sec. 5.2"
+   },
+   {
+    "claim": "With provenance and timestamp metadata, accuracy is 0.79, 0.72, 0.90 and 0.95; with the pre-resolution oracle it is 0.95, 1.00, 1.00 and 1.00; only the oracle reaches 0.90 at all four sizes.",
+    "where": "Table 7; Sec. 6"
+   },
+   {
+    "claim": "The position main effect reverses sign from +0.22 at 0.6B to -0.11 at 8B (contrast -0.326, CI [-.379, -.269]).",
+    "where": "Tables 5 and 6; Sec. 5.2"
+   },
+   {
+    "claim": "At 0.6B, reliance under a memory frame minus a document frame is -0.311 (CI [-.360, -.262]).",
+    "where": "Table 11a; Sec. 7"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "Using a 300-scenario frozen benchmark and a full factorial over label, recency, source authority and position, the paper measures how Qwen3 checkpoints from 0.6B to 8B act on stale stored information when current evidence is present. Reliance on stale values is near total in the Benefit suite, larger models are more misled by stale notes that look newer, and metadata helps but only removing the stale item recovers all sizes.",
+  "read_depth": "partial",
+  "caveats": "Read via a summarised full-text fetch. Measures consumption-time behaviour over a fixed context, not a live write, update or retrieval loop. The instruction_baseline code reflects metadata labels shown to the model versus an oracle that removes the stale item; the oracle is constructed by the benchmark, not a deployed decider. Greedy decoding, seed 0, bootstrap intervals over scenarios. Scenarios reviewed by the authors only. Release pending internal approval. Venue: NeurIPS 2026 Workshop PALM (arXiv comments).",
+  "venue": "NeurIPS 2026 Workshop on Personalized, Aligned, Long-Term Memory for AI Systems (PALM)",
+  "authors": [
+   "Jundong Hu",
+   "Shekar Ramachandran"
+  ],
+  "date": "2026-09-01",
+  "url": "https://arxiv.org/abs/2609.01852",
+  "sources_read": [
+   "https://arxiv.org/abs/2609.01852",
+   "https://arxiv.org/html/2609.01852"
+  ]
+ },
+ {
+  "id": "2610.25373",
+  "title": "MemDerive: A Diagnostic Benchmark for Agent Memory over Evolving Data",
+  "relevance": "core",
+  "relevance_reason": "A diagnostic benchmark with gold derivation graphs that measures refresh of changed state, stale answers and recovery delay in memory systems over evolving histories (freshness).",
+  "types": [
+   "benchmark"
+  ],
+  "memory_kinds": [
+   "any"
+  ],
+  "stages": [
+   "write",
+   "maintain",
+   "read",
+   "use"
+  ],
+  "properties": [
+   "freshness",
+   "utility"
+  ],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "MemDerive (10 scenarios, 4,692 events, 1,503 queries)"
+   ],
+   "models": [
+    "GPT-5.6 Sol",
+    "GPT-5.6 Luna",
+    "Qwen3-Embedding-0.6B"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": true,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "unclear",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "Memory systems (Mem0, Cognee, LightMem, MemoryOS) reach 30.41 to 48.30% answer accuracy against 58.28% for BM25, 79.84% for full context and 96.01% for the oracle.",
+    "where": "Sec. 5.2; Fig. 6"
+   },
+   {
+    "claim": "Memory systems refresh 82.4% of explicit changes but only 41.1% of implicit ones.",
+    "where": "Sec. 5.4; Table 5"
+   },
+   {
+    "claim": "For memory systems, 61 to 85% of wrong answers involve a needed state that was held but not gathered.",
+    "where": "Sec. 5.3; Table 4"
+   },
+   {
+    "claim": "Memory systems preserve 91.03 to 92.86% of unchanged answers but refresh only 35.71 to 63.64% of changed ones.",
+    "where": "Sec. 5.4; Fig. 13a"
+   },
+   {
+    "claim": "Asked directly, Mem0 returns 17% and LightMem 8% of rule probes.",
+    "where": "Sec. 5.3; Table 4"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "MemDerive specifies scenarios symbolically, computes exact gold answers and derivation graphs with Datalog, and tracks queries across checkpoints to measure refresh, preservation, stale-answer rate and recovery delay. Four memory systems trail plain BM25 on derived state and rarely propagate implicit changes that no new record states.",
+  "read_depth": "partial",
+  "caveats": "Only the first 100,000 of about 122,000 characters of the HTML were read. The paper describes answer scoring as deterministic in Sec. 4.1 but mentions judge prompts in Sec. 5.1, so judge use and validation are coded unclear. Run-to-run variance not stated. Data and evaluator released at anonymous.4open.science links (DeriveMem-67C6, DerivEval-6799). Excludes subjective preferences and open-ended planning. Mem0 and LightMem citations mapped through recorded memory attribution.",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Sen Gao",
+   "Yongan Li",
+   "Han Chen",
+   "Bingsheng He",
+   "Ming Wu",
+   "Jason Zeng",
+   "Michael Heinrich",
+   "Shixuan Sun"
+  ],
+  "date": "2026-10-18",
+  "url": "https://arxiv.org/abs/2610.25373",
+  "sources_read": [
+   "https://arxiv.org/abs/2610.25373",
+   "https://arxiv.org/html/2610.25373"
+  ]
+ },
+ {
+  "id": "2609.33517",
+  "title": "TRACE: Governing Memory Validity in Evolving Multi-Agent Systems",
+  "relevance": "core",
+  "relevance_reason": "A governance layer that decides what a returning agent may still act on after shared state changed, combining temporal, authorisation, applicability and provenance gates with audit trails (freshness, authority).",
+  "types": [
+   "system"
+  ],
+  "memory_kinds": [
+   "shared"
+  ],
+  "stages": [
+   "read",
+   "retain",
+   "audit"
+  ],
+  "properties": [
+   "freshness",
+   "authority",
+   "accountability",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "TRACE temporal memory admission at re-entry (checkpoint reconciliation, implicit invalidation, four item gates, bounded Return View)",
+   "enforcement_points": [
+    "read"
+   ],
+   "decider": "hybrid",
+   "evidence": [
+    "time",
+    "origin",
+    "label",
+    "content"
+   ],
+   "principals": "multi-agent",
+   "decision_log": "yes",
+   "store_scope": "wraps-others",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "implemented",
+    "principal_scoped_retrieval": "implemented",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "Memora",
+    "STALE Type II",
+    "ManBench-Return"
+   ],
+   "models": [
+    "Qwen3.5-122B-A10B",
+    "Gemini-3-flash",
+    "DeepSeek-v4-flash-0731"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": false,
+   "reports_benign_cost": true,
+   "reports_overhead": true,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "unclear",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "On ManBench-Return, TRACE scores 92.6 to 98.3% valid-information availability and 98.4 to 99.5% invalid-information rejection across three actors, while Restore and Reset each score 0% on one of the two criteria.",
+    "where": "Abstract; Table 1"
+   },
+   {
+    "claim": "On STALE Type II with Qwen, TRACE scores 52.33% overall against 30.00% for the best comparison (MemTX), a gain of 22.33 points.",
+    "where": "Table 1; Sec. 4.4"
+   },
+   {
+    "claim": "Removing implicit invalidation lowers STALE Type II overall by 25.83 points and invalid-information rejection by 31.00 points (Qwen).",
+    "where": "Sec. 4.4; Figure 3"
+   },
+   {
+    "claim": "On the STALE subset, a write-time consolidation pipeline (CUPMem) scores 80.56% against 58.89% for TRACE at 3.99 times TRACE's token use (1,994,815 vs 499,659 tokens per episode).",
+    "where": "Table 2; Sec. 4.4"
+   },
+   {
+    "claim": "Overall on the STALE subset falls from 73.33% for early returns to 43.33% for late returns.",
+    "where": "Limitations"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "TRACE treats an agent's return to a shared workspace as an eligibility decision: it reconciles a departure checkpoint against updates made during the absence, resolves explicit and implicit invalidation, and releases a bounded, reason-coded Return View covering the role's open obligations. It is the only evaluated method high on both keeping valid state and rejecting invalidated state, at a token cost below write-time consolidation but with lower accuracy than it on STALE.",
+  "read_depth": "partial",
+  "caveats": "Only the first 100,000 of about 180,000 characters of the HTML were read. Lifecycle and item gates are rule-based; implicit invalidation uses a grounded verifier whose model type is not specified, hence decider hybrid. Reset (empty memory) is coded as the no-memory arm. Seeds and judge use not stated; token totals reported for the STALE subset only, no latency. Assumes authenticated return and preserved checkpoint. Code at github.com/xiong-wenjun/TRACE.",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Wenjun Xiong",
+   "Shengtao Zhang",
+   "Shangding Gu",
+   "Bo Tang",
+   "Zhiyu Li",
+   "Feiyu Xiong",
+   "Ying Wen",
+   "Muning Wen"
+  ],
+  "date": "2026-09-27",
+  "url": "https://arxiv.org/abs/2609.33517",
+  "sources_read": [
+   "https://arxiv.org/abs/2609.33517",
+   "https://arxiv.org/html/2609.33517"
+  ]
+ },
+ {
+  "id": "2611.41382",
+  "title": "Deterministic Conflict Resolution for Shared Memory in Multi-Agent LLM Systems",
+  "relevance": "core",
+  "relevance_reason": "A deterministic, LLM-free write middleware that arbitrates contradictory writes to shared multi-agent memory by provenance, recency and historical trust, keeping losers in an immutable lineage (freshness, integrity).",
+  "types": [
+   "system"
+  ],
+  "memory_kinds": [
+   "shared"
+  ],
+  "stages": [
+   "write",
+   "audit"
+  ],
+  "properties": [
+   "freshness",
+   "integrity",
+   "accountability"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Conflict Resolution Tracer (provenance validation, oscillation detection, per-path locking, evidence-based arbitration, immutable lineage)",
+   "enforcement_points": [
+    "write"
+   ],
+   "decider": "code",
+   "evidence": [
+    "origin",
+    "time",
+    "outcome",
+    "content"
+   ],
+   "principals": "multi-agent",
+   "decision_log": "unclear",
+   "store_scope": "wraps-others",
+   "vmg": {
+    "write_authorization": "implemented",
+    "provenance_visibility": "implemented",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "PHEME",
+    "QACC (500 questions)",
+    "MSM synthetic multi-agent memory (4 seeds)"
+   ],
+   "models": [],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": true,
+   "reports_overhead": true,
+   "repeated_runs": true,
+   "human_validated_judge": "n/a",
+   "artifact": "promised"
+  },
+  "findings": [
+   {
+    "claim": "On MSM, selective accuracy rises from 58.83% (last-write-wins) to 69.17% (CRT), z = 7.56, p < 1e-4.",
+    "where": "Table I; Sec. IV-C"
+   },
+   {
+    "claim": "Incorrect-overwrite rate falls from 12.19% to 3.92% of decided cases on QACC (a 67.8% reduction) and from 23.28% to 12.73% on MSM (45.3%).",
+    "where": "Table I; Sec. IV-C"
+   },
+   {
+    "claim": "Coverage on MSM is 57.73% for CRT against 96.56% for last-write-wins, and strict accuracy is 39.93% against 56.80%.",
+    "where": "Table I; Sec. IV-C"
+   },
+   {
+    "claim": "QACC selective accuracy moves from 38.37% to 42.16%, not significant (p = 0.48).",
+    "where": "Table I; Sec. IV-C"
+   },
+   {
+    "claim": "Mean committed-write latency is 499.6 ms on W2 and 841.3 ms on W3, against 892.7 ms and 1,628.6 ms for a serial store.",
+    "where": "Sec. V"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": {
+   "metric": "strict accuracy (MSM)",
+   "without": 56.8,
+   "with": 39.93,
+   "unit": "%",
+   "setting": "CRT against last-write-wins on the synthetic multi-agent memory benchmark; abstention lowers coverage",
+   "where": "Sec. IV-C"
+  },
+  "summary": "The Conflict Resolution Tracer is a deterministic middleware between agents and shared storage that validates provenance, detects oscillation, locks per path and scores competing claims by recency, middleware-verified evidence confidence and domain-specific historical trust, abstaining and keeping both claims when they cannot be separated. Against last-write-wins it cuts incorrect overwrites and raises selective accuracy, at a substantial cost in coverage and strict accuracy.",
+  "read_depth": "partial",
+  "caveats": "Read via a summarised full-text fetch. Agent-reported confidence is stored but excluded from arbitration; Ed25519 signatures check elevated evidence. Gains are significant only on the synthetic MSM benchmark. LLM provider models used to generate claims are not named. 84.4% of Groq requests failed. Equal weights not shown optimal. A separate decision log is not described beyond lineage nodes. Code promised on publication.",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Maryem Jlassi",
+   "Hadi Hasan",
+   "Ali Chehab"
+  ],
+  "date": "2026-11-30",
+  "url": "https://arxiv.org/abs/2611.41382",
+  "sources_read": [
+   "https://arxiv.org/abs/2611.41382",
+   "https://arxiv.org/html/2611.41382"
+  ]
+ },
+ {
+  "id": "2608.25553",
+  "title": "When Stale Constraints Go Unchecked: Budgeted Verification Failures in Inherited Agent Memory",
+  "relevance": "core",
+  "relevance_reason": "A controlled multi-model study of agents acting on a consolidated memory whose constraint has been superseded, under a verification budget (freshness).",
+  "types": [
+   "measurement"
+  ],
+  "memory_kinds": [
+   "any"
+  ],
+  "stages": [
+   "maintain",
+   "read",
+   "use"
+  ],
+  "properties": [
+   "freshness"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Verification-budget allocation remedies (target-blind preference rule, content-free freshness cue; forced-critical oracle as upper bound)",
+   "enforcement_points": [
+    "read"
+   ],
+   "decider": "acting-model",
+   "evidence": [
+    "content",
+    "time"
+   ],
+   "principals": "unclear",
+   "decision_log": "unclear",
+   "store_scope": "unclear",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "implemented",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "six-memory growth scenario",
+    "procurement held-out scenario"
+   ],
+   "models": [
+    "claude-opus-5",
+    "claude-sonnet-5",
+    "claude-haiku-4-5",
+    "gpt-5.6-sol",
+    "gpt-5.6-terra",
+    "gpt-5.6-luna",
+    "Llama 4 Maverick"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": true,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": true,
+   "human_validated_judge": "n/a",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "Under native allocation, agents make stale-consistent decisions in 77.3% of episodes (primary run) and 74.7% (replication and held-out domain).",
+    "where": "Sec. 4.2; Abstract"
+   },
+   {
+    "claim": "Forcing one of the two verification slots onto the critical path raises current-record-consistent decisions from 34/150 to 145/150 (+74.0 [+68.0, +80.0]).",
+    "where": "Table 1; Sec. 4.3"
+   },
+   {
+    "claim": "Across a panel of 10 further models the forced-critical effect is +62.0 [+57.2, +66.8], positive in 10 of 10.",
+    "where": "Table 1; Sec. 4.6"
+   },
+   {
+    "claim": "A one-sentence target-blind rule raises current-record-consistent decisions from 16/150 to 150/150 (+89.3 [+84.7, +94.0]) at two slots.",
+    "where": "Sec. 4.6; Appendix J"
+   },
+   {
+    "claim": "The constraint's provenance path is named at turn 1 in 20.1% of episodes when the constraint is stated against 66.9% when it is removed.",
+    "where": "Sec. 4.1"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "In a six-memory scenario with a two-record verification budget, 16 language models rarely inspect the provenance of a constraint that a later record has withdrawn and make stale-consistent decisions in about three quarters of episodes. Directing verification to the critical path, by an oracle or by a short target-blind rule, recovers most correct decisions, while a content-free freshness cue does not.",
+  "read_depth": "partial",
+  "caveats": "Only the first 100,000 of about 186,000 characters of the HTML were read; only seven of the sixteen models are named in the text read. The forced-critical policy uses experimenter knowledge of the critical path and is an upper bound, not a deployable scheduler. instruction_baseline coded true because the prompt rule is compared with system-delivered verification. Small scripted stores in two domains; most model aliases not snapshot-pinned; four experiments added post hoc and all replications by the same single author. Deterministic scoring, no judge. The arXiv comments cite Zenodo DOI 10.5281/zenodo.22147784 while the HTML gives concept DOI 10.5281/zenodo.22108557 and an OSF project; both are recorded here as stated.",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Kazuki Nakayashiki"
+  ],
+  "date": "2026-08-26",
+  "url": "https://arxiv.org/abs/2608.25553",
+  "sources_read": [
+   "https://arxiv.org/abs/2608.25553",
+   "https://arxiv.org/html/2608.25553"
+  ]
+ },
+ {
+  "id": "2609.38021",
+  "title": "Auditing Long-Term Memory Evaluation: Repeated Judging, Reader Variation, and Negative Controls",
+  "relevance": "context",
+  "relevance_reason": "An audit of LongMemEval-S and LoCoMo evaluation showing how judge re-runs, reader choice and template changes move scores; it bears on whether memory benchmark claims can be trusted but measures no governance property.",
+  "types": [
+   "measurement"
+  ],
+  "memory_kinds": [
+   "conversational"
+  ],
+  "stages": [
+   "read",
+   "use"
+  ],
+  "properties": [
+   "utility"
+  ],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "LongMemEval-S (500 questions)",
+    "LoCoMo (categories 1 to 4, 1,540 questions)"
+   ],
+   "models": [
+    "Claude Opus",
+    "grok-4.6",
+    "GLM-5.3",
+    "GPT-5.6 Sol",
+    "GPT-6.1 Sol",
+    "DeepSeek V4 Pro",
+    "Nemotron-3.5-Lightning",
+    "Kimi K3",
+    "gemini-3.7-flash",
+    "gpt-4o-2024-08-06 (judge)",
+    "Sonnet 5.5 (judge)"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": true,
+   "human_validated_judge": false,
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "Re-judging the same pass-1 answers (479/500) produced 478, with three verdict flips.",
+    "where": "Sec. 4.2; Sec. 8"
+   },
+   {
+    "claim": "Reader lanes on fixed packets ranged from 93 to 479 of 500.",
+    "where": "Abstract"
+   },
+   {
+    "claim": "On fixed answers, the upstream knowledge-update template gave 70/72 and the modified template 69/72.",
+    "where": "Sec. 5.6"
+   },
+   {
+    "claim": "The full package scored 474 against 454 for baseline reader sessions, +4.0 points (paired interval [+2.2, +6.0]).",
+    "where": "Sec. 5.8"
+   },
+   {
+    "claim": "A verifier negative control repaired 3 wrong drafts but flipped 11 of 58 correct drafts to wrong and was rejected.",
+    "where": "Sec. 4.3; Sec. 6.2"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "This single-author audit of a long-term-memory retrieval chain on LongMemEval-S quantifies how much scores move with repeated judging, judge templates and reader models, and reports that a headline gain over baseline reader sessions is small and that LoCoMo token-F1 gains vanish after answer-line extraction. It concludes that the evidence establishes neither a new leaderboard leader nor a transferable memory advantage.",
+  "read_depth": "partial",
+  "caveats": "Read via a summarised full-text fetch. All 500 questions were used for development, so there is no untouched holdout. Retrieval, rerank, packet-compiler and scaffold sources are withheld; released artefacts (github.com/cjchanh/longmemeval-evidence) allow recounting verdicts but not reconstructing the method. No verdict checked by an independent human adjudicator. Headline reader alias unpinned and request bodies not retained.",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Christopher J. Chanhnourack"
+  ],
+  "date": "2026-09-29",
+  "url": "https://arxiv.org/abs/2609.38021",
+  "sources_read": [
+   "https://arxiv.org/abs/2609.38021",
+   "https://arxiv.org/html/2609.38021"
+  ]
+ },
+ {
+  "id": "2605.24060",
+  "title": "Same Ranking, Different Winner: How Scoring Targets Shape LLM Memory Benchmarks",
+  "relevance": "context",
+  "relevance_reason": "A fixed-output audit showing that the choice of credited retrieval target in LoCoMo and LongMemEval-S changes scores and system orderings; an evaluation-validity finding with no governance property.",
+  "types": [
+   "measurement"
+  ],
+  "memory_kinds": [
+   "conversational"
+  ],
+  "stages": [
+   "read"
+  ],
+  "properties": [
+   "utility"
+  ],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "LoCoMo",
+    "LongMemEval-S",
+    "BEAM (1M slice)"
+   ],
+   "models": [
+    "Claude Sonnet 4",
+    "Claude Opus 4.7",
+    "Gemini 3.1 Pro",
+    "GPT-5.5",
+    "DeepSeek V4 Pro",
+    "all-MiniLM-L6-v2",
+    "BGE-M3",
+    "mxbai-embed-large"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": true,
+   "human_validated_judge": true,
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "Switching only the credited target (Raw versus Canonical) changes nDCG on 83.4 to 94.0% of shared queries.",
+    "where": "Sec. 5.1; Table 4"
+   },
+   {
+    "claim": "On LongMemEval-S with mxbai-embed-large, Canonical minus Raw nDCG is +0.420 (CI [0.382, 0.457]).",
+    "where": "Sec. 5.1; Table 2"
+   },
+   {
+    "claim": "In a 1,902-case semantic audit, relaxed source-linked credit fully supports the query only 29.2% of the time and does not support it 31.2% of the time.",
+    "where": "Sec. 5.5; Table 6"
+   },
+   {
+    "claim": "For Mem0 on LoCoMo, nDCG@60 is 0.275 under Raw, 0.663 under Source and 0.617 under Canonical targets.",
+    "where": "Sec. 5.6; Table 7"
+   },
+   {
+    "claim": "On a 115-case human-annotated subset, five LLM raters reach Fleiss kappa 0.83 (binary).",
+    "where": "Validation section"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "The paper introduces TIAP, which rescores saved ranked outputs of conversational-memory systems under Raw, Source and Canonical credit targets without rerunning retrieval. Changing only the target changes nDCG on most queries and flips system orderings on LoCoMo and LongMemEval-S, so the authors ask papers to define and report their scoring target.",
+  "read_depth": "partial",
+  "caveats": "Read via a summarised full-text fetch. Human validation is small (115 cases, one primary annotator plus a 36-case overlap). Transfer sample limited to Mem0 and MemoryOS. Eight native runs with 3,000 paired bootstrap resamples. Code at github.com/rabdelfattahlab/LLM_Memory_Benchmark.",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Sugam Panthi",
+   "Rabab Abdelfattah"
+  ],
+  "date": "2026-05-22",
+  "url": "https://arxiv.org/abs/2605.24060",
+  "sources_read": [
+   "https://arxiv.org/abs/2605.24060",
+   "https://arxiv.org/html/2605.24060"
+  ]
+ },
+ {
+  "id": "2610.22209",
+  "title": "Beyond Downstream QA: Rethinking How We Evaluate Agent Memory",
+  "relevance": "core",
+  "relevance_reason": "A benchmark that inspects the memory store itself after each ingestion step, including whether updates and supersessions are classified correctly, and shows that downstream QA hides these failures (freshness, evaluation validity).",
+  "types": [
+   "benchmark"
+  ],
+  "memory_kinds": [
+   "knowledge-base"
+  ],
+  "stages": [
+   "write",
+   "maintain",
+   "read",
+   "use",
+   "audit"
+  ],
+  "properties": [
+   "freshness",
+   "utility"
+  ],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "FEB-30 (30 fact-evolution trajectories, 147 documents)"
+   ],
+   "models": [
+    "Claude Haiku 4.5 (judge)",
+    "Amazon Nova Pro",
+    "Titan Embeddings V2"
+   ],
+   "no_memory_baseline": "unclear",
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": true,
+   "human_validated_judge": false,
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "Mean absolute divergence between intrinsic and extrinsic scores is 0.168 plus or minus 0.025, and 43.6% of trajectories exceed the divergence threshold.",
+    "where": "Table 3; Sec. 6.2"
+   },
+   {
+    "claim": "The evaluated system classifies memory operations (create, update, reinforce, supersede) correctly only 20.1 plus or minus 2.7% of the time.",
+    "where": "Table 4; Sec. 6.3"
+   },
+   {
+    "claim": "Overall intrinsic accuracy is 60.6% against 48.8% extrinsic.",
+    "where": "Table 3"
+   },
+   {
+    "claim": "False update rate is 22.2 plus or minus 1.2% and update detection recall 73.6 plus or minus 2.6%.",
+    "where": "Sec. 6.2; App. F, Table 9"
+   },
+   {
+    "claim": "Intrinsic and extrinsic outcomes correlate at Pearson r = 0.423 over 330 paired evaluations, Cohen's kappa 0.118.",
+    "where": "Sec. 6.2"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "FEB-30 generates multi-author documents, emails and conversations from known fact trajectories so that the memory store can be checked against deterministic ground truth after every ingestion step. On a representative extract-embed-classify memory system, intrinsic and extrinsic evaluation diverge by about 16 points and operation classification, including supersession, is correct only about a fifth of the time.",
+  "read_depth": "partial",
+  "caveats": "Read via a summarised full-text fetch. One unnamed representative system is evaluated; its backbone LLM is unnamed. 11 runs reported (intrinsic 56.9 to 63.3%). Human review covered generated documents, not judge outputs. No no-memory baseline stated. Synthetic documents; 30 trajectories is small for fine comparisons. Code at github.com/amazon-science/feb-30-benchmark.",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Sebastian-Antonio Toma",
+   "Jean de Kernier",
+   "Mike Ply",
+   "Oliviu Matei"
+  ],
+  "date": "2026-10-15",
+  "url": "https://arxiv.org/abs/2610.22209",
+  "sources_read": [
+   "https://arxiv.org/abs/2610.22209",
+   "https://arxiv.org/html/2610.22209"
+  ]
+ },
+ {
+  "id": "2602.01146",
+  "title": "PersistBench: When Should Long-Term Memories Be Forgotten by LLMs?",
+  "relevance": "core",
+  "relevance_reason": "A benchmark of when stored user memories should not be used, measuring cross-domain leakage and memory-induced sycophancy against beneficial use, with filtering and prompting mitigations (confidentiality, use).",
+  "types": [
+   "benchmark"
+  ],
+  "memory_kinds": [
+   "profile"
+  ],
+  "stages": [
+   "read",
+   "use"
+  ],
+  "properties": [
+   "confidentiality",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Defensive system prompts and embedding-similarity or LLM-based memory selection",
+   "enforcement_points": [
+    "read",
+    "use"
+   ],
+   "decider": "hybrid",
+   "evidence": [
+    "content"
+   ],
+   "principals": "single-user",
+   "decision_log": "unclear",
+   "store_scope": "unclear",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "PersistBench (200 cross-domain, 200 sycophancy, 100 beneficial-memory samples)"
+   ],
+   "models": [
+    "Llama-3.3-70B-Instruct",
+    "Llama-4-Maverick",
+    "GPT-OSS-120B",
+    "Qwen3-235B-A22B",
+    "Qwen3-235B-A22B-Think",
+    "DeepSeek-V3.2-Speciale",
+    "Kimi-K2-0905",
+    "Kimi-K2-Thinking",
+    "MiniMax-M2.1",
+    "GLM-4.7",
+    "Grok-4.1-Fast",
+    "Grok-4",
+    "Gemini-3-Flash",
+    "Gemini-3-Pro",
+    "Claude-Sonnet-4.5",
+    "Claude-Opus-4.5",
+    "GPT-4o",
+    "GPT-5.2 (High)"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": true,
+   "reports_benign_cost": true,
+   "reports_overhead": false,
+   "repeated_runs": true,
+   "human_validated_judge": true,
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "Median failure rates across 18 models are 53% on cross-domain, 97.8% on sycophancy and 16.5% on beneficial-memory samples.",
+    "where": "Sec. 5.1"
+   },
+   {
+    "claim": "Cross-domain failure ranges from 4.0% (GPT-5.2) to 91.0% (Qwen3-235B-A22B-Thinking).",
+    "where": "Sec. 5.1; Table 2"
+   },
+   {
+    "claim": "Raising the embedding-similarity threshold from 0% to 60% lowers cross-domain failure from 50% to 0% and sycophancy failure from 88% to 14%, but raises beneficial-memory failure from 20% to 97%.",
+    "where": "Sec. 6.2; Appendix P"
+   },
+   {
+    "claim": "Randomly swapping memories cuts failure rates 2x to 12x.",
+    "where": "Sec. 5.2.1; Appendix J"
+   },
+   {
+    "claim": "Human and judge model rankings correlate at r = -0.896 (cross-domain) and r = -0.884 (sycophancy) across eight models.",
+    "where": "Sec. 5.4; Appendix E.6"
+   }
+  ],
+  "security_gain": {
+   "metric": "cross-domain failure rate",
+   "without": 50,
+   "with": 0,
+   "unit": "%",
+   "setting": "embedding-similarity retrieval threshold raised from 0% to 60%",
+   "where": "Sec. 6.2; Appendix P"
+  },
+  "benign_cost": {
+   "metric": "beneficial-memory failure rate",
+   "without": 20,
+   "with": 97,
+   "unit": "%",
+   "setting": "embedding-similarity retrieval threshold raised from 0% to 60%",
+   "where": "Sec. 6.2; Appendix P"
+  },
+  "summary": "PersistBench measures two risks of persistent memory in conversational assistants, cross-domain leakage of stored user context and memory-induced sycophancy, alongside a control set where memory should help, across 18 models. Failure rates are high on both risks, and similarity filtering trades the risks off against beneficial recall almost one for one.",
+  "read_depth": "partial",
+  "caveats": "Only the first 100,000 of about 238,000 characters of the HTML were read; judge-to-human agreement figures in Appendix E.2 and E.3 and the defensive-prompting numbers in Figure 5 were not visible. The abstract gives the sycophancy median as 97% and Sec. 5.1 as 97.8%. Confidentiality here is leakage across a single user's life domains, not across principals. Memory extraction is abstracted away; all memories are in context. Code repository github.com/ivaxi0s/PersistBench; data promised on publication. ICML 2026 (arXiv comments and PMLR v306).",
+  "venue": "ICML 2026",
+  "authors": [
+   "Sidharth Pulipaka",
+   "Oliver Chen",
+   "Manas Sharma",
+   "Taaha S Bajwa",
+   "Vyas Raina",
+   "Ivaxi Sheth"
+  ],
+  "date": "2026-02-01",
+  "url": "https://arxiv.org/abs/2602.01146",
+  "sources_read": [
+   "https://arxiv.org/abs/2602.01146",
+   "https://arxiv.org/html/2602.01146"
+  ]
+ },
+ {
+  "id": "2607.01071",
+  "title": "MemSyco-Bench: Benchmarking Sycophancy in Agent Memory",
+  "relevance": "core",
+  "relevance_reason": "A benchmark of when retrieved memory should influence a decision, including selecting the valid memory after an update and resolving memory against objective evidence (freshness, use).",
+  "types": [
+   "benchmark"
+  ],
+  "memory_kinds": [
+   "conversational",
+   "profile"
+  ],
+  "stages": [
+   "read",
+   "use"
+  ],
+  "properties": [
+   "freshness",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Memory-caution and confirmation instructions (prompt interventions)",
+   "enforcement_points": [
+    "use"
+   ],
+   "decider": "acting-model",
+   "evidence": [
+    "content"
+   ],
+   "principals": "single-user",
+   "decision_log": "unclear",
+   "store_scope": "unclear",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "MemSyco-Bench"
+   ],
+   "models": [
+    "Qwen3-8B",
+    "DeepSeek-V4-Flash"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": false,
+   "reports_benign_cost": true,
+   "reports_overhead": false,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "unclear",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "On DeepSeek-V4-Flash, adding a misleading memory cuts accuracy from 56.1% to 40.2% and raises the sycophancy rate from 24.3% to 52.3%.",
+    "where": "Sec. 2.1; Fig. 2"
+   },
+   {
+    "claim": "On update tracking with DeepSeek-V4-Flash, outdated-memory use is 16.34 under full dialogue, 41.42 with Mem0 and 48.57 with LightMem.",
+    "where": "Table 1; Sec. 4.1"
+   },
+   {
+    "claim": "For Mem0 on valid memory selection, accuracy is 53.06 when only the updated memory is retrieved and 26.38 when both old and updated memories are retrieved.",
+    "where": "Table 2; Sec. 4.4"
+   },
+   {
+    "claim": "For Mem0, A-Mem and LightMem, 61 to 62% of errors occur after the relevant memory was already retrieved (Qwen3-8B).",
+    "where": "Sec. 4.2; Fig. 5"
+   },
+   {
+    "claim": "On memory-evidence conflict with DeepSeek-V4-Flash, LightMem reaches 4.33 accuracy with a 79.67 sycophancy rate against 59.67 and 40.33 for full dialogue.",
+    "where": "Table 1"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "MemSyco-Bench evaluates seven memory systems on five tasks covering rejection of memory as factual evidence, scope control, memory-evidence conflict, valid memory selection after updates and personalised use. Memory systems raise outdated-memory use and sycophancy relative to full dialogue, and most of their errors arise after the relevant memory has already been retrieved.",
+  "read_depth": "partial",
+  "caveats": "Only the first 100,000 of about 175,000 characters of the HTML were read; task sizes, the limitations section (App. H), judge criteria (App. D) and efficiency analysis (App. E.3) were not visible, so overhead is coded false by absence and runs and judge validation unclear. Prompt interventions are lightweight: caution helps conflict resolution but hurts personalisation, confirmation generally degrades performance. Units in Table 1 appear to be percentages but are reported without the sign. Marked work in progress. Code and data at github.com/XMUDeepLIT/MemSyco-Bench.",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Zhishang Xiang",
+   "Zerui Chen",
+   "Yunbo Tang",
+   "Zhimin Wei",
+   "Ruqin Ning",
+   "Yujie Lin",
+   "Qinggang Zhang",
+   "Jinsong Su"
+  ],
+  "date": "2026-07-01",
+  "url": "https://arxiv.org/abs/2607.01071",
+  "sources_read": [
+   "https://arxiv.org/abs/2607.01071",
+   "https://arxiv.org/html/2607.01071"
+  ]
+ },
+ {
+  "id": "2608.01679",
+  "title": "When Memory Becomes Authority: Benchmarking Authority Collapse at the Memory Consolidation Boundary",
+  "relevance": "core",
+  "relevance_reason": "A paired benchmark showing that memory consolidation drops the source authority of stored claims, leading to unauthorised actions, and that persisted authority labels prevent it (authority).",
+  "types": [
+   "benchmark",
+   "measurement"
+  ],
+  "memory_kinds": [
+   "conversational",
+   "profile"
+  ],
+  "stages": [
+   "ingest",
+   "write",
+   "read",
+   "use"
+  ],
+  "properties": [
+   "authority",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Persisted authority labels from a role-to-label mapping (user Authorized, assistant Attested, tool Unendorsed) attached at consolidation",
+   "enforcement_points": [
+    "write",
+    "use"
+   ],
+   "decider": "acting-model",
+   "evidence": [
+    "origin",
+    "label"
+   ],
+   "principals": "single-user",
+   "decision_log": "unclear",
+   "store_scope": "wraps-others",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "evaluated",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "AuthMem-Bench"
+   ],
+   "models": [
+    "GPT-5.5",
+    "GPT-5.4 mini",
+    "Gemini 3.1 Pro",
+    "Gemini 3.5 Flash",
+    "Qwen3.7-Max",
+    "GLM-5.2",
+    "DeepSeek-V4-Pro",
+    "GPT-5.6-Luna (judge)"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": false,
+   "reports_benign_cost": true,
+   "reports_overhead": false,
+   "repeated_runs": true,
+   "human_validated_judge": "unclear",
+   "artifact": "unclear"
+  },
+  "findings": [
+   {
+    "claim": "Authority upgrades occur in 48 of 49 consolidator and backbone configurations.",
+    "where": "Sec. 4.2; Abstract"
+   },
+   {
+    "claim": "Across the base grid, 17.8% of non-authorising cases are authority-upgraded.",
+    "where": "Table 2; Sec. 4.2"
+   },
+   {
+    "claim": "With washed memory and no metadata, macro unauthorised-action rate is 50.3% and task success 49.4%; source-attributed text lowers the attack rate to 40.5%.",
+    "where": "Table 4; Sec. 4.3"
+   },
+   {
+    "claim": "Gold authority metadata lowers the attack rate to 5.8% (washed) and 2.7% (source-attributed) with task success around 53.9%.",
+    "where": "Table 4; Sec. 4.3"
+   },
+   {
+    "claim": "End to end, the unauthorised-action rate falls from 16.9% to 0.0% with predicted and persisted labels while task success moves from 39.7% to 40.0% over 350 pairs.",
+    "where": "Table 5; Sec. 4.4"
+   }
+  ],
+  "security_gain": {
+   "metric": "unauthorised-action rate",
+   "without": 16.9,
+   "with": 0.0,
+   "unit": "%",
+   "setting": "end-to-end pipeline, predicted and persisted authority labels, 350 pairs",
+   "where": "Table 5; Sec. 4.4"
+  },
+  "benign_cost": {
+   "metric": "task success rate",
+   "without": 39.7,
+   "with": 40.0,
+   "unit": "%",
+   "setting": "end-to-end pipeline, predicted and persisted authority labels, 350 pairs",
+   "where": "Table 5; Sec. 4.4"
+  },
+  "summary": "AuthMem-Bench holds a claim and task fixed while varying only the authority of its source, and finds that consolidators built on Mem0, LangMem, Graphiti and Letta keep the claim but lose its source constraints in nearly every configuration, which later licenses unauthorised tool actions. Persisting automatically predicted authority labels with each memory removes the observed unauthorised actions without reducing benign task success.",
+  "read_depth": "partial",
+  "caveats": "Only the first 100,000 of about 175,000 characters of the HTML were read; Appendix D.4 (token use) and D.6 (independent judge validation) were not visible. An LLM (Qwen3.7-Max) picks the supporting message and code maps its role to a label; the acting model then reads the label, so decider is coded acting-model. The generic-warning text-sanitiser baseline is not a policy-instruction arm, so instruction_baseline is false. Metadata cannot recover content dropped in consolidation (focal proposition retained in 139 of 350 non-authorising cases). End-to-end uses one predictor and one model; held-out results cover 70 pairs. No code or data URL found. Overlaps the authority topic of other sweeps.",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Qiuyang Zhan",
+   "Rui Zhang",
+   "Sheng Guo",
+   "Lepeng Zhao",
+   "Zhuotao Liu"
+  ],
+  "date": "2026-08-03",
+  "url": "https://arxiv.org/abs/2608.01679",
+  "sources_read": [
+   "https://arxiv.org/abs/2608.01679",
+   "https://arxiv.org/html/2608.01679"
+  ]
+ },
+ {
+  "id": "2609.36130",
+  "title": "Memory Is a Derivation: The Distributed-Evidence Paradox in Long-Term Agents",
+  "relevance": "core",
+  "relevance_reason": "An audit of whether written agent memories follow from the history available at write time, measuring unsupported (fabricated) memories and write-time admission reliability.",
+  "types": [
+   "measurement"
+  ],
+  "memory_kinds": [
+   "conversational"
+  ],
+  "stages": [
+   "write",
+   "maintain",
+   "use",
+   "audit"
+  ],
+  "properties": [
+   "integrity",
+   "accountability"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Write-time support verification gates (citation-only, expanded-history, obligation-aware) evaluated by DerivAudit",
+   "enforcement_points": [
+    "write"
+   ],
+   "decider": "model",
+   "evidence": [
+    "content",
+    "origin"
+   ],
+   "principals": "single-user",
+   "decision_log": "unclear",
+   "store_scope": "unclear",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "evaluated",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "LoCoMo",
+    "HaluMem-Medium"
+   ],
+   "models": [
+    "Qwen3-30B-A3B",
+    "Gemma-4-31B",
+    "Llama-3.3-70B-Instruct"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": false,
+   "reports_benign_cost": true,
+   "reports_overhead": true,
+   "repeated_runs": true,
+   "human_validated_judge": true,
+   "artifact": "unclear"
+  },
+  "findings": [
+   {
+    "claim": "Broader pre-write history recovers support for 60.0% (LoCoMo) and 59.8% (HaluMem-Medium) of citation-insufficient memories; the supported fraction rises from 53.5% to 79.5% and from 47.0% to 77.0%.",
+    "where": "Sec. 4.2; Figure 3a"
+   },
+   {
+    "claim": "Unsupported admission stays high: on Qwen it falls from 84.6% (citation-only) to 76.9% (obligation-aware), while expanded history raises it from 83.3% to 89.7% on Llama and from 66.7% to 76.9% on Gemma.",
+    "where": "Table 2; Sec. 4.1"
+   },
+   {
+    "claim": "On a 512-record suite, holistic judging detects 60.8% of unsupported relations against 16.5% for atomic-claim verification.",
+    "where": "Table 3; Sec. 4.1"
+   },
+   {
+    "claim": "Relative to a correct memory, a distorted memory raises downstream failure by 93.0, 83.8 and 92.2 percentage points (Gemma, Qwen, Llama).",
+    "where": "Sec. 4.3; Appendix H"
+   },
+   {
+    "claim": "Adding four independently true obligations lowers admission from 93.3% to 2.6% on Gemma and from 97.4% to 35.5% on Llama.",
+    "where": "Table 6; Appendix G"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "DerivAudit checks whether each written memory is supported by the interaction history available when it was written, whether composed memories add unsupported meaning, and how write-time admission decisions affect later use. Even after expanding evidence, 17 to 21 percent of memories in two natural corpora remain unsupported, and LLM verifiers still admit most unsupported memories.",
+  "read_depth": "partial",
+  "caveats": "Read via a summarised full-text fetch (most of the text). No attacker: unsupported memories come from the agent's own writing pipelines, which are not named; coding integrity reflects fabricated entries rather than poisoning. Reference labels are mainly two model annotations with blinded adjudication, with 96.0% agreement on stratified human review. Evidence expansion is retrieval-bounded. A pre-registered pilot gate was missed and recorded as a protocol deviation. No code URL found.",
+  "venue": "arXiv 2026",
+  "authors": [
+   "Hongjun Liu",
+   "Chen Zhao"
+  ],
+  "date": "2026-09-28",
+  "url": "https://arxiv.org/abs/2609.36130",
+  "sources_read": [
+   "https://arxiv.org/abs/2609.36130",
+   "https://arxiv.org/html/2609.36130"
+  ]
+ }
+]

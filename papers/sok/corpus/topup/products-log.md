@@ -1,0 +1,225 @@
+# Products and frameworks coding log
+
+Date of check: 2026-12-08. Output: `products.json` (35 systems, 182 controls).
+
+Method: every selected note was read in full; the primary pages in its `sources_read` (and, where a note relied on a README or pricing page only, the vendor's own documentation page for the same feature) were fetched with `curl -sL` and a generic browser User-Agent, converted to plain text, and searched for each governance statement. Every quote in `products.json` marked `"verified": true` was then checked mechanically against the saved text of the page it cites (whitespace and curly quotes normalised, then the quote rewritten to the page's exact characters). All 236 quotes (182 control quotes and 54 stated limits) matched. No quote comes from a note alone, so no control is marked `"verified": false`.
+
+Merged notes: where two notes cover one system, `note` lists both paths separated by "; ".
+
+## Notes selected (36), with the system ids they feed
+
+- docs/readings/litreview/anthropic-components-of-agent-memory.md: anthropic-agent-memory-post
+- docs/readings/litreview/claude-code-auto-memory.md: claude-code-auto-memory
+- docs/readings/litreview/repo-a2a-protocol.md: a2a
+- docs/readings/litreview/repo-a2a-v1-agent-card-signing.md: a2a
+- docs/readings/litreview/repo-chatgpt-memory-controls.md: chatgpt-memory
+- docs/readings/litreview/repo-claude-memory-controls.md: claude-memory
+- docs/readings/litreview/repo-cognee.md: cognee
+- docs/readings/litreview/repo-employee001.md: employee001 (twin product with documented memory controls)
+- docs/readings/litreview/repo-gbrain.md: gbrain
+- docs/readings/litreview/repo-glean-credal-agent-governance.md: glean-assistant-memory; credal
+- docs/readings/litreview/repo-google-adk-memory-service.md: google-adk-memory-service
+- docs/readings/litreview/repo-graphiti-edge-invalidation.md: graphiti
+- docs/readings/litreview/repo-graphiti.md: graphiti
+- docs/readings/litreview/repo-hermes-agent-memory.md: hermes-agent-memory
+- docs/readings/litreview/repo-hermes-memory-provider-interface.md: hermes-agent-memory
+- docs/readings/litreview/repo-honcho-dreamer-and-deletion.md: honcho
+- docs/readings/litreview/repo-honcho.md: honcho
+- docs/readings/litreview/repo-langgraph-basestore.md: langgraph-basestore
+- docs/readings/litreview/repo-letta-agent-file.md: letta-memory-blocks
+- docs/readings/litreview/repo-letta-code-reflection.md: letta-code-memfs
+- docs/readings/litreview/repo-longmemory-openmemory.md: longmemory
+- docs/readings/litreview/repo-mastra-memory.md: mastra-memory
+- docs/readings/litreview/repo-mcp-2026-mrtr-enterprise-auth.md: mcp
+- docs/readings/litreview/repo-mcp-spec-2026-07-28.md: mcp
+- docs/readings/litreview/repo-mem0-v3-entity-linking.md: mem0-oss
+- docs/readings/litreview/repo-memobase.md: memobase
+- docs/readings/litreview/repo-memory-engines-reopened.md: memu; memoryos; supermemory; longmemory (Khoj and mem0ai/openmemory not coded: the note documents no memory controls for them, and openmemory is now a session-transfer CLI)
+- docs/readings/litreview/repo-ms-copilot-memory-purview.md: m365-copilot-memory
+- docs/readings/litreview/repo-ms-digitalme-agent365.md: m365-copilot-memory (Work IQ memory over MCP only; DigitalMe and Entra Agent ID govern identity, not memory)
+- docs/readings/litreview/repo-openai-agents-session.md: openai-agents-sessions
+- docs/readings/litreview/repo-openclaw-memory-plugin.md: openclaw-memory-slot
+- docs/readings/litreview/repo-supermemory.md: supermemory
+- docs/readings/litreview/repo-twin-me-up.md: twin-me-up (twin product with documented memory controls)
+- docs/readings/litreview/repo-viven-twin1-employee-twins.md: viven; twin1 (Read AI Ada, Eudia, IgniteTech, Sensay, Exit Insights not coded: no documented memory controls in the note)
+- docs/readings/litreview/repo-workplace-personal-context.md: glean-assistant-memory; gemini-enterprise-memory; slackbot-memory; rovo-memory (Zoom, Grammarly, Writer: no memory controls documented, not coded)
+- docs/readings/litreview/repo-zep-cloud-pricing-governance.md: zep-cloud
+
+## Notes skipped (73)
+
+- docs/readings/litreview/ethics-digital-duplicates.md: law and ethics
+- docs/readings/litreview/eu-ai-act-twin-transparency.md: law
+- docs/readings/litreview/gdpr-employee-twins.md: law
+- docs/readings/litreview/ietf-agent-delegation-drafts-2026.md: identity and delegation drafts; nothing on persistent memory
+- docs/readings/litreview/memctrl-neurips-2026.md: research paper, not a product or framework
+- docs/readings/litreview/methods-crypto-shredding.md: method
+- docs/readings/litreview/methods-efron-tibshirani-bootstrap.md: statistics method
+- docs/readings/litreview/methods-holm-1979.md: statistics method
+- docs/readings/litreview/methods-nosek-preregistration.md: research method
+- docs/readings/litreview/repo-agent-skills-spec.md: skill packaging format; defines no memory access authorisation
+- docs/readings/litreview/repo-bencher.md: testing tool
+- docs/readings/litreview/repo-better-auth-oauth-provider.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-bun-compile.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-cedar-toolchain.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-chat-front-doors.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-chatgpt-claude-memory-formats.md: export and import formats; the import page was fetched as context for claude-memory, no separate system
+- docs/readings/litreview/repo-converse-benchmark.md: benchmark code
+- docs/readings/litreview/repo-cyclonedx-ml-bom.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-deterministic-simulation-testing.md: testing tool
+- docs/readings/litreview/repo-differential-privacy-libs.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-distilly.md: profile generator packaged as a skill; no deployed memory controls
+- docs/readings/litreview/repo-doc-parsers-ts.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-docling.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-doppelganger.md: chat clone; redaction and evaluation tooling, no memory controls
+- docs/readings/litreview/repo-duckdb-analytics.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-enron-cmu-corpus.md: dataset
+- docs/readings/litreview/repo-event-sourcing-ts.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-fast-check-model-based.md: testing tool
+- docs/readings/litreview/repo-genagents.md: research code release with no memory controls
+- docs/readings/litreview/repo-graph-viz-react.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-harness-hooks-2026.md: hook systems of coding agents, not memory
+- docs/readings/litreview/repo-inspect-ai.md: testing tool
+- docs/readings/litreview/repo-keyhive.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-litestream.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-llm-cassette-proxies.md: testing tool
+- docs/readings/litreview/repo-local-speech-stack.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-mail-calendar-parsers-ts.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-mcp-typescript-sdk-v2.md: SDK implementation; the specification notes are coded instead
+- docs/readings/litreview/repo-meeting-memory-twins.md: meeting capture products; governance of recordings rather than agent memory controls
+- docs/readings/litreview/repo-nli-onnx-stack.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-node-sea.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-openai-agents-tracing.md: tracing, not memory
+- docs/readings/litreview/repo-openexecutive-voice.md: voice-profile drafting; not an agent memory store
+- docs/readings/litreview/repo-oscal.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-otel-genai-semconv.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-personal-clones-avatars.md: digital-twin products governed by consent at creation; no documented memory controls
+- docs/readings/litreview/repo-personal-lora-twins.md: weight-based personal models, not agent memory
+- docs/readings/litreview/repo-policy-engines-compared.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-presidio.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-promptfoo.md: testing tool
+- docs/readings/litreview/repo-quint-apalache.md: model checking tool
+- docs/readings/litreview/repo-relate-embedded-graph.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-scitt-dsse-attestation.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-screen-capture-windows.md: screen capture tools
+- docs/readings/litreview/repo-second-me.md: digital-twin product with no documented memory controls
+- docs/readings/litreview/repo-secret-scanners.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-sqlite-vec.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-sqlite-wal-tuning.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-stryker-js.md: testing tool
+- docs/readings/litreview/repo-tau2-bench-harness.md: benchmark harness
+- docs/readings/litreview/repo-tinybench.md: testing tool
+- docs/readings/litreview/repo-tlog-checkpoints.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-transformers-js.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-vercel-ai-sdk-middleware.md: model middleware, not memory
+- docs/readings/litreview/repo-web-annotation-selectors.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-web-capture-extractors.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-whisper-cpp-transcripts.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-work-trace-export-formats.md: export formats
+- docs/readings/litreview/repo-xtdb-bitemporal.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/repo-xyflow.md: library or tooling outside scope (parser, UI, storage engine, runtime, policy engine, security or data tooling)
+- docs/readings/litreview/us-digital-replica-and-ai-employment-laws.md: law
+- docs/readings/litreview/useful-memories-faulty-neurips2026.md: research paper, not a product or framework
+- docs/readings/litreview/works-councils-ai-codetermination.md: law
+
+## Primary pages fetched (all returned HTTP 200 and were read)
+
+- https://a2a-protocol.org/latest/specification/
+- https://code.claude.com/docs/en/memory
+- https://code.claude.com/docs/en/memory.md
+- https://docs.cloud.google.com/gemini/enterprise/docs/personalization
+- https://docs.cognee.ai/core-concepts/main-operations/forget
+- https://docs.cognee.ai/core-concepts/main-operations/forget.md
+- https://docs.cognee.ai/core-concepts/main-operations/improve
+- https://docs.cognee.ai/core-concepts/main-operations/improve.md
+- https://docs.cognee.ai/core-concepts/multi-user-mode/permissions-system/overview.md
+- https://docs.cognee.ai/setup-configuration/permissions
+- https://docs.cognee.ai/setup-configuration/permissions.md
+- https://docs.cognee.ai/setup-configuration/security.md
+- https://docs.glean.com/administration/assistant/configuration/memory-personalization
+- https://docs.glean.com/user-guide/assistant/memory-personalization
+- https://docs.letta.com/guides/agents/architectures/sleeptime
+- https://docs.letta.com/guides/agents/memory-blocks
+- https://docs.mem0.ai/core-concepts/memory-operations/delete.md
+- https://docs.mem0.ai/llms.txt
+- https://docs.mem0.ai/migration/oss-v2-to-v3
+- https://docs.mem0.ai/migration/oss-v2-to-v3.md
+- https://docs.mem0.ai/open-source/python-quickstart.md
+- https://docs.viven.ai/docs/privacy/personas
+- https://docs.viven.ai/docs/privacy/user-level-privacy-rules
+- https://docs.viven.ai/docs/user/digital-twins/managing-and-sharing
+- https://help.getzep.com/content-policies.md
+- https://help.getzep.com/users.md
+- https://help.openai.com/en/articles/8590148-memory-faq
+- https://hermes-agent.nousresearch.com/docs/user-guide/features/memory
+- https://knowledge.workspace.google.com/admin/gemini/control-workspace-intelligence
+- https://learn.microsoft.com/en-us/microsoft-365/copilot/copilot-personalization-memory
+- https://learn.microsoft.com/en-us/purview/ai-m365-copilot
+- https://mc.merill.net/message/MC1539004
+- https://raw.githubusercontent.com/BAI-LAB/MemoryOS/main/README.md
+- https://raw.githubusercontent.com/CaviraOSS/LongMemory/main/README.md
+- https://raw.githubusercontent.com/GitDakky/twin-me-up/main/README.md
+- https://raw.githubusercontent.com/NevaMind-AI/memU/main/README.md
+- https://raw.githubusercontent.com/NousResearch/hermes-agent/main/agent/memory_provider.py
+- https://raw.githubusercontent.com/a2aproject/A2A/main/docs/specification.md
+- https://raw.githubusercontent.com/dolevhayut/Employee001/main/README.md
+- https://raw.githubusercontent.com/garrytan/gbrain/master/README.md
+- https://raw.githubusercontent.com/garrytan/gbrain/master/docs/GBRAIN_RECOMMENDED_SCHEMA.md
+- https://raw.githubusercontent.com/getzep/graphiti/main/README.md
+- https://raw.githubusercontent.com/getzep/graphiti/main/graphiti_core/edges.py
+- https://raw.githubusercontent.com/getzep/graphiti/main/graphiti_core/utils/maintenance/edge_operations.py
+- https://raw.githubusercontent.com/google/adk-js/main/core/src/memory/base_memory_service.ts
+- https://raw.githubusercontent.com/google/adk-python/main/src/google/adk/memory/base_memory_service.py
+- https://raw.githubusercontent.com/google/adk-python/main/src/google/adk/memory/memory_entry.py
+- https://raw.githubusercontent.com/langchain-ai/langgraph/main/libs/checkpoint/langgraph/store/base/__init__.py
+- https://raw.githubusercontent.com/letta-ai/agent-file/main/README.md
+- https://raw.githubusercontent.com/letta-ai/letta-code/main/src/agent/subagents/builtin/reflection-v2.md
+- https://raw.githubusercontent.com/letta-ai/letta-code/main/src/memory-confinement.ts
+- https://raw.githubusercontent.com/letta-ai/letta-code/main/src/memory-constraints.ts
+- https://raw.githubusercontent.com/letta-ai/letta-code/main/src/reflection-settings.ts
+- https://raw.githubusercontent.com/mastra-ai/mastra/main/packages/core/src/memory/memory.ts
+- https://raw.githubusercontent.com/mastra-ai/mastra/main/packages/core/src/processors/index.ts
+- https://raw.githubusercontent.com/memodb-io/memobase/main/readme.md
+- https://raw.githubusercontent.com/memodb-io/memobase/main/src/server/api/memobase_server/prompts/merge_profile.py
+- https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/extensions/auth/enterprise-managed-authorization.mdx
+- https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/basic/authorization/index.mdx
+- https://raw.githubusercontent.com/modelcontextprotocol/modelcontextprotocol/main/docs/specification/2026-07-28/changelog.mdx
+- https://raw.githubusercontent.com/openai/openai-agents-python/main/src/agents/memory/session.py
+- https://raw.githubusercontent.com/openclaw/openclaw/main/docs/plugins/sdk-overview/memory-and-context.md
+- https://raw.githubusercontent.com/plastic-labs/honcho/main/README.md
+- https://raw.githubusercontent.com/plastic-labs/honcho/main/docs/v3/documentation/features/advanced/deleting-data.mdx
+- https://raw.githubusercontent.com/plastic-labs/honcho/main/docs/v3/documentation/features/advanced/directional-representations.mdx
+- https://raw.githubusercontent.com/plastic-labs/honcho/main/docs/v3/documentation/features/advanced/dreaming.mdx
+- https://raw.githubusercontent.com/supermemoryai/supermemory/main/README.md
+- https://raw.githubusercontent.com/topoteretes/cognee/main/README.md
+- https://slack.com/intl/en-gb/help/articles/52916888307091-Build-your-Slackbot-memory
+- https://support.atlassian.com/rovo/docs/what-is-rovo-memory-management/
+- https://support.claude.com/en/articles/11817273-use-claude-s-chat-search-and-memory-to-build-on-previous-context
+- https://support.claude.com/en/articles/12123587-importing-and-exporting-your-memory
+- https://techcommunity.microsoft.com/blog/microsoft365copilotblog/a-closer-look-at-work-iq/4499789
+- https://tessl.io/blog/anthropic-tests-auto-dream-to-clean-up-claudes-memory
+- https://workspace.google.com/blog/product-announcements/introducing-workspace-intelligence
+- https://www.anthropic.com/research/components-of-agent-memory
+- https://www.credal.ai
+- https://www.getzep.com/pricing
+- https://www.glean.com/enterprise-context/personal-graph
+- https://www.glean.com/security
+- https://www.twin1.ai/ai-governance
+- https://www.twin1.ai/faq
+- https://www.viven.ai/
+
+## Fetch failures and gaps
+
+- https://raw.githubusercontent.com/memodb-io/memobase/main/README.md returned 404 (the file is `readme.md`); refetched successfully at the lower-case path.
+- https://raw.githubusercontent.com/garrytan/gbrain/main/README.md returned 404 (default branch is `master`); refetched successfully on `master`.
+- No page that a coded statement depends on failed. Mintlify documentation (cognee, Mem0, Zep) was read through its `.md` rendering of the same page.
+- MC1539004 (Work IQ memory over MCP) was read on the third-party mirror mc.merill.net, as in the note, not in the Microsoft 365 admin centre.
+- Listed in notes but not re-fetched because no coded statement depends on them: Slack AI principles, Atlassian Rovo agent accounts and Teamwork Graph blog, Zoom, Grammarly and Writer pages, Viven release notes, training and terms pages, Read AI and other twin press, Microsoft Entra Agent ID and Agent 365 pages, the DigitalMe post, npm registry metadata, gh api star counts (except for five repositories rechecked), Honcho source files beyond the docs folder, Hermes plugin catalogue files, the A2A press release and builder guide, and the MCP client-registration page.
+
+## Statements in notes that today's pages no longer support
+
+- Supermemory: `repo-memory-engines-reopened.md` says Supermemory cannot delete an item on request, and `repo-supermemory.md` gives `containerTag` as the scope. The README now documents `client.memories.forget(namespace, { ids })` and says the `containerTag` routes shut down on 31 December 2026.
+- Honcho: both notes say dreams change and delete conclusions with no record. The dreaming page now documents a run history per dream (created conclusions with their sources, removed conclusions, the peer card before and after), with a configurable retention window.
+- Letta memory blocks: the note says the docs warn that concurrent writes to shared blocks are last-write-wins; no such warning is on the memory-blocks page today.
+- Anthropic engineering post: the note says the post states it does not discuss access controls or governance; no such sentence was found in the page text today.
+- Google ADK: `delete_memory` now takes `app_name`, `user_id` and `memory_id`, not `memory_id` alone (an update, not a contradiction).
+- Twin1: the note counts five governance controls; the FAQ now speaks of six layers.

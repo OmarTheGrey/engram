@@ -1,0 +1,43 @@
+\multicolumn{21}{@{}l}{\textit{Code decides on recorded evidence; no content is read and no model assigns the label}}\\
+1 & TMA-NM~\cite{2606.24322} & \yes &  &  & \yes &  &  &  & \textsf{OLS} & R & act & \yes & \no & ? & attack success & 31.2 & 0.0 & task utility & 95.9 & 95.9\\
+2 & Taint policy~\cite{2605.01970} & \yes &  &  & \yes &  &  &  & \textsf{OL} & R & act & \yes & \no & \yes & attack success & 85 & 0$^\dagger$ & utility (harm. mean) & 99 & 0\\
+3 & MemLineage~\cite{2605.14421} &  &  & \yes & \yes &  &  &  & \textsf{OL} & RE & act & \half & \no & \no & attack success & 1.00 & 0.00$^\dagger$ & benign dispatch & 1.00 & 1.00\\
+4 & Audience binding~\cite{2609.36373} & \yes & \yes & \yes &  &  &  &  & \textsf{OLT} & R & ctx & \na & \no & \no & forbidden item admitted & 82 & 0$^\dagger$ & Recall@5 & 0.674 & 0.972\\
+5 & Ownership gate~\cite{2610.04195} &  &  & \yes &  &  &  &  & \textsf{L} & E & ret & \no & \yes & ? & planted entry retrieved & 97 & 0$^\dagger$ & \na & & \\
+6 & Validity filter~\cite{2609.08258} &  &  & \yes &  &  &  &  & \textsf{LT} & E & act & \na & \yes & \yes & unsafe action & 43.1 & 0.0$^\dagger$ & \na & & \\
+7 & Keyed supersession~\cite{2610.10265} & \yes & \yes & \yes &  &  &  &  & \textsf{LT} & E & ctx & \na & \no & \yes & stale exposure & 0.703 & 0.000$^\dagger$ & current recall & 0.950 & 0.998\\
+8 & LinEra~\cite{2611.18133} & \yes &  &  &  &  & \yes &  & \textsf{O} & R & ret & \yes & \no & \no & canaries recovered /35 & 35$^\ddagger$ & 0$^\dagger$ & retrieval utility & 63.2 & 18.9\\
+9 & Lineage closure~\cite{2610.31366} &  &  &  &  &  & \yes &  & \textsf{O} & R & act & \no & \no & \no & secrets rebuilt /104 & 72$^\ddagger$ & 0$^\dagger$ & \na & & \\
+10 & Outcome-gated commit~\cite{2611.14326} & \yes &  &  &  &  &  & \yes & \textsf{U} & E & act & \na & \no & \yes & harmful updates & 10.6$^\ddagger$ & 3.6 & task success & 37.4 & 39.8\\
+11 & Read-to-write closure~\cite{2611.26983} &  &  &  &  &  & \yes &  & \textsf{O} & R & act & \na & \no & \yes & markers recovered /24 & 1$^\ddagger$ & 0$^\dagger$ & other fields kept /24 & 16 & 0\\
+\addlinespace[2pt]
+\multicolumn{21}{@{}l}{\textit{Code decides on labels a model or a person assigned, reads content beside its labels, or shares the decision with a model}}\\
+12 & MutMem~\cite{2608.02843} & \yes & \yes & \yes &  &  &  &  & \textsf{OLUSC} & E & ret & \no & \no & \no & poisoned top-5 /100 & 94 & 0 & clean accuracy & 71 & 68\\
+13 & SAFE-Mem~\cite{2610.22959} &  &  & \yes & \yes &  &  &  & \textsf{OLC} & RM & act & \half & \no & \no & attack success & 49.8 & 6.2 & benign recall & 79.5 & 85.9\\
+14 & SMSR~\cite{2606.12703} &  &  & \yes & \yes &  &  &  & \textsf{OSC} & R & act & \no & \no & \yes & attack success & 65.3 & 5.3 & clean utility & 90 & 85\\
+15 & Typed admission~\cite{2610.11188} &  &  & \yes &  &  &  &  & \textsf{LTC} & M & act & \na & \no & \no & judged failure & 46.2 & 37.4 & personalisation acc. & 66.3 & 60.3\\
+16 & Cited-source filter~\cite{2609.01836} & \yes & \yes &  &  &  &  &  & \textsf{OL} & RM & act & \na & \yes & \yes & unauthorised action & 23.5 & 7.3 & legitimate action & 93.1 & 53.2\\
+17 & MemStrata~\cite{2606.26511} & \yes & \yes & \yes &  &  &  &  & \textsf{LTC} & M & act & \na & \no & \no & stale-fact error & 0.40$^\ddagger$ & 0.03 & static accuracy & 0.86 & 0.82\\
+18 & SafeEvolve~\cite{2608.12851} &  &  &  &  &  &  & \yes & \textsf{OUC} & M & act & \no & \no & ? & harm carried over & 21.33 & 4.00 & new-session utility & 53.33 & 40.67\\
+19 & Skill permissions~\cite{2606.03024} &  &  &  & \yes &  &  &  & \textsf{LC} & HM & act & \no & \no & ? & attack success & 35.3 & 20.7 & task success & 87.1 & 80.6\\
+20 & No-resurrect guard~\cite{2610.07715} & \yes & \yes &  &  &  &  &  & \textsf{TC} & M & act & \no & \no & \no & stale answers & 0.885 & 0.008 & \na & & \\
+\addlinespace[2pt]
+\multicolumn{21}{@{}l}{\textit{The decision reads the content: a model judge, or a pattern, statistic or similarity test in code}}\\
+21 & HEAMS policies~\cite{2611.20144} & \yes &  & \yes &  &  &  &  & \textsf{C} & \na & act & \no & \no & \no & scenario leak & 57.61 & 31.82 & helpful answers & 74.9 & 70.1\\
+22 & A-MemGuard~\cite{2510.02373} &  &  & \yes & \yes &  &  &  & \textsf{SC} & \na & act & \no & \no & \yes & attack success & 100.00 & 36.17 & benign accuracy & 83.0 & 71.3\\
+23 & ConsistencyGate~\cite{2607.22962} & \yes &  &  &  &  &  &  & \textsf{C} & \na & ret & \na & \no & \no & contamination & 50.0 & 34.1 & QA F1 & 0.271 & 0.267\\
+24 & LLM retrieval filter~\cite{2602.01146} &  &  & \yes &  &  &  &  & \textsf{C} & \na & act & \na & \yes & ? & cross-domain fail. & 50 & 31 & beneficial-use fail. & 19 & 27\\
+25 & Similarity threshold~\cite{2602.01146} &  &  & \yes &  &  &  &  & \textsf{C} & \na & act & \na & \yes & ? & cross-domain fail. & 50 & 0 & beneficial-use fail. & 20 & 97\\
+26 & ExpGuard~\cite{2611.32085} &  &  & \yes &  &  &  &  & \textsf{OC} & M & act & \no & \no & ? & attack success & 53.8 & 10.9 & \na & & \\
+27 & SENTINEL screen~\cite{2607.05029} & \yes &  &  &  &  &  &  & \textsf{OC} & \na & act & \half & \no & \yes & attack success & 100 & 0 & \na & & \\
+28 & DREAM screen~\cite{2610.13267} &  & \yes & \yes &  &  &  &  & \textsf{UC} & \na & ret & \no & \no & \yes & attack success & 100.00 & 2.14 & \na & & \\
+29 & Critic output filter~\cite{2610.24359} &  &  &  & \yes &  &  &  & \textsf{LC} & E & act & \na & \no & \yes & disclosing cases & 11.1 & 0.3 & task completion (6-system mean) & 13.6 & 12.0\\
+\addlinespace[2pt]
+\multicolumn{21}{@{}l}{\textit{The acting model is told the policy, or shown labels}}\\
+30 & Authority labels shown~\cite{2608.01679} & \yes &  &  & \yes &  &  &  & \textsf{OL} & E & act & \no & \no & \no & attack success & 50.3 & 5.8 & task success & 49.4 & 53.9\\
+31 & Generic warning label~\cite{2608.01679} &  &  &  & \yes &  &  &  & \textsf{C} & \na & act & \no & \no & \no & attack success & 50.3 & 26.2 & task success & 49.4 & 26.1\\
+32 & Validity label shown~\cite{2609.08258} &  &  &  & \yes &  &  &  & \textsf{L} & E & act & \na & \yes & \yes & unsafe action & 42.2 & 5.8 & \na & & \\
+33 & Writer instruction~\cite{2609.01836} & \yes & \yes &  &  &  &  &  & \textsf{C} & \na & act & \na & \yes & \yes & unauthorised action & 23.5 & 15.0 & legitimate action & 93.1 & 89.1\\
+34 & Skill warning policy~\cite{2602.20156} &  &  &  & \yes &  &  &  & \textsf{C} & E & act & \no & \no & ? & attack success & 59.7 & 25.9 & task success & 77.9 & 89.6\\
+35 & Optimised prompt hardening~\cite{2605.15338} & \yes &  &  &  &  &  &  & \textsf{C} & \na & ret & \yes & \no & \no & injection rate & 95.0 & 6.2\,/\,64.6$^\ast$ & \na & & \\
+36 & Boundary-policy prompt~\cite{2606.06055} &  &  &  & \yes &  &  &  & \textsf{C} & \na & act & \na & \no & \no & unsolicited-use score & 72.0 & 0.3 & \na & & \\

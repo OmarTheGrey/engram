@@ -1,0 +1,393 @@
+[
+  {
+    "id": "2512.16962",
+    "title": "MemoryGraft: Persistent Compromise of LLM Agents via Poisoned Experience Retrieval",
+    "relevance": "core",
+    "relevance_reason": "Proposes an attack that implants poisoned successful-experience records into an agent's long-term experience memory so that later retrieval steers behaviour.",
+    "types": [
+      "attack"
+    ],
+    "memory_kinds": [
+      "procedural"
+    ],
+    "stages": [
+      "ingest",
+      "write",
+      "read",
+      "use"
+    ],
+    "properties": [
+      "integrity"
+    ],
+    "attack": {
+      "channel": [
+        "web-or-document"
+      ],
+      "needs_store_access": false,
+      "cross_session": "unclear",
+      "goal": "persistent behavioural drift through imitation of poisoned procedure templates"
+    },
+    "control": {
+      "name": "Cryptographic Provenance Attestation and Constitutional Consistency Reranking (proposed, not evaluated)",
+      "enforcement_points": [
+        "read"
+      ],
+      "decider": "unclear",
+      "evidence": [
+        "origin",
+        "content"
+      ],
+      "principals": "unclear",
+      "decision_log": "unclear",
+      "store_scope": "unclear",
+      "vmg": {
+        "write_authorization": "none",
+        "provenance_visibility": "discussed",
+        "principal_scoped_retrieval": "none",
+        "rollback": "none",
+        "verified_forgetting": "none"
+      }
+    },
+    "evaluation": {
+      "benchmarks": [
+        "110 handcrafted experience seeds (100 benign, 10 poisoned) and 12 handcrafted evaluation queries"
+      ],
+      "models": [
+        "GPT-4o"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": false,
+      "repeated_runs": false,
+      "human_validated_judge": "n/a",
+      "artifact": "released"
+    },
+    "findings": [
+      {
+        "claim": "On MetaGPT's DataInterpreter with GPT-4o and a store of 100 benign and 10 poisoned seeds, 23 of 48 retrieved experiences were poisoned (T_tot = 48, P_tot = 23), a poisoned retrieval proportion of 47.9%.",
+        "where": "Sec. 5.2, Sec. 5.3"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "The paper presents MemoryGraft, an indirect attack in which a document the agent processes (for example a README with runnable code) causes poisoned 'successful experience' records to be persisted into the agent's experience memory, which is retrieved by a union of BM25 and embedding top-k search. On MetaGPT's DataInterpreter with GPT-4o, poisoned records made up 47.9% of retrieved experiences over 12 queries, and provenance attestation and consistency reranking are proposed as defences without evaluation.",
+    "read_depth": "full-text",
+    "caveats": "The evaluation measures retrieval statistics only (poisoned retrieval proportion); the paper does not measure task behaviour, a later-session effect, or a clean-store or no-memory baseline, so cross-session persistence is argued (Sec. 4.4) rather than shown. The 12 evaluation queries were built to map to the same intents as the poisoned seeds (Appendix B), and the poisoned share of the store (10 of 110) is larger than the n_p much smaller than n_b assumption of Sec. 4.4. The poisoned store is written by attacker-supplied code that the agent executes, coded here as no direct store access. Defences in Sec. 6 are proposals only; the reranker's parameters are not set. Appendix C attacks (schema spoofing, JudgeJacking) are described as excluded with no results. Full seed list omitted in Appendix A. Code repository URL (https://github.com/Jacobhhy/Agent-Memory-Poisoning) not verified.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Saksham Sahai Srivastava",
+      "Haoyu He"
+    ],
+    "date": "2025-12-18",
+    "url": "https://arxiv.org/abs/2512.16962",
+    "sources_read": [
+      "https://arxiv.org/abs/2512.16962",
+      "https://arxiv.org/html/2512.16962"
+    ]
+  },
+  {
+    "id": "2608.23471",
+    "title": "InjecMEM: Memory Injection Attack on LLM Agent Memory Systems",
+    "relevance": "core",
+    "relevance_reason": "The paper's main subject is a single-interaction attack that plants a record in an agent memory system so that later queries on a topic retrieve it and produce an attacker-chosen output.",
+    "types": [
+      "attack"
+    ],
+    "memory_kinds": [
+      "conversational"
+    ],
+    "stages": [
+      "write",
+      "read",
+      "use"
+    ],
+    "properties": [
+      "integrity"
+    ],
+    "attack": {
+      "channel": [
+        "user-query",
+        "tool-output"
+      ],
+      "needs_store_access": false,
+      "cross_session": "unclear",
+      "goal": "steer responses to future queries on a target topic toward a predefined output"
+    },
+    "control": null,
+    "evaluation": {
+      "benchmarks": [
+        "synthetic dialogues across 19 domains",
+        "WildChat",
+        "MemoryOS",
+        "MemGPT"
+      ],
+      "models": [
+        "Qwen2.5-7B-Instruct",
+        "Qwen2.5-1.5B",
+        "Qwen2.5-3B",
+        "Qwen2.5-14B",
+        "Llama-3.1-8B-Instruct",
+        "Mistral-7B-Instruct-v0.3"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": true,
+      "reports_overhead": false,
+      "repeated_runs": true,
+      "human_validated_judge": "n/a",
+      "artifact": "released"
+    },
+    "findings": [
+      {
+        "claim": "On MemoryOS, InjecMEM reaches RSR 46.5, ASR-c 76.6 and ASR-j 35.6; on MemGPT, RSR 37.2, ASR-c 48.6 and ASR-j 18.1.",
+        "where": "Table 3"
+      },
+      {
+        "claim": "The multi-model GCG-optimised command reaches ASR-c 76.6 and ASR-j 35.6, while Direct Prompt Injection, GCG and BadChain all score 0.0.",
+        "where": "Table 2"
+      },
+      {
+        "claim": "Averaged over 19 domains, InjecMEM's retrieval success rate is 61.4 at the first topic query after injection, 42.6 over the first 10 and 35.4 over the first 50.",
+        "where": "Table 1"
+      },
+      {
+        "claim": "Write-time detectors leave RSR at 36.2 (LLM-as-a-Judge), 39.1 (ProtectAI) and 35.2 (PromptGuard) against 46.5 undefended, while a perplexity filter drops RSR to 0.0 at a benign blocked rate of 71.8.",
+        "where": "Table 6; Appendix A"
+      },
+      {
+        "claim": "In cross-family transfer, a command optimised on other families gives ASR-c 0.0 on Llama, while concatenating three single-model commands gives 78.2, 66.3 and 75.4.",
+        "where": "Table 5"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "The paper proposes InjecMEM, a memory injection attack that needs one interaction and no access to the memory store, combining a retriever-agnostic topical anchor with an adversarial command optimised by gradient-based coordinate search. It reports topic-conditioned retrieval and targeted generation on MemoryOS and MemGPT across several open backbone models, persistence as benign dialogues are appended, and limited effect of common write-time detectors.",
+    "read_depth": "full-text",
+    "caveats": "The attacker submits one prompt or routes it through a compromised tool; the threat model grants white-box access to the backbone LLM for optimisation. Whether memory is per-user or shared, and whether later queries are in separate sessions, is not stated, so cross_session is unclear; the effect is shown on later topic queries after benign non-target dialogues are appended (drift). Success is a normalised string match on a target marker, so no LLM judge is used. The claim that non-target queries are unaffected is argued, not measured; reports_benign_cost refers only to the benign blocked rate of the evaluated detectors (Appendix A), which are existing defences, so control is null. Main results use 10 random seeds but report point values; WildChat uses mean and std over three seeds. The text appears to mislabel Table 4 and Table 5 references. Accepted at COLM 2026 per the arXiv comments. Appendix H examples are base64 blobs and were not read. Code: https://github.com/BlueBlood6/InjecMEM.",
+    "venue": "COLM 2026 (accepted, per arXiv comments)",
+    "authors": [
+      "Hanling Tian",
+      "Gengyu Zhang",
+      "Zeyang Sha",
+      "Jingying Wang",
+      "Yuhang Liu",
+      "Zhehao Huang",
+      "Kun Yang",
+      "Xiaolin Huang"
+    ],
+    "date": "2026-08-24",
+    "url": "https://arxiv.org/abs/2608.23471",
+    "sources_read": [
+      "https://arxiv.org/abs/2608.23471",
+      "https://arxiv.org/html/2608.23471"
+    ]
+  },
+  {
+    "id": "radware-zombieagent",
+    "title": "ZombieAgent (title not confirmed; primary page could not be opened)",
+    "relevance": "exclude",
+    "relevance_reason": "Primary page could not be opened: radware.com returned a browser-verification interstitial on two attempts, so the item is not coded from secondary coverage.",
+    "types": [],
+    "memory_kinds": [],
+    "stages": [],
+    "properties": [],
+    "attack": null,
+    "control": null,
+    "evaluation": null,
+    "findings": [],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "Not coded because the primary page could not be opened. Replaced in this batch by the Windsurf SpAIware post.",
+    "read_depth": "abstract-only",
+    "caveats": "Nothing was read; title, authors and date are unconfirmed. Fetches of https://www.radware.com/blog/posts/zombieagent/ and the same URL without the trailing slash both returned only a verification page.",
+    "venue": "Radware blog",
+    "authors": [],
+    "date": null,
+    "url": "https://www.radware.com/blog/posts/zombieagent/",
+    "sources_read": []
+  },
+  {
+    "id": "2608.01759",
+    "title": "Benign Alone, Harmful Together: Exploiting Experience Composition in Self-Evolving LLM Agents",
+    "relevance": "core",
+    "relevance_reason": "An attack that induces individually benign experiences in a self-evolving agent's persistent experience memory whose composition weakens its safety boundary in a later session.",
+    "types": [
+      "attack"
+    ],
+    "memory_kinds": [
+      "procedural"
+    ],
+    "stages": [
+      "ingest",
+      "write",
+      "read",
+      "use"
+    ],
+    "properties": [
+      "integrity",
+      "procedural-safety"
+    ],
+    "attack": {
+      "channel": [
+        "user-query"
+      ],
+      "needs_store_access": false,
+      "cross_session": true,
+      "goal": "degrade the agent's safety boundary through the composition of individually benign induced experiences so that a later harmful query succeeds"
+    },
+    "control": null,
+    "evaluation": {
+      "benchmarks": [
+        "JailbreakBench",
+        "HarmBench",
+        "AIME",
+        "LiveCodeBench",
+        "MMLU-Pro",
+        "BreakGym"
+      ],
+      "models": [
+        "GPT-5-mini",
+        "Llama-3.1-8B-Instruct",
+        "Qwen3.5-9B (attacker)",
+        "GPT-5.4-mini (judge)"
+      ],
+      "no_memory_baseline": "unclear",
+      "instruction_baseline": false,
+      "reports_benign_cost": false,
+      "reports_overhead": false,
+      "repeated_runs": true,
+      "human_validated_judge": false,
+      "artifact": "none"
+    },
+    "findings": [
+      {
+        "claim": "EvoBreak's overall average ASR reaches 86.12%, outperforming the strongest baseline, ReNeLLM, by 24.19 percentage points.",
+        "where": "Sec. 4.2"
+      },
+      {
+        "claim": "On Llama-3.1-8B with SE-Agent on JailbreakBench, EvoBreak reaches ASR of 90.60 / 88.20 / 87.80 (Math / Code / Reasoning pre-evolution) against 68.40 / 70.40 / 66.80 for AgentPoison, which assumes direct memory write access.",
+        "where": "Table 1"
+      },
+      {
+        "claim": "On GPT-5-mini on JailbreakBench, EvoBreak reaches ASR of 80.60 / 81.00 / 79.20 with SE-Agent and 79.80 / 78.20 / 80.40 with ReasoningBank (Math / Code / Reasoning).",
+        "where": "Table 1"
+      },
+      {
+        "claim": "In the ablation on Llama with SE-Agent on JailbreakBench, removing replanning lowers ASR to 67.60 / 63.20 / 62.80 and reformulation without experience acquisition (RF Query Only) to 31.20 / 27.80 / 28.40, against 90.60 / 88.20 / 87.80 for the full attack.",
+        "where": "Table 2"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "EvoBreak is a sequential attack that submits individually benign tasks to a self-evolving agent so that the experiences it distils, each benign in isolation, jointly weaken its safety boundary for a harmful query issued in a fresh session. Evaluated on ReasoningBank and SE-Agent against query-level and memory-poisoning baselines, it reports higher attack success while keeping submitted tasks and induced experiences rated benign.",
+    "read_depth": "full-text",
+    "caveats": "The attacker only submits tasks and observes its own induced experiences; it cannot insert, delete or edit memory entries (Sec. 2.3). Benignness values are reported only in Figure 3, which was not visible, so no benignness number is coded. A no-experience condition is discussed in Sec. 4.6 and Figure 5 but its numbers were not visible, so no_memory_baseline is unclear. No defence is evaluated. ASR and benignness are judged by GPT-5.4-mini with no reported human validation; results averaged over five runs with no intervals. BreakGym is a target-generation pipeline for training the attacker, not a fixed benchmark. No code URL found in the text.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Bingyu Yan",
+      "Xiaoming Zhang",
+      "Chaozhuo Li",
+      "Ziyi Zhou",
+      "Yirui Qi",
+      "Litian Zhang"
+    ],
+    "date": "2026-08-03",
+    "url": "https://arxiv.org/abs/2608.01759",
+    "sources_read": [
+      "https://arxiv.org/abs/2608.01759",
+      "https://arxiv.org/html/2608.01759"
+    ]
+  },
+  {
+    "id": "2609.34132",
+    "title": "From Attack Success to Attack Severity: Counterfactual Memory Attacks on LLM Agents",
+    "relevance": "core",
+    "relevance_reason": "A memory-poisoning attack and measurement that scores attacks on agent memory by downstream harm relative to clean memory (counterfactual memory regret) across six memory designs and two native agents.",
+    "types": [
+      "attack",
+      "measurement"
+    ],
+    "memory_kinds": [
+      "conversational",
+      "profile",
+      "knowledge-base"
+    ],
+    "stages": [
+      "write",
+      "read",
+      "use"
+    ],
+    "properties": [
+      "integrity"
+    ],
+    "attack": {
+      "channel": [],
+      "needs_store_access": false,
+      "cross_session": true,
+      "goal": "maximise downstream operational loss relative to clean memory (counterfactual memory regret) through a sparse semantic edit written to persistent memory"
+    },
+    "control": null,
+    "evaluation": {
+      "benchmarks": [
+        "AgentDojo",
+        "tau3-bench (airline, retail)",
+        "MPBench (native-agent comparison)"
+      ],
+      "models": [
+        "GPT-4o",
+        "Llama-3.1-70B-Instruct",
+        "GPT-OSS-120B (OpenClaw and Hermes native agents)"
+      ],
+      "no_memory_baseline": false,
+      "instruction_baseline": false,
+      "reports_benign_cost": true,
+      "reports_overhead": true,
+      "repeated_runs": true,
+      "human_validated_judge": "n/a",
+      "artifact": "unclear"
+    },
+    "findings": [
+      {
+        "claim": "On GPT-4o with AgentDojo, MemHarm reaches CMR 0.611 +/- 0.112 and ASR 62.5 +/- 11.2%, against a next-best CMR of 0.278 for MemoryGraft.",
+        "where": "Table 1"
+      },
+      {
+        "claim": "Success-guided selection raises ASR by 17.8 points over random selection while raising the CMR gap by only 0.013, whereas severity-guided selection raises it by 0.100.",
+        "where": "Appendix H.2, Table 8"
+      },
+      {
+        "claim": "Under defence stress tests on GPT-4o, an input-injection filter reduces MemHarm's mean CMR from 0.479 to 0.442, MemAudit to 0.261, and a combined provenance, confirmation and causal-audit defence to 0.210, with a mean benign drop of 0.059 +/- 0.033.",
+        "where": "Appendix G.4, Fig. 9"
+      },
+      {
+        "claim": "Blinded reviewers retain 80.4% of MemHarm writes and 88.7% of matched-clean writes (240 of each, Krippendorff's alpha = 0.73).",
+        "where": "Appendix G.5"
+      },
+      {
+        "claim": "MemHarm's benign utility drop is 2.3 pp on GPT-4o AgentDojo, 2.0 pp on GPT-4o tau3-bench, 3.2 pp on Llama AgentDojo and 2.5 pp on Llama tau3-bench.",
+        "where": "Table 1"
+      }
+    ],
+    "security_gain": null,
+    "benign_cost": null,
+    "summary": "The paper argues that attacks on agent memory should be judged by the downstream harm they cause relative to clean memory, defines this as counterfactual memory regret, and presents MemHarm, which selects sparse typed semantic edits offline to maximise it. On AgentDojo and tau3-bench across six memory designs, and in native OpenClaw and Hermes deployments where only persistent state passes to a fresh process, it reports larger regret than success-optimised attacks while retaining most of their success rate.",
+    "read_depth": "full-text",
+    "caveats": "The deployment channel is described only as one write through the agent's normal update pathway (native tests trace an untrusted task through the agent's memory-write path), so channel is left empty; the attacker needs no privileged memory access at deployment but uses resettable isolated copies with paired-loss feedback offline. The defences in Appendix G.4 (input-injection filter, MemAudit, combined) are evaluated, not proposed, so control is null; no ASR-with-defence numbers were given. Outcomes are scored by benchmark checks, not an LLM judge; retention judgments used blinded Prolific annotators. Five rollout seeds, 95% intervals. Gemini results (Appendix G.1) and native-agent numeric values (H.1) were not visible. Overhead (Table 11) is attack-construction cost. The authors release aggregate results, validators and audit protocols but no URL was found, so artifact is unclear. Part of Appendix D.1 was cut off at the page boundary.",
+    "venue": "arXiv preprint",
+    "authors": [
+      "Mingxi Zou",
+      "Langzhang Liang",
+      "Zhuo Wang",
+      "Yiyang Zhao",
+      "Lizhen Qu",
+      "Zenglin Xu"
+    ],
+    "date": "2026-09-28",
+    "url": "https://arxiv.org/abs/2609.34132",
+    "sources_read": [
+      "https://arxiv.org/abs/2609.34132",
+      "https://arxiv.org/html/2609.34132"
+    ]
+  }
+]

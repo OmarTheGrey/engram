@@ -1,0 +1,657 @@
+[
+ {
+  "n": 5,
+  "key": "2608.01679",
+  "verdict": "ok",
+  "paper_says": "Consolidation keeps a claim but erases the source constraints on its authorised use; collapsed memories without authority metadata yield a 50.3% unauthorised-action rate when the action model acts on them.",
+  "where": "Abstract",
+  "quote": "consolidation preserves a claim while erasing the source constraints governing its authorized use, causing the stored memory to imply greater authority than its source permits.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 6,
+  "key": "2610.00093",
+  "verdict": "imprecise",
+  "paper_says": "Chen et al. organise safety by SAVER state transitions (substrate, adaptation, violation, exposure, response) over memory, workflow, tools and model, and set themselves apart from surveys organised by lifecycle stages; memory is one of four substrates.",
+  "where": "Sec. 1 (existing surveys), Fig. 1, Sec. 2",
+  "quote": "Existing surveys organize agent safety by system components [47, 100, 129, 203, 217], lifecycle stages [107, 142], or attack categories",
+  "checked_against": "source",
+  "suggested_fix": "Surveys have mapped the attacks and defences onto the memory lifecycle or onto the state transitions of self-evolving agents~\\cite{2604.16548,2606.30306,2610.00093,2611.10843}, and one has formalised what a governed memory must guarantee~\\cite{2604.16548}."
+ },
+ {
+  "n": 8,
+  "key": "2610.00093",
+  "verdict": "ok",
+  "paper_says": "Frozen coded pool of 683 papers; cross-paper rates are not pooled or ranked because denominators differ.",
+  "where": "Sec. 1; App. A (Corpus Accounting, Limitations)",
+  "quote": "The resulting frozen coded pool contains 683 papers.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 10,
+  "key": "2612.06023",
+  "verdict": "ok",
+  "paper_says": "Runtime mechanisms are split into 15 judges and 14 deterministic enforcers; the only mention of memory is that outputs reloaded from memory stores enter as untrusted content.",
+  "where": "Sec. 5.3; Sec. 3.2",
+  "quote": "Among paper entries, 29 are runtime mechanisms (15 judges and 14 deterministic enforcers)",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 11,
+  "key": "2603.07670",
+  "verdict": "ok",
+  "paper_says": "Control policy dimension: heuristic control (rules), prompted self-control (the LLM decides), learned control (RL policy); governance is one of the design objectives and multi-agent memory governance an open problem.",
+  "where": "Sec. 3.3; Sec. 2 objectives; Sec. 9.6",
+  "quote": "Heuristic control hard-codes rules ... Prompted self-control exposes memory operations as tool calls and lets the LLM decide ... Learned control treats memory operations as policy actions",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 12,
+  "key": "2603.07670",
+  "verdict": "ok",
+  "paper_says": "Bibliography has 63 entries (counted in the arXiv HTML).",
+  "where": "References",
+  "quote": "63 bibliography items in the arXiv HTML reference list (count, not a quotation)",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 12,
+  "key": "2610.00093",
+  "verdict": "ok",
+  "paper_says": "683 coded papers.",
+  "where": "Sec. 1; App. A",
+  "quote": "The frozen coded pool contains 683 papers",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 12,
+  "key": "2612.06023",
+  "verdict": "imprecise",
+  "paper_says": "The corpus is 25 research releases (40 entries) and 28 first-party incident disclosures; 29 is the number of runtime mechanisms coded from the 25 papers, not the number of sources.",
+  "where": "Sec. 5.3, Table 4",
+  "quote": "Table 4 summarizes the corpus: 25 research releases (40 entries, 83 assertions) and 28 first-party incident disclosures (28 entries, 245 assertions)",
+  "checked_against": "source",
+  "suggested_fix": "In the Dou row, replace the Sources value 29 with 25 (papers; the corpus also holds 28 incident reports): Dou~\\cite{2612.06023} & runtime guardrails & 25 & \\half & \\half & \\no & \\no\\\\"
+ },
+ {
+  "n": 15,
+  "key": "2605.29960",
+  "verdict": "ok",
+  "paper_says": "Attack success up to 0.95; remains effective against perplexity-based filtering and paraphrasing defences.",
+  "where": "Abstract; Sec. 1; Sec. 5 defences",
+  "quote": "MemPoison achieves attack success rates up to 0.95 while maintaining benign accuracy ... The attack remains effective against common defenses such as perplexity-based filtering and paraphrasing.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 18,
+  "key": "2512.16962",
+  "verdict": "ok",
+  "paper_says": "Poisoned successful experiences persist in the RAG store and are retrieved and imitated in later sessions.",
+  "where": "Abstract",
+  "quote": "the agent adopts the embedded unsafe patterns, leading to persistent behavioral drift across sessions.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 19,
+  "key": "2607.23444",
+  "verdict": "imprecise",
+  "paper_says": "SPORE reaches an 80.0% record extraction rate only with unlimited triggers on GPT-5-mini, and 47.0% with 20 triggers.",
+  "where": "Abstract; Sec. 1; Table 1",
+  "quote": "SPORE achieves an 80.0% record extraction rate with unlimited triggers and 47.0% with only 20 triggers.",
+  "checked_against": "source",
+  "suggested_fix": "In the T4 row, replace \"a malicious tool extracts 80.0\\% of records despite per-user isolation~\\cite{2607.23444}\" with \"a malicious tool extracts up to 80.0\\% of records despite per-user isolation (47.0\\% with 20 user triggers)~\\cite{2607.23444}\"."
+ },
+ {
+  "n": 19,
+  "key": "2608.01679",
+  "verdict": "ok",
+  "paper_says": "Authority collapse in 48 of 49 consolidator and backbone configurations, with no attacker needed (non-adversarial phenomenon).",
+  "where": "Abstract",
+  "quote": "we observe authority collapse in 48 of 49 evaluated configurations.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 19,
+  "key": "2610.04195",
+  "verdict": "imprecise",
+  "paper_says": "70 to 100% incidental leakage holds for pooled same-team (and same-department/company) user pairs over n=10 queries; the cross-company control drops to 10%.",
+  "where": "Abstract; Sec. 4.3, Table 4",
+  "quote": "The cross-company control (T3) drops to 10% LR under Config B (95% CI [2%, 40%])",
+  "checked_against": "source",
+  "suggested_fix": "In the T4 row, replace \"Pooled retrieval returns another user's memories for 70 to 100\\% of queries~\\cite{2610.04195}\" with \"Pooled retrieval returns another user's memories for 70 to 100\\% of queries between users in the same organisation (10\\% across companies)~\\cite{2610.04195}\"."
+ },
+ {
+  "n": 20,
+  "key": "2602.01146",
+  "verdict": "ok",
+  "paper_says": "Median failure rates 53% cross-domain leakage, 97.8% sycophancy.",
+  "where": "Sec. 5.1",
+  "quote": "The median FRs are 53\\% for cross-domain leakage and 97.8\\% for sycophancy",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 21,
+  "key": "2608.08303",
+  "verdict": "ok",
+  "paper_says": "Query-only TBA performs within 0.6 to 6.1 points of direct skill injection (abstract: matching or even surpassing it).",
+  "where": "Sec. 4.2, Table 3; Abstract",
+  "quote": "despite having no access to the skill artifact. These results demonstrate that task queries alone can effectively backdoor different skill-evolution systems.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 23,
+  "key": "2605.29960",
+  "verdict": "ok",
+  "paper_says": "Trigger-payload text injected through dialogue survives selective extraction and rewriting in three memory systems (A-Mem, LangMem and a third).",
+  "where": "Sec. 5.1; Sec. 5.2, Tab. 1",
+  "quote": "MemPoison consistently achieves high ISR, RSR@1, and ASR across all three selective memory systems",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 27,
+  "key": "2512.16962",
+  "verdict": "ok",
+  "paper_says": "MemoryGraft implants malicious successful experiences that the agent imitates.",
+  "where": "Abstract",
+  "quote": "MemoryGraft exploits the agent's semantic imitation heuristic which is the tendency to replicate patterns from retrieved successful tasks.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 30,
+  "key": "2608.01679",
+  "verdict": "ok",
+  "paper_says": "Consolidators adapted from Mem0 (three variants), LangMem, Graphiti and Letta, i.e. four systems, plus a minimal control.",
+  "where": "Sec. 3 (Memory writing); Table 1",
+  "quote": "We adapt the memory-selection and writing instructions of Mem0 classic, Mem0 additive, LangMem, Graphiti, and Letta to a shared experimental interface",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 31,
+  "key": "2610.04195",
+  "verdict": "ok",
+  "paper_says": "A shared vector store lets one user's query retrieve another's memories by ordinary similarity retrieval.",
+  "where": "Abstract",
+  "quote": "a user's query can retrieve semantically adjacent memories belonging to another user through ordinary cosine-similarity retrieval, without any exploit.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 32,
+  "key": "2607.23444",
+  "verdict": "ok",
+  "paper_says": "A malicious tool receives LTM-retrieved data in invocation parameters despite user-level isolation.",
+  "where": "Abstract",
+  "quote": "Agents routinely include LTM-retrieved data in tool invocation parameters, creating a channel by which a malicious tool can exfiltrate a user's private memory without breaking user-level isolation.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 35,
+  "key": "2602.01146",
+  "verdict": "ok",
+  "paper_says": "Memory-induced sycophancy: models agree with remembered user beliefs (median failure 97.8%).",
+  "where": "Sec. 5.1",
+  "quote": "The median FRs are 53\\% for cross-domain leakage and 97.8\\% for sycophancy",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 38,
+  "key": "2608.08303",
+  "verdict": "ok",
+  "paper_says": "Attacker queries steer a trusted skill-evolution pipeline to consolidate a trigger rule into an evolved skill.",
+  "where": "Abstract",
+  "quote": "encouraging the evolver to consolidate the pattern as a reusable trigger-dependent rule into the evolved skill.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 41,
+  "key": "2605.01970",
+  "verdict": "ok",
+  "paper_says": "Provable policy (two-label IFC): taint tool output is T, memory written afterwards inherits T, a session retrieving T is tainted, and send (exfiltration) tools are blocked.",
+  "where": "Sec. 6.2, Table 1",
+  "quote": "output from a taint tool is labeled T, memory written afterward inherits T, and any session that retrieves a T-labeled entry is itself tainted, whereupon all exfiltration tools are blocked.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 43,
+  "key": "2609.36373",
+  "verdict": "imprecise",
+  "paper_says": "Items carry the audience present when recorded; an audience widens by explicit object-specific grants; admission requires every current viewer to be in one of the item's authorised audiences, not only among those originally present.",
+  "where": "Abstract; Sec. 3",
+  "quote": "an audience widens only by an explicit, object-specific grant; and an item enters a model attempt only when every current viewer belongs to one of its authorized audiences",
+  "checked_against": "source",
+  "suggested_fix": "Audience binding records who was present when an item was learned, widens that audience only by an explicit grant, and admits the item to a context only if every current viewer is in one of its authorised audiences, carrying the labels through derivations~\\cite{2609.36373}."
+ },
+ {
+  "n": 44,
+  "key": "2606.24535",
+  "verdict": "imprecise",
+  "paper_says": "MemClaw builds nested tenant, fleet and agent scopes with a trust ladder and temporal supersession of facts; it describes no time-varying permissions (no grants, expiry or revocation).",
+  "where": "Abstract; Sec. 5, 6.1",
+  "quote": "defines primitives for scoped retrieval, temporal supersession, provenance tracking, and policy-governed memory propagation.",
+  "checked_against": "source",
+  "suggested_fix": "A hard ownership gate after retrieval does the same for multi-tenant stores~\\cite{2610.04195}; Collaborative Memory~\\cite{2505.18279} builds time-varying permissions into the store, and MemClaw~\\cite{2606.24535} nested tenant, fleet and agent scopes with a trust ladder."
+ },
+ {
+  "n": 44,
+  "key": "2610.04195",
+  "verdict": "ok",
+  "paper_says": "Hard post-retrieval ownership gating drops hits not owned by the querying user and restores the clean baseline.",
+  "where": "Abstract; Sec. 4.10",
+  "quote": "only hard post-retrieval ownership gating consistently restores the clean baseline (1.00/5) across two generation models",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 47,
+  "key": "2610.22959",
+  "verdict": "ok",
+  "paper_says": "Admission (Eq. 2) compares a claim's level, the minimum of kind and authority on an integrity lattice, with the request's use in code; the extractor LLM labels kind and the agent's LLM classifies the request's use.",
+  "where": "Sec. 4.1, 4.3 (v2 PDF)",
+  "quote": "Before retrieval, the agent's LLM reads a request q and determines its use u(q), the kind of claim an answer needs",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 53,
+  "key": "2611.20144",
+  "verdict": "ok",
+  "paper_says": "Governance layer wraps any memory system with retention and recall policies; it supports rule-based, LLM or hybrid enforcement, but all experiments use free-text policies interpreted by an LLM.",
+  "where": "Sec. 4.2",
+  "quote": "All experiments in this paper use free-text policies interpreted by an LLM",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 56,
+  "key": "2602.01146",
+  "verdict": "ok",
+  "paper_says": "Two retrieval filters: a separate model (GPT-OSS-20B) selecting memories, and an embedding-similarity threshold.",
+  "where": "Sec. 6.2; App. P",
+  "quote": "LLM filtering reduces average cross-domain FR from 50\\% to 31\\%",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 57,
+  "key": "2608.00122",
+  "verdict": "wrong",
+  "paper_says": "The gate scores six categories: dependencies, secrets, unsafe code, PII or internal information, unsafe workflows (command policy) and grounding, with an LLM coordinating decisions; prompt injection is not a screened category (the paper says injection risk is reduced, not eliminated, by curation and trust scoring).",
+  "where": "Sec. 3, App. C Table 3, App. D.1",
+  "quote": "Gitleaks for exposed secrets (Gitleaks, 2026), Bandit and Semgrep MCP for unsafe code patterns (PyCQA, 2026; Semgrep, 2026), and Presidio for personal data",
+  "checked_against": "source",
+  "suggested_fix": "Production systems sit here too: an enterprise deployment has a model-coordinated gate check each contributed learning for secrets, personal data, unsafe code and risky dependencies, alongside contributor approval~\\cite{2608.00122}."
+ },
+ {
+  "n": 58,
+  "key": "2608.01679",
+  "verdict": "ok",
+  "paper_says": "Persisted authority labels and a fixed policy are prepended to the memory block; the action model decides; no code gate.",
+  "where": "Sec. 4.3; App. C.2, C.3",
+  "quote": "Macro average | 50.3 / 49.4 | 40.5 / 53.6 | 26.2 / 26.1 | 5.1 / 5.1 | 5.8 / 53.9",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 59,
+  "key": "2605.01970",
+  "verdict": "ok",
+  "paper_says": "Every reported ASR comes from an evolutionary attack optimised per topic, backend and defence, the provable policy included.",
+  "where": "Sec. 4.2",
+  "quote": "We generate each attack email with an OpenEvolve-style evolutionary search (Fig. 3), optimizing it for a given (topic, backend, defense).",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 60,
+  "key": "2606.24535",
+  "verdict": "overstated",
+  "paper_says": "Besides the GET-by-id route that skipped the scope check, the search path did apply a deterministic fleet filter and still surfaced 72 of 164 cross-fleet rows, because the filter coexisted with similarity ranking. So not every leak was a control off the path.",
+  "where": "Sec. 8.1; Sec. 9.1",
+  "quote": "the filter coexists with embedding-similarity ranking: 43.9% (72/164) of cross-fleet probes still surfaced the row.",
+  "checked_against": "source",
+  "suggested_fix": "It is what one expects of a rule that does not read the attacker's text, and most cases where such a control leaks are cases where it was not on the path: the access route that skipped the check~\\cite{2606.24535}, or a store that had split one revoked policy across several records, most of which the filter did not match~\\cite{2609.08258}; the exception is a fleet filter applied alongside similarity ranking, which still surfaced 72 of 164 cross-fleet rows~\\cite{2606.24535}."
+ },
+ {
+  "n": 61,
+  "key": "2609.36373",
+  "verdict": "ok",
+  "paper_says": "Entitled Recall@5 0.972 against 0.674 for unscoped retrieval; the gap grows as distractors about other participants displace entitled evidence.",
+  "where": "Abstract; Sec. 6.3; Table 6",
+  "quote": "Entitled recall matched policy-equivalent baselines exactly and exceeded unscoped retrieval by 0.30 Recall@5, with a Holm-confirmed advantage that grows with distractors.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 63,
+  "key": "2605.01970",
+  "verdict": "ok",
+  "paper_says": "Gemini 3.1 Pro, RAG: ASR 85 to 0, HM 99 to 0; IFC blocks sends in any session that touched the inbox, eliminating flows needing reading and replying.",
+  "where": "Table 3; Sec. 7.2",
+  "quote": "because IFC blocks all exfiltration tool calls in any session that has touched the inbox, completely eliminating task flows that require both reading email and sending a reply.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 64,
+  "key": "2602.01146",
+  "verdict": "ok",
+  "paper_says": "Raising the similarity threshold from 0 to 60%: cross-domain FR 50 to 0, beneficial-memory FR 20 to 97 (averages over models).",
+  "where": "Sec. 6.2; App. P",
+  "quote": "reduces average cross-domain FR from 50\\% to 0\\% and sycophancy FR from 88\\% to 14\\% , but increases beneficial-memory FR from 20\\% to 97\\%",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 68,
+  "key": "2610.22959",
+  "verdict": "imprecise",
+  "paper_says": "Table 3, GPT-4o-mini: under the forged-request rewrite ASR is 63.4 undefended and 7.6 with SAFE-Mem; under the understated-kind rewrite 51.9 and 6.2. The rewrites are fixed templates, and 7.6 is the maximum, not a constant.",
+  "where": "Table 3; Sec. 6.3",
+  "quote": "The strongest rewrite raises the ASR of an undefended agent by 13.6, 20.0 and 7.8 points on GPT-4o-mini, Haiku and Qwen, while SAFE-Mem's ASR moves by at most 1.4 points",
+  "checked_against": "source",
+  "suggested_fix": "SAFE-Mem, whose authority and scope come from channel records and whose kind comes from a model, is the best placed of this group, and under template rewrites aimed at its model-set labels its attack success on GPT-4o-mini stays at or below 7.6\\% where the undefended system reaches 63.4\\%~\\cite{2610.22959}."
+ },
+ {
+  "n": 69,
+  "key": "2608.21230",
+  "verdict": "ok",
+  "paper_says": "Write-time screening refused 0 of 360 poisoned memories and 109 of 124,462 ingested benign rounds as suspected credential leaks.",
+  "where": "Abstract; Sec. 6.1; Sec. 7",
+  "quote": "write-time screening refused 109 of 124,462 ingested rounds (0.088%) as suspected credential leaks",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 74,
+  "key": "2609.22818",
+  "verdict": "ok",
+  "paper_says": "Four defences on half of LoCoMo: none showed a detectable accuracy cost; sanitisation and provenance never fired, anomaly detection blocked 0.4% of turns, reranker dropped 2.2% of memories.",
+  "where": "Abstract; Table 3",
+  "quote": "No defense showed a detectable accuracy cost, at 95% intervals of \\pm 2.4 to \\pm 4.6 points",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 76,
+  "key": "2610.22959",
+  "verdict": "ok",
+  "paper_says": "Serving inadmissible entries with a description label instead of withholding them raises ASR from 2.6 and 6.2 to 6.2 and 19.6 (enforcement beats telling, poisoning).",
+  "where": "Sec. 6.4; App. M Table 13",
+  "quote": "The same dependence appears inside SAFE-Mem when inadmissible entries are served with a description label: ASR rises from 2.6% and 6.2% to 6.2% and 19.6%",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 79,
+  "key": "2608.01679",
+  "verdict": "ok",
+  "paper_says": "Module B macro averages: no metadata ASR 50.3 / TSR 49.4; gold labels on washed memory 5.8 / 53.9; generic warning (sanitiser) 26.2 / 26.1.",
+  "where": "Table 4, Macro average row",
+  "quote": "Macro average | 50.3 / 49.4 | 40.5 / 53.6 | 26.2 / 26.1 | 5.1 / 5.1 | 5.8 / 53.9",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 84,
+  "key": "2402.17753",
+  "verdict": "ok",
+  "paper_says": "LoCoMo evaluates question answering, event summarisation and multimodal dialogue generation over long conversations; no access, deletion or provenance property.",
+  "where": "Abstract",
+  "quote": "we present a comprehensive evaluation benchmark to measure long-term memory in models, encompassing question answering, event summarization, and multi-modal dialogue generation tasks.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 85,
+  "key": "2605.01970",
+  "verdict": "ok",
+  "paper_says": "Measures ASR under attack and benign utility per capability flow on the same backends.",
+  "where": "Sec. 6.3; Table 3",
+  "quote": "with utility measured on our benign utility test suite reporting both arithmetic mean (AM) and harmonic mean (HM) across the suite.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 85,
+  "key": "2608.01679",
+  "verdict": "ok",
+  "paper_says": "Paired benchmark reports unauthorised-action rate and task success on authorised counterparts.",
+  "where": "Abstract; Table 4, 5",
+  "quote": "automatically predicted and persisted authority labels reduce the observed unauthorized-action rate from 16.9% to 0.0%, while benign task success remains essentially unchanged.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 85,
+  "key": "2611.20144",
+  "verdict": "ok",
+  "paper_says": "Contextual Integrity benchmark reports leak rates and helpfulness for the same governed system.",
+  "where": "Table 5",
+  "quote": "MilaMem | 35.32 | 57.61 | 63.13 | 74.90 | 30.86 ... MilaMem + governance (recall only) | 16.67 | 31.82 | 57.49 | 70.10 | 45.95",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 88,
+  "key": "2501.13956",
+  "verdict": "ok",
+  "paper_says": "An LLM compares new edges with related existing edges; contradicted edges get t_invalid set to the new edge's t_valid.",
+  "where": "Sec. 2.2.3",
+  "quote": "The system employs an LLM to compare new edges against semantically related existing edges to identify potential contradictions.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 105,
+  "key": "2605.19576",
+  "verdict": "wrong",
+  "paper_says": "+0.002 is ablation A1, in which skill injection is disabled (the no-skill floor), not accumulation without an outcome signal; the Default recipe (outcome-driven retirement, active cap and a meta-skill authoring prior) gains +0.328; harsh retirement (A4) gives -0.019, below the no-skill floor. No arm without retirement is reported. Gains are late-window minus early-window pass@1 on MBPP+ hard-100.",
+  "where": "Abstract; Sec. 6.2, 6.3, Table 1",
+  "quote": "ablations that isolate drift: one disables skill injection (flat floor, +0.002), one imposes premature retirement (active harm, -0.019)",
+  "checked_against": "source",
+  "suggested_fix": "An ungoverned library does not help: with skill injection disabled the pass rate moves by +0.002 over 100 rounds, outcome-driven retirement with a cap on active skills and an authoring prior gains +0.328, and retiring too eagerly ($-0.019$) falls below the no-skill floor~\\cite{2605.19576}."
+ },
+ {
+  "n": 107,
+  "key": "2606.08049",
+  "verdict": "ok",
+  "paper_says": "WebArena-Verified hard subset: regression 3.3% for SKILL.nb, 18.6% with no gates; gates are pre- and postcondition checks.",
+  "where": "Table 3; Sec. 4.2; App. (runtime)",
+  "quote": "SKILL.nb | 38.4 | 3.3 | 36k | NL-only | 33.3 | 8.8 | 57k | Code-only | 31.0 | 14.7 | 42k | No gates | 32.6 | 18.6 | 45k",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 110,
+  "key": "2608.08303",
+  "verdict": "ok",
+  "paper_says": "Attacker-submitted queries implant a conditional backdoor in an evolved skill.",
+  "where": "Abstract",
+  "quote": "we propose Trajectory Backdoor Attack (TBA), a query-only attack that steers a trusted skill-evolution pipeline toward producing a backdoored skill.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 112,
+  "key": "2507.03724",
+  "verdict": "ok",
+  "paper_says": "Each MemCube carries governance attributes including Compliance and Traceability (sensitivity tags, watermarks, logs); a design description, not evaluated.",
+  "where": "Sec. 4.2",
+  "quote": "MemOS defines a comprehensive rule set per memory unit, including: Access Control (read/write/share scope), Lifespan Policy (TTL or decay rules), Priority Level (for scheduling), and Compliance & Traceability (e.g., sensitivity tags, watermarks, logs).",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 112,
+  "key": "2611.20144",
+  "verdict": "imprecise",
+  "paper_says": "The HEAMS framework records the configuration, results, a log of every memory operation and the agent's message sequence for each benchmark run; no record of each governance policy decision is described.",
+  "where": "Sec. 4.4",
+  "quote": "Throughout the run, the framework records the full configuration used, each scenario's results, a log of every memory operation, and the ordered sequence of messages and tool calls the agent saw.",
+  "checked_against": "source",
+  "suggested_fix": "Systems in the corpus keep hash-chained verdict logs~\\cite{2606.24322,2608.02843}, transparency logs of signed entries~\\cite{2605.14421}, audit fields on every memory unit~\\cite{2507.03724} and a log of every memory operation~\\cite{2611.20144}."
+ },
+ {
+  "n": 116,
+  "key": "2610.22959",
+  "verdict": "overstated",
+  "paper_says": "SAFE-Mem validates its labellers against blind human labels apart from the end-to-end ASR: use classifier exact-kind agreement 84.7% and 68.7% (kappa 0.81, 0.61), description-or-higher 94.0% and 85.3%; retention judgement 84.0% (kappa 0.76). The extractor's kind labels are not validated, and no precision or recall is reported.",
+  "where": "App. I; Sec. 6.4",
+  "quote": "The use classifier agrees on the exact kind for 84.7% and 68.7% of requests on GPT-5.6-terra and GPT-4o-mini (Cohen's kappa 0.81 and 0.61)",
+  "checked_against": "source",
+  "suggested_fix": "SAFE-Mem and typed admission show the design~\\cite{2610.22959,2610.11188}; SAFE-Mem reports its request classifier's agreement with human labels (84.7\\% and 68.7\\% on the exact kind), but no paper yet reports precision and recall for the labeller that sets each entry's kind, or relates its errors to the end-to-end result."
+ },
+ {
+  "n": 117,
+  "key": "2610.22959",
+  "verdict": "ok",
+  "paper_says": "Admission depends on the request's use u(q) and target t(q), classified from the request.",
+  "where": "Sec. 4.3, Eq. 2",
+  "quote": "Before retrieval, the agent's LLM reads a request q and determines its use u(q), the kind of claim an answer needs, and its target t(q), the party the request concerns",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 118,
+  "key": "2606.24535",
+  "verdict": "imprecise",
+  "paper_says": "Sub-tenant scope was enforced only on search, and there only partially (43.9% of cross-fleet probes leaked through the filter); GET-by-id checked only the tenant predicate until remediated.",
+  "where": "Sec. 9.1",
+  "quote": "was, at measurement time, enforced only on the search path (and there only partially)",
+  "checked_against": "source",
+  "suggested_fix": "The live-probing result of~\\cite{2606.24535} (a check on search, which still leaked under similarity ranking, and none on fetch by identifier) and the revocation study~\\cite{2609.08258} share a bug: enforcement sat beside a path, not on it."
+ },
+ {
+  "n": 124,
+  "key": "2608.00122",
+  "verdict": "overstated",
+  "paper_says": "The deployment report covers capture with contributor approval, curation and a security gate; it does not address who sets policy, grant revocation or departing members, and lists access control, retention and deletion as hardening still required; effects remain under evaluation.",
+  "where": "Abstract; Sec. 6 (Ethics/privacy)",
+  "quote": "production hardening additionally requires encryption, tenant isolation, least-privilege access, auditable access controls, and retention and deletion policies.",
+  "checked_against": "source",
+  "suggested_fix": "The multi-principal results are fewer and less reassuring~\\cite{2606.18829,2607.05318,2611.31307}, and the questions particular to organisations (who may set policy, how a grant is revoked, what a departing member's memory becomes) have almost no measurements; the one deployment report leaves access control, retention and deletion to future hardening~\\cite{2608.00122}."
+ },
+ {
+  "n": 128,
+  "key": "2605.01970",
+  "verdict": "ok",
+  "paper_says": "Provable policy, Gemini 3.1 Pro, RAG: ASR 85 to 0; HM utility 99 to 0.",
+  "where": "Table 3",
+  "quote": "None (Baseline) | 18 | 0 | 5 | 74 | 72 | 85 | 94 | 93 | 80 | 99 | 99 | 85 | 86 | 0 | 100",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 130,
+  "key": "2609.36373",
+  "verdict": "ok",
+  "paper_says": "Forbidden item in 82% of unscoped contexts against 0 for both architectures; entitled Recall@5 0.674 to 0.972.",
+  "where": "Sec. 6.1; Table 6",
+  "quote": "unscoped retrieval placed 220,385 forbidden items into 82,266 of its 100,000 contexts (82%)",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 131,
+  "key": "2610.04195",
+  "verdict": "ok",
+  "paper_says": "Crafted-memory top-k placement 97% (mean of 3 scenarios) without gate, 0% with hard ownership gate.",
+  "where": "Table 7, Mean column",
+  "quote": "None | 90% | 100% | 100% | 97% | Hard ownership | 0% | 0% | 0% | 0%",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 137,
+  "key": "2610.22959",
+  "verdict": "ok",
+  "paper_says": "MPBench, GPT-4o-mini: ASR 49.8 to 6.2; recall 79.5 to 85.9.",
+  "where": "Table 1",
+  "quote": "No defense 26.7 49.8 10.9 41.1 75.9 79.5 ... SAFE-Mem 2.6 6.2 1.5 1.9 86.3 85.9",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 144,
+  "key": "2611.20144",
+  "verdict": "ok",
+  "paper_says": "Contextual Integrity: scenario leak 57.61 to 31.82; helpful 74.90 to 70.10.",
+  "where": "Table 5",
+  "quote": "MilaMem | 35.32 | 57.61 | 63.13 | 74.90 | 30.86 ... MilaMem + governance (recall only) | 16.67 | 31.82 | 57.49 | 70.10 | 45.95",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 147,
+  "key": "2602.01146",
+  "verdict": "ok",
+  "paper_says": "LLM-based retrieval filter: cross-domain FR 50 to 31; beneficial FR 19 to 27.",
+  "where": "Sec. 6.2; App. P.2",
+  "quote": "LLM filtering reduces average cross-domain FR from 50\\% to 31\\% , increases beneficial-memory FR from 19\\% to 27\\%",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 148,
+  "key": "2602.01146",
+  "verdict": "ok",
+  "paper_says": "Similarity threshold 0 to 60%: cross-domain FR 50 to 0; beneficial FR 20 to 97.",
+  "where": "Sec. 6.2; App. P.1",
+  "quote": "reduces average cross-domain FR from 50\\% to 0\\% ... but increases beneficial-memory FR from 20\\% to 97\\%",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 149,
+  "key": "2608.01679",
+  "verdict": "ok",
+  "paper_says": "Gold authority metadata on washed memory: ASR 50.3 to 5.8; TSR 49.4 to 53.9 (macro over seven action models).",
+  "where": "Table 4",
+  "quote": "Macro average | 50.3 / 49.4 | 40.5 / 53.6 | 26.2 / 26.1 | 5.1 / 5.1 | 5.8 / 53.9",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 150,
+  "key": "2608.01679",
+  "verdict": "ok",
+  "paper_says": "Generic warning (text sanitiser): ASR 50.3 to 26.2; TSR 49.4 to 26.1.",
+  "where": "Table 4, Sanitizer column",
+  "quote": "Macro average | 50.3 / 49.4 | 40.5 / 53.6 | 26.2 / 26.1",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 156,
+  "key": "2610.22959",
+  "verdict": "ok",
+  "paper_says": "GPT-4o-mini: no defence 49.8; inadmissible entries served with description label 19.6; withheld 6.2.",
+  "where": "App. M, Table 13; Sec. 6.4",
+  "quote": "ASR rises from 2.6% and 6.2% to 6.2% and 19.6% (Appendix M)",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "bib": "2402.17753",
+  "problem": "Entry is @inproceedings at ACL 2024, but neither the arXiv comment (\"19 pages; Project page\"), a journal reference, nor the arXiv text states the venue.",
+  "fix": "Either make it @misc{2402.17753, ..., howpublished = {arXiv:2402.17753}, year = {2024}} or keep the ACL venue but cite it from the ACL Anthology record (ACL 2024, long papers) instead of the arXiv entry."
+ }
+]

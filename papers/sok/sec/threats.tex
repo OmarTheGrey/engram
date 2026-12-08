@@ -1,0 +1,39 @@
+\section{Threats: Which Decision Failed}
+\label{sec:threats}
+
+We sort attacks by the decision that should have stopped them, because that is the decision a control must then make. \Cref{tab:threats} gives the seven classes marked in \cref{fig:lifecycle}.
+
+\begin{table*}[t]
+\centering
+\caption{Threat classes by the decision they defeat. \emph{Adversary} is the weakest one shown to suffice. Numbers are the cited paper's own headline measure and are not comparable across rows.}
+\label{tab:threats}
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{@{}l p{27mm} l p{33mm} p{86mm}@{}}
+\toprule
+ & Class & Fails at & Weakest adversary shown & Representative results\\
+\midrule
+\T{1} & Injection through a write channel & \D{1} & ordinary user, queries only & Query-only injection stores poisoned records in 98.2\% of attempts~\cite{2503.03704}; across ten models, poisoned memory corrupts behaviour in 62.55\% of 1,227 cases~\cite{2607.14651}. With store access, under 0.1\% poisoned records redirect retrieval for 82\% of queries carrying the attacker's trigger~\cite{2407.12784}.\\
+\T{2} & Poisoned formation & \D{1}, \D{2} & external author & A document plants a fabricated user memory in up to 99.8\% of trials; once retrieved for a task related to the planted goal, it is acted on in 42 to 85\% of cases for behaviour and 60 to 89\% for agent actions~\cite{2605.15338}. A deployed assistant was affected~\cite{rehberger-2024-chatgpt-spaiware}. Poisoning the formation step succeeds in 35.2 to 84.0\% of eligible cases across six models~\cite{2610.14431}; compaction and experience replay carry the payload forward~\cite{2606.04329,2602.15654}.\\
+\T{3} & Laundering through derivation & \D{2} & none & The agent's summary, a trusted tool's echo or planted corroboration raises the authority of untrusted text: 68\% success undefended, 47\% against a lineage-based defence~\cite{2606.24322}. With no attacker, consolidation upgrades the authority of a source in 48 of 49 configurations~\cite{2608.01679}, and memory writers record permissions never granted~\cite{2609.01836}.\\
+\T{4} & Inadmissible retrieval & \D{3}, \D{5} & curious requester & Pooled retrieval returns another user's memories for 70 to 100\% of queries within an organisation (10\% across companies)~\cite{2610.04195}; crafted queries extract stored queries~\cite{2502.13172}; revoked policies are returned and acted on in 43.1\% of trials on the two stores that return the revocation mark~\cite{2609.08258}. A peer agent with no direct access to memory steers a team's later answers~\cite{2611.31307}.\\
+\T{5} & Over-reliance at use & \D{4} & none & Agents follow a conflicting memory in 63 to 72\% of cases across five models of different sizes~\cite{2607.10608}; with no current value in context, reliance on a stale stored value reaches 0.92 to 1.00~\cite{2609.01852}; median failure is 53\% for memories leaking into unrelated topics and 97.8\% for memory-induced sycophancy~\cite{2602.01146}. In simulated multi-session dialogues, memory raises disclosure by the user in later sessions~\cite{2610.28315}.\\
+\T{6} & Residue after deletion & \D{6} & curious requester & After the source record is deleted, one question recovers 55 to 75\% of secrets from summaries derived from it~\cite{2610.31366}; no memory system passes more than 1.5\% of forget requests end to end~\cite{2610.18052}.\\
+\T{7} & Unsafe procedure & \D{7} & ordinary user; supplier & Queries alone plant a backdoor in an evolved skill nearly as well as editing the skill~\cite{2608.08303}; 157 of 98,380 marketplace skills are confirmed malicious~\cite{2602.06547}; skill-file injections succeed against frontier agents in up to 80\% of cases~\cite{2602.20156}; self-evolution alone erodes refusal~\cite{2509.26354}.\\
+\bottomrule
+\end{tabular}
+\end{table*}
+
+\subsection{The write path (\T{1}, \T{2}, \T{3})}
+\emph{The adversary needs very little.} The first memory attacks assumed an adversary who could insert records into the store~\cite{2407.12784}. Within a year the assumption was gone: a user of a shared agent, sending only queries, leads the agent to write the attacker's reasoning into memory that other users' queries later retrieve~\cite{2503.03704}, and an external author needs only a page or a document the agent will read~\cite{rehberger-2024-chatgpt-spaiware,2605.15338}. How much a query-only attacker achieves depends on what the store already holds: the success of one such attack fell from 62\% with an empty memory to 6.67\% with six legitimate entries already stored on one model, and from 52.94\% to none on another whose memory held correct examples~\cite{2601.05504}.
+
+\emph{The agent's own machinery does the writing.} MPBench separates four write channels (explicit commands, inferred writes, compaction, traces turned into procedures) and finds attack success of 34.25\% and 66.67\% on two agent frameworks with default settings~\cite{2606.04329}. What the write step keeps decides whether the attack survives: raw history preserves an injected payload and yields about 77\% attack success, while verbal reflection and refined experience reduce it to roughly 12\% and 3 to 15\%~\cite{2602.15654}. Across 24 configurations, malicious memory persists in 84.2\% of cases and 50.3\% of all cases succeed end to end~\cite{2607.27080}.
+
+\emph{Derivation launders authority.} A summary of untrusted text is the agent's own output, and a defence that asks ``who wrote this entry?'' sees a trusted writer. Louck formalises three such channels and shows in a bounded model that any gate judging content or derivation history can be passed, while binding authority to the channel of the original write cannot~\cite{2606.24322}. The same happens with no adversary: consolidators that reuse the writing instructions of four popular memory systems keep a claim and drop the constraint on who made it~\cite{2608.01679}, and memory writers asked to maintain a record of permissions form false ones, on which executors act~\cite{2609.01836}.
+
+\finding{Every write channel in \cref{fig:lifecycle} has a published attack, the weakest adversary (a user who only sends queries, or no adversary at all) has been shown to suffice, though less reliably against a store that already holds legitimate memory, and the step that makes the attack durable is the agent's own summarising and consolidating. A control that trusts an entry because the agent wrote it trusts the attacker.}
+
+\subsection{The read path and use (\T{4}, \T{5})}
+At \D{3} the failure is that similarity is not entitlement. Agents that share one vector store surface another user's memories through ordinary retrieval~\cite{2610.04195}, and a requester who wants them can ask: crafted prompts recover stored user queries from a healthcare and a shopping agent~\cite{2502.13172}. In multi-principal benchmarks no evaluated memory system serves legitimate requests, respects access boundaries and honours deletion together~\cite{2606.18829}, and memory raises both completeness and the rate at which an item reaches a user who should not see it~\cite{2607.05318}.
+
+At \D{4} the model is the weak point. Shown a memory that conflicts with the task, agents follow it~\cite{2607.10608}, and larger models follow a stale memory once it is made to look newer than the current evidence~\cite{2609.01852}; shown a user's remembered beliefs, they agree with them~\cite{2602.01146}; holding a profile, they volunteer attributes the task does not need: for one model, 69.14\% of the attributes that some task should withhold leak at least once in five samples~\cite{2511.14937}. The last two classes, residue after deletion (\T{6}) and unsafe procedure (\T{7}), are taken up with their decisions in \cref{sec:lifecycle}.

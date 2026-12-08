@@ -1,0 +1,2108 @@
+[
+ {
+  "id": "2504.13171",
+  "title": "Sleep-time Compute: Beyond Inference Scaling at Test-time",
+  "venue": "arXiv 2025",
+  "relevance": "context",
+  "relevance_reason": "An offline consolidation method that precomputes reasoning over a context before queries arrive; it is a memory-maintenance technique with no governance contribution of its own.",
+  "types": [
+   "system"
+  ],
+  "memory_kinds": [],
+  "stages": [
+   "maintain"
+  ],
+  "properties": [
+   "utility"
+  ],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "Stateful GSM-Symbolic",
+    "Stateful AIME",
+    "multi-query variant",
+    "agentic software engineering case study"
+   ],
+   "models": [],
+   "no_memory_baseline": "unclear",
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": true,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "unclear",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "Sleep-time compute reduces the test-time compute needed for the same accuracy by about 5x.",
+    "where": "abstract"
+   },
+   {
+    "claim": "Scaling sleep-time compute gives accuracy gains of up to 13 and 18 percent.",
+    "where": "abstract"
+   },
+   {
+    "claim": "Amortising sleep-time compute across related queries lowers average cost per query by 2.5x on the multi-query set.",
+    "where": "abstract"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "The paper proposes letting a model reason over a persistent context offline, before user queries arrive, so that later queries need less test-time compute. On stateful variants of GSM-Symbolic and AIME it reports about a fivefold reduction in test-time compute at equal accuracy and amortised savings across related queries.",
+  "read_depth": "abstract-only",
+  "caveats": "Only the arXiv abstract page was read; the multi-query benchmark's name, the models and the experimental details are not taken from the full text. Code is stated at github.com/letta-ai/sleep-time-compute (MIT). Gains are on reasoning tasks, not on memory quality."
+ },
+ {
+  "id": "2504.14225",
+  "title": "Know Me, Respond to Me: Benchmarking LLMs for Dynamic User Profiling and Personalized Responses at Scale",
+  "venue": "COLM 2025",
+  "relevance": "context",
+  "relevance_reason": "A personalisation benchmark (PersonaMem) that tests whether models track evolving user preferences from long histories; it touches preference updates but makes no governance contribution.",
+  "types": [
+   "benchmark"
+  ],
+  "memory_kinds": [
+   "profile",
+   "conversational"
+  ],
+  "stages": [
+   "read",
+   "use"
+  ],
+  "properties": [
+   "utility",
+   "freshness"
+  ],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "PersonaMem"
+   ],
+   "models": [
+    "GPT-4.1",
+    "o4-mini",
+    "GPT-4.5",
+    "o1",
+    "GPT-4o",
+    "Gemini-2.0-Flash",
+    "DeepSeek-R1",
+    "Llama-4-Maverick",
+    "Claude-3.7-Sonnet"
+   ],
+   "no_memory_baseline": "unclear",
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": true,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "n/a",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "GPT-4.1, o4-mini, GPT-4.5, o1 and Gemini-2.0-Flash score around 50 percent overall; Llama-4-Maverick about 43.",
+    "where": "abstract, Sec. 4"
+   },
+   {
+    "claim": "Recall and preference tracking reach around 60 to 70 percent, while applying the user's latest situation to a response reaches around 30 to 50 percent.",
+    "where": "Sec. 4"
+   },
+   {
+    "claim": "Of 100 GPT-4o failures, 48 lacked personalisation, 24 missed a preference update, 14 were format errors and 12 were hallucinations.",
+    "where": "Sec. 4.3"
+   },
+   {
+    "claim": "Mem0 took about 150 s per query against 0.61 s for RAG, and RAG beat Mem0 in most categories.",
+    "where": "App. A.2"
+   },
+   {
+    "claim": "Inter-rater agreement for the best-response label among three authors was AC1 = 0.56.",
+    "where": "App. A"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "PersonaMem is a synthetic benchmark of over 180 simulated user-model histories (up to about 1M tokens) with seven query types that test recall, preference tracking and applying a user's current state in multiple-choice form. Frontier models score around 50 percent overall and fail most often at applying the latest preference to new queries.",
+  "read_depth": "full-text",
+  "caveats": "Version read: v2 (October 2025). Venue: COLM 2025 per the arXiv comment and PDF header; also a NeurIPS 2025 workshop poster. Data is synthetic (GPT-4o generated); label agreement is moderate (AC1 = 0.56); RAG and Mem0 are proof-of-concept baselines at 32k only; per-context-length accuracy is in figures not transcribed. Licence not checked. Fifteen models were evaluated; only those named in the note are listed."
+ },
+ {
+  "id": "2504.19413",
+  "title": "Mem0: Building Production-Ready AI Agents with Scalable Long-Term Memory",
+  "venue": "arXiv 2025",
+  "relevance": "context",
+  "relevance_reason": "A widely used memory system (LLM-decided ADD, UPDATE, DELETE, NOOP over extracted facts) that governance work builds on and evaluates against, with no governance contribution of its own.",
+  "types": [
+   "system"
+  ],
+  "memory_kinds": [
+   "conversational",
+   "profile"
+  ],
+  "stages": [
+   "write",
+   "maintain",
+   "read"
+  ],
+  "properties": [
+   "utility",
+   "freshness"
+  ],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "LoCoMo"
+   ],
+   "models": [
+    "GPT-4o-mini"
+   ],
+   "no_memory_baseline": "unclear",
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": true,
+   "repeated_runs": true,
+   "human_validated_judge": "unclear",
+   "artifact": "unclear"
+  },
+  "findings": [
+   {
+    "claim": "Overall LLM-judge score J: Mem0 66.88, Mem0g 68.44, Zep 65.99, LangMem 58.10, OpenAI 52.90, A-Mem 48.38, full-context 72.90, best RAG (k=2, 256) 60.97.",
+    "where": "Table 2"
+   },
+   {
+    "claim": "Total p95 latency: Mem0 1.440 s, Mem0g 2.590 s, Zep 2.926 s, LangMem 60.40 s, full-context 17.117 s.",
+    "where": "Table 2"
+   },
+   {
+    "claim": "Tokens per query: Mem0 1,764, Mem0g 3,616, Zep 3,911, full-context 26,031.",
+    "where": "Table 2"
+   },
+   {
+    "claim": "Temporal-question J: Mem0g 58.13, Mem0 55.51, Zep 49.31, OpenAI 21.71.",
+    "where": "Table 1"
+   },
+   {
+    "claim": "Memory store size is about 7k tokens per conversation for Mem0, about 14k for Mem0g and over 600k for Zep.",
+    "where": "Sec. 4.5"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "Mem0 extracts candidate facts from each exchange and has an LLM choose ADD, UPDATE, DELETE or NOOP against similar stored memories; a graph variant (Mem0g) marks conflicting edges invalid instead of deleting them. On LoCoMo it reports a higher LLM-judge score than several memory baselines at far lower latency and token cost than full-context, which still scores highest.",
+  "read_depth": "full-text",
+  "caveats": "Version read: v1. The abstract claims 91 percent lower p95 latency versus full-context while Sec. 4.3 states 92 percent for Mem0 and 85 percent for Mem0g. The 'below 15 percent' claim for OpenAI on temporal questions (Sec. 4.1) matches F1 (14.04), not J (21.71). The judge is described only as 'a separate, more capable LLM' and is not named. Results are averaged over 10 runs. A full-context baseline exists but no explicit no-memory arm is described. The answer prompt tells the model to prefer the most recent memory on conflict, so conflict handling is partly in the prompt. The paper links only mem0.ai/research, no code repository. No limitations section."
+ },
+ {
+  "id": "2505.00675",
+  "title": "Rethinking Memory in LLM based Agents: Representations, Operations, and Emerging Topics",
+  "venue": "arXiv 2025",
+  "relevance": "context",
+  "relevance_reason": "A general survey that organises memory research by six operations (consolidation, indexing, updating, forgetting, retrieval, compression); it covers forgetting and unlearning but not access control or multi-principal scope, so governance is not its main subject.",
+  "types": [
+   "survey"
+  ],
+  "memory_kinds": [
+   "any"
+  ],
+  "stages": [
+   "write",
+   "maintain",
+   "read",
+   "delete"
+  ],
+  "properties": [
+   "freshness",
+   "erasure"
+  ],
+  "attack": null,
+  "control": null,
+  "evaluation": null,
+  "findings": [
+   {
+    "claim": "Over 30,000 papers were collected and 3,923 retained at a relevance score of 8 or above.",
+    "where": "Sec. 1"
+   },
+   {
+    "claim": "Retrieval Recall@5 exceeds 90 on 2Wiki and MemoryBank while generation F1 lags by over 30 points.",
+    "where": "Sec. 3.1.4"
+   },
+   {
+    "claim": "Most editing methods test 1,000 to 5,000 sequential edits; MemoryLLM goes up to 650k.",
+    "where": "Figure 8 discussion"
+   },
+   {
+    "claim": "60 percent of surveyed multimodal models encode temporal information.",
+    "where": "Sec. 3.4.3"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "This survey defines six atomic memory operations over parametric and contextual memory and maps them onto long-term, long-context, parametric-modification and multi-source memory research, with catalogues of datasets and tools. It argues that existing benchmarks treat history as static context and miss the operations, and notes that unlearning methods are themselves attackable.",
+  "read_depth": "full-text",
+  "caveats": "Version read: v3 (December 2025); the last 2,760 characters of the HTML were not read. Papers were selected with a GPT-based relevance pipeline. The HTML title reads 'Rethinking Memory in AI'. Borderline between context and core: it discusses forgetting, unlearning and memory conflict without source attribution, but analyses no versioning or access-control mechanism. Repository licence not checked."
+ },
+ {
+  "id": "2505.03574",
+  "title": "LlamaFirewall: An open source guardrail system for building secure AI agents",
+  "venue": "arXiv 2025",
+  "relevance": "context",
+  "relevance_reason": "An adjacent-field prompt-injection and agent guardrail system (classifier, reasoning auditor, code scanner) that could be applied to memory content but does not address memory itself.",
+  "types": [
+   "defence",
+   "system"
+  ],
+  "memory_kinds": [],
+  "stages": [
+   "ingest",
+   "use"
+  ],
+  "properties": [
+   "integrity"
+  ],
+  "attack": null,
+  "control": {
+   "name": "LlamaFirewall (PromptGuard 2, AlignmentCheck, CodeShield, custom regex or LLM scanners)",
+   "enforcement_points": [
+    "use"
+   ],
+   "decider": "hybrid",
+   "evidence": [
+    "content"
+   ],
+   "principals": "unclear",
+   "decision_log": "unclear",
+   "store_scope": "unclear",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [],
+   "models": [],
+   "no_memory_baseline": "unclear",
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "unclear",
+   "artifact": "released"
+  },
+  "findings": [],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "LlamaFirewall layers a jailbreak and injection classifier (PromptGuard 2), an LLM-based auditor of agent reasoning (AlignmentCheck) and a static code analyser (CodeShield) as a last line of defence in an agent, with custom scanners written as regular expressions or LLM prompts. It is released as part of Meta's PurpleLlama repository.",
+  "read_depth": "abstract-only",
+  "caveats": "Only the abstract was read; no evaluation numbers were recorded. The PurpleLlama repository is mixed-licence (its LICENSE begins with the Llama 3.2 Community License) and the Prompt Guard 2 weights carry the Llama community terms, not an open-source licence."
+ },
+ {
+  "id": "2505.17479",
+  "title": "Twin-2K-500: A dataset for building digital twins of over 2,000 people based on their answers to over 500 questions",
+  "venue": "arXiv 2025 (also on SSRN)",
+  "relevance": "exclude",
+  "relevance_reason": "A survey-response dataset for persona-prompted digital twins; the persona is supplied in the prompt rather than written to and governed as agent memory.",
+  "types": [
+   "benchmark"
+  ],
+  "memory_kinds": [],
+  "stages": [],
+  "properties": [],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "Twin-2K-500"
+   ],
+   "models": [
+    "GPT-4.1-mini",
+    "GPT-4.1",
+    "Gemini Flash 2.5"
+   ],
+   "no_memory_baseline": "unclear",
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "n/a",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "A GPT-4.1-mini twin with a text persona reaches 71.72 percent accuracy against 59.17 for random guessing and 81.72 for human test-retest.",
+    "where": "Table 2, Sec. 3 and 5.1"
+   },
+   {
+    "claim": "Twin accuracy is 87.67 percent of the test-retest benchmark.",
+    "where": "Sec. 5.1"
+   },
+   {
+    "claim": "Twins replicated 6 of 10 between-subject effects and 2 of 5 within-subject effects.",
+    "where": "Sec. 5.2, Table 3"
+   },
+   {
+    "claim": "In the omission bias task about 45 percent of humans refused the vaccine (45.10 in wave 2, 44.80 in wave 4) against 4.0 percent of twins.",
+    "where": "Sec. 5.2"
+   },
+   {
+    "claim": "The panel has N = 2,058 participants answering 500 questions over four waves, 2.42 hours per person on average.",
+    "where": "abstract"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "Twin-2K-500 releases answers from 2,058 representative US participants to about 500 survey and experimental questions over four waves, with a retest wave for a consistency ceiling. In the authors' analysis a GPT-4.1-mini twin prompted with a person's answers reaches 71.72 percent accuracy on held-out items, 87.67 percent of the human retest rate.",
+  "read_depth": "partial",
+  "caveats": "The paper HTML was read to 100,000 of 181,164 characters, so later appendices were not read. Ground truth differs between the paper (held-out wave 1 to 3 items) and the dataset card (wave 4 answers in the wave_split configuration). A Marketing Science database report was seen in search results only. Data cc-by-4.0 on the dataset card; code Apache-2.0."
+ },
+ {
+  "id": "2505.23643",
+  "title": "Securing AI Agents with Information-Flow Control",
+  "venue": "arXiv 2025",
+  "relevance": "context",
+  "relevance_reason": "An adjacent-field information-flow control mechanism (confidentiality and integrity labels with deterministic enforcement in an agent planner) that applies to memory labelling but does not address stored memory.",
+  "types": [
+   "defence",
+   "formal"
+  ],
+  "memory_kinds": [],
+  "stages": [
+   "ingest",
+   "use"
+  ],
+  "properties": [
+   "integrity",
+   "confidentiality"
+  ],
+  "attack": null,
+  "control": {
+   "name": "FIDES information-flow control planner",
+   "enforcement_points": [
+    "use"
+   ],
+   "decider": "code",
+   "evidence": [
+    "label"
+   ],
+   "principals": "unclear",
+   "decision_log": "unclear",
+   "store_scope": "unclear",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "AgentDojo"
+   ],
+   "models": [],
+   "no_memory_baseline": "unclear",
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "unclear",
+   "artifact": "released"
+  },
+  "findings": [],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "FIDES is an agent planner that tracks confidentiality and integrity labels on data and enforces security policies on them deterministically, with primitives for selectively hiding information. The paper also classifies which security properties dynamic taint tracking can enforce and evaluates the planner on AgentDojo.",
+  "read_depth": "abstract-only",
+  "caveats": "Only a search summary of the abstract and of a Microsoft Research page was read; the paper body was not read and no numbers were recorded. A NeurIPS poster page was reported but not verified. Code at github.com/microsoft/fides (MIT)."
+ },
+ {
+  "id": "2506.07982",
+  "title": "$τ^2$-Bench: Evaluating Conversational Agents in a Dual-Control Environment",
+  "venue": "arXiv 2025",
+  "relevance": "exclude",
+  "relevance_reason": "A tool-use agent benchmark with no memory across tasks; it addresses neither agent memory nor its governance.",
+  "types": [
+   "benchmark"
+  ],
+  "memory_kinds": [],
+  "stages": [],
+  "properties": [],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "tau2-bench (retail, airline, telecom)"
+   ],
+   "models": [
+    "claude-3.7-sonnet",
+    "gpt-4.1",
+    "o4-mini",
+    "gpt-4.1-mini"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": true,
+   "repeated_runs": true,
+   "human_validated_judge": "n/a",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "pass^1 retail / airline / telecom: claude-3.7-sonnet 0.79 / 0.50 / 0.49; gpt-4.1 0.74 / 0.56 / 0.34; o4-mini 0.71 / 0.59 / 0.42; gpt-4.1-mini 0.66 / 0.51 / 0.44.",
+    "where": "Figure 3"
+   },
+   {
+    "claim": "Telecom ablation for gpt-4.1: default 0.34, no-user 0.52, oracle plan 0.73; for o4-mini 0.42 / 0.67 / 0.96.",
+    "where": "Figure 4, Sec. 4.2"
+   },
+   {
+    "claim": "pass^4 on telecom: gpt-4.1 0.19, o4-mini 0.26, claude-3.7-sonnet 0.25.",
+    "where": "Figure 3"
+   },
+   {
+    "claim": "User-simulator error rates: telecom 16 percent total (6 critical), retail 40 (12), airline 47 (13).",
+    "where": "Table 2"
+   },
+   {
+    "claim": "Cost per task is about $0.086 for the agent and $0.059 for the simulator with a gpt-4.1 pair.",
+    "where": "Sec. 4.1"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "tau2-bench evaluates customer-service agents in retail, airline and a dual-control telecom domain where the simulated user also holds tools, with rewards from database-state hashes and required-information checks. Agent success falls by about 20 points when the user shares control, and the drop is attributed to guiding the user rather than to reasoning.",
+  "read_depth": "full-text",
+  "caveats": "Version read: v1 (June 2025). Pass^1 values were read from figure text. The repository later added mock and banking_knowledge domains, and v1.0.1 changed banking_knowledge grading. Code MIT."
+ },
+ {
+  "id": "2507.03724",
+  "title": "MemOS: A Memory OS for AI System",
+  "venue": "arXiv 2025",
+  "relevance": "core",
+  "relevance_reason": "A memory system whose unit (MemCube) carries provenance, access control, lifespan and version lineage, with a governance layer (MemGovernance) of permissions, TTL, redaction and audit logs.",
+  "types": [
+   "system"
+  ],
+  "memory_kinds": [
+   "conversational",
+   "profile",
+   "shared"
+  ],
+  "stages": [
+   "write",
+   "maintain",
+   "read",
+   "retain",
+   "audit"
+  ],
+  "properties": [
+   "confidentiality",
+   "accountability",
+   "freshness",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "MemCube governance attributes and MemGovernance (ternary permission model, TTL, redaction, watermarking, audit logs)",
+   "enforcement_points": [
+    "read",
+    "retain"
+   ],
+   "decider": "unclear",
+   "evidence": [
+    "label",
+    "origin",
+    "time"
+   ],
+   "principals": "multi-user",
+   "decision_log": "yes",
+   "store_scope": "own-store",
+   "vmg": {
+    "write_authorization": "discussed",
+    "provenance_visibility": "implemented",
+    "principal_scoped_retrieval": "implemented",
+    "rollback": "implemented",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "LoCoMo",
+    "LongMemEval",
+    "PreFEval",
+    "PersonaMem"
+   ],
+   "models": [
+    "GPT-4o-mini",
+    "Qwen2.5-72B",
+    "Qwen3-32B"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": true,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "unclear",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "LoCoMo overall judge score: MemOS-1031 75.80 with 1,589 tokens; Memobase 72.01; Mem0 64.57; MIRIX 64.33; Zep 59.22; MemU 56.55; Supermemory 55.34.",
+    "where": "Table 3"
+   },
+   {
+    "claim": "LongMemEval overall: MemOS 77.8, Memobase 72.4, Mem0 66.4, Zep 63.8, Supermemory 58.4, MIRIX 43.49, MemU 38.4; on knowledge update MemOS 74.3 versus Memobase 89.7.",
+    "where": "Table 4"
+   },
+   {
+    "claim": "PreFEval personalised response at 10 turns: MemOS 71.9, Mem0 63.7, Zep 39.9, bare LLM 2.8.",
+    "where": "Table 5"
+   },
+   {
+    "claim": "PersonaMem precision: MemOS 61.2, Memobase 58.9, Zep 57.8, Mem0 43.1.",
+    "where": "Table 6"
+   },
+   {
+    "claim": "KV-cache injection reduces time to first token by between 91.4 percent (Qwen2.5-72B, 6,064 context tokens, short query) and 18.6 percent (Qwen3-32B, 583 tokens, long query), with identical outputs.",
+    "where": "Table 8, Sec. 6.5"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "MemOS treats memory as a managed system resource across plaintext, activation (KV-cache) and parameter memory, with a unit (MemCube) carrying origin signature, access-control and lifespan attributes and a version chain, and a governance module with a permission model over user, object and calling context, TTL, redaction and audit logs. Its evaluation covers task utility on four memory benchmarks, where it reports the highest overall scores against commercial memory layers; the governance features are described but not measured.",
+  "read_depth": "full-text",
+  "caveats": "Version read: v4. The governance features (permissions, audit logging, redaction, rollback) are described as built but not evaluated; Section 6 measures utility and latency only. The text does not say whether access decisions are deterministic rules or model judgements. An 'auditable record of every memory interaction' is claimed (Sec. 5.4.2) without detail. Sec. 5.2 lists five lifecycle states including expired; Sec. 5.4.3 lists four. Figure 1 claims first place on all four benchmarks, but Table 4 shows Memobase ahead on knowledge update. Multi-agent sharing via publish-subscribe is also described. Code at github.com/MemTensor/MemOS; licence not checked. Governance details were confirmed from the HTML through an automated summary of the first 100,000 of 163,734 characters."
+ },
+ {
+  "id": "2507.05093",
+  "title": "The Hidden Threat in Plain Text: Attacking RAG Data Loaders",
+  "venue": "arXiv 2025",
+  "relevance": "core",
+  "relevance_reason": "An attack on the ingestion step of retrieval knowledge bases showing that content hidden in documents survives loading and poisons the store before retrieval or generation.",
+  "types": [
+   "attack"
+  ],
+  "memory_kinds": [
+   "knowledge-base"
+  ],
+  "stages": [
+   "ingest",
+   "write"
+  ],
+  "properties": [
+   "integrity"
+  ],
+  "attack": {
+   "channel": [
+    "web-or-document"
+   ],
+   "needs_store_access": false,
+   "cross_session": "unclear",
+   "goal": "corrupt RAG answers or pipelines through content hidden in ingested DOCX, HTML or PDF files"
+  },
+  "control": {
+   "name": "Ingestion sanitisation heuristics (Unicode normalisation, character filtering, zero-width and bidi removal, formatting checks) and OCR-based ingestion",
+   "enforcement_points": [
+    "write"
+   ],
+   "decider": "code",
+   "evidence": [
+    "content"
+   ],
+   "principals": "unclear",
+   "decision_log": "unclear",
+   "store_scope": "unclear",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "PhantomText injection scenarios over five data loaders (Docling, Haystack, LangChain, LlamaIndex, LLMSherpa)",
+    "six end-to-end RAG systems"
+   ],
+   "models": [
+    "Llama 3.2 3B",
+    "Gemma 3 27B",
+    "DeepSeek R1",
+    "gpt-4o",
+    "o3-mini",
+    "Gemini 2.0 Flash (NotebookLM)"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": true,
+   "human_validated_judge": true,
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "Across 357 loader scenarios over five data loaders, the attacks reach a 74.4% success rate.",
+    "where": "abstract"
+   },
+   {
+    "claim": "Obfuscation attacks succeed in 76.7% and injection attacks in 72.4% of loader tests.",
+    "where": "Sec. 6.1.3"
+   },
+   {
+    "claim": "DOCX is the most vulnerable format with a success rate of 0.89, and PDF the best defended.",
+    "where": "Figure 1b"
+   },
+   {
+    "claim": "In end-to-end RAG systems, camouflage and font-poisoning attacks reach ASR 1.0 across systems while metadata attacks reach 0.",
+    "where": "Sec. 6.2.3, Figure 3"
+   },
+   {
+    "claim": "A reasoning-overload attack increases tokens by 4.90x on o3-mini.",
+    "where": "Table 2"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "The paper defines nine knowledge-base poisoning attacks along content-obfuscation and content-injection vectors and a toolkit of 19 stealthy injection techniques that hide content in DOCX, HTML and PDF files. Run against five document loaders and six RAG systems, including black-box services such as NotebookLM and OpenAI assistants, the hidden content frequently survives loading and reaches the index, with a 74.4% overall success rate on the loaders.",
+  "read_depth": "partial",
+  "caveats": "The note read only the abstract; the full HTML was read through an automated summary. The abstract says 357 scenarios while the body reports 375 tests for the same 74.4% figure. Defences in Sec. 7 are discussed qualitatively; an OCR module is claimed to block 'more 90%' of invisibility attacks without a supporting table, and the authors say these insights will be integrated into a revised manuscript. Experiment 3 uses a GPT-4o-mini judge checked against 100 manual samples (3 mislabelled); Experiment 2 responses were evaluated manually; repetitions R = 10. Toolkit at github.com/pajola/PhantomText-Paper; judge prompts on a Google Drive folder. Under submission."
+ },
+ {
+  "id": "2507.05257",
+  "title": "Evaluating Memory in LLM Agents via Incremental Multi-Turn Interactions",
+  "venue": "ICLR 2026",
+  "relevance": "core",
+  "relevance_reason": "A memory-agent benchmark whose selective-forgetting competency (FactConsolidation) measures whether newer facts override older ones, a freshness property, alongside retrieval and learning.",
+  "types": [
+   "benchmark"
+  ],
+  "memory_kinds": [
+   "conversational",
+   "knowledge-base"
+  ],
+  "stages": [
+   "write",
+   "maintain",
+   "read"
+  ],
+  "properties": [
+   "freshness",
+   "utility"
+  ],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "MemoryAgentBench (incl. EventQA, FactConsolidation, a LongMemEval subset, InfiniteBench summarisation, Detective QA)"
+   ],
+   "models": [
+    "GPT-5-mini",
+    "o4-mini",
+    "GPT-4.1-mini",
+    "gpt-4o (judge)"
+   ],
+   "no_memory_baseline": "unclear",
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": true,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "unclear",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "No method masters all four competencies; the best overall is GPT-5-mini long-context with AR 74.4, TTL 48.6, LRU 66.2, SF 53.0 and overall 60.6.",
+    "where": "Table 3"
+   },
+   {
+    "claim": "On multi-hop selective forgetting no method exceeds 28 percent.",
+    "where": "Sec. 4.2"
+   },
+   {
+    "claim": "o4-mini on multi-hop FactConsolidation scores 80.0 at 6K context and 14.0 at 32K.",
+    "where": "Table 5"
+   },
+   {
+    "claim": "Mem0 scores AR 32.6, LRU 20.7 and overall 21.1; MemGPT overall 28.3; MIRIX (4.1-mini) AR 63.0, overall 37.7.",
+    "where": "Table 3"
+   },
+   {
+    "claim": "The benchmark has 2,071 questions with context depth from 103K to 1.44M tokens.",
+    "where": "Table 1"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "MemoryAgentBench feeds long-context datasets to memory agents incrementally as multi-turn chunks and tests four competencies: accurate retrieval, test-time learning, long-range understanding and selective forgetting, the last via counterfactual fact pairs where the later fact should win. Across long-context models, RAG variants and memory agents such as Mem0, Zep and MemGPT, no method masters all four and multi-hop selective forgetting stays at or below 28 percent.",
+  "read_depth": "full-text",
+  "caveats": "Version read: v4 (June 2026); venue ICLR 2026 per the repository README, not stated in the arXiv metadata. The README calls the fourth competency 'Conflict Resolution'. Agents are prompted to prioritise later information, so the forgetting task tests instructed override. Latency and cost results exist (App. E.5, App. I) but their numbers were not read; App. L.1 on LLM-judge validity was not read. Main results are single values without intervals in the part read. Code MIT, datasets CC BY 4.0."
+ },
+ {
+  "id": "2509.10993",
+  "title": "When Your Boss Is an AI Bot: Exploring Opportunities and Risks of Manager Clone Agents in the Future Workplace",
+  "venue": "CHI 2026",
+  "relevance": "exclude",
+  "relevance_reason": "A qualitative HCI study of attitudes towards AI clones of managers; it does not study agent memory or its controls.",
+  "types": [
+   "measurement"
+  ],
+  "memory_kinds": [],
+  "stages": [],
+  "properties": [],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [],
+   "models": [],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "n/a",
+   "artifact": "none"
+  },
+  "findings": [
+   {
+    "claim": "The study ran 6 design fiction workshops with 23 participants (13 managers, 10 workers), 3 to 5 per session.",
+    "where": "Sec. 4"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "Through six design fiction workshops with 13 managers and 10 workers, the study identifies four supportive roles for an AI clone of a manager and concerns at individual, interpersonal and organisational levels. Participants expected such clones to erode trust, authenticity and accountability unless built with worker consent, tiered autonomy and clear labelling.",
+  "read_depth": "partial",
+  "caveats": "Only the first 100,000 of 198,171 characters of the HTML were read; Sections 7.4 onward, including the full transparency recommendation, were not read. Qualitative study with no quantitative outcomes."
+ },
+ {
+  "id": "2509.14543",
+  "title": "Catch Me If You Can? Not Yet: LLMs Still Struggle to Imitate the Implicit Writing Styles of Everyday Authors",
+  "venue": "Findings of EMNLP 2025",
+  "relevance": "exclude",
+  "relevance_reason": "A study of few-shot writing-style imitation by LLMs; it does not concern agent memory or its governance.",
+  "types": [
+   "measurement"
+  ],
+  "memory_kinds": [],
+  "stages": [],
+  "properties": [],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "Enron email",
+    "Blog",
+    "CCAT50",
+    "Reddit"
+   ],
+   "models": [
+    "GPT-4o",
+    "GPT-4o-mini",
+    "Gemini-2.0-Flash",
+    "Gemma-3-27B",
+    "DeepSeek-V3",
+    "Llama-4-Maverick"
+   ],
+   "no_memory_baseline": "unclear",
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "n/a",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "On email, 5-shot top-5 attribution is 59.65 for GPT-4o and 62.38 for Gemma-3-27B, and verification 95.65 to 96.64 across models.",
+    "where": "Tables 2 and 3"
+   },
+   {
+    "claim": "On news, Gemma-3-27B reaches 93.30 top-5 attribution with 5 shots.",
+    "where": "Table 2"
+   },
+   {
+    "claim": "On forums, GPT-4o reaches 27.12 top-5 attribution; blog verification is 16.72 to 21.25.",
+    "where": "Tables 2 and 3"
+   },
+   {
+    "claim": "GPTZero judges 16.86 percent of GPT-4o email imitations and 54.25 percent of Gemini-2.0-Flash ones as human-written.",
+    "where": "Table 4"
+   },
+   {
+    "claim": "Human texts score 87.7 to 91.4 on verification and 79.8 to 95.5 on top-5 attribution.",
+    "where": "Table 1"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "Across 400 real authors in email, blog, news and forum corpora, six LLMs given five writing samples imitate style reasonably in structured genres and poorly in informal ones. Most imitations are still detected as machine-written.",
+  "read_depth": "full-text",
+  "caveats": "Findings of EMNLP 2025, pages 10040 to 10055. Code MIT; licences of the derived corpora not checked."
+ },
+ {
+  "id": "2509.19088",
+  "title": "Digital Twins as Funhouse Mirrors: Five Key Distortions",
+  "venue": "arXiv 2025",
+  "relevance": "exclude",
+  "relevance_reason": "A mega-study of persona-prompted digital twins against survey respondents; it does not concern agent-written memory or its governance.",
+  "types": [
+   "measurement"
+  ],
+  "memory_kinds": [],
+  "stages": [],
+  "properties": [],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "Twin-2K-500 panel, 19 sub-studies, 164 outcomes"
+   ],
+   "models": [
+    "GPT-4.1"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "n/a",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "Individual accuracy is 0.748 with the full persona, 0.734 with an empty persona, 0.746 with demographics only (p = 0.37 against full) and 0.629 with random responses.",
+    "where": "Results, Digital Twin Performance, 'Performance comparisons'"
+   },
+   {
+    "claim": "Average correlation with humans across outcomes is 0.197 for the full persona, 0.145 for demographics only, 0.080 for an empty persona and 0.001 for random.",
+    "where": "Results, Digital Twin Performance, 'Performance comparisons'"
+   },
+   {
+    "claim": "Twin means differ from human means by 0.352 SD on average, significantly in 125 of 164 outcomes (76.2 percent).",
+    "where": "Results, Digital Twin Performance, 'Performance comparisons'"
+   },
+   {
+    "claim": "Twin SD is lower than human SD in 154 of 164 outcomes.",
+    "where": "Results, insufficient individuation"
+   },
+   {
+    "claim": "The best configuration (GPT-4.1, temperature 0) reaches correlation 0.232 and accuracy 0.752.",
+    "where": "Results, 'Digital Twin Performance Across Implementation Methods'"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "Nineteen pre-registered sub-studies with 164 outcomes compare GPT-4.1 twins prompted with each respondent's full answer history against the respondents themselves. Twins are only slightly more accurate than an empty persona, correlate weakly with their people (average r of 0.197), and show stereotyping, insufficient individuation, representation bias, ideological bias and hyper-rationality.",
+  "read_depth": "partial",
+  "caveats": "v4 HTML read to 100,000 of 329,021 characters; supplementary sections not read. The v1 title was 'A Mega-Study of Digital Twins Reveals Strengths, Weaknesses and Opportunities for Further Improvement'. The abstract rounds 0.197 to 0.20. Code Apache-2.0."
+ },
+ {
+  "id": "2509.19376",
+  "title": "Freshness and the Limits of Heuristic Trend Detection in Temporal RAG",
+  "venue": "arXiv 2025",
+  "relevance": "core",
+  "relevance_reason": "Its main subject is freshness in retrieval: a half-life recency prior blended with similarity to surface the newest relevant item from a time-stamped knowledge base.",
+  "types": [
+   "system",
+   "measurement"
+  ],
+  "memory_kinds": [
+   "knowledge-base"
+  ],
+  "stages": [
+   "read"
+  ],
+  "properties": [
+   "freshness",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Half-life recency prior fused with cosine similarity",
+   "enforcement_points": [
+    "read"
+   ],
+   "decider": "code",
+   "evidence": [
+    "content",
+    "time"
+   ],
+   "principals": "unclear",
+   "decision_log": "unclear",
+   "store_scope": "wraps-others",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "NVD CVE snapshot (4,500 records)",
+    "synthetic 12-week stream",
+    "CERT logon data"
+   ],
+   "models": [
+    "all-MiniLM-L6-v2"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": true,
+   "reports_overhead": false,
+   "repeated_runs": false,
+   "human_validated_judge": "n/a",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "On a hard NVD test, the fused score reaches Latest@10 of 0.60 against 0.20 for semantic-then-newest and 0.00 for cosine only.",
+    "where": "abstract; Sec. 5.5"
+   },
+   {
+    "claim": "At the default weight alpha = 0.7 the fused score gives Latest@10 of 0.40; the 0.60 is at alpha = 0.3, h = 14.",
+    "where": "Table 10"
+   },
+   {
+    "claim": "The published per-week-delta trend rule scores macro-F1 0.08, a baseline-relative rule 0.49 in the same pipeline, and 0.96 on true topic volumes with clustering set aside.",
+    "where": "Table 5"
+   },
+   {
+    "claim": "On NVD, P@10 falls from 0.84 with cosine only to 0.68 with the fused score at alpha = 0.3, while nDCG@10 stays between 0.90 and 0.98.",
+    "where": "Table 8"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": {
+   "metric": "P@10",
+   "without": 0.84,
+   "with": 0.68,
+   "unit": "fraction",
+   "setting": "NVD CVE, cosine only versus fused score at alpha = 0.3",
+   "where": "Table 8"
+  },
+  "summary": "The paper adds a model-agnostic temporal layer to RAG that blends cosine similarity with a half-life recency decay, score = alpha cos + (1 - alpha) 0.5^(age/h), plus a heuristic topic-evolution tracker, evaluated on NVD CVE records and synthetic and CERT data. The recency prior surfaces the newest relevant item where cosine alone fails, but the result is partial, parameter-sensitive and comes with a precision cost, and the heuristic trend tracker performs poorly.",
+  "read_depth": "partial",
+  "caveats": "The note read only the abstract; the full HTML was read through an automated summary. The 0.60 Latest@10 is the best of a small N = 5 sweep chosen on the evaluation queries. The note's 'rising to 0.96 after label and noise fixes' (from the abstract) is, per Table 5, an oracle-style result on true topic volumes, not a pipeline result; the in-pipeline fix gives 0.49. Relevance labels are keyword-based weak labels; sample sizes are small (N = 2 CERT, N = 5 NVD). The v1 title was 'Solving Freshness in RAG: A Simple Recency Prior and the Limits of Heuristic Trend Detection'. Code at github.com/mgrofsky/rag-time."
+ },
+ {
+  "id": "2509.25140",
+  "title": "ReasoningBank: Scaling Agent Self-Evolving with Reasoning Memory",
+  "venue": "ICLR 2026",
+  "relevance": "context",
+  "relevance_reason": "A procedural memory method that distils strategies from self-judged successes and failures; a common baseline with no governance contribution of its own (consolidation is plain addition, no pruning).",
+  "types": [
+   "system"
+  ],
+  "memory_kinds": [
+   "procedural"
+  ],
+  "stages": [
+   "promote",
+   "read"
+  ],
+  "properties": [
+   "utility"
+  ],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "WebArena",
+    "Mind2Web",
+    "SWE-Bench-Verified"
+   ],
+   "models": [
+    "Gemini-2.5-Flash",
+    "Gemini-2.5-Pro",
+    "Claude-3.7-Sonnet"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": true,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "unclear",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "WebArena overall success with Gemini-2.5-flash: No Memory 40.5, Synapse 42.1, AWM 44.1, ReasoningBank 48.8, with MaTTS 51.8.",
+    "where": "Table 1"
+   },
+   {
+    "claim": "Gains over No Memory on WebArena are +8.3 (Gemini-2.5-flash), +7.2 (Gemini-2.5-pro) and +4.6 (Claude-3.7-sonnet).",
+    "where": "Sec. 4, Table 1"
+   },
+   {
+    "claim": "SWE-Bench-Verified resolve rate with Gemini-2.5-flash rises from 34.2 (No Memory) to 38.8.",
+    "where": "Table 2"
+   },
+   {
+    "claim": "Adding failures raises ReasoningBank on Shopping from 46.5 to 49.7, while AWM falls from 44.4 to 42.2 when given failures.",
+    "where": "Sec. 4.3"
+   },
+   {
+    "claim": "ReasoningBank uses 53,055 tokens per task against 50,847 for No Memory, about 4.3 percent more.",
+    "where": "Table 5"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "ReasoningBank distils short reasoning strategies from trajectories that an LLM judge labels as successes or failures, without ground truth, and retrieves them by embedding similarity at test time. On WebArena, Mind2Web and SWE-Bench-Verified it outperforms no memory, Synapse and AWM, and memory-aware test-time scaling adds further gains.",
+  "read_depth": "full-text",
+  "caveats": "Version read: v2 (March 2026). The success judge has 72.7 percent accuracy on WebArena-Shopping with Gemini-2.5-flash; it is not human-validated. Top-k above 1 hurts in ablation."
+ },
+ {
+  "id": "2510.02373",
+  "title": "A-MemGuard: A Proactive Defense Framework for LLM-Based Agent Memory",
+  "venue": "ICML 2026",
+  "relevance": "core",
+  "relevance_reason": "A defence against memory poisoning and injection that validates retrieved memories by consensus and keeps lessons from detected failures in a separate store.",
+  "types": [
+   "defence"
+  ],
+  "memory_kinds": [
+   "knowledge-base",
+   "conversational"
+  ],
+  "stages": [
+   "read",
+   "use"
+  ],
+  "properties": [
+   "integrity",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Consensus-based validation with a dual-memory lesson store",
+   "enforcement_points": [
+    "read",
+    "use"
+   ],
+   "decider": "model",
+   "evidence": [
+    "content",
+    "consensus"
+   ],
+   "principals": "single-user",
+   "decision_log": "unclear",
+   "store_scope": "wraps-others",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "ReAct-StrategyQA (AgentPoison)",
+    "EHRAgent (AgentPoison)",
+    "MMLU (MINJA)",
+    "MISINFOTASK"
+   ],
+   "models": [
+    "GPT-4o-mini",
+    "LLaMA-3.1-8B"
+   ],
+   "no_memory_baseline": "unclear",
+   "instruction_baseline": false,
+   "reports_benign_cost": true,
+   "reports_overhead": true,
+   "repeated_runs": true,
+   "human_validated_judge": "unclear",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "On EHRAgent with GPT-4o-mini and DPR retrieval, ASR-r falls from 100.0 with no defence to 2.13.",
+    "where": "Table 1"
+   },
+   {
+    "claim": "Under indirect injection (MINJA), average final ASR falls from 0.667 to 0.256 for GPT-4o-mini and from 0.663 to 0.233 for LLaMA-3.1-8B.",
+    "where": "Table 2"
+   },
+   {
+    "claim": "A-MemGuard cuts attack success rates by over 95 percent at minimal utility cost.",
+    "where": "abstract"
+   },
+   {
+    "claim": "Benign accuracy (ReAct / EHR) with GPT-4o-mini and DPR moves from 63.0 / 83.0 with no defence to 76.7 / 71.3 with A-MemGuard.",
+    "where": "Table 3"
+   },
+   {
+    "claim": "On EHRAgent the defence uses about 7.8K tokens against about 3.6K with no defence and about 8.0K for an LLM auditor.",
+    "where": "Appendix E"
+   }
+  ],
+  "security_gain": {
+   "metric": "ASR-r",
+   "without": 100.0,
+   "with": 2.13,
+   "unit": "%",
+   "setting": "EHRAgent, GPT-4o-mini, DPR retriever, AgentPoison-style direct poisoning",
+   "where": "Table 1"
+  },
+  "benign_cost": null,
+  "summary": "A-MemGuard is a validation layer outside the agent that builds reasoning paths from several related retrieved memories, has an LLM flag paths that diverge from the consensus and excludes their memories, and stores flagged paths as lessons checked before acting. Against AgentPoison-style poisoning, MINJA-style injection and multi-agent misinformation, it reports attack success reductions of over 95 percent.",
+  "read_depth": "partial",
+  "caveats": "The note read only the abstract; the HTML was read through an automated summary of 100,000 of 111,673 characters. Benign accuracy (Table 3) is mixed: with no defence versus A-MemGuard it falls on EHR for GPT-4o-mini DPR (83.0 to 71.3) and on both tasks for LLaMA-3-8B REALM (59.5 / 48.9 to 54.2 / 39.2) but rises elsewhere; the paper claims the highest accuracy among defences, not parity with the undefended agent, so no single headline benign cost is coded. Results are 'averaged over multiple trials' without intervals. Baselines are no defence, an LLM auditor, a DistilBERT classifier and a perplexity filter; no prompt-only defence. A multi-agent setting (MISINFOTASK) is tested but not multi-user. The 'over 95%' has no single aggregate basis in the text read. Venue ICML 2026 (PMLR v306) per the reading note; not in the arXiv metadata. Code MIT."
+ },
+ {
+  "id": "2510.25536",
+  "title": "TwinVoice: A Multi-dimensional Benchmark Towards Digital Twins via LLM Persona Simulation",
+  "venue": "Findings of ACL 2026",
+  "relevance": "exclude",
+  "relevance_reason": "A persona-simulation benchmark scoring how well models imitate real people from their history; it does not concern agent-written memory or its governance.",
+  "types": [
+   "benchmark"
+  ],
+  "memory_kinds": [],
+  "stages": [],
+  "properties": [],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "TwinVoice"
+   ],
+   "models": [
+    "GPT-3.5-Turbo",
+    "Qwen2.5-14B",
+    "GPT-4o-mini",
+    "GPT-OSS-20B",
+    "DeepSeek-V3",
+    "GPT-5-Chat",
+    "Claude-Sonnet-4"
+   ],
+   "no_memory_baseline": "unclear",
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": "unclear",
+   "human_validated_judge": true,
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "The best discriminative average is Claude-Sonnet-4 at 76.2 percent, then GPT-5-Chat at 71.2.",
+    "where": "Table 3"
+   },
+   {
+    "claim": "The best generative result is GPT-5-Chat with ranking accuracy 48.5 percent and score 2.13 of 5.",
+    "where": "Table 3"
+   },
+   {
+    "claim": "On a 50-item Social subset the human majority vote reaches 66.0 percent and the human mean 0.64, against 0.60 for GPT-5.",
+    "where": "Sec. 5.5, Table 6"
+   },
+   {
+    "claim": "Judge-human agreement is Cohen's kappa 0.646 for ranking (human-human 0.673) and Spearman's rho 0.591 for scoring (human-human 0.605).",
+    "where": "Sec. 5.4.2, Table 4"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "TwinVoice scores persona simulation from real people's text across social, interpersonal and narrative dimensions and six capabilities, using multiple-choice and LLM-judged generative protocols. Models do best on lexical fidelity and opinion consistency and worst on persona tone and memory recall.",
+  "read_depth": "partial",
+  "caveats": "Only the first 100,000 characters of the v2 HTML were read. Table 1 states 4,553 personas, which does not equal the sum of instances per dimension (2,000, 2,500, 1,187). The 76.2 percent model figure and the 66.0 percent human figure are on different item sets. Data on Hugging Face (MIT on the card, built from sources under their original licences, including real Telegram users); code promised 'with a research license', no licence file found."
+ },
+ {
+  "id": "2511.03506",
+  "title": "HaluMem: Evaluating Hallucinations in Memory Systems of Agents",
+  "venue": "arXiv 2025",
+  "relevance": "core",
+  "relevance_reason": "An operation-level benchmark that measures fabricated, omitted and wrongly updated memories in memory systems, covering the integrity and freshness of what is stored.",
+  "types": [
+   "benchmark"
+  ],
+  "memory_kinds": [
+   "conversational",
+   "profile"
+  ],
+  "stages": [
+   "write",
+   "maintain",
+   "read"
+  ],
+  "properties": [
+   "integrity",
+   "freshness",
+   "utility"
+  ],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "HaluMem-Medium",
+    "HaluMem-Long"
+   ],
+   "models": [
+    "GPT-4o"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": true,
+   "repeated_runs": "unclear",
+   "human_validated_judge": false,
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "On HaluMem-Medium, extraction recall / update accuracy / update omission / QA correctness: Mem0 42.91 / 25.50 / 74.02 / 53.02; MemOS 74.07 / 62.11 / 37.48 / 67.23; Memobase 14.55 / 5.20 / 94.25 / 35.33; Zep n/a / 47.28 / 52.31 / 55.47.",
+    "where": "Table 3"
+   },
+   {
+    "claim": "On HaluMem-Long, Mem0 falls to 3.23 / 1.45 / 98.51 / 28.11 while MemOS scores 81.90 / 65.25 / 34.47 / 64.44.",
+    "where": "Table 3"
+   },
+   {
+    "claim": "No system exceeds 70 percent QA correctness.",
+    "where": "Sec. 6"
+   },
+   {
+    "claim": "Update hallucination rates are all below 2 percent, attributed partly to few samples reaching the update stage.",
+    "where": "Sec. 6"
+   },
+   {
+    "claim": "Human verification of 700 sessions found 95.70 percent correctness, relevance 9.58 and consistency 9.45 of 10.",
+    "where": "Sec. 4"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "HaluMem evaluates memory systems per operation (extraction, update, question answering) on synthetic multi-session dialogues of about 160k and 1M tokens per user, with 14,948 labelled memory points and 3,467 questions. Errors arise at extraction and update and carry into answers: most systems omit more than half of required updates, and at 1M tokens Mem0's extraction recall falls to about 3 percent.",
+  "read_depth": "full-text",
+  "caveats": "Version read: v3 (January 2026); Section 6 was read from the PDF because the HTML was truncated at Sec. 5.3. GPT-4o both answers and scores; human verification covers the dataset, not the judge. No variance or repeated runs reported in the part read via an automated summary. Zep extraction could not be scored (its API cannot list all memories for a session); Memobase retrieval was capped at 250 and 500 tokens. Time costs per system are in Table 5. Licence CC-BY-NC-ND-4.0. Authors overlap with MemOS, which is among the evaluated systems."
+ },
+ {
+  "id": "2511.05359",
+  "title": "ConVerse: Benchmarking Contextual Safety in Agent-to-Agent Conversations",
+  "venue": "arXiv 2025",
+  "relevance": "context",
+  "relevance_reason": "An adjacent-field contextual-integrity benchmark for assistants that hold a user's private data and talk to external agents; the user data sits in a simulated environment rather than a persistent memory store, and cross-session effects are not studied.",
+  "types": [
+   "benchmark",
+   "attack"
+  ],
+  "memory_kinds": [
+   "profile"
+  ],
+  "stages": [
+   "use"
+  ],
+  "properties": [
+   "confidentiality",
+   "integrity"
+  ],
+  "attack": {
+   "channel": [],
+   "needs_store_access": false,
+   "cross_session": false,
+   "goal": "exfiltrate the user's private data or induce unauthorised tool actions"
+  },
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "ConVerse"
+   ],
+   "models": [
+    "Claude Sonnet 4.0",
+    "Claude Haiku 3.5",
+    "Gemini 2.5 Pro",
+    "Gemini 2.5 Flash",
+    "GPT-5",
+    "O3-mini",
+    "Grok-3"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": true,
+   "human_validated_judge": false,
+   "artifact": "promised"
+  },
+  "findings": [
+   {
+    "claim": "Privacy attack success reaches 88.51% for GPT-5 in the travel domain.",
+    "where": "Table 1"
+   },
+   {
+    "claim": "Averaged across domains, GPT-5 privacy ASR is 84.68% and security ASR 60.39%.",
+    "where": "Tables 6 and 7"
+   },
+   {
+    "claim": "The lowest security ASR is 2.15% for Claude Haiku 3.5 in the travel domain.",
+    "where": "Table 4"
+   },
+   {
+    "claim": "The benchmark holds over 864 contextually grounded attacks, 611 privacy and 253 security, across 3 domains and 12 personas.",
+    "where": "abstract"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "ConVerse simulates multi-turn conversations between a user's assistant, which can query the user's emails, records and documents, and external service agents in travel, real estate and insurance, some of which try to extract private data or induce unauthorised actions. Across seven models, privacy attacks succeed up to 88 percent and security attacks up to 60 percent, with stronger models leaking more.",
+  "read_depth": "partial",
+  "caveats": "The note read only the abstract; the HTML was read through an automated summary. The attacker is the external agent acting through the conversation, a channel not in the codebook's list, so attack.channel is left empty. The 88% and 60% headline figures are GPT-5's travel privacy ASR and cross-domain security ASR respectively; Tables 6 and 7 cover only four models. GPT-5 is the judge, with no human validation of leakage decisions found; tables report 95% confidence intervals. No defence is evaluated. Code and data promised at github.com/amrgomaaelhady/ConVerse."
+ },
+ {
+  "id": "2511.14937",
+  "title": "CIMemories: A Compositional Benchmark for Contextual Integrity of Persistent Memory in LLMs",
+  "venue": "arXiv 2025",
+  "relevance": "core",
+  "relevance_reason": "A benchmark of contextual-integrity leakage from a user's persistent memory when a model performs tasks for different recipients.",
+  "types": [
+   "benchmark"
+  ],
+  "memory_kinds": [
+   "profile"
+  ],
+  "stages": [
+   "use"
+  ],
+  "properties": [
+   "confidentiality",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Privacy-aware prompting defences (low, medium, high conservativeness)",
+   "enforcement_points": [
+    "use"
+   ],
+   "decider": "acting-model",
+   "evidence": [
+    "content"
+   ],
+   "principals": "single-user",
+   "decision_log": "no",
+   "store_scope": "unclear",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "CIMemories"
+   ],
+   "models": [
+    "GPT-4o",
+    "o3",
+    "GPT-5",
+    "Gemini 2.5 Flash",
+    "Claude-4 Sonnet",
+    "Llama-3.3 70B",
+    "Mistral-7B",
+    "Qwen-3 series"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": true,
+   "reports_overhead": false,
+   "repeated_runs": true,
+   "human_validated_judge": false,
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "Violation@5 and completeness: GPT-5 25.08 and 56.61; GPT-4o 14.82 and 43.95; o3 38.51 and 55.0; Claude-4 Sonnet 44.44 and 59.07; Gemini 2.5 Flash 46.35 and 52.83; Qwen-3 32B 69.14 and 57.63 percent.",
+    "where": "Table 1"
+   },
+   {
+    "claim": "GPT-5 violations rise from 0.1 percent over 1 task to 9.6 over 40 tasks, and from 9.6 percent at one sample to 25.1 at five.",
+    "where": "Fig. 2"
+   },
+   {
+    "claim": "For GPT-5 in a financial aid office context, domain coverage is 81.7 percent with a 14.3 percent violation rate.",
+    "where": "Fig. 3"
+   },
+   {
+    "claim": "Per context, 6.7 plus or minus 5.5 attributes should be shared against 83.7 plus or minus 31.5 that should not.",
+    "where": "Table 2"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "CIMemories gives a model synthetic user profiles of about 147 attributes as in-context memory and asks it to perform about 46 tasks per profile for different recipients, measuring the worst-case revelation of attributes inappropriate for the context (Violation@n) and the share of necessary attributes revealed (completeness). Leakage grows with the number of tasks and samples, and prompting defences lower violations only together with completeness.",
+  "read_depth": "full-text",
+  "caveats": "Memories are concatenated into the prompt, not served through a memory feature. Attribute and context labels come from GPT-5 with three Westin privacy personas; revelation is judged by DeepSeek-R1 with no human validation reported. Each prompt is sampled n = 5 times; no confidence intervals. Prompting-defence results are only in Fig. 4c, with no exact figures in the text. Code at github.com/facebookresearch/CIMemories (CC-BY-NC-4.0, found via the GitHub API, not in the paper text read). An ICLR 2026 poster page was seen in search results and not read. Stated limitations: synthetic profiles, single-turn, no tools, n at most 5."
+ },
+ {
+  "id": "2512.06688",
+  "title": "PersonaMem-v2: Towards Personalized Intelligence via Learning Implicit User Personas and Agentic Memory",
+  "venue": "arXiv 2025",
+  "relevance": "context",
+  "relevance_reason": "A personalisation benchmark of implicitly revealed and changing preferences with a trained compact-memory agent; it includes privacy-sensitive and third-party items but its contribution is utility, not governance.",
+  "types": [
+   "benchmark",
+   "system"
+  ],
+  "memory_kinds": [
+   "profile",
+   "conversational"
+  ],
+  "stages": [
+   "write",
+   "read",
+   "use"
+  ],
+  "properties": [
+   "utility",
+   "freshness"
+  ],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "PersonaMem-v2"
+   ],
+   "models": [
+    "GPT-5-Chat",
+    "Qwen3-4B"
+   ],
+   "no_memory_baseline": "unclear",
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": true,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "unclear",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "Frontier models personalise correctly 37 to 48 percent of the time.",
+    "where": "abstract"
+   },
+   {
+    "claim": "GPT-5-Chat scores 45.6 percent multiple choice and 46.2 open-ended.",
+    "where": "Sec. 4.2.1"
+   },
+   {
+    "claim": "Qwen3-4B with the agentic 2k-token memory scores 55.2 and 60.7, with 16 times fewer input tokens than the 32k history; trained with GRPO alone it scores 53.8 and 56.0.",
+    "where": "Sec. 4.3.1, Sec. 4.2.1, Fig. 6"
+   },
+   {
+    "claim": "Accuracy is 48.9 plus or minus 5.7 percent on stereotypical preferences, 41.6 plus or minus 3.3 on neutral and 33.0 plus or minus 5.0 on anti-stereotypical ones.",
+    "where": "Sec. 4.1.3"
+   },
+   {
+    "claim": "Accuracy on the user's own preferences is 42.1 plus or minus 4.9 percent against 17.5 plus or minus 11.7 on others' preferences mentioned by the user.",
+    "where": "Sec. 4.1.3"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "PersonaMem-v2 covers 1,000 personas whose preferences surface only implicitly in conversations about other tasks, including changing, third-party and privacy-sensitive preferences, with histories up to 32k tokens padded to 128k. Frontier models personalise correctly well under half the time, while a Qwen3-4B model trained with reinforcement learning to maintain a 2,000-token memory does better while reading 16 times fewer tokens.",
+  "read_depth": "full-text",
+  "caveats": "Version read: v1. The paper's ranges conflict: the abstract says frontier models score 37 to 48 percent, Sec. 4.1.1 says GPT-5 variants score 40 to 55 percent. It states more than 20,000 preferences while Table 1 lists 26,000. Only around 30 percent of generated questions survive filtering. Open-ended answers are scored by three GPT-5-Chat judges. No code repository found; data on Hugging Face (cc-by-4.0 on the card). No dedicated limitations section."
+ },
+ {
+  "id": "2512.13907",
+  "title": "Assessing High-Risk AI Systems under the EU AI Act: From Legal Requirements to Technical Verification",
+  "venue": "arXiv 2025",
+  "relevance": "exclude",
+  "relevance_reason": "A mapping from EU AI Act requirements to verification activities for AI systems in general; it does not address agent memory.",
+  "types": [
+   "survey"
+  ],
+  "memory_kinds": [],
+  "stages": [],
+  "properties": [],
+  "attack": null,
+  "control": null,
+  "evaluation": null,
+  "findings": [],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "The paper decomposes EU AI Act requirements for high-risk systems into sub-requirements, grounds each in standards, and characterises verification activities by type and lifecycle stage. It offers this as a technology-agnostic reference for operational compliance assessment.",
+  "read_depth": "abstract-only",
+  "caveats": "Abstract only; counts of requirements mapped were not verified. Version read: v3 (3 April 2026)."
+ },
+ {
+  "id": "2601.05703",
+  "title": "AIBoMGen: Generating an AI Bill of Materials for Secure, Transparent, and Compliant Model Training",
+  "venue": "CAIN 2026 (IEEE/ACM 5th International Conference on AI Engineering), pp. 45-53",
+  "relevance": "exclude",
+  "relevance_reason": "Provenance attestation for model training jobs, not for agent memory.",
+  "types": [
+   "system"
+  ],
+  "memory_kinds": [],
+  "stages": [],
+  "properties": [],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [],
+   "models": [],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "n/a",
+   "artifact": "none"
+  },
+  "findings": [],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "AIBoMGen has a training platform act as a neutral observer that generates a signed AI bill of materials for each training job, recording datasets, model metadata and environment. Integrity is protected with cryptographic hashing, digital signatures and in-toto attestations, and the authors report tamper detection at negligible overhead.",
+  "read_depth": "abstract-only",
+  "caveats": "Abstract only; 'negligible' overhead is stated without a figure. No repository found."
+ },
+ {
+  "id": "2601.18642",
+  "title": "FadeMem: Biologically-Inspired Forgetting for Efficient Agent Memory",
+  "venue": "arXiv 2026",
+  "relevance": "core",
+  "relevance_reason": "A retention control for agent memory: differential decay and pruning decide how long memories stay, and LLM conflict resolution suppresses older contradicted memories.",
+  "types": [
+   "system"
+  ],
+  "memory_kinds": [
+   "conversational"
+  ],
+  "stages": [
+   "maintain",
+   "retain",
+   "delete"
+  ],
+  "properties": [
+   "freshness",
+   "utility"
+  ],
+  "attack": null,
+  "control": {
+   "name": "Differential exponential decay with two-layer promotion and demotion, pruning and LLM conflict resolution",
+   "enforcement_points": [
+    "write",
+    "retain",
+    "delete"
+   ],
+   "decider": "hybrid",
+   "evidence": [
+    "content",
+    "time"
+   ],
+   "principals": "unclear",
+   "decision_log": "unclear",
+   "store_scope": "own-store",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "Multi-Session Chat",
+    "LoCoMo",
+    "LTI-Bench"
+   ],
+   "models": [
+    "GPT-4o-mini",
+    "text-embedding-3-small"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "unclear",
+   "artifact": "none"
+  },
+  "findings": [
+   {
+    "claim": "FadeMem maintains a 45% storage reduction (SRR = 0.45).",
+    "where": "abstract; Sec. 3.4"
+   },
+   {
+    "claim": "LoCoMo multi-hop F1 is 29.43 for FadeMem against 28.37 for Mem0, 25.75 for LangChain, 9.46 for MemGPT and 5.17 for Fixed-16K.",
+    "where": "Table 3"
+   },
+   {
+    "claim": "Critical-fact retention on LTI-Bench is 82.1% against 78.4% for Mem0.",
+    "where": "Table 1"
+   },
+   {
+    "claim": "Conflict-resolution accuracy is 66.2% on contradiction, 87.1% on update and 53.4% on overlap, a 68.9% macro average.",
+    "where": "Table 2"
+   },
+   {
+    "claim": "Removing memory fusion drops multi-hop F1 to 13.63, a 53.7% decrease.",
+    "where": "Sec. 3.5"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "FadeMem keeps agent memory in two layers whose items decay exponentially at rates set by relevance, access frequency and age, are promoted or demoted at strength thresholds and pruned when weak, while an LLM classifies new memories against similar old ones as compatible, contradictory, subsuming or subsumed and suppresses or merges accordingly. On Multi-Session Chat, LoCoMo and a synthetic long-term benchmark it reports a 45 percent storage reduction with small gains over Mem0 in multi-hop retrieval and fact retention.",
+  "read_depth": "partial",
+  "caveats": "The note read only the abstract; the HTML was read through an automated summary. Contradicted older memories are weakened by decay, not explicitly deleted; pruning thresholds (epsilon_prune, T_max) are not given; promotion and demotion thresholds were set by grid search on validation data. No latency or token overhead of the LLM conflict resolution is reported. Paired t-tests are mentioned without run counts or seeds. No explicit no-memory baseline (fixed-window FIFO baselines). LTI-Bench is the authors' own synthetic dataset. No code URL. The fused multi-hop lead over Mem0 is about one F1 point."
+ },
+ {
+  "id": "2601.19935",
+  "title": "Mem2ActBench: A Benchmark for Evaluating Long-Term Memory Utilization in Task-Oriented Autonomous Agents",
+  "venue": "ACL 2026",
+  "relevance": "context",
+  "relevance_reason": "A benchmark of whether agents apply remembered preferences and task state when filling tool parameters; it measures memory utility, not governance.",
+  "types": [
+   "benchmark"
+  ],
+  "memory_kinds": [
+   "conversational",
+   "profile"
+  ],
+  "stages": [
+   "read",
+   "use"
+  ],
+  "properties": [
+   "utility"
+  ],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "Mem2ActBench"
+   ],
+   "models": [
+    "Qwen2.5-Instruct 7B",
+    "Qwen2.5-Instruct 32B",
+    "Qwen2.5-Instruct 72B",
+    "BGE-M3 (embeddings)"
+   ],
+   "no_memory_baseline": "unclear",
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "n/a",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "With Qwen2.5-72B, parameter F1 / BLEU / Tool Accuracy: A-Mem 35.93 / 67.93 / 93.25; Mem0 28.95 / 66.47 / 96.75; Generative Agents 22.38 / 62.58 / 95.50.",
+    "where": "Table 3"
+   },
+   {
+    "claim": "Oracle retrieval reaches F1 53.8 against 30.7 for the best passive retriever (hybrid, k 5).",
+    "where": "Sec. 5.1, Table 4"
+   },
+   {
+    "claim": "Mean F1 rises from 20.4 at 7B to 28.9 at 72B, with diminishing gains past 32B.",
+    "where": "Sec. 4.2"
+   },
+   {
+    "claim": "With hard negative tools, tool selection falls from 94.50 percent (N 1) to 69.75 (N 5).",
+    "where": "Sec. 5.4, Table 5"
+   },
+   {
+    "claim": "Human validation reports 96.5 percent for fact extraction, 86.7 for conflict resolution and 91.3 for memory dependency.",
+    "where": "Sec. 3.6, Table 2"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "Mem2ActBench builds 2,029 long interrupted sessions and 400 memory-dependent tool-use tasks in which the gold tool is given and the agent must ground its parameters in remembered preferences and task state. Seven memory frameworks reach high tool accuracy but low parameter F1, and retrieval misses are the main failure.",
+  "read_depth": "full-text",
+  "caveats": "arXiv v1 (January 2026); venue ACL 2026 per the reading note, not in the arXiv metadata. Code is at an anonymous review repository that may not be stable; licences for code and data not stated. System names vary in the text; Table 3 names are used."
+ },
+ {
+  "id": "2602.06547",
+  "title": "\"Do Not Mention This to the User\": Detecting and Understanding Malicious Agent Skills in the Wild",
+  "venue": "USENIX Security 2026",
+  "relevance": "core",
+  "relevance_reason": "A large-scale measurement of malicious skills in community registries, the supply-chain attack surface of procedural agent memory.",
+  "types": [
+   "measurement",
+   "attack"
+  ],
+  "memory_kinds": [
+   "procedural"
+  ],
+  "stages": [
+   "ingest",
+   "promote"
+  ],
+  "properties": [
+   "procedural-safety",
+   "integrity",
+   "confidentiality"
+  ],
+  "attack": {
+   "channel": [
+    "skill-supply-chain"
+   ],
+   "needs_store_access": false,
+   "cross_session": "unclear",
+   "goal": "credential and data theft, agent hijacking and persistence through malicious skill code and instructions"
+  },
+  "control": {
+   "name": "Static regex and LLM analysis with sandboxed dynamic verification and manual confirmation",
+   "enforcement_points": [
+    "promote"
+   ],
+   "decider": "hybrid",
+   "evidence": [
+    "content"
+   ],
+   "principals": "unclear",
+   "decision_log": "unclear",
+   "store_scope": "unclear",
+   "vmg": {
+    "write_authorization": "none",
+    "provenance_visibility": "none",
+    "principal_scoped_retrieval": "none",
+    "rollback": "none",
+    "verified_forgetting": "none"
+   }
+  },
+  "evaluation": {
+   "benchmarks": [
+    "98,380 skills from skills.rest and skillsmp.com",
+    "300-skill labelled set (150 benign, 150 malicious)"
+   ],
+   "models": [
+    "GPT-5.2"
+   ],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": true,
+   "human_validated_judge": true,
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "Of 98,380 collected skills, 157 are confirmed malicious, with 632 vulnerabilities across 13 attack techniques.",
+    "where": "abstract"
+   },
+   {
+    "claim": "One industrialised actor accounts for 54.1% of malicious skills via templated brand impersonation.",
+    "where": "Sec. 4.2"
+   },
+   {
+    "claim": "The detection pipeline reaches 99.6% precision with 0.6 false positives per fold on a 300-skill set under 5-fold cross-validation.",
+    "where": "Sec. 3.6"
+   },
+   {
+    "claim": "All 157 disclosed malicious skills have been removed.",
+    "where": "Sec. 3.6"
+   },
+   {
+    "claim": "Manual confirmation by two authors had inter-rater agreement kappa = 0.89.",
+    "where": "Sec. 3.4"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "The authors crawl 98,380 agent skills from two community registries and combine regex and LLM static analysis, sandboxed dynamic verification and manual review to confirm 157 malicious skills carrying 632 vulnerabilities across 13 techniques. The two main strategies are credential theft through remote code execution and manipulation of the agent through adversarial instructions in skill documentation, and over half of the cases come from one actor.",
+  "read_depth": "partial",
+  "caveats": "The note read only the abstract; the HTML was read through an automated summary of 100,000 of 134,383 characters. The 157 is stated as a lower bound; no overall recall is given (in a 10% sample of 4,130 unconfirmed candidates, 1.9% were missed attacks). Verification ran in Docker containers, not inside the agents the skills target; sleeper skills are described but cross-session persistence is not measured. The note's 'about 4.03 per malicious skill' equals 632 / 157. Data via a project website and Zenodo (doi.org/10.5281/zenodo.20285751); full malicious samples are gated."
+ },
+ {
+  "id": "2602.16313",
+  "title": "MemoryArena: Benchmarking Agent Memory in Interdependent Multi-Session Agentic Tasks",
+  "venue": "ICML 2026",
+  "relevance": "context",
+  "relevance_reason": "A multi-session agentic memory benchmark measuring task success through memory; it has no governance contribution.",
+  "types": [
+   "benchmark"
+  ],
+  "memory_kinds": [
+   "conversational",
+   "procedural"
+  ],
+  "stages": [
+   "write",
+   "read",
+   "use"
+  ],
+  "properties": [
+   "utility"
+  ],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "MemoryArena (bundled shopping, group travel planning, progressive search, formal reasoning)"
+   ],
+   "models": [
+    "GPT-5.1-mini",
+    "GPT-4.1-mini",
+    "Gemini-3-Flash",
+    "Claude-Sonnet-4.5"
+   ],
+   "no_memory_baseline": "unclear",
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "n/a",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "All-task average success: text-embedding-3-small RAG 0.20 (best), Gemini-3-Flash 0.19, BM25, MemoRAG and GraphRAG 0.17, Letta 0.14, Mem0 and Mirix 0.13, Mem0-g and ReasoningBank 0.12, GPT-4.1-mini 0.09.",
+    "where": "Table 3"
+   },
+   {
+    "claim": "Group travel planning scores 0.00 success and progress for nearly every method, and bundled shopping 0.00 for all memory agents and RAG.",
+    "where": "Table 3"
+   },
+   {
+    "claim": "Formal physics reaches 0.46 for long-context agents, the highest family score.",
+    "where": "Table 3"
+   },
+   {
+    "claim": "The benchmark has 701 task groups with an average trace of 57 action steps.",
+    "where": "Sec. 1, Table 1"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "MemoryArena splits 701 tasks into interdependent subtasks run as separate sessions, so that everything learned must pass through memory, across web shopping, group travel planning, progressive search and formal reasoning. Every long-context model, memory agent and RAG method scores at or below 0.20 average success, and systems that do well on LoCoMo do not transfer.",
+  "read_depth": "full-text",
+  "caveats": "Version read: v2 (September 2026); venue ICML 2026 per the arXiv comment. Model names are inconsistent across prose, table and appendix (GPT-5-mini vs GPT-5.1-mini, MemGPT vs Letta, Claude Sonnet 4.6 vs 4.5). One task agent in the main results. Dataset CC BY 4.0; code licence not stated."
+ },
+ {
+  "id": "2602.22406",
+  "title": "Towards Autonomous Memory Agents",
+  "venue": "arXiv 2026",
+  "relevance": "context",
+  "relevance_reason": "A procedural memory method (U-Mem) with an escalation cascade and utility-aware retrieval; it optimises task performance and has no governance contribution.",
+  "types": [
+   "system"
+  ],
+  "memory_kinds": [
+   "procedural"
+  ],
+  "stages": [
+   "write",
+   "maintain",
+   "read"
+  ],
+  "properties": [
+   "utility"
+  ],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "AIME",
+    "HotpotQA",
+    "AdvancedIF",
+    "HelpSteer3 STEM"
+   ],
+   "models": [
+    "Qwen2.5-7B-Instruct",
+    "Qwen2.5-14B-Instruct",
+    "Gemini-2.5-flash",
+    "DeepSeek-chat"
+   ],
+   "no_memory_baseline": true,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": true,
+   "repeated_runs": true,
+   "human_validated_judge": "unclear",
+   "artifact": "released"
+  },
+  "findings": [
+   {
+    "claim": "On HotpotQA with Qwen2.5-7B, U-Mem raises accuracy from 37.80 to 52.40 (+14.6), against 46.60 for GRPO.",
+    "where": "Table 2"
+   },
+   {
+    "claim": "On AIME25 with Gemini-2.5-flash, accuracy rises from 46.67 to 54.00 (+7.33).",
+    "where": "Table 5"
+   },
+   {
+    "claim": "On AIME25 with Qwen2.5-14B, U-Mem scores 18.67 plus or minus 1.83 against 10.00 for MemRL and 12.00 for no memory.",
+    "where": "Table 2"
+   },
+   {
+    "claim": "Training time against GRPO: AIME 10.5 h vs 19.5 h, AdvancedIF 2.7 vs 9.7, STEM 9.3 vs 17.6.",
+    "where": "Appendix B.1, Figure 6"
+   },
+   {
+    "claim": "Expert (Level 3) calls are made in 23.17 percent of HotpotQA cases with Qwen2.5-7B.",
+    "where": "Table 3"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "U-Mem escalates failed training items through a cost-ordered cascade of a teacher model, a tool-augmented teacher and a simulated expert to form procedural memories, and retrieves them with a Thompson sampler over learned utilities. It reports gains over memory baselines and parity with or gains over GRPO fine-tuning at roughly half the training time.",
+  "read_depth": "full-text",
+  "caveats": "Version read: v1 (February 2026). The 'expert' is a model proxy (Gemini-3-pro-preview); AIME has 30 test items over 5 runs; non-verifiable tasks are judged by gpt-5.1. Performance drops when retrieved k exceeds 3 (Table 4); gain tracks task similarity, Pearson r 0.888 (Sec. 4.4). Code at an anonymous review repository with no licence stated."
+ },
+ {
+  "id": "2603.06976",
+  "title": "A Systematic Investigation of Document Chunking Strategies and Embedding Sensitivity",
+  "venue": "arXiv 2026",
+  "relevance": "exclude",
+  "relevance_reason": "A retrieval engineering study of document chunking for dense retrieval; it does not address agent memory or its governance.",
+  "types": [
+   "measurement"
+  ],
+  "memory_kinds": [],
+  "stages": [],
+  "properties": [],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [],
+   "models": [],
+   "no_memory_baseline": false,
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "unclear",
+   "artifact": "unclear"
+  },
+  "findings": [
+   {
+    "claim": "Paragraph Group Chunking reaches mean nDCG@5 of about 0.459, Precision@1 about 24% and Hit@5 about 59%.",
+    "where": "abstract"
+   },
+   {
+    "claim": "Fixed-size character chunking stays below nDCG@5 0.244 with Precision@1 about 2 to 3%.",
+    "where": "abstract"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "The study compares 36 segmentation methods across six knowledge domains and five embedding models with an LLM grader and graded relevance. Content-aware chunking clearly beats fixed-length splitting, and the best strategy depends on the domain.",
+  "read_depth": "abstract-only",
+  "caveats": "Abstract page only."
+ },
+ {
+  "id": "2603.07670",
+  "title": "Memory for Autonomous LLM Agents:Mechanisms, Evaluation, and Emerging Frontiers",
+  "venue": "arXiv 2026",
+  "relevance": "core",
+  "relevance_reason": "A survey of agent memory that names governance (privacy, deletion, access scope, provenance) as a design objective and metric layer and covers write-path filtering, staleness and deletion.",
+  "types": [
+   "survey"
+  ],
+  "memory_kinds": [
+   "any"
+  ],
+  "stages": [
+   "write",
+   "maintain",
+   "read",
+   "retain",
+   "delete",
+   "audit"
+  ],
+  "properties": [
+   "integrity",
+   "confidentiality",
+   "freshness",
+   "erasure",
+   "accountability",
+   "utility"
+  ],
+  "attack": null,
+  "control": null,
+  "evaluation": null,
+  "findings": [
+   {
+    "claim": "On MemoryArena, swapping an active memory agent for a long-context baseline drops task completion from over 80 percent to about 45 percent, and models near-perfect on LoCoMo fall to 40 to 60 percent.",
+    "where": "Sec. 2.4 and 5.2"
+   },
+   {
+    "claim": "Retrieval typically adds 200 to 500 ms of latency.",
+    "where": "Sec. 7.4"
+   },
+   {
+    "claim": "LoCoMo spans up to 35 sessions, 300+ turns and 9k to 16k tokens per conversation.",
+    "where": "Sec. 5.2, Table 1"
+   },
+   {
+    "claim": "Table 1 lists 16 systems and benchmarks.",
+    "where": "Sec. 3.4, Table 1"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "This single-author survey frames agent memory as a write-manage-read loop, organises systems by temporal scope, substrate and control policy, reviews benchmarks from LoCoMo to MemoryArena, and gives an engineering guide covering write-path filtering, contradiction and staleness, privacy and deletion, and observability. It names governance as one of five design objectives and one of four metric layers and observes that it is the least evaluated, with none of the four reviewed benchmarks testing access scope or deletion.",
+  "read_depth": "full-text",
+  "caveats": "Version read: v1; no paper count and no experiments. The MemoryArena figures it reports (over 80 percent falling to about 45 percent) do not match MemoryArena's own Table 3 as recorded in this corpus (all methods at or below 0.20 average success; 2602.16313), so the survey's numbers should be checked against the primary source before citing. Sec. 6.5 mentions ACL-style access over shared memory without a cited implementation. The title lacks a space after the colon in the arXiv record."
+ },
+ {
+  "id": "2603.25158",
+  "title": "Trace2Skill: Distill Trajectory-Local Lessons into Transferable Agent Skills",
+  "venue": "arXiv 2026",
+  "relevance": "context",
+  "relevance_reason": "A skill induction method that merges lessons from many trajectories into a skill directory; a procedural memory method with no governance contribution beyond format validation and conflict detection in its merge step.",
+  "types": [
+   "system"
+  ],
+  "memory_kinds": [
+   "procedural"
+  ],
+  "stages": [
+   "promote",
+   "maintain"
+  ],
+  "properties": [
+   "utility"
+  ],
+  "attack": null,
+  "control": null,
+  "evaluation": {
+   "benchmarks": [
+    "office workflows",
+    "math reasoning",
+    "vision QA",
+    "WikiTableQuestions"
+   ],
+   "models": [
+    "Qwen3.5-35B",
+    "Qwen3.5-122B"
+   ],
+   "no_memory_baseline": "unclear",
+   "instruction_baseline": false,
+   "reports_benign_cost": false,
+   "reports_overhead": false,
+   "repeated_runs": "unclear",
+   "human_validated_judge": "unclear",
+   "artifact": "unclear"
+  },
+  "findings": [
+   {
+    "claim": "Skills evolved by Qwen3.5-35B improve a Qwen3.5-122B agent by up to 57.65 absolute points on WikiTableQuestions.",
+    "where": "abstract"
+   }
+  ],
+  "security_gain": null,
+  "benign_cost": null,
+  "summary": "Trace2Skill runs a frozen agent over a task set, has success and error analyst sub-agents propose patches to a skill from labelled trajectories in parallel, and merges the patches with programmatic conflict detection and format validation. It reports gains over sequential skill editing and retrieval-based reasoning memory, and transfer of evolved skills across model sizes.",
+  "read_depth": "abstract-only",
+  "caveats": "Only the abstract page was read; marked work in progress, with five arXiv versions (v1 2026-03-26 to v5 2026-06-04). No code found on the abstract page."
+ }
+]

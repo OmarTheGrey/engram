@@ -1,0 +1,19 @@
+% Figure: how many of the audited systems document each governance primitive.
+% Data: generated/products-bars.dat (rows 0 to 4 are the five primitives of Lin et al., row 5 the decision record).
+\begin{tikzpicture}
+\begin{axis}[
+  xbar stacked, scale only axis, width=0.56\columnwidth, height=0.30\columnwidth,
+  bar width=6.5pt, xmin=0, xmax=32, enlarge y limits=0.12,
+  ytick={0,1,2,3,4,5},
+  yticklabels={write authorisation, provenance visibility, principal-scoped retrieval, rollback, verified forgetting, decision record},
+  y dir=reverse,
+  tick label style={font=\scriptsize}, xlabel={systems (of \nProducts)}, xlabel style={font=\footnotesize},
+  legend style={font=\scriptsize, at={(0.5,1.04)}, anchor=south, legend columns=3, draw=none, column sep=4pt},
+  axis line style={black!60}, xtick={0,8,16,24,32}, xmajorgrids, grid style={black!10},
+]
+\addplot[fill=blue!60!black, draw=black!70] table[x=documented, y=primitive] {generated/products-bars.dat};
+\addplot[fill=blue!22, draw=black!70] table[x=partial, y=primitive] {generated/products-bars.dat};
+\addplot[fill=white, draw=black!70] table[x=none, y=primitive] {generated/products-bars.dat};
+\legend{documented, partly, not documented}
+\end{axis}
+\end{tikzpicture}

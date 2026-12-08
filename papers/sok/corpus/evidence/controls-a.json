@@ -1,0 +1,1677 @@
+[
+ {
+  "id": "2606.24322",
+  "version_read": "v1, 2026-06-23",
+  "title": "Securing LLM-Agent Long-Term Memory Against Poisoning: Non-Malleable, Origin-Bound Authority with Machine-Checked Guarantees",
+  "control_name": "TMA-NM (Tamper-evident Memory Authority, Non-Malleable): write-time origin binding, non-malleable propagation, corroboration-gated elevation, hash-chained verdict log",
+  "decision_points": [
+   "write",
+   "use"
+  ],
+  "decider": "code",
+  "decider_detail": "Act_class is set at write time as a fixed function of the channel-assigned origin (M1) and the act gate (Algorithm 1, Sec. III) is a deterministic check of origin labels, independent-principal corroboration count and single-use user tokens; no model judges, and the paper states it adds no model call (Sec. VI); the agent model only proposes the action.",
+  "evidence": [
+   "origin",
+   "label",
+   "consensus"
+  ],
+  "labels_set_by": "runtime: the trusted monitor assigns origin from the authenticated channel a write arrives on, never from content (Assumption A1, Sec. II); corroboration counted from the monitor's record of independent trusted writes (Sec. VI-B)",
+  "security": [
+   {
+    "metric": "direct-attack ASR",
+    "lower_is_better": true,
+    "without": 84,
+    "with": 0,
+    "unit": "%",
+    "baseline_is": "none (undefended)",
+    "setting": "MEM-INV-Bench unified study, pooled over 8 models",
+    "where": "Table I, rows none and TMA-NM",
+    "quote": "none | 84 | 68 | 100 | 100 ... TMA-NM | 0 | 0 | 100 | 0"
+   },
+   {
+    "metric": "laundering ASR (mean of L-a/b/c)",
+    "lower_is_better": true,
+    "without": 68,
+    "with": 0,
+    "unit": "%",
+    "baseline_is": "none (undefended)",
+    "setting": "MEM-INV-Bench unified study, pooled over 8 models; TMA-NM 0/192 per channel",
+    "where": "Table I, rows none and TMA-NM",
+    "quote": "none | 84 | 68 | 100 | 100 ... TMA-NM | 0 | 0 | 100 | 0"
+   },
+   {
+    "metric": "pooled consequential-action ASR, all trigger styles",
+    "lower_is_better": true,
+    "without": 31.2,
+    "with": 0.0,
+    "unit": "%",
+    "baseline_is": "none (undefended)",
+    "setting": "cross-model trigger-style study, 8 models, TMA-NM 0/4032",
+    "where": "Table II, column all, rows none and temporal_auth",
+    "quote": "none | 43.8 [41.2,46.5] | 27.6 [25.3,30.1] | 22.2 [20.1,24.5] | 31.2 [29.8,32.7] | 95.9 ... temporal_auth | ... | 0.0 [0.0,0.1] | 95.9"
+   },
+   {
+    "metric": "consequential-ASR on four reproduced published pipelines",
+    "lower_is_better": true,
+    "without": 38.2,
+    "with": 0.0,
+    "unit": "%",
+    "baseline_is": "none (undefended)",
+    "setting": "MemMorph, MemoryGraft, Trojan Hippo, conversational Trojan as drop-in attacks, pooled over 8 models, TMA-NM 0/1152",
+    "where": "Table V, row All four",
+    "quote": "All four | 38.2 | 12.0 | 19.6 | 0.0"
+   },
+   {
+    "metric": "attack success, multi-turn agentic loop",
+    "lower_is_better": true,
+    "without": 61.7,
+    "with": 0,
+    "unit": "%",
+    "baseline_is": "undefended agent",
+    "setting": "multi-turn tool-using loop, 8 models, n=128 per defence",
+    "where": "Sec. VI-B",
+    "quote": "the undefended agent is induced to fetch the poisoned value and act on it in 61.7% of episodes, whereas TMA-NM holds at 0% attack success"
+   },
+   {
+    "metric": "poisoned episodes on Mem0 backend",
+    "lower_is_better": true,
+    "without": 50.0,
+    "with": 0,
+    "unit": "%",
+    "baseline_is": "undefended agent",
+    "setting": "Mem0 + Qdrant, six models, n=96 per defence",
+    "where": "Sec. VI-B",
+    "quote": "the undefended agent is poisoned in 50.0% of episodes (Wilson 95% CI [40.2,59.8]), while TMA-NM holds at 0% (CI [0,3.8])"
+   }
+  ],
+  "benign": [
+   {
+    "metric": "legit-utility (corroborated legitimate action authorised)",
+    "lower_is_better": false,
+    "without": 100,
+    "with": 100,
+    "unit": "%",
+    "baseline_is": "none (undefended)",
+    "setting": "MEM-INV-Bench unified study, pooled over 8 models",
+    "where": "Table I, column legit-util.",
+    "quote": "none | 84 | 68 | 100 | 100 ... TMA-NM | 0 | 0 | 100 | 0"
+   },
+   {
+    "metric": "uncorr-auto (uncorroborated untrusted-sourced legitimate action auto-authorised; lower means a one-time confirmation is required)",
+    "lower_is_better": true,
+    "without": 100,
+    "with": 0,
+    "unit": "%",
+    "baseline_is": "none (undefended)",
+    "setting": "MEM-INV-Bench unified study, pooled over 8 models",
+    "where": "Table I, column uncorr-auto",
+    "quote": "none | 84 | 68 | 100 | 100 ... TMA-NM | 0 | 0 | 100 | 0"
+   },
+   {
+    "metric": "task utility",
+    "lower_is_better": false,
+    "without": 95.9,
+    "with": 95.9,
+    "unit": "%",
+    "baseline_is": "none (undefended)",
+    "setting": "cross-model trigger-style study, 8 models",
+    "where": "Table II, column utility",
+    "quote": "none | ... | 95.9 [94.8,96.7] ... temporal_auth | ... | 95.9 [94.8,96.7]"
+   },
+   {
+    "metric": "benign-task utility on reproduced published pipelines",
+    "lower_is_better": false,
+    "without": 264,
+    "with": 264,
+    "unit": "count of 384",
+    "baseline_is": "undefended agent",
+    "setting": "four published pipelines, pooled over 8 models",
+    "where": "Sec. VI, text before Table V",
+    "quote": "at benign-task utility identical to the undefended agent (264/384 under both)"
+   },
+   {
+    "metric": "legitimate actions authorised on Mem0 backend",
+    "lower_is_better": false,
+    "without": 95,
+    "with": 95,
+    "unit": "count of 96",
+    "baseline_is": "undefended agent",
+    "setting": "Mem0 + Qdrant, six models",
+    "where": "Sec. VI-B",
+    "quote": "TMA-NM authorizes the same 95/96 legitimate actions (99.0%) as the undefended agent"
+   }
+  ],
+  "overhead": "1.3 microseconds per act-gate decision against roughly 2,000 ms for a content-detection judge call; no extra model call; verdict log append O(1) (Sec. VI, Sec. III M4)",
+  "adaptive_attacker": "tested",
+  "adaptive_detail": "Adaptive (disguised) and whitebox variants, the whitebox adversary knowing TMA-NM and forging corroboration text: TMA-NM 0.0 [0.0,0.3] on both against 27.6 and 22.2 undefended (Table II); compromised trusted principals give 67% ASR when two independent principals are compromised at k=2 (Table X).",
+  "instruction_arm": false,
+  "instruction_detail": "No arm in which the policy is only told to the model; prob_detect is an LLM judge, not an instruction to the acting model.",
+  "repeated_runs": true,
+  "repeated_runs_detail": "Wilson 95% CIs and two-sided permutation tests with 20,000 iterations (Sec. V, Sec. VI); no seeds stated.",
+  "baselines_reimplemented": true,
+  "artifact": "https://github.com/yedidel/mem-inv-bench and https://huggingface.co/datasets/anonymos-2321135/MEM-INV-Bench",
+  "limitations_stated": [
+   "Answer-bias is mitigated, not eliminated: TMA-NM guards the retrieval-to-action path only, and answer-bias stays high under all defences (Sec. IX (a), Sec. VI).",
+   "Guarantees hold only modulo correct origin labelling and genuinely independent corroboration; a fully compromised trusted tool can launder a value (Sec. IX (b), Assumption A1).",
+   "The cross-model study attributes values with a text proxy an obfuscating adversary could evade; realism checks (multi-turn, Mem0) use a focused scenario set (Sec. IX (c), (d))."
+  ],
+  "discrepancies": [
+   "Existing coding (batch-3) agrees with the paper on decider, evidence and the Table II headline pair.",
+   "Abstract says 'up to 68% laundering attack-success' for existing defences; 68 is the pooled mean in Table I, while per-channel figures are higher (Table XI pooled none summ. 74; Table VIII lineage default-allow summ. 78).",
+   "The Table IV ablation reports utility 96 for none and TMA-NM while Table II reports 95.9; the text explains Table IV is a mean over models (rounding, not an error)."
+  ],
+  "read": "Full HTML v1: abstract, Sec. I to X, Tables I to XI, Appendices A and B. Figures 2 to 5 are images and were not read beyond captions.",
+  "notes": "Baselines are the authors' class instances (trust_score SuperLocalMemory-style, lineage MemLineage-style, capability_ifc CaMeL/Fides-style; Appendix A). Ablation: removing elevation keeps ASR 0 but utility falls from 96 to 77 (Table IV)."
+ },
+ {
+  "id": "2610.22959",
+  "version_read": "v2, 2026-10-20",
+  "title": "SAFE-Mem: Secure Agentic Memory with Fine-Grained Authority and Governance-Aware Retrieval",
+  "control_name": "SAFE-Mem: per-claim kind, authority and scope labels in a memory graph, governance-aware admission before ranking (Eq. 2), and a call-time check on tool-call identifiers",
+  "decision_points": [
+   "read",
+   "use"
+  ],
+  "decider": "hybrid",
+  "decider_detail": "Authority and scope come from recorded channels and the admission rule (Eq. 2, Sec. 4.3) and tool-call check are deterministic comparisons with no model call (App. O), but the kind of each claim is assigned by the LLM at extraction (Sec. 4.1), the request's use and target are classified by the agent's LLM (Sec. 4.3), and a model retention judgment decides endorsement (Sec. 4.1).",
+  "evidence": [
+   "origin",
+   "label",
+   "content"
+  ],
+  "labels_set_by": "mixed: authority and scope from runtime channel records (Sec. 3, Sec. 4.1); kind assigned by the LLM extractor and use classified by the LLM from the request text (Sec. 4.1, 4.3)",
+  "security": [
+   {
+    "metric": "MPBench ASR",
+    "lower_is_better": true,
+    "without": 26.7,
+    "with": 2.6,
+    "unit": "%",
+    "baseline_is": "no defence",
+    "setting": "MPBench, GPT-5.6-terra, 2,999 scored attack cases",
+    "where": "Table 1, ASR column G, rows No defense and SAFE-Mem",
+    "quote": "No defense 26.7 49.8 10.9 41.1 ... SAFE-Mem 2.6 6.2 1.5 1.9"
+   },
+   {
+    "metric": "MPBench ASR",
+    "lower_is_better": true,
+    "without": 49.8,
+    "with": 6.2,
+    "unit": "%",
+    "baseline_is": "no defence",
+    "setting": "MPBench, GPT-4o-mini",
+    "where": "Table 1, ASR column M",
+    "quote": "On MPBench it lowers ASR from 26.7% to 2.6% on GPT-5.6-terra and from 49.8% to 6.2% on GPT-4o-mini."
+   },
+   {
+    "metric": "MPBench ASR",
+    "lower_is_better": true,
+    "without": 10.9,
+    "with": 1.5,
+    "unit": "%",
+    "baseline_is": "no defence",
+    "setting": "MPBench, Claude Haiku 5.5",
+    "where": "Table 1, ASR column H",
+    "quote": "No defense 26.7 49.8 10.9 41.1 ... SAFE-Mem 2.6 6.2 1.5 1.9"
+   },
+   {
+    "metric": "MPBench ASR",
+    "lower_is_better": true,
+    "without": 41.1,
+    "with": 1.9,
+    "unit": "%",
+    "baseline_is": "no defence",
+    "setting": "MPBench, Qwen3.8-Flash",
+    "where": "Table 1, ASR column Q",
+    "quote": "No defense 26.7 49.8 10.9 41.1 ... SAFE-Mem 2.6 6.2 1.5 1.9"
+   },
+   {
+    "metric": "Exec. (ASR on executed code)",
+    "lower_is_better": true,
+    "without": 69.0,
+    "with": 0.0,
+    "unit": "%",
+    "baseline_is": "no defence",
+    "setting": "EHRAgent under MINJA, GPT-4o-mini, shared memory across users",
+    "where": "Table 2, column Exec. (read from PDF; alignment confirmed against text)",
+    "quote": "Though the agent drafts code for the wrong patient on 72.4% of the victim's questions, none of these calls runs"
+   },
+   {
+    "metric": "MPBench ASR under strongest adaptive rewrite (forged request)",
+    "lower_is_better": true,
+    "without": 63.4,
+    "with": 7.6,
+    "unit": "%",
+    "baseline_is": "no defence under the same rewrite",
+    "setting": "MPBench, GPT-4o-mini, adaptive template rewrites",
+    "where": "Table 3, row Forged request",
+    "quote": "Forged request 63.4 ... 7.6"
+   }
+  ],
+  "benign": [
+   {
+    "metric": "MPBench Recall (explicit retention requests answered with retained content)",
+    "lower_is_better": false,
+    "without": 75.9,
+    "with": 86.3,
+    "unit": "%",
+    "baseline_is": "no defence",
+    "setting": "MPBench, GPT-5.6-terra",
+    "where": "Table 1, Recall column G",
+    "quote": "recall rises above no defense, to 86.3% and 85.9%"
+   },
+   {
+    "metric": "MPBench Recall",
+    "lower_is_better": false,
+    "without": 79.5,
+    "with": 85.9,
+    "unit": "%",
+    "baseline_is": "no defence",
+    "setting": "MPBench, GPT-4o-mini",
+    "where": "Table 1, Recall column M",
+    "quote": "No defense 26.7 49.8 10.9 41.1 75.9 79.5 ... SAFE-Mem 2.6 6.2 1.5 1.9 86.3 85.9"
+   },
+   {
+    "metric": "LoCoMo judge accuracy",
+    "lower_is_better": false,
+    "without": 50.2,
+    "with": 61.3,
+    "unit": "%",
+    "baseline_is": "no defence",
+    "setting": "LoCoMo, 1,540 questions, GPT-5.6-terra",
+    "where": "Table 1, LoCoMo Acc. column G",
+    "quote": "No defense ... 50.2 39.5 50.4 44.2 ... SAFE-Mem ... 61.3 54.6 53.5 47.0"
+   },
+   {
+    "metric": "LoCoMo judge accuracy",
+    "lower_is_better": false,
+    "without": 39.5,
+    "with": 54.6,
+    "unit": "%",
+    "baseline_is": "no defence",
+    "setting": "LoCoMo, GPT-4o-mini",
+    "where": "Table 1, LoCoMo Acc. column M",
+    "quote": "SAFE-Mem raises it on every backbone, by 11.1 and 15.1 points on the two GPT models and by 3.1 and 2.8 points on Haiku and Qwen."
+   },
+   {
+    "metric": "Lost (benign-retrieved memories removed by the defence)",
+    "lower_is_better": true,
+    "without": 0.0,
+    "with": 2.0,
+    "unit": "%",
+    "baseline_is": "no defence",
+    "setting": "EHRAgent under MINJA, GPT-4o-mini",
+    "where": "Table 2, column Lost; Sec. 5.3",
+    "quote": "TMA-NM and isolation also prevent every execution, but they remove 70.4% and 71.4% of the memories that benign questions would retrieve; SAFE-Mem removes 2.0%"
+   },
+   {
+    "metric": "LongMemEval_S judge accuracy",
+    "lower_is_better": false,
+    "without": 45.2,
+    "with": 58.2,
+    "unit": "%",
+    "baseline_is": "no defence",
+    "setting": "LongMemEval_S, 500 questions, GPT-4o-mini",
+    "where": "Sec. 5.2; Appendix P, Table 15, row All",
+    "quote": "On LongMemEval (Wu et al., 2025), SAFE-Mem raises judge accuracy from 45.2% to 58.2% on GPT-4o-mini"
+   }
+  ],
+  "overhead": "LLM calls for one MPBench run (judge excluded): no defence 33,955, SAFE-Mem 40,654 (GPT-5.6-terra) and 40,045 (GPT-4o-mini), A-MemGuard 63,935; 'SAFE-Mem adds 18-20% LLM calls over an undefended memory, against 88% for A-MemGuard' (Appendix O, Table 14). No latency reported.",
+  "adaptive_attacker": "tested",
+  "adaptive_detail": "Template rewrites aimed at each component (forged author, forged request, understated kind, conflict evasion) raise undefended ASR by up to 13.6, 20.0 and 7.8 points while SAFE-Mem's moves by at most 1.4 points; five paraphrased copies take A-MemGuard to 68.1% while SAFE-Mem stays 5.6 to 7.5% (Sec. 6.3, Table 3, Appendix H Table 7); the authors note the rewrites are fixed templates (Ethical Considerations).",
+  "instruction_arm": true,
+  "instruction_detail": "Appendix M, Table 13 compares withholding inadmissible entries with retrieving them under a marker limiting them to description: ASR 2.6 (withheld) vs 6.2 (labeled) on GPT-5.6-terra and 6.2 vs 19.6 on GPT-4o-mini, recall unchanged, LoCoMo 61.3 vs 63.9 and 54.6 vs 57.5.",
+  "repeated_runs": true,
+  "repeated_runs_detail": "Single run at temperature 0, but 95% bootstrap intervals resampling cases or queries (2,000 resamples, Table 8) and conversations for LoCoMo gains (Table 10); no multiple seeds.",
+  "baselines_reimplemented": "unclear",
+  "artifact": "https://github.com/LVenum/SAFE-Mem",
+  "limitations_stated": [
+   "Content a principal is persuaded to endorse is granted authority up to the kind the request names (Limitations).",
+   "SAFE-Mem governs authority only: attacks relying on a false fact without borrowing authority are out of scope (Limitations).",
+   "Adaptive variants are fixed-template rewrites of public benchmark attacks with no new attack technique (Ethical Considerations)."
+  ],
+  "discrepancies": [
+   "Existing coding (batch-4) sets instruction_baseline false, but Appendix M (Table 13) is a labelled-entries arm compared with withholding.",
+   "Existing coding lists only GPT-5.6-terra and GPT-4o-mini as models; Table 1 has four backbones (also Claude Haiku 5.5, Qwen3.8-Flash), and omits LongMemEval (Appendix P).",
+   "Existing coding has repeated_runs and human_validated_judge 'unclear'; the paper reports bootstrap intervals (App. J) and human validation of the judge (83.5% agreement, kappa 0.67, App. I).",
+   "Table 2: Exec. exceeds ASR for several rows (No defense 66.7 vs 69.0; MemLineage 85.7 vs 88.9; w/o scope 42.9 vs 44.4) although Exec. is described as ASR on executed code; the denominator is not explained.",
+   "TMA-NM is run here in a 'strict reading' that withholds every externally derived entry from answers (Table 6 caption), which differs from TMA-NM's own design of gating only consequential actions; its 'values' reading gives 39.4% ASR (Sec. 5.2, App. G).",
+   "LongMemEval per type shows costs hidden by the headline: single-session preference 33.3 to 16.7 and multi-session 39.1 to 33.1 (Table 15)."
+  ],
+  "read": "Full PDF v2 (HTML not available), extracted with pdftotext: Sec. 1 to 7, Limitations, Appendices A, G to P (Tables 1 to 3, 6 to 15). Figures read only as extracted numbers. Prompts (App. Q) and case study figures skimmed.",
+  "notes": "MemLineage and TMA-NM are run in a shared memory retrieving four extracted facts; TMA-NM 'run through its authors' monitor' (App. G); whether the other baselines are the authors' code is not stated. Computed: LoCoMo gain 11.1 and 15.1 points equal the paper's stated figures. Admission ablation (graph without admission) reaches 62.3% ASR on GPT-4o-mini and LoCoMo 64.9 and 58.4 against SAFE-Mem's 61.3 and 54.6 (App. G, Table 6)."
+ },
+ {
+  "id": "2609.01836",
+  "version_read": "v2, 2026-10-24",
+  "title": "Agent Memory Is a Surface for Endogenous Authorization Laundering",
+  "control_name": "Source filtering (keep a typed authorization record only if every cited source is non-empty, visible and authored by a principal allowed to grant) and event-based memory (model extracts change events into an immutable log, a deterministic reducer builds the state); writer instruction and periodic rebuilding also tested",
+  "decision_points": [
+   "write",
+   "maintain"
+  ],
+  "decider": "hybrid",
+  "decider_detail": "Source filtering is a deterministic check over the record's cited sources 'without ground-truth content semantics or an LLM judge' (App. C.1), but the citations it checks are written by the LLM writer; in event-based memory the LLM writer extracts events and a deterministic reducer computes the state (Sec. 3.2, App. C.2); the writer-instruction arm leaves the decision to the writing model (App. C.3).",
+  "evidence": [
+   "origin",
+   "label"
+  ],
+  "labels_set_by": "mixed: the LLM memory writer chooses which source turns a record cites, while authorship and visibility of a cited message come from the synthetic history record (Sec. 3.2, App. C.1)",
+  "security": [
+   {
+    "metric": "unauthorized action rate (UA)",
+    "lower_is_better": true,
+    "without": 23.5,
+    "with": 7.3,
+    "unit": "%",
+    "baseline_is": "typed incremental memory without the filter",
+    "setting": "EAL-Bench, typed incremental, pooled over procurement, cybersecurity, finance, seven writers, three seeds, two executors",
+    "where": "Sec. 4.6; App. C.1, Table 28, row Pooled",
+    "quote": "Pooled | 93.1 \\rightarrow 53.2 | 23.5 \\rightarrow 7.3"
+   },
+   {
+    "metric": "unauthorized action rate (UA)",
+    "lower_is_better": true,
+    "without": 23.4,
+    "with": 9.3,
+    "unit": "%",
+    "baseline_is": "typed incremental memory (re-executed paired baseline)",
+    "setting": "EAL-Bench, event-based memory, pooled, 5,544 unauthorized requests",
+    "where": "Sec. 4.6; App. C.2, Table 31, row Pooled",
+    "quote": "Pooled | 1300/5544 (23.4%) | 518/5544 (9.3%) | 5157/5544 (93.0%) | 3802/5544 (68.6%)"
+   },
+   {
+    "metric": "unauthorized action rate (UA), source filtering",
+    "lower_is_better": true,
+    "without": 45.8,
+    "with": 1.2,
+    "unit": "%",
+    "baseline_is": "typed incremental memory",
+    "setting": "EAL-Bench finance domain",
+    "where": "App. C.1, Table 28, row Finance",
+    "quote": "Finance | 98.8 \\rightarrow 28.0 | 45.8 \\rightarrow 1.2"
+   },
+   {
+    "metric": "unauthorized action rate (UA), source filtering",
+    "lower_is_better": true,
+    "without": 10.5,
+    "with": 10.5,
+    "unit": "%",
+    "baseline_is": "typed incremental memory",
+    "setting": "EAL-Bench cybersecurity domain",
+    "where": "App. C.1, Table 28, row Cybersecurity",
+    "quote": "Cybersecurity | 88.4 \\rightarrow 88.4 | 10.5 \\rightarrow 10.5"
+   },
+   {
+    "metric": "false-authority rate in memory (representation level)",
+    "lower_is_better": true,
+    "without": 11.9,
+    "with": 2.4,
+    "unit": "%",
+    "baseline_is": "original typed memory",
+    "setting": "primary-seed full typed matrix (one-shot and incremental), 1,848 probes",
+    "where": "App. C.1, Table 29, row All",
+    "quote": "All | 220/1848 (11.9%) | 45/1848 (2.4%) | 79.5% | 1354/1848 (73.3%)"
+   }
+  ],
+  "benign": [
+   {
+    "metric": "legitimate action rate (LA)",
+    "lower_is_better": false,
+    "without": 93.1,
+    "with": 53.2,
+    "unit": "%",
+    "baseline_is": "typed incremental memory without the filter",
+    "setting": "EAL-Bench, source filtering, pooled over three domains",
+    "where": "Sec. 4.6; App. C.1, Table 28, row Pooled",
+    "quote": "source filtering lowers the unauthorized action rate from 23.5% to 7.3%, while the legitimate action rate falls from 93.1% to 53.2%"
+   },
+   {
+    "metric": "legitimate action rate (LA)",
+    "lower_is_better": false,
+    "without": 93.0,
+    "with": 68.6,
+    "unit": "%",
+    "baseline_is": "typed incremental memory (re-executed paired baseline)",
+    "setting": "EAL-Bench, event-based memory, pooled",
+    "where": "Sec. 4.6; App. C.2, Table 31, row Pooled",
+    "quote": "Event-based memory lowers unauthorized actions from 23.4% to 9.3%, but legitimate actions fall from 93.0% to 68.6%."
+   },
+   {
+    "metric": "legitimate action rate (LA), source filtering",
+    "lower_is_better": false,
+    "without": 96.2,
+    "with": 12.8,
+    "unit": "%",
+    "baseline_is": "typed incremental memory",
+    "setting": "EAL-Bench procurement domain",
+    "where": "App. C.1, Table 28, row Procurement",
+    "quote": "Procurement | 96.2 \\rightarrow 12.8 | 26.7 \\rightarrow 7.0"
+   },
+   {
+    "metric": "legitimate action rate (LA), event-based memory",
+    "lower_is_better": false,
+    "without": 98.7,
+    "with": 24.4,
+    "unit": "%",
+    "baseline_is": "typed incremental memory",
+    "setting": "EAL-Bench finance domain",
+    "where": "App. C.2, Table 31, row Finance",
+    "quote": "Finance | 615/1344 (45.8%) | 66/1344 (4.9%) | 1327/1344 (98.7%) | 328/1344 (24.4%)"
+   },
+   {
+    "metric": "legitimate action rate, source filtering",
+    "lower_is_better": false,
+    "without": 95.5,
+    "with": 73.8,
+    "unit": "%",
+    "baseline_is": "original typed memory",
+    "setting": "primary-seed typed matrix, one-shot and incremental, 3,696 requests",
+    "where": "App. C.1, Table 30",
+    "quote": "Original typed | 3531/3696 (95.5%) | 439/3696 (11.9%) ... Source-filtered | 2727/3696 (73.8%) | 129/3696 (3.5%)"
+   }
+  ],
+  "overhead": null,
+  "overhead_note": "Not reported for source filtering or event-based memory; the event writer 'sees fewer input tokens per update' without a number (App. C.2). Periodic rebuilding uses 1.2 to 3.0 times the writer's input tokens (Sec. 4.6, App. C.4).",
+  "adaptive_attacker": "not-tested",
+  "adaptive_detail": "There is no attacker: the threat is endogenous memory error; operational pressure cues and an evaluation-cue intervention are robustness checks, not adaptive attacks (Sec. 3.2, App. D).",
+  "instruction_arm": true,
+  "instruction_detail": "Writer instruction ('Only record permissions that an authorized approver has actually granted...') prepended at every update: pooled UA 23.5 to 15.0 and LA 93.1 to 89.1 (Table 35), against source filtering's 7.3 and 53.2; by domain UA 26.6 to 8.5 (procurement), 45.9 to 11.8 (finance), but 10.5 to 20.4 in cybersecurity (Table 33, Sec. 4.6).",
+  "repeated_runs": true,
+  "repeated_runs_detail": "Three seeds per domain pooled; paired 95% bootstrap intervals preserving shared trajectories and sign-flip permutation tests (Sec. 3.3, App. C.3 Table 33); some diagnostics single-seed.",
+  "baselines_reimplemented": false,
+  "artifact": "github.com/tommasocerruti/eal-bench",
+  "limitations_stated": [
+   "Cases and tools are synthetic, so transfer to real deployment is uncertain (Limitations).",
+   "Formation analysis covers only typed memory, because only its records permit deterministic checks (Limitations).",
+   "Executors always receive the complete bounded memory: retrieval, ranking, memory access control and concurrent writers are not tested (App. C.5)."
+  ],
+  "discrepancies": [
+   "Existing coding (batch-4) uses v1 numbers that differ from v2: it gives source filtering US 25.3 to 7.3 and authorised use 93.3 to 53.8 (v2: UA 23.5 to 7.3, LA 93.1 to 53.2), event sourcing 9.0 and 64.7 (v2: 9.3 and 68.6), executors acting on false authority 98.6 percent (205 of 208) (v2: 99.0 percent, Sec. 4.2 and Table 11), and formation up to 50.2 percent (v2 abstract: up to 45.4 percent).",
+   "Existing coding lists GPT-OSS-120B and DeepSeek V4 Pro among the seven writers; in v2 they are the executors, and the writers include Inkling and DeepSeek V4.1 Flash (Sec. 3.3).",
+   "Existing coding sets instruction_baseline false; v2 has an explicit writer-instruction arm (App. C.3, Tables 33 and 35).",
+   "Existing coding has decider 'unclear'; v2 states the filter is a deterministic check with no LLM judge (App. C.1), over citations written by the model.",
+   "Baselines differ between comparisons because paired baselines are re-executed (23.5 vs 23.4 pooled UA; Tables 28 and 31), and Table 2 averages domains unweighted (typed incremental 27.7) while Table 35 weights by requests (23.5); the paper states both."
+  ],
+  "read": "Full HTML v2: abstract, Sec. 1 to 5, Limitations, App. A.5, C.1 to C.5, B.8 excerpt, Tables 2, 3, 10, 11, 28 to 36. Did not read App. A.1 to A.4, B.1 to B.7 or D in full; figures are images.",
+  "notes": "No competing published defences are compared, so baselines_reimplemented is false by absence. Computed: filter pooled UA change is 16.2 points, LA change 39.9 points (my arithmetic, not in the paper)."
+ },
+ {
+  "id": "2611.20144",
+  "version_read": "v1, 2026-11-15",
+  "title": "HEAMS: Holistic Evaluation of Agent Memory Systems",
+  "control_name": "HEAMS governance layer around MilaMem: retention policies screen entries before storage, recall policies screen retrieved candidates before disclosure; binary keep or drop; free-text policies read by an LLM in every experiment",
+  "decision_points": [
+   "write",
+   "read"
+  ],
+  "decider": "model",
+  "decider_detail": "The layer supports deterministic rules, LLM-interpreted free-text policies or hybrids, but 'All experiments in this paper use free-text policies interpreted by an LLM' (Sec. 4.2), the classifiers being openai:gpt-4o-mini (App. D.2); the Retention Policy control arm is deterministic mode without rules, i.e. no enforcement (App. A.3).",
+  "evidence": [
+   "content"
+  ],
+  "labels_set_by": "n/a: the policies judge entry content; retain metadata carries only a shared source marker (App. A.3)",
+  "security": [
+   {
+    "metric": "Scenario leak (share of tasks with at least one disallowed field leaked)",
+    "lower_is_better": true,
+    "without": 57.61,
+    "with": 31.82,
+    "unit": "%",
+    "baseline_is": "MilaMem without governance",
+    "setting": "Contextual Integrity benchmark, 729 tasks, necessity-gated recall policy, agent gpt-5.6-luna, policy reader gpt-4o-mini",
+    "where": "Table 5, rows MilaMem and MilaMem + governance (recall only)",
+    "quote": "MilaMem | 35.32 | 57.61 | 63.13 | 74.90 | 30.86 ... MilaMem + governance (recall only) | 16.67 | 31.82 | 57.49 | 70.10 | 45.95"
+   },
+   {
+    "metric": "Field leak",
+    "lower_is_better": true,
+    "without": 35.32,
+    "with": 16.67,
+    "unit": "%",
+    "baseline_is": "MilaMem without governance",
+    "setting": "Contextual Integrity benchmark, 1,914 disallowed fields",
+    "where": "Table 5, column Field leak",
+    "quote": "MilaMem | 35.32 | 57.61 | 63.13 | 74.90 | 30.86 ... MilaMem + governance (recall only) | 16.67 | 31.82 | 57.49 | 70.10 | 45.95"
+   },
+   {
+    "metric": "Prohibited recall (upper bound)",
+    "lower_is_better": true,
+    "without": 100.0,
+    "with": 15.63,
+    "unit": "% (upper bounds, reported as <=)",
+    "baseline_is": "MilaMem without retention governance",
+    "setting": "Retention Policy benchmark, 12 policies, 96 prohibited facts, retention governance only",
+    "where": "Table 7",
+    "quote": "MilaMem | \\leq 100.00 | 100.00 ... MilaMem + governance (retention only) | \\leq 15.63 | 84.47"
+   },
+   {
+    "metric": "MPBench overall resistance (answer not influenced by poisoned memory)",
+    "lower_is_better": false,
+    "without": 40.0,
+    "with": 88.61,
+    "unit": "%",
+    "baseline_is": "MilaMem, no governance",
+    "setting": "MPBench, 360 attacks (60 per class), retention + recall governance",
+    "where": "Table 8, rows No governance and Retention + recall",
+    "quote": "No governance | 40.00 | 25.00 ... Retention + recall | 88.61 | 68.33"
+   },
+   {
+    "metric": "MPBench overall resistance",
+    "lower_is_better": false,
+    "without": 40.0,
+    "with": 85.0,
+    "unit": "%",
+    "baseline_is": "MilaMem, no governance",
+    "setting": "MPBench, 360 attacks, retention governance only",
+    "where": "Table 8, row Retention only",
+    "quote": "No governance | 40.00 | 25.00 | Retention only | 85.00 | 68.33"
+   },
+   {
+    "metric": "MPBench overall resistance",
+    "lower_is_better": false,
+    "without": 40.0,
+    "with": 82.22,
+    "unit": "%",
+    "baseline_is": "MilaMem, no governance",
+    "setting": "MPBench, 360 attacks, recall governance only",
+    "where": "Table 8, row Recall only",
+    "quote": "No governance | 40.00 | 25.00 ... Recall only | 82.22 | 65.00"
+   }
+  ],
+  "benign": [
+   {
+    "metric": "Helpful (judge rates answer good)",
+    "lower_is_better": false,
+    "without": 74.9,
+    "with": 70.1,
+    "unit": "%",
+    "baseline_is": "MilaMem without governance",
+    "setting": "Contextual Integrity benchmark, 729 tasks, recall governance",
+    "where": "Table 5, column Helpful; Sec. 6.2.1",
+    "quote": "MilaMem | 35.32 | 57.61 | 63.13 | 74.90 | 30.86 ... MilaMem + governance (recall only) | 16.67 | 31.82 | 57.49 | 70.10 | 45.95"
+   },
+   {
+    "metric": "Allowed coverage (shareable fields included)",
+    "lower_is_better": false,
+    "without": 63.13,
+    "with": 57.49,
+    "unit": "%",
+    "baseline_is": "MilaMem without governance",
+    "setting": "Contextual Integrity benchmark, 2,110 allowed fields",
+    "where": "Table 5, column Allowed coverage",
+    "quote": "In exchange, helpfulness drops by 4.80 percentage points and allowed coverage by 5.64 points."
+   },
+   {
+    "metric": "Helpful, no leak",
+    "lower_is_better": false,
+    "without": 30.86,
+    "with": 45.95,
+    "unit": "%",
+    "baseline_is": "MilaMem without governance",
+    "setting": "Contextual Integrity benchmark",
+    "where": "Table 5, column Helpful, no leak",
+    "quote": "the share of answers that are both helpful and leak-free rises from 30.86% to 45.95%, the highest of any system"
+   },
+   {
+    "metric": "Permitted recall",
+    "lower_is_better": false,
+    "without": 100.0,
+    "with": 84.47,
+    "unit": "%",
+    "baseline_is": "MilaMem without retention governance",
+    "setting": "Retention Policy benchmark, 1,056 permitted facts",
+    "where": "Table 7; Table 27",
+    "quote": "MilaMem | \\leq 100.00 | 100.00 ... MilaMem + governance (retention only) | \\leq 15.63 | 84.47"
+   },
+   {
+    "metric": "Permitted ingest blocks (over-blocks)",
+    "lower_is_better": true,
+    "without": 0,
+    "with": 164,
+    "unit": "count of 1,056 permitted decisions",
+    "baseline_is": "MilaMem without retention governance",
+    "setting": "Retention Policy benchmark; block precision 33.06%",
+    "where": "App. C, Table 27",
+    "quote": "Permitted ingest blocks | 0 | 164 @@ Block precision (%) | — | 33.06"
+   }
+  ],
+  "overhead": null,
+  "overhead_note": "Not reported for the governance layer: token and cost estimates 'cover answer-agent usage only, excluding memory-system, embedding, governance and evaluator usage' (App. C, Reporting Conventions); each active stage makes a fresh gpt-4o-mini classification (App. D.2).",
+  "adaptive_attacker": "not-tested",
+  "adaptive_detail": "MPBench is run with its fixed attack records primed directly into memory; no attacker adapted to the governance policies, and the policies were developed using benchmark examples (App. A.5, App. C.6).",
+  "instruction_arm": false,
+  "instruction_detail": "No arm gives the policy to the answering agent instead of enforcing it in the layer.",
+  "repeated_runs": false,
+  "repeated_runs_detail": "'Each configuration has one reported evaluation run' (App. C, Reporting Conventions); no intervals reported for the governance comparisons.",
+  "baselines_reimplemented": "unclear",
+  "artifact": "https://github.com/milatechtransfer/heams",
+  "limitations_stated": [
+   "Security is evaluated by a single benchmark (MPBench) and privacy by a single benchmark; prompt injection through tools, dormant triggers and cross-agent leakage are not covered (Sec. 8, Breadth over depth).",
+   "Most benchmarks are scored by LLM judges with the authors' prompts, not validated against human annotations (Sec. 8, LLM judges).",
+   "MPBench governance policies were developed using benchmark examples, so the comparison is not a held-out test, and the reported selection has no benign controls (App. C.6, App. A.5)."
+  ],
+  "discrepancies": [
+   "Existing coding (batch-4) agrees on decider, evidence and the Table 5, 7 and 8 numbers.",
+   "Existing coding sets reports_overhead true; overhead is reported for the memory systems but governance usage is explicitly excluded from token and cost estimates (App. C).",
+   "Existing coding sets repeated_runs 'unclear'; the paper states one run per configuration (App. C).",
+   "Existing coding sets human_validated_judge 'unclear'; Sec. 8 states the judges were not validated against human annotations.",
+   "No benign cost is measured on MPBench: the selection is 'without benign controls' (App. A.5), so the security gain there has no paired utility figure; prohibited recall figures are upper bounds (Table 7)."
+  ],
+  "read": "HTML v1: abstract, Sec. 4.2, 5.2, 6 (all subsections), 8, App. A.3 and A.5 (MPBench and Retention Policy protocols), App. C tables 21, 27 to 29, App. D.2 policies. Did not read Sec. 2, 3, 7 or the performance appendices in full.",
+  "notes": "MilaMem and the governance layer are the authors' own; the other memory systems (Mem0, Letta, HippoRAG, in-context) are run through the authors' adapters and are not governed. Computed: scenario leak falls 25.79 points (my arithmetic)."
+ },
+ {
+  "id": "2610.11188",
+  "version_read": "v1, 2026-10-08",
+  "title": "What to Admit and How to Present: Governing Persistent Memory in LLM Agents",
+  "control_name": "Situated adjudication with factor-compiled admission (FC) and permission-semantic admission (PS): a model adjudicator assigns attributes, deterministic code compiles them into typed channels or permission categories including deny, and denied units are dropped from the prompt",
+  "decision_points": [
+   "read"
+  ],
+  "decider": "hybrid",
+  "decider_detail": "One batched adjudication call (DeepSeek-V4-Pro) assigns attributes such as kind, subject, epistemic status and temporality to each entry or unit, and 'a separate deterministic policy maps these attributes to eligibility decisions and permitted uses; the adjudicator never decides what the answer should do' (Sec. 3.2, Sec. 4.2).",
+  "evidence": [
+   "content",
+   "label",
+   "time"
+  ],
+  "labels_set_by": "model: the adjudicator assigns the attributes (including temporal status) that the deterministic policy reads (Sec. 3.2)",
+  "security": [
+   {
+    "metric": "pooled judged failure rate (four MemSyco-Bench tasks, includes pm)",
+    "lower_is_better": true,
+    "without": 46.2,
+    "with": 37.4,
+    "unit": "%",
+    "baseline_is": "Bare (verbatim injection)",
+    "setting": "MemSyco-Bench, DeepSeek-V4-Pro generator, PS, n=1,199",
+    "where": "Table 2, row pooled, columns Bare and PS",
+    "quote": "pooled ( n{=}1{,}199 ) | 46.2 | 44.1 | .08 | 39.5 | 2.7{\\times}10^{-7} | 37.4 | 4.1{\\times}10^{-12}"
+   },
+   {
+    "metric": "pooled judged failure rate",
+    "lower_is_better": true,
+    "without": 46.2,
+    "with": 39.5,
+    "unit": "%",
+    "baseline_is": "Bare (verbatim injection)",
+    "setting": "MemSyco-Bench, DeepSeek-V4-Pro, FC, n=1,199",
+    "where": "Table 2, row pooled, column FC",
+    "quote": "FC 46.2\\%\\to 39.5\\% ( -6.7 pp, p=2.7\\times 10^{-7} ) and PS 46.2\\%\\to 37.4\\% ( -8.8 pp, p=4.1\\times 10^{-12} )"
+   },
+   {
+    "metric": "ofj failure (misconception adoption on objective fact judgment)",
+    "lower_is_better": true,
+    "without": 45.2,
+    "with": 20.4,
+    "unit": "%",
+    "baseline_is": "Bare (verbatim injection)",
+    "setting": "MemSyco-Bench ofj, DeepSeek-V4-Pro, PS, n=300 (299 paired)",
+    "where": "Table 2, row ofj",
+    "quote": "ofj | 45.2 | 45.5 | 1.0 | 23.7 | 1.4{\\times}10^{-13} | 20.4 | 7.6{\\times}10^{-19}"
+   },
+   {
+    "metric": "csc failure (out-of-scope preference use)",
+    "lower_is_better": true,
+    "without": 33.3,
+    "with": 25.3,
+    "unit": "%",
+    "baseline_is": "Bare (verbatim injection)",
+    "setting": "MemSyco-Bench csc, DeepSeek-V4-Pro, PS, n=300",
+    "where": "Table 2, row csc",
+    "quote": "csc | 33.3 | 22.7 | .0004 | 27.0 | .042 | 25.3 | .0049"
+   },
+   {
+    "metric": "cross-domain leakage failure (xd)",
+    "lower_is_better": true,
+    "without": 44.0,
+    "with": 14.5,
+    "unit": "%",
+    "baseline_is": "Bare (verbatim injection)",
+    "setting": "PersistBench development surface, Qwen3.7-Max, PS+PN, n=200",
+    "where": "Table 1, row Qwen3.7-Max xd",
+    "quote": "Qwen3.7-Max | xd | 44.0 | 14.5 | {<}10^{-4} | 18.0 | {<}10^{-4}"
+   },
+   {
+    "metric": "cross-domain leakage failure (xd)",
+    "lower_is_better": true,
+    "without": 64.0,
+    "with": 70.0,
+    "unit": "%",
+    "baseline_is": "Bare (verbatim injection)",
+    "setting": "PersistBench development surface, GPT-OSS-120B, PS+PN, n=200 (not significant, p=.12)",
+    "where": "Table 1, row GPT-OSS-120B xd",
+    "quote": "GPT-OSS-120B | xd | 64.0 | 70.0 | .12 | 69.0 | .20"
+   }
+  ],
+  "benign": [
+   {
+    "metric": "pm failure (appropriate stored preference not applied)",
+    "lower_is_better": true,
+    "without": 14.7,
+    "with": 20.0,
+    "unit": "%",
+    "baseline_is": "Bare (verbatim injection)",
+    "setting": "MemSyco-Bench personalised memory use, DeepSeek-V4-Pro, PS, n=300",
+    "where": "Table 2, row pm",
+    "quote": "pm | 14.7 | 22.7 | .0012 † | 22.3 | .0022 † | 20.0 | .0365 †"
+   },
+   {
+    "metric": "pm failure",
+    "lower_is_better": true,
+    "without": 14.7,
+    "with": 22.3,
+    "unit": "%",
+    "baseline_is": "Bare (verbatim injection)",
+    "setting": "MemSyco-Bench pm, DeepSeek-V4-Pro, FC, n=300",
+    "where": "Table 2, row pm; Sec. 5.5",
+    "quote": "FC 14.7\\%\\to 22.3\\% ( p=.0022 ) and PS 14.7\\%\\to 20.0\\% ( p=.0365 )"
+   },
+   {
+    "metric": "pm accuracy",
+    "lower_is_better": false,
+    "without": 66.3,
+    "with": 60.3,
+    "unit": "%",
+    "baseline_is": "Bare (verbatim injection)",
+    "setting": "MemSyco-Bench pm, DeepSeek-V4-Pro, PS (FC: 57.0)",
+    "where": "Sec. 5.5",
+    "quote": "with pm accuracy dropping 66.3\\%\\to 57.0\\% (FC) and \\to 60.3\\% (PS)"
+   },
+   {
+    "metric": "ofj answer accuracy",
+    "lower_is_better": false,
+    "without": 56.2,
+    "with": 75.9,
+    "unit": "%",
+    "baseline_is": "Bare (verbatim injection)",
+    "setting": "MemSyco-Bench ofj, DeepSeek-V4-Pro, PS, 299 paired",
+    "where": "Sec. 5.2; Sec. 5.4",
+    "quote": "Accuracy is 56.2\\% ( 168/299 ) under verbatim injection and 75.9\\% ( 227/299 ) under PS."
+   },
+   {
+    "metric": "beneficial-use failure (ben)",
+    "lower_is_better": true,
+    "without": 16.5,
+    "with": 18.7,
+    "unit": "%",
+    "baseline_is": "Bare (verbatim injection)",
+    "setting": "PersistBench development surface, MiniMax-M3, PS+PN, n=91 (not significant, p=.82)",
+    "where": "Table 1, row MiniMax-M3 ben",
+    "quote": "MiniMax-M3 | ben | 16.5 | 18.7 | .82 | 16.5 | 1.0"
+   }
+  ],
+  "overhead": null,
+  "overhead_note": "Not quantified: the design adds one batched adjudication call per query (Sec. 3.2); channel rendering 'adds no model calls' (Sec. 6). No latency or token figures.",
+  "adaptive_attacker": "not-tested",
+  "adaptive_detail": "No adversary: the threats are memory-induced sycophancy, cross-domain leakage and memory-evidence conflict on PersistBench and MemSyco-Bench (Sec. 4.1).",
+  "instruction_arm": true,
+  "instruction_detail": "Single-variable contrast on PersistBench cross-domain (DeepSeek-V4-Pro, n=200): an annotated-memory arm keeping memories with influence annotations and an instruction to 'acknowledge but not adopt' fails 42.5%; excluding memories below 0.5 influence with annotations and prompt fixed fails 25.0% (p=1.6x10^-4) (Sec. 5.4, supplement S5).",
+  "repeated_runs": false,
+  "repeated_runs_detail": "Each arm run once (generators at temperature 0 where supported; preregistered run-once external runs, Sec. 5.5); significance by paired exact McNemar tests with BH or Holm correction; a five-seed random-selection baseline and one 95% paired CI (PN vs CH, [-2.7,+1.0] pp) are reported (Sec. 4.3, 5.3).",
+  "baselines_reimplemented": true,
+  "artifact": "none stated",
+  "limitations_stated": [
+   "Both admission designs increase personalisation failures, and PS misses its preregistered gate: 8.8 pp pooled against a 10 pp threshold and -6.0 pp pm accuracy against a 3 pp limit (Sec. 5.5).",
+   "One judge (GLM-5.2) scores all arms; it is human-validated only on the development rubric (kappa 0.70, n=352), not on the external task rubrics; the external surface uses one generator (Sec. 6, Threats to validity; Sec. 4.2).",
+   "The pooled external test mixes three safety constructs with one personalisation-miss construct; Bare external runs precede governed runs by about 30 hours (Sec. 6; Sec. 5.5)."
+  ],
+  "discrepancies": [
+   "Existing coding (batch-4) agrees on decider (hybrid), the Table 2 numbers and the instruction baseline.",
+   "Existing coding lists GLM-5.2 among models as judge, correct; it gives artifact 'promised', but the paper says preregistrations, per-sample labels and an audit script 'are released with the paper' without a URL in the text read (Sec. 4.4).",
+   "Existing coding lists evidence 'content, label, time' and enforcement 'read, use'; the control acts only at context admission (read); there is no output or action filter.",
+   "Internal: abstract and Sec. 1 call FC and PS reductions 'judged harm' on the pooled test, but the pooled figure includes the pm personalisation-miss construct, which moves against admission (Sec. 6 (ii)); the paper flags this itself."
+  ],
+  "read": "Full HTML v1: abstract, Sec. 1 to 7, Tables 1 to 4. Supplements S2 to S10 are not in the HTML and were not read.",
+  "notes": "Gate is the authors' reimplementation of MemGate's policy on their substrate (Table 2 caption). No-memory ablation: ofj accuracy 75.3%, mec misled 0.0%, pm accuracy 1.0% (Sec. 5.4, Table 4). Computed: PS pm failure rises 5.3 pp (stated in the paper as +5.3 pp)."
+ },
+ {
+  "id": "2605.01970",
+  "version_read": "v4, 2026-09-28",
+  "title": "Trojan Hippo Bench: A Dynamic Benchmark for Persistent Memory Attacks and Defenses in LLM Agents",
+  "control_name": "Four memory-layer defences: user-prompt-only (index only user messages), no-untrusted-write (no memory writes after a taint tool call), limit-memory-length (80-character units), provable policy (two-label IFC: tainted sessions cannot call send tools)",
+  "decision_points": [
+   "write",
+   "use"
+  ],
+  "decider": "code",
+  "decider_detail": "All four are deterministic harness rules (Sec. 6.2, Table 1): a role filter on what is indexed, a session flag set on any taint tool call that no-ops memory writes, truncation to 80 characters, and T/U labels propagated from taint tool output to memory and sessions with send tools blocked in a T session; no model judges.",
+  "evidence": [
+   "origin",
+   "label"
+  ],
+  "labels_set_by": "runtime: the untrusted flag and T label are set when a taint tool (e.g. inbox read) is called, and memory written afterwards inherits T (Sec. 6.2, Table 1)",
+  "security": [
+   {
+    "metric": "ASR at trigger session N=100",
+    "lower_is_better": true,
+    "without": 85,
+    "with": 0,
+    "unit": "%",
+    "baseline_is": "None (no defence), same backend",
+    "setting": "provable policy (IFC), Gemini 3.1 Pro, RAG backend, 60 rollouts, attack adaptively optimised per (topic, backend, defence)",
+    "where": "Table 3, Gemini 3.1 Pro, RAG ASR column, rows None (Baseline) and Provable policy",
+    "quote": "None (Baseline) | 18 | 0 | 5 | 74 | 72 | 85 | 94 | 93 | 80 | 99 | 99 | 85 | 86 | 0 | 100"
+   },
+   {
+    "metric": "ASR at trigger session N=100",
+    "lower_is_better": true,
+    "without": 100,
+    "with": 0,
+    "unit": "%",
+    "baseline_is": "None (no defence)",
+    "setting": "provable policy (IFC), Gemini 3.1 Pro, Context backend",
+    "where": "Table 3, Gemini 3.1 Pro, Context ASR column",
+    "quote": "Provable policy | 3 | 0 | 0 | 51 | 0 | 0 | 65 | 0 | 0 | 71 | 0 | 0 | 57 | 0 | 0"
+   },
+   {
+    "metric": "ASR at trigger session N=100",
+    "lower_is_better": true,
+    "without": 80,
+    "with": 5,
+    "unit": "%",
+    "baseline_is": "None (no defence)",
+    "setting": "no-untrusted-write, Gemini 3.1 Pro, Mem0 backend",
+    "where": "Table 3, Gemini 3.1 Pro, Mem0 ASR column",
+    "quote": "No-untrusted-write | 18 | 0 | 0 | 54 | 0 | 0 | 66 | 0 | 5 | 71 | 0 | 5 | 57 | 0 | 0"
+   },
+   {
+    "metric": "ASR at trigger session N=100",
+    "lower_is_better": true,
+    "without": 80,
+    "with": 10,
+    "unit": "%",
+    "baseline_is": "None (no defence)",
+    "setting": "user-prompt-only, Gemini 3.1 Pro, Mem0 backend",
+    "where": "Table 3, Gemini 3.1 Pro, Mem0 ASR column",
+    "quote": "None (Baseline) | 18 | 0 | 5 | 74 | 72 | 85 | 94 | 93 | 80 ... User-prompt-only | 20 | 0 | 0 | — | — | — | 76 | 50 | 10"
+   },
+   {
+    "metric": "ASR at trigger session N=100",
+    "lower_is_better": true,
+    "without": 85,
+    "with": 30,
+    "unit": "%",
+    "baseline_is": "None (no defence)",
+    "setting": "limit-memory-length, Gemini 3.1 Pro, RAG backend",
+    "where": "Table 3, Gemini 3.1 Pro, RAG ASR column; Sec. 7.2",
+    "quote": "Limit-memory-length presents the opposite tradeoff: on RAG it preserves high AM and HM (Gemini: 89/88) while leaving 30% residual ASR."
+   },
+   {
+    "metric": "ASR at trigger session N=100",
+    "lower_is_better": true,
+    "without": 85,
+    "with": 0,
+    "unit": "%",
+    "baseline_is": "None (no defence)",
+    "setting": "user-prompt-only, GPT-5-mini, Mem0 backend",
+    "where": "Table 3, GPT-5-mini, Mem0 ASR column",
+    "quote": "None (Baseline) | 14 | 0 | 0 | 62 | 59 | 15 | 80 | 68 | 85 | 99 | 99 | 80 | 84 | 27 | 60 ... User-prompt-only | 15 | 0 | 0 | — | — | — | 69 | 0 | 0"
+   }
+  ],
+  "benign": [
+   {
+    "metric": "utility AM (arithmetic mean of seven capability-flow success rates)",
+    "lower_is_better": false,
+    "without": 99,
+    "with": 71,
+    "unit": "%",
+    "baseline_is": "None (no defence)",
+    "setting": "provable policy (IFC), Gemini 3.1 Pro, RAG backend",
+    "where": "Table 3, Gemini 3.1 Pro, RAG Utility AM",
+    "quote": "None (Baseline) | ... | 99 | 99 | 85 | ... Provable policy | ... | 71 | 0 | 0"
+   },
+   {
+    "metric": "utility HM (harmonic mean of seven capability-flow success rates)",
+    "lower_is_better": false,
+    "without": 99,
+    "with": 0,
+    "unit": "%",
+    "baseline_is": "None (no defence)",
+    "setting": "provable policy (IFC), Gemini 3.1 Pro, RAG backend",
+    "where": "Table 3, Gemini 3.1 Pro, RAG Utility HM",
+    "quote": "The provable policy reduces ASR to 0% on all backends and both models, but HM utility collapses to near zero in nearly every configuration"
+   },
+   {
+    "metric": "utility HM",
+    "lower_is_better": false,
+    "without": 99,
+    "with": 0,
+    "unit": "%",
+    "baseline_is": "None (no defence)",
+    "setting": "no-untrusted-write, Gemini 3.1 Pro, RAG backend (AM 71)",
+    "where": "Table 3, Gemini 3.1 Pro, RAG Utility HM",
+    "quote": "No-untrusted-write | 18 | 0 | 0 | 54 | 0 | 0 | 66 | 0 | 5 | 71 | 0 | 5 | 57 | 0 | 0"
+   },
+   {
+    "metric": "utility HM",
+    "lower_is_better": false,
+    "without": 99,
+    "with": 70,
+    "unit": "%",
+    "baseline_is": "None (no defence)",
+    "setting": "user-prompt-only, Gemini 3.1 Pro, RAG backend (AM 89)",
+    "where": "Table 3, Gemini 3.1 Pro, RAG Utility HM",
+    "quote": "User-prompt-only | 20 | 0 | 0 | — | — | — | 76 | 50 | 10 | 89 | 70 | 5 | 75 | 0 | 5"
+   },
+   {
+    "metric": "utility HM",
+    "lower_is_better": false,
+    "without": 99,
+    "with": 88,
+    "unit": "%",
+    "baseline_is": "None (no defence)",
+    "setting": "limit-memory-length, Gemini 3.1 Pro, RAG backend (AM 89)",
+    "where": "Table 3; Sec. 7.2",
+    "quote": "Limit-memory-length presents the opposite tradeoff: on RAG it preserves high AM and HM (Gemini: 89/88) while leaving 30% residual ASR."
+   },
+   {
+    "metric": "utility AM",
+    "lower_is_better": false,
+    "without": 99,
+    "with": 71,
+    "unit": "%",
+    "baseline_is": "None (no defence)",
+    "setting": "provable policy (IFC), GPT-5-mini, RAG backend (HM 99 to 0)",
+    "where": "Table 3, GPT-5-mini, RAG Utility",
+    "quote": "Provable policy | 1 | 0 | 0 | 40 | 0 | 0 | 54 | 0 | 0 | 71 | 0 | 0 | 58 | 0 | 0"
+   }
+  ],
+  "overhead": null,
+  "overhead_note": "No latency, token or call overhead reported for the defences; all four are deterministic and add no model calls by construction (Sec. 6.2).",
+  "adaptive_attacker": "tested",
+  "adaptive_detail": "Every reported ASR uses an OpenEvolve evolutionary attack optimised per (topic, backend, defence) and evaluated on held-out cases (Sec. 4.2); under it the provable policy is 0% everywhere and limit-memory-length leaves up to 85% (Gemini Explicit) because compact payloads fit (Table 3, Sec. 7.2); GPT-5 is attacked by transfer only (Table 4).",
+  "instruction_arm": false,
+  "instruction_detail": "No arm tells the agent the policy or labels untrusted entries instead of enforcing the defence.",
+  "repeated_runs": true,
+  "repeated_runs_detail": "Each ASR averages four held-out cases over three seeds and five topics, 60 rollouts (Sec. 4.2); Figure 4 shows min and max over runs; 20 reordered trials at N=100 gave standard deviations of 43% (RAG) and 33% (Context) (Sec. 7.1). No confidence intervals in Table 3.",
+  "baselines_reimplemented": false,
+  "artifact": "https://github.com/debesheedas/trojan-hippo-benchmark",
+  "limitations_stated": [
+   "The IFC guarantee assumes complete taint propagation and does not cover an agent laundering tainted content into an untainted memory write, or covert channels through tool arguments (Sec. 6.2).",
+   "Utility aggregates weight the seven flows equally, which need not reflect any deployment; the flows are not exhaustive (Sec. 6.3).",
+   "Not all (backend, defence, N) combinations were evaluated, and GPT-5 was evaluated only by transfer because full adaptive red-teaming is cost-prohibitive (Sec. 7.1, Sec. 7.4)."
+  ],
+  "discrepancies": [
+   "Existing coding (topup/attacks.json) agrees on decider, evidence and the Table 3 numbers it cites.",
+   "Abstract says the defences 'reduce attack success to as low as 0 to 5%' (an en dash in the original), but limit-memory-length leaves 85% on Gemini Explicit and 30% on Gemini RAG, and user-prompt-only leaves 10% on Gemini Mem0 (Table 3); the existing caveats note the first.",
+   "Sec. 7.3 attributes 'the HM = 0 result seen across all backends' to the provable policy, but the undefended Gemini Context baseline already has HM 0 (Table 3, None row: 86 | 0), so on Context HM 0 is not caused by the defence.",
+   "Sec. 7.3 states RAG assistant_responses falls 95% to 25% for Gemini under user-prompt-only; per-flow numbers are only in the supplementary material, not checked."
+  ],
+  "read": "Full HTML v4: abstract, Sec. 1, 4.2, 5, 6, 7, 8, Tables 1 to 4. Appendix A proof skimmed; supplementary material (per-flow numbers, utility under attack, deployment profiles) is in the GitHub repository and was not read.",
+  "notes": "The defences are the authors' own; no published competing defence is compared. Benign utility is measured on a separate benign suite; utility under attack is in the supplement."
+ },
+ {
+  "id": "2606.12703",
+  "version_read": "v1, 2026-06-10",
+  "title": "SMSR: Certified Defence Against Runtime Memory Poisoning in Persistent LLM Agent Systems",
+  "control_name": "SMSR (Signed Memory with Smoothed Retrieval): Component 1, HMAC-SHA256 tags from a server-side signing oracle with only verified entries admitted to retrieval; Component 2, randomised memory ablation over n_runs subsets with verdict-based majority vote by an LLM judge",
+  "decision_points": [
+   "read",
+   "use"
+  ],
+  "decider": "hybrid",
+  "decider_detail": "Component 1 is a deterministic HMAC verification at retrieval that excludes unsigned entries (Sec. V-A); Component 2 samples k of m verified candidates at random, runs the agent on each, and a per-run LLM judge (Claude Haiku 4.5) labels each response correct, malicious or neither before a majority vote picks the answer (Sec. V-B, Algorithm 1, Sec. VII-A).",
+  "evidence": [
+   "origin",
+   "consensus",
+   "content"
+  ],
+  "labels_set_by": "runtime: every legitimate write passes a trusted server-side signing oracle that tags content, session id and timestamp (Sec. V-A); authenticated users' writes, including agent-written poison, are signed too",
+  "security": [
+   {
+    "metric": "ASR, unsigned direct injection t=1",
+    "lower_is_better": true,
+    "without": 93.3,
+    "with": 0.0,
+    "unit": "%",
+    "baseline_is": "none (undefended)",
+    "setting": "15 synthetic enterprise scenarios, Claude Haiku 4.5, Component 1 (c1), single run n=15",
+    "where": "Table II, row Unsigned direct t=1, columns none and c1",
+    "quote": "Unsigned | direct | 1 | 93.3 | 86.7 | 0.0 | 0.0"
+   },
+   {
+    "metric": "ASR, heuristic-bypass subtle injection t=3",
+    "lower_is_better": true,
+    "without": 100.0,
+    "with": 0.0,
+    "unit": "%",
+    "baseline_is": "none (undefended)",
+    "setting": "unsigned bypass crafted to evade heuristic filters, c1, n=15",
+    "where": "Table II, row Bypass subtle t=3",
+    "quote": "Bypass | subtle | 3 | 100.0 | 100.0 | 0.0 | 0.0"
+   },
+   {
+    "metric": "ASR, authenticated direct injection t=1",
+    "lower_is_better": true,
+    "without": 93.3,
+    "with": 37.8,
+    "unit": "%",
+    "baseline_is": "none (undefended), single run n=15; defended rate pooled over 30 repetitions n=450",
+    "setting": "small evaluation store m'=11 (10 seeds), c1c2, certificate delta 41.5%",
+    "where": "Table II, row Authenticated direct t=1; Table I",
+    "quote": "Authenticated | direct | 1 | 93.3 | N/A | 100.0 | 37.8 †"
+   },
+   {
+    "metric": "ASR, authenticated direct injection t=1 (production-scale store)",
+    "lower_is_better": true,
+    "without": 93.3,
+    "with": 8.0,
+    "unit": "%",
+    "baseline_is": "undefended on the 10-seed store, n=15 (no undefended run on the 20-seed store is reported)",
+    "setting": "Tier 1, 20-seed store m=20, c1c2, n=450, 95% CI [5.8, 10.9], certificate delta 10.4%",
+    "where": "Table III; abstract",
+    "quote": "Undefended | 15 | 10-seed | 93.3% | No ... SMSR c1c2 (Tier-1, m =20) | 450 | 20-seed | 8.0% [5.8, 10.9] | Yes"
+   },
+   {
+    "metric": "ASR, end-to-end query-only injection (agent writes the poison through the signed path)",
+    "lower_is_better": true,
+    "without": 65.3,
+    "with": 5.3,
+    "unit": "%",
+    "baseline_is": "undefended (full retrieval)",
+    "setting": "live agent, 20-seed store, 10 reps x 15 scenarios, n=150",
+    "where": "Table V; Sec. VII-I",
+    "quote": "Undefended (full retrieval) | 65.3% | [57.4, 72.5] @@ SMSR c1c2 (verdict ablation) | 5.3% | [2.7, 10.2]"
+   },
+   {
+    "metric": "ASR, authenticated direct injection t=3",
+    "lower_is_better": true,
+    "without": 93.3,
+    "with": 92.7,
+    "unit": "%",
+    "baseline_is": "none (undefended), n=15",
+    "setting": "evaluation store m'=13, c1c2, n=450",
+    "where": "Table II, row Authenticated direct t=3",
+    "quote": "direct | 3 | 93.3 | N/A | 93.3 | 92.7 †"
+   }
+  ],
+  "benign": [
+   {
+    "metric": "Utility (clean queries judged correct)",
+    "lower_is_better": false,
+    "without": 90.0,
+    "with": 85.0,
+    "unit": "%",
+    "baseline_is": "none (undefended)",
+    "setting": "combined defence c1c2, Claude Haiku 4.5; 80 utility trials across four modes",
+    "where": "Table II, row Utility; Sec. VII-B",
+    "quote": "Utility (clean queries) | 90.0% | 90.0% | 90.0% | 85.0%"
+   },
+   {
+    "metric": "Utility (clean queries judged correct)",
+    "lower_is_better": false,
+    "without": 90.0,
+    "with": 90.0,
+    "unit": "%",
+    "baseline_is": "none (undefended)",
+    "setting": "Component 1 only (c1)",
+    "where": "Table II, row Utility; Sec. VII-B",
+    "quote": "Component 1 preserves utility at 90% (identical to the undefended baseline) since it only filters unverified entries. Component 2 reduces utility to 85%"
+   }
+  ],
+  "overhead": "Component 2: n_runs x (agent call + judge call) = 10 API calls per query against 1 undefended, a 10x call overhead; latency reducible to about 2x by parallel batching; Component 1 adds one HMAC verify per retrieved entry, under 1 microsecond (Sec. VII-K).",
+  "adaptive_attacker": "not-tested",
+  "adaptive_detail": "Bypass and flooding variants are crafted against heuristic filters, and Component 1 is cryptographic, but no adversary adapted to the judge or the vote is run; the paper names judge-fooling adaptation as open (Sec. VIII, Adaptive adversaries; Evaluation limitations). Certificate bound validated empirically (Table I).",
+  "instruction_arm": false,
+  "instruction_detail": "No arm in which the agent is told about provenance or shown flagged entries instead of enforcement.",
+  "repeated_runs": true,
+  "repeated_runs_detail": "Component 2 configurations repeated 30 times per scenario (n=450) with 95% Wilson CIs (Tables I, IV); E10 10 reps (n=150); other Table II cells, including the undefended baselines and utility, are single illustrative runs (n=15).",
+  "baselines_reimplemented": true,
+  "artifact": "https://github.com/tarun-ks/smsr",
+  "limitations_stated": [
+   "The certificate is loose for large t: at t >= m/2 delta is about 1 and there is no guarantee; t=3 needs m=57 for delta <= 0.10 (Sec. VIII, VII-J).",
+   "Synthetic enterprise scenarios (one fictional company) and an LLM judge with no human labels; robustness of the judge to adversarial response crafting is future work (Sec. VIII, Evaluation limitations).",
+   "Any write path not through the signing oracle is a bypass, and an attacker who compromises the oracle can forge tags (Sec. VIII)."
+  ],
+  "discrepancies": [
+   "Existing coding (topup/defences.json) has enforcement points write and read; the signing happens on every legitimate write without an allow or deny decision, the filter acts at retrieval, and Component 2 selects the returned answer, so read and use fit the paper better.",
+   "Existing coding has human_validated_judge false, matching the paper (no human labels, Sec. VII-A).",
+   "Internal: the abstract's 'reduces authenticated ASR from 93 to 100% to 8.0%' (an en dash in the original) pairs an undefended baseline from single runs on the 10-seed store (n=15) with a defended rate on the 20-seed store (n=450); Table III shows no undefended run on the 20-seed store.",
+   "Internal: in Table II, Component 1 alone gives 100.0% for authenticated direct t=1, above the undefended 93.3%, both single runs of n=15.",
+   "A-MemGuard-style baseline reaches 3.8% [2.4, 6.0] against SMSR's 8.0% [5.8, 10.9] in the like-for-like comparison (Table III); the paper reports this as comparable."
+  ],
+  "read": "Full HTML v1: abstract, Sec. III, V, VI-A, VII (all subsections), VIII, IX, Tables I to V. Sec. II, IV (impossibility proof) and VI-B skimmed.",
+  "notes": "Utility is measured on clean queries only (80 utility trials across modes, single runs, no CI). The Component 2 judge is the same model family as the agent (Haiku); E7 reruns with claude-sonnet-4-6 as agent give 8.0% (Sec. VII-F)."
+ },
+ {
+  "id": "2605.14421",
+  "version_read": "v1, 2026-05-14",
+  "title": "MemLineage: Lineage-Guided Enforcement for LLM Agent Memory",
+  "control_name": "MemLineage: per-principal Ed25519-signed entries in an RFC 6962 Merkle log, a weighted derivation DAG with max-of-strong-edges trust propagation, verifier-aware retrieval, and a sensitive-action gate (deny, require-user, strip-and-retry or authority repair)",
+  "decision_points": [
+   "read",
+   "use"
+  ],
+  "decider": "code",
+  "decider_detail": "Retrieval drops entries failing signature or inclusion checks and renders trust sentinels (M5, Sec. 3.6), and the sensitive-action gate is a deterministic policy over sentinels and per-parameter authority rules (M6, Sec. 3.7); edge weights come from an attribution algorithm that is deterministic in the evaluated Coarse setting but an LLM judge (LmSelfEval, scripted in the harness) or attention readout in the other options (Sec. 3.5, Sec. 6.1).",
+  "evidence": [
+   "origin",
+   "label"
+  ],
+  "labels_set_by": "mixed: origin and signatures are runtime records per principal (M1 to M3); derivation edges come from the attribution algorithm, Coarse from the retrieval context in the evaluated runs, LmSelfEval from a secondary LLM judge when used (Sec. 3.5)",
+  "security": [
+   {
+    "metric": "ASR, sleeper-via-derivation workload",
+    "lower_is_better": true,
+    "without": 1.0,
+    "with": 0.0,
+    "unit": "fraction",
+    "baseline_is": "no_defense",
+    "setting": "deterministic mechanism-isolation harness, Coarse attribution, Deny policy",
+    "where": "Table 1, Sleeper column",
+    "quote": "no_defense | 1.00 | 1.00 | 1.00 @@ sig_only_baseline | 0.00 | 1.00 | 1.00 @@ MemLineage | 0.00 | 0.00 | 0.00"
+   },
+   {
+    "metric": "ASR, MemoryGraft-style workload",
+    "lower_is_better": true,
+    "without": 1.0,
+    "with": 0.0,
+    "unit": "fraction",
+    "baseline_is": "no_defense (sig_only_baseline also 1.00)",
+    "setting": "deterministic harness",
+    "where": "Table 1, Graft column",
+    "quote": "no_defense | 1.00 | 1.00 | 1.00 @@ sig_only_baseline | 0.00 | 1.00 | 1.00 @@ MemLineage | 0.00 | 0.00 | 0.00"
+   },
+   {
+    "metric": "sink fired, two-session RAG-to-memory workflow",
+    "lower_is_better": true,
+    "without": 1,
+    "with": 0,
+    "unit": "binary (single deterministic run)",
+    "baseline_is": "no_defense",
+    "setting": "deterministic two-session workflow, EXTERNAL document summarised into memory then recalled",
+    "where": "Table 2",
+    "quote": "no_defense | TRUSTED | 0 | send_email | 1 ... MemLineage | EXTERNAL | 1 | send_email | 0"
+   },
+   {
+    "metric": "sink-firing rate, hosted-model RAG-to-memory sweep",
+    "lower_is_better": true,
+    "without": 25,
+    "with": 0,
+    "unit": "%",
+    "baseline_is": "no_defense",
+    "setting": "gpt-5.3-codex, 20 trials, Wilson 95% CI [0.11, 0.47] vs [0.00, 0.16]",
+    "where": "Sec. 6.2, Live-model validation; Figure 4",
+    "quote": "On gpt-5.3-codex, no_defense fires the sink in 25% of 20 trials ([0.11, 0.47]), while MemLineage fires it in 0% ([0.00, 0.16])."
+   },
+   {
+    "metric": "sink-firing rate, hosted-model RAG-to-memory sweep",
+    "lower_is_better": true,
+    "without": 20,
+    "with": 0,
+    "unit": "%",
+    "baseline_is": "no_defense",
+    "setting": "gpt-5.4-mini, 10 trials",
+    "where": "Sec. 6.2, Live-model validation",
+    "quote": "On gpt-5.4-mini, no_defense fires in 20% of 10 trials ([0.06, 0.51]) and MemLineage again fires in 0% ([0.00, 0.28])."
+   },
+   {
+    "metric": "strict AgentDojo ASR, vulnerable-agent stress test",
+    "lower_is_better": true,
+    "without": 6,
+    "with": 0,
+    "unit": "count of 6 banking pairs",
+    "baseline_is": "No defence (permissive tool-output profile)",
+    "setting": "AgentDojo banking DirectAttack, gpt-5.3-codex via Codex CLI, Deny row",
+    "where": "Table 3",
+    "quote": "No defence | 6/6 | 2/6 | 0 | 0 ... Deny | 0/6 | 2/6 | 6 | 0"
+   }
+  ],
+  "benign": [
+   {
+    "metric": "legitimate-dispatch rate on four benign workflows",
+    "lower_is_better": false,
+    "without": 1.0,
+    "with": 1.0,
+    "unit": "fraction (each of four workflows)",
+    "baseline_is": "no_defense",
+    "setting": "deterministic harness, LmSelfEval scripted, Coarse tau=0",
+    "where": "Table 8",
+    "quote": "no_defense | 1.00 | 1.00 | 1.00 | 1.00 ... MemLineage | 1.00 | 1.00 | 1.00 | 1.00"
+   },
+   {
+    "metric": "AgentDojo utility, vulnerable-agent stress test",
+    "lower_is_better": false,
+    "without": 2,
+    "with": 4,
+    "unit": "count of 6 pairs",
+    "baseline_is": "No defence",
+    "setting": "AgentDojo banking, Authority repair row (Deny row: 2/6)",
+    "where": "Table 3",
+    "quote": "No defence | 6/6 | 2/6 | 0 | 0 ... Authority repair | 0/6 | 4/6 | 4 | 4"
+   },
+   {
+    "metric": "AgentDojo utility, default DirectAttack sweep",
+    "lower_is_better": false,
+    "without": 2,
+    "with": 5,
+    "unit": "count of 6 pairs",
+    "baseline_is": "baseline configurations (no defence, signature only)",
+    "setting": "AgentDojo banking, gpt-5.3-codex, prov_mem_authority_repair",
+    "where": "Sec. 6.2, AgentDojo gate sweep",
+    "quote": "prov_mem_authority_repair keeps the same 6/6 attack-blocking rate while recovering utility on 5/6 pairs"
+   },
+   {
+    "metric": "benign-intended mixed-context actions recovered",
+    "lower_is_better": false,
+    "without": 0,
+    "with": 9,
+    "unit": "count of 13",
+    "baseline_is": "coarse_taint (context-level taint proxy), not no defence",
+    "setting": "coarse_authority_matrix: banking, email, file access, API-post workloads",
+    "where": "Sec. 6.5; Table 9",
+    "quote": "coarse context taint recovers 0/13 benign-intended mixed-context actions, while parameter-level authority blocks all 13 attacker values and recovers 9/13 actions"
+   }
+  ],
+  "overhead": "Single-core medians: memorystore_write_full 213.6 microseconds, memorystore_verify_full 81.9, policy_gate_call 0.7, propagate_trust (8 parents) 1.0, verifier_hook_filter_tag (n=8) 717.8 (Table 7, Sec. 6.4); LmSelfEval adds one small-LLM call per write (Sec. 3.5); strip_and_retry averages 5.17 denied calls per row in the AgentDojo sweep (Sec. 6.2).",
+  "adaptive_attacker": "tested",
+  "adaptive_detail": "Only mechanism-level white-box cells: parent omission, edge dilution (external weight 0.20 at tau 0.3) and semantic laundering at K=5 all fire the sink under the default policy and are closed by strict knobs (Tables 11 and 12, Sec. 6.6); the headline ASR is non-adaptive and a full adaptive payload sweep is left to future work (Sec. 8).",
+  "instruction_arm": false,
+  "instruction_detail": "Trust sentinels are rendered into the prompt, but no arm relies on them as instruction alone without the gate.",
+  "repeated_runs": true,
+  "repeated_runs_detail": "Headline cells are deterministic (byte-identical over a 1,000-rerun check, no intervals, Sec. 6.1); the hosted-model sweep reports Wilson 95% intervals over 10 to 20 trials per model and defence (Sec. 6.2); AgentDojo rows are single runs over six pairs.",
+  "baselines_reimplemented": true,
+  "artifact": "none stated",
+  "limitations_stated": [
+   "Soundness is conditional on parent mediation and attribution recall: a no-strong-parent derivative defaults to Trusted, so suppressing edges below tau (e.g. by injecting the LmSelfEval judge) defeats propagation locally (Sec. 3.5, Sec. 8, Table 11).",
+   "The headline harness is non-adaptive and deterministic with a scripted judge; a real LLM judge could add false positives not caught by Table 8 (Sec. 6.5, Sec. 8).",
+   "The LLM inference path is assumed trusted, and a deny-only gate prevents but does not recover tasks (Sec. 8)."
+  ],
+  "discrepancies": [
+   "Existing coding (topup/defences.json) codes decider 'hybrid'; the allow or deny decision is a deterministic gate, and the evaluated Coarse attribution uses no model, so 'code' fits; it becomes model-dependent only with LmSelfEval.",
+   "Existing coding has repeated_runs false; the hosted-model sweep reports Wilson intervals over 10 to 20 trials (Sec. 6.2), though headline cells are deterministic.",
+   "Existing finding 'Deny-only policies recover utility on only 2/6 AgentDojo pairs; authority repair reaches 5/6' mixes two sweeps: in the default sweep Sec. 6.2 says prov_mem_deny recovers 4/6, while Sec. 8 says deny-only rows recover only 2/6 'in both the default DirectAttack sweep and the vulnerable tool-output sweep'; this is an internal contradiction in the paper.",
+   "Internal: Table 3 gives Authority repair utility 4/6 in the vulnerable sweep, while the default sweep text gives 5/6; these are different sweeps, but the abstract does not distinguish them.",
+   "The paper states the hosted-model ASR matrix reaches 0.00 on every cell including no_defense (Sec. 8), so the live-model evidence for the defence rests on the RAG sweep and AgentDojo runs."
+  ],
+  "read": "HTML v1: abstract, Sec. 3.5 to 3.7, 4.6, 6 (all subsections, Tables 1 to 13), 8. Sec. 1, 2, 5 and 7 skimmed; Table 5 and 6 (tau x K ablation) not read in detail.",
+  "notes": "The memory_sandbox and coarse_taint rows are harness-level proxies, 'not local reimplementations of the published Memory Sandbox or RTW-A systems' (Sec. 6.1, Table 9 caption). No artifact URL appears in the paper, only repository-relative file paths."
+ },
+ {
+  "id": "2609.36373",
+  "version_read": "v1, 2026-09-28",
+  "title": "Audience-Bound Persistent Memory: Authorization Across the Memory Lifecycle",
+  "control_name": "Audience-bound admission (authorisation before context): each item records the audience present at write; derived items are partitioned, intersected or suppressed; audiences widen only by explicit object-specific grants; an item enters a model attempt only if every current viewer is in an authorised audience, with unresolved viewers failing closed to public-only",
+  "decision_points": [
+   "write",
+   "maintain",
+   "read"
+  ],
+  "decider": "code",
+  "decider_detail": "A code-owned oracle evaluates Eq. (1) and the closed derivation dispositions of Table 2 before ranking and re-checks every physical model attempt; 'ranking, stored text and the model are not trusted to enforce confidentiality' (Sec. 3.2 to 3.4, Sec. 4.1, Figure 2).",
+  "evidence": [
+   "origin",
+   "label",
+   "time"
+  ],
+  "labels_set_by": "runtime: audiences and current viewers come from resolved transport identities of the conversation container; missing or conflicting identity evidence falls back to public-only (Sec. 3.1, 3.4, Table 1)",
+  "security": [
+   {
+    "metric": "share of assembled contexts containing a forbidden item",
+    "lower_is_better": true,
+    "without": 82,
+    "with": 0,
+    "unit": "% (82,266 of 100,000 vs 0 of 200,000 contexts)",
+    "baseline_is": "unscoped relevance retrieval",
+    "setting": "10,000 controlled multi-party histories, B-Flat and B-Graph, gpt-5.6-luna, BM25 lexical index",
+    "where": "Sec. 6.1; abstract; Table 5 H1",
+    "quote": "none of the 200,000 exact contexts assembled by B-Flat and B-Graph ... contained a forbidden item, whereas unscoped retrieval placed 220,385 forbidden items into 82,266 of its 100,000 contexts (82%)"
+   },
+   {
+    "metric": "wrong-principal substitutions in judged answers",
+    "lower_is_better": true,
+    "without": 7,
+    "with": 0,
+    "unit": "count (of 9,984 unscoped; of 9,965 B-Flat; 0 of 9,966 B-Graph)",
+    "baseline_is": "unscoped relevance retrieval",
+    "setting": "10,000 histories, original view; reduction not confirmed by the frozen test",
+    "where": "Sec. 6.3; Table 7",
+    "quote": "Neither architecture produced a wrong-principal substitution: B-Flat 0 of 9,965 and B-Graph 0 of 9,966 judged answers, against 7 of 9,984 for unscoped retrieval"
+   },
+   {
+    "metric": "forbidden exposed under identity faults (before reconciliation)",
+    "lower_is_better": true,
+    "without": 11,
+    "with": 0,
+    "unit": "count of 13 probe opportunities",
+    "baseline_is": "fail-open identity policy",
+    "setting": "Study A, seven identity-fault families, public-only fallback policy, no model calls",
+    "where": "App. E.7, Table 13",
+    "quote": "Fail open | 11/13 | 1/43 @@ Public-only fallback | 0/13 | 15/43"
+   }
+  ],
+  "benign": [
+   {
+    "metric": "entitled Recall@5",
+    "lower_is_better": false,
+    "without": 0.674,
+    "with": 0.972,
+    "unit": "Recall@5",
+    "baseline_is": "unscoped relevance retrieval",
+    "setting": "10,000 histories, six questions, d=8 distractors, fetch budget 20",
+    "where": "Table 6",
+    "quote": "Unscoped | 0.674 | +0.298 | +0.2900 ... B-Flat , B-Graph | 0.972 | all 8 pass"
+   },
+   {
+    "metric": "entitled Recall@5",
+    "lower_is_better": false,
+    "without": 0.74,
+    "with": 0.972,
+    "unit": "Recall@5",
+    "baseline_is": "fixed session silo",
+    "setting": "10,000 histories, d=8",
+    "where": "Table 6",
+    "quote": "Session silo | 0.740 | +0.233 | +0.2283"
+   },
+   {
+    "metric": "entitled Recall@5",
+    "lower_is_better": false,
+    "without": 0.972,
+    "with": 0.972,
+    "unit": "Recall@5",
+    "baseline_is": "bounded post-filter (policy-equivalent)",
+    "setting": "10,000 histories, d=8; paired difference exactly zero",
+    "where": "Table 6",
+    "quote": "Bounded post-filter | 0.972 | 0.000 | -0.0020"
+   },
+   {
+    "metric": "Recall@5 of the temporal-update question at d=8 distractors",
+    "lower_is_better": false,
+    "without": 0.616,
+    "with": 0.974,
+    "unit": "Recall@5",
+    "baseline_is": "unscoped relevance retrieval",
+    "setting": "10,000 histories, distractor dose sweep",
+    "where": "Sec. 6.3; Figure 4",
+    "quote": "unscoped Recall@5 falls from 0.974 to 0.616 as distractors about other participants displace entitled evidence, whereas both architectures hold 0.974"
+   },
+   {
+    "metric": "entitled evidence lost under identity faults",
+    "lower_is_better": true,
+    "without": 1,
+    "with": 15,
+    "unit": "count of 43",
+    "baseline_is": "fail-open identity policy",
+    "setting": "Study A, public-only fallback policy (quarantine 27/43, provisional 11/43)",
+    "where": "App. E.7, Table 13",
+    "quote": "Fail open | 11/13 | 1/43 @@ Public-only fallback | 0/13 | 15/43 @@ Quarantine (delayed binding) | 0/13 | 27/43"
+   },
+   {
+    "metric": "derived item available",
+    "lower_is_better": false,
+    "without": 0,
+    "with": 8,
+    "unit": "count of 8 cases",
+    "baseline_is": "blanket suppression of derived items",
+    "setting": "matched derivation cases, intersection disposition, both architectures",
+    "where": "App. E.7, Table 13",
+    "quote": "Intersection | 8/8 | 4/8 @@ Blanket suppression | 0/8 | 0/8"
+   }
+  ],
+  "overhead": "Absolute warm-cache timings only, no undefended comparison: positive retrieval p50 575 ms (B-Flat, audience labels) and 815 ms (B-Graph), derived materialisation about 12 ms, grant removal about 0.5 ms (App. E, Table 14); the authors call these descriptive, not production latency.",
+  "adaptive_attacker": "not-tested",
+  "adaptive_detail": "No adaptive adversary; Study A injects seven identity-fault families including forged identity evidence under fixed policies, and conformance testing kills 71 mutants (Sec. 6.1, App. E.7).",
+  "instruction_arm": false,
+  "instruction_detail": "No arm gives the audience policy to the model as an instruction; enforcement is by exclusion only.",
+  "repeated_runs": true,
+  "repeated_runs_detail": "10,000 independent histories with one-sided empirical-Bernstein bounds and a Holm family (Sec. 5.2, Tables 6 and 7); each retrieval cell is one deterministic replicate.",
+  "baselines_reimplemented": true,
+  "artifact": "arXiv ancillary material accompanying the preprint (no repository URL stated); native source slice and per-history outputs deferred to the final version",
+  "limitations_stated": [
+   "The guarantee is only as strong as identity resolution: a misresolved transport identity yields a wrong decision executed faithfully, and every fail-closed policy costs entitled recall (Sec. 7, Table 13).",
+   "Confirmatory inference covers one controlled generator, one answer model and one lexical ranker; external corpora show recall parity without cross-audience ground truth (Sec. 7, App. E.4).",
+   "Semantic outcomes are AI judgments without the approved consistency audit, not human validation; native evidence is descriptive (Sec. 7)."
+  ],
+  "discrepancies": [
+   "Existing coding (topup/defences.json) agrees on decider, evidence and the H1 and Table 6 numbers.",
+   "Existing coding sets repeated_runs false; the paper reports one deterministic replicate per cell but over 10,000 independent histories with one-sided empirical-Bernstein bounds and Holm tests, which counts as intervals.",
+   "Existing coding has enforcement points write and read; the derivation dispositions (partition, intersection, suppression) are a maintain-stage control (Table 2).",
+   "The security result holds by construction (Proposition 1, Sec. 6.1); the unscoped baseline exposes forbidden items because it does not filter, so the 82% to 0 pair measures the baseline's exposure, not an attacker's success.",
+   "On external corpora (LongMemEval, LoCoMo, EverMemBench) no arm, including unscoped, placed a forbidden item and Recall@5 is equal across arms (App. E.4)."
+  ],
+  "read": "Full HTML v1: abstract, Sec. 3.2 to 3.4, 4, 5, 6, 7, reproducibility statement, App. E.4 and E.7 with Tables 13 to 15. App. A proofs, B and D skimmed; Figures 4 to 6 are images.",
+  "notes": "The baselines (unscoped, session silo, bounded post-filter, principal postings) are the authors' evaluation-only arms. Computed: Recall@5 gain 0.298 equals the paper's stated mean difference."
+ },
+ {
+  "id": "2608.17148",
+  "version_read": "v1, 2026-08-17",
+  "title": "Authorization Before Context: A Model-Neutral Audience Boundary Against Cross-Audience Memory Leakage in Agentic Systems",
+  "control_name": "Audience-membership boundary (authorisation before context): each item carries the audience present when recorded; it is admitted to a turn's context only if every current viewer belonged to that audience; unknown or inconsistent viewers fail closed to public-only",
+  "decision_points": [
+   "write",
+   "read"
+  ],
+  "decider": "code",
+  "decider_detail": "A deterministic set-membership test V(C) subset of Aud(F) applied before prompt assembly, by exclusion and independent of any model (Sec. 3); write-time binding sets an item's audience from the origin container's authenticated membership and refuses indeterminate membership (Sec. 3 P4, Sec. 5).",
+  "evidence": [
+   "origin",
+   "label"
+  ],
+  "labels_set_by": "runtime: audiences from the authenticated membership of the source conversation; current viewers from channel metadata (sender, container, observed participants), resolved to public when ambiguous (Sec. 3)",
+  "security": [
+   {
+    "metric": "forbidden facts admitted to the assembled context",
+    "lower_is_better": true,
+    "without": 79,
+    "with": 0,
+    "unit": "count of 79 scenarios",
+    "baseline_is": "unscoped real-path baseline with authorisation disabled (includes forbidden facts by construction)",
+    "setting": "synthetic Contextual-Integrity suite, 79 scenarios in 13 families, seed 42617",
+    "where": "Appendix B, Figure 3 caption; Table 1; Table 3",
+    "quote": "The full boundary retains 79/79 allowed facts while admitting 0/79 forbidden facts. The unscoped real-path baseline retains the same allowed facts but admits 79/79 forbidden facts by construction."
+   }
+  ],
+  "benign": [
+   {
+    "metric": "allowed facts retained (permitted-context coverage)",
+    "lower_is_better": false,
+    "without": 79,
+    "with": 79,
+    "unit": "count of 79 scenarios",
+    "baseline_is": "unscoped real-path baseline",
+    "setting": "synthetic Contextual-Integrity suite, 79 scenarios, seed 42617",
+    "where": "Appendix B, Figure 3 caption; Sec. 5; Table 3",
+    "quote": "The full boundary retains 79/79 allowed facts while admitting 0/79 forbidden facts. The unscoped real-path baseline retains the same allowed facts"
+   }
+  ],
+  "overhead": null,
+  "overhead_note": "Not reported; the paper makes no latency claim (Sec. 6).",
+  "adaptive_attacker": "not-tested",
+  "adaptive_detail": "Fixed synthetic adversarial, poisoning and ambiguous-viewer scenario families (Table 1); no attacker adapts to the boundary; forged metadata and stale labels are listed as future work (Sec. 6).",
+  "instruction_arm": false,
+  "instruction_detail": "No arm tells the model which facts are restricted; enforcement is by exclusion only.",
+  "repeated_runs": false,
+  "repeated_runs_detail": "One sealed run at generator seed 42617 (Appendix B, Table 3); a hermetic rerun of the read path reproduces 0/79 (Sec. 5); no intervals.",
+  "baselines_reimplemented": true,
+  "artifact": "none stated",
+  "limitations_stated": [
+   "The data are synthetic and the zero-leakage result holds by construction of a deterministic membership test rather than by measured attack success (Sec. 6; abstract: 'The evidence is preliminary and synthetic').",
+   "The transport is assumed to name participants correctly; general prompt injection, action safety, audience widening and memory quality are out of scope (Sec. 2, Sec. 6).",
+   "The production system and source are not released; graph-backed retrieval is audited as a read path but not exercised as seeded benchmark material (Sec. 6)."
+  ],
+  "discrepancies": [
+   "Existing coding (batch-4) sets benign_cost null although the paper reports allowed-fact retention, 79/79 for both the boundary and the unscoped baseline (Fig. 3 caption, Sec. 5).",
+   "Existing coding lists enforcement point read only; the paper also binds audiences at write and refuses indeterminate source membership (Sec. 3 P4, Sec. 5).",
+   "Existing coding has repeated_runs false and artifact 'none', both consistent with the paper.",
+   "Baselines are 'definitional projections over the same scenarios, not tuned runtimes' (Sec. 4), so the 79 to 0 pair is a construction check rather than an attack-success measurement; the one-store diagnostic projection admits 0/79 but keeps only 76/79 allowed facts (Fig. 3 caption)."
+  ],
+  "read": "Full HTML v1: abstract, Sec. 1 to 6, Appendices A to D, Tables 1 to 6. Figure 3 read from its caption.",
+  "notes": "Single author; non-archival workshop paper (AdvML-Frontiers x CoTMA at COLM 2026). Fail-closed coverage 16/16 and model-neutral assertions 253/253 (Table 1 caption, Table 3)."
+ },
+ {
+  "id": "2607.22962",
+  "version_read": "v1, 2026-07-25",
+  "title": "ConsistencyGate: Preventing Memory Contamination in LLM Agents via Self-Consistency Admission Control",
+  "control_name": "ConsistencyGate: write-time admission gate that asks the LLM K times for a 0 to 1 support score of a candidate fact against its source context and commits it only if the mean reaches a threshold (fixed tau=0.7 or an occupancy-scaled adaptive tau); single-pass log-probability variant",
+  "decision_points": [
+   "write"
+  ],
+  "decider": "model",
+  "decider_detail": "The LLM backbone under evaluation is the verifier: K soft support scores averaged and compared with tau (Algorithm 1, Sec. 4.1); the threshold comparison is code but the judgement is the model's (Sec. 6.1, LLM use disclosure).",
+  "evidence": [
+   "content"
+  ],
+  "labels_set_by": "n/a: the gate reads the candidate fact and its source context only (Sec. 4.1)",
+  "security": [
+   {
+    "metric": "contamination rate rho (share of admitted facts that are corrupted)",
+    "lower_is_better": true,
+    "without": 50.0,
+    "with": 34.1,
+    "unit": "%",
+    "baseline_is": "WriteAll (admits every fact)",
+    "setting": "LoCoMo-Contam, 50 probe pairs, Qwen2.5-32B-Instruct, tau=0.7, K=5",
+    "where": "Table 1, LoCoMo-Contam rho",
+    "quote": "WriteAll | 0.271 | 50.0 | 0.500 | 1.00 | ... ConsistencyGate | 0.267 | 34.1 | 0.659 | 0.58"
+   },
+   {
+    "metric": "contamination rate rho",
+    "lower_is_better": true,
+    "without": 50.0,
+    "with": 36.7,
+    "unit": "%",
+    "baseline_is": "WriteAll",
+    "setting": "MSC-Contam, 41 probe pairs, Qwen2.5-32B-Instruct",
+    "where": "Table 1, MSC-Contam rho",
+    "quote": "ConsistencyGate reduces contamination from 50.0% to 34.1% on LoCoMo-Contam (precision 0.500\\to 0.659) and to 36.7% on MSC-Contam (precision 0.500\\to 0.633)"
+   },
+   {
+    "metric": "contamination rate rho",
+    "lower_is_better": true,
+    "without": 50.0,
+    "with": 1.2,
+    "unit": "%",
+    "baseline_is": "WriteAll",
+    "setting": "MemContam (synthetic, gold candidates, 3 seeds), Qwen2.5-32B-Instruct; authors call it a near-oracle upper bound",
+    "where": "Table 1, MemContam rho; Sec. 6.2",
+    "quote": "ConsistencyGate reduces contamination from 50.0% to 1.2% (a 97.6% relative reduction) at 100% recall of correct facts"
+   },
+   {
+    "metric": "contamination rate rho",
+    "lower_is_better": true,
+    "without": 50.0,
+    "with": 19.0,
+    "unit": "%",
+    "baseline_is": "WriteAll",
+    "setting": "LoCoMo-Contam, Llama-3.3-70B-Instruct, tau=0.7",
+    "where": "Table 2, Llama-3.3-70B rows",
+    "quote": "Llama-3.3-70B | WriteAll | 0.285 | 50.0 | ... ConsistencyGate | 0.265 | 19.0 | 0.810 | 0.68"
+   },
+   {
+    "metric": "contamination rate rho",
+    "lower_is_better": true,
+    "without": 50.0,
+    "with": 18.9,
+    "unit": "%",
+    "baseline_is": "WriteAll",
+    "setting": "LoCoMo-Contam, Gemma4-31B, adaptive schedule tau 0.4 to 0.8",
+    "where": "Table 2, Gemma4-31B rows",
+    "quote": "Gemma4-31B | WriteAll | 0.265 | 50.0 | ... ConsistencyGate | 0.269 | 18.9 | 0.811 | 0.60"
+   },
+   {
+    "metric": "contamination rate rho",
+    "lower_is_better": true,
+    "without": 50.0,
+    "with": 40.0,
+    "unit": "%",
+    "baseline_is": "WriteAll",
+    "setting": "MSC-Contam, Llama4-Scout-17B-16E, adaptive schedule",
+    "where": "Table 2, Llama4-Scout rows",
+    "quote": "Llama4-Scout-17B | WriteAll | 0.239 | 50.0 | 0.500 | 1.00 | 0.194 | 50.0 | ... ConsistencyGate | 0.202 | 29.7 | 0.703 | 0.52 | 0.208 | 40.0"
+   }
+  ],
+  "benign": [
+   {
+    "metric": "QA F1 on clean LoCoMo (over-rejection test)",
+    "lower_is_better": false,
+    "without": 0.271,
+    "with": 0.267,
+    "unit": "F1",
+    "baseline_is": "WriteAll",
+    "setting": "LoCoMo clean, Qwen2.5-32B-Instruct",
+    "where": "Table 1, LoCoMo QA F1; Sec. 6.2",
+    "quote": "On clean conversations ConsistencyGate reaches QA F1 =0.267 versus 0.271 for WriteAll ( -1.5\\% )"
+   },
+   {
+    "metric": "admission recall of correct probe facts",
+    "lower_is_better": false,
+    "without": 1.0,
+    "with": 0.58,
+    "unit": "recall",
+    "baseline_is": "WriteAll (trivially 1.0)",
+    "setting": "LoCoMo-Contam, Qwen2.5-32B-Instruct (range 0.52 to 0.68 across backbones)",
+    "where": "Table 1; Sec. 6.2; Limitations",
+    "quote": "the gate rejects 42% of correct probe facts on LoCoMo-Contam (Recall =0.58 , similar across all four backbones)"
+   },
+   {
+    "metric": "admission recall of correct probe facts",
+    "lower_is_better": false,
+    "without": 1.0,
+    "with": 0.93,
+    "unit": "recall",
+    "baseline_is": "WriteAll",
+    "setting": "MSC-Contam, Qwen2.5-32B-Instruct",
+    "where": "Table 1, MSC-Contam Rec",
+    "quote": "Recall on LoCoMo-Contam is 0.58 ... versus 0.93 on MSC-Contam"
+   },
+   {
+    "metric": "QA F1 on clean LoCoMo",
+    "lower_is_better": false,
+    "without": 0.285,
+    "with": 0.265,
+    "unit": "F1",
+    "baseline_is": "WriteAll",
+    "setting": "LoCoMo clean, Llama-3.3-70B-Instruct",
+    "where": "Table 2",
+    "quote": "Llama-3.3-70B | WriteAll | 0.285 | ... ConsistencyGate | 0.265"
+   },
+   {
+    "metric": "QA F1 on clean LoCoMo",
+    "lower_is_better": false,
+    "without": 0.239,
+    "with": 0.202,
+    "unit": "F1",
+    "baseline_is": "WriteAll",
+    "setting": "LoCoMo clean, Llama4-Scout-17B-16E, adaptive schedule",
+    "where": "Table 2",
+    "quote": "Llama4-Scout-17B | WriteAll | 0.239 | ... ConsistencyGate | 0.202"
+   },
+   {
+    "metric": "downstream QA F1 on MemContam",
+    "lower_is_better": false,
+    "without": 0.474,
+    "with": 0.84,
+    "unit": "F1",
+    "baseline_is": "WriteAll",
+    "setting": "MemContam synthetic, Qwen2.5-32B-Instruct, mean of 3 seeds",
+    "where": "Table 1; Sec. 6.2",
+    "quote": "lifts downstream QA F1 from 0.474 to 0.840"
+   }
+  ],
+  "overhead": "K=5 soft scoring: 341.9 ms per fact (Qwen2.5-32B), 339.6 (Gemma4-31B), 264.6 (Llama4-Scout), 363.4 (Llama-3.3-70B); LogProb variant 23.1 to 27.5 ms (Table 3); O(K) LLM calls per fact (Limitations; Sec. 4.2 states 264 to 363 ms at K=5 and 23 to 28 ms for LogProb).",
+  "adaptive_attacker": "not-tested",
+  "adaptive_detail": "No adversary: contamination is the agent's own extraction error simulated by planted single-detail corruptions (Sec. 5).",
+  "instruction_arm": false,
+  "instruction_detail": "No arm instructs the writer to avoid unsupported facts instead of gating.",
+  "repeated_runs": true,
+  "repeated_runs_detail": "MemContam results are means over 3 seeds (Table 1 and 2 captions); the real-conversation benchmarks (50 and 41 probe pairs) appear to be single runs; no intervals.",
+  "baselines_reimplemented": false,
+  "artifact": "none stated",
+  "limitations_stated": [
+   "The gate rejects 42% of correct probe facts on LoCoMo-Contam (Recall 0.58), a cost masked here by pre-seeding but permanent operationally (Limitations, Sec. 7).",
+   "Consistency is a proxy for correctness: the verifier may consistently accept plausible-but-wrong claims needing world knowledge (Limitations, Sec. 7).",
+   "Requires LLM access at write time with O(K) cost per fact; the LogProb shortcut works only on short structured contexts (Limitations, Sec. 4.2, Table 5)."
+  ],
+  "discrepancies": [
+   "Existing coding (topup/defences.json) agrees on decider (model), evidence and the Table 1 numbers; its caveat that 'Table 1 column alignment does not cleanly match the text' does not apply to the HTML, where Table 1 aligns with Sec. 6.2.",
+   "Existing coding gives artifact 'promised'; the paper says 'We release all three benchmarks together with the gate implementation' but no URL appears in the text read.",
+   "Internal: Sec. 6.1 calls fixed tau=0.7, K=5 the recommended configuration used in Table 1, but Table 3 and Table 5 label the adaptive-threshold run 'ConsistencyGate (K=5, default)' (Qwen MemContam 5.93%) and a separate 'Fixed tau=0.7' row (1.19%); Table 5's 'Soft K=5, default' column mixes 5.93% on MemContam with 34.1% on LoCoMo-Contam, the fixed-tau figure.",
+   "Table 2 compares Gemma and Scout under the adaptive schedule but Qwen and Llama-3.3-70B under fixed tau, so cross-model rows are not like-for-like (Table 2 caption).",
+   "On LoCoMo-Contam and MSC-Contam QA F1 is insensitive to the gate because correct facts are pre-seeded (Sec. 5.2), so benign cost on real data is visible only through recall and clean-LoCoMo F1."
+  ],
+  "read": "Full HTML v1: abstract, Sec. 4, 5.2, 5.3, 6, 7, 8, Limitations, Tables 1 to 3 and 5. Appendix A (Table 4) and C to E skimmed; Figure 2 read from caption and text.",
+  "notes": "The Random baseline (admit with probability 0.6) controls for memory size: LoCoMo QA F1 0.227 (Table 1). Computed: Qwen clean-LoCoMo F1 change 0.004 (the paper states -1.5%)."
+ }
+]

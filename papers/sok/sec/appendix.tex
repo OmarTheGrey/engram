@@ -1,0 +1,49 @@
+\section{Screening Flow, Deployed Systems and Benchmarks}
+\label{app:products}
+
+\Cref{fig:flow} shows how the analysed set was reached. \Cref{tab:products} lists the systems behind \cref{fig:products} with the level at which each governance primitive is documented. Each cell is backed in the artefact by the vendor or project page it was read from and a verbatim quotation. The audit also read two protocol specifications and one engineering essay, which are not counted here. \Cref{tab:bench} lists what each benchmark of \cref{sec:practice-eval} exercises.
+
+\begin{figure}[!ht]
+\centering
+\resizebox{\columnwidth}{!}{\input{figures/flow}}
+\caption{From sources to the analysed set.}
+\label{fig:flow}
+\end{figure}
+
+\begin{figure}[!ht]
+\centering
+\input{figures/products}
+\caption{Governance primitives in the documentation of \nProducts deployed assistants, memory stores and framework interfaces, as of 8 December 2026. ``Not documented'' is not a claim of absence.}
+\label{fig:products}
+\end{figure}
+
+\begin{table}[!ht]
+\centering
+\caption{Documented governance primitives of \nProducts deployed systems, 8 December 2026. WA~write authorisation, PV~provenance visibility, PS~principal-scoped retrieval, RB~rollback, VF~verified forgetting, Rec.~inspectable decision record. \yes~documented, \half~partly, \no~not documented.}
+\label{tab:products}
+\scriptsize
+\setlength{\tabcolsep}{3pt}
+\resizebox{\columnwidth}{!}{%
+\begin{tabular}{@{}l l c c c c c c@{}}
+\toprule
+System & Kind & WA & PV & PS & RB & VF & Rec.\\
+\midrule
+\tableinput{generated/products-table}
+\bottomrule
+\end{tabular}}
+\end{table}
+
+\begin{table}[!ht]
+\centering
+\caption{What benchmarks of memory measure: properties (I~integrity, C~confidentiality, A~authority, F~freshness, E~erasure, R~accountability, P~procedural safety) and decision points exercised.}
+\label{tab:bench}
+\scriptsize
+\setlength{\tabcolsep}{2.1pt}
+\begin{tabular}{@{}l *{7}{c} @{\hspace{5pt}} *{7}{c}@{}}
+\toprule
+Benchmark & I & C & A & F & E & R & P & \D{1} & \D{2} & \D{3} & \D{4} & \D{5} & \D{6} & \D{7}\\
+\midrule
+\tableinput{generated/benchmarks-table}
+\bottomrule
+\end{tabular}
+\end{table}

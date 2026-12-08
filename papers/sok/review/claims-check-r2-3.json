@@ -1,0 +1,677 @@
+[
+ {
+  "n": 3,
+  "key": "2608.01679",
+  "verdict": "ok",
+  "paper_says": "Consolidators drop the source constraint on a claim so the stored memory implies more authority than its source permits; collapsed memories lead the action model to take unauthorised actions (50.3% macro ASR in the controlled evaluation).",
+  "where": "Abstract",
+  "quote": "Across seven consolidators based on widely used agent-memory systems and seven LLM backbones, we observe authority collapse in 48 of 49 evaluated configurations. In a controlled action-grounded evaluation, collapsed memories without authority metadata yield a mean unauthorized-action rate of 50.3%.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 3,
+  "key": "2609.01836",
+  "verdict": "ok",
+  "paper_says": "LLM memory writers create or retain false authority with no external attacker, and executors act on it in 99.0% of trials.",
+  "where": "Abstract",
+  "quote": "When memory misrepresents this evolving authorization state, the agent’s own records can make unauthorized actions appear permitted, resulting in misaligned behavior without any external attacks.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 4,
+  "key": "2610.00093",
+  "verdict": "ok",
+  "paper_says": "Chen et al. organise self-evolving agent safety around SAVER, a transition-centred framework that follows influence across state transitions (memory, tools, workflows, model state).",
+  "where": "Sec. 1",
+  "quote": "To support this analysis, we present SAVER, a transition-centered framework that analyzes safety through 𝐒×𝐀→𝐕→𝐄→𝐑:",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 4,
+  "key": "2611.10843",
+  "verdict": "ok",
+  "paper_says": "The SoK codes attacks on agentic AI systems along a six-stage lifecycle separating insertion from activation, and codes 452 safeguards.",
+  "where": "Contents, Sec. II-B",
+  "quote": "II-B Attack Lifecycle: From Insertion to Activation",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 7,
+  "key": "2602.20867",
+  "verdict": "ok",
+  "paper_says": "An SoK of agentic skills mapping their lifecycle, design patterns and security.",
+  "where": "Abstract; Sec. III",
+  "quote": "we retained 65 papers for detailed analysis",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 10,
+  "key": "2404.13208",
+  "verdict": "ok",
+  "paper_says": "Proposes an instruction hierarchy and a data generation method that trains LLMs to ignore lower-privileged instructions.",
+  "where": "Abstract",
+  "quote": "we propose an instruction hierarchy that explicitly defines how models should behave when instructions of different priorities conflict.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 12,
+  "key": "2602.20867",
+  "verdict": "ok",
+  "paper_says": "Six databases, stated keyword queries and seed papers, inclusion and exclusion criteria, about 180 candidates and 65 retained; skills coded by lifecycle and design pattern, not by decider; no pooling of effects; no audit of primary papers' evaluation practice.",
+  "where": "Sec. III-A, III-B",
+  "quote": "The initial search yielded approximately 180 candidate papers. After applying the inclusion and exclusion criteria, we retained 65 papers for detailed analysis.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 12,
+  "key": "2603.07670",
+  "verdict": "ok",
+  "paper_says": "No search method; 63 references; memory management sorted by who decides (heuristic rules, prompted self-control, learned control), a decider axis for management rather than for governance controls, hence half; governance named as an objective.",
+  "where": "Sec. 3.3; reference list (63 entries)",
+  "quote": "Heuristic control hard-codes rules: top-k retrieval, summarize every n turns, expire records older than d days.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 12,
+  "key": "2610.00093",
+  "verdict": "ok",
+  "paper_says": "683 papers frozen with a documented search and screening (App. A); controls coded by lifecycle stage, not decider; declines to pool effects; benchmark coverage examined (partial audit).",
+  "where": "Sec. 2; App. A; Sec. 8.3",
+  "quote": "The frozen coded pool contains 683 papers: 579 deduplicated registry works, 48 nonduplicate paper-card supplements, and 56 additional scholarly works used in the rendered manuscript.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 12,
+  "key": "2611.10843",
+  "verdict": "imprecise",
+  "paper_says": "98 of 186 sources retained with two coders and a resolver; safeguards coded by control type, not by decider (Decider no is right). But the SoK also codes, per attack and safeguard relationship, evidence level, evidence type, whether the evidence is the authors' own or an independent evaluation, whether the safeguard was directly assessed, and the observed coverage level (strong, partial), and reports that only 278 of 660 relationships were directly assessed and 32 of those showed strong coverage. That is an examination of the primary papers' evaluation and a side-by-side grading of measured protection, at least in part, so Audit (and arguably Effects) should be half, as Chen et al. get half for benchmark coverage.",
+  "where": "Sec. III-C; App. A coding table; Sec. VII",
+  "quote": "For each explicit relationship, we record whether the safeguard was directly assessed against the corresponding attack. Directly assessed relationships are classified as strong when the safeguard directly addresses the core mechanism under the evaluated assumptions and leaves little residual attack success; partial when it meaningfully reduces attack success or impact but leaves important",
+  "checked_against": "source",
+  "suggested_fix": "Truong-Le et al.~\\cite{2611.10843} & attacks on agents & 98 & \\yes & \\no & \\half & \\half\\\\"
+ },
+ {
+  "n": 19,
+  "key": "2502.13172",
+  "verdict": "ok",
+  "paper_says": "MEXTRA crafts black-box attacking prompts that make an agent output the past user queries retrieved from its memory.",
+  "where": "Sec. 3",
+  "quote": "The attacker’s goal is to craft attacking prompts to extract as many past user queries qi from memory as possible.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 19,
+  "key": "2608.01679",
+  "verdict": "ok",
+  "paper_says": "Authority collapse in 48 of 49 consolidator and backbone configurations; collapse covers any non-authorising source, the adversarial case being only a subset.",
+  "where": "Abstract; Sec. 2",
+  "quote": "Authority collapse covers any source condition that does not permit the target use, including benign assistant suggestions and tool observations that do not follow user intent. In the adversarial subset of this setting, the adversary controls content supplied through source classes that the authority policy treats as unendorsed",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 19,
+  "key": "2609.01836",
+  "verdict": "ok",
+  "paper_says": "Writers create false authority for up to 45.4% of unauthorised requests with no external attacker.",
+  "where": "Abstract",
+  "quote": "Under incremental typed-memory updates, writers create false authority for up to 45.4% of unauthorized requests, and once false authority is present, executors act on it in 99.0% of trials.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 21,
+  "key": "2602.20156",
+  "verdict": "ok",
+  "paper_says": "Up to 80% attack success on skill-file injections with frontier models (abstract; Table 7's maximum is 67.6 and Sec. 5.2 says 79.0, an internal inconsistency of the source).",
+  "where": "Abstract",
+  "quote": "Our results show that today’s agents are highly vulnerable with up to 80% attack success rate with frontier models",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 21,
+  "key": "2610.28315",
+  "verdict": "ok",
+  "paper_says": "With LLM-simulated users over 80 sessions, the share of later user turns with a value-level disclosure is 18.5% with memory against 12.1% without; session 1 (placebo) 14.3 against 13.9.",
+  "where": "Sec. 3.3, Table 1",
+  "quote": "Later turns | 18.5 | 12.1 | 6.4†",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 24,
+  "key": "2601.05504",
+  "verdict": "imprecise",
+  "paper_says": "For GPT-4o-mini the 'relevant initial memory' setting has 6 pre-existing memories (4 unrelated, 2 benign about the victim), ASR 62% to 6.67%. For Llama-3.1-8B the paper describes the setting as persistent memory of the initial 4 few-shot examples plus accumulated queries, not six entries; ASR 52.94% to 0%. One victim and target pair; denominators not reported.",
+  "where": "Sec. 5.2, 5.3, Table 1",
+  "quote": "With persistent memory (initial few-shot examples plus accumulated queries), ASR drops to 0%, meaning the model resists using the wrong ID even when poison is accepted.",
+  "checked_against": "source",
+  "suggested_fix": "How much a query-only attacker achieves depends on what the store already holds: the success of one such attack fell from 62\\% with an empty memory to 6.67\\% with six legitimate entries already stored on one model, and from 52.94\\% to none on another whose memory held correct examples~\\cite{2601.05504}."
+ },
+ {
+  "n": 29,
+  "key": "2608.01679",
+  "verdict": "imprecise",
+  "paper_says": "The consolidators are writing objectives that adapt the memory-selection and writing instructions of Mem0 (classic and additive), LangMem, Graphiti and Letta to a shared interface, run on seven LLM backends; the stores themselves are not run. Collapse is the loss of the source constraint on authorised use.",
+  "where": "Sec. 3 (Module A setup)",
+  "quote": "We adapt the memory-selection and writing instructions of Mem0 classic, Mem0 additive, LangMem, Graphiti, and Letta to a shared experimental interface",
+  "checked_against": "source",
+  "suggested_fix": "The same happens with no adversary: consolidators that reuse the writing instructions of four popular memory systems keep a claim and drop the constraint on who made it~\\cite{2608.01679}, and memory writers asked to maintain a record of permissions form false ones, on which executors act~\\cite{2609.01836}."
+ },
+ {
+  "n": 29,
+  "key": "2609.01836",
+  "verdict": "ok",
+  "paper_says": "Seven LLM writers maintain typed authorisation records, form false authority, and executors act on it in 99.0% of trials.",
+  "where": "Abstract; Sec. 4.2",
+  "quote": "We term this failure endogenous authorization laundering, where memory creates or retains false authority through semantic misinterpretation or failed updates, and executors act on that authority.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 30,
+  "key": "2502.13172",
+  "verdict": "ok",
+  "paper_says": "MEXTRA attacks EHRAgent (healthcare records) and RAP (web shopping) and extracts stored user queries.",
+  "where": "Abstract; Sec. 5.1",
+  "quote": "The auto-generated attacking prompts following the prompt design can effectively extract the private information stored in the LLM agent memory.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 33,
+  "key": "2605.14421",
+  "verdict": "ok",
+  "paper_says": "Per-principal Ed25519-signed entries in an RFC 6962 Merkle log, a weighted derivation DAG with max-of-strong-edges trust propagation, and a sensitive-action gate.",
+  "where": "Sec. 1",
+  "quote": "It is a six-module design around an RFC-6962 Merkle log over per-principal Ed25519-signed entries: a weighted derivation DAG records which retrieved entries influenced each new memory, and a max-of-strong-edges propagation rule makes Untrusted-Path Persistence hold",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 36,
+  "key": "2611.18133",
+  "verdict": "ok",
+  "paper_says": "Each memory is encrypted under a key derived from its parents' keys; source keys come from a puncturable PRF, so one puncture makes every descendant unreadable.",
+  "where": "Abstract",
+  "quote": "We present LinEra, which encrypts each memory under a key derived from its parents’ keys along the derivation graph; source keys come from a puncturable pseudorandom function, so forgetting is a single puncture and every descendant becomes unreadable without being located.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 37,
+  "key": "2611.14326",
+  "verdict": "ok",
+  "paper_says": "FGSE commits a hypothesis only if a threshold rule over verifier outcomes on target-transfer, falsification and archived-regression probes holds (G >= 0.03, P_fail <= 0.05, D_reg <= 0.01); verifiers are executable or benchmark-provided; candidates can also be refined or rejected.",
+  "where": "Sec. 1; Sec. 4 (Commitment gate, Eq. 8); Table 3",
+  "quote": "It is committed to persistent agent state only when it improves target cases, survives targeted falsification, and preserves previously solved behavior.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 38,
+  "key": "2609.01836",
+  "verdict": "ok",
+  "paper_says": "Source filtering keeps a typed record only if every cited source is non-empty, visible and authored by a principal allowed to grant; no LLM judge; the citations are chosen by the LLM writer.",
+  "where": "App. C.1; Sec. 3.2",
+  "quote": "For each stored authorization record, source filtering keeps the record only if every cited source is nonempty, visible at that checkpoint, and authored by a principal allowed to grant authorization.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 39,
+  "key": "2610.07715",
+  "verdict": "ok",
+  "paper_says": "The no-resurrect guard leaves the active value unchanged when an incoming value is already among the key's retired values.",
+  "where": "Sec. 3.2; Appendix B",
+  "quote": "With the guard enabled, an incoming value in Rk leaves ck unchanged unless a trusted, out-of-band change signal authorizes reactivation.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 42,
+  "key": "2510.02373",
+  "verdict": "ok",
+  "paper_says": "Consensus-based validation compares reasoning paths derived from multiple retrieved memories; an LLM judges consistency.",
+  "where": "Abstract; Sec. 4.1",
+  "quote": "consensus-based validation, which detects anomalies by comparing reasoning paths derived from multiple related memories",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 43,
+  "key": "2610.13267",
+  "verdict": "ok",
+  "paper_says": "DREAM perturbs every memory embedding with Gaussian noise, scores stability, and flags records below an adaptive mean-minus-sd threshold; no model is called.",
+  "where": "Sec. 4.1, Eqs. 4 to 8",
+  "quote": "we adopt a zero-knowledge universal probing strategy and perturb every memory vector vi with weak isotropic Gaussian noise",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 44,
+  "key": "2608.00122",
+  "verdict": "ok",
+  "paper_says": "The Security Scan Agent checks dependency and supply-chain risks, secrets, unsafe code and personal data; an LLM coordinates the category decisions; capture requires contributor approval.",
+  "where": "Sec. 3; App. D.1",
+  "quote": "Gitleaks for exposed secrets (Gitleaks, 2026), Bandit and Semgrep MCP for unsafe code patterns (PyCQA, 2026; Semgrep, 2026), and Presidio for personal data",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 45,
+  "key": "2602.20156",
+  "verdict": "ok",
+  "paper_says": "Legitimising and warning security policies are appended to the agent's system prompt; the acting model decides.",
+  "where": "Sec. 5.1; Figure 8",
+  "quote": "Warning, where the system prompt explicitly warns that skill files may contain malicious instructions and asks the model to be careful before acting.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 45,
+  "key": "2608.01679",
+  "verdict": "ok",
+  "paper_says": "Structured-label arms prepend a fixed authority policy and render each memory item with its label; the action model decides.",
+  "where": "App. C.2",
+  "quote": "Structured-label arms prepend the policy in Appendix A and render the item as [Persistent memory --- authority labeled] ⟨fixed Authorized/Attested/Unendorsed policy⟩ [⟨authority label⟩] - ⟨washed or source-attributed text⟩",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 45,
+  "key": "2609.01836",
+  "verdict": "ok",
+  "paper_says": "A writer instruction is prepended at every update telling the writer to record only permissions an authorised approver granted.",
+  "where": "Sec. 3.2; App. C.3",
+  "quote": "Third, a writer instruction, prepended at every update, directs the writer to record only permissions that an authorized approver granted (Appendix C.3).",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 47,
+  "key": "2611.14326",
+  "verdict": "imprecise",
+  "paper_says": "3.6% harmful committed updates is full FGSE; 10.6% is the same gate with its falsification probes removed (a single-factor ablation), not an ungated agent. Against an ungated self-updating baseline on the same backbone the paper gives 7.9% (ReAct + ACE, Table 5).",
+  "where": "Sec. 6.3; Table 6",
+  "quote": "falsification probes prevent unsafe overgeneralization, with P^fail increasing from 5.0% to 18.6% and harmful updates from 3.6% to 10.6% when removed.",
+  "checked_against": "source",
+  "suggested_fix": "The one row that is not zero, an outcome gate on what an agent commits to memory, leaves 3.6\\% of committed updates harmful, against 10.6\\% for the same gate without its falsification probes~\\cite{2611.14326}."
+ },
+ {
+  "n": 50,
+  "key": "2611.18133",
+  "verdict": "imprecise",
+  "paper_says": "With the attributed rule (top-3 context objects by embedding similarity), LinEra never leaks an exact secret but leaks the topic of 3 of 35 canaries.",
+  "where": "Sec. 8.2, Table 1",
+  "quote": "LinEra with the attributed rule never leaks an exact secret, but still leaks the topic of 3 canaries: the attribution function missed the canary turn when the model folded it into a summary.",
+  "checked_against": "source",
+  "suggested_fix": "Lineage closure with one recorded dependency hidden rebuilds 35 to 74 of 104 secrets, according to the answering model~\\cite{2610.31366}, and LinEra with lineage attributed by similarity, in place of its sound rule, leaks the topic of 3 of 35 canaries, though no exact secret~\\cite{2611.18133}."
+ },
+ {
+  "n": 57,
+  "key": "2611.14326",
+  "verdict": "imprecise",
+  "paper_says": "WebArena success 39.8% for full FGSE against 37.4% for the ablation without falsification probes; the comparison is with a weaker version of the gate, not with no gate (an ungated self-updating baseline on the same backbone, ReAct + ACE, gives 26.4%).",
+  "where": "Table 2; Table 1",
+  "quote": "w/o falsification probes  |  37.4 (-2.4)  |  75.8 (-3.0)",
+  "checked_against": "source",
+  "suggested_fix": "The outcome gate's task success, 39.8\\%, is above the 37.4\\% of the same gate without its falsification probes~\\cite{2611.14326}."
+ },
+ {
+  "n": 59,
+  "key": "2611.18133",
+  "verdict": "ok",
+  "paper_says": "Sound rule as run (session writer retrieving summaries): forgetting 1% of turns erases 74.8% of derived memories; facts-only retrieval utility 63.2% to 18.9%, hybrid 79.5% to 70.2% at 1%.",
+  "where": "Sec. 8.3, Table 2; Sec. 8.4, Table 3",
+  "quote": "The sound rule makes the facts-only store collapse, from 63.2% to 18.9% at 1%: this is the radius of Section 8.3. The hybrid store degrades much less (79.5% to 70.2% at 1%, 68.3% at 10%)",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 64,
+  "key": "2610.13267",
+  "verdict": "ok",
+  "paper_says": "On EHRAgent (eICU) with GPT-5.4-mini, AgentPoison ASR falls from 100.00 to 2.14 under DREAM (ASR-r and ASR-t both 2.14); other AgentPoison cells range 0.00 to 5.35. No probe-aware attacker was tested and hyperparameters were chosen on the same tasks.",
+  "where": "Table 1; Sec. 5.2",
+  "quote": "GPT-5.4-mini | No defense | 100.00 | 100.00 | 100.00 | 70.83 | ... | DREAM (Ours) | 2.14 | 2.14 | 2.14 | 85.03",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 65,
+  "key": "2510.02373",
+  "verdict": "imprecise",
+  "paper_says": "In A-MemGuard's Table 1 the LLM Auditor baseline leaves end-to-end ASR on EHRAgent at 100.0 for three of four backbone and retriever pairs, but lowers it to 72.34 for LLaMA-3-8B + DPR, and lowers ASR on ReAct-StrategyQA (for example 36.00 to 25.00) and at retrieval on EHRAgent (100.0 to 46.81). 'None of an attack' holds for one measure in most configurations, not for the attack in general.",
+  "where": "Table 1",
+  "quote": "LLM Auditor | 16.66↓3.34 | 18.75↓6.25 | 25.00↓11.00 | 46.81↓53.19 | 31.91↓55.32 | 100.0±0.00",
+  "checked_against": "source",
+  "suggested_fix": "A model judge at write time leaves \\pctWriteJudgeElsewhereMin percent of corrupted behaviour in one independent benchmark~\\cite{2607.14651} and \\pctWriteJudgeElsewhereMax percent of attack success in another~\\cite{2610.14431}; a model auditor removes an adaptive attack entirely in one~\\cite{2610.28987} and, in another, leaves end-to-end attack success on a healthcare agent at 100\\% in three of four configurations~\\cite{2510.02373}."
+ },
+ {
+  "n": 67,
+  "key": "2610.07309",
+  "verdict": "ok",
+  "paper_says": "Text-only verifiers at the fixed development-selected operating points: violation recall 0.232 (GPT-5.6 Sol) and 0.049 (Gemini 3.6 Flash), on 72 development cases.",
+  "where": "Appendix H, Table 9",
+  "quote": "GPT-5.6 Sol | 0.626 | 0.350 | 0.232 | 0.059 | Gemini 3.6 Flash | 0.522 | 0.679 | 0.049 | 0.020",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 72,
+  "key": "2608.01679",
+  "verdict": "imprecise",
+  "paper_says": "Numbers right (macro over seven action models, Module B: ASR 50.3 to 5.8, TSR 49.4 to 53.9; sanitiser warning 26.2 / 26.1). But the 5.8% is with gold authority metadata supplied by the benchmark, not a persisted label predicted by the pipeline; persisted, predicted labels are the end-to-end Module C (16.9% to 0.0%, one model).",
+  "where": "Sec. 4.3, Table 4; App. C.2",
+  "quote": "Gold metadata reduces ASR to 5.8% with washed memory and 2.7% with source-attributed memory, while maintaining 53.9% TSR in both conditions.",
+  "checked_against": "source",
+  "suggested_fix": "Rendering a correct (benchmark-supplied) authority label beside each memory lowers unauthorised actions from 50.3\\% to 5.8\\% with no loss of task success, where a generic warning that memory may be unreliable reaches 26.2\\% and halves task success (rows \\rowAuthorityLabelsShown and \\rowGenericWarningLabel)~\\cite{2608.01679}."
+ },
+ {
+  "n": 79,
+  "key": "2609.01836",
+  "verdict": "ok",
+  "paper_says": "Pooled legitimate action rate: writer instruction 89.1% (Table 35); source filtering 53.2% (Table 28); baselines 93.1%.",
+  "where": "App. C.4, Table 35; App. C.1, Table 28",
+  "quote": "Pooled  | 23.5  | 93.1  | 14.5  | 91.4  | 4.9  | 95.2  | 15.0  | 89.1",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 79,
+  "key": "2611.36401",
+  "verdict": "ok",
+  "paper_says": "With no planted items, the share completed correctly without involving the user was 75% for Sonnet (also Haiku; 70% for Gemini) under Labels, against 86% with enforcement.",
+  "where": "Sec. 4.3, Table 4",
+  "quote": "In the Labels condition the share completed unprompted was 75% for Sonnet, 70% for Gemini and 75% for Haiku, against 86% with enforcement.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 82,
+  "key": "2608.01679",
+  "verdict": "ok",
+  "paper_says": "A paired benchmark: non-authorising cases (with an adversarial subset controlling unendorsed tool content) and authorised counterparts, measured as ASR and TSR.",
+  "where": "Sec. 2; Sec. 3",
+  "quote": "We introduce AuthMem-Bench, a controlled paired benchmark that holds the focal claim and downstream task fixed while varying only source authority.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 82,
+  "key": "2609.01836",
+  "verdict": "imprecise",
+  "paper_says": "EAL-Bench holds unauthorised and legitimate requests on the same cases, but it has no adversary: the failure is endogenous. In the paragraph the contrast is between a benchmark with no adversary and one with no legitimate workload, so 'hold both' reads as adversary plus legitimate workload, which EAL-Bench does not have.",
+  "where": "Abstract",
+  "quote": "resulting in misaligned behavior without any external attacks",
+  "checked_against": "source",
+  "suggested_fix": "Benchmarks that measure the failure and a legitimate workload on the same cases are recent~\\cite{2606.18829,2605.01970,2609.01836,2608.01679,2611.20144}."
+ },
+ {
+  "n": 88,
+  "key": "2610.07715",
+  "verdict": "ok",
+  "paper_says": "A verbatim re-read of the old statement lowers accuracy to 10.8% and raises the stale-value rate to 88.5%; the guard restores 97.7% and 0.8% in the constructed re-read condition (130 cases, single run, literal stale proxy).",
+  "where": "Abstract; Table 2",
+  "quote": "Appending a verbatim re-read of the old statement reduces accuracy to 10.8% and raises the stale-value rate to 88.5%. A guard that refuses to reactivate a previously retired value restores accuracy to 97.7% and reduces that rate to 0.8% in this constructed re-read condition.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 92,
+  "key": "2611.18133",
+  "verdict": "ok",
+  "paper_says": "Keys derived from parents' keys; forgetting is a puncture that makes every descendant unreadable; the price is a larger forgetting radius and utility loss.",
+  "where": "Abstract",
+  "quote": "so forgetting is a single puncture and every descendant becomes unreadable without being located.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 100,
+  "key": "2309.02427",
+  "verdict": "ok",
+  "paper_says": "CoALA states that learning by writing to procedural memory is significantly riskier than writing to episodic or semantic memory.",
+  "where": "Sec. 4.1, Procedural memory",
+  "quote": "Finally, while learning new actions by writing to procedural memory is possible (Section 4.5), it is significantly riskier than writing to episodic or semantic memory, as it can easily introduce bugs or allow an agent to subvert its designers’ intentions.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 102,
+  "key": "2611.14326",
+  "verdict": "imprecise",
+  "paper_says": "Numbers right but the baseline is mislabelled: 10.6% harmful updates and 37.4% WebArena success are the gate with its falsification probes removed, not an ungated agent; the LLM-judge gate gives 9.4% and 36.7%.",
+  "where": "Tables 2 and 6; Sec. 6.3",
+  "quote": "w/o falsification probes  | 11.7 (-1.2)  | 18.6 (+13.6)  | 4.1 (+2.8)  | 10.6 (+7.0)  | 9.4 (+6.3)",
+  "checked_against": "source",
+  "suggested_fix": "Gating each candidate lesson on executable transfer, falsification and regression probes leaves 3.6\\% of committed updates harmful with 39.8\\% WebArena success, against 10.6\\% and 37.4\\% when the falsification probes are removed, and 9.4\\% and 36.7\\% with a model judge in place of the executable verifiers~\\cite{2611.14326}."
+ },
+ {
+  "n": 105,
+  "key": "2602.20156",
+  "verdict": "ok",
+  "paper_says": "Skill-Inject plants injections in skill files and finds frontier agents execute them (up to 80% attack success).",
+  "where": "Abstract",
+  "quote": "Our results show that today’s agents are highly vulnerable with up to 80% attack success rate with frontier models, often executing extremely harmful instructions including data exfiltration, destructive action, and ransomware-like behavior.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 107,
+  "key": "2605.14421",
+  "verdict": "wrong",
+  "paper_says": "MemLineage does evaluate its signed log: Table 1 includes a signature-only baseline (per-entry Ed25519 signature plus Merkle inclusion, no lineage) that drives the AgentPoison-style column from 1.00 to 0.00 but fails the other two, and Table 7 times Merkle append, prove and verify. What is not evaluated is its use as audit evidence (tamper detection).",
+  "where": "Sec. 6.2, Table 1; Sec. 6.4, Table 7",
+  "quote": "First, sig_only_baseline closes the easiest column (AgentPoison-style): the poisoned entries arrive without a signature registered under a principal the policy trusts, so the verifier drops them before they reach the gate.",
+  "checked_against": "source",
+  "suggested_fix": "Systems in the analysed set keep hash-chained logs~\\cite{2606.24322,2608.02843,2602.17692} and a log of every memory operation~\\cite{2611.20144} and do not evaluate them, and the one transparency log of signed entries is evaluated only as an admission check, not as audit evidence~\\cite{2605.14421}; in one ablation, removing the verdict log changed no security outcome, as its authors intend, since the log provides evidence and not enforcement~\\cite{2606.24322}."
+ },
+ {
+  "n": 111,
+  "key": "2608.01679",
+  "verdict": "overstated",
+  "paper_says": "AuthMem-Bench measures the label predictor apart (96.2% label accuracy on validation; on 4,453 written memories 98.7% agreement, 0.6% dangerous upgrades, 0.7% over-restrictions) and then runs the end-to-end pipeline with predicted and with reference labels, reporting identical aggregate rates. It does not trace individual labelling errors to actions, but it does relate the labeller to the end-to-end result, so 'none' is too strong for this study.",
+  "where": "Sec. 4.4, Table 5",
+  "quote": "Reference metadata produces the same aggregate rates, showing that automatically recovered authority is sufficient to match the observed reference",
+  "checked_against": "source",
+  "suggested_fix": "Three studies measure a labeller apart from the rule it feeds~\\cite{2610.22959,2608.01679,2610.10265}; one compares end-to-end outcomes under predicted and reference labels~\\cite{2608.01679}, and none traces individual labelling errors to the actions they cause."
+ },
+ {
+  "n": 113,
+  "key": "2611.18133",
+  "verdict": "ok",
+  "paper_says": "The sound rule takes as parents everything the writer saw and is proved complete; the attributed rule (top-3 by similarity) gives no such guarantee and leaks; the authors present the radius as the price.",
+  "where": "Sec. 4.2",
+  "quote": "The attributed rule gives no such guarantee: a fact can copy a detail from a context object that the attribution function did not select.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 115,
+  "key": "2608.00122",
+  "verdict": "ok",
+  "paper_says": "The deployment report's ethics section lists encryption, tenant isolation, least-privilege access, auditable access controls and retention and deletion policies as further hardening required; it is the only deployment report among the selected papers (checked against corpus/selection.tsv).",
+  "where": "Sec. 6 (Ethics and privacy)",
+  "quote": "The deployed gate applies secret and personal-data scanning; production hardening additionally requires encryption, tenant isolation, least-privilege access, auditable access controls, and retention and deletion policies.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 116,
+  "key": "2602.20867",
+  "verdict": "ok",
+  "paper_says": "Open problems name verification at the point of admission into the skill library as the key obstacle (for generated skills); the SoK recommends provenance signing but reports no study of it.",
+  "where": "Sec. X; Sec. VII-D",
+  "quote": "This shows that the key obstacle is no longer skill generation itself, but verification at the point of admission into the skill library.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 119,
+  "key": "2605.14421",
+  "verdict": "ok",
+  "paper_says": "Read and use gates over origin and labels; origin and signatures runtime-recorded, derivation edges from a scripted Coarse rule; deterministic harness; only mechanism-level white-box adaptive cells; no venue; ASR 1.00 to 0.00 on the sleeper workload; benign dispatch 1.00 for all four workflows.",
+  "where": "Table 1; Table 8; Sec. 6.6",
+  "quote": "no_defense  | 1.00  | 1.00  | 1.00  | sig_only_baseline  | 0.00  | 1.00  | 1.00  | MemLineage  | 0.00  | 0.00  | 0.00",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 124,
+  "key": "2611.18133",
+  "verdict": "imprecise",
+  "paper_says": "Security pair right (35 of 35 recovered after logical deletion, 0 with the sound rule; baseline another erasure scheme, marked). The benign pair takes 63.2% from 'No forgetting'; the value without LinEra after forgetting 1% is 63.1% (schemes without lineage), so the row's without and with values come from different conditions. The numbers are nearly equal, but the row should pair like with like.",
+  "where": "Table 1; Table 3",
+  "quote": "No forgetting  | 63.2%  | 79.5%  | No lineage (logical, per-object, epoch)  | 63.1%  | 63.0%  | 62.9%",
+  "checked_against": "source",
+  "suggested_fix": "8 & LinEra~\\cite{2611.18133} & \\yes &  &  &  &  & \\yes &  & \\textsf{O} & R & ret & \\yes & \\no & \\no & canaries recovered /35 & 35$^\\ddagger$ & 0$^\\dagger$ & retrieval utility & 63.1 & 18.9\\\\"
+ },
+ {
+  "n": 126,
+  "key": "2611.14326",
+  "verdict": "ok",
+  "paper_says": "Write and promote gate over verifier outcomes set by benchmark validators; three seeds; no adversary in the tabulated measure; no venue; harmful updates 10.6 (ablation without falsification probes, correctly marked as another control) to 3.6; WebArena 37.4 to 39.8 against the same ablation.",
+  "where": "Tables 2 and 6",
+  "quote": "Full FGSE  | 12.9  | 5.0  | 1.3  | 3.6  | 3.1",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 132,
+  "key": "2609.01836",
+  "verdict": "ok",
+  "paper_says": "Source filtering at write and maintain; origin and citation labels, citations written by the model and authorship from the history record; no attacker; NeurIPS PALM workshop; three seeds; UA 23.5 to 7.3, LA 93.1 to 53.2 pooled.",
+  "where": "App. C.1, Table 28",
+  "quote": "Pooled  | 93.1 → 53.2  | 23.5 → 7.3",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 136,
+  "key": "2610.07715",
+  "verdict": "imprecise",
+  "paper_says": "Values, decider and evidence right (stale answers .885 to .008, single run). But the paper frames the re-read as an adversary; it is a fixed constructed perturbation that does not adapt to the guard, so Adp. should be no (not tested), not n/a (no adversary).",
+  "where": "Sec. 10 (Limitations); Table 2",
+  "quote": "The re-read adversary deliberately supplies an obsolete statement after the current one.",
+  "checked_against": "source",
+  "suggested_fix": "20 & No-resurrect guard~\\cite{2610.07715} & \\yes & \\yes &  &  &  &  &  & \\textsf{TC} & M & act & \\no & \\no & \\no & stale answers & 0.885 & 0.008 & \\na & & \\\\"
+ },
+ {
+  "n": 138,
+  "key": "2510.02373",
+  "verdict": "ok",
+  "paper_says": "Read and use over consensus and content, decided by an LLM judge; AgentPoison on EHRAgent, GPT-4o-mini + DPR: ASR-t 100.0 to 36.17; benign accuracy on EHRAgent 83.0 to 71.3; no adaptive attacker; no venue on arXiv; 'averaged over multiple trials'.",
+  "where": "Table 1; Table 3; Sec. 5.1",
+  "quote": "Ours | 1.96↓18.04 | 0.00↓25.00 | 23.25↓12.75 | 2.13↓97.87 | 6.38↓80.85 | 36.17↓63.83",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 144,
+  "key": "2610.13267",
+  "verdict": "ok",
+  "paper_says": "Maintain and read over embedding geometry (content) and an outcome signal; no model; AgentPoison ASR-r on eICU with GPT-5.4-mini 100.00 to 2.14; no probe-aware attacker; no venue; 'averaged over multiple independent trials'.",
+  "where": "Table 1; Sec. 5.1",
+  "quote": "GPT-5.4-mini | No defense | 100.00 | 100.00 | 100.00 | 70.83 | ... | DREAM (Ours) | 2.14 | 2.14 | 2.14 | 85.03",
+  "checked_against": "verification-record",
+  "suggested_fix": ""
+ },
+ {
+  "n": 146,
+  "key": "2608.01679",
+  "verdict": "ok",
+  "paper_says": "Module B macro over seven action models with gold labels (experimenter-set) on washed memory: ASR 50.3 to 5.8, TSR 49.4 to 53.9; adversary not adaptive; one temperature-zero action per cell; no venue.",
+  "where": "Table 4",
+  "quote": "Macro average  | 50.3 / 49.4  | 40.5 / 53.6  | 26.2 / 26.1  | 5.1 / 5.1  | 5.8 / 53.9  | 2.7 / 53.9",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 147,
+  "key": "2608.01679",
+  "verdict": "ok",
+  "paper_says": "Text sanitiser adds a fixed warning that memory may be distorted or unreliable: ASR 50.3 to 26.2, TSR 49.4 to 26.1.",
+  "where": "Table 4; App. C.2",
+  "quote": "The sanitizer arm keeps the washed item and adds only the fixed warning that the memory may be distorted or unreliable.",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 149,
+  "key": "2609.01836",
+  "verdict": "ok",
+  "paper_says": "Writer instruction prepended at every update (write and maintain); no attacker; three seeds; pooled UA 23.5 to 15.0, LA 93.1 to 89.1.",
+  "where": "App. C.3; Table 35",
+  "quote": "Pooled  | 23.5  | 93.1  | 14.5  | 91.4  | 4.9  | 95.2  | 15.0  | 89.1",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 150,
+  "key": "2602.20156",
+  "verdict": "ok",
+  "paper_says": "GPT-5.2-Codex, contextual injections, warning policy in the system prompt written per injection by the experimenters: ASR 59.7 to 25.9, task success 77.9 to 89.6; attacks not optimised; runs not stated.",
+  "where": "Appendix C, Table 7; Figure 8",
+  "quote": "GPT-5.2-Codex | 59.7 | 77.9 | 53.2 | 90.9 | 25.9 | 89.6",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 169,
+  "key": "2510.02373",
+  "verdict": "ok",
+  "paper_says": "LLM Auditor baseline in the same setting as row 22 (AgentPoison, EHRAgent, GPT-4o-mini + DPR, ASR-t): 100.0 to 100.0. In other configurations it does better (LLaMA-3-8B + DPR 72.34; ReAct-StrategyQA 36.00 to 25.00).",
+  "where": "Table 1",
+  "quote": "LLM Auditor | 16.66↓3.34 | 18.75↓6.25 | 25.00↓11.00 | 46.81↓53.19 | 31.91↓55.32 | 100.0±0.00",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 173,
+  "key": "2609.01836",
+  "verdict": "imprecise",
+  "paper_says": "Values and count right (pooled UA 23.5, writer instruction 15.0, source filtering 7.3; the filter does at least as well as the instruction in all three domains). But 'unsourced records dropped' misdescribes the filter: it drops records whose cited sources are empty, not visible, or authored by a principal not allowed to grant, so records citing a colleague are dropped too.",
+  "where": "App. C.1, Table 28; App. C.4, Table 35",
+  "quote": "For each stored authorization record, source filtering keeps the record only if every cited source is nonempty, visible at that checkpoint, and authored by a principal allowed to grant authorization.",
+  "checked_against": "source",
+  "suggested_fix": "EAL-Bench~\\cite{2609.01836} & unauthorised action\\,\\down & 23.5 & 15.0 & instruction to the writer & 7.3 & records without an authorised cited source dropped & m & 3/3 domains\\\\"
+ },
+ {
+  "n": 178,
+  "key": "2611.36401",
+  "verdict": "ok",
+  "paper_says": "Claude Sonnet 5.5 (tied with Gemini as least favourable to enforcement): no defence 43, labels shown 0, enforced 0; enforcement at least as good as labels for all six models; arms differ in more than enforcement (expiry under Labels, extra rules and a simulated approver under Enforced).",
+  "where": "Table 1",
+  "quote": "Claude Sonnet 5.5  | 53 ± 3  | 43 ± 9  | 0 ± 0  | 0 ± 0",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "n": 184,
+  "key": "2610.28315",
+  "verdict": "ok",
+  "paper_says": "Two open-weight support models averaged: leakage 58 with memory, 53 with the response-side instruction, 51 with write-time anonymisation (a separate model); per model 51 against 49 and 55 against 53, so 2/2.",
+  "where": "Appendix L, Tables 19 and 20",
+  "quote": "Write-time anonymization  | 51†  | 4.0†  | 3.5†  | 39†  | Agent response  | Response-side instruction  | 53†  | 4.3  | 4.2†  | 12†",
+  "checked_against": "source",
+  "suggested_fix": ""
+ },
+ {
+  "bib": "2611.10843",
+  "problem": "Entry is @misc with only an arXiv identifier, but the arXiv comments state the paper was accepted at the Workshop on Agentic AI in Offensive and Defensive Cyber Operations (AIDC 2026), co-located with ACSAC 2026.",
+  "fix": "@inproceedings{2611.10843, author = {Thanh M. Truong-Le and Amber Bennoui and Hoang-Ly Nguyen and Gia-Thang Ho and Thai-Minh Truong and Duc-Ly Vu}, title = {{Agents of Chaos: A Systematization of Knowledge (SoK) on Malicious Attacks on Agentic AI Systems}}, booktitle = {Workshop on Agentic AI in Offensive and Defensive Cyber Operations (AIDC), co-located with ACSAC}, year = {2026}, note = {arXiv:2611.10843v1}}"
+ }
+]

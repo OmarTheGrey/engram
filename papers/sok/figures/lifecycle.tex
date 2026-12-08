@@ -1,0 +1,85 @@
+% Figure 1: the governed-memory lifecycle, its decision points (D1 to D7) and threat classes (T1 to T7).
+\begin{tikzpicture}[
+  font=\sffamily\footnotesize,
+  >={Stealth[length=4.5pt,width=4pt]},
+  src/.style={draw=black!55, fill=black!4, rounded corners=1.5pt, minimum width=20mm, minimum height=4.6mm, inner sep=1.5pt, font=\sffamily\scriptsize},
+  state/.style={draw=black!70, fill=blue!6, rounded corners=2pt, minimum height=13mm, align=center, inner sep=3pt, line width=0.5pt},
+  gate/.style={draw=black, fill=orange!28, diamond, aspect=1.25, inner sep=0.6pt, minimum width=10.5mm, font=\sffamily\scriptsize\bfseries, line width=0.5pt},
+  op/.style={draw=black, fill=orange!28, rounded corners=1.5pt, inner sep=2pt, minimum height=4.6mm, font=\sffamily\scriptsize\bfseries, line width=0.5pt},
+  flow/.style={->, line width=0.6pt, black!80},
+  thr/.style={font=\sffamily\scriptsize\bfseries, text=red!70!black, inner sep=1pt},
+  note/.style={font=\sffamily\scriptsize, text=black!75, align=center, inner sep=1pt},
+  logline/.style={densely dotted, line width=0.45pt, black!60},
+]
+% ---------- sources ----------
+\node[src] (s1) at (0, 1.20) {user turn};
+\node[src] (s2) at (0, 0.60) {tool output};
+\node[src] (s3) at (0, 0.00) {web page, document};
+\node[src] (s4) at (0,-0.60) {peer agent, co-tenant};
+\node[src] (s5) at (0,-1.20) {agent's own output};
+\node[note, above=1.5mm of s1] {\textbf{Write channels}};
+
+% ---------- gates and states ----------
+\node[gate]  (d1)  at (2.55, 0) {D1};
+\node[state, minimum width=27mm] (store) at (5.45, 0) {\textbf{Memory store}\\[-0.5pt]{\scriptsize entries carrying origin,}\\[-1.5pt]{\scriptsize scope, validity, lineage}};
+\node[gate]  (d3)  at (8.35, 0) {D3};
+\node[state, minimum width=17mm] (ctx) at (10.45, 0) {\textbf{Context}\\[-0.5pt]{\scriptsize of one request}};
+\node[gate]  (d4)  at (12.45, 0) {D4};
+\node[state, minimum width=17mm, fill=black!5] (act) at (14.55, 0) {\textbf{Response}\\[-0.5pt]{\scriptsize or tool action}};
+
+\foreach \s in {s1,s2,s3,s4,s5} \draw[flow, black!55] (\s.east) -- (d1.west);
+\draw[flow] (d1) -- (store);
+\draw[flow] (store) -- (d3);
+\draw[flow] (d3) -- (ctx);
+\draw[flow] (ctx) -- (d4);
+\draw[flow] (d4) -- (act);
+
+\node[note, below=0.3mm of d1] {write\\[-2pt]admission};
+\node[note, below=0.3mm of d3] {read\\[-2pt]admission};
+\node[note, below=0.3mm of d4] {use};
+
+% requester feeding D3
+\node[src, minimum width=15mm] (req) at (8.35, 1.75) {requester, purpose};
+\draw[flow, black!55] (req) -- (d3);
+
+% ---------- maintenance loop D2 ----------
+\node[op] (d2) at (5.45, 1.75) {D2\; maintain};
+\draw[flow] ([xshift=-5mm]store.north) -- ([xshift=-5mm]d2.south);
+\draw[flow] ([xshift=5mm]d2.south) -- ([xshift=5mm]store.north);
+\node[note, above=0.3mm of d2] {merge, summarise, supersede};
+
+% ---------- retain / delete ----------
+\node[op] (d5) at (4.35,-1.75) {D5\; retain};
+\node[op] (d6) at (6.55,-1.75) {D6\; delete};
+\draw[flow] ([xshift=-11mm]store.south) -- (d5.north);
+\draw[flow] ([xshift=11mm]store.south) -- (d6.north);
+\node[note, below=0.3mm of d5] {expiry, validity,\\[-2pt]revocation};
+\node[note, below=0.3mm of d6] {erasure of entry\\[-2pt]and derivatives};
+
+% ---------- promotion D7 ----------
+\node[op] (d7) at (10.45,-1.75) {D7\; promote};
+\node[state, minimum width=17mm, minimum height=7mm, fill=green!7] (skills) at (13.3,-1.75) {\textbf{Skill library}};
+\draw[flow] (ctx.south) -- (d7.north);
+\draw[flow] (d7) -- (skills);
+\draw[flow] (skills.north) |- ++(0,0.42) -| ([xshift=6mm]ctx.south);
+\node[note, below=0.3mm of d7] {trace to skill,\\[-2pt]retire on drift};
+
+% feedback: agent output is a write channel
+\draw[flow, black!55, rounded corners=3pt] (act.north) -- (14.55,2.55) -- (-1.45,2.55) -- (-1.45,-1.20) -- (s5.west);
+\node[note, anchor=south] at (11.3,2.55) {what the agent says and does is itself written back};
+
+% ---------- decision log ----------
+\node[draw=black!70, fill=yellow!10, rounded corners=1.5pt, minimum width=148mm, minimum height=4.6mm, inner sep=1.5pt, font=\sffamily\scriptsize] (log) at (7.55,-3.05)
+  {\textbf{Decision record}: who asked, which rule decided, on what evidence, with what outcome (accountability spans D1 to D7)};
+\foreach \g/\x in {d1/2.55, d5/4.35, d6/6.55, d3/8.35, d7/10.45, d4/12.45}
+  \draw[logline] (\x,-2.82) -- (\x,-2.60);
+
+% ---------- threats ----------
+\node[thr, anchor=south west] at (1.45, 0.78) {T1};
+\node[thr, anchor=south] at (3.72, 0.10) {T2};
+\node[thr, anchor=east]  at (4.55, 1.75) {T3};
+\node[thr, anchor=south] at (7.25, 0.10) {T4};
+\node[thr, anchor=south] at (11.55, 0.10) {T5};
+\node[thr, anchor=west]  at (7.35,-1.75) {T6};
+\node[thr, anchor=south] at (11.9,-1.68) {T7};
+\end{tikzpicture}
