@@ -10,6 +10,16 @@ export { chatgptExport } from "./readers/chatgpt-export.ts";
 export { claudeCode, claudeUserText } from "./readers/claude-code.ts";
 export { claudeExport } from "./readers/claude-export.ts";
 export { codex, codexFragment, drivenByPerson } from "./readers/codex.ts";
+export { MAX_REVIEWS_BYTES, readReviews } from "./readers/gh-reviews.ts";
+export {
+  type GitRead,
+  GitSourceError,
+  gitRepositoryRefusal,
+  gitToolRows,
+  isGitRepository,
+  readGit,
+  repoEmail,
+} from "./readers/git.ts";
 export { PI_SESSION_VERSION, pi } from "./readers/pi.ts";
 export * from "./sources.ts";
 export * from "./stage.ts";
