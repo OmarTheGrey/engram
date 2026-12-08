@@ -6,6 +6,7 @@ export { userBash } from "./bash.ts";
 export * from "./conditions.ts";
 export * from "./config.ts";
 export * from "./count.ts";
+export * from "./extract.ts";
 export * from "./gatemem-probe.ts";
 export * from "./induce.ts";
 export * from "./lint-faults.ts";

@@ -381,3 +381,24 @@ It ports the merge rule of prompts/colleague/merger.md from Distilly
   LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
   OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
   SOFTWARE.
+
+------------------------------------------------------------------------
+Honcho, the deriver's extraction rules (AGPL-3.0)
+
+packages/twin-agpl/src/index.ts (card TW25) ports the message tag and the
+extraction rules of src/deriver/prompts.py from Honcho
+(https://github.com/plastic-labs/honcho, plastic-labs/honcho, commit
+5a6e523534e884b0b1535f423f06d91d31561750), licensed under the GNU Affero
+General Public License, version 3. That file, and the package
+packages/twin-agpl that holds it, are under the same licence, not under
+this repository's Apache-2.0 (ADR 0064, decision 3).
+
+What the licence asks: the licence's text with the code (in
+packages/twin-agpl/LICENSE, from https://www.gnu.org/licenses/agpl-3.0.txt);
+the source of a modified
+version for whoever receives it; and, under section 13, the source offered
+to every user who interacts with it over a network. No served surface
+loads the package. packages/runner/src/extract.ts loads it only when an
+extraction config names the prompt "honcho-agpl".
+
+Modified here: see the header of packages/twin-agpl/src/index.ts.

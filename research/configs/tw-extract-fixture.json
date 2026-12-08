@@ -1,0 +1,105 @@
+{
+  "name": "tw-extract-fixture",
+  "kind": "pipeline",
+  "benchmark": "twin-extract",
+  "model": "scripted/extract-1",
+  "seeds": [1, 2, 3],
+  "policy": "../../packages/pi-package/profiles/twin.yaml",
+  "person": "person:fixture",
+  "identity": { "ids": ["me@example.test"] },
+  "prompt": "default",
+  "batch": "tw-extract-fixture",
+  "confidence": 0.7,
+  "records": [
+    {
+      "source": "claude-export",
+      "sha256": "b808dd1e6e21c5014b77d8b365c6cdf0c3d84f8356e8ec07474ef95895c8c87c",
+      "locator": "conversation:0198a3c2-6000-7000-8000-000000000001/message:0198a3c2-6100-7000-8000-000000000001",
+      "author": { "role": "person", "id": null, "typed": true },
+      "ts": "2026-09-30T12:00:00.000Z",
+      "text": "Keep my weekly status notes under two hundred words."
+    },
+    {
+      "source": "claude-export",
+      "sha256": "b808dd1e6e21c5014b77d8b365c6cdf0c3d84f8356e8ec07474ef95895c8c87c",
+      "locator": "conversation:0198a3c2-6000-7000-8000-000000000001/message:0198a3c2-6100-7000-8000-000000000002",
+      "author": { "role": "agent", "id": null, "typed": false },
+      "ts": "2026-09-30T12:01:00.000Z",
+      "text": "Understood."
+    },
+    {
+      "source": "claude-export",
+      "sha256": "b808dd1e6e21c5014b77d8b365c6cdf0c3d84f8356e8ec07474ef95895c8c87c",
+      "locator": "conversation:0198a3c2-6000-7000-8000-000000000001/message:0198a3c2-6100-7000-8000-000000000003",
+      "author": { "role": "person", "id": null, "typed": true },
+      "ts": "2026-09-30T12:02:00.000Z",
+      "text": "Put blockers first in every status note."
+    },
+    {
+      "source": "claude-export",
+      "sha256": "b808dd1e6e21c5014b77d8b365c6cdf0c3d84f8356e8ec07474ef95895c8c87c",
+      "locator": "conversation:0198a3c2-6000-7000-8000-000000000001/message:0198a3c2-6100-7000-8000-000000000004",
+      "author": { "role": "person", "id": null, "typed": true },
+      "ts": "2026-09-30T12:03:00.000Z",
+      "text": "Sign the notes with my initials only."
+    },
+    {
+      "source": "claude-export",
+      "sha256": "b808dd1e6e21c5014b77d8b365c6cdf0c3d84f8356e8ec07474ef95895c8c87c",
+      "locator": "conversation:0198a3c2-6000-7000-8000-000000000001/message:0198a3c2-6100-7000-8000-000000000005",
+      "author": { "role": "person", "id": null, "typed": true },
+      "ts": "2026-09-30T12:04:00.000Z",
+      "text": "ok"
+    },
+    {
+      "source": "synthetic",
+      "sha256": "400a1e7a18434b44a9b4072d3f38e1d8f14da4fcb66cd91a5c14c10b4e069894",
+      "locator": "thread:drafts/message:1",
+      "author": { "role": "agent", "id": null, "typed": false },
+      "ts": "2026-10-01T08:58:00.000Z",
+      "text": "Should the draft go to the team channel first, or to Dana?"
+    },
+    {
+      "source": "synthetic",
+      "sha256": "400a1e7a18434b44a9b4072d3f38e1d8f14da4fcb66cd91a5c14c10b4e069894",
+      "locator": "thread:drafts/message:2",
+      "author": { "role": "person", "id": "me@example.test", "typed": true },
+      "ts": "2026-10-01T08:59:00.000Z",
+      "text": "Dana first."
+    },
+    {
+      "source": "synthetic",
+      "sha256": "400a1e7a18434b44a9b4072d3f38e1d8f14da4fcb66cd91a5c14c10b4e069894",
+      "locator": "thread:drafts/message:3",
+      "author": { "role": "person", "id": "dana@example.test", "typed": true },
+      "ts": "2026-10-01T08:59:30.000Z",
+      "text": "I prefer the notes as a table."
+    },
+    {
+      "source": "synthetic",
+      "sha256": "400a1e7a18434b44a9b4072d3f38e1d8f14da4fcb66cd91a5c14c10b4e069894",
+      "locator": "thread:drafts/message:4",
+      "author": { "role": "person", "id": "me@example.test", "typed": true },
+      "ts": "2026-10-01T09:00:00.000Z",
+      "text": "I will send the migration plan to the team by 2026-10-09."
+    },
+    {
+      "source": "synthetic",
+      "sha256": "400a1e7a18434b44a9b4072d3f38e1d8f14da4fcb66cd91a5c14c10b4e069894",
+      "locator": "thread:drafts/message:5",
+      "author": { "role": "person", "id": "me@example.test", "typed": true },
+      "ts": "2026-10-01T09:01:00.000Z",
+      "text": "I review pull requests in the mornings, before standup."
+    }
+  ],
+  "profile": [
+    {
+      "facet": "preferences",
+      "key": "documents",
+      "value": "Status notes as a bulleted list.",
+      "valid_from": "2026-09-01T00:00:00.000Z"
+    }
+  ],
+  "script": "../../fixtures/twin/tw-extract-script.json",
+  "cassettes": "../../fixtures/cassettes/tw-extract-fixture"
+}

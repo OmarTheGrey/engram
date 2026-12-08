@@ -19,11 +19,16 @@ import {
   commitStatement,
   dedupKey,
   EXPERTISE_MIN_COMMITS,
+  extractDuplicates,
   ingestKind,
   ingestLogKey,
   ingestRef,
   ingestRoot,
+  isBareAcknowledgement,
   isOwnRecord,
+  landExtracted,
+  latestTime,
+  type MemoryItem,
   parseIngestRef,
   personFolder,
   type RecordAuthor,
@@ -293,6 +298,220 @@ describe("the receipt's account of the cache (finding 6)", () => {
       null,
     ).filter((l) => l.target === "ingest-cache");
     expect(failed[0]?.what).toContain("could not be deleted");
+  });
+});
+
+// Card TW25: what core decides of a candidate an injected model extracted
+// from staged records. Every span names a record of the batch and lies in
+// it; a verbatim span of the person's own record lands as `import`, naming
+// the selecting model beside its span; a quote the model changed is refused;
+// a paraphrase lands as `model`; nothing rests on another party's words or on
+// a bare acknowledgement alone (Honcho's rules, ported by packages/twin-agpl).
+describe("landExtracted (card TW25)", () => {
+  const SHA = "a".repeat(64);
+  const own: RecordAuthor = { role: "person", id: null, typed: true };
+  const record = (text: string, author: RecordAuthor = own, ts: string | null = null) => ({
+    ...source(text),
+    author,
+    ts,
+    ref: {
+      batch: "b1",
+      source: "claude-export",
+      sha256: SHA,
+      locator: `file:c.json/m${text.length}`,
+    },
+  });
+  const records = [
+    record("Keep my weekly status notes under two hundred words.", own, "2026-09-30T12:00:00.000Z"),
+    record("Shall I put blockers first in every note?", { role: "agent", id: null, typed: false }),
+    record("yes, the first one", own, "2026-09-30T12:02:00.000Z"),
+    record("ok thanks!", own),
+    record("I review every pull request on Fridays.", { role: "person", id: "dana", typed: true }),
+  ];
+  const identity = { ids: ["me"] };
+  const MODEL = "scripted/extract-1";
+  const span = (idx: number, text: string, from = 0) => ({
+    idx,
+    start: from,
+    end: from + text.length,
+  });
+  const NOTE = "Keep my weekly status notes under two hundred words.";
+
+  it("lands a verbatim span of the person's own record as import, naming the model beside the span", () => {
+    const landed = landExtracted(
+      { type: "preference", text: NOTE, verbatim: true, spans: [span(0, NOTE)] },
+      records,
+      identity,
+      MODEL,
+    );
+    expect(landed.land).toBe("import");
+    if (landed.land !== "import") return;
+    expect(landed.content).toBe(NOTE);
+    expect(landed.stated_at).toBe("2026-09-30T12:00:00.000Z");
+    const ref = parseIngestRef(landed.ref);
+    expect(ref?.sha256).toBe(SHA);
+    expect(ref?.locator).toBe(`file:c.json/m${NOTE.length}#span=0-${NOTE.length}#model=${MODEL}`);
+  });
+
+  it("files a keyed candidate as a profile fact whose value is the span, and refuses a key its type has no facet for", () => {
+    const landed = landExtracted(
+      { type: "preference", text: NOTE, verbatim: true, spans: [span(0, NOTE)], key: "documents" },
+      records,
+      identity,
+      MODEL,
+    );
+    expect(landed.land === "import" && landed.content).toEqual({
+      facet: "preferences",
+      key: "documents",
+      value: NOTE,
+    });
+    expect(
+      landExtracted(
+        { type: "fact", text: NOTE, verbatim: true, spans: [span(0, NOTE)], key: "documents" },
+        records,
+        identity,
+        MODEL,
+      ).land,
+    ).toBe("refused");
+  });
+
+  it("refuses a quote the model altered by one character, with the span check's reason", () => {
+    const altered = "Keep my weekly status notes under two hundred words!";
+    expect(
+      landExtracted(
+        { type: "preference", text: altered, verbatim: true, spans: [span(0, altered)] },
+        records,
+        identity,
+        MODEL,
+      ),
+    ).toEqual({
+      land: "refused",
+      reason: expect.stringContaining("differs from the source at code unit 51"),
+    });
+  });
+
+  it("never lands a span inside another party's record as import, nor a fact resting only on one", () => {
+    const dana = "I review every pull request on Fridays.";
+    for (const verbatim of [true, false])
+      expect(
+        landExtracted(
+          { type: "fact", text: dana, verbatim, spans: [span(4, dana)] },
+          records,
+          identity,
+          MODEL,
+        ),
+      ).toEqual({ land: "refused", reason: expect.stringContaining("no record the person wrote") });
+    const agent = records[1]?.text as string;
+    expect(
+      landExtracted(
+        { type: "fact", text: agent, verbatim: true, spans: [span(1, agent)] },
+        records,
+        identity,
+        MODEL,
+      ).land,
+    ).toBe("refused");
+  });
+
+  it("refuses a fact listing a message index that does not exist, or a span outside its record", () => {
+    expect(
+      landExtracted(
+        { type: "fact", text: "x", verbatim: false, spans: [{ idx: 9, start: 0, end: 1 }] },
+        records,
+        identity,
+        MODEL,
+      ),
+    ).toEqual({ land: "refused", reason: expect.stringContaining("index 9") });
+    expect(
+      landExtracted(
+        { type: "fact", text: "x", verbatim: false, spans: [{ idx: 0, start: 0, end: 999 }] },
+        records,
+        identity,
+        MODEL,
+      ),
+    ).toEqual({ land: "refused", reason: expect.stringContaining("outside the record") });
+  });
+
+  it("lands a paraphrase as model and an answer to a proposal as assent, but nothing from a bare acknowledgement", () => {
+    const paraphrase = landExtracted(
+      {
+        type: "preference",
+        text: "me puts blockers first in every status note.",
+        verbatim: false,
+        spans: [span(1, records[1]?.text as string), span(2, "yes, the first one")],
+      },
+      records,
+      identity,
+      MODEL,
+    );
+    expect(paraphrase.land).toBe("model");
+    if (paraphrase.land === "model") {
+      expect(paraphrase.stated_at).toBe("2026-09-30T12:02:00.000Z");
+      expect(parseIngestRef(paraphrase.ref)?.locator).toContain(`#paraphrase=1,2#model=${MODEL}`);
+    }
+    expect(
+      landExtracted(
+        { type: "fact", text: "me is grateful.", verbatim: false, spans: [span(3, "ok thanks!")] },
+        records,
+        identity,
+        MODEL,
+      ),
+    ).toEqual({ land: "refused", reason: expect.stringContaining("bare acknowledgement") });
+    expect(isBareAcknowledgement(" OK, thanks! ")).toBe(true);
+    expect(isBareAcknowledgement("yes")).toBe(false);
+  });
+});
+
+describe("extractDuplicates (card TW25)", () => {
+  const item = (n: number, content: string, kind: "import" | "model" | "user" = "model") =>
+    ({
+      id: `01920000-0000-7000-8000-${String(n).padStart(12, "0")}`,
+      class: "semantic",
+      content,
+      provenance: { kind },
+    }) as MemoryItem;
+  const MORNINGS = "person:p reviews pull requests in the mornings, before standup.";
+  const MORNINGS_NEAR = "person:p reviews pull requests in the mornings before standup.";
+
+  it("keeps the person's import over a model guess listed before it (review, finding 1)", () => {
+    const guess = item(1, MORNINGS_NEAR, "model");
+    const quote = item(2, MORNINGS, "import");
+    const found = extractDuplicates([guess, quote]);
+    expect(found.get(guess.id)).toEqual({ of: quote.id, by: "near" });
+    expect(found.has(quote.id)).toBe(false);
+    const same = item(3, MORNINGS, "model");
+    expect(extractDuplicates([same, quote]).get(same.id)).toEqual({ of: quote.id, by: "strict" });
+  });
+
+  it("names a candidate that repeats a memory already held, and never a held one (review, finding 3)", () => {
+    const held = item(1, MORNINGS, "user");
+    const heldTwin = item(2, MORNINGS, "user");
+    const repeat = item(5, MORNINGS, "import");
+    const near = item(6, MORNINGS_NEAR, "model");
+    const found = extractDuplicates([repeat, near], [held, heldTwin]);
+    expect(found.get(repeat.id)).toEqual({ of: held.id, by: "strict" });
+    expect(found.get(near.id)?.of).toBe(held.id);
+    expect(found.has(held.id) || found.has(heldTwin.id)).toBe(false);
+  });
+
+  it("finds the latest time as an instant, whatever its precision (review, finding 4)", () => {
+    expect(latestTime(["2026-10-01T09:00:00.500Z", "2026-10-01T09:00:00Z", null])).toBe(
+      "2026-10-01T09:00:00.500Z",
+    );
+    expect(latestTime([null])).toBeNull();
+  });
+
+  it("names a repeat by the strict hash and a near duplicate by the lint, each against the earlier one", () => {
+    const items = [
+      item(1, "person:p reviews pull requests in the mornings, before standup."),
+      item(2, "person:p  reviews pull requests in the mornings, before standup."),
+      item(3, "person:p reviews pull requests in the mornings before standup."),
+      item(4, "person:p signs status notes with initials only."),
+    ];
+    const found = extractDuplicates(items);
+    expect(found.get(items[1]?.id as string)).toEqual({ of: items[0]?.id, by: "strict" });
+    expect(found.get(items[2]?.id as string)).toEqual({ of: items[0]?.id, by: "near" });
+    expect(found.has(items[3]?.id as string)).toBe(false);
+    expect(found.has(items[0]?.id as string)).toBe(false);
   });
 });
 
