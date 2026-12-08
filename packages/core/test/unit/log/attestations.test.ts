@@ -263,11 +263,11 @@ forEachBackend((backend) => {
       expect(verifyChain(db).first_break).toMatchObject({ check: "attestations", seq: b.seq });
     });
 
-    test("a log before migration 10 has no act column, and reads, chains and verifies as before", () => {
+    test("a log before migration 11 has no act column, and reads, chains and verifies as before", () => {
       const raw = backend.open();
       migrate(
         raw,
-        MIGRATIONS.filter((m) => m.id < 10),
+        MIGRATIONS.filter((m) => m.id < 11),
       );
       const db = attestingHandle(raw);
       keepChain(db, seededKeeper(11));
@@ -277,7 +277,7 @@ forEachBackend((backend) => {
       expect(verifyChain(db).first_break).toBeNull();
       expect(readAttestations(db).get(a.seq)).not.toHaveProperty("act");
       // The migration then adds the column, and the row chained before it still verifies.
-      expect(migrate(raw)).toEqual([10]);
+      expect(migrate(raw)).toEqual([11]);
       db.next = ACTING;
       appendEvent(db, event());
       db.next = undefined;

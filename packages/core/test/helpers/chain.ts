@@ -100,7 +100,7 @@ export interface TestAttestation {
   actor: string;
   issuer: string | null;
   subject: string | null;
-  /** A token's `act` claim as stored (card TW34); written only when set, so a log before migration 10 takes the row. */
+  /** A token's `act` claim as stored (card TW34); written only when set, so a log before migration 11 takes the row. */
   act?: string | null;
 }
 

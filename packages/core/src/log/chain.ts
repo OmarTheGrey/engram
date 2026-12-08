@@ -54,7 +54,7 @@
 // digested as a key of the record only when it is not null, so a row
 // without one, and every row chained before the column existed, digests
 // byte for byte as before; no chain version moves. A log before migration
-// 10 has no such column and is read as rows without one.
+// 11 has no such column and is read as rows without one.
 //
 // Ported in part from huqan (https://github.com/ali-ulu/huqan, commit
 // 0cbc5ec8a67407a432d6a4ec3b41082a1c0f118f, lib/hash-chain.js, Apache-2.0):
