@@ -8,4 +8,4 @@ What it holds:
 
 Who loads it: only `packages/runner/src/extract.ts`, and only when an extraction config sets `"prompt": "honcho-agpl"` (card TW25). No served surface loads it. The AGPL's network clause, section 13, applies to whatever serves this code: a surface that ever loads it must offer its users the source.
 
-The licence text is at <https://www.gnu.org/licenses/agpl-3.0.txt>. `NOTICE` at the root names the source and the licence, and `docs/absorbed.md` registers the port.
+The licence's full text is in `LICENSE` beside this file, the canonical text of <https://www.gnu.org/licenses/agpl-3.0.txt> (sha256 `0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0`). `NOTICE` at the root names the source and the licence, and `docs/absorbed.md` registers the port.

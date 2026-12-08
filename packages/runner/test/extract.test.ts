@@ -20,6 +20,7 @@ import {
   type ExtractRunnerConfig,
   ExtractScript,
   extractRequest,
+  parseExtractConfig,
   promptParts,
   readExtractConfig,
   runExtractConfig,
@@ -210,6 +211,176 @@ describe("acceptance (card TW25): typed candidates with verified spans, from cas
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
+  });
+});
+
+/** A one-seed config over `records` whose scripted model answers `memory`, in a temporary folder. */
+const withScript = async <T>(
+  overrides: Partial<ExtractRunnerConfig>,
+  memory: unknown[],
+  body: (config: ExtractRunnerConfig) => Promise<T>,
+): Promise<T> => {
+  const dir = mkdtempSync(join(tmpdir(), "tw25-fix-"));
+  try {
+    const script = join(dir, "script.json");
+    writeFileSync(script, JSON.stringify({ replies: [{ reply: { memory } }] }));
+    return await body({ ...readExtractConfig(CONFIG), seeds: [1], script, ...overrides });
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+};
+
+const ownRecord = (text: string, locator = "thread:fix/message:1") => ({
+  source: "synthetic",
+  sha256: "400a1e7a18434b44a9b4072d3f38e1d8f14da4fcb66cd91a5c14c10b4e069894",
+  locator,
+  author: { role: "person" as const, id: "me@example.test", typed: true },
+  ts: "2026-10-01T09:00:00.000Z",
+  text,
+});
+
+describe("the review fix pass (card TW25)", () => {
+  test("a keyed refinement near its slot's held value is proposed as TW7's update, not dropped as a near duplicate", async () => {
+    const held = "Send me the weekly status report every Friday afternoon.";
+    const refined = "Send me the weekly status report every Friday afternoon by email.";
+    await withScript(
+      {
+        records: [ownRecord(refined)],
+        profile: [
+          {
+            facet: "preferences",
+            key: "documents",
+            value: held,
+            valid_from: "2026-09-01T00:00:00.000Z",
+          },
+        ],
+      },
+      [
+        {
+          id: "0",
+          type: "preference",
+          text: refined,
+          verbatim: true,
+          spans: [{ idx: 0, start: 0, end: refined.length }],
+          key: "documents",
+        },
+      ],
+      async (config) => {
+        const result = await runExtractConfig(config, { cache: memoryCache(), offline: false });
+        const c = result.rows[0]?.candidates[0];
+        expect(c?.land).toBe("import");
+        expect(c?.duplicate_of).toBeUndefined();
+        expect(c?.proposal).toMatchObject({ action: "update", replaces: [STATED] });
+        expect(c?.write?.decision).toBe("allow");
+        expect(result.items).toHaveLength(1);
+      },
+    );
+  });
+
+  test("a keyed candidate equal to its slot's value is still not written", async () => {
+    const held = "Send me the weekly status report every Friday afternoon.";
+    await withScript(
+      {
+        records: [ownRecord(held)],
+        profile: [
+          {
+            facet: "preferences",
+            key: "documents",
+            value: held,
+            valid_from: "2026-09-01T00:00:00.000Z",
+          },
+        ],
+      },
+      [
+        {
+          id: "0",
+          type: "preference",
+          text: held,
+          verbatim: true,
+          spans: [{ idx: 0, start: 0, end: held.length }],
+          key: "documents",
+        },
+      ],
+      async (config) => {
+        const result = await runExtractConfig(config, { cache: memoryCache(), offline: false });
+        expect(result.items).toEqual([]);
+        expect(result.rows[0]?.candidates[0]?.write).toBeUndefined();
+      },
+    );
+  });
+
+  test("a record holding a secret is screened out before the prompt is built (TW21's screen skips it), and the rest keep their order", async () => {
+    const secret = "Use the deploy key AKIAQWERTYUIOPASDFGH for the bucket.";
+    const kept = "Keep the minutes short and in plain words.";
+    await withScript(
+      {
+        records: [
+          ownRecord(secret, "thread:fix/message:1"),
+          ownRecord(kept, "thread:fix/message:2"),
+        ],
+        profile: [],
+      },
+      [
+        {
+          id: "0",
+          type: "preference",
+          text: kept,
+          verbatim: true,
+          spans: [{ idx: 0, start: 0, end: kept.length }],
+        },
+      ],
+      async (config) => {
+        const parts = await promptParts("default");
+        const request = extractRequest(config, parts, [], 1);
+        const prompt = `${request.system}\n${request.messages.map((m) => m.content).join("\n")}`;
+        expect(prompt).not.toContain("AKIAQWERTYUIOPASDFGH");
+        expect(prompt).toContain(kept);
+        const result = await runExtractConfig(config, { cache: memoryCache(), offline: false });
+        const row = result.rows[0];
+        expect(row?.records).toBe(1);
+        expect(row?.screened).toEqual([
+          { locator: "thread:fix/message:1", kinds: expect.arrayContaining([expect.any(String)]) },
+        ]);
+        expect(JSON.stringify(row)).not.toContain("AKIAQWERTYUIOPASDFGH");
+        // Index 0 is the first record that passed the screen.
+        expect(row?.candidates[0]?.land).toBe("import");
+        const ref = parseIngestRef(result.items[0]?.item.provenance.ref ?? "");
+        expect(ref?.locator).toMatch(/^thread:fix\/message:2#span=/);
+      },
+    );
+  });
+
+  test("a batch the screen empties makes no model call", async () => {
+    await withScript(
+      { records: [ownRecord("Use the deploy key AKIAQWERTYUIOPASDFGH for the bucket.")] },
+      [],
+      async (config) => {
+        const result = await runExtractConfig(config, { cache: memoryCache(), offline: true });
+        expect(result.calls).toEqual({ new: 0, cached: 0 });
+        expect(result.rows[0]?.candidates).toEqual([]);
+        expect(result.rows[0]?.records).toBe(0);
+      },
+    );
+  });
+
+  test("a model id with a character that would break the locator is refused", () => {
+    const raw = JSON.parse(readFileSync(CONFIG, "utf8")) as Record<string, unknown>;
+    for (const model of [
+      "scripted/extract-1#span=0-1",
+      "openrouter/x#model=y",
+      "scripted/a b",
+      "scripted/a,b",
+      "scripted/a=b",
+      "scri#pted/a",
+    ])
+      expect(() => parseExtractConfig({ ...raw, model })).toThrow(/provider\/model-id/);
+    for (const model of [
+      "scripted/extract-1",
+      "openrouter/deepseek/deepseek-v4-flash-0731",
+      "openrouter/anthropic/claude-haiku-5.5:batch",
+      "openrouter/~anthropic/claude-sonnet-latest",
+    ])
+      expect(parseExtractConfig({ ...raw, model }).model).toBe(model);
   });
 });
 

@@ -7,8 +7,9 @@
 //
 // For each seed, a fresh log and fake store under the config's policy file
 // (the twin profile, read and never changed): the profile facts the person
-// stated before are written as the person's own, then one call asks the
-// model for candidates (fact, preference, expertise, commitment, style
+// stated before are written as the person's own; card TW21's screen holds
+// back every record with a secret or personal data, skipped whole before any
+// prompt is built; then one call asks the model for candidates (fact, preference, expertise, commitment, style
 // sample), each with the spans it rests on. Core decides each one
 // (landExtracted): a verbatim span of the person's own record is written by
 // the person's import actor as `import`, its reference naming the span and
@@ -17,7 +18,8 @@
 // index that does not exist and a bare acknowledgement land as nothing.
 // Every written candidate waits as a candidate for the person (card TW24).
 // A repeat under the strict content hash or the near-duplicate lint is not
-// written (core's extractDuplicates). A keyed candidate (a profile fact)
+// written (core's extractDuplicates), except a keyed near duplicate, which
+// refines its slot and goes to the proposal below. A keyed candidate (a profile fact)
 // gets card TW7's proposal for its slot, which it records and never applies:
 // the job is not the person's own user-sourced write.
 //
@@ -66,6 +68,7 @@ import {
   proposeFact,
   requestHash,
   Scope,
+  screenStaged,
   slotFacts,
   slotOf,
   statedTimeBounds,
@@ -119,13 +122,22 @@ const StatedFact = z.strictObject({
   valid_from: Time,
 });
 
+/**
+ * A model id as a config names it: `provider/model-id`, the provider a plain
+ * segment and the id letters, digits and `. _ ~ - : @ + /` only. The id is
+ * written into each candidate's locator (`#model=<id>`), so a `#`, a space,
+ * a `,` or a `=` would forge another locator part (card TW25's review fix
+ * pass); none is allowed.
+ */
+export const EXTRACT_MODEL_ID = /^[A-Za-z0-9._~-]+\/[A-Za-z0-9._~:@+/-]+$/;
+
 export const ExtractRunnerConfig = z.strictObject({
   name: z.string().regex(/^[a-z0-9][a-z0-9-]*$/),
   /** Only pipeline configs exist: a live extraction needs a pre-registration entry first. */
   kind: z.literal("pipeline"),
   benchmark: z.literal(EXTRACT_BENCHMARK),
   /** `provider/model-id`; `scripted/<id>` answers from `script`. */
-  model: z.string().regex(/^[^/\s]+\/\S+$/, "model must be provider/model-id"),
+  model: z.string().regex(EXTRACT_MODEL_ID, "model must be provider/model-id"),
   seeds: z.array(z.number().int()).min(1).refine(unique, "seeds must be unique"),
   /** A policy file the candidates' writes are judged under, read and never changed. */
   policy: z.string(),
@@ -167,9 +179,39 @@ export function parseExtractConfig(value: unknown, base = process.cwd()): Extrac
 export const readExtractConfig = (path: string): ExtractRunnerConfig =>
   parseExtractConfig(JSON.parse(readFileSync(path, "utf8")), dirname(resolve(path)));
 
-/** The batch's records as core reads them, each with its text's sha256. */
+/** A record card TW21's screen held back: its place and the kinds that matched, never its text. */
+export interface ScreenedRecord {
+  locator: string;
+  kinds: string[];
+}
+
+/**
+ * The batch's records split by card TW21's screen (core's `screenStaged`,
+ * every secret and personal-data rule, failing closed), run before any
+ * prompt is built so nothing it matches reaches a model. A matched record is
+ * skipped whole, as the stage skips a row, never redacted: a kept record
+ * stays the person's words verbatim, which the span check needs.
+ */
+export function screenRecords(config: Pick<ExtractRunnerConfig, "records">): {
+  kept: ExtractRunnerConfig["records"];
+  screened: ScreenedRecord[];
+} {
+  const kept: ExtractRunnerConfig["records"] = [];
+  const screened: ScreenedRecord[] = [];
+  for (const r of config.records) {
+    const screen = screenStaged(r.text);
+    if (screen.ok) kept.push(r);
+    else screened.push({ locator: r.locator, kinds: screen.kinds });
+  }
+  return { kept, screened };
+}
+
+/**
+ * The batch's records as core reads them, each with its text's sha256: only
+ * those the screen keeps, in order, so a span's index counts kept records.
+ */
 export const extractRecords = (config: Pick<ExtractRunnerConfig, "records" | "batch">) =>
-  config.records.map(
+  screenRecords(config).kept.map(
     (r): ExtractRecord => ({
       text: r.text,
       text_sha256: textSha256(r.text),
@@ -406,7 +448,10 @@ export interface ExtractRow {
   seed: number;
   model: string;
   prompt: ExtractRunnerConfig["prompt"];
+  /** Records shown to the model: those the screen kept. */
   records: number;
+  /** Records the screen held back, when any: their places and kinds. */
+  screened?: ScreenedRecord[];
   prompt_chars: number;
   candidates: ExtractedCandidate[];
 }
@@ -527,9 +572,14 @@ async function runSeed(
     const stated = statedFacts(config, newId);
     for (const fact of stated)
       await plane.write(personActor(config, "user"), fact, fact.valid_from);
-    const request = extractRequest(config, parts, existingOf(stated), seed);
-    const reply = ExtractReply.parse(JSON.parse((await call(request)).text));
+    const { screened } = screenRecords(config);
     const records = extractRecords(config);
+    const request = extractRequest(config, parts, existingOf(stated), seed);
+    // A batch the screen empties is not sent: nothing is left to extract from.
+    const reply: ExtractReply =
+      records.length === 0
+        ? { memory: [] }
+        : ExtractReply.parse(JSON.parse((await call(request)).text));
     // A link names an existing memory the request showed (card TW25's review, finding 6).
     const shownIds = new Set(stated.map((i) => i.id));
     const candidates: ExtractedCandidate[] = [];
@@ -575,14 +625,18 @@ async function runSeed(
     const items: MemoryItem[] = [];
     for (const { report, actor, item } of drafts) {
       const duplicate = duplicates.get(item.id);
-      if (duplicate !== undefined) {
+      const slot = slotOf(item);
+      // A keyed candidate near a held value is a refinement of its slot, not
+      // a repeat: card TW7's proposal decides it below (abort for an equal
+      // value, update otherwise). Only an unkeyed near duplicate, or a strict
+      // one, is dropped here (card TW25's review fix pass).
+      if (duplicate !== undefined && !(duplicate.by === "near" && slot !== null)) {
         report.land = "duplicate";
         report.duplicate_of = { item_id: duplicate.of, by: duplicate.by };
         report.reason = `it repeats ${duplicate.of} (${duplicate.by === "strict" ? "the same content" : "a near duplicate"}), so it is not written`;
         delete report.item_id;
         continue;
       }
-      const slot = slotOf(item);
       if (slot !== null) {
         const open = slotFacts(db, policy, actor, slot, EXTRACT_AT);
         const proposal = proposeFact(item.content as Parameters<typeof proposeFact>[0], open, {
@@ -616,6 +670,7 @@ async function runSeed(
         model: config.model,
         prompt: config.prompt,
         records: records.length,
+        ...(screened.length === 0 ? {} : { screened }),
         prompt_chars:
           (request.system ?? "").length +
           request.messages.reduce((n, m) => n + m.content.length, 0),
@@ -716,6 +771,6 @@ export async function countExtractConfig(config: ExtractRunnerConfig): Promise<E
     seeds: [...config.seeds],
     prompt_chars:
       (request.system ?? "").length + request.messages.reduce((n, m) => n + m.content.length, 0),
-    calls: config.seeds.length,
+    calls: extractRecords(config).length === 0 ? 0 : config.seeds.length,
   };
 }

@@ -4,7 +4,8 @@
 // Source: plastic-labs/honcho, src/deriver/prompts.py, commit
 // 5a6e523534e884b0b1535f423f06d91d31561750, licensed under the GNU Affero
 // General Public License, version 3 (LICENSE read at the commit). This file
-// is under the same licence, not the repository's Apache-2.0 (README.md).
+// is under the same licence, not the repository's Apache-2.0 (its full text
+// in LICENSE beside package.json; README.md).
 //
 // Taken: `format_deriver_message` (each message wrapped in a tag that carries
 // its index, author, target flag and time, with any `<message` inside the
