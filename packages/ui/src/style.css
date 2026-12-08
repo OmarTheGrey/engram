@@ -789,6 +789,89 @@ nav {
   align-items: center;
 }
 
+/* Who was told what (card TW14): one lane per reader, then every read and ask. */
+.told {
+  display: block;
+}
+.told-summary {
+  font-size: 14px;
+}
+.told-lanes {
+  margin-bottom: 16px;
+}
+.told-lanes .lane-row {
+  grid-auto-columns: minmax(280px, 1fr);
+}
+.told-lane h3 {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  margin: 0 0 4px;
+  overflow-wrap: anywhere;
+}
+.told-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.told-item {
+  border-top: 1px solid var(--line);
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+.told-how {
+  font-size: 12px;
+  margin-top: 2px;
+}
+.told-now {
+  display: inline-block;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid currentColor;
+}
+.told-now-held {
+  color: var(--ask);
+}
+.told-now-ended,
+.told-now-removed {
+  color: var(--muted);
+}
+.told-revoke {
+  font-size: 12px;
+  margin: 6px 0 0;
+}
+.told-table {
+  border-collapse: collapse;
+  width: 100%;
+}
+.told-table > * > tr > * {
+  border-bottom: 1px solid var(--line);
+  padding: 0.35rem 0.5rem;
+  text-align: left;
+  vertical-align: top;
+}
+.told-table .told-item {
+  border-top: none;
+  padding: 0 0 4px;
+}
+@media (max-width: 640px) {
+  .told-table thead {
+    display: none;
+  }
+  .told-table > tbody > tr > td {
+    display: block;
+    border-bottom: none;
+  }
+  .told-table > tbody > tr {
+    display: block;
+    border-bottom: 1px solid var(--line);
+  }
+}
+
 /* The diff screen (card E8.10). */
 .scope-diff-form {
   display: flex;
