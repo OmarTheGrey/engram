@@ -13,6 +13,7 @@ import { describe, expect, test } from "vitest";
 import { strictContentHash } from "../../../src/content-hash.ts";
 import { migrate } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
+import { PERSON_CONTENT_ID } from "../../../src/distill/person-content.ts";
 import {
   REPLAY_SEEDS,
   REPLAY_THRESHOLD,
@@ -20,6 +21,7 @@ import {
   replayDigest,
 } from "../../../src/distill/validate.ts";
 import { itemById } from "../../../src/items.ts";
+import { promotionPermitted } from "../../../src/oracle.ts";
 import { type Actor, createPlane, InvalidCallError } from "../../../src/plane.ts";
 import {
   PROMOTE_NO_EVIDENCE_ID,
@@ -27,7 +29,7 @@ import {
   PROMOTE_REPLAY_SPLIT_ID,
   PROMOTE_VALIDATION_SOURCE_ID,
 } from "../../../src/policy/promotion.ts";
-import type { MemoryItem } from "../../../src/schema.ts";
+import type { MemoryItem, Policy } from "../../../src/schema.ts";
 import { AT, id, item, testPolicy } from "./helpers.ts";
 
 const SCOPES = ["person:omar", "team:platform", "org"];
@@ -238,5 +240,69 @@ describe("acceptance (card D3): replay admission through Plane.promote", () => {
     const result = await plane.promote(sara, id(1), "person:omar", AT, { review: true });
     expect(result.event.policy_id).toBe(PROMOTE_NO_EVIDENCE_ID);
     expect(itemById(db, id(1))?.status).toBe("candidate");
+  });
+});
+
+// Card TW42: under procedures.person_content, a candidate holding an item of
+// its person scope at or above the threshold is refused at admission with
+// one deny event under its own rule; below it, or with the option absent,
+// admission is exactly as above.
+describe("acceptance (card TW42): person content held out at admission", () => {
+  const NOTE = "Look the order up before changing it, then tell Dana";
+  const on = (threshold: number): Policy => ({
+    ...POLICY,
+    procedures: { person_content: { threshold } },
+  });
+
+  async function admit(policy: Policy, note: string) {
+    const db = openSqlite(":memory:");
+    migrate(db);
+    let n = 0;
+    const plane = createPlane({
+      db,
+      adapter: createFakeAdapter(),
+      policy,
+      newId: () => id(900_000 + ++n),
+      distillTasks: SESSIONS,
+    });
+    const own = { ...item(2), scope: "person:omar", content: note } as MemoryItem;
+    expect((await plane.write(omar, own, AT)).event.decision).toBe("allow");
+    expect((await plane.write(distiller, skill(), AT)).event.decision).toBe("allow");
+    const prior = plane.events();
+    const before = prior.length;
+    const result = await plane.promote(omar, id(1), "person:omar", AT, { replay: replay(4, 2) });
+    // Invariant 2's oracle judges the same promotion over the log before it.
+    const permitted = promotionPermitted(policy, omar, id(1), "person:omar", prior, false, AT, {
+      replay: replay(4, 2),
+      sessions: SESSIONS,
+    });
+    return { result, db, added: plane.events().length - before, permitted };
+  }
+
+  test("above the threshold: one deny event naming the threshold and the count, the candidate unchanged", async () => {
+    const { result, db, added, permitted } = await admit(on(0.5), NOTE);
+    expect(permitted).toBe(false);
+    expect(result).toMatchObject({ decision: "deny", item: null });
+    expect(added).toBe(1);
+    expect(result.event).toMatchObject({ op: "promote", policy_id: PERSON_CONTENT_ID });
+    expect(result.event.reason).toBe(
+      `not admitted: the procedure holds 1 of the 1 other item of person:omar it was compared with at or above the threshold 0.5 (procedures.person_content: the share of an item's word trigrams, in the strict content form, that the procedure also holds); it stays a candidate, unchanged; replay ${replayDigest(replay(4, 2))}`,
+    );
+    expect(result.event.reason).not.toContain("Dana");
+    expect(itemById(db, id(1))).toMatchObject({
+      status: "candidate",
+      version: 1,
+      content: CONTENT,
+    });
+  });
+
+  test("below the threshold, and with the option absent, admission is today's, event for event", async () => {
+    const below = await admit(on(1), NOTE);
+    const absent = await admit(POLICY, NOTE);
+    expect(below.result.decision).toBe("allow");
+    expect([below.permitted, absent.permitted]).toEqual([true, true]);
+    expect(below.result.events).toEqual(absent.result.events);
+    expect(absent.result.event.policy_id).toBe("test/promotion/procedural");
+    expect(itemById(absent.db, id(1))).toMatchObject({ status: "active", version: 2 });
   });
 });

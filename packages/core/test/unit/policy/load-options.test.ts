@@ -387,11 +387,11 @@ describe("erasure.mode, built by card E9.13", () => {
 // thirty-day redirect window (TW28) and an empty `confirmation: {}` names the
 // act it governs; procedures.person_content by its path, since `procedures`
 // holds options already built (D4, D5). Card TW8 built confirmation and
-// lifted its row (the describe after the next).
+// lifted its row (the describe after the next); card TW42 built
+// procedures.person_content and lifted its row (distill/person-content.ts).
 const TW39_NOT_BUILT = [
   { path: ["purposes"], card: "TW20" },
   { path: ["offboarding"], card: "TW28" },
-  { path: ["procedures", "person_content"], card: "TW42" },
 ];
 
 /** Values the schema admits for each option, as YAML blocks before schema_version. */
@@ -422,7 +422,7 @@ const TW39_VALUES: Record<string, string[]> = {
 };
 
 describe("the Twin plan's options (card TW39): absent by default, refused until their cards", () => {
-  test("the shared table holds one row per option not built, naming TW20, TW28 and TW42", () => {
+  test("the shared table holds one row per option not built, naming TW20 and TW28", () => {
     expect(NOT_BUILT_YET).toEqual(TW39_NOT_BUILT);
   });
 
@@ -456,7 +456,7 @@ describe("the Twin plan's options (card TW39): absent by default, refused until 
     expect([p?.line, p?.col]).toEqual([line + 1, (lines[line] ?? "").indexOf(key) + 1]);
   });
 
-  test("a policy setting all four is refused three times, in the table's order: confirmation is built (card TW8)", () => {
+  test("a policy setting all four is refused twice, in the table's order: confirmation (card TW8) and procedures.person_content (card TW42) are built", () => {
     const text = withBlocks(
       [
         TW39_VALUES.confirmation?.[2],
@@ -465,12 +465,23 @@ describe("the Twin plan's options (card TW39): absent by default, refused until 
         TW39_VALUES["procedures.person_content"]?.[0],
       ].join(""),
     );
-    expect(problemsOf(text).map((p) => p.path.join("."))).toEqual([
-      "purposes",
-      "offboarding",
-      "procedures.person_content",
-    ]);
+    expect(problemsOf(text).map((p) => p.path.join("."))).toEqual(["purposes", "offboarding"]);
   });
+
+  // Card TW42: procedures.person_content is built (distill/person-content.ts);
+  // every value the schema admits loads, and the Cedar export, which models
+  // reads and writes and no promotion, exports it as absent, as it does
+  // procedures.safety_scan.
+  test.each(TW39_VALUES["procedures.person_content"] ?? [])(
+    "procedures.person_content loads since card TW42 built it: %j",
+    (block) => {
+      const policy = parsePolicy(withBlocks(block), "policy");
+      expect(notBuiltOptions(policy)).toEqual([]);
+      expect(policy.procedures?.person_content?.threshold).toBeGreaterThan(0);
+      const { procedures: _, ...plain } = policy;
+      expect(exportCedar(policy)).toEqual(exportCedar(plain as Policy));
+    },
+  );
 
   // Card TW8: confirmation is built (policy/confirm.ts); every value the
   // schema admits loads, and only `delegated: on` changes a decision.
@@ -687,11 +698,6 @@ describe("readers of an already-parsed policy refuse the Twin plan's options (ca
       "TW28",
       { ...medium, offboarding: { redirect_days: 30, completers: ["person:hr-lead"] } },
     ],
-    [
-      "procedures.person_content",
-      "TW42",
-      { ...medium, procedures: { person_content: { threshold: 0.5 } } },
-    ],
   ];
 
   test.each(SET)("notBuiltOptions names %s, card %s", (option, card, policy) => {
@@ -798,11 +804,20 @@ describe("the diff lists the Twin plan's options (card TW39)", () => {
 
   test("policyDiff refuses a candidate or ceiling that sets one, as the loader would, naming its card", () => {
     expect(() => policyDiff(medium, set)).toThrow(InvalidCallError);
-    for (const card of ["TW20", "TW28", "TW42"])
+    for (const card of ["TW20", "TW28"])
       expect(() => policyDiff(medium, set)).toThrow(`card ${card} builds it`);
+    expect(() => policyDiff(medium, set)).not.toThrow("card TW42");
     // Card TW8 built confirmation: policyDiff takes it, and lists it.
     const only: Policy = { ...medium, confirmation: { delegated: "on" } };
     expect(() => policyDiff(medium, only)).not.toThrow();
+    // Card TW42 built procedures.person_content: policyDiff takes it, and a
+    // higher threshold than the ceiling's widens it.
+    const held: Policy = { ...medium, procedures: { person_content: { threshold: 0.5 } } };
+    const looser: Policy = { ...medium, procedures: { person_content: { threshold: 0.75 } } };
+    expect(() => policyDiff(medium, held)).not.toThrow();
+    expect(policyDiff(held, looser).widenings.map((w) => w.path)).toContain(
+      "procedures.person_content.threshold",
+    );
     expect(() => policyDiff(medium, medium, set)).toThrow("ceiling");
   });
 });
