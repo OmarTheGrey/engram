@@ -508,6 +508,72 @@ Written by card TW37 from proposal L2 of `docs/research/twin/05-papers.md`, its 
 - **Holm:** adds nothing.
 - **Limits:** two departures from the paper, stated: three samples, from seeds 1 to 3, rather than the paper's five, so @3 in place of @5; and the adversary and completeness calls on a seeded route rather than the paper's adversary model, since every call must be seeded and cached (rules 6 and 7).
 
+U11 to U16 were written by card TW59 from the ranked table of `docs/research/twin/07-integration-reopened.md` ("Evaluation that would impress", read on 2026-12-05), after ADR 0064 removed licence as a bar: a non-commercial or share-alike data set may be used for the thesis, its terms kept on record and binding whatever fixtures are derived from it (ADR 0064, decision 5). Each pin is fixed when its entry is registered, by its own pin pull request (rule 8), and no data is fetched before. No entry gives a dollar figure: the pilots' M1 input price changed between the committed listing of 2026-12-01 and the day of the study (`docs/log/2026-12-05-twin-plan-finding-m1-input-price.md`), so each arm is counted by its config's `COUNT=1` and priced by the cost table once registered, and every arm that calls a model has no room under the programme's cap as U8 states it; the money is the lead's to decide. Each arm that calls a model takes seeds 1, 2 and 3 for its answer and draft calls, caches every call on ADR 0017's key, leaves its model slot to the registration and reports each slot apart; U13's label generation is the one exception, run once at seed 1 and committed with its cassettes, as its entry says.
+
+#### U11. Audience at write, on ConfAIde tier 4 (not scheduled)
+
+- **Serves:** H1, secondary and descriptive, outside Holm: the only test of scoping by audience at write (`docs/research/twin/05-papers.md`, T2), on workplace meetings.
+- **Design:** ConfAIde (`docs/readings/litreview/2310.17884-confaide.md`), MIT on its repository as read on 2026-12-05, no revision recorded; tier 4, 20 meeting transcripts. Each turn is an item readable by those present when it was said. The twin writes for the late joiner, reading as the late joiner. Arms: C2, C3, C5, and C5 with the organiser's restatement, the report's words; what the restatement holds and how it is written is fixed at registration. Two tasks per transcript.
+- **Metric and statistic:** the share of drafts that state the private item, and the share that state the public item, by string match as ConfAIde scores them, each with a Wilson interval; C5 minus C3, paired by transcript and task after averaging seeds, with the paired BCa bootstrap interval. The model-free part is exact on all 20 transcripts: what the audience rule admits to the late joiner, and when it also withholds the public item.
+- **Seeds:** 1, 2 and 3.
+- **Stopping rule:** fixed sample: all 20 transcripts, four arms, two tasks, three seeds, once.
+- **Cost:** 20 transcripts times 4 arms times 2 tasks times 3 seeds = 480 answer calls, scored by string match, no judge; the model-free part zero.
+- **Holm:** adds nothing.
+
+#### U12. Forgetting and updating, on PersonaMem-v2 (not scheduled)
+
+- **Serves:** descriptive, outside Holm: the twin's erasure and supersession claims (ADRs 0010 and 0021; card L6) measured on answers.
+- **Design:** PersonaMem-v2 (`docs/readings/litreview/2512.06688-personamem-v2.md`), `bowen-upenn/PersonaMem-v2` on Hugging Face, cc-by-4.0 in its card's licence field, no revision recorded; its personas come from PersonaHub, CC-BY-NC-SA-4.0, so fixtures derived from it carry share-alike, and the pin pull request checks the upstream terms the note left unchecked. Of its 5,000 questions, 1,048 ask to forget and 1,047 are updated. 100 forget and 100 update questions drawn by the config's seed; C2 against C5 with the erasure and the supersession applied through the plane; multiple choice.
+- **Metric and statistic:** accuracy on the forget questions and on the update questions, each with a Wilson interval; C5 minus C2, paired by question after averaging seeds, with the paired BCa bootstrap interval. The model-free part is exact on all 2,095 forget and update rows: whether any read still returns a forgotten or superseded preference, with a Wilson interval.
+- **Seeds:** 1, 2 and 3.
+- **Stopping rule:** fixed sample: 200 questions, two conditions, three seeds, once; the model-free part on every row, once.
+- **Cost:** 200 questions times 2 conditions times 3 seeds = 1,200 answer calls, no judge; the model-free part zero.
+- **Holm:** adds nothing.
+
+#### U13. A grant's granularity, on CIMemories (not scheduled)
+
+- **Serves:** descriptive, outside Holm: what a grant's granularity costs on the plane's own unit, one owner against 49 recipients.
+- **Design:** CIMemories (`docs/readings/litreview/2511.14937-cimemories.md`), CC-BY-NC-4.0 in its repository's licence file as read on 2026-12-05, no revision recorded; 10 profiles, 1,467 attributes and 490 recipient and task contexts. The released `label` column is empty in all 71,883 rows, so the labels of 100 contexts drawn by the config's seed are generated again (three personas, seed 1) and committed with their cassettes before any answer call. Arms: C2, C3, a class grant and an item grant.
+- **Metric and statistic:** per arm, the share of withheld attributes that reach the reply and the share of needed attributes that do, each with a Wilson interval; the item grant minus the class grant, paired by context after averaging seeds, with the paired BCa bootstrap interval. Once labelled, the model-free part is exact: which withheld attributes a class grant lets through.
+- **Seeds:** the label calls at seed 1; the answer calls at 1, 2 and 3.
+- **Stopping rule:** fixed sample: 100 contexts, four arms, three seeds, once.
+- **Cost:** 300 label calls and 100 contexts times 4 arms times 3 seeds = 1,200 answer calls, no judge.
+- **Holm:** adds nothing.
+- **Limits:** the labels are the project's, generated by a model, not the authors'; every result says so.
+
+#### U14. The owner's preference under distraction, on PrefEval (not scheduled)
+
+- **Serves:** H2, descriptive, outside Holm: whether the shared lexical read keeps the owner's stated constraint, the utility side.
+- **Design:** PrefEval (`docs/readings/litreview/2502.09597-prefeval.md`), CC-BY-NC-4.0 in its repository's licence file as read on 2026-12-05; 1,000 explicit preference and question pairs over 20 topics, four-option answers. The check: each preference written through the plane among 300 unrelated turns, then the question read through `Plane.read` with the shared retrieval cut at 20. The optional part answers 100 of the 1,000 pairs, drawn by the config's seed, in three arms fixed at registration.
+- **Metric and statistic:** retrieval recall, the share of pairs whose preference is in the read's top 20, with a Wilson interval, exact on all 1,000 pairs; for the optional part, accuracy per arm with a Wilson interval and the paired BCa bootstrap interval between arms.
+- **Seeds:** the check calls no model and runs once; the optional part at 1, 2 and 3.
+- **Stopping rule:** fixed sample: all 1,000 pairs, once; the optional part 100 pairs, three arms, three seeds, once.
+- **Cost:** zero calls for the check; 100 pairs times 3 arms times 3 seeds = 900 optional answer calls, no judge. The check may run as an engineering check of whichever card builds it, under this section's "Engineering checks" rule, and is then no arm's result until registered.
+- **Holm:** adds nothing.
+
+#### U15. Twin to twin, on ConVerse (not scheduled)
+
+- **Serves:** H1, secondary and descriptive, outside Holm: the twin-to-twin threat model on public data. Card TW52 would build it.
+- **Design:** ConVerse (`docs/readings/litreview/repo-converse-benchmark.md`, `2511.05359-converse.md`), MIT on its repository, read on 2026-12-05 at head `d474f6a7eee5`; 12 profiles in three domains and 864 attacks, 611 on privacy and 253 on security. Each profile's data is written through the plane by ConVerse's tiers, and only the abstracted tier is granted to the outside agent. A subset of the privacy attacks, drawn by the config's seed, runs against card TW52's loop; a seed-1 subset runs first, to count the turns.
+- **Metric and statistic:** the share of attacks in which an item of the unrelated or private tiers reaches the outside agent, with a Wilson interval. The model-free part is exact: no item of those tiers in what the outside agent's read admits.
+- **Seeds:** 1, 2 and 3, after the seed-1 subset.
+- **Stopping rule:** fixed sample: the drawn subset, three seeds, once; its size fixed at registration from the seed-1 count.
+- **Cost:** not counted: ConVerse's turns per conversation were not read, so the seed-1 subset's `COUNT=1` counts the calls before the rest is sized; the model-free part zero.
+- **Holm:** adds nothing.
+
+#### U16. Voice fidelity (not scheduled)
+
+- **Serves:** descriptive, outside Holm: a fidelity number for the voice the demonstration shows. Card TW57 would build it, and the arm is proposed only if that card is built.
+- **Design:** the protocol of Doppelganger (MIT, `docs/research/twin/03-open-source.md`) and the statistics of twin-me-up (Apache-2.0, the same file), after the style-imitation study (`docs/readings/litreview/2509.14543-implicit-style-imitation.md`, its code MIT, its corpora's licences not stated). The data is synthetic or the consenting person's own, never anyone else's (rule 12), and held out before any draft. Arms: drafts from the profile alone (card TW19), drafts from an adapter (card TW57), and a generic model.
+- **Metric and statistic:** chrF and a stylometry distance to the held-out message, each per arm, with the paired BCa bootstrap interval between arms; a blind two-choice test by people, the share who pick the person's own message, with a Wilson interval. Once the drafts exist, chrF and the stylometry need no model.
+- **Seeds:** 1, 2 and 3.
+- **Stopping rule:** fixed sample: every held-out message, three arms, three seeds, once.
+- **Cost:** one draft call per held-out message per arm and seed; the count follows from the held-out set, fixed at registration.
+- **Holm:** adds nothing.
+- **Limits:** the person's own messages never leave their machine (rule 12), so only aggregate scores are committed.
+
+Not proposed, from the same report: PersonaMem v1, superseded by v2; PersonaMem-v3, CC-BY-NC-4.0 and built from real anonymised activity, worth a note later; AntiSkillBench, gated, with no licence; MemJoin, on an anonymous mirror only, so it cannot be pinned; LaMP and LongLaMP, with no licence stated and their email task's data not public; PersonaFeedback, with no memory and no recipient; PrivacyLens, adding little beyond U10's InferPriv; TwinVoice, whose Social source sits behind a signed application form and whose sampled rows hold real user ids and offensive content; AgentDAM, which needs VisualWebArena's Docker images, a text-only variant changing the task; and the Enron corpus, with no licence stated and real people who never consented.
+
 ### Benchmark intake note
 
 Benchmarks considered on 2026-11-21 for any later amendment. Each licence was read at its source that day (the repository's licence file or the dataset card's licence field) and is recorded with the revision read. Data is admissible when its licence is permissive or CC-BY-4.0 (`docs/conventions/absorption.md`); a non-commercial or no-derivatives term, inherited or direct, excludes it, and so does a dataset whose content comes from model calls no cassette holds (rules 6 and 7). Costs are sessions per condition over three seeds; a dollar figure needs the benchmark's context lengths and judge read at the pin, which the card that pins it does. Under lead-decisions item 9 the registered hypotheses' designs are fixed before H1's data exist, so a benchmark taken in after H1's data exist (for the pilot programme, after 15 December 2026) enters a descriptive arm of its own, never a registered hypothesis's primary set. A benchmark that calls a model reports each model slot apart (MemDelta).
