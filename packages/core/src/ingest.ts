@@ -375,6 +375,36 @@ export function commitCounts(commits: readonly CommitTouch[]): PathPeriodCount[]
     );
 }
 
+/**
+ * A trailer line as git reads one (`git interpret-trailers`): a token of
+ * letters, digits and hyphens, optional spaces or tabs, then the `:` separator.
+ */
+const TRAILER = /^[A-Za-z0-9-]+[ \t]*:/;
+
+/**
+ * A commit message without its trailers (the review fix pass of card TW23,
+ * finding 1): when the last paragraph, not the subject, is made only of
+ * trailer lines (each `Token: value`, a value folded onto lines that start
+ * with a space or tab), it is dropped, since its lines name third parties
+ * (Co-authored-by, Reviewed-by, Signed-off-by) with their addresses, which
+ * core's secret screen lets through on purpose (E2.9-8). A last paragraph
+ * holding any other line is the person's prose and kept, as git keeps it.
+ * The result is trimmed; a message with no trailer block is returned trimmed
+ * and otherwise as given.
+ */
+export function commitMessageBody(message: string): string {
+  const text = message.trim();
+  const lines = text.split(/\r?\n/);
+  let start = lines.length;
+  while (start > 0 && (lines[start - 1] as string).trim() !== "") start--;
+  // A single paragraph is the subject: never a trailer block.
+  if (start === 0) return text;
+  const block = lines.slice(start);
+  const trailers =
+    TRAILER.test(block[0] as string) && block.every((l) => TRAILER.test(l) || /^[ \t]/.test(l));
+  return trailers ? lines.slice(0, start).join("\n").trim() : text;
+}
+
 /** The sentence a count is staged as: its numbers and nothing else, the repository by its folder's name. */
 export function commitStatement(count: PathPeriodCount, repository: string): string {
   const where = count.path === "." ? "the repository's root" : count.path;

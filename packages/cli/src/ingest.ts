@@ -41,9 +41,9 @@ import {
   cacheFolder,
   cacheRecord,
   GitSourceError,
+  gitRepositoryRefusal,
   gitToolRows,
   type HarnessPlaces,
-  isGitRepository,
   MIN_CHARS,
   type PlannedRecord,
   READER_NAMES,
@@ -286,7 +286,9 @@ export async function stageSources(
       const tool = gitToolRows(history, {
         ...options,
         identity,
-        ...(input.cache === undefined ? {} : { staged: stagedCounts(input.cache, input.scope) }),
+        ...(input.cache === undefined
+          ? {}
+          : { staged: stagedCounts(input.cache, input.scope, history.repo) }),
       });
       const counted = { ...messages.skipped, screened: { ...messages.skipped.screened } };
       counted.already_staged += tool.skipped.already_staged;
@@ -435,6 +437,51 @@ export function stageLines(r: StageReport, owner: string): string[] {
   ];
 }
 
+/**
+ * The git source a stage reads (card TW23), as `engram ingest stage --git`
+ * and the memory_ingest tool take it: refused unless `repo` is a git work
+ * tree (a bare one, or one git refuses for its owner, said as such); the person's addresses are those given (`flag` names where), in
+ * lower case, else the repository's own user.email, else refused, so the
+ * person's commits are always told from others'.
+ */
+export function gitSource(
+  repo: string,
+  emails: readonly string[] | undefined,
+  cwd: string,
+  flag: string,
+): NonNullable<StageInput["git"]> {
+  const refusal = gitRepositoryRefusal(resolve(cwd, repo));
+  if (refusal !== undefined) throw new UsageError(`${repo} ${refusal}; nothing read`);
+  const given = (emails ?? []).map((e) => e.trim().toLowerCase()).filter((e) => e !== "");
+  const fallback = given.length > 0 ? undefined : repoEmail(resolve(cwd, repo));
+  const found = given.length > 0 ? given : fallback === undefined ? [] : [fallback];
+  if (found.length === 0)
+    throw new UsageError(
+      `${repo} names no user.email; give ${flag} <your commit address> so your commits are told from others'`,
+    );
+  return { repo, emails: found };
+}
+
+/**
+ * The review source a stage reads (card TW23): the file, the person's
+ * logins (`flag` names where) in lower case, since GitHub logins ignore case
+ * (review finding 4), and required, since a comment is the person's by its
+ * author's login; and whether others' comments are offered as external.
+ */
+export function reviewsSource(
+  file: string,
+  logins: readonly string[] | undefined,
+  others: boolean,
+  flag: string,
+): NonNullable<StageInput["reviews"]> {
+  const found = (logins ?? []).map((l) => l.trim().toLowerCase()).filter((l) => l !== "");
+  if (found.length === 0)
+    throw new UsageError(
+      `the review file needs ${flag} <your GitHub login>: a comment is yours by its author's login`,
+    );
+  return { file, logins: found, others };
+}
+
 /** The machine's harness folders, as the CLI sees them. */
 const harnessOf = (io: Io): HarnessPlaces => ({ home: io.home, env: io.env });
 
@@ -452,12 +499,6 @@ export async function ingestCommand(args: string[], io: Io): Promise<number> {
     throw new UsageError(`give the sessions or exports to ${sub}: files, folders or export ZIPs`);
   if (sub === "scan" && (values.git !== undefined || values.reviews !== undefined))
     throw new UsageError("--git and --reviews are engram ingest stage's; scan reads sessions");
-  // GitHub logins ignore case, so both sides are compared in lower case (review finding 4).
-  const logins = (values.login ?? []).map((l) => l.trim().toLowerCase()).filter((l) => l !== "");
-  if (values.reviews !== undefined && logins.length === 0)
-    throw new UsageError(
-      "--reviews needs --login <your GitHub login>: a comment is yours by its author's login",
-    );
   // Each source's own flags without the source are refused, not ignored (finding 8).
   if (values["include-others"] === true && values.reviews === undefined)
     throw new UsageError("--include-others stages a review file's other comments; give --reviews");
@@ -465,23 +506,12 @@ export async function ingestCommand(args: string[], io: Io): Promise<number> {
     throw new UsageError("--login names whose review comments are yours; give --reviews <file>");
   if (values.email !== undefined && values.git === undefined)
     throw new UsageError("--email names whose commits are yours; give --git <repo>");
-  let git: StageInput["git"];
-  if (values.git !== undefined) {
-    if (!isGitRepository(resolve(io.cwd, values.git)))
-      throw new UsageError(`${values.git} is not a git repository; nothing read`);
-    const given = (values.email ?? []).map((e) => e.trim().toLowerCase()).filter((e) => e !== "");
-    const fallback = given.length > 0 ? undefined : repoEmail(resolve(io.cwd, values.git));
-    const emails = given.length > 0 ? given : fallback === undefined ? [] : [fallback];
-    if (emails.length === 0)
-      throw new UsageError(
-        `${values.git} names no user.email; give --email <your commit address> so your commits are told from others'`,
-      );
-    git = { repo: values.git, emails };
-  }
-  const reviews: StageInput["reviews"] =
+  const git =
+    values.git === undefined ? undefined : gitSource(values.git, values.email, io.cwd, "--email");
+  const reviews =
     values.reviews === undefined
       ? undefined
-      : { file: values.reviews, logins, others: values["include-others"] === true };
+      : reviewsSource(values.reviews, values.login, values["include-others"] === true, "--login");
   const format = formatOf(values.format);
   if (sub === "scan") {
     const report = scanSources(paths, io.cwd, harnessOf(io), io.now(), format);

@@ -13,6 +13,7 @@ import {
   authorship,
   checkSpan,
   commitCounts,
+  commitMessageBody,
   commitPath,
   commitPeriod,
   commitStatement,
@@ -370,5 +371,37 @@ describe("commit statistic", () => {
     expect(commitStatement({ path: ".", period: "2025", commits: 3 }, "r")).toBe(
       "Authored 3 commits touching the repository's root in 2025, in the git history of r.",
     );
+  });
+});
+
+// The review fix pass of card TW23, finding 1: a commit's trailers name
+// third parties (co-authors, reviewers, sign-offs), so only the body is staged.
+describe("commitMessageBody", () => {
+  it("drops a last paragraph made only of git trailers", () => {
+    const message =
+      "Wire the ledger export\n\nKeeps the totals in one place.\n\nCo-authored-by: Bob <bob@example.org>\nReviewed-by: Carol <carol@example.org>\nSigned-off-by: Dana <dana@example.org>\n";
+    expect(commitMessageBody(message)).toBe(
+      "Wire the ledger export\n\nKeeps the totals in one place.",
+    );
+    // A folded value and a space before the separator are a trailer's too, as git reads them.
+    expect(
+      commitMessageBody("Fix the loader\n\nCo-authored-by : Bob\n  <bob@example.org>\nBug: 12"),
+    ).toBe("Fix the loader");
+    expect(
+      commitMessageBody("Fix the loader\r\n\r\nSigned-off-by: Bob <bob@example.org>\r\n"),
+    ).toBe("Fix the loader");
+  });
+
+  it("keeps a last paragraph that is prose, though it holds a colon", () => {
+    for (const message of [
+      "Fix the loader\n\nThe cause: a stale cache entry.",
+      "Fix the loader\n\nSee the notes: they explain it.\nCo-authored-by: Bob <bob@example.org>",
+    ])
+      expect(commitMessageBody(message)).toBe(message);
+  });
+
+  it("keeps a subject alone, whatever its shape, and trims the ends", () => {
+    expect(commitMessageBody("Docs: fix a typo")).toBe("Docs: fix a typo");
+    expect(commitMessageBody("\n  Fix the loader  \n\n")).toBe("Fix the loader");
   });
 });

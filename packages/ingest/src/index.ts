@@ -14,6 +14,7 @@ export { MAX_REVIEWS_BYTES, readReviews } from "./readers/gh-reviews.ts";
 export {
   type GitRead,
   GitSourceError,
+  gitRepositoryRefusal,
   gitToolRows,
   isGitRepository,
   readGit,

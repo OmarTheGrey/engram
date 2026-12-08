@@ -9,6 +9,7 @@
 // `--authority model` the plane's deny or a refusal; errors with their
 // `next:` lines; secrets never in a result; and the leak probe: every CLI
 // tool run as a non-member of dana's scopes carries none of her canaries.
+import { spawnSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { type Actor, allEvents, openSqlite } from "@engram/core";
@@ -39,6 +40,9 @@ const PROBES: Io["doctorProbes"] = {
   "adapter letta": async () => ["ok", "a fixture probe"],
 };
 const CLI_NAMES = CLI_TOOLS.map((t) => t.name);
+const GIT = spawnSync("git", ["--version"], { encoding: "utf8" });
+/** Why the git tool test is skipped, or empty: card TW23's sources need git on the path. */
+const NO_GIT = GIT.status !== 0 ? `no git on the path (${GIT.error?.message ?? GIT.stderr})` : "";
 /** `s` as a literal in a regular expression. */
 const literal = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
@@ -304,6 +308,72 @@ describe("through the MCP client", () => {
     expect(named.isError).toBe(true);
     expect(named.text).toMatch(/the ingest source cache/);
   });
+
+  // The review fix pass of card TW23, finding 3: the tool takes a
+  // repository's history and a saved review file too, each path checked as
+  // `paths` is, and an agent's rows from them are its own content, `model`.
+  it.skipIf(NO_GIT !== "")(
+    "memory_ingest stages a repository's history and review comments as the agent's content, model, never import",
+    async () => {
+      const s = await served();
+      const repo = join(s.project, "repo");
+      mkdirSync(join(repo, "src", "policy"), { recursive: true });
+      const git = (args: string[], env: Record<string, string> = {}) => {
+        const run = spawnSync("git", args, {
+          cwd: repo,
+          encoding: "utf8",
+          env: { ...process.env, GIT_CONFIG_NOSYSTEM: "1", ...env },
+        });
+        expect(run.status, run.stderr).toBe(0);
+      };
+      git(["init", "-q", "-b", "main"]);
+      git(["config", "user.name", "Dana"]);
+      git(["config", "user.email", "dana@example.org"]);
+      git(["config", "commit.gpgsign", "false"]);
+      for (const n of [1, 2, 3]) {
+        writeFileSync(join(repo, "src", "policy", `p${n}.ts`), `export const p = ${n};\n`);
+        git(["add", "."]);
+        git(["commit", "-q", "-m", `Tighten the policy check, step ${n}`], {
+          GIT_AUTHOR_DATE: `2026-02-0${n}T09:00:00Z`,
+          GIT_COMMITTER_DATE: `2026-02-0${n}T09:00:00Z`,
+        });
+      }
+      const history = await s.call("memory_ingest", { git: "repo", emails: ["dana@example.org"] });
+      expect(history.isError, history.text).toBe(false);
+      const kinds = (history.structured.decisions as { kind: string }[]).map((d) => d.kind);
+      // Three messages and one count, each the agent's own content.
+      expect(kinds).toEqual(["model", "model", "model", "model"]);
+      expect(history.text).toMatch(/your own content \(source model\), which cannot be granted/);
+      // The repository's own user.email names the person when no address is given.
+      const again = await s.call("memory_ingest", { git: "repo", dry_run: true });
+      expect(again.isError, again.text).toBe(false);
+      expect(again.structured.staged).toBe(4);
+
+      cpSync(join(REPO, "fixtures/ingest/reviews/pr-comments.json"), join(s.project, "pr.json"));
+      const reviews = await s.call("memory_ingest", {
+        reviews: "pr.json",
+        logins: ["dana-dev"],
+        include_others: true,
+      });
+      const decided = reviews.structured.decisions as { kind: string }[];
+      expect(decided.map((d) => d.kind).sort()).toEqual(["external", "model", "model"]);
+      expect(decided.map((d) => d.kind)).not.toContain("import");
+      // An agent's rows are never cached as the person's.
+      expect(existsSync(join(s.home, ".engram", "ingest"))).toBe(false);
+
+      // A repository or review file outside the allowed folders is refused, as a path is.
+      const outside = await s.call("memory_ingest", { git: await tempDir() });
+      expect(outside.isError).toBe(true);
+      expect(outside.text).toMatch(/lies outside the project/);
+      const file = join(await tempDir(), "pr.json");
+      const away = await s.call("memory_ingest", { reviews: file, logins: ["dana-dev"] });
+      expect(away.isError).toBe(true);
+      expect(away.text).toMatch(/lies outside the project/);
+      // Reviews without a login, and no source at all, are refused.
+      expect((await s.call("memory_ingest", { reviews: "pr.json" })).text).toMatch(/logins/);
+      expect((await s.call("memory_ingest", {})).isError).toBe(true);
+    },
+  );
 
   it("answers arguments that fail the schema with the tool's minimal valid call", async () => {
     const { call } = await served();

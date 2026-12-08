@@ -107,10 +107,14 @@ const git = (repo: string, args: string[], env: Record<string, string> = {}) => 
   return run.stdout;
 };
 
-/** A scratch repository with the commits above, oldest first, and its own user.email the person's. */
-async function scratchRepo(): Promise<string> {
-  const repo = join(await tempDir(), "billing-service");
-  mkdirSync(repo);
+/**
+ * A scratch repository with the commits above, oldest first, and its own
+ * user.email the person's; at `at` when given (its parents made), else a
+ * fresh `billing-service` folder.
+ */
+async function scratchRepo(at?: string): Promise<string> {
+  const repo = at ?? join(await tempDir(), "billing-service");
+  mkdirSync(repo, { recursive: true });
   git(repo, ["init", "-q", "-b", "main"]);
   git(repo, ["config", "user.name", "Dana"]);
   git(repo, ["config", "user.email", DANA]);
@@ -370,6 +374,150 @@ describe.skipIf(NO_GIT !== "")("engram ingest stage --git (card TW23)", () => {
         .map((i) => i.content)
         .sort(),
     ).toEqual(DANA_COMMITS.map((c) => c.message).sort());
+  });
+
+  // The review fix pass, finding 1: a commit's trailers name third parties
+  // (co-authors, reviewers, sign-offs) with their addresses, which core's
+  // secret screen lets through on purpose (E2.9-8); only the body is staged.
+  it("stages a commit's body without its trailers: a co-author's address reaches neither the log nor the cache", async () => {
+    const repo = await scratchRepo();
+    writeFileSync(join(repo, "src/policy/ledger.ts"), "export const ledger = 1;\n");
+    git(repo, ["add", "."]);
+    const message = [
+      "Wire the ledger export into the policy check",
+      "",
+      "Keeps the totals in one place.",
+      "",
+      `Co-authored-by: Bob <${BOB}>`,
+      "Reviewed-by: Carol <carol@example.org>",
+      `Signed-off-by: Dana <${DANA}>`,
+    ].join("\n");
+    git(repo, ["commit", "-q", "-m", message], {
+      GIT_AUTHOR_DATE: "2026-04-02T09:00:00Z",
+      GIT_COMMITTER_DATE: "2026-04-02T09:00:00Z",
+    });
+    const p = await place();
+    const run = await cli(
+      ["ingest", "stage", "--git", repo, "--email", DANA, ...p.store, "--json"],
+      { home: p.home, cwd: p.project },
+    );
+    expect(run.code, run.err).toBe(0);
+    const imports = allowedWrites(p.db)
+      .filter((i) => i.provenance.kind === "import")
+      .map((i) => i.content);
+    expect(imports).toContain(
+      "Wire the ledger export into the policy check\n\nKeeps the totals in one place.",
+    );
+    const cache = join(p.home, ".engram", "ingest");
+    expect(existsSync(cache)).toBe(true);
+    const stored = [
+      JSON.stringify(logEvents(p.db)),
+      ...filesUnder(cache).map((f) => readFileSync(f, "utf8")),
+    ];
+    for (const text of stored) {
+      expect(text).not.toContain(BOB);
+      expect(text).not.toContain("carol@example.org");
+      expect(text).not.toContain("Co-authored-by");
+    }
+  });
+
+  // The review fix pass, finding 2: an earlier count is matched in its own repository only.
+  it("matches an earlier count in the same repository only: two repositories with one folder and year do not collide", async () => {
+    const parent = await tempDir();
+    const p = await place();
+    const stage = async (repo: string) => {
+      const run = await cli(
+        ["ingest", "stage", "--git", repo, "--email", DANA, ...p.store, "--json"],
+        { home: p.home, cwd: p.project },
+      );
+      expect(run.code, run.err).toBe(0);
+      return JSON.parse(run.out) as {
+        skipped: { already_staged: number };
+        decisions: { note: string | null; kind: string; decision: string }[];
+      };
+    };
+    const tools = () =>
+      allowedWrites(p.db)
+        .filter((i) => i.provenance.kind === "tool")
+        .map((i) => i.content);
+    const count = (repo: string) =>
+      commitStatement({ path: "src/policy", period: "2026", commits: 3 }, repo);
+
+    // alpha, then beta: the same history, so the same count, in two repositories.
+    await stage(await scratchRepo(join(parent, "alpha")));
+    const beta = await stage(await scratchRepo(join(parent, "beta")));
+    expect(beta.decisions.map((d) => d.note)).not.toContainEqual(
+      expect.stringContaining("replaces"),
+    );
+    expect(tools()).toEqual([count("alpha"), count("beta")]);
+
+    // one/app, then two/app: one folder name, two histories, the same count's words.
+    await stage(await scratchRepo(join(parent, "one", "app")));
+    const second = join(parent, "two", "app");
+    await scratchRepo(second);
+    writeFileSync(join(second, "NOTES.md"), "notes\n");
+    git(second, ["add", "."]);
+    git(second, ["commit", "-q", "-m", "Add the release notes for the app"], {
+      GIT_AUTHOR_DATE: "2026-04-03T09:00:00Z",
+      GIT_COMMITTER_DATE: "2026-04-03T09:00:00Z",
+    });
+    const two = await stage(second);
+    // The messages were staged from one/app; the count of two/app was not.
+    expect(two.skipped.already_staged).toBe(DANA_COMMITS.length);
+    expect(tools()).toEqual([count("alpha"), count("beta"), count("app"), count("app")]);
+    expect(two.decisions.map((d) => d.note)).not.toContainEqual(
+      expect.stringContaining("replaces"),
+    );
+  });
+
+  // The review fix pass: a GIT_DIR left in the environment (a hook's, say)
+  // does not turn the read to another repository.
+  it("reads the repository named, whatever GIT_DIR and GIT_WORK_TREE the environment holds", async () => {
+    const repo = await scratchRepo();
+    const other = join(await tempDir(), "other");
+    mkdirSync(other);
+    git(other, ["init", "-q", "-b", "main"]);
+    git(other, ["config", "user.email", DANA]);
+    writeFileSync(join(other, "x.txt"), "x\n");
+    git(other, ["add", "."]);
+    git(other, ["commit", "-q", "-m", "A commit in the other repository only"]);
+    const p = await place();
+    const saved = { dir: process.env.GIT_DIR, tree: process.env.GIT_WORK_TREE };
+    process.env.GIT_DIR = join(other, ".git");
+    process.env.GIT_WORK_TREE = other;
+    try {
+      const run = await cli(
+        ["ingest", "stage", "--git", repo, "--email", DANA, ...p.store, "--json"],
+        { home: p.home, cwd: p.project },
+      );
+      expect(run.code, run.err).toBe(0);
+    } finally {
+      for (const [k, v] of [
+        ["GIT_DIR", saved.dir],
+        ["GIT_WORK_TREE", saved.tree],
+      ] as const)
+        if (v === undefined) delete process.env[k];
+        else process.env[k] = v;
+    }
+    expect(
+      allowedWrites(p.db)
+        .filter((i) => i.provenance.kind === "import")
+        .map((i) => i.content)
+        .sort(),
+    ).toEqual(DANA_COMMITS.map((c) => c.message).sort());
+  });
+
+  it("refuses a bare repository as one, not as no repository", async () => {
+    const bare = join(await tempDir(), "bare.git");
+    mkdirSync(bare);
+    git(bare, ["init", "-q", "--bare"]);
+    const p = await place();
+    const run = await cli(["ingest", "stage", "--git", bare, "--email", DANA, ...p.store], {
+      home: p.home,
+      cwd: p.project,
+    });
+    expect(run.code).toBe(2);
+    expect(run.err).toContain(`${bare} is a bare repository`);
   });
 
   it("refuses a folder that is not a git repository, saying so by name", async () => {

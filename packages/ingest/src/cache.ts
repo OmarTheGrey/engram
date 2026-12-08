@@ -100,16 +100,20 @@ export const stagedKeys = (root: string, person: string): Set<string> =>
   );
 
 /**
- * The commit counts staged before for `person` (card TW23), by locator
- * (`stats:<path>@<period>`), the latest of each: its words' dedup key and item.
+ * The commit counts staged before for `person` (card TW23) from the
+ * repository `repo` (its root as git names it, the counts' source path), by
+ * locator (`stats:<path>@<period>`), the latest of each: its words' dedup
+ * key and item. Another repository's counts are never matched, though it
+ * has the same folder and year (the review fix pass, finding 2).
  */
 export function stagedCounts(
   root: string,
   person: string,
+  repo: string,
 ): Map<string, { dedup: string; item_id: string }> {
   const out = new Map<string, { dedup: string; item_id: string }>();
   for (const r of cachedRecords(root, person))
-    if (r.kind_recorded === "tool" && r.source === "git")
+    if (r.kind_recorded === "tool" && r.source === "git" && r.file?.path === repo)
       out.set(r.locator, { dedup: r.dedup, item_id: r.item_id });
   return out;
 }

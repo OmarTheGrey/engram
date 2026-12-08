@@ -16,6 +16,10 @@
 // commit's id. The person's own commits are also counted per path and period
 // by core's `commitCounts`, and each count becomes one `tool` row in core's
 // wording (`commitStatement`), so the row is reproducible from the records.
+// A commit's text is its message without a closing trailer block (core's
+// `commitMessageBody`): Co-authored-by, Reviewed-by and Signed-off-by lines
+// name third parties with their addresses. git runs without the caller's
+// GIT_ variables and under a time limit (the review fix pass).
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { basename, resolve } from "node:path";
@@ -23,6 +27,7 @@ import {
   authorship,
   type CommitTouch,
   commitCounts,
+  commitMessageBody,
   commitStatement,
   dedupKey,
   type ImportSource,
@@ -85,14 +90,47 @@ export class GitSourceError extends Error {
   }
 }
 
-/** `git` with `args` in `repo`, no shell; its output, or a GitSourceError naming the repository. */
-function git(repo: string, args: readonly string[]): string {
-  const run = spawnSync(
+/** How long a history's read may take before it is stopped, and any other git call. */
+const LOG_TIMEOUT_MS = 10 * 60 * 1000;
+const CALL_TIMEOUT_MS = 30 * 1000;
+
+/**
+ * The environment git runs in: the caller's, without a GIT_ variable (the
+ * review fix pass), so a GIT_DIR, GIT_WORK_TREE, GIT_INDEX_FILE,
+ * GIT_CONFIG_PARAMETERS or the like left by a hook or a shell never turns
+ * the read to another repository or adds configuration; HOME and the rest
+ * are kept, so the user's own git configuration still names their address.
+ */
+function gitEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = {};
+  for (const [k, v] of Object.entries(process.env))
+    if (!k.toUpperCase().startsWith("GIT_")) env[k] = v;
+  return env;
+}
+
+/** `git` with `args` in `repo`, no shell, the cleaned environment, and a time limit. */
+function spawnGit(repo: string, args: readonly string[], timeout = CALL_TIMEOUT_MS) {
+  return spawnSync(
     "git",
     // Paths as written, and no program a repository's config could name.
     [...SAFE, "-C", repo, ...args],
-    { encoding: "utf8", maxBuffer: 512 * 1024 * 1024, windowsHide: true },
+    {
+      encoding: "utf8",
+      maxBuffer: 512 * 1024 * 1024,
+      windowsHide: true,
+      env: gitEnv(),
+      timeout,
+    },
   );
+}
+
+/** `git` with `args` in `repo`; its output, or a GitSourceError naming the repository. */
+function git(repo: string, args: readonly string[], timeout = CALL_TIMEOUT_MS): string {
+  const run = spawnGit(repo, args, timeout);
+  if ((run.error as NodeJS.ErrnoException | undefined)?.code === "ETIMEDOUT")
+    throw new GitSourceError(
+      `git did not finish reading ${repo} within ${timeout / 1000} seconds; nothing read`,
+    );
   if (run.error !== undefined)
     throw new GitSourceError(`git could not be run for ${repo}: ${run.error.message}`);
   if (run.status !== 0)
@@ -100,21 +138,35 @@ function git(repo: string, args: readonly string[]): string {
   return run.stdout;
 }
 
-/** Whether `path` is inside a git work tree git can read. */
-export function isGitRepository(path: string): boolean {
-  const run = spawnSync("git", [...SAFE, "-C", path, "rev-parse", "--is-inside-work-tree"], {
-    encoding: "utf8",
-    windowsHide: true,
-  });
-  return run.status === 0 && run.stdout.trim() === "true";
+/**
+ * Why `path` is not a git work tree git can read, in words that follow its
+ * path (`is a bare repository...`), or undefined when it is one: a bare
+ * repository and a repository git refuses for its owner (safe.directory)
+ * are said as what they are, not as no repository (the review fix pass).
+ */
+export function gitRepositoryRefusal(path: string): string | undefined {
+  const run = spawnGit(path, ["rev-parse", "--is-inside-work-tree", "--is-bare-repository"]);
+  if (run.error !== undefined)
+    return (run.error as NodeJS.ErrnoException).code === "ETIMEDOUT"
+      ? `could not be read: git did not answer within ${CALL_TIMEOUT_MS / 1000} seconds`
+      : `could not be read: git could not be run (${run.error.message})`;
+  if (run.status !== 0)
+    return /dubious ownership|safe\.directory/i.test(run.stderr)
+      ? "is a git repository owned by another user, which git refuses to read until it is named in safe.directory"
+      : "is not a git repository";
+  const [inside, bare] = run.stdout.trim().split(/\s+/);
+  if (inside === "true") return undefined;
+  return bare === "true"
+    ? "is a bare repository, which has no work tree; give a clone's folder"
+    : "is inside a repository's .git folder, not its work tree; give the work tree's folder";
 }
+
+/** Whether `path` is inside a git work tree git can read. */
+export const isGitRepository = (path: string): boolean => gitRepositoryRefusal(path) === undefined;
 
 /** The `user.email` git uses in the repository (its own, else the user's), lower case, or undefined. */
 export function repoEmail(repo: string): string | undefined {
-  const run = spawnSync("git", [...SAFE, "-C", repo, "config", "user.email"], {
-    encoding: "utf8",
-    windowsHide: true,
-  });
+  const run = spawnGit(repo, ["config", "user.email"]);
   const email = run.status === 0 ? run.stdout.trim().toLowerCase() : "";
   return email === "" ? undefined : email;
 }
@@ -127,10 +179,7 @@ export function repoEmail(repo: string): string | undefined {
  */
 export function readGit(repo: string): GitRead {
   const root = git(resolve(repo), ["rev-parse", "--show-toplevel"]).trim();
-  const head = spawnSync("git", [...SAFE, "-C", root, "rev-parse", "--verify", "-q", "HEAD"], {
-    encoding: "utf8",
-    windowsHide: true,
-  });
+  const head = spawnGit(root, ["rev-parse", "--verify", "-q", "HEAD"]);
   const headId = head.status === 0 ? head.stdout.trim() : "";
   const sha256 = createHash("sha256").update(`git-head:${headId}`).digest("hex");
   const source: SourceMeta = { path: root, size: 0, mtime: null, sha256 };
@@ -141,18 +190,22 @@ export function readGit(repo: string): GitRead {
     touches: [],
   });
   if (headId === "") return empty();
-  const out = git(root, [
-    "log",
-    "--no-merges",
-    "--no-color",
-    "--no-renames",
-    "--no-show-signature",
-    "--name-only",
-    // Each commit: id, address, date and message, each ended by NUL, then its
-    // changed paths a line each; the next commit's id follows the last path.
-    "--format=%H%x00%ae%x00%aI%x00%B%x00",
-    "HEAD",
-  ]);
+  const out = git(
+    root,
+    [
+      "log",
+      "--no-merges",
+      "--no-color",
+      "--no-renames",
+      "--no-show-signature",
+      "--name-only",
+      // Each commit: id, address, date and message, each ended by NUL, then its
+      // changed paths a line each; the next commit's id follows the last path.
+      "--format=%H%x00%ae%x00%aI%x00%B%x00",
+      "HEAD",
+    ],
+    LOG_TIMEOUT_MS,
+  );
   const read = empty();
   const unknown = () =>
     new UnknownFormatError(
@@ -180,7 +233,8 @@ export function readGit(repo: string): GitRead {
       author: { ...PERSON(true), id: address },
       kind: "commit",
       ts: ts.toISOString(),
-      text: message.trim(),
+      // The body only: a trailer block names third parties with their addresses (fix pass, finding 1).
+      text: commitMessageBody(message),
       sha256,
       locator: hash,
     };
