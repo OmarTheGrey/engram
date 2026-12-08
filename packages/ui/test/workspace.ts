@@ -234,6 +234,14 @@ export const knowledgeWorkspace = () => fixtureWorkspace(KNOWLEDGE_DIR, KNOWLEDG
 /** The twin screens' fixture workspace (card E9.4), under the twin profile. */
 export const twinWorkspace = () => fixtureWorkspace(TWIN_DIR, TWIN_PROFILE);
 
+/**
+ * The twin profile screen's fixture workspace (card TW10): dana's facts by
+ * facet, two of them granted to sam, two guesses of her agent's and a note,
+ * under the twin profile. A sibling of the twin screens' workload, whose
+ * lanes and counts other tests pin (fixtures/workspaces/twin/profile.json).
+ */
+export const twinProfileWorkspace = () => fixtureWorkspace(TWIN_DIR, TWIN_PROFILE, "profile.json");
+
 /** The workspace after a fixture's workload, with each read's response by actor name. */
 export async function fixtureWorkspace(
   dir: string,

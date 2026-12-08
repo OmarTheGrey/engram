@@ -11,4 +11,5 @@ export * from "./knowledge.ts";
 export * from "./procedures.ts";
 export * from "./profile.ts";
 export * from "./provenance.ts";
+export * from "./twin.ts";
 export * from "./view.ts";

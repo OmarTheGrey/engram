@@ -54,6 +54,12 @@
 // What is not recorded (card TW40): at `#/consent` (Consent.tsx), the opt-outs
 // of the viewer's own person scope, declared or the policy's, each declared one
 // withdrawn and a new one declared through the plane.
+//
+// The twin profile screen (card TW10): at `#/twin` the viewer's own twin and
+// at `#/twin/<person>` a person's (TwinProfile.tsx), by facet, confirmed apart
+// from guessed, each line with its source and who can read it; the person
+// corrects, retires, confirms and withholds from it, each act one route call
+// the plane decides. It reads no lanes: arriving there records no lanes' read.
 
 import {
   DIFF_HASH,
@@ -84,6 +90,7 @@ import {
   reachText,
   score,
   type TimelineFilter,
+  TWIN_HASH,
   viewerFrom,
 } from "@engram/view";
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useState } from "react";
@@ -109,6 +116,7 @@ import { ProfilePanel } from "./Profile.tsx";
 import { EventDetail, Pair } from "./parts.tsx";
 import { Queue } from "./Queue.tsx";
 import { ScopeDiffScreen } from "./ScopeDiff.tsx";
+import { TwinProfile } from "./TwinProfile.tsx";
 
 const ItemPage = lazy(() => import("./ItemPage.tsx"));
 
@@ -187,7 +195,8 @@ export function App({ client, credential }: { client: EngramClient; credential?:
 
   // The diff screen shows no lanes, so arriving there reads none and records
   // no read (card E8.10, review finding E8.10-6); leaving it reads them again.
-  const onDiff = hash === DIFF_HASH;
+  // Card TW10: the twin profile screen reads the profile, not the lanes.
+  const onDiff = hash === DIFF_HASH || route.page === "twin";
 
   useEffect(() => {
     if (viewer === null || onDiff) return;
@@ -245,6 +254,9 @@ export function App({ client, credential }: { client: EngramClient; credential?:
           </a>{" "}
           <a href={CONSENT_HASH} data-testid="nav-consent">
             Not recorded
+          </a>{" "}
+          <a href={TWIN_HASH} data-testid="nav-twin">
+            Twin profile
           </a>
         </nav>
         {ready && <ViewerPicker viewer={viewer} onChange={chooseViewer} />}
@@ -274,6 +286,14 @@ export function App({ client, credential }: { client: EngramClient; credential?:
             onAsk={(itemId) => fetchWhoCanRead(client, inspection.viewer, itemId)}
           />
         </Suspense>
+      )}
+      {viewer !== null && route.page === "twin" && (
+        <TwinProfile
+          key={`${viewer.id} ${route.person ?? viewer.id}`}
+          client={client}
+          viewer={viewer}
+          person={route.person ?? viewer.id}
+        />
       )}
       {viewer !== null && hash === QUEUE_HASH && <Queue client={client} viewer={viewer} />}
       {viewer !== null && hash === CONSENT_HASH && (

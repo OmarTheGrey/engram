@@ -478,6 +478,42 @@ export const KEYS: readonly KeyAction[] = [
     description: "pick the next of the twin's guesses for Confirm a guess",
     where: ["profile"],
   },
+  // Card TW10: the twin profile screen's acts on the selected line, each asked first.
+  {
+    action: "twin-correct",
+    keys: ["e"],
+    label: "e",
+    description: "correct the selected fact: type the right value, enter writes it (it asks first)",
+    where: ["profile"],
+  },
+  {
+    action: "twin-retire",
+    keys: ["x"],
+    label: "x",
+    description: "retire the selected line: its next version written retired (it asks first)",
+    where: ["profile"],
+  },
+  {
+    action: "twin-confirm",
+    keys: ["m"],
+    label: "m",
+    description: "confirm the selected guess as your own (it asks first)",
+    where: ["profile"],
+  },
+  {
+    action: "twin-withhold",
+    keys: ["w"],
+    label: "w",
+    description: "withhold the selected line from every reader but you (it asks first)",
+    where: ["profile"],
+  },
+  {
+    action: "twin-release",
+    keys: ["u"],
+    label: "u",
+    description: "release the selected line's withhold (it asks first)",
+    where: ["profile"],
+  },
   // Card TW11: what is held back.
   {
     action: "withhold",

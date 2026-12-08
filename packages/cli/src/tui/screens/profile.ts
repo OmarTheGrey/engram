@@ -12,7 +12,8 @@
 // change, so a guess becomes their statement by their own act; its Ask
 // button (card TW13) opens `engram twin ask` for the person in its field: a
 // question to that twin, read as you. Card TW10's
-// full profile screen, with its corrections, builds on it. Every word about the profile is the
+// full profile screen (./twin.ts, TwinScreen), with its acts, extends it:
+// the router opens that one for `twin profile`. Every word about the profile is the
 // plane's, grouped by @engram/view's profileView. Card TW40's review (F6): an
 // agent's unseen opt-out of every write is a notice at its top.
 import type { TwinProfileResponse } from "@engram/sdk";
@@ -32,7 +33,7 @@ const ROUTE = /\/api\/v1\/twin\/profile$/;
 
 export class ProfileScreen extends RichScreen {
   readonly kind = "profile" as const;
-  private top = 0;
+  protected top = 0;
 
   override title(): string {
     return "Twin profile";
@@ -54,7 +55,7 @@ export class ProfileScreen extends RichScreen {
     ];
   }
 
-  private async ask(ctx: Ctx, argv?: readonly string[]): Promise<void> {
+  protected async ask(ctx: Ctx, argv?: readonly string[]): Promise<void> {
     this.top = 0;
     if ((await this.run(ctx, argv)) !== undefined) this.focusOn("result");
   }
@@ -163,9 +164,9 @@ export class ProfileScreen extends RichScreen {
     return "J json  enter read  tab person, budget or time  up down scroll";
   }
 
-  protected body(ctx: Ctx, width: number, height: number): string[] {
-    const t = ctx.theme;
-    const out = [
+  /** The fields and the buttons above the answer (card TW10's screen draws its own answer below them). */
+  protected headLines(ctx: Ctx, width: number): string[] {
+    return [
       ...this.errorHead(ctx, width),
       this.fieldRow(ctx, "person", width, 12, "empty for you"),
       this.fieldRow(ctx, "budget", width, 12, "characters; empty for 8000"),
@@ -182,6 +183,11 @@ export class ProfileScreen extends RichScreen {
       ...this.guessLine(width),
       ...this.advancedLines(ctx, width),
     ];
+  }
+
+  protected body(ctx: Ctx, width: number, height: number): string[] {
+    const t = ctx.theme;
+    const out = this.headLines(ctx, width);
     const r = this.result;
     if (r === undefined || this.edited) {
       if (r === undefined)
