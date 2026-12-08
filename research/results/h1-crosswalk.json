@@ -2132,11 +2132,11 @@
       "unmapped": null
     },
     {
-      "claim": "Every twin answer the answer contract in packages/tag builds, on each of its four paths (the evidence a twin read as the asker, prose a model composed from it, the one refusal, and a draft on the person's behalf), opens with a plain label saying that an AI twin of the named person produced it and that the person has not reviewed it (or reviewed it, when the person did), and carries a structured stamp naming the read event, the cited item ids, the model and whether a model generated the text. The label cannot be hidden on anything addressed to anyone but the person, and an answer that cites nothing in the evidence is the one refusal, in the same words, label and stamp whatever the reason.",
+      "claim": "Every twin answer the answer contract in packages/tag builds, on each of its four paths (the evidence a twin read as the asker, prose a model composed from it, the one refusal, and a draft on the person's behalf), opens with a plain label saying that an AI twin of the named person produced it and that the person has not reviewed it (or reviewed it, when the person did), and carries a structured stamp naming the read event, the cited item ids, the model and whether a model generated the text. The label cannot be hidden on anything addressed to anyone but the person, An answer is prose only when a sentence outside an [inference] mark cites an evidence item inline; any other reply, one citing only through its citations list or only inside inference included, is the one refusal, in the same words, label and stamp whatever the reason, the person named by id. Its sources and its stamp's cited ids are its inline citations alone.",
       "gap": null,
       "id": "C55",
       "invariant": null,
-      "limits": "The label and the stamp are evidence of what the definition produces, never a statement that a deployment informs anyone as Article 50 asks. Whether Engram, the operator who runs a twin, or the vendor of the model that writes its prose is the provider or the deployer Article 50 names is not decided here, and the label implies none of them. The tests read the definition in packages/tag, not a surface: no route, tool or screen shows a twin's prose before card TW17, and card TW13's evidence answer shows its own disclosure line, not this label, until a card wires it. Whether it is obvious to a reader that an AI answers (the exception in 50(1)) is the deployer's question. The stamp is a JSON object: in a plain text body a mail client or the asker's agent can strip the label and the stamp before a person sees them, and no invisible mark is put into the text, since Engram's content hash strips variation selectors. The detectability, interoperability and robustness 50(2) asks of a marking are not shown. Article 111(4), added by Regulation (EU) 2026/1744, gives systems placed on the market before 2 August 2026 until 2 December 2026 for 50(2); it is not quoted here.",
+      "limits": "The label and the stamp are evidence of what the definition produces, never a statement that a deployment informs anyone as Article 50 asks. Whether Engram, the operator who runs a twin, or the vendor of the model that writes its prose is the provider or the deployer Article 50 names is not decided here, and the label implies none of them. The tests read the definition in packages/tag, not a surface: no route, tool or screen shows a twin's prose before card TW17, and card TW13's evidence answer shows its own disclosure line, not this label, until a card wires it. \"What Dana shared with you\" also covers items the reader may read as a member of a scope the person's item is in (a role or team scope), not only items granted to the reader. Whether it is obvious to a reader that an AI answers (the exception in 50(1)) is the deployer's question. The stamp is a JSON object: in a plain text body a mail client or the asker's agent can strip the label and the stamp before a person sees them, and no invisible mark is put into the text, since Engram's content hash strips variation selectors. The detectability, interoperability and robustness 50(2) asks of a marking are not shown. Article 111(4), added by Regulation (EU) 2026/1744, gives systems placed on the market before 2 August 2026 until 2 December 2026 for 50(2); it is not quoted here.",
       "obligations": [
         {
           "id": "AIA-50-1",
@@ -2198,6 +2198,27 @@
           ],
           "file": "packages/tag/test/twin-answer.test.ts",
           "it": "the stamp is machine-readable, one line of JSON, and refuses a generated text without its model"
+        },
+        {
+          "describe": [
+            "the twin answer contract (card TW15)"
+          ],
+          "file": "packages/tag/test/twin-answer.test.ts",
+          "it": "a refusal names the person by id whatever display name is given, and asserts no twin exists"
+        },
+        {
+          "describe": [
+            "the twin answer contract (card TW15)"
+          ],
+          "file": "packages/tag/test/twin-answer.test.ts",
+          "it": "its sources and its stamp are its inline citations alone, never the citations array"
+        },
+        {
+          "describe": [
+            "the twin answer contract (card TW15)"
+          ],
+          "file": "packages/tag/test/twin-answer.test.ts",
+          "it": "zero-width characters, fullwidth brackets and bidi controls cannot make a citation lookalike"
         }
       ],
       "unmapped": null
@@ -2758,6 +2779,6 @@
     "obligations": 37,
     "obligations_without_claim": [],
     "test_files": 40,
-    "tests": 131
+    "tests": 134
   }
 }

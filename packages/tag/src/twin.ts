@@ -14,8 +14,9 @@
 //   as conflicts, read each item by its trust label, speak as the twin in the
 //   third person and never predict what the person would think;
 // - the refusal, rendered from the packet TW13's twinEvidence returns, as
-//   data, so it has one source: an answer that cites nothing in the evidence
-//   is that refusal, in the same words, label and stamp whatever the reason;
+//   data, so it has one source: an answer none of whose sentences outside an
+//   inference mark cites the evidence inline is that refusal, in the same
+//   words, label and stamp whatever the reason, the person named by id;
 // - the label, a plain line saying that an AI twin of the person wrote it and
 //   that the person has not reviewed it, first in every answer; and the stamp
 //   builder, the machine-readable record of the read id, the cited item ids,
@@ -64,7 +65,8 @@ export class TwinAnswerError extends Error {
 export const TWIN_LABELS: Readonly<Record<TwinAnswerPath, string>> = {
   evidence: "An AI twin of {name} gathered this from what {name} shared with you.",
   answer: "An AI twin of {name} wrote this from what {name} shared with you.",
-  refusal: "An AI twin of {name} sent this reply.",
+  // The refusal asserts no twin exists: it is the same for a person the log never held.
+  refusal: "An AI system sent this reply about {name}.",
   draft: "An AI twin of {name} drafted this on {name}'s behalf.",
 };
 /** The label's second sentence when the person has not reviewed the text. */
@@ -181,7 +183,7 @@ export const TWIN_ANSWER_CONTRACT = `You answer a colleague's question for a per
 
 Rules:
 - Speak as the person's twin, in the third person ("Dana's twin: according to Dana's note of 3 November, ..."), never as the person.
-- Cite every claim: put the item's id in square brackets, [<item_id>], right after the claim it rests on. Cite only ids in the evidence; never make one up.
+- Cite every claim: put the item's id in square brackets, [<item_id>], right after the claim it rests on, one id per bracket. Cite only ids in the evidence; never make one up. A citation counts only where it is written in the answer; the citations list repeats them.
 - A sentence no cited item supports is inference: begin it with ${INFERENCE_MARK}. Do not predict what the person would think, decide or prefer: relay what was recorded.
 - Read each item by its trust label: stated, the person's own words; observed, recorded from the person's own documents or tools; guessed, a model's guess about the person, never the person's statement, so say it is a guess; unconfirmed, found in a file the person has not confirmed; external, someone else's words, so say whose.
 - When two cited items disagree, list both under "conflicts" and say how they differ; never choose one silently.
@@ -424,7 +426,9 @@ function labelled(
  * The one refusal of ADR 0063 decision 8, labelled and stamped: from a
  * refused packet, or an evidence packet whose answer cited nothing. The same
  * label, words, empty lists and stamp, but for the read's id, whatever the
- * reason: no model is named, nothing is cited, no gap is listed.
+ * reason: no model is named, nothing is cited, no gap is listed. A display
+ * name in `options` is ignored: a surface knows one only for a person who
+ * exists, so the refusal names the person by id, as TW13's own words do.
  */
 export function twinRefusalAnswer(
   evidence: TwinEvidence,
@@ -436,7 +440,7 @@ export function twinRefusalAnswer(
     evidence.person,
     evidence.asker,
     body,
-    options,
+    options.ownerHidesLabel === undefined ? {} : { ownerHidesLabel: options.ownerHidesLabel },
     false,
   );
   return {
@@ -502,25 +506,72 @@ export function twinEvidenceAnswer(
   };
 }
 
-/** A bracketed citation: `[<id>]`, no spaces or brackets inside. */
-const MARKER = /\s?\[([^[\]\s]{1,200})\]/g;
+/** A bracketed group: `[<id>]`, or several ids split by commas, semicolons or spaces. */
+const MARKER = /\s?\[([^[\]\n]{1,800})\]/g;
+/** How the ids of a group are split. */
+const GROUP_SPLIT = /\s*[,;]\s*|\s+/;
 /** What an item id looks like, so a bracketed word such as `[sic]` is left alone. */
 const ID_SHAPED = /^[A-Za-z0-9][A-Za-z0-9_:.-]{7,199}$/;
 const MARK_WORD = INFERENCE_MARK.slice(1, -1);
 /** Where one sentence ends: after . ! or ?, before anything but a citation of the same sentence. */
 const SENTENCE_END = new RegExp(`(?<=[.!?])\\s+(?!\\[(?!${MARK_WORD}\\]))`);
 
-/** `text` with every id-shaped citation outside `keep` removed, and the ids it kept. */
+/** The ids a bracket holds when every part of it is id-shaped; null for words such as `[sic]`. */
+function groupOf(inner: string): string[] | null {
+  const parts = inner.split(GROUP_SPLIT).filter((p) => p !== "");
+  return parts.length > 0 && parts.every((p) => p !== MARK_WORD && ID_SHAPED.test(p))
+    ? parts
+    : null;
+}
+
+/**
+ * `text` with its citations kept to `keep`: a bracket of ids becomes one
+ * `[<id>]` per id it holds in `keep`, in order (a group such as `[a, b]`
+ * split), or is removed when it holds none; and the ids it kept.
+ */
 function keepCitations(text: string, keep: ReadonlySet<string>): { text: string; ids: string[] } {
   const ids: string[] = [];
-  const out = text.replace(MARKER, (whole, id: string) => {
-    if (id === MARK_WORD || !ID_SHAPED.test(id)) return whole;
-    if (!keep.has(id)) return "";
-    ids.push(id);
-    return whole;
+  const out = text.replace(MARKER, (whole: string, inner: string) => {
+    const group = groupOf(inner);
+    if (group === null) return whole;
+    const kept = [...new Set(group.filter((id) => keep.has(id)))];
+    ids.push(...kept);
+    if (kept.length === 0) return "";
+    const lead = whole.startsWith("[") ? "" : whole.slice(0, 1);
+    return `${lead}${kept.map((id) => `[${id}]`).join(" ")}`;
   });
   return { text: out, ids };
 }
+
+/** The sentences of a text, line by line, as the inference mark reads them. */
+const sentencesOf = (text: string) =>
+  text.split("\n").flatMap((line) => line.split(SENTENCE_END).map((s) => s.trim()));
+
+/**
+ * The ids a marked text cites inline, and whether any sentence outside an
+ * inference mark cites one: only such a sentence makes it an answer.
+ */
+function inlineCitations(
+  text: string,
+  keep: ReadonlySet<string>,
+): { ids: Set<string>; grounded: boolean } {
+  const ids = new Set<string>();
+  let grounded = false;
+  for (const s of sentencesOf(text)) {
+    const found = keepCitations(s, keep).ids;
+    for (const id of found) ids.add(id);
+    if (found.length > 0 && !s.startsWith(INFERENCE_MARK)) grounded = true;
+  }
+  return { ids, grounded };
+}
+
+/**
+ * A model's text made plain before anything reads it: NFKC folds fullwidth
+ * brackets, letters and digits into their plain forms, and every format
+ * character (zero-width spaces and joiners, bidi controls such as U+202E) is
+ * dropped, so no disguise makes a citation lookalike or reorders the text.
+ */
+const plainText = (s: string) => s.normalize("NFKC").replace(/\p{Cf}+/gu, "");
 
 /** Each sentence that cites no kept id begins with the inference mark (once). */
 function markInference(text: string, keep: ReadonlySet<string>): string {
@@ -554,12 +605,16 @@ export const TWIN_LINE_MAX = 300;
 
 /**
  * Prose a model composed from card TW13's evidence under the contract,
- * labelled and stamped (card TW17 composes it; this renders it). Only ids in
- * the evidence are citations: any other id-shaped citation is removed; a
- * sentence citing none of them begins with the inference mark; conflicts
- * keep only those naming two or more cited items; gaps keep their words and
- * lose any id outside the evidence. An answer that cites nothing in the
- * evidence, or any answer to a refused packet, is the refusal.
+ * labelled and stamped (card TW17 composes it; this renders it). The model's
+ * text is made plain first (plainText). Only ids written inline and in the
+ * evidence are citations: any other id-shaped citation is removed, a group
+ * of ids is split, and the reply's citations list counts for nothing by
+ * itself. A sentence citing none of them begins with the inference mark;
+ * conflicts keep only those naming two or more cited items; gaps keep their
+ * words and lose any id outside the evidence. An answer with no sentence
+ * outside an inference mark that cites the evidence, or any answer to a
+ * refused packet, is the refusal. The prose is plain text, not markup: only
+ * tag openers are defused, so a surface that renders it as HTML escapes it.
  */
 export function twinProseAnswer(
   evidence: TwinEvidence,
@@ -573,18 +628,24 @@ export function twinProseAnswer(
   const ids = new Set(rank.keys());
   const name = twinName(evidence.person, options.name);
   const ownLabel = twinLabel("answer", name, options.reviewed !== undefined);
-  let answer = neutraliseEntities(reply.answer.replaceAll("\r\n", "\n")).trim();
+  let answer = neutraliseEntities(plainText(reply.answer).replaceAll("\r\n", "\n")).trim();
   if (answer.startsWith(ownLabel)) answer = answer.slice(ownLabel.length).trim();
-  const kept = keepCitations(answer, ids);
-  const cited = new Set([...kept.ids, ...reply.citations.filter((id) => ids.has(id))]);
-  if (cited.size === 0) return twinRefusalAnswer(evidence, options);
-  const prose = markInference(kept.text.trim(), ids);
+  const prose = markInference(keepCitations(answer, ids).text.trim(), ids);
+  // Only inline citations count (the citations list is the model's own
+  // summary of them, never a citation by itself), and only a sentence outside
+  // an inference mark makes the prose an answer (the review of card TW15).
+  const inline = inlineCitations(prose, ids);
+  if (!inline.grounded) return twinRefusalAnswer(evidence, options);
+  const cited = inline.ids;
   const conflicts = reply.conflicts
-    .map((c) => ({ item_ids: [...new Set(c.item_ids)], note: oneLine(c.note, TWIN_LINE_MAX) }))
+    .map((c) => ({
+      item_ids: [...new Set(c.item_ids.map(plainText))],
+      note: oneLine(keepCitations(plainText(c.note), cited).text, TWIN_LINE_MAX),
+    }))
     .filter((c) => c.item_ids.length >= 2 && c.item_ids.every((id) => cited.has(id)))
     .slice(0, TWIN_LIST_MAX);
   const gaps = reply.gaps
-    .map((g) => oneLine(keepCitations(g, cited).text, TWIN_LINE_MAX))
+    .map((g) => oneLine(keepCitations(plainText(g), cited).text, TWIN_LINE_MAX))
     .filter((g) => g !== "")
     .slice(0, TWIN_LIST_MAX);
   const order = [...cited].sort((a, b) => (rank.get(a) ?? 0) - (rank.get(b) ?? 0));
@@ -666,7 +727,7 @@ export interface TwinDraftInput extends TwinLabelOptions {
 export function twinDraftAnswer(input: TwinDraftInput): TwinAnswer {
   if (typeof input.model !== "string" || input.model.trim() === "")
     throw new TwinAnswerError("twin draft: name the model that wrote it");
-  const draft = neutraliseEntities(input.body.replaceAll("\r\n", "\n")).trim();
+  const draft = neutraliseEntities(plainText(input.body).replaceAll("\r\n", "\n")).trim();
   const reviewed = input.reviewed !== undefined;
   const own = twinLabel("draft", twinName(input.person, input.name), reviewed);
   const body = draft.startsWith(own) ? draft.slice(own.length).trim() : draft;
