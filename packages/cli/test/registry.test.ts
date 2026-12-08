@@ -111,6 +111,10 @@ const ADDED = [
   "twin ask",
   // Card TW14.
   "twin disclosures",
+  // Card TW16.
+  "twin ask-person",
+  "twin asks",
+  "review answer",
   // Card TW9.
   "twin interview",
   // Card TW40.
@@ -276,6 +280,10 @@ describe("the registry's entries", () => {
       ["review list", ROOT, SERVER, "none"],
       ["review approve", {}, {}, "state"],
       ["review reject", {}, {}, "retire"],
+      // Card TW16: an answer writes a note or a grant; an ask writes the question; the list reads.
+      ["review answer", {}, {}, "state"],
+      ["twin ask-person", {}, {}, "state"],
+      ["twin asks", ROOT, SERVER, "none"],
       ["consent list", ROOT, SERVER, "none"],
       ["consent declare", {}, {}, "state"],
       ["consent withdraw", {}, {}, "state"],

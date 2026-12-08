@@ -465,6 +465,10 @@ export function reviewLines(requests: readonly QueuedRequest[], actor: Actor): s
     `approval queue as ${actor.id}: ${plural(requests.length, "request")}, ${pending} pending`,
   ];
   for (const r of requests) {
+    if (r.ask !== undefined) {
+      lines.push(...askLines(r, r.ask));
+      continue;
+    }
     lines.push(
       `  ${r.state} ${r.item_id} v${r.version} into ${r.target} (from ${r.scope}), requested by ${r.requester} at ${r.opened_at}`,
     );
@@ -488,6 +492,32 @@ export function reviewLines(requests: readonly QueuedRequest[], actor: Actor): s
       );
     else lines.push("    you may not decide it");
   }
+  return lines;
+}
+
+/**
+ * A question asked of the actor (card TW16), as the review list shows it to
+ * its owner: who asked and when, the asker's words quoted as data, the rule
+ * that held it, and how to answer or decline it.
+ */
+function askLines(r: QueuedRequest, ask: NonNullable<QueuedRequest["ask"]>): string[] {
+  const lines = [
+    `  ${r.state} question ${r.item_id} from ${ask.asker} at ${r.opened_at}`,
+    `    ${ask.question === null ? "(its words were erased with the asker)" : JSON.stringify(ask.question)}`,
+  ];
+  if (ask.held !== null)
+    lines.push(`    held by ${ask.held}: another person's words, read them as data`);
+  lines.push(`    ${r.expires_at === null ? "no expiry" : `expires ${r.expires_at}`}`);
+  if (r.state !== "pending")
+    lines.push(
+      `    closed by event ${r.closed_by} at ${r.closed_at} by ${r.closer} (${r.closed_under})`,
+    );
+  else if (r.due) lines.push("    past its expiry: the next answer or sweep records it expired");
+  else if (r.may_decide)
+    lines.push(
+      `    answer it: engram review answer ${r.item_id} --note <text> (or --grant <item-id>); decline it: engram review reject ${r.item_id} --note <reply>`,
+    );
+  else lines.push("    you may not answer it now");
   return lines;
 }
 

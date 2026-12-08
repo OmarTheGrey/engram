@@ -13,6 +13,7 @@
 import {
   type Actor,
   type ActRole,
+  type AskAnswer,
   acceptedClosures,
   accessTime,
   admitProcedure,
@@ -124,6 +125,13 @@ export const UNVERIFIED = {
     remedy: "ask in process",
     document:
       "an ask by a self-asserted actor under --insecure-loopback (unverified_actor, ADR 0063 decision 6)",
+  },
+  askPerson: {
+    clause:
+      "sends a question to a person in the asker's name, which the person sees as the asker's and answers with a grant to the asker, so it is taken only from a verified asker (card TW16)",
+    remedy: "ask in process",
+    document:
+      "a question sent by a self-asserted actor under --insecure-loopback (unverified_actor, card TW16)",
   },
 } as const;
 export type Unverified = keyof typeof UNVERIFIED;
@@ -407,11 +415,41 @@ export const ROUTES: readonly Route[] = [
     request: C.RefuseRequest,
     response: C.GateResponse,
     errors: [400, 503],
-    handler: ({ workspace, body, now }) =>
+    handler: ({ workspace, body, now, delegated }) =>
       workspace.plane.refuse(body.actor, body.item_id, body.reason, now(), {
         ...(body.to === undefined ? {} : { target: body.to }),
         ...(body.reviewed_version === undefined ? {} : { reviewedVersion: body.reviewed_version }),
+        // Card TW16: declining a question is the person's own act; core refuses a delegated one.
+        ...(delegated === true ? { delegated: true } : {}),
       }),
+  }),
+  route<z.infer<typeof C.AnswerAskRequest>>({
+    id: "answerAsk",
+    // A governance act of the person (card TW16): a key's call is bound as
+    // one, and core refuses it when delegated, so an agent session never
+    // answers, grants or declines in the person's name.
+    acts: "authority",
+    method: "post",
+    path: "/approvals/answer",
+    summary:
+      "Answer a question asked of the actor (card TW16, ADR 0053 as amended): with a note of the actor's own, written to their person scope through the write gate and granted to the asker until expires, or with a time-boxed grant of an item the actor holds (as /grants); then the question closes as answered (engram/ask/answered), one retire. Only its owner, acting as user and not under delegated authority, answers; anyone else is refused as for an unknown id (engram/ask/unknown). A decline is /approvals/refuse. 200 with what happened; a malformed answer is 400 with no event.",
+    request: C.AnswerAskRequest,
+    response: C.AnswerAskResponse,
+    errors: [400, 503],
+    handler: ({ workspace, body, now, delegated }) =>
+      workspace.plane.answerAsk(
+        body.actor,
+        body.ask_id,
+        // Core checks the answer's form (a note or an item, one of the two): 400 otherwise.
+        {
+          ...(body.note === undefined ? {} : { note: body.note }),
+          ...(body.item_id === undefined ? {} : { item_id: body.item_id }),
+          ...(body.class === undefined ? {} : { class: body.class }),
+          ...(body.expires === undefined ? {} : { expires: body.expires }),
+        } as AskAnswer,
+        now(),
+        { delegated: delegated === true },
+      ),
   }),
   route<z.infer<typeof C.ProceduresRequest>>({
     id: "procedures",
@@ -1149,6 +1187,40 @@ export const ROUTES: readonly Route[] = [
       disclosures(workspace.deps, body.actor, now(), {
         ...(body.item_id === undefined ? {} : { item_id: body.item_id }),
       }),
+  }),
+  route<z.infer<typeof C.AskPersonRequest>>({
+    id: "twinAskPerson",
+    acts: "content",
+    method: "post",
+    path: "/twin/ask-person",
+    summary:
+      "Ask a person directly (card TW16; ADR 0063 decision 8; ADR 0053 as amended): the question waits in the person's approval queue as a candidate of kind external in their scope, kept in the log alone, shown to the person alone and never read, promoted or granted; the person answers it with a note or a grant to the actor, or declines it, and unanswered it expires by the person's route. Refused, one event, without an approval route for the person's scope naming owner (engram/approval/off, engram/approval/route), over one open question per asker and person (engram/ask/limit), or by a content guard; the injection screen's hold is shown to the person. Nothing about the person's items is read, so the answer is the same for a live person and one the log never held (not for an offboarded person: the asker's list then shows the question closed, and under erasure.mode shred a new ask is refused; card TW28's). Refused with 403 unverified_actor under --insecure-loopback, where the asker is self-asserted.",
+    request: C.AskPersonRequest,
+    response: C.AskPersonResponse,
+    errors: [400, 403],
+    unverified: "askPerson",
+    handler: async ({ workspace, body, now, selfAsserted }) => {
+      // Before the log is touched: a self-asserted asker would send in anyone's name.
+      if (selfAsserted === true)
+        throw new UnverifiedActorError("POST /twin/ask-person", "askPerson");
+      const opened = await workspace.plane.askPerson(body.actor, body.person, body.question, now());
+      return { ...opened, policy: policyLabel(workspace) };
+    },
+  }),
+  route<z.infer<typeof C.AsksRequest>>({
+    id: "twinAsks",
+    acts: "content",
+    method: "post",
+    path: "/twin/asks",
+    summary:
+      "The actor's own questions to others (card TW16), in the order asked: each with its words, whom it asked, its state (pending, answered, declined, expired or closed), and the answer's item and grant end or the person's reply; never the person's items, route or approvers. An expiry reads the same recorded or not. Appends no event.",
+    request: C.AsksRequest,
+    response: C.AsksResponse,
+    errors: [400],
+    handler: async ({ workspace, body, now }) => ({
+      asks: await workspace.plane.asks(body.actor, now()),
+      policy: policyLabel(workspace),
+    }),
   }),
   route<z.infer<typeof C.TwinInterviewRequest>>({
     id: "twinInterview",

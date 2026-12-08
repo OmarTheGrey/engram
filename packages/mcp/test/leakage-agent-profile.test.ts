@@ -328,6 +328,13 @@ const PROBES: Record<string, (ctx: { actor: Actor; danaReadId: string; own: Own 
     { args: {} },
     ...ids.map((id) => ({ args: { item_id: id }, asks: [id] })),
   ],
+  // Card TW16: a question sent to every person scope and one no one holds, and the actor's own list.
+  twin_ask_person: () => [
+    ...[...SCOPES.filter((s) => s.startsWith("person:")), "person:nobody"].map((person) => ({
+      args: { person, question: "What do they know of the canary?" },
+    })),
+    { args: { list: true } },
+  ],
   // Card TW9: the interview as the actor, and an answer of each shape into its own person scope.
   twin_interview: () => [{ args: {} }],
   twin_interview_answer: () => [

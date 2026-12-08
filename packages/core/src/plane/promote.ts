@@ -78,6 +78,7 @@ import { Id, type MemoryEvent, type MemoryItem, Scope } from "../schema.ts";
 import { slotAcceptRefusal } from "../twin/slots.ts";
 import { disclosedEvent, disclosedItem } from "../visible.ts";
 import { closedRequestOf } from "./approvals.ts";
+import { ASK_PROMOTE_ID, isAsk } from "./ask-mark.ts";
 import {
   basisNow,
   ERASING_ID,
@@ -298,6 +299,19 @@ export function promotionDecision(
     ),
     { release: options.release, target: toScope, authors: () => authorsOf(deps, item) },
   );
+  // Card TW16: a question asked of a person is answered or declined, never
+  // promoted, whoever asks and whatever the gate would say; an actor the
+  // gate refused as unable to reach it keeps that refusal.
+  if (decided.check !== "membership" && isAsk(db, item))
+    return {
+      ...decided,
+      decision: "deny",
+      check: "reviewer",
+      transition: null,
+      promoted: null,
+      reason: `item ${item.id} is a question asked of ${item.owner} (card TW16): its owner answers it with a note or a grant, or declines it; it is never promoted, so another person's words never become an active item`,
+      policy_id: ASK_PROMOTE_ID,
+    };
   // Card TW7's review fix pass (finding 2): the owner's acceptance never puts
   // a candidate profile fact beside its occupied slot's fact; the person
   // writes the new value themselves.

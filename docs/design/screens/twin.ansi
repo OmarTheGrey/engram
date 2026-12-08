@@ -4,6 +4,7 @@
    Judge validi [                                          ]  validity at; empty for now
  [ Interview ]  build it from your answers   [ Ask ]  question this twin, as you
  [ Confirm a guess ]  state a guess as your own   [ Who was told ]  your record of who was told what
+ [ Ask the person ]  send what the twin refused to the person   [ Your questions ]  what you asked, and the answers
    guess 1 of 1: after_hours: no calls after 18:00 (01960000-0000-7000-8000-000000000905)
    ▸ Advanced: id, the test clock and this command's workspace flags
 
@@ -11,6 +12,7 @@
    read by person:sam: 1 line; read by members of team:core: 2 lines; 1 held back
    read 01960000-0000-7000-8000-000000005017; 637 of 8000 characters, nothing omitted
 
+ [1mpeople[0m
    [38;2;0;166;122m✓[0m confirmed  works_with: Lee, on the release train  [38;2;230;159;0m▲[0m withheld
        your own words · only you: held back (engram/withhold/set)
  [1mpreferences[0m
@@ -23,9 +25,7 @@
  [1mboundaries[0m
 [7m > [0m[7;38;2;230;159;0m◆[0m[7m guessed    after_hours: no calls after 18:00                                                                       [0m
        the twin's guess: an agent wrote it, not you · only you
- [1mnotes, no facet[0m
-   · note       semantic: Dana's onboarding notes for Eve: start with the deploy checklist.
-   ▾ 16 more rows: down
+   ▾ 18 more rows: down
 
  selected 01960000-0000-7000-8000-000000000905: model, since 2026-10-01, fixture.inspector/read/person
    e correct   x retire   m confirm   w withhold   (each asks first; the plane decides)

@@ -14,20 +14,20 @@
 │   [u] Scopes you c│   Write a memory              engram write                                   │                   │
 │ 2 Policy          │   Resume your twin            engram resume                                  │                   │
 │   [t] Retention sw│   Grants on an item           engram grants <itemId>                         │                   │
-│   [l] Lint a scope│   Read one item               engram read --item <id>                        │                   │
-│   [s] Simulate a p│   Who can read                engram who-can-read                            │                   │
-│   [y] Policy in fo│   Grant a facet               engram grants --facet <facet>                  │                   │
-│ 3 Audit           │   Confirm a guess             engram twin confirm <itemId>                   │                   │
-│   [e] Events      │   Twin interview              engram twin interview                          │                   │
-│   [f] Verify the l│   Retention sweep             engram retain                                  │                   │
-│ 4 Data            │   Reject a request            engram review reject <itemId>                  │                   │
-│   [x] Export a bun│   What is held back           engram withhold                                │                   │
-│   [i] Import a bun│   What is not recorded        engram consent                                 │                   │
-│   [I] Scan session│   Who was told what           engram twin disclosures                        │                   │
-│   [G] Stage your o│   Read and explain            engram read [query]                            │                   │
-│ 5 Surfaces        │   Withhold an item or a facet engram withhold set                            │                   │
-│   [h] Serve the AP│   Release what is held back   engram withhold release <id>                   │                   │
-│   [m] MCP server  │   Export a bundle             engram export                                  │                   │
+│   [l] Lint a scope│   Your questions              engram twin asks                               │                   │
+│   [s] Simulate a p│   Read one item               engram read --item <id>                        │                   │
+│   [y] Policy in fo│   Who can read                engram who-can-read                            │                   │
+│ 3 Audit           │   Grant a facet               engram grants --facet <facet>                  │                   │
+│   [e] Events      │   Confirm a guess             engram twin confirm <itemId>                   │                   │
+│   [f] Verify the l│   Twin interview              engram twin interview                          │                   │
+│ 4 Data            │   Retention sweep             engram retain                                  │                   │
+│   [x] Export a bun│   Reject a request            engram review reject <itemId>                  │                   │
+│   [i] Import a bun│   Answer a question           engram review answer <itemId>                  │                   │
+│   [I] Scan session│   What is held back           engram withhold                                │                   │
+│   [G] Stage your o│   What is not recorded        engram consent                                 │                   │
+│ 5 Surfaces        │   Who was told what           engram twin disclosures                        │                   │
+│   [h] Serve the AP│   Read and explain            engram read [query]                            │                   │
+│   [m] MCP server  │   Withhold an item or a facet engram withhold set                            │                   │
 │   [b] Claude Code │                                                                              │                   │
 │   ▾ 4 more below: │ enter open   tab fill   esc close                                            │                   │
 └───────────────────└──────────────────────────────────────────────────────────────────────────────┘───────────────────┘

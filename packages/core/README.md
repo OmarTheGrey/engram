@@ -113,6 +113,15 @@ ADR 0063 decision 10 as code, in `src/plane/disclosures.ts` (ADR 0034's and ADR 
 - `verificationOf(event, rows)` (`src/plane/attestations.ts`): how another actor's act was verified, never by which credential.
 - `twinAnswerEntries(events, owner)`: where card TW17's recorded answers join the record; it gives none until TW17 records one.
 
+## Ask the person (card TW16)
+
+ADR 0063 decision 8's last sentence as code, in `src/plane/ask.ts` and `src/plane/ask-mark.ts` (ADR 0053's amendment of card TW16). No side table: a question is an item, and its state is the approval queue's projection.
+
+- `Plane.askPerson(asker, person, question, at)`: one `write` event under `engram/ask/open` of a candidate of kind `external` in the person's scope, owned by the person, its provenance naming the asker, kept in the log alone (no store record). Its own gate, `askRefusal`: an approval block whose route for the person's scope names `owner` (`engram/approval/off`, `engram/approval/route`), at most `ASK_OPEN_LIMIT` open questions per asker and person (`engram/ask/limit`), the content guards and the injection screen as for any write. Nothing about the person's items is read. `ASK_QUESTION_MAX` and an ask of oneself are `InvalidCallError`.
+- `Plane.answerAsk(actor, askId, { note, class?, expires? } | { item_id, expires? }, at, { delegated? })`: the owner's note through the write gate, granted to the asker (`ASK_ANSWER_SECONDS` by default), or a grant of an item they hold through `changeGrants`; then one `retire` under `engram/ask/answered` naming the answer (`answerIn` reads it). Refused, one event: `engram/ask/unknown` to anyone but the owner (as for an id never held), `engram/ask/source`, `engram/ask/delegated`, `engram/approval/no-request`, `engram/approval/expired` (recorded as the expiry).
+- `Plane.refuse(..., { delegated? })` declines one, its reply in the reason (`replyIn`); `Plane.asks(actor, at)`: the asker's own questions, each with its words, state, answer or reply; `Plane.approvals` shows a question to its owner alone, with `ask: { asker, question, held }`.
+- `isAsk`, `askOpening`, `mayBeAsk`: the log's own mark, read by the promotion gate (`engram/ask/promote`), the write gate (`engram/ask/write`) and offboarding, which erases a leaver's questions wherever they stand.
+
 ## The twin interview (card TW9)
 
 The fixed work interview that builds a person's profile from their own answers (ADR 0021's promise, ADR 0063 decisions 4 and 12). Pure but for the two entries, and no model anywhere.

@@ -636,6 +636,12 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
   "review approve": () =>
     ids.map((id) => ["review", "approve", id, "--to", "team:x", "--reviewed-version", "1"]),
   "review reject": () => ids.map((id) => ["review", "reject", id, "--note", "a probe's refusal"]),
+  // Card TW16: an answer of every id, by a note and by a grant of each id.
+  "review answer": () =>
+    ids.flatMap((id) => [
+      ["review", "answer", id, "--note", "a probe's answer"],
+      ["review", "answer", id, "--grant", id],
+    ]),
   supersede: () =>
     ids.flatMap((id) => [
       ["supersede", id],
@@ -697,6 +703,13 @@ const PROBES: Record<string, (a: Actor) => string[][]> = {
     ["twin", "disclosures"],
     ...ids.map((id) => ["twin", "disclosures", "--item", id]),
   ],
+  // Card TW16: a question sent to every person scope and one no one holds,
+  // and the actor's own questions.
+  "twin ask-person": () =>
+    ["person:dana", "person:fred", "person:nobody"].map((p) => [
+      ...["twin", "ask-person", p, "What", "of", "the", "canary?"],
+    ]),
+  "twin asks": () => [["twin", "asks"]],
   // Card TW9: the interview listed as the actor, and one answer of each shape
   // written into the actor's own person scope, through the one-call modes.
   "twin interview": () => [

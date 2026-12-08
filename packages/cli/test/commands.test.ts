@@ -40,6 +40,8 @@ commands:
   twin confirm <itemId>  state your twin's guess as your own, which you can then share; the guess is retired
   twin ask <person> <question>  put a question to a person's memory, read as the actor: the items it may give, or one refusal
   twin disclosures  your record of every read of your items through your grants, and every ask put to your memory
+  twin ask-person <person> <question>  when a twin refused: send the question to the person, who answers, grants or declines
+  twin asks         the questions you asked people directly: each one's state, and its answer or reply
   twin interview    the work interview: your typed answers become your twin's profile
   serve             serve the HTTP API to authenticated callers, or on loopback with --insecure-loopback
   mcp               the MCP server for any agent harness, as one fixed principal
@@ -172,6 +174,17 @@ review options (card E8.8; the approval queue of ADR 0053):
   pins the version you reviewed. exit 1 on deny, or a refusal not recorded. engram mcp
   --review lists memory_approvals, memory_approve and memory_reject, made as source model;
   engram mcp --server starts only when ENGRAM_TOKEN is a model-sourced key (--source model)
+
+review answer options (card TW16; a question asked of you, ADR 0053 as amended):
+  answer <itemId> --note <text> [--class semantic|episodic] [--expires <iso>]
+                              answer with a note: written as yours, as user, to your person
+                              scope through the write gate, and granted to the asker until
+                              --expires (30 days from now when absent; at most a year under the grant cap)
+  answer <itemId> --grant <item-id> [--expires <iso>]
+                              answer with a time-boxed grant of an item you hold (as grants)
+  either closes the question as answered; review reject <itemId> --note <reply> declines it,
+  the reply shown to the asker; only you, as user and never an agent under your delegated
+  authority, answer, grant or decline; exit 1 unless answered
 
 explain options:
   --db <path|url>  --policy <preset|path>  and --as or --owner: only the reader may explain a read
@@ -310,6 +323,21 @@ twin disclosures options (card TW14, ADR 0063 decision 10):
   and whether that grant holds now. Never the read's reason, counts, other items or
   scores, nor a question, which the log does not hold. Reads by members of a scope you
   share are not shown. Nothing is appended; exit 1 when not answered
+
+twin ask-person options (card TW16):
+  <person>                    whom to ask: person:<id>, or a bare id read as one
+  <question>                  the rest of the line, at most 2,000 characters
+  with the actor options above: the question waits in the person's approval queue, shown
+  to the person alone and never read, promoted or granted; the person answers it with a
+  note or a grant to you, or declines it, and unanswered it expires by the person's route;
+  one open question per person at a time; needs a policy whose approval block routes
+  person scopes to their owner; the same answer for a live person and an unknown one;
+  refused (403) by a server under --insecure-loopback; exit 1 when refused
+
+twin asks options (card TW16):
+  with the actor options above: every question you asked a person directly, its state
+  (pending, answered, declined, expired or closed), the item to read when answered and
+  the person's reply when declined; nothing is appended
 
 twin interview options (card TW9):
   with the store and actor options above: thirteen questions over eight topics (who you
