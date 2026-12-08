@@ -20,6 +20,7 @@ import { openSqlite } from "../../../src/db/sqlite.ts";
 import { allEvents, currentItems } from "../../../src/events.ts";
 import { REDACTED } from "../../../src/log/redact.ts";
 import { twinEvidence } from "../../../src/plane/twin.ts";
+import { readTwinProfile } from "../../../src/twin/profile.ts";
 import {
   APPROVAL_EXPIRED_ID,
   APPROVAL_OFF_ID,
@@ -348,6 +349,13 @@ describe("ask the person (card TW16)", () => {
     expect((await plane.approvals(DANA, T1)).find((q) => q.item_id === askId)?.state).toBe(
       "pending",
     );
+  });
+
+  test("the owner's twin profile lists no question among what waits for her to accept", async () => {
+    const { plane } = await seeded();
+    const askId = await asked(plane);
+    const { profile } = await readTwinProfile(plane, DANA, DANA.id, { at: T1 });
+    expect(profile.waiting?.map((w) => w.item_id) ?? []).not.toContain(askId);
   });
 
   test(`a second open ask by the same asker to the same person is refused (limit ${ASK_OPEN_LIMIT}); another asker, or after a decline, is not`, async () => {
