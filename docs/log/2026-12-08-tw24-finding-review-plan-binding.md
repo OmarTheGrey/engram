@@ -12,7 +12,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** The review found that the batch act checked only the actor's own items against the filter, so `POST /approvals/batch` passed an unknown id, another person's item or any target straight to `Plane.promote` or `Plane.refuse`. The plane still decided each, but the route could bulk-decide up to 500 arbitrary requests. Now every planned entry must be a pending request on an item the actor owns that the filter matches, by item and target, or the call is refused before anything is written; its version is still left to the plane, so a rewritten item is refused as stale, its own event.
+**What.** The review found that the batch act checked only the actor's own items against the filter, so `POST /approvals/batch` passed an unknown id, another person's item or any target straight to `Plane.promote` or `Plane.refuse`. Now every planned entry must be a pending request on an item the actor owns that the filter matches, by item and target, or nothing is written; a rewritten item still reaches the plane, refused as stale.
 
 **Why.** A batch act decides only what a plan of its filter can have named.
 
