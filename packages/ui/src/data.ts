@@ -26,6 +26,7 @@ import {
 } from "@engram/view";
 import type {
   Actor,
+  AnswerAskResponse,
   ApprovalsResponse,
   ConsentChangeResponse,
   ConsentListResponse,
@@ -412,6 +413,31 @@ export async function refuseRequest(
       to: request.target,
       reason,
       reviewed_version: request.version,
+    },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/**
+ * Answers a question asked of the viewer (card TW16): with a note of their
+ * own, granted to the asker, or with a grant of an item they hold, until
+ * `expires` (30 days from now when absent). The plane decides; a decline is
+ * refuseRequest.
+ */
+export async function answerRequest(
+  client: EngramClient,
+  viewer: Actor,
+  request: Pick<QueuedRequest, "item_id">,
+  answer: { note: string } | { item_id: string },
+  expires?: string,
+): Promise<AnswerAskResponse> {
+  const { data, error, response } = await client.POST("/api/v1/approvals/answer", {
+    body: {
+      actor: { ...viewer, source: "user" },
+      ask_id: request.item_id,
+      ...answer,
+      ...(expires === undefined || expires === "" ? {} : { expires }),
     },
   });
   if (data === undefined) fail(response, error);

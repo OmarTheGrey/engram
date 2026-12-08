@@ -12,7 +12,7 @@
    you may approve or reject it
 
    Reason         [                                          ]  why you refuse; the event records it
-   [ Approve ]   [ Reject ]   a and x act on the selected request
+   [ Approve ]   [ Reject ]   [ Answer ]   a and x act on the selected request; Answer a question with the reason's text
    ~ Advanced: id, the test clock and this command's workspace flags
 
 

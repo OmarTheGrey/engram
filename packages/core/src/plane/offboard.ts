@@ -142,6 +142,7 @@ import type { PlaneDeps } from "../plane.ts";
 import { STORE_FAILURE_ID, scopeLevel } from "../policy/evaluate.ts";
 import { type MemoryEvent, type MemoryItem, Principal, SCHEMA_VERSION, Scope } from "../schema.ts";
 import { sweepPersonRows } from "../side-tables.ts";
+import { isAsk, mayBeAsk } from "./ask-mark.ts";
 import {
   type Basis,
   closesClause,
@@ -452,8 +453,15 @@ async function run(
     handover.push({ scope, successor, items: moved });
   }
 
-  // Erasure: every version in the person scope, from the store first.
-  const doomed = projected.filter((i) => i.scope === person);
+  // Erasure: every version in the person scope, from the store first, and
+  // every question the leaver asked another person (card TW16): the asker's
+  // words, in the asked person's scope, go with the asker (the plan's rule
+  // 10). A question is kept in the log alone, so it has no store record.
+  // Read from the projection read at the mark: the log is asked only for an
+  // item that carries the ask's ref and names the leaver as its writer.
+  const doomed = projected.filter(
+    (i) => i.scope === person || (mayBeAsk(i) && i.provenance.actor === person && isAsk(db, i)),
+  );
   const doomedIds = new Set(doomed.map((i) => i.id));
   // A ref an item outside the person scope also holds (a version of the same
   // store record, as adoption makes) stays: deleting it would delete that
@@ -628,10 +636,10 @@ async function run(
         id: newId(),
         op: "retire",
         item_id: i.id,
-        scope_from: person,
+        scope_from: i.scope,
         scope_to: null,
         decision: "allow",
-        reason: `erased with ${person} at offboarding: ${inStore(i)}; removed from the projection and redacted in the log's copies${leftContent.has(i.id) ? `; ${LEFT_CONTENT_CLAUSE} (${[...(leftContent.get(i.id) as Set<string>)].sort().join(", ")})` : ""}`,
+        reason: `erased with ${person} at offboarding: ${i.scope === person ? "" : `a question ${person} asked ${i.scope} (card TW16); `}${inStore(i)}; removed from the projection and redacted in the log's copies${leftContent.has(i.id) ? `; ${LEFT_CONTENT_CLAUSE} (${[...(leftContent.get(i.id) as Set<string>)].sort().join(", ")})` : ""}`,
         policy_id: ERASURE_ID,
       });
       eraseSeqs.push(erase.seq);

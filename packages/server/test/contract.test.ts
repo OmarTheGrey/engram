@@ -1560,6 +1560,57 @@ describe("the routes, through the generated client, on the fake store", () => {
     expect(refused.error).toMatchObject({ error: { message: /does not verify/ } });
   });
 
+  it("twinAskPerson, twinAsks and answerAsk: a question waits in its owner's queue, is answered with a granted note, and the asker reads it (card TW16)", async () => {
+    const medium = loadPreset("medium");
+    const policy = {
+      ...medium,
+      approval: {
+        routes: [{ scope: "person" as const, approvers: ["owner"], expires_after: 86_400 }],
+      },
+    };
+    const { client } = testWorkspace({ policy });
+    const asker = { ...eve, source: "user" as const };
+    const owner = { ...dana, source: "user" as const };
+    const sent = await client.POST("/api/v1/twin/ask-person", {
+      body: { actor: asker, person: "person:dana", question: "When does the freeze start?" },
+    });
+    hit.add("twinAskPerson");
+    expect(sent.response.status).toBe(200);
+    const opened = C.AskPersonResponse.parse(sent.data);
+    expect(opened.decision).toBe("allow");
+    const askId = opened.ask_id as string;
+    const queue = C.ApprovalsResponse.parse(
+      (await client.POST("/api/v1/approvals", { body: { actor: owner } })).data,
+    );
+    expect(queue.requests.find((r) => r.item_id === askId)?.ask).toEqual({
+      asker: eve.id,
+      question: "When does the freeze start?",
+      held: null,
+    });
+    const answered = await client.POST("/api/v1/approvals/answer", {
+      body: { actor: owner, ask_id: askId, note: "On the 15th.", expires: "2027-01-01T00:00:00Z" },
+    });
+    hit.add("answerAsk");
+    const done = C.AnswerAskResponse.parse(answered.data);
+    expect(done.outcome).toBe("answered");
+    const listed = await client.POST("/api/v1/twin/asks", { body: { actor: asker } });
+    hit.add("twinAsks");
+    const asks = C.AsksResponse.parse(listed.data).asks;
+    expect(asks.map((a) => [a.ask_id, a.state, a.answer?.item_id])).toEqual([
+      [askId, "answered", done.answer_id],
+    ]);
+    const read = await client.POST("/api/v1/read/{itemId}", {
+      params: { path: { itemId: done.answer_id as string } },
+      body: { actor: asker },
+    });
+    expect(JSON.stringify(read.data)).toContain("On the 15th.");
+    // A malformed answer, a note and an item at once, is 400 with no event.
+    const both = await client.POST("/api/v1/approvals/answer", {
+      body: { actor: owner, ask_id: askId, note: "x", item_id: askId },
+    });
+    expect(both.response.status).toBe(400);
+  });
+
   it("every route of the table was hit above", () => {
     expect([...hit].sort()).toEqual(ROUTES.map((r) => r.id).sort());
   });

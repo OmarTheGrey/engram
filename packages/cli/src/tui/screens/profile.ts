@@ -12,9 +12,13 @@
 // change, so a guess becomes their statement by their own act; its Ask
 // button (card TW13) opens `engram twin ask` for the person in its field: a
 // question to that twin, read as you; its Who was told button (card TW14)
-// opens `engram twin disclosures`, your own record of what was told to whom.
-// Card TW10's full profile screen (./twin.ts, TwinScreen), with its acts,
-// extends it: the router opens that one for `twin profile`. Every word about the profile is the
+// opens `engram twin disclosures`, your own record of what was told to whom;
+// its Ask the person button (card TW16) opens `engram twin ask-person` for
+// the same person, to send a question the twin refused to the person
+// themselves, and Your questions opens `engram twin asks`, what you asked
+// and how each was answered. Card TW10's full profile screen (./twin.ts,
+// TwinScreen), with its acts, extends it: the router opens that one for
+// `twin profile`. Every word about the profile is the
 // plane's, grouped by @engram/view's profileView. Card TW40's review (F6): an
 // agent's unseen opt-out of every write is a notice at its top.
 import type { TwinProfileResponse } from "@engram/sdk";
@@ -53,6 +57,9 @@ export class ProfileScreen extends RichScreen {
       { kind: "button", id: "button:ask", label: "Ask" },
       // Card TW14: your own record of who read your items through a grant or asked your twin.
       { kind: "button", id: "button:told", label: "Who was told" },
+      // Card TW16: the question sent to the person, and the questions you sent.
+      { kind: "button", id: "button:ask-person", label: "Ask the person" },
+      { kind: "button", id: "button:asks", label: "Your questions" },
       ...this.advancedStops(),
       ...(this.result === undefined ? [] : [{ kind: "list", id: "result" } as Stop]),
     ];
@@ -99,6 +106,18 @@ export class ProfileScreen extends RichScreen {
             ctx.openCommand(spec, {}, guess === undefined ? [] : [guess.itemId]);
           return true;
         }
+        if (stop?.id === "button:ask-person") {
+          const spec = command("twin ask-person");
+          const person = this.form.get("person");
+          if (spec !== undefined)
+            ctx.openCommand(spec, {}, typeof person === "string" && person !== "" ? [person] : []);
+          return true;
+        }
+        if (stop?.id === "button:asks") {
+          const spec = command("twin asks");
+          if (spec !== undefined) ctx.openCommand(spec, {});
+          return true;
+        }
         if (stop?.id === "button:ask") {
           const spec = command("twin ask");
           const person = this.form.get("person");
@@ -127,7 +146,9 @@ export class ProfileScreen extends RichScreen {
           stop?.id === "button:interview" ||
           stop?.id === "button:confirm" ||
           stop?.id === "button:ask" ||
-          stop?.id === "button:told"
+          stop?.id === "button:told" ||
+          stop?.id === "button:ask-person" ||
+          stop?.id === "button:asks"
         )
           return this.onKey("accept", ctx, stop);
         if (stop?.id === "advanced") this.advancedOpen = !this.advancedOpen;
@@ -185,8 +206,14 @@ export class ProfileScreen extends RichScreen {
         ` ${this.button(ctx, "button:interview", "Interview")}  build it from your answers   ${this.button(ctx, "button:ask", "Ask")}  question this twin, as you`,
         width,
       ),
+      // Card TW14 shares this row; card TW16 adds the row below.
       cut(
         ` ${this.button(ctx, "button:confirm", "Confirm a guess")}  state a guess as your own   ${this.button(ctx, "button:told", "Who was told")}  your record of who was told what`,
+        width,
+      ),
+      // Card TW16: the question sent to the person, and the questions you sent.
+      cut(
+        ` ${this.button(ctx, "button:ask-person", "Ask the person")}  send what the twin refused to the person   ${this.button(ctx, "button:asks", "Your questions")}  what you asked, and the answers`,
         width,
       ),
       ...this.guessLine(width),

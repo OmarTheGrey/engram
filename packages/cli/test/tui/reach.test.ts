@@ -414,6 +414,37 @@ const PATHS: Readonly<
       await pressOn(h, "button:ask");
     },
   },
+  // Card TW16: the profile screen's Ask the person and Your questions buttons.
+  "twin ask-person": {
+    from: "the profile screen's Ask the person button (reached by T on the read screen)",
+    drive: async (h) => {
+      await h.press("r", SAVE);
+      if (h.overlay() === "confirm") await h.press("y");
+      await h.text();
+      await h.press("T");
+      await pressOn(h, "button:ask-person");
+    },
+  },
+  "twin asks": {
+    from: "the profile screen's Your questions button (reached by T on the read screen)",
+    drive: async (h) => {
+      await h.press("r", SAVE);
+      if (h.overlay() === "confirm") await h.press("y");
+      await h.text();
+      await h.press("T");
+      await pressOn(h, "button:asks");
+    },
+  },
+  // Card TW16: the approval queue's Answer, with the answer typed.
+  "review answer": {
+    from: "the approval queue, Answer with the answer typed",
+    drive: async (h) => {
+      await h.press("Q");
+      await h.focusField("refusal");
+      await h.type("the answer, in my words");
+      await pressOn(h, "answer");
+    },
+  },
   "log checkpoint": {
     from: "the log verify screen, Checkpoint the log",
     drive: async (h) => {

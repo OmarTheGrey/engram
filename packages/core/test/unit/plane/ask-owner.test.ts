@@ -19,6 +19,7 @@ import { migrate } from "../../../src/db/migrate.ts";
 import { openSqlite } from "../../../src/db/sqlite.ts";
 import { allEvents, currentItems } from "../../../src/events.ts";
 import { REDACTED } from "../../../src/log/redact.ts";
+import { twinEvidence } from "../../../src/plane/twin.ts";
 import {
   APPROVAL_EXPIRED_ID,
   APPROVAL_OFF_ID,
@@ -40,7 +41,6 @@ import {
   type Plane,
   type PlaneDeps,
 } from "../../../src/plane.ts";
-import { twinEvidence } from "../../../src/plane/twin.ts";
 import { parsePolicy } from "../../../src/policy/load.ts";
 import type { MemoryEvent, MemoryItem, Policy } from "../../../src/schema.ts";
 import { addSeconds } from "../../../src/time.ts";
@@ -62,7 +62,7 @@ const T0 = "2026-12-06T10:00:00Z";
 const T1 = "2026-12-06T11:00:00Z";
 const ANSWERED_UNTIL = "2026-12-09T11:00:00Z";
 const AFTER_GRANT = "2026-12-10T11:00:00Z";
-const DUE = addSeconds(T0, WEEK + 60);
+const DUE = addSeconds(T0, WEEK + 60) as string;
 const ID = (n: number) => `01990000-0000-7000-8000-${String(n).padStart(12, "0")}`;
 const EVENT_ID = /01990000-0000-7000-8000-0000009\d{5}/g;
 const QUESTION = "When does the deploy freeze start this quarter?";
@@ -138,14 +138,14 @@ const head = (plane: Plane) => plane.events().at(-1)?.seq ?? 0;
 /** Events with their ids, seqs and times made neutral and `names` replaced in order. */
 function neutral(value: unknown, names: Record<string, string> = {}): unknown {
   const ids = new Map<string, string>();
-  let text = JSON.stringify(value)
-    .replace(/"seq":\d+/g, '"seq":0')
-    .replace(EVENT_ID, (id) => {
+  let text = JSON.stringify(value);
+  for (const [from, to] of Object.entries(names)) text = text.replaceAll(from, to);
+  return JSON.parse(
+    text.replace(/"seq":\d+/g, '"seq":0').replace(EVENT_ID, (id) => {
       if (!ids.has(id)) ids.set(id, `<id ${ids.size}>`);
       return ids.get(id) as string;
-    });
-  for (const [from, to] of Object.entries(names)) text = text.replaceAll(from, to);
-  return JSON.parse(text);
+    }),
+  );
 }
 
 describe("ask the person (card TW16)", () => {
@@ -207,7 +207,7 @@ describe("ask the person (card TW16)", () => {
     expect(done.outcome, done.message).toBe("answered");
     const events = since(plane, before);
     expect(events.map((e) => [e.op, e.decision, e.policy_id])).toEqual([
-      ["write", "allow", "profile.twin/write/person"],
+      ["write", "allow", "profile.twin+asks/write/person"],
       ["retire", "allow", ASK_ANSWERED_ID],
     ]);
     const noteId = done.answer_id as string;
@@ -225,9 +225,9 @@ describe("ask the person (card TW16)", () => {
 
     const samReads = await plane.readById(SAM, noteId, { at: T1 });
     expect(samReads.items.map((i) => i.content)).toEqual(["The freeze starts on 15 December."]);
-    expect((await plane.read(SAM, { text: "freeze December", at: T1 })).items.map((i) => i.id)).toEqual([
-      noteId,
-    ]);
+    expect(
+      (await plane.read(SAM, { text: "freeze December", at: T1 })).items.map((i) => i.id),
+    ).toEqual([noteId]);
     expect((await plane.readById(KIM, noteId, { at: T1 })).items).toEqual([]);
     expect((await plane.readById(SAM, noteId, { at: AFTER_GRANT })).items).toEqual([]);
     // Answered once: a second answer finds no open question.
@@ -239,7 +239,12 @@ describe("ask the person (card TW16)", () => {
     const { plane } = await seeded();
     const askId = await asked(plane);
     const before = head(plane);
-    const done = await plane.answerAsk(DANA, askId, { item_id: ID(1), expires: ANSWERED_UNTIL }, T1);
+    const done = await plane.answerAsk(
+      DANA,
+      askId,
+      { item_id: ID(1), expires: ANSWERED_UNTIL },
+      T1,
+    );
     expect(done.outcome, done.message).toBe("answered");
     expect(done.answer_id).toBe(ID(1));
     const events = since(plane, before);
@@ -313,12 +318,19 @@ describe("ask the person (card TW16)", () => {
     expect([accept.decision, accept.event.policy_id]).toEqual(["deny", ASK_PROMOTE_ID]);
     const review = await plane.promote(HR, askId, DANA.id, T1, { review: true });
     expect([review.decision, review.event.policy_id]).toEqual(["deny", ASK_PROMOTE_ID]);
+    // In her own words, as user, or in the asker's words: refused either way.
     const rewrite = await plane.write(
+      DANA,
+      { ...note(0, DANA), id: askId, content: "my own words", status: "active" } as MemoryItem,
+      T1,
+    );
+    expect([rewrite.event.decision, rewrite.event.policy_id]).toEqual(["deny", ASK_WRITE_ID]);
+    const copied = await plane.write(
       DANA,
       { ...note(0, DANA), id: askId, content: QUESTION, status: "active" } as MemoryItem,
       T1,
     );
-    expect([rewrite.event.decision, rewrite.event.policy_id]).toEqual(["deny", ASK_WRITE_ID]);
+    expect(copied.event.decision).toBe("deny");
     const grant = await plane.changeGrants(
       DANA,
       askId,
@@ -362,9 +374,7 @@ describe("ask the person (card TW16)", () => {
     ).rejects.toThrow(InvalidCallError);
     await expect(plane.askPerson(SAM, DANA.id, "?!", T0)).rejects.toThrow(InvalidCallError);
     await expect(plane.askPerson(SAM, SAM.id, QUESTION, T0)).rejects.toThrow(InvalidCallError);
-    await expect(plane.askPerson(SAM, "role:rm", QUESTION, T0)).rejects.toThrow(
-      InvalidCallError,
-    );
+    await expect(plane.askPerson(SAM, "role:rm", QUESTION, T0)).rejects.toThrow(InvalidCallError);
     expect(head(plane)).toBe(before);
     const atBound = await plane.askPerson(SAM, DANA.id, `${"x".repeat(ASK_QUESTION_MAX - 1)}?`, T0);
     expect(atBound.decision).toBe("allow");
@@ -468,9 +478,7 @@ describe("ask the person (card TW16)", () => {
     }
     const second = await real.plane.askPerson(SAM, DANA.id, "again?", T1);
     const secondNone = await none.plane.askPerson(SAM, nobody, "again?", T1);
-    expect(neutral(second, { [DANA.id]: "<p>" })).toEqual(
-      neutral(secondNone, { [nobody]: "<p>" }),
-    );
+    expect(neutral(second, { [DANA.id]: "<p>" })).toEqual(neutral(secondNone, { [nobody]: "<p>" }));
   });
 
   test("offboarding the asker closes its open asks and leaves no question of theirs readable by anyone", async () => {
@@ -486,8 +494,7 @@ describe("ask the person (card TW16)", () => {
     const text = JSON.stringify(allEvents(db));
     expect(text).not.toContain(QUESTION);
     expect(
-      allEvents(db).find((e) => e.item_id === askId && e.policy_id === ASK_OPEN_ID)?.item
-        ?.content,
+      allEvents(db).find((e) => e.item_id === askId && e.policy_id === ASK_OPEN_ID)?.item?.content,
     ).toBe(REDACTED);
     const exported = await plane.export(DANA, T1);
     expect(JSON.stringify(exported)).not.toContain(QUESTION);

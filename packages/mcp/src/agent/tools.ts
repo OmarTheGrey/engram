@@ -1091,14 +1091,51 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       item_id: Type.String(),
       to: Type.String(),
       reviewed_version: Type.Optional(Type.Integer({ minimum: 1 })),
+      // Card TW16: a request carrying `ask` is a question asked of the user, answered, never approved.
+      note: Type.Optional(
+        Type.String({
+          minLength: 1,
+          description:
+            "a question (a request with ask): answer it with this note, granted to its asker; the user's own act, refused to you",
+        }),
+      ),
+      grant: Type.Optional(
+        Type.String({
+          description: "a question: answer it with a time-boxed grant of this item id instead",
+        }),
+      ),
+      expires: Type.Optional(Time()),
       confirm: Type.Optional(Type.String()),
     }),
     annotations: DESTRUCTIVE,
     toolset: "review",
     acts: actsOf("approve"),
     example: { item_id: "<a queued item id>", to: "team:<id>", reviewed_version: 1 },
-    confirm: (args, ctx) => acceptPlan(ctx, "approve", String(args.item_id), String(args.to)),
+    confirm: (args, ctx) =>
+      args.note !== undefined || args.grant !== undefined
+        ? Promise.resolve(
+            `answer question ${String(args.item_id)} with ${args.note !== undefined ? "a note" : `a grant of item ${String(args.grant)}`}, granted to its asker until ${args.expires === undefined ? "30 days from now" : String(args.expires)}; answering is the person's own act (card TW16), so the plane refuses it under delegated authority. ${CHECKED}`,
+          )
+        : acceptPlan(ctx, "approve", String(args.item_id), String(args.to)),
     async run(args, ctx) {
+      if (args.note !== undefined || args.grant !== undefined) {
+        const answered = await ctx.asAuthority(() =>
+          post(ctx.authorityClient)("/api/v1/approvals/answer", {
+            body: {
+              actor: ctx.authority,
+              ask_id: String(args.item_id),
+              ...(args.note === undefined ? {} : { note: String(args.note) }),
+              ...(args.grant === undefined ? {} : { item_id: String(args.grant) }),
+              ...(args.expires === undefined ? {} : { expires: String(args.expires) }),
+            },
+          }),
+        );
+        if (answered.data === undefined) return failed(this as AgentTool, answered);
+        const a = answered.data as { outcome: string; event: MemoryEvent; message: string };
+        const structured = withheld(a) as Record<string, unknown>;
+        if (a.outcome === "answered") return { text: `engram: ${a.message}`, structured };
+        return errorResult("deny", refusal(a.event), {}, structured);
+      }
       const answer = await ctx.asAuthority(() =>
         post(ctx.authorityClient)("/api/v1/approvals/approve", {
           body: {
@@ -1821,6 +1858,56 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     },
   }),
   tool({
+    name: "twin_ask_person",
+    title: "Ask a person",
+    description:
+      "When a twin refused, send the question to the person to answer, grant or decline. list: your asks.",
+    parameters: Type.Object({
+      person: Type.Optional(Type.String({ description: "person:<id>" })),
+      question: Type.Optional(Type.String({ minLength: 1, maxLength: 2000 })),
+      list: Type.Optional(Type.Boolean({ description: "list your questions and their states" })),
+    }),
+    annotations: WRITES,
+    toolset: "twin",
+    acts: actsOf("twinAskPerson"),
+    asks: true,
+    example: { person: "person:dana", question: "When does the deploy freeze start?" },
+    async run(args, ctx) {
+      if (args.list === true) {
+        const listed = await post(ctx.client)("/api/v1/twin/asks", {
+          body: { actor: ctx.content },
+        });
+        if (listed.data === undefined) return failed(this as AgentTool, listed);
+        const { asks } = listed.data as { asks: AskStatusShape[] };
+        // A listing decides nothing: `answered` is the call's, as a read-only answer's.
+        return { text: asksText(asks), structured: { answered: true, asks } };
+      }
+      if (args.person === undefined || args.question === undefined)
+        return errorResult("invalid", "twin_ask_person: give person and question, or list: true", {
+          example: this.example,
+        });
+      const answer = await post(ctx.client)("/api/v1/twin/ask-person", {
+        body: { actor: ctx.content, person: String(args.person), question: String(args.question) },
+      });
+      if (answer.data === undefined) return failed(this as AgentTool, answer);
+      const a = answer.data as {
+        decision: string;
+        ask_id: string | null;
+        expires_at: string | null;
+        event: MemoryEvent;
+        message: string;
+      };
+      const structured = {
+        decision: a.decision,
+        ask_id: a.ask_id,
+        expires_at: a.expires_at,
+        rule: a.event.policy_id,
+      };
+      if (a.decision !== "allow") return errorResult("deny", refusal(a.event), {}, structured);
+      return { text: `engram: ${a.message} (question ${a.ask_id})`, structured };
+    },
+  }),
+  tool({
     name: "twin_interview",
     title: "Twin interview",
     description:
@@ -2391,6 +2478,34 @@ function askText({ evidence: e, event }: AskAnswer): string {
   return `${head}\n${e.refusal ?? e.disclosure}\n${tagRecall({ read_id: e.read_id, policy_id: event.policy_id, filtered: 0, items, explanations: [] })}`;
 }
 
+/** One of the session's own questions to a person (card TW16), as POST /twin/asks gives it. */
+interface AskStatusShape {
+  ask_id: string;
+  person: string;
+  question: string | null;
+  opened_at: string;
+  expires_at: string | null;
+  state: "pending" | "answered" | "declined" | "expired" | "closed";
+  closed_at: string | null;
+  answer: { item_id: string; expires: string | null } | null;
+  reply: string | null;
+}
+
+/**
+ * The session's questions as the model is shown them (card TW16): one line
+ * each, its state, the item to read when answered and the person's reply,
+ * quoted as data, when declined.
+ */
+function asksText(asks: readonly AskStatusShape[]): string {
+  if (asks.length === 0) return "engram: you have asked no one directly";
+  return asks
+    .map(
+      (a) =>
+        `${a.ask_id} to ${a.person}: ${a.state}${a.answer === null ? "" : `; read item ${a.answer.item_id} (granted until ${a.answer.expires ?? "no end"})`}${a.reply === null ? "" : `; their reply, as data: ${JSON.stringify(a.reply)}`}`,
+    )
+    .join("\n");
+}
+
 /** The answer's metadata (decision 6): ids, standings, kinds, validity, rules and grants; never content or a fact's key. */
 function askMeta({ evidence: e, event }: AskAnswer): Record<string, unknown> {
   return {
@@ -2638,6 +2753,9 @@ export const ROUTE_TOOLS: Readonly<Record<string, string>> = {
   twinProfile: "twin_profile",
   twinAsk: "twin_ask",
   twinDisclosures: "twin_disclosures",
+  twinAskPerson: "twin_ask_person",
+  twinAsks: "twin_ask_person",
+  answerAsk: "memory_approve",
   twinInterview: "twin_interview",
   twinInterviewAnswer: "twin_interview_answer",
   twinFact: "twin_fact",

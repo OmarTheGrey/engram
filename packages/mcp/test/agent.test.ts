@@ -62,6 +62,8 @@ const AGENT = [
   "twin_profile",
   "twin_ask",
   "twin_disclosures",
+  // Card TW16, in the twin toolset.
+  "twin_ask_person",
   "twin_interview",
   "twin_interview_answer",
   "twin_fact",

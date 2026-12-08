@@ -37,9 +37,7 @@ export const hr = user("hr", ["person:dana"]);
 /** Team writes held for review and routed to role:lead for an hour; org widenings to ada; person requests to their owner for a day. */
 export const ROUTED: Policy = testPolicy({
   id: "test.routed",
-  write: testPolicy().write.map((r) =>
-    r.scope === "team" ? { ...r, requires_review: true } : r,
-  ),
+  write: testPolicy().write.map((r) => (r.scope === "team" ? { ...r, requires_review: true } : r)),
   approval: {
     routes: [
       { scope: "team", approvers: ["role:lead"], expires_after: 3600 },
@@ -95,7 +93,11 @@ export async function noAskRun() {
   out.lateApprove = await plane.promote(ada, id(4), "team:platform", T3, { review: true });
   out.sweepBob = await plane.expireRequests(bob, "team:platform", T3);
   out.sweepEve = await plane.expireRequests(dana, "role:lead", T3);
-  out.w7 = await plane.write(dana, item(7, { scope: dana.id, owner: dana.id, status: "candidate" }), T3);
+  out.w7 = await plane.write(
+    dana,
+    item(7, { scope: dana.id, owner: dana.id, status: "candidate" }),
+    T3,
+  );
   out.sweepDana = await plane.expireRequests(dana, dana.id, T4);
   out.queueDana = await plane.approvals(dana, T4);
   out.offboard = await offboard(

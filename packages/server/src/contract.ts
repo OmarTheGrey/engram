@@ -8,6 +8,9 @@ import {
   AbsenceExplanation,
   ActorShape,
   AnswerOutcomeKind,
+  ASK_NOTE_MAX,
+  ASK_OPEN_LIMIT,
+  ASK_QUESTION_MAX,
   BUNDLE_FORMAT,
   BUNDLE_VERSION,
   BUNDLE_VERSION_CONSENT,
@@ -254,7 +257,10 @@ export const QueuedRequest = z
       description:
         "A drift restore's request on a retired procedure (card D4), approved by presenting the replay again (Plane.revalidate), not by approve.",
     }),
-    state: z.enum(["pending", "approved", "denied", "expired"]),
+    state: z.enum(["pending", "approved", "denied", "expired", "answered"]).meta({
+      description:
+        "answered: a question asked of the actor (card TW16) its owner answered with a note or a grant; the other states as any request's.",
+    }),
     due: z.boolean().meta({
       description:
         "Pending and past expires_at at the server's clock: the next approval attempt records it expired.",
@@ -265,8 +271,25 @@ export const QueuedRequest = z
     closer: z.string().nullable(),
     may_decide: z.boolean().meta({
       description:
-        "The actor may approve it now: pending, not due, the actor an approver its route names, and the promotion gate would allow the review.",
+        "The actor may approve it now: pending, not due, the actor an approver its route names, and the promotion gate would allow the review. On a question (card TW16): the actor is its owner, acting as user, and may answer or decline it.",
     }),
+    ask: z
+      .strictObject({
+        asker: z.string(),
+        question: z.string().nullable().meta({
+          description:
+            "The asker's words, shown to the owner alone; null once an offboarding of the asker erased them.",
+        }),
+        held: z.string().nullable().meta({
+          description:
+            "The rule that held the question when the injection screen or a content guard did; else null.",
+        }),
+      })
+      .optional()
+      .meta({
+        description:
+          "Present only on a question asked of the actor (card TW16, ADR 0053 as amended): a request answered with a note or a grant (/approvals/answer) or declined (/approvals/refuse), never approved.",
+      }),
   })
   .meta({
     description:
@@ -284,6 +307,93 @@ export const ApproveRequest = z.strictObject({
   to: z.string().meta({ description: "The request's target scope, as the queue names it." }),
   reviewed_version: reviewedVersion,
 });
+
+// Ask the person (card TW16; ADR 0063 decision 8; ADR 0053 as card TW16
+// amends it): the asker's question, the asker's own list, and the owner's
+// answer. A decline is /approvals/refuse.
+export const AskPersonRequest = z.strictObject({
+  actor: Actor,
+  person: z.string().meta({
+    description: "Whom to ask, as their person scope: person:<id>. Never the actor itself.",
+  }),
+  question: z
+    .string()
+    .min(1)
+    .max(ASK_QUESTION_MAX)
+    .meta({
+      description: `The question, at most ${ASK_QUESTION_MAX} characters: kept as a candidate of kind external in the person's scope, shown to the person alone, never read, promoted or granted; at most ${ASK_OPEN_LIMIT} open per asker and person.`,
+    }),
+});
+export const AskPersonResponse = z
+  .strictObject({
+    decision: z.enum(["allow", "deny"]),
+    ask_id: z.string().nullable().meta({ description: "The question's id; null when refused." }),
+    expires_at: Timestamp.nullable(),
+    event: MemoryEvent,
+    message: z.string(),
+    policy: z.string(),
+  })
+  .meta({
+    description:
+      "What an ask did (card TW16): one event either way. Its answer is the same for a person the log never held as for one who exists.",
+  });
+export const AsksRequest = z.strictObject({ actor: Actor });
+export const AskStatus = z
+  .strictObject({
+    ask_id: z.string(),
+    person: z.string(),
+    question: z.string().nullable(),
+    opened_at: Timestamp,
+    expires_at: Timestamp.nullable(),
+    state: z.enum(["pending", "answered", "declined", "expired", "closed"]),
+    closed_at: Timestamp.nullable(),
+    answer: z.strictObject({ item_id: z.string(), expires: Timestamp.nullable() }).nullable().meta({
+      description: "The item that answers it, read through a grant to the asker until expires.",
+    }),
+    reply: z.string().nullable().meta({ description: "The person's reply with a decline." }),
+  })
+  .meta({
+    description:
+      "One of the actor's own questions to others (card TW16): its words, whom it asked, its state, and the answer or the reply; never the person's items, route or approvers.",
+  });
+export const AsksResponse = z.strictObject({ asks: z.array(AskStatus), policy: z.string() });
+export const AnswerAskRequest = z
+  .strictObject({
+    actor: Actor,
+    ask_id: z.string(),
+    note: z.string().min(1).max(ASK_NOTE_MAX).optional().meta({
+      description:
+        "Answer with a note of your own, written to your scope and granted to the asker.",
+    }),
+    class: z
+      .enum(["semantic", "episodic"])
+      .optional()
+      .meta({ description: "The note's class; semantic when absent." }),
+    item_id: z.string().optional().meta({
+      description: "Answer with a time-boxed grant of an item you hold, instead of a note.",
+    }),
+    expires: Timestamp.optional().meta({
+      description: "When the asker's grant ends; 30 days from now when absent, at most a year.",
+    }),
+  })
+  .meta({
+    description:
+      "The owner's answer to a question asked of them (card TW16): a note or a grant, one of the two.",
+  });
+export const AnswerAskResponse = z
+  .strictObject({
+    outcome: z.enum(["answered", "denied", "stale"]),
+    decision: z.enum(["allow", "deny"]),
+    answer_id: z.string().nullable(),
+    grant: Grant.nullable(),
+    event: MemoryEvent,
+    events: z.array(MemoryEvent),
+    message: z.string(),
+  })
+  .meta({
+    description:
+      "What an answer did (card TW16): the note or grant and the question's close, or one refusal; an agent under delegated authority is refused, and a question not the actor's answers as an unknown id.",
+  });
 
 export const RefuseRequest = z.strictObject({
   actor: Actor,
@@ -1547,6 +1657,13 @@ export const COMPONENTS = {
   ApprovalsResponse,
   ApproveRequest,
   RefuseRequest,
+  AskPersonRequest,
+  AskPersonResponse,
+  AsksRequest,
+  AskStatus,
+  AsksResponse,
+  AnswerAskRequest,
+  AnswerAskResponse,
   ReplayOutcome,
   Replay,
   RecordInReason,

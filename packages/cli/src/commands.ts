@@ -826,7 +826,7 @@ export const PROMOTE = plane({
 
 /** The subcommands of `engram review` (card E8.8). */
 const REVIEW_USAGE =
-  "give a subcommand: engram review list | approve <item-id> --to <scope> | reject <item-id> --note <text>";
+  "give a subcommand: engram review list | approve <item-id> --to <scope> | reject <item-id> --note <text> | answer <item-id> --note <text>";
 
 /** A positive whole number for --reviewed-version, else a usage error. */
 function reviewedVersionOf(value: string | undefined): number | undefined {
@@ -854,6 +854,8 @@ export const REVIEW = plane({
   allowPositionals: true,
   prepare(values, positionals, io) {
     const [sub, ...rest] = positionals;
+    if (sub === "answer")
+      throw new UsageError("answer comes first: engram review answer <item-id> --note <text>");
     if (sub !== "list" && sub !== "approve" && sub !== "reject") throw new UsageError(REVIEW_USAGE);
     const version = reviewedVersionOf(values["reviewed-version"]);
     if (sub === "list") {
@@ -959,6 +961,79 @@ export const REVIEW = plane({
     if (p.json) return { code, out: json(answer.gate) };
     const lines = decisionLines(event, item);
     for (const e of events.slice(1)) lines.push(eventLine(e));
+    return { code, out: text([...lines, logHint(conn)]) };
+  },
+});
+
+/** What POST /approvals/answer answers (card TW16). */
+interface AskAnswered {
+  outcome: "answered" | "denied" | "stale";
+  decision: "allow" | "deny";
+  answer_id: string | null;
+  grant: Grant | null;
+  event: MemoryEvent;
+  events: MemoryEvent[];
+  message: string;
+}
+
+/**
+ * `engram review answer <item-id> --note <text> | --grant <item-id>
+ * [--class <c>] [--expires <iso>]` (card TW16): the owner answers a question
+ * asked of them, one POST /approvals/answer as a user-sourced actor: a note
+ * written as theirs and granted to the asker, or a time-boxed grant of an
+ * item they hold; the question then closes as answered. Exit 0 when
+ * answered, 1 otherwise.
+ */
+export const REVIEW_ANSWER = plane({
+  options: OPTIONS["review answer"],
+  allowPositionals: true,
+  prepare(values, positionals, io) {
+    const itemId = oneItemId(
+      positionals,
+      "give exactly one question id: engram review answer <item-id> --note <text>",
+    );
+    const note = values.note;
+    const grant = values.grant;
+    if ((note === undefined) === (grant === undefined))
+      throw new UsageError("answer with --note <text> or with --grant <item-id>, one of the two");
+    if (note !== undefined && note.trim() === "")
+      throw new UsageError("--note is your answer, in your words: give some");
+    if (grant !== undefined && !Id.safeParse(grant).success)
+      throw new UsageError(`--grant ${grant} is not an item id (a UUIDv7)`);
+    if (grant !== undefined && values.class !== undefined)
+      throw new UsageError("--class is a note's: a grant takes the class of the item it grants");
+    if (values.class !== undefined && values.class !== "semantic" && values.class !== "episodic")
+      throw new UsageError(`--class ${values.class}: a note is semantic or episodic`);
+    const expires = checkTime("--expires", values.expires);
+    const clock = callClock(values, io);
+    const actor = buildActor(values, values.owner, "user");
+    return {
+      io: clock.io,
+      flags: values,
+      session: { requireStore: false },
+      actor: () => actor,
+      json: values.json === true,
+      itemId,
+      note,
+      grant,
+      cls: values.class as "semantic" | "episodic" | undefined,
+      expires,
+    };
+  },
+  request: (p, actor) => ({
+    actor: must(actor),
+    ask_id: p.itemId,
+    ...(p.note === undefined ? {} : { note: p.note }),
+    ...(p.grant === undefined ? {} : { item_id: p.grant }),
+    ...(p.cls === undefined ? {} : { class: p.cls }),
+    ...(p.expires === undefined ? {} : { expires: p.expires }),
+  }),
+  call: async (conn, body) =>
+    result(await conn.client.POST("/api/v1/approvals/answer", { body })) as unknown as AskAnswered,
+  print(p, _actor, r, conn) {
+    const code = r.outcome === "answered" ? 0 : 1;
+    if (p.json) return { code, out: json(r) };
+    const lines = [`${r.outcome}: ${r.message}`, ...r.events.map((e) => eventLine(e))];
     return { code, out: text([...lines, logHint(conn)]) };
   },
 });
@@ -2280,10 +2355,123 @@ export const TWIN_DISCLOSURES = plane({
   },
 });
 
-/** `engram twin <subcommand>` (card TW6): profile, ask (card TW13), disclosures (card TW14), and interview (card TW9); later twin cards add theirs. */
+/** What POST /twin/ask-person answers (card TW16). */
+interface AskPersonAnswer {
+  decision: "allow" | "deny";
+  ask_id: string | null;
+  expires_at: string | null;
+  event: MemoryEvent;
+  message: string;
+  policy: string;
+}
+
+/**
+ * `engram twin ask-person <person> <question>` (card TW16): one POST
+ * /twin/ask-person as the actor; the question waits in the person's approval
+ * queue. Exit 0 when sent, 1 when refused. In process the caller is the
+ * operator's own process; a server under --insecure-loopback refuses it (403).
+ */
+export const TWIN_ASK_PERSON = plane({
+  options: OPTIONS["twin ask-person"],
+  allowPositionals: true,
+  prepare(values, positionals, io) {
+    const [who, ...words] = positionals;
+    const question = words.join(" ");
+    if (who === undefined || question.trim() === "")
+      throw new UsageError(
+        "give a person and a question: engram twin ask-person <person> <question>",
+      );
+    if (typeof values.as === "string" && !values.as.includes(":"))
+      throw new UsageError(
+        `--as ${values.as} is not a principal id: the person sees the question as yours, so give person:${values.as}`,
+      );
+    const clock = callClock(values, io);
+    const actor = buildActor(values, values.owner, "user");
+    return {
+      io: clock.io,
+      flags: values,
+      session: { requireStore: false },
+      actor: () => actor,
+      json: values.json === true,
+      person: personOf(who) as string,
+      question,
+    };
+  },
+  request: (p, actor) => ({ actor: must(actor), person: p.person, question: p.question }),
+  call: async (conn, body) =>
+    result(
+      await conn.client.POST("/api/v1/twin/ask-person", { body }),
+    ) as unknown as AskPersonAnswer,
+  print(p, _actor, r, conn) {
+    const code = r.decision === "allow" ? 0 : 1;
+    if (p.json) return { code, out: json({ ...r, log: logLabel(conn) }) };
+    const lines =
+      r.decision === "allow"
+        ? [`sent as question ${r.ask_id} under ${r.policy}: ${r.message}`]
+        : [`not sent under ${r.policy}: ${r.event.reason} (${r.event.policy_id})`];
+    return { code, out: text([...lines, logHint(conn)]) };
+  },
+});
+
+/** One of the actor's questions, as POST /twin/asks gives it. */
+interface AskStatusRow {
+  ask_id: string;
+  person: string;
+  question: string | null;
+  opened_at: string;
+  expires_at: string | null;
+  state: string;
+  closed_at: string | null;
+  answer: { item_id: string; expires: string | null } | null;
+  reply: string | null;
+}
+
+/** `engram twin asks` (card TW16): the actor's own questions to others, each with its state. */
+export const TWIN_ASKS = plane({
+  options: OPTIONS["twin asks"],
+  allowPositionals: false,
+  prepare(values, _positionals, io) {
+    const clock = callClock(values, io);
+    const actor = buildActor(values, values.owner, "user");
+    return {
+      io: clock.io,
+      flags: values,
+      session: { requireStore: false, mustExist: true, readOnlyStore: true },
+      actor: () => actor,
+      json: values.json === true,
+    };
+  },
+  request: (_p, actor) => ({ actor: must(actor) }),
+  call: async (conn, body) =>
+    result(await conn.client.POST("/api/v1/twin/asks", { body })) as unknown as {
+      asks: AskStatusRow[];
+      policy: string;
+    },
+  print(p, actor, r, conn) {
+    if (p.json) return { code: 0, out: json(r) };
+    const lines = [`questions ${must(actor).id} asked directly: ${r.asks.length}`];
+    for (const a of r.asks) {
+      lines.push(`  ${a.state} ${a.ask_id} to ${a.person} at ${a.opened_at}`);
+      if (a.question !== null) lines.push(`    ${JSON.stringify(a.question)}`);
+      if (a.answer !== null)
+        lines.push(
+          `    answered: read item ${a.answer.item_id} (granted until ${a.answer.expires ?? "no end"}): engram read --item ${a.answer.item_id}`,
+        );
+      if (a.reply !== null) lines.push(`    declined, their reply: ${JSON.stringify(a.reply)}`);
+      if (a.state === "pending" && a.expires_at !== null)
+        lines.push(`    waiting; expires ${a.expires_at}`);
+    }
+    return { code: 0, out: text([...lines, `policy ${r.policy}`, logHint(conn)]) };
+  },
+});
+
+/** `engram twin <subcommand>` (card TW6): profile, ask (card TW13), ask-person and asks (card TW16), disclosures (card TW14), and interview (card TW9); later twin cards add theirs. */
 export async function twinCommand(args: string[], io: Io): Promise<number> {
   const [sub, ...rest] = args;
   if (sub === "profile") return runPlane(TWIN_PROFILE, rest, io);
+  // Card TW16: a question sent to the person, and the asker's list.
+  if (sub === "ask-person") return runPlane(TWIN_ASK_PERSON, rest, io);
+  if (sub === "asks") return runPlane(TWIN_ASKS, rest, io);
   // Card TW8: the person confirms a guess.
   if (sub === "confirm") return runPlane(TWIN_CONFIRM, rest, io);
   // Card TW13: a question to a person's twin, read as the actor.
@@ -2293,7 +2481,7 @@ export async function twinCommand(args: string[], io: Io): Promise<number> {
   // Card TW9: the interview, typed by the person.
   if (sub === "interview") return (await import("./twin.ts")).twinInterviewCommand(rest, io);
   throw new UsageError(
-    `engram twin takes profile, confirm, ask, disclosures or interview, not ${JSON.stringify(sub ?? "")}`,
+    `engram twin takes profile, confirm, ask, ask-person, asks, disclosures or interview, not ${JSON.stringify(sub ?? "")}`,
   );
 }
 
@@ -2399,7 +2587,36 @@ export function checkCommand(args: string[], io: Io): Promise<number> {
 export function promoteCommand(args: string[], io: Io): Promise<number> {
   return runPlane(PROMOTE, args, io);
 }
+/**
+ * Where `answer` stands as the subcommand of `engram review` (card TW16): the
+ * first argument that is no flag and no flag's value, wherever the flags
+ * stand (the TUI's form puts the workspace's flags first); -1 when the
+ * subcommand is another.
+ */
+function answerAt(args: readonly string[]): number {
+  const takes = (name: string) => {
+    const spec =
+      (OPTIONS["review answer"] as Record<string, OptionSpec | undefined>)[name] ??
+      (OPTIONS.review as Record<string, OptionSpec | undefined>)[name];
+    return spec?.type === "string";
+  };
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i] as string;
+    if (a === "--") return args[i + 1] === "answer" ? i + 1 : -1;
+    if (a.startsWith("--")) {
+      if (!a.includes("=") && takes(a.slice(2))) i++;
+      continue;
+    }
+    if (a.startsWith("-") && a.length > 1) continue;
+    return a === "answer" ? i : -1;
+  }
+  return -1;
+}
+
 export function reviewCommand(args: string[], io: Io): Promise<number> {
+  // Card TW16: the owner answers a question asked of them.
+  const at = answerAt(args);
+  if (at >= 0) return runPlane(REVIEW_ANSWER, [...args.slice(0, at), ...args.slice(at + 1)], io);
   return runPlane(REVIEW, args, io);
 }
 export function supersedeCommand(args: string[], io: Io): Promise<number> {
