@@ -15,7 +15,7 @@ evidence:
 supersedes: none
 ---
 
-**What.** On the lead's word, the SoK paper no longer promises or implies a release. Removed: the abstract's last sentence (the coded corpus, the verification records and the scripts released), the Method's sentence that the papers left out are listed in the artefact, and the Appendix's "in the artefact". The Introduction's "public codebook" now reads "written codebook".
+**What.** On the lead's word, the SoK paper no longer promises or implies a release. Removed: the abstract's last sentence (the coded corpus, the verification records and the scripts released), the Method's sentence that the papers left out are listed in the artefact, and the Appendix's "in the artefact". The Introduction's "public codebook" now reads "written codebook", and its second contribution is "a coded and verified review of the literature", no longer "a coded and verified corpus". A full reading afterwards fixed two slips in the Introduction: 50 of 90 sources is "more than half", not "half", and the formalisation of governed memory is attributed to the survey already named, not to "one" other.
 
 **Why.** The lead's instruction of 2026-12-08 to remove that sentence and anything implying the same.
 
