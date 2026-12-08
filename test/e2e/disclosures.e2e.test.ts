@@ -84,7 +84,7 @@ function note(id: string, scope: string, content: string, grants: (typeof toSam)
     lineage: [],
     status: "active" as const,
     store_ref: null,
-    schema_version: 1,
+    schema_version: 1 as const,
   };
 }
 
