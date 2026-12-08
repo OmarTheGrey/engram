@@ -752,13 +752,26 @@ def products() -> None:
         "memory-store",
         "framework-interface",
     ]
+    headings = {
+        "assistant": "Consumer assistants",
+        "enterprise-assistant": "Enterprise assistants",
+        "coding-agent": "Coding agents",
+        "memory-store": "Memory stores",
+        "framework-interface": "Framework memory interfaces",
+    }
     lines: list[str] = []
     for kind in order:
-        for r in sorted((x for x in rows if x["kind"] == kind), key=lambda x: x["name"].lower()):
+        group = sorted((x for x in rows if x["kind"] == kind), key=lambda x: x["name"].lower())
+        if not group:
+            continue
+        if lines:
+            lines.append(r"\addlinespace[2pt]")
+        lines.append(rf"\multicolumn{{7}}{{@{{}}l}}{{\emph{{{headings[kind]}}}}}\\")
+        for r in group:
             marks = " & ".join(mark[r["vmg"][k]["level"]] for k in VMG)
             log = {"yes": r"\yes", "partial": r"\half"}.get(r["decision_log"], r"\no")
             short = re.sub(r"\s*\(.*\)$", "", r["name"]).split(",")[0]
-            lines.append(rf"{tex(short)} & {KIND_LABEL[kind]} & {marks} & {log}\\")
+            lines.append(rf"{tex(short)} & {marks} & {log}\\")
     (GEN / "products-table.tex").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
 
