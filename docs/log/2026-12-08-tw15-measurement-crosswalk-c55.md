@@ -19,6 +19,6 @@ supersedes: docs/log/2026-12-05-tw31-measurement-crosswalk-c54.md
 
 **Why.** The card names this row; a new claim and three obligations move it.
 
-**Result.** A support artefact. `summary`: 55 claims, 52 evidenced by 131 tests in 40 files, not evidenced C30, C50 and C51 as before, 37 obligations, none without a claim. All 37 quotes stand in the Official Journal texts (`--legal`, run offline on copies whose sha256 equal the config's). Only C55, the three obligations, `sources` and `summary` changed. sha256 `0df9ecb9...`, MANIFEST commit fe7850dc.
+**Result.** A support artefact. `summary`: 55 claims, 52 evidenced by 131 tests in 40 files, not evidenced C30, C50 and C51 as before, 37 obligations, none without a claim. All 37 quotes stand in the Official Journal texts (`--legal`, run offline on copies whose sha256 equal the config's). Only C55, the three obligations, `sources` and `summary` changed. sha256 `0df9ecb9...`, MANIFEST commit 3face1b2.
 
 **Consequence.** The register and the results page cite the new bytes.

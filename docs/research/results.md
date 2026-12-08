@@ -461,7 +461,7 @@ Recorded by [`docs/log/2026-11-21-x14-measurement-redteam.md`](../log/2026-11-21
 - **Question.** Of the plane's governance claims mapped to EU AI Act and GDPR obligations, how many does a test in the repository evidence?
 - **Status.** support artefact: an input a registered analysis uses (a list, a draw, a mapping), not a measurement of any hypothesis.
 - **Serves.** no hypothesis; no pre-registration section. Evidence for `docs/compliance/`, not compliance; filed under `h1-` by `docs/log/2026-11-21-r4-decision-result-under-h1.md`.
-- **Made by.** `research/scripts/crosswalk.py` from `research/configs/crosswalk.json`, MANIFEST commit `fe7850dc`, sha256 `0df9ecb914a6015b3a9744006c23a4ba3129f635d8d373ba1c2e2f45793f8d73`.
+- **Made by.** `research/scripts/crosswalk.py` from `research/configs/crosswalk.json`, MANIFEST commit `3face1b2`, sha256 `0df9ecb914a6015b3a9744006c23a4ba3129f635d8d373ba1c2e2f45793f8d73`.
 
 | value | reads | key path |
 |---|---|---|
