@@ -20,7 +20,6 @@ import { openSqlite } from "../../../src/db/sqlite.ts";
 import { allEvents, currentItems } from "../../../src/events.ts";
 import { REDACTED } from "../../../src/log/redact.ts";
 import { twinEvidence } from "../../../src/plane/twin.ts";
-import { readTwinProfile } from "../../../src/twin/profile.ts";
 import {
   APPROVAL_EXPIRED_ID,
   APPROVAL_OFF_ID,
@@ -45,6 +44,7 @@ import {
 import { parsePolicy } from "../../../src/policy/load.ts";
 import type { MemoryEvent, MemoryItem, Policy } from "../../../src/schema.ts";
 import { addSeconds } from "../../../src/time.ts";
+import { readTwinProfile } from "../../../src/twin/profile.ts";
 import { noAskGolden } from "./ask-owner-workload.ts";
 
 const TWIN = parsePolicy(
