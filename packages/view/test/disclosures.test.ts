@@ -5,6 +5,7 @@ import type { DisclosedItem, DisclosureEntry, DisclosureRecord } from "@engram/s
 import { describe, expect, it } from "vitest";
 import {
   admittedText,
+  answerLines,
   DISCLOSURE_EMPTY,
   DISCLOSURE_NOTE,
   disclosureBadge,
@@ -164,6 +165,53 @@ describe("the owner's record, in words", () => {
     expect(entryHeadline(entry({ kind: "ask", outcome: "refused", items: [] }))).toBe(
       "person:sam asked your twin and was refused",
     );
+  });
+
+  it("words a twin's answer (card TW17): its headline, its lane count and what it said, label first", () => {
+    const said = entry({
+      kind: "answer",
+      outcome: "evidence",
+      answer: {
+        item_id: ID(950),
+        path: "answer",
+        text: "An AI twin of dana wrote this.\n\nDana's twin: <b>Fridays</b> [x].\u0007",
+        cited_item_ids: [ID(1)],
+        model: "scripted/scripted-1",
+      },
+    });
+    const refusal = entry({
+      kind: "answer",
+      outcome: "refused",
+      items: [],
+      answer: {
+        item_id: ID(951),
+        path: "refusal",
+        text: "An AI system sent this reply about dana.",
+        cited_item_ids: [],
+        model: null,
+      },
+    });
+    expect(entryHeadline(said)).toBe(
+      "your twin answered person:sam in prose, citing 1 of your items",
+    );
+    expect(entryHeadline(refusal)).toBe("your twin answered person:sam with its one refusal");
+    expect(answerLines(said)).toEqual([
+      `    said (prose by scripted/scripted-1; record ${ID(950)}):`,
+      "      An AI twin of dana wrote this.",
+      "",
+      "      Dana's twin: <b>Fridays</b> [x].",
+    ]);
+    expect(answerLines(entry({}))).toEqual([]);
+    const [lane] = disclosureLanes({ entries: [said, refusal] });
+    expect(lane?.answers).toBe(2);
+    const lines = disclosureLines({
+      answered: true,
+      reason: "r",
+      owner: "person:dana",
+      at: "2026-12-08T10:00:00Z",
+      entries: [said],
+    });
+    expect(lines).toContain("      Dana's twin: <b>Fridays</b> [x].");
   });
 
   it("arranges the record as one lane per reader, the most recent first, each item told once", () => {

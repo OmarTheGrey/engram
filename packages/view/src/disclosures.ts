@@ -9,7 +9,7 @@ import { type AttestationBadge, actChain, attestationBadge } from "./view.ts";
 
 /** What the record holds and what it never holds, in the words every surface shows. */
 export const DISCLOSURE_NOTE =
-  "Each read by someone else that returned your items through a grant you gave, and each ask of your twin, with who, how they were verified, when, what they were told and under which grant. Reads by members of a scope you share are not shown, and no reader's question is ever recorded.";
+  "Each read by someone else that returned your items through a grant you gave, each ask of your twin, and each answer your twin gave, with who, how they were verified, when, what they were told and under which grant. Reads by members of a scope you share are not shown, and no reader's question is ever recorded.";
 
 /**
  * What an empty record says: what it does not hold, never that nobody read
@@ -91,7 +91,10 @@ export function entryHeadline(entry: DisclosureEntry): string {
     return entry.outcome === "refused"
       ? `${who} asked your twin and was refused`
       : `${who} asked your twin and was given ${items}`;
-  if (entry.kind === "answer") return `your twin answered ${entry.reader}, citing ${items}`;
+  if (entry.kind === "answer")
+    return entry.outcome === "refused"
+      ? `your twin answered ${entry.reader} with its one refusal`
+      : `your twin answered ${entry.reader} in prose, citing ${items}`;
   return `${who} read ${items}`;
 }
 
@@ -105,6 +108,8 @@ export interface DisclosureLane {
   reads: number;
   asks: number;
   refused: number;
+  /** Card TW17: how many answers your twin gave this reader. */
+  answers: number;
   first: string;
   last: string;
   /** The badge words of every way the reader was verified, once each. */
@@ -135,6 +140,7 @@ export function disclosureLanes(record: Pick<DisclosureRecord, "entries">): Disc
       reads: entries.filter((e) => e.kind === "read").length,
       asks: asks.length,
       refused: asks.filter((e) => e.outcome === "refused").length,
+      answers: entries.filter((e) => e.kind === "answer").length,
       first: latest.at(-1)?.at ?? "",
       last: latest[0]?.at ?? "",
       verified: [...new Set(entries.map((e) => disclosureBadge(e).label))],
@@ -151,11 +157,28 @@ export function disclosureLanes(record: Pick<DisclosureRecord, "entries">): Disc
   );
 }
 
+/**
+ * What a twin's answer said (card TW17), its lines indented under its entry:
+ * plain text, its AI label first, each control character dropped. A surface
+ * that renders it as HTML escapes it (React's text nodes do), as card TW15's
+ * rendering is plain text, not markup.
+ */
+export function answerLines(entry: DisclosureEntry, indent = "    "): string[] {
+  if (entry.answer === undefined) return [];
+  const head = `${indent}said (${entry.answer.path === "answer" ? `prose by ${entry.answer.model ?? "a model"}` : "the one refusal"}; record ${entry.answer.item_id}):`;
+  const body = entry.answer.text
+    .replace(/[\p{Cc}\u2028\u2029]/gu, (c) => (c === "\n" ? "\n" : " "))
+    .split("\n")
+    .map((l) => `${indent}  ${l}`.trimEnd());
+  return [head, ...body];
+}
+
 /** The record as the CLI prints it: its line, the note, then each entry with its items. */
 export function disclosureLines(record: DisclosureRecord): string[] {
   if (!record.answered) return [record.reason];
   const entries = record.entries.flatMap((e) => [
     `  ${e.at}  ${entryHeadline(e)} (${disclosureBadge(e).label}; ${e.kind} ${e.read_id})`,
+    ...answerLines(e),
     ...e.items.map(
       (i) =>
         `    ${i.item_id} v${i.version} ${i.scope} ${i.class}, ${admittedText(i)}${i.grant_now === null ? "" : `, ${grantNowText(i)}`}: ${toldText(i.content)}`,
