@@ -35,8 +35,14 @@
 //   the Aadhaar, SIN and resident identity patterns bounded against letters
 //   and against a neighbouring digit group, so a hex run, a UUID's last group
 //   or one group of a longer grouped number is not matched (the review of
-//   card TW47, S1 and S2); no detector registry, no locale selection and no
-//   redaction.
+//   card TW47, S1 and S2); every row reads the content folded
+//   (./fold.ts: NFKC, format characters out, every script's digits as
+//   ASCII), so a no-break space groups as a space and a fullwidth or
+//   Arabic-Indic number is held; the Aadhaar and SIN rows take dotted and
+//   plain forms, a CPF also plain or grouped by spaces (a review), and a
+//   resident identity number grouped by spaces, each grouped form one
+//   separator throughout (card TW47's second review); no detector registry,
+//   no locale selection and no redaction.
 import type { IdentifierPack as IdentifierPackSchema } from "../schema.ts";
 import type { GuardRule, Tier } from "./secrets.ts";
 
@@ -102,9 +108,9 @@ function realDate(year: number, month: number, day: number): boolean {
   return day <= days;
 }
 
-/** China's resident identity number: a real birth date between 1900 and 2100, and its MOD 11-2 check character. */
+/** China's resident identity number: a real birth date between 1900 and 2100, and its MOD 11-2 check character; spaces between its groups are read past. */
 export function residentIdValid(value: string): boolean {
-  const s = value.toUpperCase();
+  const s = value.replace(/\s/g, "").toUpperCase();
   if (s.length !== 18) return false;
   const year = Number(s.slice(6, 10));
   if (year < 1900 || year > 2100) return false;
@@ -173,39 +179,62 @@ const row = (
   tier,
   pattern: new RegExp(pattern.source, `${pattern.flags.replace(/[gd]/g, "")}gd`),
   validate: (value) => validate(value),
+  // Every pack row reads the content folded (policy/fold.ts): a number in
+  // fullwidth or Arabic-Indic digits, or grouped by a no-break space, is the
+  // same number (card TW47's review).
+  fold: true,
 });
 
-/** Each pack's rows, in the order they join the personal-data rules. */
+/**
+ * Each pack's rows, in the order they join the personal-data rules. Every
+ * row reads the folded content, so a separator written as a no-break space
+ * is a space here. A grouped form takes one separator throughout (`\1`), so
+ * `2345 6789-0124` is not read as one number; and none is one group of a
+ * longer grouped number (`1 130 421 985`), nor a run inside a word, a hex
+ * run or a hyphenated or underscored name (a UUID's last group).
+ */
 export const IDENTIFIER_PACK_RULES: Readonly<Record<IdentifierPack, readonly GuardRule[]>> = {
-  // Only the punctuated form: a Brazilian mobile number is also eleven digits.
-  br: [row("br-cpf", "block", /(?<![\d.])\d{3}\.\d{3}\.\d{3}-\d{2}(?![\d-])/, cpfValid)],
-  // Grouped 3-3-3, and not one group of a longer grouped number (1 130 421
-  // 985); one Luhn digit over nine plain digits is a review.
+  br: [
+    // The punctuated form, two check digits over a shape random text rarely
+    // has: a block.
+    row("br-cpf", "block", /(?<![\d.])\d{3}\.\d{3}\.\d{3}-\d{2}(?![\d-])/, cpfValid),
+    // Eleven plain digits, or grouped 3-3-3-2 by spaces: one random run in a
+    // hundred passes both check digits, and a Brazilian mobile number is also
+    // eleven digits, so a review.
+    row(
+      "br-cpf",
+      "review",
+      /(?<![\dA-Za-z_.-]|\d[ .-])\d{3}( ?)\d{3}\1\d{3}[ -]?\d{2}(?![\dA-Za-z_]|[ .-]\d)/,
+      cpfValid,
+    ),
+  ],
+  // Nine digits, grouped 3-3-3 by spaces, hyphens or stops, or plain; one
+  // Luhn digit over nine digits is a review.
   ca: [
     row(
       "ca-sin",
       "review",
-      /(?<![\dA-Za-z-]|\d[ -])\d{3}[ -]\d{3}[ -]\d{3}(?![\dA-Za-z-]|[ -]\d)/,
+      /(?<![\dA-Za-z_-]|\d[ .-])\d{3}([ .-]?)\d{3}\1\d{3}(?![\dA-Za-z_-]|[ .-]\d)/,
       sinValid,
     ),
   ],
-  // A real birth date inside it and the check character.
+  // A real birth date inside it and the check character; plain, or grouped
+  // by spaces (6-8-4 or 6-4-4-4).
   cn: [
     row(
       "cn-resident-id",
       "block",
-      /(?<![\dA-Za-z])[1-9]\d{16}[\dX](?![\dA-Za-z])/i,
+      /(?<![\dA-Za-z]|\d )[1-9]\d{5} ?\d{4} ?\d{4} ?\d{3}[\dX](?![\dA-Za-z]| \d)/i,
       residentIdValid,
     ),
   ],
-  // Twelve digits, first 2 to 9, often 4-4-4, not inside a word, a hex run
-  // or a hyphenated or underscored name (a UUID's last group), and not three groups of a longer grouped number (4-4-4-4); one Verhoeff
-  // digit is a review.
+  // Twelve digits, first 2 to 9, plain or grouped 4-4-4 by spaces, hyphens
+  // or stops; one Verhoeff digit is a review.
   in: [
     row(
       "in-aadhaar",
       "review",
-      /(?<![\dA-Za-z_-]|\d[ -])[2-9]\d{3}[ -]?\d{4}[ -]?\d{4}(?![\dA-Za-z_]|[ -]\d)/,
+      /(?<![\dA-Za-z_-]|\d[ .-])[2-9]\d{3}([ .-]?)\d{4}\1\d{4}(?![\dA-Za-z_]|[ .-]\d)/,
       verhoeff,
     ),
   ],

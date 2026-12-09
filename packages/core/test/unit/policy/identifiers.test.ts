@@ -9,6 +9,7 @@ import { gateFixtures, gateFixtureText } from "../../../scripts/faults.ts";
 import { CedarExportError, exportCedar } from "../../../src/policy/cedar.ts";
 import { ceilingWidenings, structuralChanges } from "../../../src/policy/diff.ts";
 import { evaluateWrite } from "../../../src/policy/evaluate.ts";
+import { foldText } from "../../../src/policy/fold.ts";
 import {
   cpfValid,
   IDENTIFIER_PACK_RULES,
@@ -286,6 +287,118 @@ describe("ordinary numbers", () => {
   });
 });
 
+// Card TW47's review: the formatting variants a pack row reads. Every pack
+// row reads the content folded (policy/fold.ts), so a no-break space is a
+// space and a fullwidth or Arabic-Indic digit is its ASCII digit; and the
+// grouped forms take a stop, a hyphen or a space, one separator throughout.
+describe("formatting variants (card TW47's review)", () => {
+  const rules = packRules(IdentifierPack.options);
+  const NBSP = "\u00a0";
+  const NNBSP = "\u202f";
+  const ZWJ = "\u200d";
+  const found = (text: string) => scan(text, PII, rules);
+
+  test.each([
+    ["an Aadhaar grouped by no-break spaces", `id 2345${NBSP}6789${NBSP}0124`, "pii/in-aadhaar"],
+    [
+      "an Aadhaar grouped by narrow no-break spaces",
+      `id 2345${NNBSP}6789${NNBSP}0124`,
+      "pii/in-aadhaar",
+    ],
+    ["an Aadhaar in dotted groups", "id 2345.6789.0124", "pii/in-aadhaar"],
+    ["an Aadhaar in hyphenated groups", "id 2345-6789-0124", "pii/in-aadhaar"],
+    ["an Aadhaar in fullwidth digits", "id ２３４５ ６７８９ ０１２４", "pii/in-aadhaar"],
+    ["an Aadhaar in Arabic-Indic digits", "رقم ٢٣٤٥ ٦٧٨٩ ٠١٢٤", "pii/in-aadhaar"],
+    ["an Aadhaar with a zero-width joiner inside", `id 2345 67${ZWJ}89 0124`, "pii/in-aadhaar"],
+    ["a SIN grouped by no-break spaces", `sin 130${NBSP}421${NBSP}985`, "pii/ca-sin"],
+    ["a SIN in dotted groups", "sin 130.421.985", "pii/ca-sin"],
+    ["a SIN as nine plain digits", "sin 130421985", "pii/ca-sin"],
+    ["a CPF without punctuation", "cpf 52998224725", "pii/br-cpf"],
+    ["a CPF grouped by spaces", "cpf 529 982 247 25", "pii/br-cpf"],
+    [
+      "a CPF grouped by spaces, its check digits after a hyphen",
+      "cpf 529 982 247-25",
+      "pii/br-cpf",
+    ],
+    ["a CPF in fullwidth digits and punctuation", "cpf ５２９．９８２．２４７－２５", "pii/br-cpf"],
+    ["a resident identity number grouped 6-8-4", "id 110105 19491231 002X", "pii/cn-resident-id"],
+    [
+      "a resident identity number grouped 6-4-4-4",
+      "id 110105 1949 1231 002X",
+      "pii/cn-resident-id",
+    ],
+    [
+      "a resident identity number by no-break spaces",
+      `id 110105${NBSP}19491231${NBSP}002X`,
+      "pii/cn-resident-id",
+    ],
+  ])("%s is held", (_name, text, kind) => {
+    const f = found(text);
+    expect(kinds(f), text).toEqual([kind]);
+    // The finding is spanned in the text as written: its end is the text's.
+    expect(f[0]?.end, text).toBe(text.length);
+  });
+
+  test.each([
+    ["an Aadhaar with mixed separators", "id 2345 6789-0124"],
+    ["a SIN with a wrong Luhn digit as nine plain digits", "sin 130421986"],
+    ["a CPF without punctuation, a wrong check digit", "cpf 52998224726"],
+    ["a CPF of one digit repeated", "cpf 11111111111"],
+    ["a dotted SIN inside a longer dotted number", "v 1.130.421.985"],
+    ["a dotted Aadhaar group of a longer number", "n 2345.6789.0124.5678"],
+    ["a resident identity number grouped, a wrong check character", "id 110105 19491231 0021"],
+    ["nine plain digits inside an eleven-digit run", "n 13042198500"],
+  ])("%s is not", (_name, text) => {
+    expect(kinds(found(text)), text).toEqual([]);
+  });
+
+  test("a CPF's spaced or plain form is a review, its punctuated form a block", () => {
+    const policy = guarded({ pii: "block", identifier_packs: ["br"] });
+    const plain = decide(policy, "cpf 52998224725");
+    expect([plain.decision, plain.status, plain.policy_id]).toEqual(["allow", "candidate", PII_ID]);
+    expect(decide(policy, "cpf ５２９．９８２．２４７－２５").decision).toBe("deny");
+    // The reason gives the length of the match as written.
+    expect(decide(policy, "cpf ５２９．９８２．２４７－２５").reason).toContain(
+      "pii/br-cpf (14 characters)",
+    );
+  });
+
+  test("an ASCII text is its own fold, and a rule that predates the packs reads the text as written", () => {
+    expect(foldText("plain 2345 6789 0124").text).toBe("plain 2345 6789 0124");
+    expect(foldText(`a${ZWJ}b ٢`)).toEqual({ text: "ab 2", from: [0, 2, 3, 4], to: [1, 3, 4, 5] });
+    for (const r of GUARD_RULES) expect(r.fold, r.kind).toBeUndefined();
+    for (const r of rules) expect(r.fold, r.kind).toBe(true);
+  });
+
+  // The held rate of ordinary numbers, over runs a seeded generator writes:
+  // a check digit passes about one random run in ten, so a REVIEW-tier row
+  // holds that share of them, and two check digits one in a hundred.
+  test("the held rate of random digit runs", () => {
+    let state = 47;
+    const digit = () => {
+      state = (state * 1103515245 + 12345) % 2147483648;
+      return String(Math.floor((state / 2147483648) * 10));
+    };
+    const run = (n: number) => Array.from({ length: n }, digit).join("");
+    const rate = (make: () => string) => {
+      let held = 0;
+      for (let i = 0; i < 10_000; i++) if (found(`n ${make()} n`).length > 0) held++;
+      return held / 10_000;
+    };
+    const aadhaar = rate(() => run(12));
+    const sin = rate(() => `${run(3)}-${run(3)}-${run(3)}`);
+    const cpf = rate(() => run(11));
+    // 12 random digits: first 2 to 9 (0.8), then Verhoeff (0.1).
+    expect(aadhaar).toBeGreaterThan(0.06);
+    expect(aadhaar).toBeLessThan(0.1);
+    // 3-3-3: first neither 0 nor 8 (0.8), then Luhn (0.1).
+    expect(sin).toBeGreaterThan(0.06);
+    expect(sin).toBeLessThan(0.1);
+    // 11 plain digits: both CPF check digits (0.01).
+    expect(cpf).toBeLessThan(0.02);
+  });
+});
+
 describe("the Cedar export and the policy diff", () => {
   const base = testPolicy({ content_guards: { pii: "block" } });
   const packed = (identifier_packs: ContentGuards["identifier_packs"]) =>
@@ -294,6 +407,19 @@ describe("the Cedar export and the policy diff", () => {
   test("the Cedar export refuses a policy that names a pack, as it refuses every guard", () => {
     expect(() => exportCedar(packed(["br"]))).toThrow(CedarExportError);
     expect(() => exportCedar(packed(["br"]))).toThrow(/content_guards\.identifier_packs/);
+  });
+
+  test("a pack beside pii off or absent decides nothing, so the export does not refuse it", () => {
+    for (const content_guards of [
+      { pii: "off", identifier_packs: ["br", "in"] },
+      { identifier_packs: ["sg"] },
+    ] as ContentGuards[]) {
+      const without = { ...content_guards };
+      delete without.identifier_packs;
+      expect(exportCedar(testPolicy({ content_guards }))).toEqual(
+        exportCedar(testPolicy({ content_guards: without })),
+      );
+    }
   });
 
   test("the diff lists the packs as a set: a reorder is no change, an addition is one", () => {

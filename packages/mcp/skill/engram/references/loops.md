@@ -338,6 +338,28 @@ args: {"candidate": "strict"}
 expect: ok
 ```
 
+## A policy check: national identifiers held by their check digits
+
+<!-- engram-call policy: {"content_guards": {"pii": "block", "identifier_packs": ["br"]}} -->
+
+A policy's `content_guards.identifier_packs` (br, ca, cn, in, sg) adds national identifiers to the personal-data guard, each held only when its check digit validates, so the same digits one off pass. Before the user turns a pack on, check what it decides with a suite: a CPF that validates is denied, the number one digit off is not. The suite runs against the workspace's policy unless you pass `policy`, and nothing is written.
+
+```engram-call
+tool: memory_policy_test
+args: {"suite": {"suite": "the Brazilian pack", "at": "2026-06-01T00:00:00Z", "actors": {"dana": {"id": "person:dana", "level": "person", "memberships": ["person:dana"], "source": "user"}}, "item": {"owner": "person:dana", "confidence": 0.9, "valid_from": "2026-01-01T00:00:00Z"}, "items": {"cpf": {"scope": "person:dana", "class": "semantic", "content": "Dana's CPF is 529.982.247-25."}, "near": {"scope": "person:dana", "class": "semantic", "content": "Dana's CPF is 529.982.247-26."}}, "cases": [{"name": "a CPF that validates is denied", "write": {"as": "dana", "item": "cpf"}, "expect": {"decision": "deny", "rule": "engram/write/pii"}}, {"name": "one digit off passes", "write": {"as": "dana", "item": "near"}, "expect": {"decision": "allow", "status": "active"}}]}}
+expect: ok
+save: passed=passed
+```
+
+Dropping a pack the workspace holds is a widening, which the diff names (`content_guards.identifier_packs`):
+
+```engram-call
+tool: memory_policy_diff
+args: {"candidate": "medium"}
+expect: ok
+save: widened=widenings.0.path
+```
+
 ## Retention
 
 ```engram-call

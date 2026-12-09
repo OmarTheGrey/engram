@@ -134,6 +134,7 @@ export {
 } from "./policy/consent.ts";
 export * from "./policy/diff.ts";
 export * from "./policy/evaluate.ts";
+export * from "./policy/fold.ts";
 export * from "./policy/grants.ts";
 export * from "./policy/identifiers.ts";
 export * from "./policy/load.ts";
@@ -142,12 +143,14 @@ export * from "./policy/retention.ts";
 // Card TW22: the content guards' scan, its table and its types, unchanged,
 // so @engram/ingest's redactor reuses the guard table rather than copy it
 // (its review fix pass: the table, so the redactor can run the email rule
-// without the git trailer's exemption).
+// without the git trailer's exemption), and card TW47's guardRulesFor, so the
+// redactor reads every identifier pack too.
 export {
   type Finding,
   GUARD_RULES,
   type GuardName,
   type GuardRule,
+  guardRulesFor,
   scan,
   type Tier,
 } from "./policy/secrets.ts";

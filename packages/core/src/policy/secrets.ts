@@ -80,6 +80,7 @@ import { canonicalJson } from "../model.ts";
 import type { ContentGuards, MemoryItem, Policy } from "../schema.ts";
 import { GITLEAKS_ALLOW, GITLEAKS_RULES, type GitleaksAllow } from "../vendor/gitleaks-rules.ts";
 import type { WriteDecision } from "./evaluate.ts";
+import { type FoldedText, foldText } from "./fold.ts";
 import { packRules } from "./identifiers.ts";
 
 /** A guard's rule ids (ADR 0039). */
@@ -128,6 +129,14 @@ export interface GuardRule {
   entropy?: number;
   /** What must hold of the value, given the content, the value's span and the whole match. */
   validate?: (value: string, text: string, start: number, end: number, match: string) => boolean;
+  /**
+   * The rule reads the content folded (policy/fold.ts: NFKC, format
+   * characters out, every script's digits as ASCII), and its finding is
+   * spanned in the content as written; `validate` is given the folded text.
+   * Only the identifier packs' rows set it (card TW47's review), so no rule
+   * that predates them reads anything but the content as written.
+   */
+  fold?: boolean;
 }
 
 /** What replaces a redactor's match: a replacement string, or a function of the match and its first group. */
@@ -986,18 +995,31 @@ export function scan(
   const lower = text.toLowerCase();
   const inBenign = benignSpans(text);
   const found: Ranked[] = [];
+  // The folded text, made once and only when a rule that reads it runs.
+  let folded: { text: string; lower: string; fold: FoldedText } | undefined;
+  const foldedOnce = () => {
+    if (folded === undefined) {
+      const fold = foldText(text);
+      folded = { text: fold.text, lower: fold.text.toLowerCase(), fold };
+    }
+    return folded;
+  };
   scanning: for (const [index, rule] of rules.entries()) {
     if (!guards.has(rule.guard)) continue;
-    if (rule.keywords && !rule.keywords.some((k) => lower.includes(k))) continue;
+    const read = rule.fold === true ? foldedOnce() : undefined;
+    const source = read?.text ?? text;
+    if (rule.keywords && !rule.keywords.some((k) => (read?.lower ?? lower).includes(k))) continue;
     try {
       rule.pattern.lastIndex = 0;
-      for (const m of text.matchAll(rule.pattern)) {
+      for (const m of source.matchAll(rule.pattern)) {
         const span = valueSpan(m, rule.group);
         if (!span || span[1] <= span[0]) continue;
-        const [start, end] = span;
-        const value = text.slice(start, end);
+        const value = source.slice(span[0], span[1]);
         if (rule.entropy !== undefined && shannonEntropy(value) <= rule.entropy) continue;
-        if (rule.validate && !rule.validate(value, text, start, end, m[0])) continue;
+        if (rule.validate && !rule.validate(value, source, span[0], span[1], m[0])) continue;
+        // A folded span is reported in the content as written.
+        const start = read ? (read.fold.from[span[0]] as number) : span[0];
+        const end = read ? (read.fold.to[span[1] - 1] as number) : span[1];
         if (inBenign(start, end)) continue;
         const f: Finding = { kind: rule.kind, guard: rule.guard, tier: rule.tier, start, end };
         const decisive = decides?.(f) === true;
