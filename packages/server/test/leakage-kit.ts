@@ -47,6 +47,7 @@ import {
   contentHash,
   createPlane,
   type Db,
+  ingestRef,
   itemById,
   type MemoryItem,
   offboard,
@@ -126,7 +127,8 @@ export type WritePath =
   | "import-promote"
   | "supersede"
   | "adoption"
-  | "offboard-erased";
+  | "offboard-erased"
+  | "ingest-stage";
 
 export interface Canary {
   label: string;
@@ -161,6 +163,9 @@ export const CANARIES: readonly Canary[] = [
   canary("fred-team", "write", "team:x"),
   canary("fred-person", "offboard-erased", "person:fred"),
   canary("lee-team", "write", "team:x"),
+  // Card TW24's review: a row an ingest staged, a pending candidate of dana's
+  // own, so the batch filters' probes have something of hers to find.
+  canary("staged", "ingest-stage", "person:dana"),
 ];
 
 export const byLabel = (label: string) => {
@@ -254,6 +259,14 @@ export const noncesIn = (text: string) =>
   CANARIES.filter((c) => text.includes(c.nonce)).map((c) => c.label);
 
 const ZERO_HASH = `sha256:${"0".repeat(64)}`;
+
+/** The staged canary's ingest ref (card TW21): batch e8.16, read by claude-code. */
+export const STAGED_REF = ingestRef({
+  batch: "e8.16",
+  source: "claude-code",
+  sha256: "e".repeat(64),
+  locator: "file:session.jsonl/line:1",
+});
 
 /** A user-written item of `owner`'s carrying `c`'s nonce. */
 export function canaryItem(c: Canary, owner: string, over: Partial<MemoryItem> = {}): MemoryItem {
@@ -382,6 +395,19 @@ export async function seedCanaries(deps: {
     throw new Error(`seed: fred's person item was not erased: ${JSON.stringify(report.erased)}`);
   // The control's own team write, and dana's read whose id the probes ask about.
   await write(LEE, canaryItem(c("lee-team"), LEE.id));
+  // Card TW24's review: a row staged by an ingest (card TW21's ref names its
+  // batch and reader), left pending in dana's person scope, so a batch filter
+  // of e8.16 matches it for dana and must match it for no one else.
+  const staged = servedImport(
+    { ...DANA, source: "import" },
+    canaryItem(c("staged"), DANA.id, {
+      provenance: { kind: "user", ref: STAGED_REF, hash: ZERO_HASH, actor: DANA.id },
+    }),
+    () => undefined,
+  );
+  await write(staged.actor, staged.item as MemoryItem);
+  if (itemById(deps.db, c("staged").id)?.status !== "candidate")
+    throw new Error("seed: the staged row is not a pending candidate");
   // Card E8.8 (review finding E8.8-4): two pending approval requests, so the
   // queue the probes read is not empty. Dana, as a member of org, asks to
   // promote her team:x canary and the canary granted to sam into org, which

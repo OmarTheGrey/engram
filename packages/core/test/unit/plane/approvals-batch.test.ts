@@ -7,21 +7,25 @@
 // decides a promotion: the plan asks the promotion gate's own dry run and
 // the act loops Plane.promote and Plane.refuse, each pinned to the version
 // the plan showed. Real Plane over the fake adapter, the medium preset.
+import { readFileSync } from "node:fs";
 import { describe, expect, test } from "vitest";
 import { ingestRef } from "../../../src/ingest.ts";
 import { itemById } from "../../../src/items.ts";
 import {
+  APPROVAL_CLOSED_ID,
   acceptBatch,
   approvalQueue,
+  BATCH_DELEGATED_ID,
   BATCH_MAX,
   batchQueue,
   planBatch,
   rejectBatch,
 } from "../../../src/plane/approvals.ts";
+import { twinEvidence } from "../../../src/plane/twin.ts";
 import type { Actor } from "../../../src/plane.ts";
 import { InvalidCallError } from "../../../src/plane.ts";
 import { INJECTION_SCREEN_ID } from "../../../src/policy/injection-screen.ts";
-import { loadPreset } from "../../../src/policy/load.ts";
+import { loadPreset, parsePolicy } from "../../../src/policy/load.ts";
 import {
   APPROVAL_REFUSED_ID,
   APPROVAL_STALE_ID,
@@ -30,7 +34,9 @@ import {
 } from "../../../src/policy/promotion.ts";
 import { PII_ID } from "../../../src/policy/secrets.ts";
 import { type Importer, type ImportSource, importedWrite } from "../../../src/portable.ts";
-import type { MemoryItem, Policy } from "../../../src/schema.ts";
+import type { MemoryEvent, MemoryItem, Policy } from "../../../src/schema.ts";
+import { eventVisibleTo } from "../../../src/visible.ts";
+import { batchGolden } from "./approvals-batch-workload.ts";
 import { AT, fresh, id, item } from "./helpers.ts";
 
 const MEMBERS = ["person:dana", "team:platform"];
@@ -161,9 +167,13 @@ describe("the filter: a batch, a source or a facet narrows the queue", () => {
     planBatch(deps, dana, { batch: "b1" }, AT);
     await batchQueue(deps, dana, AT, { batch: "b1" });
     expect(JSON.stringify(approvalQueue(deps.policy, plane.events(), AT))).toBe(before);
-    expect(JSON.stringify(await plane.approvals(dana, AT))).toBe(
-      JSON.stringify(await plane.approvals(dana, AT)),
-    );
+  });
+
+  // Review finding F3: the queue of the card's own fixture, as the base's code
+  // answered it before the card (approvals-batch-workload.ts), byte for byte.
+  test("the queue, Plane.approvals and the decisions on the fixture are the base's, byte for byte", async () => {
+    const golden = readFileSync(new URL("./approvals-batch.golden.json", import.meta.url), "utf8");
+    expect(await batchGolden()).toBe(golden);
   });
 });
 
@@ -416,5 +426,190 @@ describe("the act: one event per item, each pinned to the version the plan showe
       acceptBatch(plane, deps, dana, { batch: "b1", planned: many }, AT),
     ).rejects.toThrow(InvalidCallError);
     expect(plane.events()).toHaveLength(n);
+  });
+});
+
+// The fix pass of the review of card TW24 (PR #302).
+describe("a request that closed after the plan is refused, and the act goes on (finding F2)", () => {
+  test("probe P1: a row accepted one by one after the plan is one deny under engram/approval/closed", async () => {
+    const { plane, deps } = await ingest();
+    const plan = planBatch(deps, dana, { batch: "b1" }, AT);
+    await plane.promote(dana, id(1), "person:dana", AT, { review: true });
+    const n = plane.events().length;
+    const done = await acceptBatch(plane, deps, dana, { batch: "b1", planned: plan.will }, AT);
+    const first = done.entries.find((e) => e.item_id === id(1));
+    expect(first).toMatchObject({ outcome: "refused", policy_id: APPROVAL_CLOSED_ID });
+    const closedEvent = plane.events().find((e) => e.id === first?.event_id);
+    expect(closedEvent).toMatchObject({
+      op: "promote",
+      decision: "deny",
+      item_id: id(1),
+      scope_to: "person:dana",
+      policy_id: APPROVAL_CLOSED_ID,
+    });
+    expect(closedEvent?.reason).toMatch(/closed before the act reached it \(approved by event/);
+    // One event per planned request, and the rest accepted.
+    expect(plane.events()).toHaveLength(n + plan.will.length);
+    expect(done.counts).toMatchObject({ accepted: plan.will.length - 1, refused: 1 });
+    expect(done.counts.refused_by_rule).toEqual({ [APPROVAL_CLOSED_ID]: 1 });
+  });
+
+  test("probe P2: the same plan acted on twice refuses every row as closed the second time, throwing nothing", async () => {
+    const { plane, deps } = await ingest();
+    const plan = planBatch(deps, dana, { batch: "b1" }, AT);
+    const planned = [...plan.will, ...plan.cannot];
+    await rejectBatch(plane, deps, dana, { batch: "b1", planned, reason: "not mine" }, AT);
+    const again = await rejectBatch(
+      plane,
+      deps,
+      dana,
+      { batch: "b1", planned, reason: "not mine" },
+      AT,
+    );
+    expect(again.entries.map((e) => e.outcome)).toEqual(planned.map(() => "refused"));
+    expect(again.counts.refused_by_rule).toEqual({ [APPROVAL_CLOSED_ID]: planned.length });
+    // A closed request names nothing it could not have: an id never planned is still refused whole.
+    await expect(
+      acceptBatch(
+        plane,
+        deps,
+        dana,
+        { batch: "b1", planned: [{ item_id: id(999), version: 1, target: "person:dana" }] },
+        AT,
+      ),
+    ).rejects.toThrow(/not in batch/);
+  });
+});
+
+describe("a question asked of the person is never a row of a batch (card TW16)", () => {
+  const TWIN = parsePolicy(
+    readFileSync(new URL("../../../../pi-package/profiles/twin.yaml", import.meta.url), "utf8"),
+    "twin.yaml",
+  );
+  const ROUTED: Policy = {
+    ...TWIN,
+    id: "profile.twin+tw24",
+    approval: { routes: [{ scope: "person", approvers: ["owner"] }] },
+  };
+  const asker: Actor = {
+    id: "person:kim",
+    level: "person",
+    memberships: ["person:kim"],
+    source: "user",
+  };
+
+  test("the filter and the act pass over a question, whatever kind it is filtered by", async () => {
+    const { plane, deps } = fresh(ROUTED);
+    await staged(plane, 1, { ref: ref("b1", "codex", 1) });
+    const refused = await twinEvidence(plane, asker, dana.id, "When is the freeze?", AT);
+    expect(refused.evidence.outcome).toBe("refused");
+    const ask = await plane.askPerson(asker, dana.id, "When is the freeze?", AT);
+    expect(ask.decision, ask.event.reason).toBe("allow");
+    const askId = ask.ask_id as string;
+    expect((await plane.approvals(dana, AT)).map((r) => r.item_id)).toContain(askId);
+    expect(planBatch(deps, dana, { kind: "external" }, AT).counts.requests).toBe(0);
+    expect(ids(await batchQueue(deps, dana, AT, { kind: "external" }))).toEqual([]);
+    const target = itemById(deps.db, askId)?.scope as string;
+    await expect(
+      rejectBatch(
+        plane,
+        deps,
+        dana,
+        { kind: "external", planned: [{ item_id: askId, version: 1, target }], reason: "no" },
+        AT,
+      ),
+    ).rejects.toThrow(/not in batch/);
+  });
+});
+
+describe("the kind filter, and the content the owner is shown", () => {
+  test("kind narrows the queue to rows of that provenance kind, alone or with a batch", async () => {
+    const { plane, deps } = await ingest();
+    await staged(plane, 6, {
+      content: "A summary the agent wrote.",
+      provenance: { kind: "model" },
+      ref: ref("b1", "codex", 6),
+    });
+    expect(ids(await batchQueue(deps, dana, AT, { kind: "model" }))).toEqual([id(6)]);
+    expect(ids(await batchQueue(deps, dana, AT, { batch: "b1", kind: "import" }))).toEqual([
+      id(1),
+      id(2),
+      id(3),
+      id(4),
+    ]);
+    const plan = planBatch(deps, dana, { kind: "model" }, AT);
+    expect(plan.filter).toEqual({ kind: "model" });
+    expect(plan.digest).not.toBe(planBatch(deps, dana, { kind: "import" }, AT).digest);
+    const done = await acceptBatch(plane, deps, dana, { kind: "model", planned: plan.will }, AT);
+    expect(done.entries.map((e) => e.item_id)).toEqual(ids(plan.will));
+  });
+
+  test("each plan entry carries its item's content at the planned version, to its owner only", async () => {
+    const { deps } = await ingest();
+    const plan = planBatch(deps, dana, { batch: "b1" }, AT);
+    const byId = new Map([...plan.will, ...plan.cannot].map((e) => [e.item_id, e.content]));
+    expect(byId.get(id(1))).toBe("I keep the release notes short.");
+    expect(byId.get(id(4))).toEqual({
+      facet: "expertise",
+      key: "languages",
+      value: ["TypeScript"],
+    });
+    expect(planBatch(deps, sam, { batch: "b1" }, AT).will).toEqual([]);
+  });
+});
+
+describe("an act under delegated authority leaves the person a notice", () => {
+  test("one gate event naming no scope, seen by the person's own principal and no other member", async () => {
+    const { plane, deps } = await ingest();
+    const plan = planBatch(deps, dana, { batch: "b1" }, AT);
+    const n = plane.events().length;
+    const done = await acceptBatch(plane, deps, dana, { batch: "b1", planned: plan.will }, AT, {
+      delegated: true,
+    });
+    const added = plane.events().slice(n);
+    expect(added).toHaveLength(plan.will.length + 1);
+    const notice = added.at(-1);
+    expect(notice).toMatchObject({
+      id: done.notice,
+      op: "gate",
+      decision: "allow",
+      item_id: null,
+      scope_from: null,
+      scope_to: null,
+      actor: dana.id,
+      policy_id: BATCH_DELEGATED_ID,
+    });
+    expect(notice?.reason).toContain(
+      `your agent, under your delegated authority, accepted ${plan.will.length}`,
+    );
+    expect(notice?.reason).toContain('batch {"batch":"b1"}');
+    expect(eventVisibleTo(dana, notice as MemoryEvent, deps.policy)).toBe(true);
+    expect(eventVisibleTo(sam, notice as MemoryEvent, deps.policy)).toBe(false);
+  });
+
+  test("the person's own act leaves none, and a delegated rejection reaches Plane.refuse as delegated", async () => {
+    const { plane, deps } = await ingest();
+    const plan = planBatch(deps, dana, { batch: "b2" }, AT);
+    const own = await acceptBatch(plane, deps, dana, { batch: "b2", planned: plan.will }, AT);
+    expect(own.notice).toBeNull();
+    const seen: { delegated?: boolean }[] = [];
+    const spy = {
+      refuse: (...args: Parameters<P["refuse"]>) => {
+        seen.push(args[4] ?? {});
+        return plane.refuse(...args);
+      },
+    };
+    const b1 = planBatch(deps, dana, { batch: "b1" }, AT);
+    const done = await rejectBatch(
+      spy,
+      deps,
+      dana,
+      { batch: "b1", planned: [...b1.will, ...b1.cannot], reason: "not mine" },
+      AT,
+      { delegated: true },
+    );
+    expect(seen.every((o) => o.delegated === true)).toBe(true);
+    expect(done.counts.rejected).toBe(4);
+    expect(done.notice).not.toBeNull();
   });
 });

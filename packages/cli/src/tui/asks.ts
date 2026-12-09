@@ -337,6 +337,28 @@ function ownConfirmation(
     }
     case "review approve":
     case "review reject": {
+      // Card TW24's review: a batch's confirm step, the act on the plan of one code.
+      const filter = ["batch", "source", "facet", "kind"]
+        .filter((k) => typeof flags[k] === "string")
+        .map((k) => `${k} ${flags[k]}`)
+        .join(", ");
+      // The plan alone writes nothing, so it runs without asking.
+      if (filter !== "" && typeof flags.confirm !== "string") return undefined;
+      if (filter !== "" && typeof flags.confirm === "string") {
+        const accept = spec.name === "review approve";
+        return {
+          ...base,
+          title: accept ? "Accept this batch?" : "Reject this batch?",
+          lines: [
+            accept
+              ? `This accepts every request plan ${flags.confirm} (${filter}) would admit, each at the version the plan showed: one promotion and one event each, as ${actor}. A request rewritten or closed since the plan is refused, its own event; nothing staged after the plan is decided. An acceptance cannot be undone from here.`
+              : `This rejects every request of plan ${flags.confirm} (${filter}), each at the version the plan showed: a held candidate is retired, one event each, as ${actor}. A refusal cannot be undone.`,
+            ...(!accept && typeof flags.note === "string"
+              ? [`The reason every event records: "${flags.note}".`]
+              : []),
+          ],
+        };
+      }
       const item = positionalsOf(spec, argv)[0] ?? "the item";
       const version =
         typeof flags["reviewed-version"] === "string"

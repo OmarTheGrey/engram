@@ -16,10 +16,10 @@ evidence:
 supersedes: none
 ---
 
-**What.** An ingest batch is a filter on the approval queue: by batch and reader (from each row's provenance ref) and by twin facet. Core plans a batch (counts by kind, holds first, what becomes grantable) and acts on exactly the planned requests through `Plane.promote` and `Plane.refuse`, one event each, pinned to the version shown. Surfaces: `POST /approvals` filters, `POST /approvals/batch`, `engram review --batch --source --facet --confirm`, `memory_approve_batch`, and the inspector queue's batch panel.
+**What.** An ingest batch is a filter on the approval queue (batch and reader from each row's ref, or twin facet). Core plans a batch (counts by kind, holds first, what becomes grantable) and acts on exactly the planned requests through `Plane.promote` and `Plane.refuse`, one event each, pinned to the version shown, on `POST /approvals/batch`, `engram review`, `memory_approve_batch` and the inspector's queue.
 
 **Why.** Card TW24: hundreds of staged candidates need review without a blind bulk accept.
 
-**Result.** The acceptance test passes; `approvalQueue` and `Plane.approvals` are unchanged for a call without a filter. Pilot-run code edited: `packages/core/src/plane/approvals.ts`, `packages/core/src/index.ts`, `packages/server/src/routes.ts`, `contract.ts`.
+**Result.** The acceptance test passes; `approvalQueue` and `Plane.approvals` are unchanged for a call without a filter. Pilot-run code edited: `packages/core/src/plane/approvals.ts`, `packages/core/src/index.ts`, `packages/server/src/routes.ts`, `contract.ts`. Registered bytes (added in the fix pass, finding F5): additive only, `Plane.promote` and `Plane.refuse` unchanged, pinned by `approvals.test.ts`, `promote.test.ts`, `owner-accepts.test.ts`, the `ask-owner` and `approvals-batch` goldens and `make test-invariants`.
 
 **Consequence.** Cards TW22 and TW23's readers' batches are reviewable by reader.

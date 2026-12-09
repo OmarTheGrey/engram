@@ -244,6 +244,7 @@ export const ApprovalsRequest = z.strictObject({
   batch: BatchFilter.shape.batch,
   source: BatchFilter.shape.source,
   facet: BatchFilter.shape.facet,
+  kind: BatchFilter.shape.kind,
 });
 
 export const QueuedRequest = z
@@ -438,7 +439,7 @@ export const ApprovalsBatchRequest = BatchFilter.extend({
   }),
 }).meta({
   description:
-    "A batch of the approval queue (card TW24): the batch, source and facet (at least one; only the actor's own items match), and with act and planned, the act over exactly those requests.",
+    "A batch of the approval queue (card TW24): the batch, source, facet and kind (at least one; only the actor's own items match), and with act and planned, the act over exactly those requests.",
 });
 export const ApprovalsBatchResponse = z
   .strictObject({

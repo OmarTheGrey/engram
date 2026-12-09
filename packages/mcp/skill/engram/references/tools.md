@@ -136,7 +136,7 @@ Approve a queued request: accept the held item into its target at reviewed_versi
 
 Accept or reject the person's own staged candidates of one ingest (batch, reader or facet). Plans first: counts by kind, holds to check first; confirm with its token. One event per request.
 
-- Arguments: `act`: "accept" or "reject"; `batch` (optional): string; `reader` (optional): string; `facet` (optional): "identity" or "expertise" or "projects" or "people" or "decisions" or "preferences" or "tone" or "boundaries" or "employment"; `reason` (optional): string; `confirm` (optional): string.
+- Arguments: `act`: "accept" or "reject"; `batch` (optional): string; `reader` (optional): string; `facet` (optional): "identity" or "expertise" or "projects" or "people" or "decisions" or "preferences" or "tone" or "boundaries" or "employment"; `kind` (optional): "user" or "document" or "tool" or "model" or "import" or "compaction" or "external"; `reason` (optional): string; `confirm` (optional): string.
 - Changes state, destructive; confirm. Acts as: you, source user under delegated authority (model otherwise).
 - A minimal call: `{"act":"accept","batch":"<a batch id from engram ingest stage>"}`
 

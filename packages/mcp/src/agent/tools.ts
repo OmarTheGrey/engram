@@ -16,6 +16,7 @@
 import { createHash } from "node:crypto";
 import {
   APPROVAL_REFUSED_ID,
+  BATCH_MAX,
   type BatchDone,
   type BatchPlan,
   type BatchPlanEntry,
@@ -53,6 +54,13 @@ import {
   writeResultText,
 } from "@engram/tag";
 import {
+  actInSlices,
+  BATCH_KINDS,
+  BATCH_WILL_SHOWN,
+  batchContentText,
+  batchFilterWords,
+  neverGrantable,
+  batchTargets as plannedOf,
   type TwinAskView,
   type TwinLabelled,
   type TwinLabelling,
@@ -606,11 +614,15 @@ function batchFilterArgs(args: Record<string, unknown>) {
     ...(args.batch === undefined ? {} : { batch: String(args.batch) }),
     ...(args.reader === undefined ? {} : { source: String(args.reader) }),
     ...(args.facet === undefined ? {} : { facet: String(args.facet) as Facet }),
+    ...(args.kind === undefined ? {} : { kind: String(args.kind) as BatchPlanEntry["kind"] }),
   };
 }
 
 const hasBatchFilter = (args: Record<string, unknown>) =>
-  args.batch !== undefined || args.reader !== undefined || args.facet !== undefined;
+  args.batch !== undefined ||
+  args.reader !== undefined ||
+  args.facet !== undefined ||
+  args.kind !== undefined;
 
 /** The plan of a batch review (card TW24) as the authority actor, or the refusal. */
 async function batchPlan(
@@ -631,21 +643,61 @@ const batchEntryWords = (e: BatchPlanEntry) =>
 
 /** The requests a batch act decides: acceptance the plan's will, rejection every planned request. */
 const batchTargets = (plan: BatchPlan, act: string) =>
-  act === "reject" ? [...plan.will, ...plan.cannot] : plan.will;
+  plannedOf(plan, act === "reject" ? "reject" : "accept");
 
+/**
+ * A plan in words (review findings F1 and F6, and the fix pass's first
+ * improvement): the counts, every hold and every request acceptance would
+ * refuse in full, the never-grantable ids apart, the requests the act would
+ * decide (a long list named to BATCH_WILL_SHOWN, then counted), and the
+ * content of every request named, inside the memory tag as data (ADR 0060,
+ * decision 6): the person's own staged rows, which a review by ids alone
+ * could not judge.
+ */
 function batchPlanText(plan: BatchPlan, act: string, reason?: string): string {
   const c = plan.counts;
   const holds = Object.entries(c.holds)
     .map(([k, n]) => `${k} ${n}`)
     .join(", ");
-  const targets = batchTargets(plan, act);
+  const targets = act === "reject" ? [...plan.will, ...plan.cannot] : plan.will;
   const what =
     act === "reject"
       ? plan.refusal === "on"
         ? `refuse ${targets.length} request(s) with the reason ${JSON.stringify(reason ?? "")}, each held memory retired for good, one event each`
         : `refuse ${targets.length} request(s): the policy sets no approval block, so each refusal is itself refused (engram/approval/off), one event each`
       : `accept ${targets.length} request(s), one promotion and one event each`;
-  return `batch review of ${plan.person}'s own candidates (plan ${plan.digest}): ${c.requests} pending; by kind ${JSON.stringify(c.by_kind)}; ${holds === "" ? "none held by a content guard or the screen" : `held by a guard or the screen: ${holds}, check those first: ${plan.holds.map(batchEntryWords).join("; ")}`}; never grantable once accepted: ${c.never_grantable}. This act would ${what}${targets.length === 0 ? "" : `: ${targets.map(batchEntryWords).join("; ")}`}.${act === "accept" && plan.cannot.length > 0 ? ` Acceptance would refuse ${plan.cannot.length}: ${plan.cannot.map((e) => `${e.item_id}: ${e.policy_id}`).join("; ")}.` : ""} A candidate staged later is not decided by this act. ${CHECKED}`;
+  const shown = targets.slice(0, BATCH_WILL_SHOWN);
+  const rest = targets.length - shown.length;
+  const never = neverGrantable(plan);
+  const parts = Math.ceil(targets.length / BATCH_MAX);
+  const lines = [
+    `batch review of ${plan.person}'s own candidates, ${batchFilterWords(plan.filter)} (plan ${plan.digest}): ${c.requests} pending; by kind ${JSON.stringify(c.by_kind)}.`,
+    holds === ""
+      ? "None held by a content guard or the screen."
+      : `Held by a guard or the screen: ${holds}; check those first: ${plan.holds.map(batchEntryWords).join("; ")}.`,
+    `Never grantable once accepted (${c.never_grantable}): ${never.length === 0 ? "none" : never.join(", ")}.`,
+    `This act would ${what}${targets.length === 0 ? "" : `: ${shown.map(batchEntryWords).join("; ")}${rest > 0 ? `; and ${rest} more of the plan` : ""}`}.${parts > 1 ? ` It is sent in ${parts} parts of at most ${BATCH_MAX}, under this one plan.` : ""}`,
+    ...(act === "accept" && plan.cannot.length > 0
+      ? [
+          `Acceptance would refuse ${plan.cannot.length}: ${plan.cannot.map((e) => `${e.item_id}: ${e.policy_id}`).join("; ")}.`,
+        ]
+      : []),
+    `A candidate staged later is not decided by this act. ${CHECKED}`,
+  ];
+  // The content of every request named above, once each, as data.
+  const named = new Map<string, BatchPlanEntry>();
+  for (const e of [...plan.holds, ...shown, ...plan.cannot]) named.set(e.item_id, e);
+  if (named.size === 0) return lines.join("\n");
+  const items: RecalledItem[] = [...named.values()].map((e, n) => ({
+    item_id: e.item_id,
+    scope: e.scope,
+    content: `(v${e.version}, ${e.kind}${e.source === null ? "" : `, read by ${e.source}`}): ${batchContentText(e.content, 400)}`,
+    rank: n + 1,
+    score: 0,
+    // The rule that admitted it to the queue: the write that held it.
+    policy_id: e.held_under,
+  }));
+  return `${lines.join("\n")}\n${tagRecall({ read_id: `batch-plan-${plan.digest}`, policy_id: items[0]?.policy_id ?? "", filtered: 0, items, explanations: [] })}`;
 }
 
 /** A plan's structured content: ids, versions, kinds, classes and rules; no content. */
@@ -694,6 +746,11 @@ function batchDone(done: BatchDone): ToolResult {
           `not decided, opened after the plan: ${done.not_planned.map((e) => e.item_id).join(", ")}; plan again to include them`,
         ]),
     ...(done.stopped === null ? [] : [`stopped: ${done.stopped}`]),
+    ...(done.notice === null
+      ? []
+      : [
+          `the person is left a notice of this act (event ${done.notice}), since you acted under their delegated authority`,
+        ]),
   ];
   return {
     text: lines.join("\n"),
@@ -720,9 +777,13 @@ function batchDone(done: BatchDone): ToolResult {
       not_planned: done.not_planned.map((e) => e.item_id),
       counts: c,
       stopped: done.stopped,
+      notice: done.notice,
     },
   };
 }
+
+/** A part of a batch act the route refused: the act stops there, as the route answered. */
+class BatchPartRefused extends Error {}
 
 /** What a batch review's confirm token binds besides its arguments: the plan's requests. */
 interface BatchBound {
@@ -1333,6 +1394,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       batch: Type.Optional(Type.String({ description: "an ingest batch id, as stage printed it" })),
       reader: Type.Optional(Type.String({ description: "the ingest reader, such as codex or pi" })),
       facet: Type.Optional(Type.Union(FACETS.map((f) => Type.Literal(f)))),
+      kind: Type.Optional(Type.Union(BATCH_KINDS.map((k) => Type.Literal(k)))),
       reason: Type.Optional(Type.String({ minLength: 1, description: "a rejection's reason" })),
       confirm: Type.Optional(Type.String()),
     }),
@@ -1348,10 +1410,8 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       if (!("plan" in got)) return undefined;
       const targets = batchTargets(got.plan, String(args.act));
       if (targets.length === 0) return undefined;
-      const bound: BatchBound = {
-        digest: got.plan.digest,
-        planned: targets.map(({ item_id, version, target }) => ({ item_id, version, target })),
-      };
+      // The token binds the whole list, however many parts the act is sent in (finding F1).
+      const bound: BatchBound = { digest: got.plan.digest, planned: targets };
       return {
         text: batchPlanText(got.plan, String(args.act), args.reason as string | undefined),
         bound,
@@ -1359,9 +1419,13 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     },
     async run(args, ctx) {
       if (!hasBatchFilter(args))
-        return errorResult("invalid", "engram: name the batch: give batch, reader or facet.", {
-          line: "memory_approvals lists the pending requests; engram ingest stage printed each batch id.",
-        });
+        return errorResult(
+          "invalid",
+          "engram: name the batch: give batch, reader, facet or kind.",
+          {
+            line: "memory_approvals lists the pending requests; engram ingest stage printed each batch id.",
+          },
+        );
       if (args.act === "reject" && args.reason === undefined)
         return errorResult(
           "invalid",
@@ -1379,20 +1443,31 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
           structured: batchPlanMeta(got.plan),
         };
       }
-      const answer = await ctx.asAuthority(() =>
-        post(ctx.authorityClient)("/api/v1/approvals/batch", {
-          body: {
-            actor: ctx.authority,
-            ...batchFilterArgs(args),
-            act: String(args.act) as "accept" | "reject",
-            planned: bound.planned,
-            ...(args.act === "reject" ? { reason: String(args.reason) } : {}),
-          },
-        }),
-      );
-      if (answer.data === undefined) return failed(this as AgentTool, answer);
-      const { done } = answer.data as { done: BatchDone };
-      return batchDone(done);
+      // One POST per part of at most BATCH_MAX (finding F1); a refused part ends the act there.
+      let refusedPart: Answer | undefined;
+      const acted = await actInSlices(bound.planned, async (part) => {
+        const answer = await ctx.asAuthority(() =>
+          post(ctx.authorityClient)("/api/v1/approvals/batch", {
+            body: {
+              actor: ctx.authority,
+              ...batchFilterArgs(args),
+              act: String(args.act) as "accept" | "reject",
+              planned: part,
+              ...(args.act === "reject" ? { reason: String(args.reason) } : {}),
+            },
+          }),
+        );
+        if (answer.data === undefined) {
+          refusedPart = answer;
+          throw new BatchPartRefused();
+        }
+        return answer.data as { plan: BatchPlan; done: BatchDone };
+      }).catch((e: unknown) => {
+        if (e instanceof BatchPartRefused) return undefined;
+        throw e;
+      });
+      if (acted === undefined) return failed(this as AgentTool, refusedPart as Answer);
+      return batchDone(acted.done);
     },
   }),
   tool({

@@ -23,7 +23,13 @@
 // Decline, with a reply the asker is shown. Core shows a question to its
 // owner alone, so another member's queue never carries one.
 
-import { itemHref } from "@engram/view";
+import {
+  BATCH_KINDS,
+  batchContentText,
+  batchFilterWords,
+  itemHref,
+  neverGrantable,
+} from "@engram/view";
 import { useEffect, useState } from "react";
 import type {
   Actor,
@@ -442,6 +448,7 @@ function BatchReview({
   const [batch, setBatch] = useState("");
   const [source, setSource] = useState("");
   const [facet, setFacet] = useState("");
+  const [kind, setKind] = useState("");
   const [plan, setPlan] = useState<Plan | null>(null);
   const [done, setDone] = useState<Done | null>(null);
   const [reason, setReason] = useState("");
@@ -449,6 +456,7 @@ function BatchReview({
     ...(batch.trim() === "" ? {} : { batch: batch.trim() }),
     ...(source.trim() === "" ? {} : { source: source.trim() }),
     ...(facet === "" ? {} : { facet: facet as (typeof FACETS)[number] }),
+    ...(kind === "" ? {} : { kind: kind as (typeof BATCH_KINDS)[number] }),
   };
   const empty = Object.keys(filter).length === 0;
   const ask = () =>
@@ -462,21 +470,31 @@ function BatchReview({
   const act = (which: "accept" | "reject") => {
     if (plan === null) return;
     actBatchReview(client, viewer, plan, which, which === "reject" ? reason : undefined)
-      .then((d) => {
+      .then((a) => {
+        if (a.changed) {
+          // The plan moved since it was read (as the CLI's --confirm refuses a moved code).
+          onProblem(
+            "Nothing was decided: the plan changed since you read it (a request was staged, rewritten or decided meanwhile). This is the plan now; read it before you decide.",
+          );
+          setPlan(a.plan);
+          return;
+        }
         onProblem(null);
-        setDone(d);
+        setDone(a.done);
         setPlan(null);
         setReason("");
         onActed();
       })
       .catch((e) => onProblem(message(e)));
   };
+  const never = plan === null ? [] : neverGrantable(plan);
   return (
     <section className="queue-batch" data-testid="queue-batch">
       <h3>Review a batch</h3>
       <p className="muted">
-        Your own staged candidates of one ingest: name its batch, its reader or a profile facet, and
-        read the plan before you decide. Each acceptance or refusal is still one event per item.
+        Your own staged candidates of one ingest: name its batch, its reader, a profile facet or a
+        provenance kind, and read the plan, each row with its words, before you decide. Each
+        acceptance or refusal is still one event per item.
       </p>
       <form
         onSubmit={(e) => {
@@ -508,6 +526,18 @@ function BatchReview({
             </option>
           ))}
         </select>
+        <select
+          data-testid="queue-batch-kind"
+          value={kind}
+          onChange={(e) => setKind(e.target.value)}
+        >
+          <option value="">any kind</option>
+          {BATCH_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {k}
+            </option>
+          ))}
+        </select>
         <button type="submit" data-testid="queue-batch-plan" disabled={empty}>
           Plan
         </button>
@@ -515,8 +545,19 @@ function BatchReview({
       {plan !== null && (
         <div data-testid="queue-batch-planned" data-digest={plan.digest}>
           <p data-testid="queue-batch-counts">
-            {`${plan.counts.requests} requests: ${plan.counts.will} the plane would accept, ${plan.counts.cannot} it would not. By kind: ${counted(plan.counts.by_kind)}. Grantable once accepted: ${plan.counts.grantable_on_accept}; never grantable: ${plan.counts.never_grantable}.`}
+            {`${batchFilterWords(plan.filter)}: ${plan.counts.requests} requests: ${plan.counts.will} the plane would accept, ${plan.counts.cannot} it would not. By kind: ${counted(plan.counts.by_kind)}. Grantable once accepted: ${plan.counts.grantable_on_accept}; never grantable: ${plan.counts.never_grantable}.`}
           </p>
+          {never.length > 0 && (
+            <p data-testid="queue-batch-never">
+              Never grantable once accepted (model, compaction or external content):{" "}
+              {never.map((id, i) => (
+                <span key={id}>
+                  {i > 0 && ", "}
+                  <code>{id}</code>
+                </span>
+              ))}
+            </p>
+          )}
           {plan.holds.length > 0 && (
             <>
               <p>Held by the guard or the screen; read these first:</p>
@@ -527,6 +568,25 @@ function BatchReview({
                       <code>{h.item_id}</code>
                     </a>{" "}
                     v{h.version} {h.hold}: {h.reason} <code>{h.held_under}</code>
+                    <BatchWords entry={h} />
+                  </li>
+                ))}
+              </ul>
+            </>
+          )}
+          {plan.will.length > 0 && (
+            <>
+              <p>The plane would accept, each one promotion and one event:</p>
+              <ul data-testid="queue-batch-will">
+                {plan.will.map((w) => (
+                  <li key={`${w.item_id} ${w.version}`} data-item={w.item_id}>
+                    <a href={itemHref(w.item_id)}>
+                      <code>{w.item_id}</code>
+                    </a>{" "}
+                    v{w.version} {w.class}, {w.kind}
+                    {w.source === null ? "" : `, read by ${w.source}`}
+                    {w.grantable ? "" : ", never grantable"}
+                    <BatchWords entry={w} />
                   </li>
                 ))}
               </ul>
@@ -537,6 +597,7 @@ function BatchReview({
               {plan.cannot.map((c) => (
                 <li key={`${c.item_id} ${c.version}`} data-item={c.item_id}>
                   <code>{c.item_id}</code> not acceptable: {c.reason} <code>{c.policy_id}</code>
+                  <BatchWords entry={c} />
                 </li>
               ))}
             </ul>
@@ -581,8 +642,23 @@ function BatchReview({
               {e.policy_id !== null && <code> {e.policy_id}</code>}
             </li>
           ))}
+          {done.not_planned.length > 0 && (
+            <li data-testid="queue-batch-not-planned">
+              Not decided, staged after the plan: {done.not_planned.length}; plan again to include
+              them.
+            </li>
+          )}
         </ul>
       )}
     </section>
+  );
+}
+
+/** A row's words, quoted as the owner's own text: never rendered as markup or a link. */
+function BatchWords({ entry }: { entry: Plan["will"][number] }) {
+  return (
+    <blockquote className="queue-batch-words" data-testid="queue-batch-words">
+      {batchContentText(entry.content, 400)}
+    </blockquote>
   );
 }

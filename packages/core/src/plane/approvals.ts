@@ -758,7 +758,7 @@ export function refuse(
 // its own: the batch and the reader ride in each staged row's provenance ref
 // (card TW21, `ingestRef`), the facet in a profile fact's content (card
 // TW6), and the projection reads them back. So no table, no event field and
-// no schema change (docs/log/2026-12-08-tw24-decision-batch-from-the-ref.md).
+// no schema change (docs/log/2026-12-09-tw24-decision-batch-from-the-ref.md).
 //
 // - The filter (batchQueue): the pending requests whose item the actor owns
 //   and may read as a member (visible.ts ownsItem), at the version the
@@ -779,10 +779,29 @@ export function refuse(
 //   after the plan is refused as stale (engram/approval/stale) and the rest
 //   proceed. Nothing here decides a promotion or a refusal: each is the
 //   plane's own, its own event. A refused item does not stop the rest; a
-//   thrown failure stops the act there, the rest not attempted.
+//   thrown failure stops the act there, the rest not attempted. A planned
+//   request that closed between the plan and the act (decided by another
+//   approver, expired, or decided by an earlier part of the same act) is
+//   refused under engram/approval/closed, one deny event, and the rest
+//   proceed (the review's finding F2).
+// - A question asked of the person (card TW16) is a request in their scope
+//   too, held as external content; it is never a row of a batch, so the
+//   filter and the act pass over it: a question is answered or declined one
+//   by one (Plane.answerAsk, Plane.refuse).
+// - Under delegated authority (ADR 0060 decision 4, the lead's rule of
+//   2026-12-09), an act ends with one notice event to the person
+//   (engram/approval/batch-delegated), naming no scope so only the person's
+//   own principal sees it: what their agent accepted or rejected, and of
+//   which batch. Card TW62's notices list it until it is marked seen.
 
 /** The most requests one batch act decides: a plan larger than this is acted on in parts. */
 export const BATCH_MAX = 500;
+
+/** A planned request that is no longer open when the act reaches it (finding F2). */
+export const APPROVAL_CLOSED_ID = "engram/approval/closed";
+
+/** The notice an act under delegated authority leaves the person (the lead's rule of 2026-12-09). */
+export const BATCH_DELEGATED_ID = "engram/approval/batch-delegated";
 
 const SEGMENT_TEXT = /^[A-Za-z0-9._-]+$/;
 
@@ -800,10 +819,14 @@ export const BatchFilter = z
     facet: Facet.optional().meta({
       description: "The twin profile facet of a profile fact's content (card TW6).",
     }),
+    kind: ProvenanceKind.optional().meta({
+      description:
+        "The provenance kind each item records, such as import (a row the person staged) or model (an agent's words).",
+    }),
   })
   .meta({
     description:
-      "A batch filter on the approval queue (card TW24): the batch, the source and the facet, each optional, at least one; only the actor's own items match.",
+      "A batch filter on the approval queue (card TW24): the batch, the source, the facet and the provenance kind, each optional, at least one; only the actor's own items match.",
   });
 export type BatchFilter = z.infer<typeof BatchFilter>;
 
@@ -839,10 +862,12 @@ export const BatchPlanEntry = z
     /** The rule the acceptance would be decided under now, and the gate's reason. */
     policy_id: z.string(),
     reason: z.string(),
+    /** The item's content at the planned version: the plan is of the actor's own items only. */
+    content: z.union([z.string(), z.record(z.string(), z.unknown())]),
   })
   .meta({
     description:
-      "One request of a batch plan (card TW24): its item, version, target, class and kind, the batch, source and facet it was filtered by, the rule that held it, whether it could ever be granted, and the rule and reason the owner's acceptance of it would be decided under now. No content.",
+      "One request of a batch plan (card TW24): its item, version, target, class and kind, the batch, source and facet it was filtered by, the rule that held it, whether it could ever be granted, the rule and reason the owner's acceptance of it would be decided under now, and its content, which the plan shows its owner only, so a review is not by ids alone.",
   });
 export type BatchPlanEntry = z.infer<typeof BatchPlanEntry>;
 
@@ -889,7 +914,8 @@ export const BatchActEntry = z.strictObject({
   /**
    * accepted or rejected: the plane's allow (a rejection's deny of a
    * widening counts as rejected, under engram/approval/refused); refused:
-   * one deny event, its rule; failed: the call threw and the act stopped;
+   * one deny event, its rule (engram/approval/closed when the request closed
+   * after the plan); failed: the call threw and the act stopped;
    * not_attempted: the act stopped before it.
    */
   outcome: z.enum(["accepted", "rejected", "refused", "failed", "not_attempted"]),
@@ -918,10 +944,12 @@ export const BatchDone = z
       refused_by_rule: byRule,
     }),
     stopped: z.string().nullable(),
+    /** The notice event an act under delegated authority left the person; null otherwise. */
+    notice: z.string().nullable(),
   })
   .meta({
     description:
-      "What a batch act did (card TW24): one entry per planned request, each its own event, those opened after the plan and not decided, the counts, and why it stopped early, if it did.",
+      "What a batch act did (card TW24): one entry per planned request, each its own event, those opened after the plan and not decided, the counts, why it stopped early, if it did, and the notice event an act under delegated authority left the person.",
   });
 export type BatchDone = z.infer<typeof BatchDone>;
 
@@ -936,8 +964,15 @@ function checkFilter(what: string, filter: unknown): BatchFilter {
       `${what}: ${parsed.error.issues.map((x) => `${x.path.join(".") || "filter"}: ${x.message}`).join("; ")}`,
     );
   const f = parsed.data;
-  if (f.batch === undefined && f.source === undefined && f.facet === undefined)
-    throw new InvalidCallError(`${what}: a batch filter names a batch, a source or a facet`);
+  if (
+    f.batch === undefined &&
+    f.source === undefined &&
+    f.facet === undefined &&
+    f.kind === undefined
+  )
+    throw new InvalidCallError(
+      `${what}: a batch filter names a batch, a source, a facet or a kind`,
+    );
   return f;
 }
 
@@ -956,10 +991,18 @@ export function batchOf(item: Pick<MemoryItem, "class" | "content" | "provenance
   };
 }
 
-const matches = (f: BatchFilter, b: ReturnType<typeof batchOf>) =>
-  (f.batch === undefined || f.batch === b.batch) &&
-  (f.source === undefined || f.source === b.source) &&
-  (f.facet === undefined || f.facet === b.facet);
+const matches = (f: BatchFilter, item: MemoryItem) => {
+  const b = batchOf(item);
+  return (
+    (f.batch === undefined || f.batch === b.batch) &&
+    (f.source === undefined || f.source === b.source) &&
+    (f.facet === undefined || f.facet === b.facet) &&
+    (f.kind === undefined || f.kind === item.provenance.kind)
+  );
+};
+
+/** A request a batch may name: no drift restore, and no question asked of the person (card TW16). */
+const batchable = (r: ApprovalRequest) => !r.restore && r.ask === undefined;
 
 /** The actor's own pending requests the filter matches, with each item as it stands now. */
 function ownPending(
@@ -972,11 +1015,11 @@ function ownPending(
   const byId = new Map(events.map((e) => [e.id, e]));
   const out: { request: ApprovalRequest; item: MemoryItem; opener: MemoryEvent | undefined }[] = [];
   for (const r of approvalQueue(deps.policy, events, at)) {
-    if (r.state !== "pending" || r.restore) continue;
+    if (r.state !== "pending" || !batchable(r)) continue;
     const item = itemById(deps.db, r.item_id);
     if (item === undefined || item.version !== r.version) continue;
     if (!ownsItem(deps.policy, actor, item)) continue;
-    if (!matches(filter, batchOf(item))) continue;
+    if (!matches(filter, item)) continue;
     out.push({ request: r, item, opener: byId.get(r.opened_by) });
   }
   return out;
@@ -1058,6 +1101,7 @@ export function planBatch(
           grantable: heldUntrusted(deps.db, item.id) === null,
           policy_id: d.policy_id,
           reason: d.reason,
+          content: item.content as BatchPlanEntry["content"],
         },
         order,
       ];
@@ -1111,38 +1155,54 @@ export type BatchAct = z.infer<typeof BatchAct>;
 export const BatchReject = BatchAct.extend({ reason: z.string() });
 export type BatchReject = z.infer<typeof BatchReject>;
 
-/** The act's request checked: a filter, planned requests once each, none the plan could not have named. */
+/**
+ * The act's request checked: a filter, planned requests once each, none the
+ * plan could not have named. A planned request that a plan of this filter
+ * named but that is no longer open (finding F2) is returned in `closed`, with
+ * the request as it closed, for the act to record and pass over.
+ */
 function checkAct(
   what: string,
   deps: Pick<PlaneDeps, "db" | "policy">,
   actor: Actor,
   request: unknown,
   at: string,
-): { filter: BatchFilter; planned: PlannedRequest[] } {
+): {
+  filter: BatchFilter;
+  planned: PlannedRequest[];
+  closed: Map<string, { request: ApprovalRequest; item: MemoryItem }>;
+} {
   const parsed = BatchAct.safeParse(request);
   if (!parsed.success)
     throw new InvalidCallError(
       `${what}: ${parsed.error.issues.map((x) => `${x.path.join(".") || "request"}: ${x.message}`).join("; ")}`,
     );
-  const { planned: raw, batch, source, facet } = parsed.data;
+  const { planned: raw, batch, source, facet, kind } = parsed.data;
   const filter = checkFilter(what, {
     ...(batch === undefined ? {} : { batch }),
     ...(source === undefined ? {} : { source }),
     ...(facet === undefined ? {} : { facet }),
+    ...(kind === undefined ? {} : { kind }),
   });
   const planned = raw.map(({ item_id, version, target }) => ({ item_id, version, target }));
-  // What a plan of this filter can have named: a pending request on an item
-  // the actor owns that the filter matches as it stands now, by item and
-  // target. Its version is not compared here, so an item rewritten after the
-  // plan reaches the plane and is refused there as stale, its own event.
+  // What a plan of this filter can have named: a request on an item the
+  // actor owns that the filter matches as it stands now, by item and target.
+  // A pending one goes to the plane, its version not compared here, so an
+  // item rewritten after the plan is refused there as stale, its own event.
+  // One no longer pending is closed: the act records it and goes on.
   const open = new Set<string>();
+  const ended = new Map<string, { request: ApprovalRequest; item: MemoryItem }>();
   for (const r of approvalQueue(deps.policy, allEvents(deps.db), at)) {
-    if (r.state !== "pending" || r.restore) continue;
+    if (!batchable(r)) continue;
     const item = itemById(deps.db, r.item_id);
     if (item === undefined || !ownsItem(deps.policy, actor, item)) continue;
-    if (matches(filter, batchOf(item))) open.add(`${r.item_id} ${r.target}`);
+    if (!matches(filter, item)) continue;
+    const key = `${r.item_id} ${r.target}`;
+    if (r.state === "pending") open.add(key);
+    else ended.set(key, { request: r, item });
   }
   const seen = new Set<string>();
+  const closed = new Map<string, { request: ApprovalRequest; item: MemoryItem }>();
   for (const p of planned) {
     if (!Id.safeParse(p.item_id).success)
       throw new InvalidCallError(`${what}: invalid item id ${JSON.stringify(p.item_id)}`);
@@ -1151,12 +1211,79 @@ function checkAct(
     if (seen.has(p.item_id))
       throw new InvalidCallError(`${what}: item ${p.item_id} is planned twice`);
     seen.add(p.item_id);
-    if (!open.has(`${p.item_id} ${p.target}`))
-      throw new InvalidCallError(
-        `${what}: item ${p.item_id} into ${p.target} is not in batch ${canonicalJson(filter)} as a pending request of yours: plan the batch and act on its plan`,
-      );
+    const key = `${p.item_id} ${p.target}`;
+    if (open.has(key)) continue;
+    const was = ended.get(key);
+    if (was !== undefined) {
+      closed.set(p.item_id, was);
+      continue;
+    }
+    throw new InvalidCallError(
+      `${what}: item ${p.item_id} into ${p.target} is not in batch ${canonicalJson(filter)} as a pending request of yours: plan the batch and act on its plan`,
+    );
   }
-  return { filter, planned };
+  return { filter, planned, closed };
+}
+
+/** One deny event for a planned request that closed before the act reached it (finding F2). */
+function closedRefusal(
+  deps: PlaneDeps,
+  actor: Actor,
+  act: "accept" | "reject",
+  p: PlannedRequest,
+  was: { request: ApprovalRequest; item: MemoryItem },
+  at: string,
+): Promise<MemoryEvent> {
+  const r = was.request;
+  const how =
+    r.closed_by === null
+      ? r.state
+      : `${r.state} by event ${r.closed_by} under ${r.closed_under ?? "no rule"}`;
+  return inWriteQueue(deps.db, () =>
+    deps.db.transaction(() =>
+      appendEvent(deps.db, {
+        ts: at,
+        actor: actor.id,
+        schema_version: 1 as const,
+        id: deps.newId(),
+        op: "promote",
+        item_id: p.item_id,
+        scope_from: was.item.scope,
+        scope_to: p.target,
+        decision: "deny",
+        reason: `${actor.id} planned to ${act} the request for item ${p.item_id} at version ${p.version} into ${p.target}, which closed before the act reached it (${how}): nothing is decided, and the rest of the batch goes on`,
+        policy_id: APPROVAL_CLOSED_ID,
+      }),
+    ),
+  );
+}
+
+/** The notice an act under delegated authority leaves the person: no scope, so only their principal sees it. */
+function delegatedNotice(
+  deps: PlaneDeps,
+  actor: Actor,
+  done: Omit<BatchDone, "notice">,
+): Promise<MemoryEvent> {
+  const c = done.counts;
+  const did = done.act === "accept" ? `accepted ${c.accepted}` : `rejected ${c.rejected}`;
+  const attempted = done.entries.length - c.not_attempted;
+  return inWriteQueue(deps.db, () =>
+    deps.db.transaction(() =>
+      appendEvent(deps.db, {
+        ts: done.at,
+        actor: actor.id,
+        schema_version: 1 as const,
+        id: deps.newId(),
+        op: "gate",
+        item_id: null,
+        scope_from: null,
+        scope_to: null,
+        decision: "allow",
+        reason: `a notice to ${actor.id}: your agent, under your delegated authority, ${did} of the ${attempted} row(s) of batch ${canonicalJson(done.filter)} it acted on (${c.refused} refused, ${c.failed} failed, ${c.not_attempted} not attempted); each decision is its own event, attested as delegated`,
+        policy_id: BATCH_DELEGATED_ID,
+      }),
+    ),
+  );
 }
 
 const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
@@ -1166,10 +1293,11 @@ async function actOn(
   actor: Actor,
   at: string,
   act: "accept" | "reject",
-  filter: BatchFilter,
-  planned: readonly PlannedRequest[],
+  checked: ReturnType<typeof checkAct>,
+  delegated: boolean,
   call: (p: PlannedRequest) => Promise<GateResult>,
 ): Promise<BatchDone> {
+  const { filter, planned, closed } = checked;
   // The plan at the act's time, before any decision: what was not planned.
   const now = planBatch(deps, actor, filter, at);
   const ids = new Set(planned.map((p) => p.item_id));
@@ -1182,6 +1310,18 @@ async function actOn(
   for (const p of planned) {
     if (stopped !== null) {
       entries.push({ ...p, outcome: "not_attempted", ...blank });
+      continue;
+    }
+    const was = closed.get(p.item_id);
+    if (was !== undefined) {
+      const e = await closedRefusal(deps, actor, act, p, was, at);
+      entries.push({
+        ...p,
+        outcome: "refused",
+        event_id: e.id,
+        policy_id: e.policy_id,
+        reason: e.reason,
+      });
       continue;
     }
     let result: GateResult;
@@ -1204,7 +1344,7 @@ async function actOn(
     });
   }
   const of = (o: BatchActEntry["outcome"]) => entries.filter((e) => e.outcome === o).length;
-  return {
+  const done: Omit<BatchDone, "notice"> = {
     person: actor.id,
     filter,
     act,
@@ -1225,6 +1365,13 @@ async function actOn(
     },
     stopped,
   };
+  const notice = delegated ? (await delegatedNotice(deps, actor, done)).id : null;
+  return { ...done, notice };
+}
+
+/** How a batch act was made: under a person's delegated authority (an agent's act), or not. */
+export interface BatchActOptions {
+  delegated?: boolean;
 }
 
 /**
@@ -1242,10 +1389,11 @@ export async function acceptBatch(
   actor: Actor,
   request: BatchAct,
   at: string,
+  options: BatchActOptions = {},
 ): Promise<BatchDone> {
   checkCall(actor, at, "acceptBatch");
-  const { filter, planned } = checkAct("acceptBatch", deps, actor, request, at);
-  return actOn(deps, actor, at, "accept", filter, planned, (p) =>
+  const checked = checkAct("acceptBatch", deps, actor, request, at);
+  return actOn(deps, actor, at, "accept", checked, options.delegated === true, (p) =>
     plane.promote(actor, p.item_id, p.target, at, { review: true, reviewedVersion: p.version }),
   );
 }
@@ -1263,14 +1411,21 @@ export async function rejectBatch(
   actor: Actor,
   request: BatchReject,
   at: string,
+  options: BatchActOptions = {},
 ): Promise<BatchDone> {
   checkCall(actor, at, "rejectBatch");
   const reason = (request as { reason?: unknown }).reason;
   if (typeof reason !== "string" || reason.trim() === "")
     throw new InvalidCallError("rejectBatch: a refusal needs a reason");
   const { reason: _, ...rest } = request;
-  const { filter, planned } = checkAct("rejectBatch", deps, actor, rest, at);
-  return actOn(deps, actor, at, "reject", filter, planned, (p) =>
-    plane.refuse(actor, p.item_id, reason, at, { reviewedVersion: p.version, target: p.target }),
+  const checked = checkAct("rejectBatch", deps, actor, rest, at);
+  const delegated = options.delegated === true;
+  return actOn(deps, actor, at, "reject", checked, delegated, (p) =>
+    plane.refuse(actor, p.item_id, reason, at, {
+      reviewedVersion: p.version,
+      target: p.target,
+      // The route's delegation reaches Plane.refuse as a single refusal's does (card TW16).
+      ...(delegated ? { delegated: true } : {}),
+    }),
   );
 }

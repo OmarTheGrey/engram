@@ -33,9 +33,12 @@ import type {
 import {
   attestationLine,
   attestationsBySeq,
+  batchContentText,
+  batchFilterWords,
   consentNotice,
   consentWhose,
   consentWords,
+  neverGrantable,
   TOPIC_MATCH_NOTE,
 } from "@engram/view";
 
@@ -463,12 +466,7 @@ export function supersedeLines(plan: SupersedeAnswer, accept: readonly string[])
  * closed, and the command that decides it when the actor may.
  */
 /** A batch filter in words: `batch b1, source codex`. */
-export const batchWords = (f: BatchPlan["filter"]) =>
-  [
-    ...(f.batch === undefined ? [] : [`batch ${f.batch}`]),
-    ...(f.source === undefined ? [] : [`source ${f.source}`]),
-    ...(f.facet === undefined ? [] : [`facet ${f.facet}`]),
-  ].join(", ");
+export const batchWords = (f: BatchPlan["filter"]) => batchFilterWords(f);
 
 const countWords = (counts: Record<string, number>) =>
   Object.entries(counts)
@@ -482,8 +480,10 @@ const countWords = (counts: Record<string, number>) =>
  */
 export function batchPlanLines(plan: BatchPlan): string[] {
   const c = plan.counts;
+  // Each request with its content, the owner's own words, so a review is not by ids alone.
   const entry = (e: BatchPlanEntry) =>
-    `  ${e.item_id} v${e.version} into ${e.target} (${e.class}, ${e.kind}${e.source === null ? "" : `, ${e.source}`}${e.facet === null ? "" : `, facet ${e.facet}`}${e.hold === "review" ? "" : `, held by the ${e.hold} ${e.held_under}`})${e.grantable ? "" : ", never grantable"}`;
+    `  ${e.item_id} v${e.version} into ${e.target} (${e.class}, ${e.kind}${e.source === null ? "" : `, ${e.source}`}${e.facet === null ? "" : `, facet ${e.facet}`}${e.hold === "review" ? "" : `, held by the ${e.hold} ${e.held_under}`})${e.grantable ? "" : ", never grantable"}\n    ${JSON.stringify(batchContentText(e.content))}`;
+  const never = neverGrantable(plan);
   return [
     `${batchWords(plan.filter)} of ${plan.person}: plan ${plan.digest}, ${plural(c.requests, "pending request")}`,
     `by kind: ${c.requests === 0 ? "none" : countWords(c.by_kind)}`,
@@ -491,7 +491,7 @@ export function batchPlanLines(plan: BatchPlan): string[] {
       ? `held by a content guard or the injection screen: ${countWords(c.holds)}; check these first:`
       : "held by no content guard or screen",
     ...plan.holds.map(entry),
-    `grantable once accepted: ${c.grantable_on_accept}; never grantable (model, compaction or external content): ${c.never_grantable}`,
+    `grantable once accepted: ${c.grantable_on_accept}; never grantable (model, compaction or external content): ${c.never_grantable}${never.length === 0 ? "" : `: ${never.join(", ")}`}`,
     plan.will.length === 0
       ? "acceptance would admit: no request"
       : `acceptance would admit ${plural(plan.will.length, "request")}, one promotion and one event each:`,
@@ -525,6 +525,9 @@ export function batchDoneLines(done: BatchDone): string[] {
           `not decided, opened after the plan: ${done.not_planned.map((e) => e.item_id).join(", ")}; plan again to include them`,
         ]),
     ...(done.stopped === null ? [] : [`stopped: ${done.stopped}`]),
+    ...(done.notice === null
+      ? []
+      : [`a notice of this act was left to ${done.person}: event ${done.notice}`]),
   ];
 }
 

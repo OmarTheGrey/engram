@@ -50,10 +50,13 @@ export * from "./model.ts";
 export * from "./no-bypass.ts";
 // Card TW24: batch review of an ingest, a filter, a plan and two acts over the approval queue.
 export {
+  APPROVAL_CLOSED_ID,
   acceptBatch,
+  BATCH_DELEGATED_ID,
   BATCH_MAX,
   BatchAct,
   BatchActEntry,
+  type BatchActOptions,
   BatchDone,
   BatchFilter,
   BatchPlan,

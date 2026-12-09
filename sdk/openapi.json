@@ -886,7 +886,7 @@
     "/api/v1/approvals": {
       "post": {
         "operationId": "approvals",
-        "summary": "The approval queue at the server's clock as the actor may see it (card E8.8 over Plane.approvals, ADR 0053): every request on an item whose scope the read matrix lets the actor read as a member, in the order they opened, with its route, expiry and state, and whether the actor may decide it now. With batch, source or facet (card TW24), only the pending requests on the actor's own items of that ingest batch, reader or profile facet. Decides nothing; appends no event.",
+        "summary": "The approval queue at the server's clock as the actor may see it (card E8.8 over Plane.approvals, ADR 0053): every request on an item whose scope the read matrix lets the actor read as a member, in the order they opened, with its route, expiry and state, and whether the actor may decide it now. With batch, source, facet or kind (card TW24), only the pending requests on the actor's own items of that ingest batch, reader, profile facet or provenance kind, never a question asked of the actor. Decides nothing; appends no event.",
         "security": [
           {},
           {
@@ -990,7 +990,7 @@
     "/api/v1/approvals/batch": {
       "post": {
         "operationId": "approvalsBatch",
-        "summary": "Review an ingest batch (card TW24, ADR 0053): without act, the plan alone, which appends no event: the actor's own pending requests of the batch, source or facet, the guard's and screen's holds first, which the owner's acceptance would admit and which it would not with each rule, the counts by kind and hold, what becomes grantable, and a digest. With act and planned, the act: one Plane.promote as a reviewer (accept) or one Plane.refuse with the reason (reject) per planned request, in order, each pinned to the version the plan showed (engram/approval/stale when the item moved on), each its own event; a refusal does not stop the rest, and nothing opened after the plan is decided.",
+        "summary": "Review an ingest batch (card TW24, ADR 0053): without act, the plan alone, which appends no event: the actor's own pending requests of the batch, source, facet or kind, each with its content, the guard's and screen's holds first, which the owner's acceptance would admit and which it would not with each rule, the counts by kind and hold, what becomes grantable, and a digest. With act and planned (at most 500; a larger plan is sent in parts), the act: one Plane.promote as a reviewer (accept) or one Plane.refuse with the reason (reject) per planned request, in order, each pinned to the version the plan showed (engram/approval/stale when the item moved on, engram/approval/closed when the request closed after the plan), each its own event; a refusal does not stop the rest, and nothing opened after the plan is decided. Under delegated authority the act ends with one notice event to the person (engram/approval/batch-delegated).",
         "security": [
           {},
           {
@@ -8667,6 +8667,19 @@
               "boundaries",
               "employment"
             ]
+          },
+          "kind": {
+            "description": "The provenance kind each item records, such as import (a row the person staged) or model (an agent's words).",
+            "type": "string",
+            "enum": [
+              "user",
+              "document",
+              "tool",
+              "model",
+              "import",
+              "compaction",
+              "external"
+            ]
           }
         },
         "required": [
@@ -8943,6 +8956,19 @@
               "employment"
             ]
           },
+          "kind": {
+            "description": "The provenance kind each item records, such as import (a row the person staged) or model (an agent's words).",
+            "type": "string",
+            "enum": [
+              "user",
+              "document",
+              "tool",
+              "model",
+              "import",
+              "compaction",
+              "external"
+            ]
+          },
           "actor": {
             "$ref": "#/components/schemas/Actor"
           },
@@ -8991,7 +9017,7 @@
           "actor"
         ],
         "additionalProperties": false,
-        "description": "A batch of the approval queue (card TW24): the batch, source and facet (at least one; only the actor's own items match), and with act and planned, the act over exactly those requests."
+        "description": "A batch of the approval queue (card TW24): the batch, source, facet and kind (at least one; only the actor's own items match), and with act and planned, the act over exactly those requests."
       },
       "ApprovalsBatchResponse": {
         "type": "object",
@@ -9029,10 +9055,23 @@
                       "boundaries",
                       "employment"
                     ]
+                  },
+                  "kind": {
+                    "description": "The provenance kind each item records, such as import (a row the person staged) or model (an agent's words).",
+                    "type": "string",
+                    "enum": [
+                      "user",
+                      "document",
+                      "tool",
+                      "model",
+                      "import",
+                      "compaction",
+                      "external"
+                    ]
                   }
                 },
                 "additionalProperties": false,
-                "description": "A batch filter on the approval queue (card TW24): the batch, the source and the facet, each optional, at least one; only the actor's own items match."
+                "description": "A batch filter on the approval queue (card TW24): the batch, the source, the facet and the provenance kind, each optional, at least one; only the actor's own items match."
               },
               "at": {
                 "type": "string",
@@ -9140,6 +9179,20 @@
                     },
                     "reason": {
                       "type": "string"
+                    },
+                    "content": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -9157,10 +9210,11 @@
                     "hold",
                     "grantable",
                     "policy_id",
-                    "reason"
+                    "reason",
+                    "content"
                   ],
                   "additionalProperties": false,
-                  "description": "One request of a batch plan (card TW24): its item, version, target, class and kind, the batch, source and facet it was filtered by, the rule that held it, whether it could ever be granted, and the rule and reason the owner's acceptance of it would be decided under now. No content."
+                  "description": "One request of a batch plan (card TW24): its item, version, target, class and kind, the batch, source and facet it was filtered by, the rule that held it, whether it could ever be granted, the rule and reason the owner's acceptance of it would be decided under now, and its content, which the plan shows its owner only, so a review is not by ids alone."
                 }
               },
               "will": {
@@ -9257,6 +9311,20 @@
                     },
                     "reason": {
                       "type": "string"
+                    },
+                    "content": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -9274,10 +9342,11 @@
                     "hold",
                     "grantable",
                     "policy_id",
-                    "reason"
+                    "reason",
+                    "content"
                   ],
                   "additionalProperties": false,
-                  "description": "One request of a batch plan (card TW24): its item, version, target, class and kind, the batch, source and facet it was filtered by, the rule that held it, whether it could ever be granted, and the rule and reason the owner's acceptance of it would be decided under now. No content."
+                  "description": "One request of a batch plan (card TW24): its item, version, target, class and kind, the batch, source and facet it was filtered by, the rule that held it, whether it could ever be granted, the rule and reason the owner's acceptance of it would be decided under now, and its content, which the plan shows its owner only, so a review is not by ids alone."
                 }
               },
               "cannot": {
@@ -9374,6 +9443,20 @@
                     },
                     "reason": {
                       "type": "string"
+                    },
+                    "content": {
+                      "anyOf": [
+                        {
+                          "type": "string"
+                        },
+                        {
+                          "type": "object",
+                          "propertyNames": {
+                            "type": "string"
+                          },
+                          "additionalProperties": {}
+                        }
+                      ]
                     }
                   },
                   "required": [
@@ -9391,10 +9474,11 @@
                     "hold",
                     "grantable",
                     "policy_id",
-                    "reason"
+                    "reason",
+                    "content"
                   ],
                   "additionalProperties": false,
-                  "description": "One request of a batch plan (card TW24): its item, version, target, class and kind, the batch, source and facet it was filtered by, the rule that held it, whether it could ever be granted, and the rule and reason the owner's acceptance of it would be decided under now. No content."
+                  "description": "One request of a batch plan (card TW24): its item, version, target, class and kind, the batch, source and facet it was filtered by, the rule that held it, whether it could ever be granted, the rule and reason the owner's acceptance of it would be decided under now, and its content, which the plan shows its owner only, so a review is not by ids alone."
                 }
               },
               "counts": {
@@ -9524,10 +9608,23 @@
                           "boundaries",
                           "employment"
                         ]
+                      },
+                      "kind": {
+                        "description": "The provenance kind each item records, such as import (a row the person staged) or model (an agent's words).",
+                        "type": "string",
+                        "enum": [
+                          "user",
+                          "document",
+                          "tool",
+                          "model",
+                          "import",
+                          "compaction",
+                          "external"
+                        ]
                       }
                     },
                     "additionalProperties": false,
-                    "description": "A batch filter on the approval queue (card TW24): the batch, the source and the facet, each optional, at least one; only the actor's own items match."
+                    "description": "A batch filter on the approval queue (card TW24): the batch, the source, the facet and the provenance kind, each optional, at least one; only the actor's own items match."
                   },
                   "act": {
                     "type": "string",
@@ -9692,6 +9789,20 @@
                         },
                         "reason": {
                           "type": "string"
+                        },
+                        "content": {
+                          "anyOf": [
+                            {
+                              "type": "string"
+                            },
+                            {
+                              "type": "object",
+                              "propertyNames": {
+                                "type": "string"
+                              },
+                              "additionalProperties": {}
+                            }
+                          ]
                         }
                       },
                       "required": [
@@ -9709,10 +9820,11 @@
                         "hold",
                         "grantable",
                         "policy_id",
-                        "reason"
+                        "reason",
+                        "content"
                       ],
                       "additionalProperties": false,
-                      "description": "One request of a batch plan (card TW24): its item, version, target, class and kind, the batch, source and facet it was filtered by, the rule that held it, whether it could ever be granted, and the rule and reason the owner's acceptance of it would be decided under now. No content."
+                      "description": "One request of a batch plan (card TW24): its item, version, target, class and kind, the batch, source and facet it was filtered by, the rule that held it, whether it could ever be granted, the rule and reason the owner's acceptance of it would be decided under now, and its content, which the plan shows its owner only, so a review is not by ids alone."
                     }
                   },
                   "counts": {
@@ -9776,6 +9888,12 @@
                       "string",
                       "null"
                     ]
+                  },
+                  "notice": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
@@ -9786,10 +9904,11 @@
                   "entries",
                   "not_planned",
                   "counts",
-                  "stopped"
+                  "stopped",
+                  "notice"
                 ],
                 "additionalProperties": false,
-                "description": "What a batch act did (card TW24): one entry per planned request, each its own event, those opened after the plan and not decided, the counts, and why it stopped early, if it did."
+                "description": "What a batch act did (card TW24): one entry per planned request, each its own event, those opened after the plan and not decided, the counts, why it stopped early, if it did, and the notice event an act under delegated authority left the person."
               },
               {
                 "type": "null"

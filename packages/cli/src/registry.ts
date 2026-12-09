@@ -826,10 +826,19 @@ export const OPTIONS = {
       advanced: true,
       card: "TW24",
     }),
+    kind: flag({
+      type: "string",
+      label: "Provenance kind",
+      help: "instead of an item: the requests on items of this provenance kind (import for staged rows, model for an agent's words)",
+      control: "choice",
+      choices: ["user", "document", "tool", "model", "import", "compaction", "external"],
+      advanced: true,
+      card: "TW24",
+    }),
     confirm: flag({
       type: "string",
       label: "Confirm the batch plan",
-      help: "with --batch, --source or --facet: the plan code the plan printed; the act runs only while the plan is unchanged",
+      help: "with --batch, --source, --facet or --kind: the plan code the plan printed; the act runs only while the plan is unchanged",
       control: "text",
       advanced: true,
       card: "TW24",
@@ -1964,6 +1973,16 @@ const KEY_ERROR = { code: 1, when: "an error writing the key file" };
 const KEY_USAGE = { code: 2, when: "usage, including a key file it cannot read or parse" };
 
 const ITEM: PositionalSpec = { name: "itemId", label: "Item", required: true, picker: "item" };
+/**
+ * A request's item, or none when a batch filter names the requests (card
+ * TW24's review): the form then runs the batch's plan and its confirm step;
+ * the command's own checks still refuse neither or both.
+ */
+const BATCH_ITEM: PositionalSpec = { ...ITEM, required: false };
+/** A batch's plan alone (card TW24): a filter and no --confirm, which writes nothing. */
+const batchPlanOnly = (v: Values) =>
+  ["batch", "source", "facet", "kind"].some((k) => typeof v[k] === "string") &&
+  typeof v.confirm !== "string";
 
 /**
  * Every command, in the order of HELP's commands list. A command a later
@@ -2237,15 +2256,18 @@ export const REGISTRY: readonly CommandSpec[] = [
       "  reject <itemId> --note <text> [--to <scope>] [--reviewed-version <n>]",
       "                              refuse it: a held candidate is retired, a widening denied; the",
       "                              event records your note as its reason",
-      "  list --batch <id> | --source <reader> | --facet <facet>",
+      "  list --batch <id> | --source <reader> | --facet <facet> | --kind <kind>",
       "                              only the pending requests on your own items of that ingest batch,",
-      "                              reader or twin facet, after the batch's plan: counts by kind, the",
-      "                              guard's and screen's holds first, what becomes grantable (card TW24)",
-      "  approve | reject --batch <id> [--source <reader>] [--facet <facet>] [--note <text>]",
+      "                              reader, twin facet or provenance kind, after the batch's plan: counts",
+      "                              by kind, the guard's and screen's holds first, what becomes",
+      "                              grantable and what never can, each row's content (card TW24)",
+      "  approve | reject (the same filter) [--note <text>]",
       "                              the batch's plan alone, and its code; nothing is written",
       "  ... --confirm <code>        act on the plan of this code: one promotion (approve) or one",
       "                              refusal (reject) per request, each its own event, each pinned to",
-      "                              the version the plan showed; refused whole when the code moved",
+      "                              the version the plan showed, sent in parts of at most 500; a",
+      "                              request closed since the plan is refused (engram/approval/closed);",
+      "                              refused whole when the code moved",
       "  with the store and actor options above, as a user-sourced actor; --reviewed-version",
       "  pins the version you reviewed. exit 1 on deny, or a refusal not recorded. engram mcp",
       "  --review lists memory_approvals, memory_approve and memory_reject, made as source model;",
@@ -2265,7 +2287,7 @@ export const REGISTRY: readonly CommandSpec[] = [
     listed: false,
     home: false,
     group: "memory",
-    positionals: [ITEM],
+    positionals: [BATCH_ITEM],
     options: omit(OPTIONS.review, ["note"]),
     parse: OPTIONS.review,
     allowPositionals: true,
@@ -2276,7 +2298,7 @@ export const REGISTRY: readonly CommandSpec[] = [
       { code: 1, when: "deny or an error" },
       PLANE_EXITS.usage,
     ],
-    writes: () => "state",
+    writes: (v) => (batchPlanOnly(v) ? "none" : "state"),
     env: PLANE_ENV,
     handler: H.review,
   },
@@ -2288,7 +2310,7 @@ export const REGISTRY: readonly CommandSpec[] = [
     listed: false,
     home: false,
     group: "memory",
-    positionals: [ITEM],
+    positionals: [BATCH_ITEM],
     options: OPTIONS.review,
     parse: OPTIONS.review,
     allowPositionals: true,
@@ -2299,7 +2321,7 @@ export const REGISTRY: readonly CommandSpec[] = [
       { code: 1, when: "the refusal is denied, or an error" },
       PLANE_EXITS.usage,
     ],
-    writes: () => "retire",
+    writes: (v) => (batchPlanOnly(v) ? "none" : "retire"),
     env: PLANE_ENV,
     handler: H.review,
   },

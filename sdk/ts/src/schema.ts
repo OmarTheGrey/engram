@@ -145,7 +145,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** The approval queue at the server's clock as the actor may see it (card E8.8 over Plane.approvals, ADR 0053): every request on an item whose scope the read matrix lets the actor read as a member, in the order they opened, with its route, expiry and state, and whether the actor may decide it now. With batch, source or facet (card TW24), only the pending requests on the actor's own items of that ingest batch, reader or profile facet. Decides nothing; appends no event. */
+        /** The approval queue at the server's clock as the actor may see it (card E8.8 over Plane.approvals, ADR 0053): every request on an item whose scope the read matrix lets the actor read as a member, in the order they opened, with its route, expiry and state, and whether the actor may decide it now. With batch, source, facet or kind (card TW24), only the pending requests on the actor's own items of that ingest batch, reader, profile facet or provenance kind, never a question asked of the actor. Decides nothing; appends no event. */
         post: operations["approvals"];
         delete?: never;
         options?: never;
@@ -162,7 +162,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Review an ingest batch (card TW24, ADR 0053): without act, the plan alone, which appends no event: the actor's own pending requests of the batch, source or facet, the guard's and screen's holds first, which the owner's acceptance would admit and which it would not with each rule, the counts by kind and hold, what becomes grantable, and a digest. With act and planned, the act: one Plane.promote as a reviewer (accept) or one Plane.refuse with the reason (reject) per planned request, in order, each pinned to the version the plan showed (engram/approval/stale when the item moved on), each its own event; a refusal does not stop the rest, and nothing opened after the plan is decided. */
+        /** Review an ingest batch (card TW24, ADR 0053): without act, the plan alone, which appends no event: the actor's own pending requests of the batch, source, facet or kind, each with its content, the guard's and screen's holds first, which the owner's acceptance would admit and which it would not with each rule, the counts by kind and hold, what becomes grantable, and a digest. With act and planned (at most 500; a larger plan is sent in parts), the act: one Plane.promote as a reviewer (accept) or one Plane.refuse with the reason (reject) per planned request, in order, each pinned to the version the plan showed (engram/approval/stale when the item moved on, engram/approval/closed when the request closed after the plan), each its own event; a refusal does not stop the rest, and nothing opened after the plan is decided. Under delegated authority the act ends with one notice event to the person (engram/approval/batch-delegated). */
         post: operations["approvalsBatch"];
         delete?: never;
         options?: never;
@@ -1498,6 +1498,11 @@ export interface components {
              * @enum {string}
              */
             facet?: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+            /**
+             * @description The provenance kind each item records, such as import (a row the person staged) or model (an agent's words).
+             * @enum {string}
+             */
+            kind?: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
         };
         /** @description One request of the approval queue (card E2.19, ADR 0053), as Plane.approvals gives it to the actor: no item content, which the read filter withholds from a candidate. */
         QueuedRequest: {
@@ -1564,7 +1569,7 @@ export interface components {
             /** @description The item version the approver reviewed: a decision on any other version is refused (engram/approval/stale), so it never lands on content changed since it was reviewed. */
             reviewed_version?: number;
         };
-        /** @description A batch of the approval queue (card TW24): the batch, source and facet (at least one; only the actor's own items match), and with act and planned, the act over exactly those requests. */
+        /** @description A batch of the approval queue (card TW24): the batch, source, facet and kind (at least one; only the actor's own items match), and with act and planned, the act over exactly those requests. */
         ApprovalsBatchRequest: {
             /** @description The ingest run that staged the rows (card TW21's batch id, in each row's provenance ref). */
             batch?: string;
@@ -1575,6 +1580,11 @@ export interface components {
              * @enum {string}
              */
             facet?: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+            /**
+             * @description The provenance kind each item records, such as import (a row the person staged) or model (an agent's words).
+             * @enum {string}
+             */
+            kind?: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
             actor: components["schemas"]["Actor"];
             /**
              * @description The act on the planned requests: accept (the owner's acceptance, or a reviewer's approval, each pinned to the version the plan showed) or reject (a refusal with the reason). Absent, the call is the plan alone, which appends no event.
@@ -1595,7 +1605,7 @@ export interface components {
             /** @description The plan at the call's time; with an act, as it stood before the act. */
             plan: {
                 person: string;
-                /** @description A batch filter on the approval queue (card TW24): the batch, the source and the facet, each optional, at least one; only the actor's own items match. */
+                /** @description A batch filter on the approval queue (card TW24): the batch, the source, the facet and the provenance kind, each optional, at least one; only the actor's own items match. */
                 filter: {
                     /** @description The ingest run that staged the rows (card TW21's batch id, in each row's provenance ref). */
                     batch?: string;
@@ -1606,6 +1616,11 @@ export interface components {
                      * @enum {string}
                      */
                     facet?: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+                    /**
+                     * @description The provenance kind each item records, such as import (a row the person staged) or model (an agent's words).
+                     * @enum {string}
+                     */
+                    kind?: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
                 };
                 /** Format: date-time */
                 at: string;
@@ -1630,6 +1645,9 @@ export interface components {
                     grantable: boolean;
                     policy_id: string;
                     reason: string;
+                    content: string | {
+                        [key: string]: unknown;
+                    };
                 }[];
                 will: {
                     item_id: string;
@@ -1650,6 +1668,9 @@ export interface components {
                     grantable: boolean;
                     policy_id: string;
                     reason: string;
+                    content: string | {
+                        [key: string]: unknown;
+                    };
                 }[];
                 cannot: {
                     item_id: string;
@@ -1670,6 +1691,9 @@ export interface components {
                     grantable: boolean;
                     policy_id: string;
                     reason: string;
+                    content: string | {
+                        [key: string]: unknown;
+                    };
                 }[];
                 counts: {
                     requests: number;
@@ -1692,7 +1716,7 @@ export interface components {
             /** @description What the act did, request by request; null for a plan alone. */
             done: {
                 person: string;
-                /** @description A batch filter on the approval queue (card TW24): the batch, the source and the facet, each optional, at least one; only the actor's own items match. */
+                /** @description A batch filter on the approval queue (card TW24): the batch, the source, the facet and the provenance kind, each optional, at least one; only the actor's own items match. */
                 filter: {
                     /** @description The ingest run that staged the rows (card TW21's batch id, in each row's provenance ref). */
                     batch?: string;
@@ -1703,6 +1727,11 @@ export interface components {
                      * @enum {string}
                      */
                     facet?: "identity" | "expertise" | "projects" | "people" | "decisions" | "preferences" | "tone" | "boundaries" | "employment";
+                    /**
+                     * @description The provenance kind each item records, such as import (a row the person staged) or model (an agent's words).
+                     * @enum {string}
+                     */
+                    kind?: "user" | "document" | "tool" | "model" | "import" | "compaction" | "external";
                 };
                 /** @enum {string} */
                 act: "accept" | "reject";
@@ -1737,6 +1766,9 @@ export interface components {
                     grantable: boolean;
                     policy_id: string;
                     reason: string;
+                    content: string | {
+                        [key: string]: unknown;
+                    };
                 }[];
                 counts: {
                     accepted: number;
@@ -1750,6 +1782,7 @@ export interface components {
                     };
                 };
                 stopped: string | null;
+                notice: string | null;
             } | null;
             /** @description The policy the batch was decided under: <id> v<version>. */
             policy: string;

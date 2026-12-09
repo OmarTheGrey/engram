@@ -54,6 +54,7 @@ import {
   type PolicyDiff,
   PRESETS,
   PROFILE_BUDGET_MAX,
+  ProvenanceKind,
   parseCaseSuite,
   type QueuedRequest,
   Scope,
@@ -68,7 +69,14 @@ import {
   type WriteCheckResult,
 } from "@engram/core";
 import type { DisclosureRecord, EventAttestation } from "@engram/sdk";
-import { consentNotice, contentText, disclosureLines, profileLines } from "@engram/view";
+import {
+  actInSlices,
+  batchTargets,
+  consentNotice,
+  contentText,
+  disclosureLines,
+  profileLines,
+} from "@engram/view";
 import { CallError, type Connection, connect, result, serverOf } from "./connect.ts";
 import {
   absenceLines,
@@ -839,9 +847,11 @@ function batchFilterOf(values: {
   batch?: string;
   source?: string;
   facet?: string;
+  kind?: string;
 }): BatchFilter | undefined {
-  const { batch, source, facet } = values;
-  if (batch === undefined && source === undefined && facet === undefined) return undefined;
+  const { batch, source, facet, kind } = values;
+  if (batch === undefined && source === undefined && facet === undefined && kind === undefined)
+    return undefined;
   for (const [flag, v] of [
     ["batch", batch],
     ["source", source],
@@ -852,10 +862,15 @@ function batchFilterOf(values: {
       );
   if (facet !== undefined && !(FACETS as readonly string[]).includes(facet))
     throw new UsageError(`--facet ${facet}: not a facet (${FACETS.join(", ")})`);
+  if (kind !== undefined && !ProvenanceKind.safeParse(kind).success)
+    throw new UsageError(
+      `--kind ${kind}: not a provenance kind (${ProvenanceKind.options.join(", ")})`,
+    );
   return {
     ...(batch === undefined ? {} : { batch }),
     ...(source === undefined ? {} : { source }),
     ...(facet === undefined ? {} : { facet: facet as BatchFilter["facet"] }),
+    ...(kind === undefined ? {} : { kind: kind as BatchFilter["kind"] }),
   };
 }
 
@@ -902,7 +917,7 @@ export const REVIEW = plane({
     const filter = batchFilterOf(values);
     if (filter === undefined && values.confirm !== undefined)
       throw new UsageError(
-        "--confirm confirms a batch plan: give it with --batch, --source or --facet",
+        "--confirm confirms a batch plan: give it with --batch, --source, --facet or --kind",
       );
     if (values.confirm !== undefined && !PLAN_CODE.test(values.confirm))
       throw new UsageError(
@@ -911,7 +926,7 @@ export const REVIEW = plane({
     if (filter !== undefined) {
       if (rest.length > 0)
         throw new UsageError(
-          `give an item id or --batch, --source or --facet, not both: engram review ${sub} <item-id> | engram review ${sub} --batch <id>`,
+          `give an item id or --batch, --source, --facet or --kind, not both: engram review ${sub} <item-id> | engram review ${sub} --batch <id>`,
         );
       for (const flag of ["to", "reviewed-version"] as const)
         if (values[flag] !== undefined)
@@ -1037,19 +1052,24 @@ export const REVIEW = plane({
       if (confirm === undefined)
         return { kind: "batch", plan, requests: null, done: null, changed: false };
       // The act runs only on the plan the person read: its code must stand.
-      const targets = sub === "approve" ? plan.will : [...plan.will, ...plan.cannot];
+      const targets = batchTargets(plan, sub === "approve" ? "accept" : "reject");
       if (plan.digest !== confirm || targets.length === 0)
         return { kind: "batch", plan, requests: null, done: null, changed: true };
-      const acted = result(
-        await conn.client.POST("/api/v1/approvals/batch", {
-          body: {
-            ...body,
-            act: sub === "approve" ? "accept" : "reject",
-            planned: targets.map(({ item_id, version, target }) => ({ item_id, version, target })),
-            ...(sub === "reject" ? { reason: note } : {}),
-          },
-        }),
-      ) as unknown as { plan: BatchPlan; done: BatchDone };
+      // One POST per part of at most 500 (the review's finding F1), under the one plan.
+      const acted = await actInSlices(
+        targets,
+        async (part) =>
+          result(
+            await conn.client.POST("/api/v1/approvals/batch", {
+              body: {
+                ...body,
+                act: sub === "approve" ? "accept" : "reject",
+                planned: part,
+                ...(sub === "reject" ? { reason: note } : {}),
+              },
+            }),
+          ) as unknown as { plan: BatchPlan; done: BatchDone },
+      );
       return { kind: "batch", plan: acted.plan, requests: null, done: acted.done, changed: false };
     }
     if (request.route === "list")
