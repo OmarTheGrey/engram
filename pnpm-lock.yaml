@@ -158,6 +158,9 @@ importers:
       '@engram/adapters':
         specifier: workspace:*
         version: link:../adapters
+      '@engram/tag':
+        specifier: workspace:*
+        version: link:../tag
       ajv:
         specifier: 8.20.0
         version: 8.20.0
