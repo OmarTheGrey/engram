@@ -14,22 +14,40 @@
 // reader, the source's sha256 and the record's locator, which starts with
 // the file's name (core's `ingestRef`). The gate still decides each row when
 // the CLI writes it through `importRows`, as any import.
+//
+// Card TW22: a record of a source that names more than one party (a mail, a
+// calendar, a chat; reader.ts's MULTI_PARTY) has every third party's
+// identifier in its text made a pseudonym first (redact.ts), one table per
+// batch, so the screen then judges the row with the pseudonyms in place and
+// the cache keeps the text as staged. A message another person wrote is
+// staged only with `includeReceived`, and then as `external`, which no grant
+// may ever name; an event's end is its row's valid_to. The plan counts the
+// third parties' identifiers it saw and those left in a row that can be
+// granted (an `import` row), which must be zero.
 import {
   authorship,
-  dedupKey,
   type ImportSource,
   ingestKind,
   ingestRef,
   type OwnerIdentity,
+  parseIngestRef,
   screenStaged,
 } from "@engram/core";
 import {
   type IngestRecord,
+  MULTI_PARTY,
   RECORD_KINDS,
   type RecordKind,
   type SourceMeta,
   type SourceName,
 } from "./reader.ts";
+import {
+  newPseudonyms,
+  type Pseudonyms,
+  redact,
+  stagedKey,
+  thirdPartyIdentifiers,
+} from "./redact.ts";
 import type { Read, Refusal } from "./sources.ts";
 
 /** The shortest prompt staged by default, in characters: "yes" and "go on" say nothing to keep. */
@@ -159,6 +177,21 @@ export interface StageOptions {
    * own words only are `import`. Absent, others' records are never staged.
    */
   others?: "external";
+  /**
+   * Card TW22: also stage what other people wrote in a mail, calendar or
+   * chat source, as `external`; the same as `others: "external"` (core's
+   * `ingestKind`), named apart so a stage can count what it left out. The
+   * person confirms they may (Engram cannot check another person's
+   * consent), and the gate decides: every shipped policy refuses an
+   * `external` row in a person scope but medium-trust's.
+   */
+  includeReceived?: boolean;
+  /**
+   * The batch's pseudonym table (card TW22's review fix pass): the caller's,
+   * so a dry run can show the person what each pseudonym stands for; a new
+   * one when absent.
+   */
+  pseudonyms?: Pseudonyms;
 }
 
 export interface PlannedRecord {
@@ -185,7 +218,16 @@ export interface StagePlan {
     before_since: number;
     outside: number;
     screened: Record<string, number>;
+    /** Other people's messages, not staged without `includeReceived` (card TW22). */
+    received: number;
   };
+  /**
+   * Third parties' identifiers (card TW22): `seen` in the text of the
+   * records read from mail, calendar and chat sources; `pseudonymised`, those
+   * the redactor replaced; `in_grantable`, those left in an `import` row,
+   * which can be granted once its owner accepts it: zero.
+   */
+  third_party: { seen: number; pseudonymised: number; in_grantable: number };
 }
 
 /** The import rows a stage writes from a read (see the module comment). */
@@ -198,7 +240,11 @@ export function stagePlan(read: Read, options: StageOptions): StagePlan {
     before_since: 0,
     outside: 0,
     screened: {},
+    received: 0,
   };
+  const thirdParty = { seen: 0, pseudonymised: 0, in_grantable: 0 };
+  const table = options.pseudonyms ?? newPseudonyms();
+  const others = options.includeReceived === true ? ("external" as const) : options.others;
   const since = options.since === undefined ? undefined : Date.parse(options.since);
   if (since !== undefined && Number.isNaN(since))
     throw new Error(`since ${options.since} is not a time`);
@@ -210,10 +256,26 @@ export function stagePlan(read: Read, options: StageOptions): StagePlan {
       mtime: null,
       sha256: "",
     };
-    for (const raw of result.records) {
-      const kind = ingestKind(raw.author, options.identity, options.others);
-      if (kind === undefined || raw.text.trim() === "") continue;
+    for (const raw of result.records.flatMap((r) => withAcceptance(r, options.identity))) {
+      if (raw.text.trim() === "") continue;
+      // Card TW22 folded into card TW23's rule: received words are core's
+      // `external` kind, asked for by either option.
+      const kind = ingestKind(raw.author, options.identity, others);
+      const multi = MULTI_PARTY.has(raw.source);
+      // Another person's typed message in a mail, calendar or chat source.
+      const received = multi && ingestKind(raw.author, options.identity, "external") === "external";
+      if (kind === undefined && !received) continue;
       const record = { ...raw, text: raw.text.trim() };
+      if (multi) thirdParty.seen += thirdPartyIdentifiers(record.text, options.identity);
+      if (kind === undefined) {
+        skipped.received++;
+        continue;
+      }
+      if (multi) {
+        const r = redact(record.text, options.identity, table);
+        record.text = r.text;
+        thirdParty.pseudonymised += r.replaced;
+      }
       if ([...record.text].length < options.minChars) {
         skipped.short++;
         continue;
@@ -231,8 +293,13 @@ export function stagePlan(read: Read, options: StageOptions): StagePlan {
         skipped.outside++;
         continue;
       }
-      const key = dedupKey(record.text);
-      if (options.already.has(key)) {
+      // Pseudonyms' numbers left out of the key (card TW22's review fix pass),
+      // so a paragraph a later batch numbers differently is not staged twice.
+      const key = stagedKey(record.text);
+      // The cache holds only rows staged as the person's own, never another
+      // party's words, so a received row is not checked against it: a second
+      // stage with --include-received stages its external rows again.
+      if (kind === "import" && options.already.has(key)) {
         skipped.already_staged++;
         continue;
       }
@@ -249,7 +316,7 @@ export function stagePlan(read: Read, options: StageOptions): StagePlan {
           content: record.text,
           confidence: options.confidence,
           valid_from: record.ts ?? options.at,
-          valid_to: null,
+          valid_to: record.valid_to ?? null,
           ttl: null,
           status: "candidate",
           provenance: { kind },
@@ -263,5 +330,42 @@ export function stagePlan(read: Read, options: StageOptions): StagePlan {
       });
     }
   }
-  return { rows, skipped };
+  // A grantable row shows its words and its provenance reference, whose
+  // locator names its file and place (card TW22's review fix pass): both count.
+  for (const r of rows)
+    if (r.source.provenance.kind === "import")
+      thirdParty.in_grantable +=
+        thirdPartyIdentifiers(r.source.content as string, options.identity) +
+        thirdPartyIdentifiers(
+          parseIngestRef(r.source.ref ?? "")?.locator ?? r.record.locator,
+          options.identity,
+        );
+  return { rows, skipped, third_party: thirdParty };
+}
+
+/**
+ * A record, and (card TW22's review fix pass) when it is a calendar event
+ * another person organised that the person accepted (one of her ids among
+ * its `accepted_by`, by core's `authorship`), her acceptance as her own
+ * record beside it: the event's window and its count of attendees, and none
+ * of the organiser's words, which stay the organiser's. `accepted_by` is
+ * taken off both, so no attendee's address goes further.
+ */
+function withAcceptance(raw: IngestRecord, identity: OwnerIdentity): IngestRecord[] {
+  const { accepted_by, ...record } = raw;
+  if (accepted_by === undefined || record.kind !== "event" || record.ts === null) return [record];
+  if (authorship(record.author, identity) !== "other-person") return [record];
+  const hers = accepted_by.find(
+    (a) => authorship({ role: "person", id: a, typed: true }, identity) === "own",
+  );
+  if (hers === undefined) return [record];
+  const n = record.attendees ?? 0;
+  const acceptance: IngestRecord = {
+    ...record,
+    record_id: `${record.record_id}#accepted`,
+    author: { role: "person", id: hers, typed: true },
+    text: `Accepted a calendar event from ${record.ts} to ${record.valid_to ?? record.ts}, with ${n} ${n === 1 ? "attendee" : "attendees"}.`,
+    locator: `${record.locator}/accepted`,
+  };
+  return [acceptance, record];
 }

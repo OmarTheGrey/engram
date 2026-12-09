@@ -40,11 +40,17 @@ function closure(start: string): Set<string> {
   return seen;
 }
 
-it("reaches no pi package, at any depth, and depends on core alone", () => {
+// Card TW22 adds the two mail and calendar parsers it names, each pinned in
+// docs/deps.md; nothing else.
+it("reaches no pi package, at any depth, and depends on core and the two pinned parsers alone", () => {
   const pkg = join(PACKAGES, "ingest", "package.json");
   const deps = closure(pkg);
   expect([...deps].filter((d) => d.startsWith("@earendil-works/"))).toEqual([]);
-  expect(Object.keys(JSON.parse(readFileSync(pkg, "utf8")).dependencies)).toEqual(["@engram/core"]);
+  expect(Object.keys(JSON.parse(readFileSync(pkg, "utf8")).dependencies)).toEqual([
+    "@engram/core",
+    "ical.js",
+    "postal-mime",
+  ]);
   expect(deps.has("@engram/core")).toBe(true);
 });
 

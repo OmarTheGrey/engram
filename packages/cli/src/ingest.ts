@@ -26,8 +26,22 @@
 // `engram mcp` call the same functions (./tools/ingest.ts), with the
 // session's own source and no cache: an agent's rows are its own `model`
 // content (card TW1), never the person's (finding 1).
+//
+// Card TW22: mail (mbox, EML), calendars (ICS) and chat exports (Slack,
+// Telegram, WhatsApp, and since its review fix pass LINE and Signal) name their parties, so the person names herself with
+// `--me` (an address, a Slack member id, a display name; repeatable), which
+// core's authorship reads; a third party's identifier in her text becomes a
+// pseudonym before the screen. `--include-received` also stages what other
+// people wrote in those sources, as `external`, never grantable, and only
+// after the person confirms on stdin that she may (or `--yes`; Engram cannot
+// check another person's consent). Every shipped policy but medium-trust
+// refuses an `external` row in a person scope, so there the gate denies each
+// received row and the report says so (card TW22's review fix pass). A dry
+// run prints the batch's pseudonyms and what each stands for to stderr, for
+// the person alone: never staged, cached or in --json.
 
 import { join, resolve } from "node:path";
+import { createInterface } from "node:readline";
 import {
   type Actor,
   type Importer,
@@ -45,7 +59,10 @@ import {
   gitToolRows,
   type HarnessPlaces,
   MIN_CHARS,
+  newPseudonyms,
   type PlannedRecord,
+  type Pseudonyms,
+  pseudonymRows,
   READER_NAMES,
   type Read,
   type ReaderName,
@@ -75,8 +92,16 @@ import { buildActor, checkNumber, checkTime, UsageError } from "./setup.ts";
 export { MIN_CHARS };
 /** Each staged row's confidence by default, as for a pasted memory list. */
 export const CONFIDENCE = 0.7;
-/** Sources a person names identify the person by no id: every reader here is single-user. */
-const IDENTITY: OwnerIdentity = { ids: [] };
+/**
+ * The ids a source may name the person by (card TW22): each `--me` value,
+ * an address lower-cased as the mail and calendar readers write it. Empty
+ * for the single-user readers of card TW21, which name no one.
+ */
+export const identityOf = (me: readonly string[] = []): OwnerIdentity => ({
+  ids: [...new Set(me.map((m) => (m.includes("@") ? m.trim().toLowerCase() : m.trim())))].filter(
+    (m) => m !== "",
+  ),
+});
 
 const formatOf = (value: string | undefined): ReaderName | undefined => {
   if (value === undefined) return undefined;
@@ -86,16 +111,17 @@ const formatOf = (value: string | undefined): ReaderName | undefined => {
 };
 
 /** Scan: every source under `paths`, counted; nothing written. */
-export function scanSources(
+export async function scanSources(
   paths: readonly string[],
   cwd: string,
   harness: HarnessPlaces,
   at: string,
   format?: ReaderName,
-): ScanReport {
+  identity: OwnerIdentity = identityOf(),
+): Promise<ScanReport> {
   return scanCounts(
-    readSources(paths, cwd, { harness, ...(format === undefined ? {} : { format }) }),
-    IDENTITY,
+    await readSources(paths, cwd, { harness, ...(format === undefined ? {} : { format }) }),
+    identity,
     at,
   );
 }
@@ -114,7 +140,7 @@ export const sourceText = (s: SourceLine) =>
 /** What a stage left out, in words. */
 function skippedText(s: StagePlan["skipped"]): string {
   const parts = [
-    ...(["short", "repeated", "already_staged", "before_since", "outside"] as const)
+    ...(["short", "repeated", "already_staged", "before_since", "outside", "received"] as const)
       .filter((k) => s[k] > 0)
       .map((k) => `${s[k]} ${k.replaceAll("_", " ")}`),
     ...Object.entries(s.screened).map(([k, n]) => `${n} holding ${k}`),
@@ -176,6 +202,14 @@ export interface StageReport extends Omit<ImportReport, "source"> {
   cache: string | null;
   /** A warning when the policy turns no content guard on. */
   warnings: string[];
+  /** Third parties' identifiers seen, made pseudonyms, and left in a grantable row (card TW22). */
+  third_party: StagePlan["third_party"];
+  /**
+   * Rows of others' words (kind `external`: received mail and messages,
+   * colleagues' review comments) the gate denied, and the policy that
+   * decided (card TW22's review fix pass); none for a dry run.
+   */
+  external_denied: number;
 }
 
 export interface StageInput {
@@ -190,6 +224,12 @@ export interface StageInput {
   confidence: number;
   allowOutside: boolean;
   dryRun: boolean;
+  /** The person's ids in mail, calendar and chat sources (card TW22). */
+  identity?: OwnerIdentity | undefined;
+  /** Also stage what others wrote in those sources, as `external` (card TW22). */
+  includeReceived?: boolean | undefined;
+  /** The batch's pseudonym table, the caller's to show the person on a dry run (card TW22). */
+  pseudonyms?: Pseudonyms | undefined;
   /** Card TW23: a git repository whose history to stage, and the person's author addresses in it. */
   git?: { repo: string; emails: readonly string[] } | undefined;
   /** Card TW23: a saved file of review comments, the person's logins, and whether to stage others' as external. */
@@ -226,15 +266,26 @@ function joinPlans(plans: readonly StagePlan[]): StagePlan {
     before_since: 0,
     outside: 0,
     screened: {},
+    received: 0,
   };
+  const third_party: StagePlan["third_party"] = { seen: 0, pseudonymised: 0, in_grantable: 0 };
   for (const p of plans) {
     rows.push(...p.rows);
-    for (const k of ["short", "repeated", "already_staged", "before_since", "outside"] as const)
+    for (const k of [
+      "short",
+      "repeated",
+      "already_staged",
+      "before_since",
+      "outside",
+      "received",
+    ] as const)
       skipped[k] += p.skipped[k];
     for (const [k, n] of Object.entries(p.skipped.screened))
       skipped.screened[k] = (skipped.screened[k] ?? 0) + n;
+    for (const k of ["seen", "pseudonymised", "in_grantable"] as const)
+      third_party[k] += p.third_party[k];
   }
-  return { rows, skipped };
+  return { rows, skipped, third_party };
 }
 
 /**
@@ -248,14 +299,15 @@ export async function stageSources(
   importer: Importer,
   input: StageInput,
 ): Promise<StageReport> {
+  const identity = input.identity ?? identityOf();
   const read: Read =
     input.paths.length === 0
       ? { results: [], refused: [], skipped: [], bounded: [] }
-      : readSources(input.paths, input.cwd, {
+      : await readSources(input.paths, input.cwd, {
           harness: input.harness,
           ...(input.format === undefined ? {} : { format: input.format }),
         });
-  const counts = scanCounts(read, IDENTITY, input.now());
+  const counts = scanCounts(read, identity, input.now());
   // The batch: the run's own id, a plain segment the provenance reference carries.
   const batch = input.newId();
   const options = {
@@ -267,7 +319,14 @@ export async function stageSources(
     already: input.cache === undefined ? new Set<string>() : stagedKeys(input.cache, input.scope),
     allowOutside: input.allowOutside,
   };
-  const plans: StagePlan[] = [stagePlan(read, { ...options, identity: IDENTITY })];
+  const plans: StagePlan[] = [
+    stagePlan(read, {
+      ...options,
+      identity,
+      includeReceived: input.includeReceived === true,
+      ...(input.pseudonyms === undefined ? {} : { pseudonyms: input.pseudonyms }),
+    }),
+  ];
   const readLines = counts.sources.map((s) => ({ source: s.source, files: s.files, own: s.own }));
   const sources = sourceLines(read);
   const refused = [...read.refused];
@@ -294,7 +353,11 @@ export async function stageSources(
       counted.already_staged += tool.skipped.already_staged;
       for (const [k, n] of Object.entries(tool.skipped.screened))
         counted.screened[k] = (counted.screened[k] ?? 0) + n;
-      plans.push({ rows: [...messages.rows, ...tool.rows], skipped: counted });
+      plans.push({
+        rows: [...messages.rows, ...tool.rows],
+        skipped: counted,
+        third_party: messages.third_party,
+      });
       readLines.push({ source: "git", files: 1, own: messages.rows.length });
       sources.push(...sourceLines(one(history.result)));
     } catch (e) {
@@ -330,6 +393,10 @@ export async function stageSources(
     : [
         `the policy (${input.policy.id}) turns no content guard on; the stage's own screen left out every prompt holding a secret or personal data, but the gate will not hold what the screen misses`,
       ];
+  if (input.includeReceived === true)
+    warnings.push(
+      "--include-received stages other people's words as external, which no grant may name; you confirm you may record them, which Engram cannot check",
+    );
   const base = {
     batch,
     read: readLines,
@@ -337,6 +404,7 @@ export async function stageSources(
     skipped: plan.skipped,
     refused,
     warnings,
+    third_party: plan.third_party,
   };
   if (input.dryRun)
     return {
@@ -359,6 +427,7 @@ export async function stageSources(
         first_line: firstLine(r.record.text),
       })),
       cache: null,
+      external_denied: 0,
     };
   // A row's label: its reader, its source's hash (two sessions share line numbers) and its locator.
   const from = (i: number) => {
@@ -397,10 +466,19 @@ export async function stageSources(
       );
       cached++;
     }
+  const externalDenied = plan.rows.filter(
+    (row, i) =>
+      row.source.provenance.kind === "external" && decided.get(from(i))?.decision === "deny",
+  ).length;
+  if (externalDenied > 0)
+    warnings.push(
+      `the gate denied ${externalDenied} ${externalDenied === 1 ? "row" : "rows"} of others' words (kind external): the policy ${input.policy.id} does not admit kind external in a person scope, as no shipped policy but medium-trust does; nothing of them was staged`,
+    );
   return {
     ...report,
     source: "ingest",
     ...base,
+    external_denied: externalDenied,
     staged: report.allowed,
     dry_run: false,
     would_write: [],
@@ -416,6 +494,11 @@ export function stageLines(r: StageReport, owner: string): string[] {
       ? `engram ingest stage --dry-run for ${r.importer}: ${r.staged} prompts would be staged as candidates; nothing staged or cached`
       : `engram ingest stage as ${r.actor} for ${r.importer}, batch ${r.batch}: ${r.staged} staged as candidates, ${r.denied} denied`,
     `  read: ${r.read.map((s) => `${s.source} ${plural(s.files, "file")} (${s.own} own)`).join(", ") || "nothing"}${skipped === "" ? "" : `; not staged: ${skipped}`}`,
+    ...(r.third_party.seen > 0
+      ? [
+          `  third parties' identifiers: ${r.third_party.seen} seen, ${r.third_party.pseudonymised} made pseudonyms, ${r.third_party.in_grantable} in a row that can be granted; names are not redacted`,
+        ]
+      : []),
     ...r.sources.map((s) => `  source: ${sourceText(s)}`),
     ...r.would_write.map((w) => `  would stage ${w.file} ${w.locator}: ${w.first_line}`),
     ...r.decisions.map(
@@ -482,6 +565,45 @@ export function reviewsSource(
   return { file, logins: found, others };
 }
 
+/**
+ * A dry run's pseudonym table, one line each, for stderr only: the person's
+ * own view of which third party each pseudonym stands for (card TW22's
+ * review fix pass). Empty when the batch made none.
+ */
+export function pseudonymLines(table: Pseudonyms): string[] {
+  const rows = pseudonymRows(table);
+  if (rows.length === 0) return [];
+  return [
+    "pseudonyms of this dry run, for you alone (never staged; a stage numbers its own batch afresh):\n",
+    ...rows.map(([name, value]) => `  ${name.padEnd(14)} ${value}\n`),
+  ];
+}
+
+/**
+ * Asks the person, on stdin, to confirm she may record what others wrote;
+ * anything but yes, or no stdin, refuses the stage before anything is
+ * staged (card TW22's risk).
+ */
+async function confirmReceived(io: Io): Promise<void> {
+  const refusal = new UsageError(
+    "--include-received stages what other people wrote, which needs their consent and which Engram cannot check: not confirmed, so nothing was staged; answer yes when asked, or give --yes",
+  );
+  if (io.stdin === undefined) throw refusal;
+  io.err(
+    "--include-received stages what other people wrote in these sources, as external. Do you have their consent to record it? Type yes to go on: ",
+  );
+  const rl = createInterface({ input: io.stdin, terminal: false });
+  try {
+    const answer = await new Promise<string | undefined>((done) => {
+      rl.once("line", (line) => done(line));
+      rl.once("close", () => done(undefined));
+    });
+    if (!/^\s*y(?:es)?\s*$/i.test(answer ?? "")) throw refusal;
+  } finally {
+    rl.close();
+  }
+}
+
 /** The machine's harness folders, as the CLI sees them. */
 const harnessOf = (io: Io): HarnessPlaces => ({ home: io.home, env: io.env });
 
@@ -514,7 +636,14 @@ export async function ingestCommand(args: string[], io: Io): Promise<number> {
       : reviewsSource(values.reviews, values.login, values["include-others"] === true, "--login");
   const format = formatOf(values.format);
   if (sub === "scan") {
-    const report = scanSources(paths, io.cwd, harnessOf(io), io.now(), format);
+    const report = await scanSources(
+      paths,
+      io.cwd,
+      harnessOf(io),
+      io.now(),
+      format,
+      identityOf(values.me),
+    );
     io.out(
       values.json ? `${JSON.stringify(report, null, 2)}\n` : `${scanLines(report).join("\n")}\n`,
     );
@@ -531,12 +660,20 @@ export async function ingestCommand(args: string[], io: Io): Promise<number> {
   const given = checkTime("--since", values.since);
   // Compared as an instant: --since 2026-09-30T09:00:00Z keeps a record at .000Z and .500Z.
   const since = given === undefined ? undefined : new Date(given).toISOString();
+  if (values.yes === true && values["include-received"] !== true)
+    throw new UsageError("--yes confirms --include-received; give --include-received");
   const importer: Actor = buildActor(values, values.owner);
   const scope = values.scope ?? importer.id;
   if (!PersonScope.safeParse(scope).success)
     throw new UsageError(
       `${values.scope === undefined ? `${importer.id} is not a person scope` : `--scope ${scope} is not a person scope`}: staged prompts go to a person scope (person:<id>), whose cache the person's offboarding erases`,
     );
+  // Card TW22's risk, built in its review fix pass: others' words are staged
+  // only after the person confirms she may record them, asked before any log
+  // is opened or anything staged; a dry run stages nothing, so is not asked.
+  if (values["include-received"] === true && values["dry-run"] !== true && values.yes !== true)
+    await confirmReceived(io);
+  const pseudonyms = newPseudonyms();
   const { conn } = session(io, values, { requireStore: true }, () => importer);
   try {
     const ws = conn.workspace as NonNullable<typeof conn.workspace>;
@@ -562,6 +699,9 @@ export async function ingestCommand(args: string[], io: Io): Promise<number> {
         confidence,
         allowOutside: values["allow-outside"] === true,
         dryRun: values["dry-run"] === true,
+        identity: identityOf(values.me),
+        includeReceived: values["include-received"] === true,
+        pseudonyms,
         cache: join(ws.ingestRoot, ingestLogKey(genesis.log)),
         policy: ws.policy,
         newId: io.newId,
@@ -575,6 +715,8 @@ export async function ingestCommand(args: string[], io: Io): Promise<number> {
         ? `${JSON.stringify(report, null, 2)}\n`
         : `${[...stageLines(report, scope), `  ${logHint(conn)}`].join("\n")}\n`,
     );
+    // What each pseudonym stands for, to the person at the terminal alone.
+    if (report.dry_run) io.err(pseudonymLines(pseudonyms).join(""));
     return report.denied === 0 && report.refused.length === 0 && report.skipped.outside === 0
       ? 0
       : 1;

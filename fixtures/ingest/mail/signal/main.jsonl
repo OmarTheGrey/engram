@@ -1,0 +1,9 @@
+{"version": "1", "backupTimeMs": "1793700000000"}
+{"account": {"givenName": "Dana", "familyName": "Lee"}}
+{"recipient": {"id": "1", "self": {}}}
+{"recipient": {"id": "4", "contact": {"profileGivenName": "Sam", "e164": "14155550134"}}}
+{"chat": {"id": "1", "recipientId": "4"}}
+{"chatItem": {"chatId": "1", "authorId": "1", "dateSent": "1793696400000", "outgoing": {}, "standardMessage": {"text": {"body": "Please send the vendor contract to lee.park@example.com before Thursday."}}}}
+{"chatItem": {"chatId": "1", "authorId": "4", "dateSent": "1793696460000", "incoming": {}, "standardMessage": {"text": {"body": "Sure, call me on +1 415 555 0134 if needed."}}}}
+{"chatItem": {"chatId": "1", "authorId": "1", "dateSent": "1793696520000", "outgoing": {}, "standardMessage": {"text": {"body": "Thanks ￼, the review stays on Thursday.", "bodyRanges": [{"start": 7, "length": 1, "mentionAci": "0000-aci"}]}}}}
+{"chatItem": {"chatId": "1", "authorId": "4", "dateSent": "1793696580000", "incoming": {}, "stickerMessage": {}}}

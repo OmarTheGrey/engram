@@ -1,0 +1,21 @@
+{
+  "about": "Here is the data you requested.",
+  "personal_information": { "user_id": 1001, "first_name": "Dana", "last_name": "Lee", "phone_number": "+44 7700 900123" },
+  "chats": {
+    "about": "This page lists all chats from this export.",
+    "list": [
+      {
+        "name": "Sam Ortiz",
+        "type": "personal_chat",
+        "id": 2002,
+        "messages": [
+          { "id": 1, "type": "message", "date": "2026-11-03T09:00:00", "date_unixtime": "1793696400", "from": "Dana Lee", "from_id": "user1001", "text": "Can you send the vendor contract to lee.park@example.com today?", "text_entities": [{ "type": "plain", "text": "Can you send the vendor contract to lee.park@example.com today?" }] },
+          { "id": 2, "type": "message", "date": "2026-11-03T09:01:00", "date_unixtime": "1793696460", "from": "Sam Ortiz", "from_id": "user2002", "text": "Sure, call me on +1 415 555 0134 if it bounces", "text_entities": [{ "type": "plain", "text": "Sure, call me on +1 415 555 0134 if it bounces" }] },
+          { "id": 3, "type": "service", "date": "2026-11-03T09:02:00", "date_unixtime": "1793696520", "actor": "Sam Ortiz", "actor_id": "user2002", "action": "pin_message", "message_id": 1, "text": "", "text_entities": [] },
+          { "id": 4, "type": "message", "date": "2026-11-03T09:03:00", "date_unixtime": "1793696580", "from": "Dana Lee", "from_id": "user1001", "forwarded_from": "Lee Park", "text": "Budget sheet attached, the numbers are final.", "text_entities": [{ "type": "plain", "text": "Budget sheet attached, the numbers are final." }] },
+          { "id": 5, "type": "message", "date": "2026-11-03T09:04:00", "date_unixtime": "1793696640", "from": "Dana Lee", "from_id": "user1001", "reply_to_message_id": 2, "text": [{ "type": "plain", "text": "Thanks, the review stays on " }, { "type": "bold", "text": "Thursday" }, "."], "text_entities": [{ "type": "plain", "text": "Thanks, the review stays on " }, { "type": "bold", "text": "Thursday" }, { "type": "plain", "text": "." }] }
+        ]
+      }
+    ]
+  }
+}

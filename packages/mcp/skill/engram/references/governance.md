@@ -58,6 +58,27 @@ A token confirms exactly one plan, once, in this session. Changed arguments need
 - The person's own agent sessions and chat exports (Claude Code, Codex, pi, ChatGPT, Claude) are the person's to stage: `engram ingest stage <path>` at their terminal writes only what they typed, each prompt a candidate naming its source, which they may accept and share; `--git <repo>` adds their own commit messages and counts of their commits per folder and year, `--reviews <file> --login <login>` their own review comments. The ingest tools, where the server lists them, can count what a session holds and stage it, a repository's history and a review file included, but what you stage is your own content, recorded as model, which cannot be granted. To give a colleague the person's own words, tell the person the command; do not stage for them.
 - `memory_policy` shows the policy; `memory_simulate` replays this session's calls under a candidate preset; `memory_policy_test` and `memory_policy_diff` check a policy file.
 
+## Stage the person's mail, calendar and chats
+
+<!-- engram-call cli: ["fixtures/ingest/mail/thread.mbox"] -->
+
+Mail (mbox, EML), calendars (ICS) and chat exports (Slack, Telegram, WhatsApp, LINE, Signal) name their parties, so `memory_ingest` and `engram_ingest_scan` take `me`: the ids the source names the person by (an address, a Slack member id, a Telegram user id, a display name, a WhatsApp name exactly as written). Only the person's own words are staged, quotes and signatures cut, and every third party's address or number in them becomes a pseudonym such as `[email-1]`; names are not redacted. A mail is the person's by its From header, which anyone can set: point the tool at the person's Sent folder. What you stage is your own content (model), never grantable.
+
+`include_received` also stages what others wrote, as external. It needs their consent, which Engram cannot check, so the first call answers a plan and a confirm token; and every shipped policy but medium-trust denies an external row in a person scope, so the gate denies each one. Say so to the person rather than retry.
+
+```engram-call
+tool: memory_ingest
+args: {"paths": ["thread.mbox"], "me": ["dana@example.org"], "include_received": true}
+expect: plan
+save: token=confirm
+```
+
+```engram-call
+tool: memory_ingest
+args: {"paths": ["thread.mbox"], "me": ["dana@example.org"], "include_received": true, "confirm": "$token"}
+expect: deny
+```
+
 ## Secrets
 
 A tool that creates a secret (an API key, a private key) writes it to a file with owner-only permissions and returns its path and a masked id. Never copy a secret into a memory, an argument or a reply.

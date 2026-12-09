@@ -81,8 +81,8 @@ const cc = (extra: Record<string, unknown>) => ({
 });
 
 describe("claude-code", () => {
-  it("keeps the person's typed prompts and gives every other entry its kind and locator", () => {
-    const r = readSources([join(SESSIONS, "claude-code")], ".").results[0];
+  it("keeps the person's typed prompts and gives every other entry its kind and locator", async () => {
+    const r = (await readSources([join(SESSIONS, "claude-code")], ".")).results[0];
     expect(r?.reader).toBe("claude-code");
     expect(r?.version).toBe("2.1.0");
     const prompts = (r?.records ?? []).filter((x) => x.kind === "prompt");
@@ -186,8 +186,8 @@ describe("codex", () => {
     payload: { id: "t-1", cli_version: "0.64.0", ...payload },
   });
 
-  it("takes prompts from user_message events and counts the response copies apart", () => {
-    const r = readSources([join(SESSIONS, "codex")], ".").results[0];
+  it("takes prompts from user_message events and counts the response copies apart", async () => {
+    const r = (await readSources([join(SESSIONS, "codex")], ".")).results[0];
     expect(r?.version).toBe("0.64.0");
     expect(own(r?.records ?? [])).toEqual([
       "Add a retry with backoff to the fetch helper, three attempts at most.",
@@ -274,8 +274,8 @@ describe("codex", () => {
 });
 
 describe("pi", () => {
-  it("reads every branch's user messages, string and block", () => {
-    const r = readSources([join(SESSIONS, "pi")], ".").results[0];
+  it("reads every branch's user messages, string and block", async () => {
+    const r = (await readSources([join(SESSIONS, "pi")], ".")).results[0];
     expect(own(r?.records ?? [])).toEqual([
       "Prefer the existing logger over console output in new modules.",
       "Keep error messages in the imperative: say what to change.",
@@ -283,9 +283,9 @@ describe("pi", () => {
     expect(loc(r?.records.find((x) => x.kind === "prompt")?.locator ?? "")).toBe("entry:e003");
   });
 
-  it("reads Distill's fixture sessions, version 3, with the person's prompt in each", () => {
+  it("reads Distill's fixture sessions, version 3, with the person's prompt in each", async () => {
     const d1 = resolve(SESSIONS, "../../sessions/d1");
-    const read = readSources([d1], ".", { format: "pi" });
+    const read = await readSources([d1], ".", { format: "pi" });
     expect(read.results.length).toBe(50);
     for (const r of read.results) expect(own(r.records).length).toBeGreaterThan(0);
   });
@@ -311,8 +311,8 @@ describe("chatgpt-export", () => {
     message: { id, author: { role }, content, metadata, create_time: 1790758800 },
   });
 
-  it("keeps typed text and multimodal prompts, not custom instructions or hidden messages", () => {
-    const r = readSources([join(SESSIONS, "chatgpt-export")], ".").results[0];
+  it("keeps typed text and multimodal prompts, not custom instructions or hidden messages", async () => {
+    const r = (await readSources([join(SESSIONS, "chatgpt-export")], ".")).results[0];
     expect(own(r?.records ?? [])).toEqual([
       "Draft a short note asking the team to move the demo to Thursday.",
       "Summarise the action items from the whiteboard photo in three bullets.",
@@ -357,8 +357,8 @@ describe("chatgpt-export", () => {
 });
 
 describe("claude-export", () => {
-  it("keeps the person's text blocks and text-only messages, not injected blocks or attachments", () => {
-    const r = readSources([join(SESSIONS, "claude-export")], ".").results[0];
+  it("keeps the person's text blocks and text-only messages, not injected blocks or attachments", async () => {
+    const r = (await readSources([join(SESSIONS, "claude-export")], ".")).results[0];
     expect(own(r?.records ?? [])).toEqual([
       "Keep my weekly status notes under two hundred words.",
       "Put blockers first in every status note.",
@@ -440,7 +440,7 @@ describe("export ZIPs", () => {
         { name: "conversations-000.zip", bytes: inner, stored: true },
       ]),
     );
-    const read = readSources(["export.zip"], d);
+    const read = await readSources(["export.zip"], d);
     expect(read.refused).toEqual([]);
     expect(read.results.map((r) => [r.reader, r.path])).toEqual([
       ["chatgpt-export", "export.zip!conversations.json"],
@@ -476,22 +476,22 @@ describe("the source walk", () => {
     writeFileSync(join(d, "p", "s.orphaned-1-x.jsonl"), text);
     writeFileSync(join(d, "p", ".hidden", "h.jsonl"), text);
     writeFileSync(join(d, "p", "notes.md"), "# not a source");
-    const read = readSources(["p", "missing"], d);
+    const read = await readSources(["p", "missing"], d);
     expect(read.results.map((r) => r.path)).toEqual(["p/a.jsonl"]);
     expect(read.refused).toEqual([{ path: "missing", reason: "no such file or folder" }]);
   });
 
-  it("narrows to one format, refusing the rest by name", () => {
-    const read = readSources([join(SESSIONS, "pi"), join(SESSIONS, "codex")], ".", {
+  it("narrows to one format, refusing the rest by name", async () => {
+    const read = await readSources([join(SESSIONS, "pi"), join(SESSIONS, "codex")], ".", {
       format: "pi",
     });
     expect(read.results.map((r) => r.reader)).toEqual(["pi"]);
     expect(read.refused[0]?.reason).toContain("not in the pi format");
   });
 
-  it("counts per source and kind without a record's text", () => {
+  it("counts per source and kind without a record's text", async () => {
     const report = scanCounts(
-      readSources([SESSIONS], "."),
+      await readSources([SESSIONS], "."),
       { ids: [] },
       "2026-10-01T00:00:00.000Z",
     );
@@ -504,7 +504,7 @@ describe("the source cache and the span check", () => {
   it("keeps each staged record under the person's folder, which core's span check rereads", async () => {
     const d = await tmp();
     const root = join(d, ".engram", "ingest");
-    const read = readSources([join(SESSIONS, "claude-export")], ".");
+    const read = await readSources([join(SESSIONS, "claude-export")], ".");
     const plan = stagePlan(read, {
       identity: { ids: [] },
       batch: "b-1",
@@ -542,8 +542,11 @@ describe("the source cache and the span check", () => {
   });
 });
 
+// Card TW22: reading is async (a mail reader parses with postal-mime).
+const stagePlanRead = await readSources([join(SESSIONS, "claude-code")], ".");
+
 describe("the stage plan", () => {
-  const read = readSources([join(SESSIONS, "claude-code")], ".");
+  const read = stagePlanRead;
   const options = {
     identity: { ids: [] },
     batch: "b-1",
@@ -564,6 +567,7 @@ describe("the stage plan", () => {
       before_since: 0,
       outside: 0,
       screened: { "secret/aws-access-key": 1 },
+      received: 0,
     });
     expect(plan.rows[0]?.source).toMatchObject({
       class: "semantic",

@@ -28,11 +28,11 @@ import {
   isObject,
   isoTime,
   PERSON,
-  type Reader,
   type ReadResult,
   type RecordKind,
   type SourceInput,
   SYSTEM,
+  type SyncReader,
   TOOL,
   UnknownFormatError,
 } from "../reader.ts";
@@ -66,7 +66,7 @@ const blocksText = (content: unknown, type = "text"): string =>
           .join("\n")
       : "";
 
-export const pi: Reader = {
+export const pi: SyncReader = {
   name: "pi",
   formats: "pi session files, version 3",
   recognises(input) {

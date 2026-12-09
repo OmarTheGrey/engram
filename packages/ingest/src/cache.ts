@@ -30,8 +30,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
-import { dedupKey, personFolder, textSha256 } from "@engram/core";
+import { personFolder, textSha256 } from "@engram/core";
 import type { IngestRecord, SourceMeta } from "./reader.ts";
+import { stagedKey } from "./redact.ts";
 
 export const CACHE_FORMAT = "engram.ingest-cache/1";
 
@@ -137,7 +138,8 @@ export function cacheRecord(
   const cached: CachedRecord = {
     ...record,
     text_sha256: textSha256(record.text),
-    dedup: dedupKey(record.text),
+    // The stage's own key (card TW22): pseudonyms' numbers left out.
+    dedup: stagedKey(record.text),
     ...staged,
     kind_recorded: kind,
   };

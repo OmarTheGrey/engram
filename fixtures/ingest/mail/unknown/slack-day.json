@@ -1,0 +1,4 @@
+[
+  { "type": "message", "user": "U0DANA", "text": "Planning notes for Thursday.", "ts": "1793613600.000100" },
+  { "type": "message", "subtype": "a_subtype_from_the_future", "user": "U0DANA", "text": "?", "ts": "1793613601.000100" }
+]

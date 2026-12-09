@@ -7,6 +7,7 @@
 // and refuses (UnknownFormatError, naming what it saw) a version or a shape
 // it was not written against, rather than guess: every vendor format here
 // can change without notice (docs/research/twin/06-ingestion-and-interop.md).
+import { createHash } from "node:crypto";
 import type { RecordAuthor } from "@engram/core";
 
 /** The readers, by the name a record's `source` and a staged row's reference carry. */
@@ -16,6 +17,16 @@ export const READER_NAMES = [
   "pi",
   "chatgpt-export",
   "claude-export",
+  // Card TW22: mail, calendars and chat exports, each naming its parties.
+  "mbox",
+  "eml",
+  "ics",
+  "slack",
+  "telegram",
+  "whatsapp",
+  // Card TW22's review fix pass: two more of Doppelganger's chat exports.
+  "line",
+  "signal",
 ] as const;
 export type ReaderName = (typeof READER_NAMES)[number];
 
@@ -40,8 +51,10 @@ export type SourceName = (typeof SOURCE_NAMES)[number];
  * human turn of a session no person drove (`automated`: an SDK or `exec`
  * run, a session another agent started; card TW21's review, finding 3); a
  * human turn the source names another author for (`named`); anything else
- * the format holds (`other`: snapshots, settings, events); a commit's message
- * (`commit`) and a review comment (`review_comment`), card TW23.
+ * the format holds (`other`: snapshots, settings, events). Card TW22 adds
+ * a mail's or a chat's message as its sender wrote it, quotes taken out
+ * (`message`), and a calendar's event (`event`); card TW23 a commit's
+ * message (`commit`) and a review comment (`review_comment`).
  */
 export const RECORD_KINDS = [
   "prompt",
@@ -60,6 +73,8 @@ export const RECORD_KINDS = [
   "automated",
   "named",
   "other",
+  "message",
+  "event",
   "commit",
   "review_comment",
 ] as const;
@@ -80,7 +95,27 @@ export interface IngestRecord {
   sha256: string;
   /** Where the record is in the source, unique within it: a line, an entry, a message. */
   locator: string;
+  /** A calendar event's end, ISO 8601 UTC (card TW22): a staged row's valid_to. */
+  valid_to?: string;
+  /** A calendar event's attendees, as a count: no attendee's name or address is kept (card TW22). */
+  attendees?: number;
+  /**
+   * A calendar event's attendees who accepted it, by address (card TW22's
+   * review fix pass): read by the stage plan only, to stage the person's own
+   * acceptance of another's event, and taken off the record before it is
+   * staged or cached, so no attendee's address is kept.
+   */
+  accepted_by?: readonly string[];
 }
+
+/**
+ * A short, stable stand-in for a name that may name a third party (a chat's
+ * file name, a chat's id; card TW22's review fix pass): the first twelve hex
+ * digits of its sha256, prefixed `h-`, so a provenance reference names the
+ * same source every time without naming who it is with.
+ */
+export const shortHash = (name: string): string =>
+  `h-${createHash("sha256").update(name, "utf8").digest("hex").slice(0, 12)}`;
 
 /**
  * One source as a reader reads it: a file on disk, streamed (`file`), or a
@@ -121,9 +156,35 @@ export interface Reader {
   formats: string;
   /** Whether the source has this reader's shape. Cheap; never throws. */
   recognises(input: SourceInput): boolean;
-  /** Every record of the source; an UnknownFormatError for a version or shape it does not know. */
+  /**
+   * Every record of the source; an UnknownFormatError for a version or shape
+   * it does not know. A mail reader answers a promise (card TW22: postal-mime
+   * parses a message asynchronously); the others answer at once.
+   */
+  read(input: SourceInput): ReadResult | Promise<ReadResult>;
+}
+
+/** A reader that answers at once: every reader of card TW21's. */
+export interface SyncReader extends Reader {
   read(input: SourceInput): ReadResult;
 }
+
+/**
+ * The readers whose sources name more than one human party (card TW22): a
+ * mail, a calendar, a chat. A record of theirs is the person's only when it
+ * names one of the person's ids, and before a stage writes one, third
+ * parties' identifiers inside its text become pseudonyms (redact.ts).
+ */
+export const MULTI_PARTY: ReadonlySet<SourceName> = new Set([
+  "mbox",
+  "eml",
+  "ics",
+  "slack",
+  "telegram",
+  "whatsapp",
+  "line",
+  "signal",
+]);
 
 /** A source as scan and stage print it and the cache keeps it. */
 export interface SourceMeta {

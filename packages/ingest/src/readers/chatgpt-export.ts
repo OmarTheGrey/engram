@@ -36,11 +36,11 @@ import {
   isObject,
   isoTime,
   PERSON,
-  type Reader,
   type ReadResult,
   type RecordKind,
   type SourceInput,
   SYSTEM,
+  type SyncReader,
   TOOL,
   UnknownFormatError,
 } from "../reader.ts";
@@ -95,7 +95,7 @@ export const looksLikeJson = (input: SourceInput): boolean => {
 
 const firstReal = (list: unknown[]) => list.find((c) => isObject(c) && Object.keys(c).length > 0);
 
-export const chatgptExport: Reader = {
+export const chatgptExport: SyncReader = {
   name: "chatgpt-export",
   formats: "ChatGPT data export conversations, the mapping form of 2023 to 2026",
   recognises(input) {
