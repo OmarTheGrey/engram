@@ -18252,7 +18252,10 @@
                   "type": "string"
                 },
                 "trust": {
-                  "type": "null"
+                  "type": [
+                    "string",
+                    "null"
+                  ]
                 }
               },
               "required": [

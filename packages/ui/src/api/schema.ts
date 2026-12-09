@@ -3619,7 +3619,7 @@ export interface components {
             text: string;
             citations: {
                 item_id: string;
-                trust: null;
+                trust: string | null;
             }[];
             gaps: string[];
             conflicts: unknown[];

@@ -66,6 +66,9 @@ import type {
   TwinInterviewAnswerResponse,
   TwinInterviewResponse,
   TwinProfileResponse,
+  TwinVoiceLabelResponse,
+  TwinVoiceLockResponse,
+  TwinVoiceResponse,
   WhoCanReadAnswer,
   WithholdChangeResponse,
   WithholdListResponse,
@@ -772,6 +775,59 @@ export async function askPerson(
 export async function fetchAsks(client: EngramClient, viewer: Actor): Promise<AsksResponse> {
   const { data, error, response } = await client.POST("/api/v1/twin/asks", {
     body: { actor: { ...viewer, source: "user" } },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+// Card TW19: the viewer's own voice profile. The inspector is a person at a
+// screen, so its acts carry source user, as the grants editor's do; on a
+// server with credentials the credential's source is used instead (ADR 0042).
+
+/** The viewer's own voice, its other voice items and its lock (POST /twin/voice). */
+export async function fetchVoice(client: EngramClient, viewer: Actor): Promise<TwinVoiceResponse> {
+  const { data, error, response } = await client.POST("/api/v1/twin/voice", {
+    body: { actor: viewer },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/** Locks (true) or unlocks (false) the viewer's own voice (POST /twin/voice/lock). */
+export async function lockVoice(
+  client: EngramClient,
+  viewer: Actor,
+  locked: boolean,
+): Promise<TwinVoiceLockResponse> {
+  const { data, error, response } = await client.POST("/api/v1/twin/voice/lock", {
+    body: { actor: { ...viewer, source: "user" }, locked },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/** Marks seen the agent's last lock change of the viewer's voice (POST /twin/voice/seen). */
+export async function seeVoice(
+  client: EngramClient,
+  viewer: Actor,
+): Promise<TwinVoiceLockResponse> {
+  const { data, error, response } = await client.POST("/api/v1/twin/voice/seen", {
+    body: { actor: { ...viewer, source: "user" } },
+  });
+  if (data === undefined) fail(response, error);
+  return data;
+}
+
+/** A draft in the viewer's voice, labelled and stamped (POST /twin/voice/label). */
+export async function labelVoiceDraft(
+  client: EngramClient,
+  viewer: Actor,
+  draft: string,
+  audience: string,
+  model: string,
+): Promise<TwinVoiceLabelResponse> {
+  const { data, error, response } = await client.POST("/api/v1/twin/voice/label", {
+    body: { actor: viewer, draft, audience, model },
   });
   if (data === undefined) fail(response, error);
   return data;

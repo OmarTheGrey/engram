@@ -1287,7 +1287,7 @@ export const TwinDraftAnswer = z
     text: z
       .string()
       .meta({ description: "What the reader is shown: the label first, then the body." }),
-    citations: z.array(z.strictObject({ item_id: z.string(), trust: z.null() })),
+    citations: z.array(z.strictObject({ item_id: z.string(), trust: z.string().nullable() })),
     gaps: z.array(z.string()),
     conflicts: z.array(z.unknown()),
     stamp: TwinDraftStamp,
