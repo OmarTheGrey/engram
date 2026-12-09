@@ -38,10 +38,13 @@ import {
   type MemoryItem,
   type PresetName,
   type RenderedTwinAnswer,
+  TWIN_ANSWER_ANSWERED_ID,
+  TWIN_ANSWER_UNKNOWN_ID,
   type TwinAnswered,
   type TwinAskEvidence,
   type TwinEvidence,
   type TwinProfile,
+  type UnansweredAsk,
   WITHHOLD_OWNER_ID,
   type WorkloadStep,
 } from "@engram/core";
@@ -2180,9 +2183,11 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     name: "twin_answer_evidence",
     title: "Twin answer evidence",
     description:
-      "A colleague's ask of your person's twin, by its read_id: the answer contract and the evidence they were shown. Compose from it, then twin_answer.",
+      "A colleague's ask of your person's twin by read_id: the contract and the evidence they were shown; no read_id lists the asks waiting. Then twin_answer.",
     parameters: Type.Object({
-      read_id: Type.String({ description: "the ask's read id" }),
+      read_id: Type.Optional(
+        Type.String({ description: "the ask's read id; none lists the asks" }),
+      ),
       question: Type.Optional(
         Type.String({ minLength: 1, maxLength: 2000, description: "the question; never recorded" }),
       ),
@@ -2195,16 +2200,28 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
       const answer = await post(ctx.client)("/api/v1/twin/answer/evidence", {
         body: {
           actor: ctx.content,
-          read_id: String(args.read_id),
+          ...(args.read_id === undefined ? {} : { read_id: String(args.read_id) }),
           ...(args.question === undefined ? {} : { question: String(args.question) }),
         },
       });
       if (answer.data === undefined) return failed(this as AgentTool, answer);
       const a = answer.data as TwinAskEvidence & {
         prompt: { system: string; user: string } | null;
+        asks: UnansweredAsk[] | null;
       };
+      // No read id: the asks of the person's twin waiting for an answer (card TW17's review).
+      if (a.asks !== null && a.asks !== undefined)
+        return {
+          text: asksWaitingText(a.reason, a.asks),
+          structured: { answered: true, asks: a.asks },
+        };
       if (!a.answered || a.evidence === null)
-        return errorResult("unknown", `twin_answer_evidence: ${a.reason}`, {}, { answered: false });
+        return errorResult(
+          "unknown",
+          `twin_answer_evidence: ${a.reason}`,
+          { line: NO_SUCH_ASK },
+          { answered: false },
+        );
       return { text: answerEvidenceText(a), structured: answerEvidenceMeta(a) };
     },
   }),
@@ -2212,7 +2229,7 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
     name: "twin_answer",
     title: "Twin answer",
     description:
-      "Answer that ask in prose citing evidence ids inline, [<item_id>]: checked, labelled as your person's twin, recorded. Give the asker exactly its text. check: decide only.",
+      "Answer that ask in prose citing evidence ids inline, [<item_id>]: checked, labelled as your person's twin, recorded, once per ask. Give the asker exactly its text.",
     parameters: Type.Object({
       read_id: Type.String({ description: "the ask's read id" }),
       answer: Type.String({ maxLength: 8000, description: "the prose, citations inline" }),
@@ -2223,6 +2240,14 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
         Type.Array(Type.Object({ item_ids: Type.Array(Type.String()), note: Type.String() })),
       ),
       check: Type.Optional(Type.Boolean({ description: "decide only; nothing recorded" })),
+      question: Type.Optional(
+        Type.String({ maxLength: 2000, description: "the colleague's question; never recorded" }),
+      ),
+      supersedes: Type.Optional(
+        Type.String({
+          description: "the record id of the latest answer to this ask, to replace it",
+        }),
+      ),
     }),
     annotations: WRITES,
     toolset: "twin",
@@ -2255,22 +2280,28 @@ export const AGENT_TOOLS: readonly AgentTool[] = [
           },
           model: String(args.model),
           ...(args.check === true ? { check: true } : {}),
+          ...(args.question === undefined ? {} : { question: String(args.question) }),
+          ...(args.supersedes === undefined ? {} : { supersedes: String(args.supersedes) }),
         },
       });
       if (answer.data === undefined) return failed(this as AgentTool, answer);
       const a = answer.data as TwinAnswered;
-      const structured = answeredMeta(a);
-      if (a.outcome === "denied")
-        return errorResult(
-          a.policy_id === null ? "unknown" : "deny",
-          `twin_answer: ${a.message}${a.policy_id === null ? "" : ` (${a.policy_id})`}`,
-          {},
-          structured,
-        );
-      if (a.outcome === "held")
-        return errorResult("hold", `twin_answer: ${a.message}`, {}, structured);
+      // An error's outcome is the tool's; the answer's own is kept as answer_outcome.
+      const { outcome: answerOutcome, ...meta } = answeredMeta(a);
+      const structured = { ...meta, answer_outcome: answerOutcome };
+      const what = `twin_answer: ${a.message}${a.policy_id === null ? "" : ` (${a.policy_id})`}`;
+      // The same outcome with and without a check (card TW17's review, finding 7).
+      if (
+        a.outcome === "denied" &&
+        (a.policy_id === null || a.policy_id === TWIN_ANSWER_UNKNOWN_ID)
+      )
+        return errorResult("unknown", what, { line: NO_SUCH_ASK }, structured);
+      if (a.outcome === "denied" && a.policy_id === TWIN_ANSWER_ANSWERED_ID)
+        return errorResult("deny", what, { line: ANSWERED_ALREADY }, structured);
+      if (a.outcome === "denied") return errorResult("deny", what, {}, structured);
+      if (a.outcome === "held") return errorResult("hold", what, { line: HELD_ANSWER }, structured);
       // Not a workload step: memory_simulate does not replay the responder, as in pi.
-      return { text: answeredText(a), structured };
+      return { text: answeredText(a), structured: { outcome: answerOutcome, ...meta } };
     },
   }),
   tool({
@@ -2876,6 +2907,28 @@ interface AskAnswer {
   answer: RenderedTwinAnswer;
 }
 
+/** The next: line of a read id that is no ask of the person's twin to answer (card TW17's review, finding 7). */
+const NO_SUCH_ASK =
+  "the read id names no ask of your person's twin to answer; twin_answer_evidence with no read_id lists the asks waiting, and twin_disclosures every ask; answer only one of their read ids.";
+/** The next: line of an ask answered already. */
+const ANSWERED_ALREADY =
+  "this ask has an answer already; give the colleague that one, or answer again with supersedes set to its record id, named above.";
+/** The next: line of an answer whose record is held: nothing of this session releases it today. */
+const HELD_ANSWER =
+  "the answer is not given while its record is held for review; give the colleague nothing and tell the user it was held; nothing this session can call releases it today.";
+
+/** The asks waiting for an answer, as the agent is shown them: who asked, when, how much it returned; never the question. */
+function asksWaitingText(reason: string, asks: readonly UnansweredAsk[]): string {
+  return [
+    `engram: ${reason}`,
+    ...asks.map(
+      (a) =>
+        `- read_id ${a.read_id}: ${a.asker} at ${a.at}, ${a.outcome === "refused" ? "refused (nothing returned)" : `${a.item_count} item${a.item_count === 1 ? "" : "s"} returned`}`,
+    ),
+    "The questions were never recorded: answer one only when its colleague sends you the question.",
+  ].join("\n");
+}
+
 /**
  * The evidence of an ask as the responder's model is shown it (card TW17):
  * the plane's line, then card TW15's answer contract and evidence block (with
@@ -2942,6 +2995,7 @@ function answeredMeta(a: TwinAnswered): Record<string, unknown> {
             inference: a.check.inference.length,
             warnings: a.check.warnings,
             reason: a.check.reason,
+            dropped: a.check.dropped,
           },
   };
 }
@@ -3174,8 +3228,30 @@ function disclosuresText(r: DisclosureRecord): string {
       e.verified.status === "attested"
         ? `${e.verified.method} over ${e.verified.surface}`
         : e.verified.status;
-    const head = `${e.at} ${e.reader} ${e.kind === "ask" ? `asked your person's twin (${e.outcome})` : e.kind === "answer" ? "was answered by the twin" : "read"}, ${how}`;
-    if (e.items.length === 0) return head;
+    const head = `${e.at} ${e.reader} ${e.kind === "ask" ? `asked your person's twin (${e.outcome})` : e.kind === "answer" ? `was answered by the twin (${e.answer?.path === "refusal" ? "the one refusal" : "prose"}${e.answer?.replaces ? `, superseding ${e.answer.replaces}` : ""})` : "read"}, ${how}`;
+    // Card TW17's review, finding 2: what the twin said, as data inside the memory tag, its label first.
+    const said =
+      e.answer === undefined
+        ? []
+        : [
+            tagRecall({
+              read_id: e.read_id,
+              policy_id: "engram/twin/answer",
+              filtered: 0,
+              items: [
+                {
+                  item_id: `answer:${e.answer.item_id}`,
+                  scope: r.owner,
+                  content: e.answer.text,
+                  rank: 0,
+                  score: 0,
+                  policy_id: "engram/twin/answer",
+                },
+              ],
+              explanations: [],
+            }),
+          ];
+    if (e.items.length === 0) return [head, ...said].join("\n");
     const items: RecalledItem[] = e.items.map((i, n) => ({
       item_id: i.item_id,
       scope: i.scope,
@@ -3184,7 +3260,17 @@ function disclosuresText(r: DisclosureRecord): string {
       score: 0,
       policy_id: i.policy_id,
     }));
-    return `${head}\n${tagRecall({ read_id: e.read_id, policy_id: e.items[0]?.policy_id ?? "", filtered: 0, items, explanations: [] })}`;
+    return [
+      head,
+      ...said,
+      tagRecall({
+        read_id: e.read_id,
+        policy_id: e.items[0]?.policy_id ?? "",
+        filtered: 0,
+        items,
+        explanations: [],
+      }),
+    ].join("\n");
   });
   return [r.reason, ...lines].join("\n");
 }
@@ -3202,6 +3288,18 @@ function disclosuresMeta(r: DisclosureRecord): Record<string, unknown> {
       at: e.at,
       outcome: e.outcome,
       verified: e.verified,
+      // Card TW17's review, finding 2: an answer's ids, never its words.
+      ...(e.answer === undefined
+        ? {}
+        : {
+            answer: {
+              item_id: e.answer.item_id,
+              path: e.answer.path,
+              model: e.answer.model,
+              cited_item_ids: e.answer.cited_item_ids,
+              replaces: e.answer.replaces ?? null,
+            },
+          }),
       items: e.items.map((i) => ({
         item_id: i.item_id,
         version: i.version,
